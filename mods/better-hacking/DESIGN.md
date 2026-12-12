@@ -3,7 +3,8 @@
 # better-hacking: design
 
 Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked, not yet tested in the game); see
-"Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 is not designed yet.
+"Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 (trace) is designed, not
+implemented.
 Research date: 2026-12. Scripts were checked against the
 2.51 script bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). TweakDB facts come from the REDmod tweak
 sources that ship with the game. Their patch level is not stated, but they match the 2.51 scripts wherever both were
@@ -348,19 +349,152 @@ In-game test list (owner), in addition to section 5:
 - EMP an enemy tagged by hand, with "Re-tag after EMP" on: the tag comes back when the EMP ends.
 - Where `FTLog` output lands (debug log).
 
-## Feature set 2: trace and detection while hacking (owner request 2026-12-12; to be researched and designed)
+## Feature set 2: trace and detection while hacking (design 2026-12-12, not implemented)
 
-Vanilla: quickhacking can start a **trace** (a HUD bar). When it completes, V's position is revealed and enemies are
-alerted. The exact rules are **unverified**: what starts and fills a trace (every hack, the target, onlookers, enemy
-netrunners), how it decays, and how perks and cyberware change it. Research them in the 2.51 scripts before designing.
+Owner request: (a) a slider for a **slower trace**; (b) a **capped, decaying suspicion**: each hack raises the trace
+bar for a while, but it stops growing and decays while V stays low, so subtle hacks can be chained; loud hacks (kills
+in plain sight, obvious effects) still raise it strongly or reveal. Defaults close to vanilla, all in Mod Settings.
 
-Requested options (Mod Settings):
-- a) **Slower trace:** a multiplier/slider for the trace duration.
-- b) **Capped, decaying suspicion:** each hack raises the trace bar for a while, but it stops growing and **decays**
-  while V stays low. Stealthy play can then chain subtle hacks without an inevitable reveal. Loud hacks (kills in
-  plain sight, obvious effects) should still raise it strongly or reveal instantly; weight by hack type and by whether
-  the effect was seen.
-- Defaults should stay close to vanilla; everything switchable.
+### F2.1 Verified vanilla mechanics (2.51 dump + REDmod tweak sources)
+
+- **Start.** `NPCPuppet.OnStatusEffectApplied`: a status effect from the player (not on spawn) **without** the tag
+  `Stealth`, if `QuickHackableQueueHelper.IsAwarenessBumpingAllowed(victim)`, queues `NonStealthQuickHackVictimEvent`
+  after 0.1 s. Its handler calls `NPCPuppet.RevealPlayerPositionIfNeeded(victim)`; if that returns false the victim is
+  only alerted (`NPCStatesComponent.AlertPuppet`). Either way the victim turns hostile (`TryChangingAttitudeToHostile`).
+  `RevealPlayerPositionIfNeeded` refuses when V is in combat, a replacer, **already being traced**, or the victim is a
+  boss outside combat. Otherwise the victim itself runs `AIQuickHack.HackRevealPosition` on V (`HackTargetEvent`,
+  `isRevealPositionAction`) and stores V's position in `HackingMinigame.LastPlayerHackPosition`. Any NPC victim can
+  trace, not only netrunners. Police in vehicles use `PreventionHackRevealPosition` (40 s, stops on de-escalation).
+- **Not traced:** effects tagged `Stealth`: Ping, Sonic Shock (`CommsNoise`), Memory Wipe, `AutoJam`, and System
+  Reset (`SystemCollapse`). Device hacks have no NPC victim. Other covert effects (Whistle, call-in) were not checked.
+- **Fill.** The trace is V's own `QuickHackUpload` stat pool. `AIQuickHackAction.SetRegenBehavior` sets the regen to
+  `100 / activationTime` per second (`m_scaleUploadTime` is false, so no distance or `NPCUploadTime` scaling).
+  `activationTime` is 60 s × `HackRevealPositionModifier` (V's stat: base 1; deck abilities `ExtendRevealTimeAbility*`
+  +0.4/+0.6/+1.0) with +`EnemyQuickHackUploadDurationBonus`% (fabric enhancer) from the `AIQuickHack` base. The exact
+  combination is **[inferred]** from the modifier types. Only one trace runs at a time (`PlayerPuppet.IsBeingRevealed`).
+- **Bumps (stacking).** `QuickHackableQueueHelper.PutActionInQuickhackQueue` (at the start of every player upload),
+  while V is traced: `BumpQuickHackUploadStatPoolValue` adds the hack's `GetAwarenessCost()` (record field
+  `awarenessCost`, stat `OnRevealHackProgressIncrement`) to the pool at once. Values: Control +15, Damage +30,
+  Ultimate +50, Covert 0, Memory Wipe −25 (Lvl3+ −35). Each is × V's `PlayerOnRevealHackProgressMultiplier` (base 1,
+  perk `Intelligence_Central_Perk_1_1` −0.30, deck `HackDecreasedAwarenessGainAbility` −0.20) × the target's
+  `EnemyHackUploadProgressBumpMultiplier`. A bump that would pass 99.9 sets the pool to max: **instant reveal**. No
+  bump with `IgnoreAwarenessCostWhenOverclocked` (deck ability, during Overclock), on a target with `CommsNoiseJam`,
+  or when the target's hacks carry `DisallowsAwarenessBumpInQueue` (Memory Wipe Lvl3); negative costs always apply.
+  Spread copies (`*HackSpread`) have an empty cost. Programs with `EquipmentGLP.UntraceableHack` (Militech Paraline
+  fragments) count as untraceable in `WillHackRevealPlayer`. The quickhack menu previews the bump on
+  `UI_HUDProgressBar.ProgressBump`.
+- **No decay.** The pool only fills. `UploadFromNPCToPlayerListener.OnStatPoolValueChanged` stops the trace when V
+  dies or enters combat, moves more than `RevealPositionMaxDistance` (50 m) from `LastPlayerHackPosition`, the scene
+  tier is ≥ 2 (unless `AllowTracingInTierN`), the tracer **and its whole squad** are down, or V has
+  `BaseStatusEffect.RevealInterrupted`. It then removes the pool, clears `IsBeingRevealed` and
+  `ForcedQHUploadAwarenessBumps`, and shows the failed text. `SystemCollapseModifyRevealBarEffector` (System Reset
+  perk) lowers the pool, or applies `RevealInterrupted` when the target is a netrunner.
+- **Completion** (`OnStatPoolMaxValueReached`): the tracer and every squadmate get `TryStartCombat`: hostile,
+  `AddThreat` at V's **current** position, and `TriggerSecuritySystemNotification(COMBAT)` (alerts the security area).
+- **HUD:** blackboard `UI_HUDProgressBar` (`Active`, `Header` = `Interactions.RevealPositionHack` caption,
+  `Progress`, texts `LocKey#92249`/`#92985`/`#15353`), drawn by `HUDProgressBarController`. The bar follows the pool.
+- **Enemy netrunners** also trace on their own: AI action `HackRevealPosition` (`netrunneractions.tweak`; alerted,
+  V within 30 m, restricted or dangerous zone, cooldown 40 s) uploads `AIQuickHack.HackReveal` (60 s, not scaled by
+  `HackRevealPositionModifier`, applies `StatusEffect.HackReveal`). It stops when V enters combat.
+- **Noticing otherwise:** dead bodies broadcast `DeadBody` stims (`ReactionManagerComponent`, `IsAlertedByDeadBody`,
+  security `ALARM`). NPC state changes run `NPCStatesComponent.ChangeHighLevelState`, which queues
+  `gameHighLevelStateDataEvent` to the NPC and to V. "Ally killed in sight" goes through the same stim and reaction
+  path **[details unverified]**. The trace itself does not react to alerts: only combat ends it.
+
+### F2.2 Prior art (Nexus summaries only; no files or pages read, permissions not checked, nothing copied)
+
+Reveal Position Quickly or Slowly (12982, speed), Trace Position Overhaul (12445, only expert netrunners trace),
+Heat And Trace Toggles (27543), No Reveal Position (36277), Block netrunner Hacks and Reveals (38701), Untraceable
+Quickhack (40034), Memory Wipe - No Trace on Spread (35499), several "Disable Reveal Position Hack". **None offers a
+capped or decaying trace.** Running any of them together with this feature is unsupported.
+
+### F2.3 Subtle vs. loud (proposed defaults)
+
+| Category (record `hackCategory`) | Vanilla | Proposed weight | Class |
+| --- | --- | --- | --- |
+| Covert: Ping, Sonic Shock, Memory Wipe, Whistle | no trace, bump 0 (Memory Wipe −25/−35) | unchanged | silent |
+| Control: Reboot Optics, Weapon Glitch, Cripple Movement, Cyberware Malfunction | trace, +15 | 25 | subtle |
+| Damage: Short Circuit, Overheat, Contagion, Synapse Burnout | trace, +30 | 40 | subtle |
+| Ultimate: Cyberpsychosis, Suicide, Detonate Grenade (System Reset: no trace, +50) | trace, +50 | 100 | loud |
+
+"Seen" is left to vanilla perception: an NPC that turns **Alerted** while a trace runs (a body, an ally killed, a
+visible effect) makes the trace **loud**. Combat ends the trace as in vanilla, since V is already fought.
+
+### F2.4 Suspicion model (mapped onto the vanilla bar)
+
+- **S** = the vanilla pool (0..100), so the vanilla HUD, perks, escape rules and completion all stay in place.
+- **C** = the ceiling. The trace's regen gets `rangeEnd = C`, so S fills at the (slider-scaled) vanilla rate up to C
+  and holds there. Trace start: C = weight of the starting hack's category. Each later bump that vanilla allows
+  (F2.1 gates): subtle → C += weight, capped at `suspicionCap`, and the vanilla instant bump is skipped; negative
+  (Memory Wipe) → vanilla bump, and C drops by the same amount; loud → C = 100 and the vanilla bump. Weights are
+  × V's `PlayerOnRevealHackProgressMultiplier`, so the bump perks keep their effect.
+- **Loud** (a loud hack, or an Alerted NPC with `alertLiftsCap`): C = 100 for the rest of this trace, so the vanilla
+  fill reaches the reveal. `loudRevealsInstantly` sets the pool to max instead.
+- **Decay:** after `holdSeconds` without a new bump, while V is **low** (not in combat, no member of the tracing squad
+  has V in sight via `SenseComponent.IsAgentVisible`, optionally crouched), C and S fall by `decayPerSecond`
+  (regen off, a `Decay` pool modifier on). Under 1 %: apply `RevealInterrupted`, which makes vanilla end the trace
+  cleanly with its "failed" text. A new trace then starts from 0 on the next traceable hack.
+- **Vanilla equivalence:** cap 100, all weights 100 and decay 0 give exactly vanilla. With the mode off, only the
+  speed slider applies.
+
+### F2.5 Hooks (all `@wrapMethod`; this set compiles with redscript 1.0.5 and 0.5.32 in a probe)
+
+`AIQuickHackAction.SetRegenBehavior`: rate × 1/`traceTimeMultiplier`, `rangeEnd` = C (requester V; records
+`HackRevealPosition`, `PreventionHackRevealPosition`, `HackReveal`). `QuickHackableQueueHelper.BumpQuickHackUploadStatPoolValue`
+(private static): C bookkeeping, skip subtle bumps. `NPCPuppet.OnStatusEffectApplied` (already wrapped for Ping): the
+category of the last traceable hack. `UploadFromNPCToPlayerListener.OnStatPoolValueChanged` and
+`OnStatPoolMaxValueReached`: trace start/end. `ReactionManagerComponent.OnHighLevelStateDataEvent`: Alerted → loud.
+A `BetterHacking.TraceSystem` (`ScriptableSystem`) holds S, C and the hold timer, and ticks every 0.5 s only while a
+trace runs. Category: `action.GetObjectActionRecord().HackCategory()`.
+
+### F2.6 Mod Settings (new categories on the same page; suspicion fields use `ModSettings.dependency`)
+
+| Category | Field | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| Trace | `traceEnabled` | Bool | true | Master switch for feature set 2 (off = vanilla) |
+| Trace | `traceTimeMultiplier` | Float 0.5..4.0, step 0.25 | 1.0 | Trace duration × (vanilla 60 s, police 40 s; perks still apply) |
+| Trace | `traceNetrunnerScan` | Bool | true | Also slow the alerted netrunners' own trace (`HackReveal`) |
+| Suspicion | `suspicionMode` | Bool | false | Capped, decaying trace (F2.4) |
+| Suspicion | `suspicionCap` | Int 50..95, step 5 | 85 | Highest level subtle hacks can raise the bar to |
+| Suspicion | `weightControl` / `weightDamage` / `weightUltimate` | Int 0..100, step 5 | 25 / 40 / 100 | Per category; 100 = loud |
+| Suspicion | `loudRevealsInstantly` | Bool | false | Loud = reveal now instead of an uncapped fill |
+| Suspicion | `alertLiftsCap` | Bool | true | An NPC turning Alerted makes the trace loud |
+| Suspicion | `holdSeconds` | Float 0..30, step 1 | 8 | Delay before decay starts |
+| Suspicion | `decayPerSecond` | Float 0..10, step 0.5 | 2.0 | % per second while V is low; 0 = no decay |
+| Suspicion | `decayOnlyCrouched` | Bool | false | "Low" also requires crouching |
+
+### F2.7 Interaction with feature set 1 and perks
+
+Ping is `Stealth`: it never traces, and auto-tagging is unaffected. The `NPCPuppet.OnStatusEffectApplied` wrap is
+shared: one cheap tag check serves both features. The tagging master switch does not cover feature set 2
+(`traceEnabled`). All vanilla trace perks keep working, because the model drives the vanilla pool: trace time
+(`ExtendRevealTime*`), bump reduction (the Intelligence perk and the deck ability, also applied to the weights),
+Overclock ignore, Sonic Shock, Memory Wipe (negative bump), Untraceable programs, System Reset, the 50 m escape.
+
+### F2.8 Feasibility, risks, tests
+
+**Feasible, redscript only** (no TweakXL or CET). Risks:
+
+- the `rangeEnd`/`Decay` behaviour of a stat pool that a listener watches is native **[unverified in game]**;
+  fallback: set S from the tick with `RequestSettingStatPoolValue`.
+- the menu preview still shows the vanilla bump: wrapping `GetAwarenessCost` would fix it, but its `== 0` also means
+  "untraceable".
+- an Alerted NPC far away making the trace loud (limit it to the tracing squad plus a radius).
+- squads in mixed states; save/load during a trace (the save lock `PlayerBeingHacked` blocks saving anyway).
+
+Tests (owner, in game): slider 2.0 doubles the time; Control hack with suspicion on: the bar stops at 25, decays after
+8 s, ends with the failed text; chaining 4 Control hacks stops at 85; Cyberpsychosis reveals; killing a guard in view
+of a squadmate lifts the cap; perks reduce the weights; 50 m escape and Memory Wipe still work; mode off = vanilla.
+
+### F2.9 Open questions for the owner
+
+1. Should suspicion mode be **on** by default (with the values above), or off (pure vanilla plus the slider)?
+2. Does "V stays low" mean unseen by the tracing squad (proposal), crouched, or both?
+3. When it is loud: an uncapped vanilla fill (proposal) or an instant reveal?
+4. Are the weights right (Control 25, Damage 40, Ultimate loud)? Should a kill by a Damage hack be loud by itself, or
+   only when someone sees it (proposal)?
+5. Should the slider also slow the enemy netrunners' own trace and the police trace (proposal: yes)?
+6. Should System Reset during a running trace count as Ultimate (loud) or as subtle?
 
 ## Feature set 3: vending machine hacking (owner request 2026-12-12; to be designed)
 
