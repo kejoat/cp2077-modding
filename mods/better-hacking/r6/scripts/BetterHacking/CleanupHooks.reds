@@ -15,6 +15,12 @@ protected func OnIncapacitated() {
   if IsDefined(system) {
     system.OnObjectDown(this);
   }
+  // Feature set 2: a down seen by a squadmate makes a running trace loud
+  // (only the ID is passed; the check runs next frame).
+  let trace: ref<TraceSystem> = TraceSystem.Get(this.GetGame());
+  if IsDefined(trace) && trace.IsTracking() {
+    trace.OfferDown(this.GetEntityID());
+  }
 }
 
 // Cameras and turrets (SecurityTurret and SurveillanceCamera call super).

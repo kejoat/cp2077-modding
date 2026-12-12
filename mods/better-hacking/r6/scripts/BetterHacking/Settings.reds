@@ -26,7 +26,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Safe mode")
-  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots) and death or defeat untags. Device Pings, optics, re-tag after EMP, budget replacement and the lifetime and distance cleanup are off.")
+  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots) and death or defeat untags. Device Pings, optics, re-tag after EMP, budget replacement and the lifetime and distance cleanup are off. Trace: only the time multiplier works; suspicion mode is off.")
   public let safeMode: Bool = false;
 
   // Ping auto-tag
@@ -158,11 +158,110 @@ public class Settings {
   @runtimeProperty("ModSettings.description", "Show a short on-screen message when a hold stage is reached.")
   public let holdFeedback: Bool = true;
 
+  // Trace (feature set 2)
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Trace")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Trace options")
+  @runtimeProperty("ModSettings.description", "Master switch for the trace options below (trace time and suspicion). Off: the trace is vanilla. Independent of the tagging switch.")
+  public let traceEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Trace")
+  @runtimeProperty("ModSettings.displayName", "Trace time multiplier")
+  @runtimeProperty("ModSettings.description", "How long a trace takes to fill, times the vanilla time (60 s for the trace a quickhack victim starts; perks and deck abilities still apply on top). 2 = twice as long. Applies from the next trace.")
+  @runtimeProperty("ModSettings.min", "0.5")
+  @runtimeProperty("ModSettings.max", "4")
+  @runtimeProperty("ModSettings.step", "0.25")
+  public let traceTimeMultiplier: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Trace")
+  @runtimeProperty("ModSettings.displayName", "Multiplier: netrunner traces")
+  @runtimeProperty("ModSettings.description", "Also apply the multiplier to the trace that alerted enemy netrunners start on their own.")
+  public let traceSlowNetrunners: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Trace")
+  @runtimeProperty("ModSettings.displayName", "Multiplier: police traces")
+  @runtimeProperty("ModSettings.description", "Also apply the multiplier to the police trace (40 s in vanilla) while the police is after you.")
+  public let traceSlowPolice: Bool = false;
+
+  // Suspicion (feature set 2)
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Suspicion mode")
+  @runtimeProperty("ModSettings.description", "Capped, decaying trace. Each subtle hack raises the highest level the trace bar can fill to; it stops there and, while nobody of the tracing squad sees you, goes down again until the trace fails. Loud hacks and kills seen by a squadmate remove the cap. Off: the vanilla trace (with the multiplier). Not active in Safe mode.")
+  public let suspicionMode: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Cap (%)")
+  @runtimeProperty("ModSettings.description", "Highest level subtle hacks can raise the trace bar to.")
+  @runtimeProperty("ModSettings.min", "50")
+  @runtimeProperty("ModSettings.max", "95")
+  @runtimeProperty("ModSettings.step", "5")
+  public let suspicionCap: Int32 = 85;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Control hack step (%)")
+  @runtimeProperty("ModSettings.description", "How much a control quickhack raises the cap level (vanilla bump: 15). Perks that reduce the trace bump also reduce this. 100 = loud.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let weightControl: Int32 = 25;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Damage hack step (%)")
+  @runtimeProperty("ModSettings.description", "How much a damage quickhack raises the cap level (vanilla bump: 30). 100 = loud.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let weightDamage: Int32 = 40;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Ultimate hack step (%)")
+  @runtimeProperty("ModSettings.description", "How much an ultimate quickhack raises the cap level (vanilla bump: 50). 100 = loud: the cap is removed and the bar fills at the normal speed.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let weightUltimate: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Seen kills are loud")
+  @runtimeProperty("ModSettings.description", "A kill or takedown during a trace that another squad member sees removes the cap. Unseen kills stay subtle.")
+  public let seenKillsLoud: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Hold before decay (s)")
+  @runtimeProperty("ModSettings.description", "Seconds after the last hack before the bar starts to go down.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.step", "1")
+  public let holdSeconds: Float = 8.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Suspicion")
+  @runtimeProperty("ModSettings.displayName", "Decay (% per s)")
+  @runtimeProperty("ModSettings.description", "How fast the bar goes down while nobody of the tracing squad sees you. 0 = no decay (the bar only stops at the cap).")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let decayPerSecond: Float = 2.0;
+
   // Debug
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: Ping sources, candidates, budget decisions, cleanup, hold stages, and a line before every game call the mod makes (to find the last action before a crash).")
   public let debugLog: Bool = false;

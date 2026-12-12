@@ -2,13 +2,18 @@
 
 # Better Hacking
 
-Hacking quality-of-life for Cyberpunk 2077. The first feature set is **tagging**: the Ping quickhack tags what it
-reveals, by type, within a tag budget that keeps the game's tag markers working. Holding the tag key removes tags in
-bulk. Pure redscript; all options are in Mod Settings.
+Hacking quality-of-life for Cyberpunk 2077. Two feature sets, each with its own master switch:
 
-Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51 scripts. In the first game test
+- **Tagging**: the Ping quickhack tags what it reveals, by type, within a tag budget that keeps the game's tag markers
+  working. Holding the tag key removes tags in bulk.
+- **Trace options**: a slower trace if you want one, and a capped, decaying trace ("suspicion") so subtle quickhacks
+  can be chained without being found, while loud ones still give you away.
+
+Pure redscript; all options are in Mod Settings.
+
+Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. In the first game test
 0.1.0 crashed the game after some Pings (issue #19); 0.1.1 is hardened against it but not yet confirmed in the game
-(see Known issues).
+(see Known issues). The trace options (0.2.0) are not tested in the game yet.
 
 ## Features
 
@@ -37,6 +42,23 @@ Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51
   budget slots.
 - **Re-tag after EMP** (off by default): EMP and some weapon mods tag a target while they last and then remove the tag,
   even if it was tagged before. With this option the tag is put back.
+- **Trace time multiplier** (default 1 = vanilla, 0.5 to 4): how long a trace takes to fill. Applies to the trace a
+  quickhack victim starts on you, and (switchable, on by default) to the enemy netrunners' own trace and the police
+  trace.
+- **Suspicion mode** (on by default). In vanilla, any quickhack without the stealth tag (everything except Ping, Sonic
+  Shock, Memory Wipe and System Reset) starts a 60 s trace; further hacks push the bar up at once, and it never goes
+  down. With suspicion mode:
+  - each subtle hack raises a **ceiling** (control +25, damage +40, at most 85 %); the bar fills to the ceiling at the
+    normal speed and stops there,
+  - 8 s after your last hack, while **nobody of the tracing squad sees you**, the bar goes down (2 % per second); when
+    it is empty, the trace fails,
+  - **loud** actions remove the cap and the bar fills to 100 % at the normal speed: ultimate hacks (Cyberpsychosis,
+    Suicide, Detonate Grenade) and kills or takedowns that another squad member sees. Unseen quickhack kills and
+    System Reset stay subtle.
+
+  Everything else stays vanilla: combat or moving 50 m away still ends the trace, Memory Wipe and System Reset still
+  lower the bar (and the ceiling with it), and the perks and deck abilities that lengthen the trace or reduce the bump
+  keep working (the bump perks also reduce the ceiling steps).
 - Debug log option for bug reports.
 
 ## Requirements
@@ -47,7 +69,8 @@ Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
 
-Codeware, TweakXL, Input Loader and Cyber Engine Tweaks are not needed. Tagging needs the Kiroshi optics (any), as in
+Codeware, TweakXL, Input Loader and Cyber Engine Tweaks are not needed (Codeware and Red File System are optional,
+for the debug log file only). Tagging needs the Kiroshi optics (any), as in
 vanilla.
 
 **Do not use together with** "Ping Tags Enemies" (CET or redscript version) or Clairvoyance: they tag on their own,
@@ -91,9 +114,24 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Tag key | Stage 1: same type (s) | 1.0 | 0.5 to 5 in steps of 0.5 |
 | Tag key | Stage 2: everything (s) | 2.0 | 0.5 to 5 in steps of 0.5; if not above stage 1, stage 1 + 0.5 s is used |
 | Tag key | Show stage messages | on | On-screen message when a hold stage is reached |
+| Trace | Trace options | on | Master switch for the trace and suspicion options. Off: the trace is vanilla. Independent of "Enabled" |
+| Trace | Trace time multiplier | 1 | 0.5 to 4 in steps of 0.25. Fill time times the vanilla time (60 s; perks still apply on top). Applies from the next trace |
+| Trace | Multiplier: netrunner traces | off | Also apply the multiplier to the trace alerted enemy netrunners start on their own |
+| Trace | Multiplier: police traces | off | Also apply the multiplier to the police trace (40 s in vanilla) |
+| Suspicion | Suspicion mode | on | Capped, decaying trace (see Features). Off: vanilla trace with the multiplier. Off in Safe mode |
+| Suspicion | Cap (%) | 85 | 50 to 95 in steps of 5. Highest level subtle hacks can raise the bar to |
+| Suspicion | Control hack step (%) | 25 | 0 to 100 in steps of 5 (vanilla bump 15). 100 = loud |
+| Suspicion | Damage hack step (%) | 40 | 0 to 100 in steps of 5 (vanilla bump 30). 100 = loud |
+| Suspicion | Ultimate hack step (%) | 100 | 0 to 100 in steps of 5 (vanilla bump 50). 100 = loud |
+| Suspicion | Seen kills are loud | on | A kill or takedown during a trace that another squad member sees removes the cap |
+| Suspicion | Hold before decay (s) | 8 | 0 to 30. Seconds after the last hack before the bar goes down |
+| Suspicion | Decay (% per s) | 2 | 0 to 10 in steps of 0.5. 0 = no decay (the bar only stops at the cap) |
 | Debug | Debug log | off | Verbose log for bug reports |
 
 "Devices" in the hold stage means access points and other devices together.
+
+Cap 100 is not offered: with all steps at 100 and decay 0, suspicion mode behaves like the vanilla trace except that
+a loud hack does not jump the bar; to get the vanilla trace, turn suspicion mode off.
 
 ## Known issues
 
@@ -109,6 +147,23 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
   had been pinged themselves, and auto-tags stay until death, defeat or the tag key removes them.
 
 ## Known limits
+
+Trace options (0.2.0):
+
+- **Not tested in the game yet.** Two engine details are assumed from the scripts: that the trace bar's
+  regeneration stops at its range end (if not, the mod clamps the bar every 0.5 s), and that the squad's sight check
+  works on a body (a kill also counts as seen if a squadmate sees you at that moment).
+- The quickhack menu still previews the vanilla bump on the trace bar; with suspicion mode the real change is the
+  ceiling step.
+- The start ceiling uses the category of the last quickhack you started on an NPC (within a minute); with several
+  hacks queued on different targets it can pick the wrong one.
+- Kills right before the trace starts (the hack that starts it also kills) are not checked for witnesses.
+- If the "trace interrupted" signal does not end a trace (it should; the game uses the same one for System Reset on a
+  netrunner), the bar is held empty instead until the trace ends by itself.
+- Other trace mods (reveal speed, no trace, untraceable hacks) are not supported together with this feature set;
+  turn "Trace options" off when using one.
+
+Tagging:
 
 - **Barely tested in the game.** Every hook follows the game's 2.51 scripts, but timings and some engine behaviour
   can only be checked in the game (see DESIGN.md, "Implementation notes").
@@ -143,7 +198,8 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 ## For developers
 
 - `tests/tagging_ref.py` is a reference model of the pure decision logic (type classification, Ping window, budget
-  eviction, hold stages, lifetime) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror. Run the
+  eviction, hold stages, lifetime) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror.
+  `tests/trace_ref.py` does the same for the trace logic in `TraceLogic.reds` (rate, ceiling steps, the tick). Run the
   tests from the repository root: `python -I -m unittest discover -s mods/better-hacking/tests`.
 - Design and research notes: [DESIGN.md](DESIGN.md).
 

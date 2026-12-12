@@ -4,8 +4,8 @@
 
 Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked); the first game test crashed after some
 Pings (issue #19), and v0.1.1 is hardened against it (see "Crash analysis (v0.1.1)"), not yet confirmed in the game. See
-"Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 (trace) is designed, not
-implemented.
+"Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 (trace) is implemented as
+v0.2.0 (compile-checked, unit-tested, not tested in the game; see "Implementation notes (v0.2.0)" at the end).
 Research date: 2026-12. Scripts were checked against the
 2.51 script bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). TweakDB facts come from the REDmod tweak
 sources that ship with the game. Their patch level is not stated, but they match the 2.51 scripts wherever both were
@@ -412,7 +412,7 @@ suspicion is on what the mod makes the engine do with objects that are in transi
 
 Not done: the exact engine caller of the broken handle is unknown without a stack with symbols or the new debug log.
 
-## Feature set 2: trace and detection while hacking (design 2026-12-12, not implemented)
+## Feature set 2: trace and detection while hacking (design 2026-12-12, implemented in v0.2.0)
 
 Owner request: (a) a slider for a **slower trace**; (b) a **capped, decaying suspicion**: each hack raises the trace
 bar for a while, but it stops growing and decays while V stays low, so subtle hacks can be chained; loud hacks (kills
@@ -587,3 +587,91 @@ Candidate features for the owner to pick (all in Mod Settings, default vanilla):
 4. Loud on their own: **Ultimate hacks** and **kills seen by another squad member**. A quickhack kill nobody sees stays
    subtle. **System Reset stays subtle** (vanilla stealth). Control +25 / Damage +40 as the default ceiling steps.
 5. Open question 5 (slider also for netrunner/police traces) not decided yet: default = player trace only.
+   **v0.2.0:** two switches, "Multiplier: netrunner traces" and "Multiplier: police traces", both **off** by default
+   (= the recorded default, player trace only); the owner can widen it per switch. Final answer still open. With the
+   multiplier at its default of 1 the switches change nothing.
+
+## Implementation notes (v0.2.0, feature set 2)
+
+Files: `TraceLogic.reds` (pure logic, mirrored by `tests/trace_ref.py`), `TraceSystem.reds` (state, tick),
+`TraceHooks.reds` (wraps), one call in `CleanupHooks.reds` (downs), settings in `Settings.reds`. Checked against the
+2.51 dump; nothing tested in the game.
+
+- **Hooks.** `AIQuickHackAction.SetRegenBehavior(gameInstance)`, after the vanilla body: for an upload whose
+  requester is V, the source comes from the action ID (`HackRevealPosition` = player trace,
+  `PreventionHackRevealPosition` = police, `HackReveal` = netrunner). `QuickHackableQueueHelper.PutActionInQuickhackQueue`
+  (public static) records the hack category of V's last quickhack on an NPC.
+  `QuickHackableQueueHelper.BumpQuickHackUploadStatPoolValue` (private static) is the only wrap that may skip the
+  original: a positive bump during a tracked trace. `NPCPuppet.OnIncapacitated` (existing wrap) passes the ID of a down
+  during a tracked trace. Not used from F2.5: `UploadFromNPCToPlayerListener.*` and
+  `ReactionManagerComponent.OnHighLevelStateDataEvent` (polling in the tick is simpler and touches no vanilla callback).
+- **Speed.** All three trace sources are created with `m_scaleUploadTime == false` (`isRevealPositionAction` is true
+  for them; for the netrunner's `HackReveal` it is set in the AI action that sends the `HackTargetEvent`), so the
+  vanilla rate is `100 / GetActivationTime()`. The wrap recomputes it rather than reading back the modifier vanilla just
+  requested (that request may still be queued), divides it by the clamped multiplier and requests the regeneration
+  modifier again the way vanilla does (`GetModifier`, change `enabled`/`valuePerSec`/`rangeEnd`, `RequestSettingModifier`).
+  Actions with `m_scaleUploadTime` are left alone. Netrunner and police traces follow the multiplier only with their
+  switch on (decision 5).
+- **Start ceiling.** A trace starts from a status effect, not from an action, so the category comes from V's last
+  `PutActionInQuickhackQueue` on an NPC within 60 s (fallback: Control). Ultimate, or any weight of 100, is loud from
+  the start (no tracking). The weights are multiplied by V's `PlayerOnRevealHackProgressMultiplier`; values of 0 or
+  less count as 1, so a missing stat cannot silence every trace.
+- **Bumps (decision 3).** Positive vanilla cost: the vanilla bump is skipped and C rises by the weight (capped). Loud:
+  C = 100, also without the vanilla bump (no instant jump); the system then hands the trace back to vanilla
+  (regeneration to 100, tracking stops, later bumps are vanilla). Zero or negative cost: vanilla. The vanilla gates
+  (Overclock ignore, Sonic Shock jam, `DisallowsAwarenessBumpInQueue`) run before the bump function, so they block the
+  ceiling step too.
+- **Tick** (every 0.5 s sim time, only while a player trace is tracked; a token per trace makes stale callbacks do
+  nothing). `BHTraceTick` decides from the bar S, the previous S, C, the time since the last hack, and "low":
+  - A drop of S by more than 0.5 that the mod did not make (Memory Wipe, System Reset, other mods) lowers C by the
+    same amount, so the relief is kept instead of refilled.
+  - Fill: the native regeneration runs up to `rangeEnd = C`. An overshoot of more than 0.5 is clamped (fallback in case
+    the native range end is not honoured).
+  - Hold: the vanilla listener checks combat, distance, scene tier, squad and `RevealInterrupted` only in
+    `OnStatPoolValueChanged`, which does not fire while the bar stands still. The tick therefore nudges the value
+    (C − 0.04 and C − 0.02 alternately) so those checks keep running.
+  - Decay (after `holdSeconds` since the last hack, decay > 0, and nobody of the tracing squad sees V by
+    `SenseComponent.IsAgentVisible`): regeneration off; S and C fall together from min(S, C). Below 1 % the tick applies
+    `BaseStatusEffect.RevealInterrupted` and writes 0.5 and 0 alternately until vanilla ends the trace with its "failed"
+    text (as the System Reset effector does for netrunners). After 10 ticks without success it removes the effect and
+    holds an empty bar (C = 0) instead; the trace then ends by vanilla rules.
+  - Seen while decaying: regeneration back on, up to the current (lowered) C.
+
+  Tracking ends when the pool is gone or `IsBeingRevealed()` is false (after a 1.5 s start grace), when another upload
+  on V sets the regeneration (it owns the shared pool now), when suspicion mode is switched off (the trace is handed
+  back uncapped), or at session end.
+- **Loud by a down (decision 4).** A death or defeat during a tracked trace is checked next frame: loud if an active
+  member of the tracing squad (tracer and squadmates, read once per trace) or of the victim's squad, other than the
+  victim, sees the victim or V. Whether `IsAgentVisible` works on a dead body is **[unverified]**; seeing V is the
+  fallback. Downs before the trace start are not checked.
+- **Settings vs. F2.6.** Renamed `traceNetrunnerScan` to `traceSlowNetrunners`; added `traceSlowPolice` (decision 5:
+  both default off = player trace only) and `seenKillsLoud` (decision 4). Removed `loudRevealsInstantly` (decision 3), `decayOnlyCrouched`
+  (decision 2) and `alertLiftsCap`: a hacked NPC and its squad turn alerted in vanilla anyway, which would make nearly
+  every trace loud; decision 4 names the loud cases instead. `suspicionMode` defaults to on (decision 1).
+  `ModSettings.dependency` is not used (not tried in this project yet); the descriptions say what depends on what.
+- **Safe mode** turns suspicion mode off (no tick, no bump skip, no down checks). The multiplier stays: it is one
+  regeneration request right after the vanilla one.
+- **Crash hardening** as in 0.1.1: hooks store numbers and entity IDs only; the tick and the down check look up every
+  puppet by ID and check `IsAttached()` and `ScriptedPuppet.IsActive` before use; no strong references across frames
+  (callbacks hold a `wref` to the system); arrays are bounded (squad 32, witnesses 48, downs 16); every loop runs over
+  such an array; nothing runs in the main menu or on loading screens (the tick only starts from a trace in the game);
+  no Mod Settings writes.
+- **Not persisted.** Saving is locked during a trace (`PlayerBeingHacked`), so there is nothing to save.
+
+In-game test checklist (owner; turn on Debug log, the `trace:` lines show each step):
+
+1. Multiplier 2, suspicion off: a Control hack's trace takes about 2 minutes instead of 1. Multiplier 1: vanilla. An
+   enemy netrunner's own trace and the police trace are slower only with their switch on.
+2. Suspicion on (defaults), one Control hack, stay hidden: the bar stops at 25, about 8 s after the hack it goes down,
+   and the trace ends with the "failed" text. Log: `start`, `decay starts`, `bar empty`, `tracking stops`.
+3. Four Control hacks in a row: the bar stops at 85 and never reaches 100.
+4. While the bar is held or decaying, step into a guard's view: the decay stops (`decay stops (seen)`).
+5. Cyberpsychosis or Suicide during a trace: the cap goes and the bar fills to 100 at the normal speed, without a jump.
+6. Kill a guard with a quickhack in view of a squadmate during a trace: loud (`down ... was seen`). A kill nobody sees
+   stays subtle.
+7. Memory Wipe and System Reset during a trace: the bar drops and stays lower (`ceiling follows a drop`).
+8. Entering combat and moving 50 m away still end the trace, also while the bar is held at the cap.
+9. Bump perks (Intelligence perk, deck ability): smaller ceiling steps. Trace time perks: slower fill.
+10. Safe mode on: no suspicion (vanilla bar), the multiplier still applies. "Trace options" off: fully vanilla.
+11. Ping and the tagging features are unaffected; quickhacking during a netrunner's own trace works as in vanilla;
+    quitting to the main menu during a trace leaves nothing running.

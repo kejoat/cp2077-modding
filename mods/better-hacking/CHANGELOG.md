@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Feature set 2: trace and detection options (issue #11). Compile-checked and unit-tested, not yet tested in the game.
+
+- **Trace time multiplier** (0.5 to 4, default 1 = vanilla): how long a trace takes to fill. Always applies to the
+  trace that a quickhack victim starts on you; two switches (both off by default) also apply it to the enemy
+  netrunners' own trace and to the police trace.
+- **Suspicion mode** (on by default): the trace bar gets a ceiling. Each subtle hack raises the ceiling instead of
+  bumping the bar (control +25, damage +40, up to a cap of 85); the bar fills to the ceiling at the normal speed and
+  stops there. 8 s after the last hack, while nobody of the tracing squad sees you, the bar goes down by 2 % per second;
+  when it is empty the trace fails (the vanilla "failed" message). Ultimate hacks and kills or takedowns seen by
+  another squad member are loud: the cap is removed and the bar fills to 100 % at the normal speed (no instant
+  reveal). Memory Wipe, System Reset, the 50 m escape, combat and all trace perks keep their vanilla effect; the
+  bump-reducing perks also reduce the ceiling steps.
+- New Mod Settings categories "Trace" and "Suspicion"; "Debug" moved to the end. A separate master switch ("Trace
+  options") turns the whole feature set off; the tagging master switch does not affect it.
+- Safe mode also turns suspicion mode off (the multiplier still works).
+- Debug log: trace start (source, category, ceiling, rate), hacks during the trace, decay start and stop, interrupt,
+  and every regeneration change.
+
 ## 0.1.1 (unreleased)
 
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/better-hacking.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
