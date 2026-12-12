@@ -280,3 +280,17 @@ first feature set.
 5. **Optics auto-tag** (enemies revealed by optics cyberware): a toggle, **default off** (it uses the scarce tag slots). **Re-tag after EMP:** a toggle, **default off**.
 6. Tag budget: default 16, from the native marker pool (≈16 at 4K and above, ≈32 at 1440p and below). The oldest
    auto-tags drop first; manual tags are never dropped. Raising the pool needs a RED4ext plugin (separate idea issue).
+
+## Feature set 2: trace and detection while hacking (owner request 2026-12-12; to be researched and designed)
+
+Vanilla: quickhacking can start a **trace** (a HUD bar). When it completes, V's position is revealed and enemies are
+alerted. The exact rules are **unverified**: what starts and fills a trace (every hack, the target, onlookers, enemy
+netrunners), how it decays, and how perks and cyberware change it. Research them in the 2.51 scripts before designing.
+
+Requested options (Mod Settings):
+- a) **Slower trace:** a multiplier/slider for the trace duration.
+- b) **Capped, decaying suspicion:** each hack raises the trace bar for a while, but it stops growing and **decays**
+  while V stays low. Stealthy play can then chain subtle hacks without an inevitable reveal. Loud hacks (kills in
+  plain sight, obvious effects) should still raise it strongly or reveal instantly; weight by hack type and by whether
+  the effect was seen.
+- Defaults should stay close to vanilla; everything switchable.
