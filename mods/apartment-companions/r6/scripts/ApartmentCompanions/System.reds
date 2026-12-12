@@ -4,7 +4,8 @@
 // One scriptable system per game session. It reads the vanilla quest facts,
 // keeps the mod's own state in quest facts (saved with the game, harmless
 // after an uninstall) and runs a light poll every 2 s of real time: a few
-// GetFact calls, the player's quest items and two distance checks.
+// GetFact calls, the player's quest items and two distance checks. Near
+// Nibbles, Petting.reds runs its own short prompt loop.
 //
 // Vanilla facts (verified in the 2.51 quest files, see DESIGN.md):
 //   mws_wat_02_egg_placed, mws_wat_02_iguana_hatched  iguana quest mws_wat_02
@@ -31,6 +32,14 @@ public class ApcoSystem extends ScriptableSystem {
   private let m_generation: Int32;
   private let m_placedListener: Uint32;
   private let m_writingRows: Bool;
+  // Status rows (issue #20 lesson): never written from a menu or settings
+  // callback; RefreshStatusRows only marks them, the gameplay tick writes.
+  private let m_rowsDirty: Bool;
+  private let m_rowsClearHatch: Bool;
+  private let m_lastIguanaRow: String;
+  private let m_lastCatRow: String;
+  private let m_petting: ref<ApcoPetting>;
+  private let m_cat: wref<NPCPuppet>;
 
   // Snapshot of the game state, refreshed by ReadState().
   private let m_now: Int32;
@@ -61,11 +70,17 @@ public class ApcoSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_settings = ApcoSettings.Create();
     ApcoRegisterChangeListener(this);
-    ApcoDebug(this.m_settings, "loaded v0.1.1 (session start)");
+    this.m_petting = new ApcoPetting();
+    this.m_petting.Init(this);
+    ApcoDebug(this.m_settings, "loaded v0.2.0 (session start)");
   }
 
   public func OnDetach() {
     this.m_generation += 1;
+    if IsDefined(this.m_petting) {
+      this.m_petting.Shutdown();
+    }
+    this.m_petting = null;
     this.UnregisterFactListener();
     ApcoUnregisterChangeListener(this);
     if IsDefined(this.m_settings) {
@@ -76,6 +91,21 @@ public class ApcoSystem extends ScriptableSystem {
 
   public func GetSettings() -> ref<ApcoSettings> {
     return this.m_settings;
+  }
+
+  // Snapshot value, refreshed every tick (Petting.reds).
+  public func IsCatAdopted() -> Bool {
+    return this.m_catAdopted;
+  }
+
+  // From the NPCPuppet hook in Petting.reds (also before a player exists:
+  // only the reference is kept).
+  public func OnCatAttached(cat: ref<NPCPuppet>) {
+    this.m_cat = cat;
+  }
+
+  public func GetCat() -> ref<NPCPuppet> {
+    return this.m_cat;
   }
 
   // Mod Settings callback (by name), after the user applied changes. The next
@@ -100,6 +130,9 @@ public class ApcoSystem extends ScriptableSystem {
     this.ReadState();
     this.TrackEgg();
     this.RefreshStatusRows(false);
+    if IsDefined(this.m_petting) {
+      this.m_petting.OnPlayerReady(player);
+    }
     this.m_generation += 1;
     this.ScheduleTick();
     ApcoDebug(this.m_settings, "player ready, game minute " + IntToString(this.m_now));
@@ -122,6 +155,10 @@ public class ApcoSystem extends ScriptableSystem {
     this.UpdateHeist();
     this.UpdateVisits();
     this.PumpMessages();
+    if IsDefined(this.m_petting) {
+      this.m_petting.OnSlowTick();
+    }
+    this.FlushStatusRows();
     this.ScheduleTick();
   }
 
@@ -409,17 +446,40 @@ public class ApcoSystem extends ScriptableSystem {
     this.m_queueWait = 3;
   }
 
-  // Called when the pause menu opens, on player ready and after Hatch now.
+  // Marks the status rows for the next gameplay tick (player ready, Hatch
+  // now). Writing them (ModSettings.AcceptChanges rewrites user.ini, re-runs
+  // the key binding pass and calls every mod's OnModSettingsChange) never
+  // happens inside a menu or settings callback (issue #20).
   public func RefreshStatusRows(clearHatchNow: Bool) {
-    if !IsDefined(this.m_settings) || !IsDefined(this.m_player) {
+    this.m_rowsDirty = true;
+    if clearHatchNow {
+      this.m_rowsClearHatch = true;
+    }
+  }
+
+  // Runs at the end of each tick (every 2 s in the world): writes the rows
+  // when they were marked or their text changed, so they are current before
+  // the player opens the pause menu. Compare before write: no write when
+  // nothing changed.
+  private func FlushStatusRows() {
+    if !IsDefined(this.m_settings) || !IsDefined(this.m_player) || this.m_writingRows {
       return;
     }
-    this.ReadState();
+    let iguana: String = this.IguanaStatusText();
+    let cat: String = this.CatStatusText();
+    if !this.m_rowsDirty && Equals(iguana, this.m_lastIguanaRow) && Equals(cat, this.m_lastCatRow) {
+      return;
+    }
     this.m_writingRows = true;
-    let ok: Bool = ApcoWriteSettingRows(this.IguanaStatusText(), this.CatStatusText(), clearHatchNow);
+    let ok: Bool = ApcoWriteSettingRows(iguana, cat, this.m_rowsClearHatch);
     this.m_writingRows = false;
-    if !ok {
-      ApcoDebug(this.m_settings, "status rows not written (Mod Settings missing or unsaved changes)");
+    if ok {
+      this.m_rowsDirty = false;
+      this.m_rowsClearHatch = false;
+      this.m_lastIguanaRow = iguana;
+      this.m_lastCatRow = cat;
+    } else {
+      ApcoDebug(this.m_settings, "status rows not written (Mod Settings missing or unsaved changes), retry next tick");
     }
   }
 }
@@ -464,17 +524,5 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
   return result;
 }
 
-// Pause menu opened: rewrite the status rows before the player can open the
-// Mods page.
-@wrapMethod(PauseMenuGameController)
-protected cb func OnInitialize() -> Bool {
-  let result: Bool = wrappedMethod();
-  let owner: ref<GameObject> = this.GetPlayerControlledObject();
-  if IsDefined(owner) {
-    let sys: ref<ApcoSystem> = ApcoSystem.Get(owner.GetGame());
-    if IsDefined(sys) {
-      sys.RefreshStatusRows(false);
-    }
-  }
-  return result;
-}
+// (0.2.0) No pause-menu hook any more: the status rows are kept current by
+// the gameplay tick (FlushStatusRows), never written from a menu callback.

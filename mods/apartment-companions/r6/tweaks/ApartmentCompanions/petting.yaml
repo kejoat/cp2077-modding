@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Apartment Companions: the optional petting buff (setting "Petting: buff", off
+# by default). Read by TweakXL; without TweakXL the record is missing and the
+# mod skips the buff. Built on the game's own apartment buff records
+# (HousingStatusEffect.*, player_housing.tweak): same buff type and the same
+# +5% stamina regeneration package as "Energized", own name, 10 minutes.
+
+ApartmentCompanions.NibblesPurrDuration:
+  $base: HousingStatusEffect.EnergizedDuration
+  statModifiers:
+    - $type: ConstantStatModifier
+      statType: BaseStats.MaxDuration
+      modifierType: Additive
+      value: 600
+
+ApartmentCompanions.NibblesPurr:
+  $base: HousingStatusEffect.Energized
+  duration: ApartmentCompanions.NibblesPurrDuration
+  packages:
+    - HousingStatusEffect.IncreasedStaminaRegen
+  uiData:
+    $type: StatusEffectUIData
+    displayName: Purring Companion
+    description: Nibbles is happy. Stamina regenerates 5% faster.
+    iconPath: energized_icon

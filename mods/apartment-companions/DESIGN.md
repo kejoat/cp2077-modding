@@ -2,8 +2,8 @@
 
 # apartment-companions: design
 
-Status: v0.1.0 implemented without cat petting (see "Implementation notes (v0.1.0)" at the end); not yet tested in
-the game. Research date: 2026-12, game 2.51 + Phantom Liberty.
+Status: v0.2.0 implemented: v0.1.0 (see "Implementation notes (v0.1.0)") plus petting without an animation (see
+"Cat petting: feasibility" and "Implementation notes (v0.2.0)" at the end); not yet tested in the game. Research date: 2026-12, game 2.51 + Phantom Liberty.
 Items marked **[unverified]** must be checked in the game or in the game files before they are built on.
 
 Goal: small quality-of-life features for V's pets in the Megabuilding H10 apartment, all configured through
@@ -188,7 +188,7 @@ injected into the vanilla q005 entry]**. More effort and binary assets: phase 2 
 | --- | --- |
 | Hint "how to get Nibbles" (owner idea) | while `nibbles_unlocked` = 0. Before `q101_done`: "A stray cat shows up outside V's door after Playing for Time." After it: "Leave cat food in the bowl outside V's door, go away, come back after about 4 hours, then pick the cat up." Shown near the cat spot or on entering V's room, once per visit, and in the cat status line. Optional: say whether V carries cat food (`LowQualityFood11`) |
 | Status line | "Adopted" / "Not adopted" (+ hint) |
-| Petting | **not feasible in redscript only.** Script cannot add an interaction to a community NPC and play a synced player+cat animation (that needs a scene or workspot). v1: recommend Pet Your Cat (soft dependency) and touch none of its files. Phase 2 option: own ArchiveXL-injected quest phase + small `.scene` that shows "[Pet]" near Nibbles when `nibbles_unlocked` = 1 and plays the vanilla synced pet animations. No vanilla files are replaced, but it must not take the cat while a vanilla scene drives it **[risk]**, and it duplicates Pet Your Cat if both are installed |
+| Petting | Superseded on 2026-12-13 (see "Cat petting: feasibility"): a reaction-only petting is feasible in redscript and ships in v0.2.0; the animated version still needs the asset route. Original text: **not feasible in redscript only.** Script cannot add an interaction to a community NPC and play a synced player+cat animation (that needs a scene or workspot). v1: recommend Pet Your Cat (soft dependency) and touch none of its files. Phase 2 option: own ArchiveXL-injected quest phase + small `.scene` that shows "[Pet]" near Nibbles when `nibbles_unlocked` = 1 and plays the vanilla synced pet animations. No vanilla files are replaced, but it must not take the cat while a vanilla scene drives it **[risk]**, and it duplicates Pet Your Cat if both are installed |
 | Petting options (phase 2) | `pettingEnabled` Bool; `petCooldownMin` Int 0..120; `purr` Bool (vanilla events `anm_cat_purring_start/stop`); `petBuff` Bool, off by default (a short TweakXL status effect, if the owner wants gameplay) |
 | Other apartments (idea, out of scope) | Nibbles exists only in H10. Other apartments would need an own community/spawner, a streaming-sector addition and quest logic (third-party "Apartment Cats" mods add separate cats). Open question, own issue if wanted |
 
@@ -331,7 +331,8 @@ Where the code deviates from the design above, and why:
    listener on `mws_wat_02_egg_placed` record the start. Further facts: `apco_hatched_by_mod`, `apco_egg_restored`,
    `apco_heist_hint_done`, `apco_egg_taken_hint_done`. The clock runs even while the iguana features are off, so
    switching them on later still knows the placement time.
-3. **Status rows (3.2), decision 2.** Rewritten on player ready, when the pause menu opens
+3. **Status rows (3.2), decision 2.** (0.2.0: written by the gameplay tick only, see "Fixed in 0.2.0" below.)
+   Originally rewritten on player ready, when the pause menu opens
    (`PauseMenuGameController.OnInitialize`) and after "Hatch now": `SetValue` on the `ModConfigVarString` rows plus
    `ModSettings.AcceptChanges()`, skipped while `changesRequested` is set. The same call switches "Hatch now" off.
    The settings-change listener ignores the changes the mod accepts itself.
@@ -358,3 +359,112 @@ its item through `GetItemList` from `OnGameAttached`/`OnInventoryFilledEvent`; t
 
 In-game test plan: the nine scenarios in section 5, plus "Hatch now" with no egg placed (message, switch resets),
 the status rows after hatching, and the Heist highlight switched off and on while near the egg.
+
+## Cat petting: feasibility (2026-12-13)
+
+Research for decision 6, done offline against the 2.51 game files (WolvenKit.CLI 9.1.1 `unbundle` + `convert
+serialize`, the decompiled `final.redscripts`, the REDmod tweak sources). Nothing from "Pet Your Cat" was used.
+
+### What vanilla has
+
+| What | Finding | Evidence |
+| --- | --- | --- |
+| Cat entity | `Character.q003_cat : Quest_NPC_Base` (`q003.tweak`), class `NPCPuppet`, template `base\quest\main_quests\prologue\q003\characters\q003_nibbles.ent`; spawned by community `q003_nibbles.community` (entry "Nibbles", phases sleep_1..5, lie_0/1, scratch_1/2, eat_1/2/5, idle_1..5, `synced_iguana`, `q003_cat_spot_eat`, `q003_cat_flat_clean`). Phantom Liberty's q303 reuses the same `.ent` under its own record | tweak, community JSON |
+| Components | meshes, `moveComponent`, `entAnimatedComponent`, `entAnimationControllerComponent`, `gameaudioSoundComponent`, `gameScanningComponent`, `gameTargetingComponent`, `AIHumanComponent`, a collider. **No `gameinteractionsComponent` and no workspot component**, so the cat offers no interaction layer and cannot act as a workspot "device" | entity JSON |
+| Photo-mode Nibbles | `Character.Nibbles_Puppet_Photomode` → `base\quest\minor_quests\mq000\characters\nibbles.ent` (full NPC template with an interaction component; photo mode only) | tweak, entity JSON |
+| Cat workspots | `base\workspots\animals\cat\cat__{lie__01, sit__01, sleep__01, sleep__02, scratching__01, sit_ground__clean_self__01, sit_ground_food__eat__01}.workspot`: one clip each, no reactions or extra entries, so `SendReactionSignal`/`SendJumpToAnimEnt` have nothing to switch to | workspot JSON |
+| Cat clips | `base\animations\items\environment\animal\cybercat.anims`: `cat__sit__01`, `cat__lie__01`, `cat__sleeping__01/02`, `cat__scratching__01`, `cat_clearing_his_body`, `cat__jump_down__01`, `drinking` | anims JSON |
+| Petting clips | `synced__pet_cat__forward__01__player` + `synced__pet_cat__01_man_player_1` in `base\animations\quest\main_quests\part1\q115\q115_02a_ripperdoc_death\synced\synced__q115_02a_ripperdoc_death__man_player_1.anims`; cat side `synced__pet_cat__forward__01___cat` + `synced__pet_cat__01_cat__sit__01` in `..._death__cat.anims`. Used only by scenes (`q003_08_stout.scene` "[Pick up]" / `catch_cat`, and q115) | anims + scene JSON |
+| Sounds | anim sound events `amb_g_city_el_animals_01_cat_purr_01` and `amb_g_city_el_animals_01_cat_meow_01` (in `cybercat.anims` and the synced pet clips) | anims JSON |
+| Vanilla petting | only inside scenes: the adoption pick-up (q003) and the iguana's "[Pet]" (`mws_wat_02.scene`, `synced__pet_iguana__forward__01_*`). After adoption vanilla has no "pet the cat" choice | scene JSON |
+| Scene choices | dialog-style choices go through the `UIInteractions.DialogChoiceHubs` blackboard; world interactions through `UIInteractions.InteractionChoiceHub` + `VisualizersInfo`, drawn by `interactionWidgetGameController`, which only reads the blackboard. No vanilla script builds these structs; the native interaction system writes them | decompiled scripts |
+| Buff precedent | `HousingStatusEffect.Rested/Refreshed/Energized` (`player_housing.tweak`): `StatusEffect` records with plain `uiData` strings; the buff bar shows `DisplayName()`/`Description()` with `SetText`, so plain English strings work | tweak, `BuffListItemLogicController` |
+
+### Routes
+
+| Route | What it needs | Verdict |
+| --- | --- | --- |
+| A. Native interaction layer on the cat | an ArchiveXL `.ent` patch that adds a `gameinteractionsComponent` with a layer and an `Interactions.*` record (TweakXL) to `q003_nibbles.ent`, then `InteractionChoiceEvent` handling in script | possible, but a hand-built binary component patch that can't be checked offline; it also changes the cat in Phantom Liberty's q303. Not now |
+| B. Synced player + cat animation | either an ArchiveXL-injected quest phase + new `.scene` (scene graph, performer setup, the two synced clips), or a new `.workspot` + a helper entity with a workspot component for `WorkspotGameSystem.PlayInDevice` | possible only with new WolvenKit-authored assets (no script API plays a synced clip on the player). Scene graphs can't be authored or tested reliably from the CLI. **Not built**: needs the WolvenKit GUI and in-game iteration |
+| C. Script prompt + reaction | redscript only: find Nibbles (`NPCPuppet.OnGameAttached`, record `Character.q003_cat`), show a "Pet" prompt through the `InteractionChoiceHub` blackboard when V looks at the cat up close and no other prompt or dialog is active, catch the interaction key (`Choice1`, context `InteractionActions` inside `UIExploration`), then purr sound on the cat + on-screen message + optional TweakXL buff | **feasible, built in v0.2.0** (below). No animation: V's hands don't move and the cat keeps its current workspot clip |
+
+**Verdict:** a reaction-only petting (route C) is feasible in redscript (+ optional TweakXL for the buff). Real
+petting animations need new assets (route B) and stay a later option. **[unverified until tested in game]:** that
+the hand-written hub shows in the interaction widget, that `Choice1` reaches a player input listener while no native
+interaction is active, and that the purr event plays on the cat's sound component.
+
+What route B would need, for a later step: a WolvenKit project with (1) a quest phase injected through ArchiveXL
+(`quest: phases:` under `base\quest\cyberpunk2077.quest`) that pauses on `nibbles_unlocked` and V near the cat, (2) a
+small `.scene` with V and `#q003_nibbles` as performers, an interaction choice "[Pet]" and a section that plays the
+synced pair `synced__pet_cat__forward__01__player` / `___cat` from the q115 anims files, (3) a way to release the
+cat back to its community workspot afterwards. Risks: the scene takes the cat away from its community phase, can
+clash with the vanilla iguana/cat scene (`synced_iguana`) and with "Pet Your Cat", and only an in-game loop can tune
+the alignment.
+
+## Implementation notes (v0.2.0)
+
+Built 2026-12-13 (route C above). Compiles with **0 errors in this mod** on redscript-cli **0.5.32** (all repo mods +
+ArchiveXL 1.29, Codeware 1.22, TweakXL 1.13, Mod Settings 0.2.38, BreachSolverNative: output saved) and **1.0.5**
+(same set: only Codeware's 48 known baseline errors; this mod alone: 0 warnings, 0 errors; `lint -L pedantic`
+clean). 46 Python unit tests pass. Nothing is tested in the game.
+
+Files: `Petting.reds` (class `ApcoPetting`, the `NPCPuppet.OnGameAttached` wrap), additions in `Logic.reds`
+(`PetCooldownLeft`, `FacingCos`, `PetPromptNext`, `PetLoopRange`, `PetCooldownMax`), `Texts.reds` (prompt and
+message), `Settings.reds` (five rows in "Nibbles"), `System.reds` (owns `ApcoPetting`, keeps the cat reference,
+forwards player-ready, tick and shutdown), `r6/tweaks/ApartmentCompanions/petting.yaml` (buff).
+
+How it works:
+
+1. **Finding Nibbles.** `@wrapMethod(NPCPuppet) OnGameAttached` compares the record with `Character.q003_cat` and
+   hands the puppet to `ApcoSystem` (weak ref; this also happens before a player exists, and nothing else happens
+   there). Fallback, every 2 s while adopted and still unknown: `TargetingSystem.GetLookAtObject`, if it is that
+   record.
+2. **Loop.** `ApcoSystem`'s 2 s tick starts a 0.2 s `DelaySystem` loop only while petting is on and the cat is adopted
+   (`nibbles_unlocked`), attached and within 8 m (2D). The loop ends itself outside that; a generation counter drops
+   stale callbacks. No `while` loops.
+3. **Prompt.** Shown when `PetPromptNext` holds (2 m / cos 0.75 to appear, 2.6 m / cos 0.6 to stay, height difference
+   at most 1.5 m), the cooldown has passed, `PlayerStateMachine.HighLevel` is at most 1 (free gameplay), V is not in
+   combat, and there are no `DialogChoiceHubs` and no active native `InteractionChoiceHub`. It writes
+   `InteractionChoiceHubData` (id 1095779121, title "Nibbles", one choice "Pet" with input action `Choice1`) and
+   `VisualizersInfo` (that id active) to the `UIInteractions` blackboard. Hiding writes an inactive hub and
+   `activeVisId = -1`, each only while the blackboard still holds our id. Each loop pass re-reads the blackboard, so
+   a native prompt that replaced ours is noticed.
+4. **Input.** `PlayerPuppet.RegisterInputListener` for `Choice1` and `Choice1_Release` (re-registered on every
+   player-ready, removed at shutdown). It acts on `BUTTON_RELEASED`, and only while our hub is on the blackboard; the
+   event is not consumed. A 3 s engine-time minimum between pets dedupes the two actions.
+5. **Reactions.** `GameObject.PlaySoundEvent(cat, n"amb_g_city_el_animals_01_cat_purr_01")`; `ApcoShowMessage`
+   (5 s, direct, not queued); `StatusEffectHelper.ApplyStatusEffect(player, t"ApartmentCompanions.NibblesPurr")`,
+   only if `TweakDBInterface.GetStatusEffectRecord` finds it (TweakXL). The buff clones
+   `HousingStatusEffect.Energized` (type Housing, package `IncreasedStaminaRegen` = +5%) with a 600 s `MaxDuration`
+   and plain-text `uiData`.
+6. **Safety (issue #20).** No Mod Settings writes in the petting code (a test checks it), nothing runs before a player
+   exists, a re-entrancy flag guards the loop and the input callback, and the shutdown path makes no blackboard
+   writes.
+
+Not done, and why: no animation (route B); no visible cat reaction (its workspots have one clip and no reaction
+entries); no own keybind (the prompt uses the game's interaction key; a Mod Settings keybind + Input Loader would be
+the fallback if `Choice1` turns out not to reach the listener).
+
+Fixed in 0.2.0 (issue #20 lesson): v0.1.0 rewrote the status rows with `ModSettings.AcceptChanges()` from
+`PauseMenuGameController.OnInitialize`, a settings write inside a menu callback. The hook is gone; `RefreshStatusRows`
+only marks the rows and `FlushStatusRows` writes them at the end of the 2-second gameplay tick, only when marked or
+when the text changed (compare before write). The rows are therefore at most ~2 s old when the pause menu opens.
+
+### In-game test checklist (v0.2.0)
+
+1. Adopted Nibbles, H10 apartment: walk up to the cat and face it. A "Nibbles / Pet" prompt with the interaction key
+   appears. Walk away or turn: it disappears.
+2. Press the key: purr sound from the cat, message "You pet Nibbles. Nibbles purrs."; the prompt is gone for about
+   75 s (cooldown 10), then returns.
+3. Cooldown 0: the prompt returns after about 3 s. Cooldown 120: after about 15 min.
+4. Buff on (TweakXL installed): "Purring Companion" in the buff list for 10 minutes, and the message mentions it.
+   Without TweakXL (or without `petting.yaml`): no buff, debug log line "buff record missing".
+5. Purr off / message off: that reaction is missing. Petting off: no prompt.
+6. Next to the bed, stash or other interactive objects: only the native prompt shows, and the key does only the
+   native action. The "Pet" prompt comes back when the other prompt is gone.
+7. During the iguana's "[Pet]" choice, Johnny scenes or other dialog choices: no "Pet" prompt.
+8. Cat not adopted (the stray at the door): no prompt.
+9. Load another save while standing next to the cat, and load from the main menu: no stuck prompt, petting works.
+10. With "Pet Your Cat" installed: our prompt stays hidden while its scene choices show.
+11. Debug log on: "petting: near Nibbles, prompt check on/off" and "Nibbles petted" lines; no repeated lines while
+    idle.

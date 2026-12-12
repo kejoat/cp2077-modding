@@ -9,6 +9,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import itertools
+import math
 import os
 import re
 import sys
@@ -21,6 +22,7 @@ if HERE not in sys.path:
 import apco_ref as R  # noqa: E402
 
 SCRIPTS = os.path.join(HERE, "..", "r6", "scripts", "ApartmentCompanions")
+TWEAK = os.path.join(HERE, "..", "r6", "tweaks", "ApartmentCompanions", "petting.yaml")
 DAY = R.MINUTES_PER_DAY
 
 
@@ -314,6 +316,88 @@ class Facts(unittest.TestCase):
     def test_items(self):
         text = read_script("System.reds")
         self.assertEqual(set(re.findall(r't"(Items\.\w+)"', text)), {"Items.q005_iguana_egg", "Items.LowQualityFood11"})
+
+
+class Petting(unittest.TestCase):
+    def test_constants_match_reds(self):
+        self.assertEqual(static_int("Logic.reds", "PetCooldownMax"), R.PET_COOLDOWN_MAX)
+        m = re.search(r"static func PetLoopRange\(\) -> Float \{\s*return ([\d.]+);", read_script("Logic.reds"))
+        self.assertEqual(float(m.group(1)), R.PET_LOOP_RANGE)
+
+    def test_cooldown(self):
+        f = R.pet_cooldown_left
+        self.assertEqual(f(-1, 500, 10), 0)        # not petted this session
+        self.assertEqual(f(500, 500, 10), 10)
+        self.assertEqual(f(500, 507, 10), 3)
+        self.assertEqual(f(500, 510, 10), 0)
+        self.assertEqual(f(500, 400, 10), 0)       # clock went back: another save
+        self.assertEqual(f(500, 500, 0), 0)
+        self.assertEqual(f(500, 500, 999), R.PET_COOLDOWN_MAX)
+        self.assertEqual(f(500, 500, -5), 0)
+
+    def test_facing(self):
+        f = R.facing_cos
+        self.assertAlmostEqual(f(1, 0, 2, 0), 1.0)
+        self.assertAlmostEqual(f(1, 0, -2, 0), -1.0)
+        self.assertAlmostEqual(f(0, 1, 3, 0), 0.0)
+        self.assertAlmostEqual(f(1, 0, 0.01, 0.01), 1.0)   # standing on the cat
+        self.assertAlmostEqual(f(0, 0, 1, 0), -1.0)        # no forward vector
+        self.assertAlmostEqual(f(2, 0, 1, 1), math.cos(math.radians(45)))
+
+    def test_prompt_hysteresis(self):
+        f = R.pet_prompt_next
+        ahead, c45, c50, c60 = 1.0, math.cos(math.radians(45)), math.cos(math.radians(50)), math.cos(math.radians(60))
+        self.assertTrue(f(False, 1.5, 0.0, ahead))
+        self.assertFalse(f(False, 2.3, 0.0, ahead))        # too far to appear
+        self.assertTrue(f(True, 2.3, 0.0, ahead))          # but stays
+        self.assertFalse(f(True, 2.7, 0.0, ahead))
+        self.assertFalse(f(False, 1.0, 0.0, c45))          # not facing enough to appear
+        self.assertTrue(f(True, 1.0, 0.0, c50))            # stays while turning a bit
+        self.assertFalse(f(True, 1.0, 0.0, c60))
+        self.assertFalse(f(False, 1.0, 1.6, ahead))        # other floor
+        self.assertFalse(f(True, 1.0, -1.6, ahead))
+        self.assertTrue(f(False, 1.0, 0.8, ahead))         # cat on the bed
+        self.assertLess(2.6, R.PET_LOOP_RANGE)
+
+    def test_texts_match_reds(self):
+        lits = reds_literals("Texts.reds")
+        for text in (R.PET_PROMPT_TITLE, R.PET_PROMPT_ACTION, R.PETTED_BASE, R.PETTED_PURR, R.PETTED_BUFF):
+            self.assertIn(text, lits)
+        self.assertEqual(R.petted(False, False), "You pet Nibbles.")
+        self.assertEqual(R.petted(True, False), "You pet Nibbles. Nibbles purrs.")
+        self.assertTrue(R.petted(True, True).endswith("for 10 minutes."))
+
+    def test_settings(self):
+        text = read_script("Settings.reds")
+        for field, value in [("petEnabled", "true"), ("petPurr", "true"), ("petMessage", "true"), ("petBuff", "false")]:
+            self.assertIn(f"public let {field}: Bool = {value};", text, field)
+        self.assertIn("public let petCooldown: Int32 = 10;", text)
+        block = text[: text.index("public let petCooldown")]
+        block = block[block.rindex('@runtimeProperty("ModSettings.mod"'):]
+        self.assertIn('"ModSettings.min", "0"', block)
+        self.assertIn(f'"ModSettings.max", "{R.PET_COOLDOWN_MAX}"', block)
+        self.assertIn('"ModSettings.category", "Nibbles"', block)
+
+    def test_buff_record_matches_tweak(self):
+        """The record, duration and effect in petting.yaml match Petting.reds and the texts."""
+        with open(TWEAK, encoding="utf-8") as f:
+            yaml = f.read()
+        record = re.search(r't"(ApartmentCompanions\.\w+)"', read_script("Petting.reds")).group(1)
+        self.assertIn(f"\n{record}:\n", yaml)
+        self.assertIn("value: 600\n", yaml)                        # 10 minutes
+        self.assertIn("- HousingStatusEffect.IncreasedStaminaRegen", yaml)  # vanilla +5% package
+        self.assertIn("displayName: Purring Companion", yaml)
+        self.assertIn("Purring Companion", R.PETTED_BUFF)
+        self.assertTrue(yaml.startswith("# SPDX-License-Identifier: AGPL-3.0-or-later\n"
+                                        "# Copyright (C) 2026 Johannes Skalla\n"))
+
+    def test_safety(self):
+        """Issue #20 lessons: no settings writes, no while loops, no facts from the petting code."""
+        text = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))   # code only
+        for banned in ("SetValue(", "AcceptChanges", "while ", "SetFact(", "GetFact(", "@replaceMethod"):
+            self.assertNotIn(banned, text, banned)
+        self.assertIn("if generation != this.m_generation", text)
+        self.assertIn("if this.m_busy", text)
 
 
 class Headers(unittest.TestCase):

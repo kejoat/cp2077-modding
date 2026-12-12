@@ -119,6 +119,39 @@ def next_inside(was_inside: bool, distance: float, height_diff: float, enter: fl
     return distance <= enter and h <= max_height
 
 
+# ---------------------------------------------------------------- petting (Logic.reds)
+
+PET_COOLDOWN_MAX = 120
+PET_LOOP_RANGE = 8.0
+
+
+def pet_cooldown_left(last_pet: int, now_minutes: int, cooldown: int) -> int:
+    if last_pet < 0:
+        return 0
+    elapsed = now_minutes - last_pet
+    if elapsed < 0:
+        return 0
+    return max(max(0, min(cooldown, PET_COOLDOWN_MAX)) - elapsed, 0)
+
+
+def facing_cos(fx: float, fy: float, dx: float, dy: float) -> float:
+    dl = (dx * dx + dy * dy) ** 0.5
+    if dl < 0.05:
+        return 1.0
+    fl = (fx * fx + fy * fy) ** 0.5
+    if fl < 0.0001:
+        return -1.0
+    return (fx * dx + fy * dy) / (fl * dl)
+
+
+def pet_prompt_next(was_shown: bool, distance: float, height_diff: float, facing: float) -> bool:
+    if abs(height_diff) > 1.5:
+        return False
+    if was_shown:
+        return distance <= 2.6 and facing >= 0.6
+    return distance <= 2.0 and facing >= 0.75
+
+
 # ---------------------------------------------------------------- texts (Texts.reds)
 
 IGUANA_TEXTS = {
@@ -155,6 +188,17 @@ MESSAGES = {
     "NothingToHatch": "Hatch now: there is no egg in the bowl.",
     "StatusPlaceholder": "Load a save to see the status.",
 }
+
+
+PET_PROMPT_TITLE = "Nibbles"
+PET_PROMPT_ACTION = "Pet"
+PETTED_BASE = "You pet Nibbles."
+PETTED_PURR = " Nibbles purrs."
+PETTED_BUFF = " Purring Companion: stamina regenerates 5% faster for 10 minutes."
+
+
+def petted(purr: bool, buff: bool) -> str:
+    return PETTED_BASE + (PETTED_PURR if purr else "") + (PETTED_BUFF if buff else "")
 
 
 def incubating(elapsed: int, remaining: int, exact: bool) -> str:

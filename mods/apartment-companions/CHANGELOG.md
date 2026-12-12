@@ -2,6 +2,22 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Petting Nibbles, without an animation (the game only plays its petting clips inside scenes; see DESIGN.md, "Cat
+petting: feasibility"). Compile-checked with redscript 0.5.32 and 1.0.5; not yet tested in the game.
+
+- Once Nibbles is adopted, a "Nibbles: Pet" prompt appears when you stand within about 2 m of the cat and face it,
+  in free gameplay, with no other prompt or dialog choice on screen. The interaction key pets the cat.
+- Reactions, each switchable in Mod Settings (Nibbles): the game's own purr sound on the cat, a short on-screen
+  message, and an optional buff "Purring Companion" (+5% stamina regeneration for 10 minutes, off by default, needs
+  TweakXL: `r6/tweaks/ApartmentCompanions/petting.yaml`).
+- Cooldown slider 0 to 120 in-game minutes (default 10), at least 3 s in any case.
+- Python reference and tests for the prompt range, facing check, cooldown, texts, settings and the buff record.
+- Freeze guard (issue #20 lesson): the Mod Settings status rows are no longer written from the pause-menu callback or
+  on player ready. They are marked and written by the 2-second gameplay tick, only when their text changed (compare
+  before write); the pause-menu hook is gone.
+
 ## 0.1.1 (unreleased)
 
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/apartment-companions.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.

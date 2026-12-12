@@ -175,6 +175,59 @@ public abstract class ApcoLogic {
     return IntToString(m) + " min";
   }
 
+  // ---------------------------------------------------------------- petting
+
+  // Slider maximum of the petting cooldown (in-game minutes).
+  public static func PetCooldownMax() -> Int32 {
+    return 120;
+  }
+
+  // In-game minutes until Nibbles can be petted again; 0 = now. lastPet < 0
+  // means "not petted this session". A clock that went backwards (another
+  // save loaded) never blocks.
+  public static func PetCooldownLeft(lastPet: Int32, nowMinutes: Int32, cooldown: Int32) -> Int32 {
+    if lastPet < 0 {
+      return 0;
+    }
+    let elapsed: Int32 = nowMinutes - lastPet;
+    if elapsed < 0 {
+      return 0;
+    }
+    return Max(Clamp(cooldown, 0, ApcoLogic.PetCooldownMax()) - elapsed, 0);
+  }
+
+  // Cosine of the 2D angle between V's forward vector (fx, fy) and the
+  // direction to the cat (dx, dy). Standing on top of the cat counts as facing it.
+  public static func FacingCos(fx: Float, fy: Float, dx: Float, dy: Float) -> Float {
+    let dl: Float = SqrtF(dx * dx + dy * dy);
+    if dl < 0.05 {
+      return 1.0;
+    }
+    let fl: Float = SqrtF(fx * fx + fy * fy);
+    if fl < 0.0001 {
+      return -1.0;
+    }
+    return (fx * dx + fy * dy) / (fl * dl);
+  }
+
+  // The "Pet" prompt with hysteresis: it appears within 2 m (2D) while V
+  // faces the cat (about 40 degrees) and stays up to 2.6 m / about 53 degrees.
+  // Never across more than 1.5 m of height (another floor, the cat on a shelf).
+  public static func PetPromptNext(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float) -> Bool {
+    if AbsF(heightDiff) > 1.5 {
+      return false;
+    }
+    if wasShown {
+      return distance <= 2.6 && facingCos >= 0.6;
+    }
+    return distance <= 2.0 && facingCos >= 0.75;
+  }
+
+  // The fast prompt check (5 times per second) only runs this close to the cat.
+  public static func PetLoopRange() -> Float {
+    return 8.0;
+  }
+
   // Visit detection with hysteresis: enter inside `enter`, leave beyond `leave`.
   public static func NextInside(wasInside: Bool, distance: Float, heightDiff: Float, enter: Float, leave: Float, maxHeight: Float) -> Bool {
     let h: Float = AbsF(heightDiff);

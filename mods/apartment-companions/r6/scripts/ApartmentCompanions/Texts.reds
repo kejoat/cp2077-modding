@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// All player-facing texts (English, v0.1.0). Pure functions, mirrored by
+// All player-facing texts (English, v0.2.0). Pure functions, mirrored by
 // tests/apco_ref.py; the tests check that every text there appears here.
 
 module ApartmentCompanions
@@ -82,6 +82,26 @@ public abstract class ApcoTexts {
 
   public static func NothingToHatch() -> String {
     return "Hatch now: there is no egg in the bowl.";
+  }
+
+  // Petting (v0.2.0): the prompt and the message after petting.
+  public static func PetPromptTitle() -> String {
+    return "Nibbles";
+  }
+
+  public static func PetPromptAction() -> String {
+    return "Pet";
+  }
+
+  public static func Petted(purr: Bool, buff: Bool) -> String {
+    let text: String = "You pet Nibbles.";
+    if purr {
+      text += " Nibbles purrs.";
+    }
+    if buff {
+      text += " Purring Companion: stamina regenerates 5% faster for 10 minutes.";
+    }
+    return text;
   }
 
   public static func StatusPlaceholder() -> String {

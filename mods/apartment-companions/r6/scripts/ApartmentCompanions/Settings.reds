@@ -8,8 +8,8 @@
 // The two status rows are String settings the mod rewrites (Mod Settings has
 // no read-only row type); see Ui.reds.
 //
-// Cat petting is planned as a separate step (ArchiveXL scene with the game's
-// own petting animations) and has no settings yet; see DESIGN.md.
+// Cat petting (v0.2.0, Petting.reds) is a prompt plus reactions without an
+// animation; its settings are in the Nibbles category. See DESIGN.md.
 
 module ApartmentCompanions
 
@@ -77,6 +77,39 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.displayName", "Adoption hints")
   @runtimeProperty("ModSettings.description", "While Nibbles is not adopted: shows how to adopt the cat when you enter V's room or come to the spot outside the apartment door. Silent once the cat is adopted.")
   public let catHints: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting")
+  @runtimeProperty("ModSettings.description", "Once Nibbles is adopted: a \"Pet\" prompt appears when you stand close to the cat and look at it. Press the interaction key to pet it. There is no petting animation; the reactions are set below.")
+  public let petEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting: purr")
+  @runtimeProperty("ModSettings.description", "Nibbles purrs when petted (the game's own cat sound).")
+  public let petPurr: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting: message")
+  @runtimeProperty("ModSettings.description", "A short on-screen message after petting.")
+  public let petMessage: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting: buff")
+  @runtimeProperty("ModSettings.description", "After petting: \"Purring Companion\", stamina regenerates 5% faster for 10 minutes. Needs TweakXL. Off by default.")
+  public let petBuff: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting: cooldown (in-game minutes)")
+  @runtimeProperty("ModSettings.description", "How long the \"Pet\" prompt stays away after petting. 10 in-game minutes are about 75 seconds of real time. At least 3 seconds in any case.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "120")
+  @runtimeProperty("ModSettings.step", "5")
+  public let petCooldown: Int32 = 10;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")
