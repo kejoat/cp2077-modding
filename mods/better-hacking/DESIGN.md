@@ -515,3 +515,12 @@ Candidate features for the owner to pick (all in Mod Settings, default vanilla):
 5. "Jackpot" bonus via breach protocol on the machine (empties it).
 6. Optional witness/suspicion reaction when hacked in sight of people or police (ties into feature set 2, trace).
 7. Covers all machine types (drink/snack, ice machines) + a short notification.
+
+### Feature set 2 decisions (owner, 2026-12-12)
+
+1. Suspicion mode **on by default** (a toggle restores vanilla).
+2. "Staying low" = **unseen by the tracing squad** (posture doesn't matter).
+3. A loud hack **removes the cap**; the bar then fills to 100 % at the normal (slider) speed. No instant reveal.
+4. Loud on their own: **Ultimate hacks** and **kills seen by another squad member**. A quickhack kill nobody sees stays
+   subtle. **System Reset stays subtle** (vanilla stealth). Control +25 / Damage +40 as the default ceiling steps.
+5. Open question 5 (slider also for netrunner/police traces) not decided yet: default = player trace only.
