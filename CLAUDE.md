@@ -61,6 +61,11 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
 - Source files start with `// SPDX-License-Identifier: AGPL-3.0-or-later` (Lua: `--`, YAML/PowerShell/Python: `#`)
   and `// Copyright (C) 2026 Johannes Skalla`.
 - Mod naming: folder `kebab-case`; redscript module/namespace `PascalCase` with a unique prefix to avoid clashes.
+- **Settings UI (hard rule):** every mod is configurable in the game through **Mod Settings**, a native-looking page in
+  the main and pause menus (`@runtimeProperty("ModSettings.*")`; hotkeys via Mod Settings keybinds + Input Loader).
+  **No CET ImGui overlay windows** (the floating overlay UI), not even for options or debug. CET is used only when a
+  feature is impossible otherwise; then its options go through Native Settings UI, never ImGui. A third-party mod
+  that only offers a CET overlay is a candidate for an own re-implementation.
 - Every mod README lists its requirements (framework and minimum version), the game version it was tested on, install
   and uninstall steps.
 - Dependencies come from their official sources (GitHub releases or Nexus); never vendor third-party binaries here.
