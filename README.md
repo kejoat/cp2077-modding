@@ -28,6 +28,7 @@ Each mod folder has its own README with requirements and install steps.
 |---|---|
 | [`scripts/nexus.py`](scripts/nexus.py) | Read-only Nexus Mods API client (mod info, files, changelogs) for checking mod versions and updates. Needs `NEXUS_API_KEY` in the environment |
 | [`scripts/deploy-mod.ps1`](scripts/deploy-mod.ps1) | Copies a mod from `mods/<name>/` into the game folder for testing (game path from `-GameDir` or `CP2077_GAME_DIR`) |
+| [`scripts/launch-cp2077.ps1`](scripts/launch-cp2077.ps1) + [`scripts/install-launcher.ps1`](scripts/install-launcher.ps1) | Desktop shortcut with the game icon that optionally switches Windows HDR on for your monitor, then starts the game directly (`--launcher-skip -skipStartScreen`) without a console window |
 | [`scripts/usersettings.py`](scripts/usersettings.py) | Lists or changes game settings in `UserSettings.json` with type/range checks (dry run by default; dynamic lists such as DLSS mode or HDR mode stay in the game menu) |
 | [`scripts/set-windows-hdr.ps1`](scripts/set-windows-hdr.ps1) | Shows or switches Windows HDR per monitor from the command line |
 
