@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Settings page (Mods > Breach Solver) through Mod Settings. Without Mod
-// Settings installed the defaults below apply. Auto-solve options are not part
-// of v1 (see AutoInput.reds).
+// Settings installed the defaults below apply. The auto-solve options live in
+// AutoSettings (AutoInput.reds), which is shown only when the native plugin
+// BreachSolverNative is installed.
 
 module BreachSolver
 
@@ -19,6 +20,16 @@ enum BSCategory {
   Cameras = 2,
   Turrets = 3,
   Combat = 4,
+}
+
+enum BSMode {
+  Highlight = 0,
+  AutoSolve = 1,
+}
+
+enum BSTrigger {
+  OnHotkey = 0,
+  OnOpen = 1,
 }
 
 enum BSColor {
@@ -106,19 +117,32 @@ public class Settings {
   public let highlightColor: BSColor = BSColor.Cyan;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Show arrows")
+  @runtimeProperty("ModSettings.description", "Arrows from each route cell to the next, in the highlight color. Their thickness follows the frame thickness.")
+  public let showArrows: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Debug")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports, plus a solver self-test at the start of each breach.")
   public let debugLog: Bool = false;
 
+  // Auto-solve options (AutoInput.reds); not a Mod Settings field itself.
+  public let auto: ref<AutoSettings>;
+
   public static func Create() -> ref<Settings> {
     let s: ref<Settings> = new Settings();
     BSRegisterSettings(s);
+    s.auto = AutoSettings.Create();
     return s;
   }
 
   public func Release() {
     BSUnregisterSettings(this);
+    if IsDefined(this.auto) {
+      this.auto.Release();
+    }
   }
 }
 

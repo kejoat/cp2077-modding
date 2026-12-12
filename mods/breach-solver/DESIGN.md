@@ -2,8 +2,8 @@
 
 # breach-solver: design
 
-Status: v1 (highlight) implemented, not yet tested in the game; see "Implementation notes" at the end for where the
-code deviates from this design. Research date: 2026-12. Items marked **[unverified]** must be checked in the game or in
+Status: v1 (highlight) implemented and tested in the game; v0.2.0 (auto-solve, arrows) implemented, not yet tested
+in the game. See "Implementation notes" at the end for where the code deviates from this design. Research date: 2026-12. Items marked **[unverified]** must be checked in the game or in
 the script dump before they are built on.
 
 ## 1. Goal, scope, modes, settings
@@ -427,3 +427,96 @@ to be `public` (it rejects `protected` with LESS_VISIBLE_OVERRIDE, although deco
 exhaustive oracle (plus a one-off run of 3 000 boards with no mismatch), all 44 Autosolver boards (oracle on the 24
 small ones), 17 hand-made edge cases and sliced-versus-one-shot equality. The in-game self-test runs 3 embedded edge
 cases when Debug log is on.
+
+## Implementation notes (v0.2.0, 2026-12-12)
+
+### Auto-solve backend: which mechanism, and why not RTTI
+
+Clean-room (owner decision): the plugin was written from the game's 2.51 executable itself, the RED4ext.SDK headers and
+the decompiled 2.51 scripts. M1 Arc and Daemon's native parts were not read.
+
+- **No RTTI route exists.** `gameuiHackingMinigameLogicController` has no RTTI functions (only properties; checked in
+  the SDK's generated header and in the exe's RTTI name strings). `HackingMinigameGameController`'s RTTI natives are
+  getters plus the tutorial whitelist and timer pause. No RTTI function dispatches a pointer event to a widget:
+  `inkWidget.CallCustomCallback` passes no event, and the grid's click handler reads the event's action (`click` or
+  `tap`) and target widget. So the pick needs internal (non-RTTI) functions: the fallback the brief allowed, with an
+  exact build gate that fails closed.
+- **How the click path was found** (static analysis of `Cyberpunk2077.exe` 3.0.88.65183 with `dumpbin /disasm` and
+  small Python helpers over `.pdata` and the string table; nothing was run): the CName hashes (FNV-1a 64) of
+  `ui_hacking_press` / `ui_hacking_press_fail` lead to the grid's pointer handler. It (a) compares the event action with
+  `click`/`tap`, (b) maps the target cell widget to its index in the uniform grid (`Vector2(X = index / n, Y = index %
+  n)`, which confirms X = row, Y = column), then calls (c) **Validate**(logic, &pos), (d) the press sound,
+  (e) **Select**(logic, &pos), (f) **Hover**(logic, -1). Validate checks: game controller alive (weak handle at logic
+  +0x438), tutorial whitelist (game controller +0x200/+0x208), the cell on the active line (logic +0x469 axis flag,
+  +0x46C line index), cell still active (`GridCell.isActive`, +0x18). Select calls the game controller's pick
+  processing (grid cell, buffer, daemon matching, script `OnPositionSelected`, state change), then updates the grid UI,
+  flips the axis, calls script `OnGridCellPressed` and moves the line highlight. Select has exactly one caller (this
+  handler); Validate and Hover are also used by the hover handlers.
+- **What the plugin calls:** Validate, then Select, then Hover(-1), i.e. the click handler minus the sound and minus the
+  event decoding. Before that it checks: plugin status Ready, the object `IsA gameuiHackingMinigameLogicController`
+  (RTTI), the weak handle at +0x438 locks to an object that `IsA gameuiHackingMinigameGameController`, the grid size at
+  game controller +0x1C4 is 1..16 and row/column are inside it.
+- **Gate, fail closed:** (1) the exe's file version must be exactly 3.0.88.65183 (2.51); (2) each of the three
+  functions is found by a byte signature (293, 561 and 64 bytes; call/jump/RIP-relative displacements wildcarded) that
+  must match exactly once in `.text`; the signatures contain every field offset used (0x438/0x440, 0x469, 0x46C, 0x1C4)
+  and the CName hash of `OnGridCellPressed`; (3) RTTI class sizes must cover those offsets. Any failure: status 1-4,
+  `SelectCell` returns false without calling anything, the settings still show but auto-solve stops with "native
+  plugin not ready", and highlight keeps working. After a patch: re-run the analysis above (the CName-hash anchors
+  survive), update `native/src/Signatures.hpp` and the version, rebuild. Signatures were verified offline: each matches
+  exactly once in the 2.51 exe (scratch harness mapping the exe as an image).
+- **Plugin shape:** `BreachSolverNative.dll`, runtime-independent in RED4ext (`RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT`,
+  so it loads on every game version and gates itself). It registers two abstract native classes with static functions:
+  `BreachSolver.Native.BreachSolverNative` (`Status`, `StatusText`, `Version`, `SelectCell(logic, row, col)`) and
+  `CPModLog.CPLog` (`Write`, `Version`), and adds `BreachSolverNative.reds` and `CPModLog.reds` (next to the DLL) to the
+  script compilation through RED4ext's `scripts->Add`. redscript binds natives by their plain names (checked in the
+  compiled bundle: `SelectCell`, `Write`, `StatusText` are stored unmangled; classes as `Module.Class`).
+
+### Script side
+
+- `@if(ModuleExists("BreachSolver.Native"))` / `@if(!ModuleExists(...))` pairs: the module exists only when the DLL
+  added its `.reds`, so without the DLL only stubs compile (`BSNativeStatus() = -1`). Checked with both compilers:
+  0.5.32 and 1.0.5 accept dotted module names in `ModuleExists`, conditional `import BreachSolver.Native.*`, and
+  class-level `@if` (two `AutoSettings` variants). The compiled bundle contains the native branch only when the `.reds`
+  is in the sources (verified by inspecting the output in both configurations). A `wref<inkLogicController>` is passed
+  to the `ref<>` parameter through a local `ref` (implicit conversion, both compilers).
+- Settings: `mode`, `trigger`, `bsAutoHotkey` (`EInputKey`, matched by Input Loader's `overridableUI`) and
+  `stepDelayMs` live in `AutoSettings`, registered with Mod Settings (same mod, category "Auto-solve") only in the
+  native variant, so they are hidden without the DLL. `Settings.auto` holds it.
+- Hotkey: Input Loader appends action `BreachSolverAuto` (IK_H) to the `UIHackingMinigame` context (vanilla maps only
+  `click`, `tap` and `UI_MinigameFakeCamera` there). The session registers a global input callback
+  (`OnPostOnRelease`, like vanilla's `OnHandleInput`) and checks `evt.IsAction(n"BreachSolverAuto")` **[unverified in
+  game that the custom action reaches ink events in this context]**.
+- Sequencer (`AutoSolver`): phases idle/armed/running/done/stopped. Armed waits for a ready plan and blackboard state
+  InProgress. Every pick runs from a UI timer (ink animation `OnFinish`, minimum 20 ms) so the native call never runs
+  inside the game's confirmation callback; the confirmation (`OnPositionSelected`, forwarded by `Session.OnPick`) may
+  arrive synchronously inside `SelectCell`, which the sequencer handles. Timeout 1 s (ink animation). Stop rules are the
+  pure functions `BSAutoGuard`, `BSAutoConfirm`, `BSAutoNextCell` (Python mirror and scenario tests in
+  `tests/autoinput_ref.py`, `tests/test_autoinput.py`). NoConfirm and Refused block further automatic picks until a new
+  board. Auto-solve steps are always logged (`BSLog`), not only with Debug log.
+- Logging: `Log.reds` writes through `CPLog.Write("breach-solver", line)` when module `CPModLog` exists, else the
+  previous chain (Red File System + Codeware, then `FTLog`).
+
+### Arrows (section 5 said "no line drawing"; superseded by issue #2)
+
+- Each step is straight (the route alternates row/column). The bar is split into one piece per crossed cell, drawn in
+  an arrow layer (`inkCanvas`, Fill) inside that cell, extended by half the gap into the neighbours, so no later cell
+  paints over it; the layers are added before frames and numbers, so the numbers stay on top. The bar runs from a
+  quarter cell after the start centre to a quarter cell before the target centre; the head is two bars of length
+  max(3t, 0.18 cell) rotated +-45 degrees about their centres (`SetRenderTransformPivot(0.5, 0.5)`, `SetRotation`).
+  Thickness t = frame thickness (min 2). Arrows start at the last picked cell.
+- Geometry is the pure function `BSArrowPieces` (mirror and tests: `tests/overlay_ref.py`, `tests/test_overlay.py`).
+  Inputs come from the layout properties: cell size = the cell widget's `GetSize()` (fallback 80 x 80 if it reports
+  less than 8), gap = cell margins + the grid's `GetChildMargin()`. **[unverified in game]**: that these properties
+  give the real cell pitch, and the sign of ink's `SetRotation` (if the heads look like an X, flip
+  `BSArrowRotationSign()`). Debug log prints the values used ("arrow geometry").
+
+### To verify in game
+
+1. With the plugin: RED4ext log shows "BreachSolverNative 0.2.0 loaded" and "auto-solve backend: ready (game
+   3.0.88.65183)"; the Auto-solve settings appear.
+2. H in a breach starts auto-solve; picks are accepted with normal effects (buffer, daemons, result screen,
+   rewards equal to a manual solve); no double picks. Also "On open" and a retry.
+3. Abort cases: Esc mid-solve, a manual click during the delay, mode switched off, timer running out.
+4. Arrows sit on the cell centres and the heads are chevrons, at several resolutions.
+5. `red4ext/logs/cp2077-modding/breach-solver.log` is written.
+6. Without the plugin: no Auto-solve settings, highlight unchanged.

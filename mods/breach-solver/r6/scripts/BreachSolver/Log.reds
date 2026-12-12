@@ -3,15 +3,21 @@
 
 module BreachSolver
 
-// File logging: with RedFileSystem and Codeware installed, lines are appended
-// (one write per line, so the last lines before a crash survive) to
-// <game folder>/r6/storages/BreachSolver/debug.log; above about 1 MB the file is
-// moved to debug.old.log on the next start. Without both, the lines go to the
-// vanilla FTLog native, which is not written to any file on 2.51. The
-// timestamp is engine seconds since the game started (script has no wall
-// clock); lines written before a game session exists show "t=--".
+// File logging, first available wins:
+// 1. CPModLog (module CPModLog, from the native plugin BreachSolverNative):
+//    <game folder>/red4ext/logs/cp2077-modding/breach-solver.log, with a
+//    wall-clock timestamp; above about 1 MB moved to breach-solver.old.log.
+// 2. RedFileSystem + Codeware: <game folder>/r6/storages/BreachSolver/debug.log
+//    (above about 1 MB moved to debug.old.log on the next start).
+// 3. The vanilla FTLog native, which is not written to any file on 2.51.
+// Each line is written at once, so the last lines before a crash survive. The
+// [t=...] prefix is engine seconds since the game started; lines written
+// before a game session exists show "t=--".
 @if(ModuleExists("RedFileSystem"))
 import RedFileSystem.*
+
+@if(ModuleExists("CPModLog"))
+import CPModLog.*
 
 @if(ModuleExists("RedFileSystem") && ModuleExists("Codeware"))
 public class BSLogService extends ScriptableService {
@@ -45,8 +51,20 @@ public class BSLogService extends ScriptableService {
   }
 }
 
-@if(ModuleExists("RedFileSystem") && ModuleExists("Codeware"))
+@if(ModuleExists("CPModLog"))
 func BSWriteLine(line: String) {
+  if !CPLog.Write("breach-solver", line) {
+    BSWriteLineFallback(line);
+  }
+}
+
+@if(!ModuleExists("CPModLog"))
+func BSWriteLine(line: String) {
+  BSWriteLineFallback(line);
+}
+
+@if(ModuleExists("RedFileSystem") && ModuleExists("Codeware"))
+func BSWriteLineFallback(line: String) {
   let svc: ref<BSLogService> = GameInstance.GetScriptableServiceContainer().GetService(n"BreachSolver.BSLogService") as BSLogService;
   if !IsDefined(svc) || !svc.Append(line) {
     FTLog("[BreachSolver] " + line);
@@ -54,7 +72,7 @@ func BSWriteLine(line: String) {
 }
 
 @if(!ModuleExists("RedFileSystem") || !ModuleExists("Codeware"))
-func BSWriteLine(line: String) {
+func BSWriteLineFallback(line: String) {
   FTLog("[BreachSolver] " + line);
 }
 

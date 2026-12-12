@@ -2,16 +2,20 @@
 
 # Breach Solver
 
-Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the best route on the grid. The mod reads the
-grid, the daemons and the buffer size straight from the game, so there is no screen capture, no OCR and no external
-program. You still make every pick yourself.
+Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the best route on the grid. With the optional
+native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
+straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. Not yet tested in the game.
+Status: **0.2.0, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
+compile-checked, but not yet tested in the game.
 
 ## Features
 
-- **Highlight mode:** the cells of the best route get a cyan frame and an order number. The next cell is filled and
-  pulses.
+- **Highlight mode:** the cells of the best route get a cyan frame and an order number, and arrows lead from each cell
+  to the next. The next cell is filled and pulses.
+- **Auto-solve** (optional, needs the native plugin): press **H** in the breach screen, or let it start when the breach
+  opens. The mod enters the route one cell at a time and waits for the game to confirm each pick before the next one.
+  It stops and falls back to highlight on anything unexpected (see "Auto-solve" below).
 - **Re-plans** from the current state when you pick a cell that is not on the route, and when a new board is
   generated (retry).
 - **Priorities:** most daemons, a preferred daemon category, or the fewest picks. Optionally switches to the fewest
@@ -23,8 +27,6 @@ Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51
   out of the plan.
 - Optimal within the game's rules as modelled (see "Known limits"); large boards are solved over several frames, so
   the game does not stall.
-- Auto-solve (the mod making the picks) is **not** part of this version. It needs a native plugin and is planned for a
-  later version.
 
 ## Requirements
 
@@ -33,8 +35,10 @@ Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
+| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
+| Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 
-Codeware, Input Loader and Cyber Engine Tweaks are not needed.
+Codeware and Cyber Engine Tweaks are not needed.
 
 Disable other breach solvers and breach overlays while using this mod (for example Daemon - Skip Breach Protocol,
 Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make this mod pointless.
@@ -44,11 +48,17 @@ Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make t
 1. Install redscript (and Mod Settings with its requirements if you want the settings page).
 2. Copy the folder `r6/scripts/BreachSolver/` into `r6/scripts/` in the game folder, so the scripts end up in
    `<game folder>/r6/scripts/BreachSolver/`. With Vortex, use "install from file" on a release zip instead.
-3. Start the game. If redscript reports an error at startup, check the redscript log (see Troubleshooting).
+3. For auto-solve: install RED4ext and Input Loader, and copy `red4ext/plugins/BreachSolverNative/` (the DLL and its two
+   `.reds` files) to `<game folder>/red4ext/plugins/BreachSolverNative/`, and `r6/input/breach-solver.xml` to
+   `<game folder>/r6/input/`. The repository has no DLL; build it (see "Building the native plugin") or use a release
+   zip.
+4. Start the game. If redscript reports an error at startup, check the redscript log (see Troubleshooting).
 
 ## Uninstall
 
-Delete `<game folder>/r6/scripts/BreachSolver/`. The mod stores nothing else; settings live in Mod Settings' own file.
+Delete `<game folder>/r6/scripts/BreachSolver/`, `<game folder>/red4ext/plugins/BreachSolverNative/` and
+`<game folder>/r6/input/breach-solver.xml`. The mod stores nothing else; settings live in Mod Settings' own file. Log
+files are in `<game folder>/red4ext/logs/cp2077-modding/`.
 
 ## Settings
 
@@ -64,13 +74,37 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 | Show summary | on | The summary line at the top of the breach screen |
 | Number size | 52 | Font size of the order numbers (24-96) |
 | Frame thickness | 4 | Frame around route cells; the next cell gets twice the thickness |
-| Highlight color | Cyan | Color of numbers, frames and summary |
+| Highlight color | Cyan | Color of numbers, frames, arrows and summary |
+| Show arrows | on | Arrows from each route cell to the next; their thickness follows the frame thickness |
 | Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
+
+Auto-solve (category "Auto-solve", shown only when the native plugin is installed):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Mode | Highlight | Highlight: you make every pick. Auto-solve: the mod enters the route |
+| Start | On hotkey | On hotkey: press the hotkey in the breach screen. On open: starts by itself when the breach begins and after a retry |
+| Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there |
+| Step delay (ms) | 120 | Pause between two picks (0-500), so you can follow them |
+
+## Auto-solve
+
+- The plugin makes each pick through the game's own click path (the same checks and effects as a mouse click, without
+  the click sound). One pick is in flight at a time; the next one goes out only after the game confirmed the previous
+  one and the step delay passed.
+- It stops and leaves the rest to you (highlight stays) when: the game does not confirm a pick within 1 second, the
+  game confirms a different cell, you pick a cell yourself, a new board appears, the breach ends or is closed, the
+  tutorial breach runs, you turn the mod or auto-solve off, or there is no route. The summary line then says why.
+  After a pick that was not confirmed it does not pick again on that board.
+- It never changes the timer, the rewards or daemon states; the game does all of that as for a manual pick.
+- **Game patches:** the plugin works only on the exact game build it was made for (2.51, exe file version
+  3.0.88.65183) and checks the game code before it acts. On any other build it does nothing (the log says "not the
+  supported build"), and highlight mode keeps working. Each patch needs an updated plugin.
 
 ## Known limits
 
-- **Not yet tested in the game.** The board reading, the cell coordinates and the overlay placement follow the game's
-  2.51 scripts but have not been seen working in the game yet.
+- **Arrows and auto-solve are not yet tested in the game.** The arrow placement uses the cell size and margins as the
+  layout reports them; if the arrows sit off the cells, the debug log shows the values used ("arrow geometry").
 - The overlay draws inside the grid's cell widgets. If a game update changes the breach screen layout, the highlight
   may not appear; the mod then logs "grid widget not found" and otherwise stays out of the way.
 - Daemon matching is modelled conservatively: after a wrong symbol, a daemon's progress restarts (counting the symbol
@@ -87,7 +121,15 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/BreachSolver/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
+- **Debug log file:** turn on Debug log in Mod Settings. With the native plugin installed, the mod appends one line per
+  event to `<game folder>/red4ext/logs/cp2077-modding/breach-solver.log` (with date and time; each line is written at
+  once, so the last lines before a crash survive; above about 1 MB the file is moved to `breach-solver.old.log`).
+  Without it, Red File System + Codeware are used if installed (`<game folder>/r6/storages/BreachSolver/debug.log`),
+  else the game's `FTLog` native, which is not written to any file on 2.51. Each line also carries `[t=seconds]`, the
+  engine time since the game started. Auto-solve always logs its steps (start, each pick, stop reason), even with
+  Debug log off. Attach the file to bug reports.
+- The native plugin itself logs to RED4ext's log folder (`red4ext/logs/`, file names start with `BreachSolverNative`),
+  including why auto-solve is unavailable ("not the supported build", "signature hits ...").
 - A bug report should include the debug log of one breach (turn on Debug log first) and the game version.
 
 ## Credits
@@ -96,13 +138,43 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
   boards. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - The way the board is read (an appended generation rule, and `OnPositionSelected` as the pick confirmation) follows
   the approach of **Daemon - Skip Breach Protocol** (MIT). No code from it is included.
-- redscript by jac3km4, Mod Settings by jackhumbert.
+- redscript by jac3km4, Mod Settings and Input Loader by jackhumbert, RED4ext and RED4ext.SDK by WopsS (the plugin is
+  built with RED4ext.SDK, MIT License; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- The native plugin is a clean-room implementation: written from the game's own binary and public documentation only.
+  No code from other auto-solvers (M1 Arc, Daemon) was read or used.
 
 ## For developers
 
 - `tests/solver_ref.py` is the reference implementation that `r6/scripts/BreachSolver/Solver.reds` mirrors step by
   step. Run the tests from the repository root: `python -I -m unittest discover -s mods/breach-solver/tests`.
+- `tests/autoinput_ref.py` and `tests/overlay_ref.py` mirror the auto-solve sequencer and the arrow geometry in
+  `AutoInput.reds` and `Overlay.reds`; their tests run with the same command.
 - Design and research notes: [DESIGN.md](DESIGN.md).
+
+### Building the native plugin
+
+The repository holds only the sources (`native/`); the DLL is git-ignored. Needs Visual Studio 2022 or later, or the
+Build Tools, with the "Desktop development with C++" workload (MSVC x64, Windows SDK, "C++ CMake tools for Windows").
+From PowerShell:
+
+```powershell
+mods/breach-solver/native/build.ps1            # Release build
+mods/breach-solver/native/build.ps1 -SdkDir <RED4ext.SDK checkout> -BuildDir <temp folder>
+```
+
+The script finds Visual Studio with `vswhere`, uses its bundled CMake and Ninja, downloads RED4ext.SDK (MIT) at a pinned
+commit (checked by SHA-256) unless `-SdkDir` is given, and writes
+`red4ext/plugins/BreachSolverNative/BreachSolverNative.dll`. Build output goes to `native/build/` (git-ignored).
+
+### CPModLog (log files for other mods)
+
+The plugin also provides a small logging native for every mod of this project: module `CPModLog`, class `CPLog`,
+`CPLog.Write(mod: String, line: String) -> Bool` appends `<date time> <line>` to
+`<game folder>/red4ext/logs/cp2077-modding/<mod>.log` (thread-safe, one write per line, `<mod>.old.log` above about
+1 MB; `mod` may contain only letters, digits, `_`, `-` and `.`). The declaration file is added to the script
+compilation by the DLL, so a mod detects it with `@if(ModuleExists("CPModLog"))` (works with redscript 0.5.32 and
+1.0.5) and keeps a fallback in an `@if(!ModuleExists("CPModLog"))` twin; without the DLL the module does not exist and
+only the fallback is compiled. See `red4ext/plugins/BreachSolverNative/CPModLog.reds` for an example.
 
 ## License
 

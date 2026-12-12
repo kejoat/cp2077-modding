@@ -52,7 +52,7 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
     ctrl.bsSession = null;
   }
   let settings: ref<Settings> = Settings.Create();
-  BSDebug(settings, "loaded v0.1.2 (breach start)");
+  BSDebug(settings, "loaded v0.2.0 (breach start)");
   if !settings.enabled {
     settings.Release();
     return;

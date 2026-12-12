@@ -23,6 +23,10 @@ dist/
 *.archive
 *.log
 __pycache__/
+# Native plugin binaries are built from source (mods/*/native/build.ps1), never committed
+mods/*/red4ext/plugins/**/*.dll
+mods/*/red4ext/plugins/**/*.pdb
+mods/*/native/build*/
 *.pyc
 
 # Editors / OS

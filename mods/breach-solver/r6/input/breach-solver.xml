@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Johannes Skalla -->
+<!--
+  Breach Solver: auto-solve hotkey, loaded by Input Loader (r6/input/*.xml).
+  The action is appended to the UIHackingMinigame context (the breach screen
+  only; vanilla maps nothing but click/tap there, so H does not collide).
+  Rebind it in Mod Settings (field bsAutoHotkey, matched through overridableUI;
+  shown only with the native plugin installed). Keyboard only.
+-->
+<bindings>
+  <context name="UIHackingMinigame" append="true">
+    <action name="BreachSolverAuto" map="BreachSolverAuto_Button" />
+  </context>
+  <mapping name="BreachSolverAuto_Button" type="Button">
+    <button id="IK_H" overridableUI="bsAutoHotkey" />
+  </mapping>
+</bindings>

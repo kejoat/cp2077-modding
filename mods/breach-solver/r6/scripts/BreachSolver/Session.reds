@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // One breach session: board capture, planning (sliced over UI ticks), re-plan
-// after off-path picks, overlay updates. Held by the controller through an
+// after off-path picks, overlay updates, and the auto-solve sequencer
+// (AutoInput.reds) with its hotkey. Held by the controller through an
 // @addField, so it lives exactly as long as the minigame UI.
 
 module BreachSolver
@@ -11,6 +12,9 @@ public class Session {
   private let m_ctrl: wref<HackingMinigameGameController>;
   private let m_settings: ref<Settings>;
   private let m_overlay: ref<Overlay>;
+  private let m_auto: ref<AutoSolver>;
+  private let m_autoNote: String;
+  private let m_inputRegistered: Bool;
   private let m_solver: ref<Solver>;
   private let m_ticker: wref<inkWidget>;
   private let m_tickProxy: ref<inkAnimProxy>;
@@ -57,7 +61,11 @@ public class Session {
     s.m_overlay = new Overlay();
     s.m_overlay.Init(ctrl, settings);
     s.CreateTicker();
-    BSDebug(settings, "session start, buffer " + IntToString(bufferSize));
+    s.m_auto = new AutoSolver();
+    s.m_auto.Init(s, ctrl, settings);
+    ctrl.RegisterToGlobalInputCallback(n"OnPostOnRelease", s, n"OnBreachSolverInput");
+    s.m_inputRegistered = true;
+    BSDebug(settings, "session start, buffer " + IntToString(bufferSize) + ", native " + BSNativeStatusText());
     if settings.debugLog {
       BSSelfTest();
     }
@@ -74,6 +82,14 @@ public class Session {
       this.m_tickProxy.Stop(true);
       this.m_tickProxy = null;
     }
+    if IsDefined(this.m_auto) {
+      this.m_auto.End();
+    }
+    let ctrl: wref<HackingMinigameGameController> = this.m_ctrl;
+    if this.m_inputRegistered && IsDefined(ctrl) {
+      ctrl.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBreachSolverInput");
+    }
+    this.m_inputRegistered = false;
     this.m_overlay.Clear();
     if IsDefined(this.m_ticker) {
       let parent: wref<inkCompoundWidget> = this.m_ticker.GetParentWidget() as inkCompoundWidget;
@@ -167,6 +183,8 @@ public class Session {
     this.m_finished = false;
     this.m_overlay.Reset();
     this.m_needPlan = true;
+    this.m_autoNote = "";
+    this.m_auto.OnCapture(this.m_captureSerial);
     BSDebug(this.m_settings, "capture " + IntToString(this.m_captureSerial) + ": " + IntToString(n) + "x" + IntToString(n)
       + ", grid " + BSIntsToString(cells));
     this.ScheduleTick();
@@ -195,20 +213,20 @@ public class Session {
     }
     if this.m_planReady && this.m_planFound && k < ArraySize(this.m_route) && this.m_route[k] == cell {
       if k + 1 >= ArraySize(this.m_route) {
-        this.m_overlay.Clear(); // route complete
-        this.m_planReady = false;
+        this.m_overlay.Clear(); // route complete (the plan stays ready for the sequencer)
       } else {
         this.Redraw();
       }
-      return;
+    } else {
+      // off the path (or no plan yet): plan again from the current state
+      this.m_solver = null;
+      this.m_solving = false;
+      this.m_planReady = false;
+      this.m_overlay.Clear();
+      this.m_needPlan = true;
+      this.ScheduleTick();
     }
-    // off the path (or no plan yet): plan again from the current state
-    this.m_solver = null;
-    this.m_solving = false;
-    this.m_planReady = false;
-    this.m_overlay.Clear();
-    this.m_needPlan = true;
-    this.ScheduleTick();
+    this.m_auto.OnPick(cell);
   }
 
   public func OnState(value: Int32) {
@@ -224,6 +242,66 @@ public class Session {
       if value == EnumInt(HackingMinigameState.InProgress) && this.m_drawPending {
         this.ScheduleTick();
       }
+    }
+    this.m_auto.OnState(value);
+  }
+
+  // Hotkey (Input Loader action BreachSolverAuto in the UIHackingMinigame context).
+  protected cb func OnBreachSolverInput(evt: ref<inkPointerEvent>) -> Bool {
+    if !this.m_ended && evt.IsAction(n"BreachSolverAuto") {
+      BSDebug(this.m_settings, "hotkey");
+      this.m_auto.OnHotkey();
+    }
+    return false;
+  }
+
+  // ---- read access for the sequencer ----
+
+  public func IsPlanReady() -> Bool {
+    return this.m_planReady && !this.m_solving && !this.m_needPlan;
+  }
+
+  public func IsPlanFound() -> Bool {
+    return this.m_planFound;
+  }
+
+  public func GetRoute() -> array<Int32> {
+    return this.m_route;
+  }
+
+  public func GetPicks() -> array<Int32> {
+    return this.m_picks;
+  }
+
+  public func GetGridN() -> Int32 {
+    return this.m_n;
+  }
+
+  public func GetCaptureSerial() -> Int32 {
+    return this.m_captureSerial;
+  }
+
+  // HackingMinigameState from the blackboard (0 Unknown, 1 InProgress, 2 Succeeded, 3 Failed).
+  public func GetGameState() -> Int32 {
+    let ctrl: wref<HackingMinigameGameController> = this.m_ctrl;
+    if !IsDefined(ctrl) {
+      return 0;
+    }
+    let bb: ref<IBlackboard> = ctrl.GetBlackboardSystem().Get(GetAllBlackboardDefs().HackingMinigame);
+    if !IsDefined(bb) {
+      return 0;
+    }
+    return bb.GetInt(GetAllBlackboardDefs().HackingMinigame.State);
+  }
+
+  public func FindLogicController() -> wref<inkLogicController> {
+    return this.m_overlay.FindLogicController(this.m_n);
+  }
+
+  public func SetAutoNote(note: String) {
+    this.m_autoNote = note;
+    if this.m_planReady && !this.m_finished {
+      this.Redraw();
     }
   }
 
@@ -358,6 +436,7 @@ public class Session {
     this.m_solver = null;
     this.m_drawTries = 0;
     this.Redraw();
+    this.m_auto.TryStart();
   }
 
   private func Redraw() {
@@ -374,7 +453,11 @@ public class Session {
     if this.m_planFound {
       route = this.m_route;
     }
-    if this.m_overlay.Draw(this.m_n, route, ArraySize(this.m_picks), this.m_summary) {
+    let summary: String = this.m_summary;
+    if StrLen(this.m_autoNote) > 0 {
+      summary += " - " + this.m_autoNote;
+    }
+    if this.m_overlay.Draw(this.m_n, route, ArraySize(this.m_picks), summary) {
       this.m_drawPending = false;
       return;
     }
