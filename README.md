@@ -18,15 +18,15 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
 | Mod | What it does | Status |
 |---|---|---|
-| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | 0.1.0 built (highlight mode), not yet tested in game |
-| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.1.0 built (tagging), not yet tested in game |
-| [choombox](mods/choombox/) | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, skip key, news/DJ toggles, native in-game menu (vehicle radio + Radioport) | 0.1.0 built, not yet tested in game |
-| [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint (cat petting coming later) | 0.1.0 built, not yet tested in game |
-| [cyberpsycho](mods/cyberpsycho/) | Cyberware capacity above 450, configurable slots (with Cyberware-EX), insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, quickslots, healing items that no longer block each other, Berserk/Overclock auto-triggers | 0.1.0 built, not yet tested in game |
+| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | 0.2.1: highlight + arrows tested in game; auto-solve (native RED4ext plugin) loads on 2.51, auto-solve itself not yet tested |
+| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.2.0: tagging + trace/suspicion options; in testing |
+| [choombox](mods/choombox/) | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, skip key, news/DJ toggles, native in-game menu (vehicle radio + Radioport) | 0.1.2: track switching tested in game; in testing |
+| [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation) | 0.2.0, in testing |
+| [cyberpsycho](mods/cyberpsycho/) | Cyberware capacity above 450, configurable slots (with Cyberware-EX), insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, quickslots, healing items that no longer block each other, Berserk/Overclock auto-triggers | 0.1.1 (adds a slot repair for saves with leftover slots), in testing |
 | [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.0 built, not yet tested in game |
 | [loot-and-crafting](mods/loot-and-crafting/) | No broken loot, sell value by quality, opt-in auto-disassemble per type and quality, recipe cleanup, duplicate-item fixes, unequip weapon mods without scrapping | 0.1.0 built, not yet tested in game |
-| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.0 built, not yet tested in game |
-| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors and stash (phase 1; more screens later) | 0.1.0 built, not yet tested in game |
+| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.x: damage scaling tested in game; in testing |
+| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors and stash, plus search in crafting/upgrades, quests, database and shards | 0.2.0: backpack tested in game; in testing |
 
 Each mod folder has its own README with requirements and install steps.
 
