@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Death and defeat handling ("On death or defeat" setting). Vanilla keeps dead
+// NPCs tagged; it already untags destroyed devices and dead turrets.
+
+module BetterHacking
+
+// Called for death (OnDied) and defeat (HandleDefeated).
+@wrapMethod(NPCPuppet)
+protected func OnIncapacitated() {
+  wrappedMethod();
+  let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
+  if IsDefined(system) {
+    system.OnObjectDown(this);
+  }
+}
+
+// Cameras and turrets (SecurityTurret and SurveillanceCamera call super).
+@wrapMethod(SensorDevice)
+protected func TurnOffDevice() {
+  wrappedMethod();
+  let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
+  if IsDefined(system) {
+    system.OnObjectDown(this);
+  }
+}
+
+// A breached access point has done its job.
+@wrapMethod(Device)
+protected cb func OnAccessPointMiniGameStatus(evt: AccessPointMiniGameStatus) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if Equals(evt.minigameState, HackingMinigameState.Succeeded) && this.IsAccessPoint() {
+    let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
+    if IsDefined(system) {
+      system.OnObjectDown(this);
+    }
+  }
+  return result;
+}

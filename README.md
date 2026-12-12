@@ -18,7 +18,8 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
 | Mod | What it does | Status |
 |---|---|---|
-| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | design (v1: highlight, v2: auto-solve) |
+| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | 0.1.0 built (highlight mode), not yet tested in game |
+| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.1.0 built (tagging), not yet tested in game |
 
 Each mod folder has its own README with requirements and install steps.
 

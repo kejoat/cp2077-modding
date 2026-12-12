@@ -2,7 +2,9 @@
 
 # better-hacking: design
 
-Status: research and design only, nothing is implemented yet. Research date: 2026-12. Scripts were checked against the
+Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked, not yet tested in the game); see
+"Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 is not designed yet.
+Research date: 2026-12. Scripts were checked against the
 2.51 script bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). TweakDB facts come from the REDmod tweak
 sources that ship with the game. Their patch level is not stated, but they match the 2.51 scripts wherever both were
 checked. **[unverified]** marks anything that has not been confirmed in the game or the dump.
@@ -280,6 +282,71 @@ first feature set.
 5. **Optics auto-tag** (enemies revealed by optics cyberware): a toggle, **default off** (it uses the scarce tag slots). **Re-tag after EMP:** a toggle, **default off**.
 6. Tag budget: default 16, from the native marker pool (≈16 at 4K and above, ≈32 at 1440p and below). The oldest
    auto-tags drop first; manual tags are never dropped. Raising the pool needs a RED4ext plugin (separate idea issue).
+
+## Implementation notes (v0.1.0)
+
+Where the code in `r6/scripts/BetterHacking/` deviates from sections 3 to 5, or fills in details. All checked against
+the 2.51 script bundle with redscript-cli 1.0.5; nothing here is tested in the game yet.
+
+- **Device Ping detection.** `ScriptableDeviceComponentPS.ActionPing()` never calls `SetShouldForward`, so the
+  player's device Ping has `ShouldForward() == false`; the gate in 3.2 would never fire. The code instead accepts a
+  `PingDevice` whose `GetExecutor()` is the player. NPC Pings send `PingDevice` to the access points without an
+  executor, so they are ignored. The PS may hand the action to the backdoor access point (`GetAttachedSlaveForPing`),
+  so `Device.OnActionPing` can run on the access point: the pinged device is resolved from the action's own
+  `GetPersistentID()` (`PersistentID.ExtractEntityID`), falling back to `this`.
+- **Type-based matching (decision 1).** The Ping window keeps a bit mask of the pinged targets' groups (enemies,
+  netrunners, cameras, turrets, devices = access points + other devices). A candidate is tagged only if its group is in
+  the mask and its type switch is on. A device Ping also forwards a Ping to the squad near it (`QuickHack.FreePingHack`);
+  inside a window opened by a device Ping, NPC Ping targets are candidates only, not new sources, so pinging a camera
+  does not tag the guards. A further Ping in an open window adds its group and extends the window.
+- **Window timing.** PingMark candidates are queued without a window check (the effect proves the Ping) but the flush
+  requires the window, so the order of the target's and the squadmates' events does not matter. Device reveals are
+  dropped outside the window. Constants: window 3 s, flush 0.25 s after the first candidate, sweep every 5 s, all in
+  `TagSystem.reds`. The window uses sim time, the timers real time.
+- **Settings vs. the 3.5 table.** Removed: `skipCivilians` (vanilla `ScriptedPuppet.CanBeTagged` already refuses
+  crowd, civilians and friendlies), `includePerkPing` (the perk aura has no target type; it is always ignored),
+  `whenFull` (decision 6: always oldest first), `untagDisabledDevices` (folded into "On death or defeat"),
+  `holdThreshold`/`holdScope` (replaced by the two stages). Added: `tagNetrunners`, `opticsAutoTag`, `retagAfterEmp`,
+  `onDeath` (enum), `holdStage1`/`holdStage2`, `holdFeedback`. The lifetime is in minutes (0 to 10, step 0.5,
+  default 2). If stage 2 is not above stage 1, stage 1 + 0.5 s is used.
+- **Budget.** Counts the non-null entries of `taggedObjectsList`. Eviction (`BHEvictCount`) removes nothing unless that
+  makes room for at least one new tag, so manual tags filling the budget, or a lowered budget, never cost auto-tags in
+  vain. Records refreshed by the same flush are not evicted. A new Ping on an auto-tagged object restarts its
+  lifetime. Priority when not everything fits: netrunners, enemies, turrets, cameras, access points, devices, then
+  distance.
+- **Hold.** Each stage acts when its threshold passes while the key is still held (stage 1 untags the group, stage 2
+  calls `RequestUntagAll`), rather than on release; release, leaving focus mode or the master switch cancel. Feedback
+  is a `SimpleScreenMessage` on `UI_Notifications.OnscreenMessage`. A target of type "other" (loot, clues) or a press
+  without a target skips stage 1. The wrap calls the private `GetScannerTargetID`, `IsPlayerInFocusMode` and
+  `IsTagged` of `FocusModeTaggingSystem`; this compiles with redscript 1.0.5.
+- **Optics (decision 5).** Two sources: `HighlightEffector.RevealObject` when the effector is a
+  `KiroshiHighlightEffector` (continuous Kiroshi highlights), and `PlayerPuppet.SendOnBeingNoticed` when the player has
+  `HasAutomaticTagging` (an optics fragment). Only enemies and netrunners, only into free budget slots (optics never
+  evicts, which would cycle tags every flush); after the budget turned optics away, optics offers pause for 5 s.
+- **Re-tag after EMP (decision 5).** `ScriptedPuppet.m_currentTagsStack` is private, so `NPCPuppet` gets its own
+  mirror (`bhAutoTagStack`) and remembers whether the NPC was tagged before the first `AutoTag` effect. When the last
+  one ends, the tag is put back 0.3 s later (after the vanilla untag) if it was tagged before (manual or auto) or is
+  one of our records, the NPC is not down, and the budget has room.
+- **Death and defeat (decision 3).** `NPCPuppet.OnIncapacitated` (called from `OnDied` and `HandleDefeated`),
+  `SensorDevice.TurnOffDevice` (cameras and turrets) and a successful `Device.OnAccessPointMiniGameStatus` on an access
+  point apply the policy. The master switch off disables it.
+- **Not persisted.** The auto-tag records live in the `BetterHacking.TagSystem` scriptable system and are not saved.
+  After loading, existing tags count as manual. Records whose object is gone are dropped by the sweep.
+- **Extra hooks** beyond 3.x: `NPCPuppet.OnStatusEffectRemoved` (EMP), `HighlightEffector.RevealObject` and the static
+  `PlayerPuppet.SendOnBeingNoticed` (optics). All hooks are `@wrapMethod` that call the original; the only other
+  annotations are two `@addField` on `NPCPuppet`.
+
+In-game test list (owner), in addition to section 5:
+
+- Ping an enemy in a squad with a netrunner: the enemies are tagged, the netrunner is not. Ping the netrunner: only
+  netrunners. Ping a camera: its cameras, not the guards.
+- Budget 16 with several squads: oldest auto-tags go first, manual tags stay; no ghost tags at 4K.
+- Lifetime 0.5 min: auto-tags vanish after about 30 s (sweep granularity 5 s); manual tags stay.
+- Hold 1 s on an enemy: all enemies untagged, cameras stay, message shown. Hold 2 s: everything. Short press: vanilla.
+  Release before 1 s: nothing. Controller R3.
+- Optics on with Kiroshi highlights: enemies tagged up to the budget, no flicker when full.
+- EMP an enemy tagged by hand, with "Re-tag after EMP" on: the tag comes back when the EMP ends.
+- Where `FTLog` output lands (debug log).
 
 ## Feature set 2: trace and detection while hacking (owner request 2026-12-12; to be researched and designed)
 
