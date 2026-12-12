@@ -319,7 +319,8 @@ r6/scripts/LootAndCrafting/
   Prices.reds     F2 mapping of items to modifier records, runtime values
   Loot.reds       F1 runtime toggle
   Duplicates.reds F6 Ping / Coronation swaps, quest-tag removal, auto-disassembly deny list
-  Cyberware.reds  C5 table (single data source) and normalization
+  Cyberware.reds  C5 table (single data source) and cleanup of stray boosted copies
+  Boosts.reds     License to Chrome data fixes (runtime TweakXL writes)
   Recipes.reds    F5 view filter
   UnequipMods.reds F8
   SpareMods.reds  F9
@@ -412,7 +413,8 @@ lower recipes".
 ### C5 skeleton cyberware (scope addition 7)
 
 The "2" records are the License to Chrome level-3 boost, swapped in and out of the slot by vanilla (DUPLICATES.md,
-"C5 normalization targets"). The implemented mechanism, off by default, turns **loose** "2" copies back into the base
+"C5 normalization targets"). The implemented mechanism ("Clean up stray boosted copies", default on since 0.2.0; the
+field was `normalizeSkeleton`, off, in 0.1.0) turns **loose** "2" copies back into the base
 record (stats-shard roll kept with vanilla's seed duplication) in the session scan; installed cyberware and the
 ripperdoc path are not touched. The per-item target comes only from `LACC5Table()` (Base or Keep; "2" as a target is
 deliberately not offered).
@@ -476,3 +478,30 @@ C5), not duplicates. So scope item 7 changes from "normalize" to the following f
 3. **Kinetic Frame Legendary**: remove the extra +40 Armor of its "2" record so it matches the other tiers.
    **Default on** (owner chose the fix; a toggle restores vanilla).
 4. **Rara Avis Uncommon tooltip**: show the real +19 % instead of 12 % (text fix). Default on.
+
+### Implementation notes (0.2.0): the four License to Chrome switches
+
+- **Switch 1** is the old normalization renamed (`cleanStrayBoosted`, default on). Logic unchanged: loose copies only,
+  never installed cyberware, never the perk swap.
+- **Switches 2 to 4** live in `Boosts.reds` (`LACBoostFixes`), called from `LACSystem.ApplyTweakValues` at system
+  attach and on every Mod Settings change. They are **runtime TweakXL writes** (`TweakDBManager.SetFlat` +
+  `UpdateRecord`), not YAML, because YAML cannot be switched off. Both directions are written, so "off" restores
+  vanilla. Inline record IDs (OnEquip package, effector, stat group, UI data) are not guessed: they are read from the
+  record tree (`GetOnEquipItem(0)`, `GetEffectorsItem(0)`, `StatGroup()`) and the flat is `<id>.<property>`. A write
+  happens only if the flat holds the vanilla or the fixed value, and only if the "2" record owns its package (a package
+  shared with the base record would change the base item).
+- Values (vanilla -> fixed): Feen-X "2" per tier effector `startingThreshold` 4/5/6/7/8 -> 5/6/7/8/9 and tooltip
+  `floatValues` [3..7, 250] -> [4..8, 250] (the perk boost is one tier step of the RAM threshold; the owner can tune it
+  here); Kinetic Frame Rare2 `MitigationChance` 12 -> 14 and tooltip 12 -> 14; Universal Booster Uncommon2
+  `statModifiers` + the +15 Armor modifier record of Common2; Kinetic Frame Legendary2 `statModifiers` minus its extra
+  +40 Armor (the modifier's ID is kept while removed, to restore it); Rara Avis Uncommon2 tooltip `floatValues` [12]
+  -> [19] (the stat already was 0.19). The tooltip fix needs no localization change: the text takes its number from
+  `floatValues`, so ArchiveXL is not needed.
+- Applies on the next equip: items already installed keep their computed stats until reinstalled. Whether the stat
+  system and tooltip read the changed records without a restart is **[unverified]**.
+- Compiles with redscript 0.5.32 (game) and 1.0.5. Tests check the vanilla values the code expects against the REDmod
+  sources and that the "2" records own their packages.
+
+Owner's in-game test list additions: with License to Chrome 3 and all four switches on, Feen-X/Kinetic Rare/Booster
+Uncommon show higher values than their base item; Kinetic Legendary Armor equals the other tiers; Rara Avis Uncommon
+tooltip says 19 %; switching each off restores the vanilla numbers; installed cyberware unchanged by the cleanup.

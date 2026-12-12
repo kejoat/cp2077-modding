@@ -9,8 +9,8 @@
 module LootAndCrafting
 
 @wrapMethod(CraftingLogicController)
-private final func GetRecipesList() -> array<IScriptable> {
-  let list: array<IScriptable> = wrappedMethod();
+private final func GetRecipesList() -> array<ref<IScriptable>> {
+  let list: array<ref<IScriptable>> = wrappedMethod();
   let s: ref<LACSettings> = LACSettingsNow();
   if !IsDefined(s) || !s.hideLowerRecipes {
     return list;
@@ -31,7 +31,7 @@ private final func GetRecipesList() -> array<IScriptable> {
     ArrayPush(ranks, rank);
   }
   let keep: array<Bool> = LACFilterRecipes(keys, ranks, s.collapseSameTier);
-  let out: array<IScriptable>;
+  let out: array<ref<IScriptable>>;
   let i: Int32 = 0;
   while i < ArraySize(list) {
     if keep[i] {

@@ -131,8 +131,9 @@ public func LACClassify(t: gamedataItemType) -> LACClass {
     case gamedataItemType.Cyb_StrongArms:
       return LACClass.Cyberware;
     default:
-      return LACClass.None;
+      break;
   }
+  return LACClass.None;
 }
 
 // Cheapest checks first; the first failing rule names the verdict.

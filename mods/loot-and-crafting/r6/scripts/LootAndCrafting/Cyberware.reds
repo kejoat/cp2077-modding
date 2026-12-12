@@ -75,17 +75,16 @@ public class LACC5Map {
     let plus: array<String> = ["", "Plus", "PlusPlus"];
     let extras: array<String> = LACC5ExtraBases();
     for e in LACC5Table() {
-      if NotEquals(e.target, LACVariantTarget.Base) {
-        continue;
-      }
-      for tier in tiers {
-        for p in plus {
-          m.Add("Items." + e.family + tier + p);
+      if Equals(e.target, LACVariantTarget.Base) {
+        for tier in tiers {
+          for p in plus {
+            m.Add("Items." + e.family + tier + p);
+          }
         }
-      }
-      for x in extras {
-        if StrBeginsWith(x, e.family + "_") {
-          m.Add("Items." + x);
+        for x in extras {
+          if StrBeginsWith(x, e.family + "_") {
+            m.Add("Items." + x);
+          }
         }
       }
     }

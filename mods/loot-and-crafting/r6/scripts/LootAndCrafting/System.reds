@@ -55,6 +55,7 @@ public class LACSystem extends ScriptableSystem {
   private let m_scanPending: Bool;
   private let m_otherScrapper: Bool;
   private let m_c5: ref<LACC5Map>;
+  private let m_boosts: ref<LACBoostFixes>;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
@@ -112,8 +113,9 @@ public class LACSystem extends ScriptableSystem {
     }
     let loot: Bool = LACApplyLoot(s);
     let prices: Int32 = LACApplyPrices(s);
+    let boosts: Int32 = this.Boosts().Apply(s);
     this.Debug("tweak values applied: loot changed " + BoolToString(loot) + ", price records changed "
-      + IntToString(prices));
+      + IntToString(prices) + ", License to Chrome flats changed " + IntToString(boosts));
   }
 
   // Called from PlayerPuppet.OnGameAttached (Pickup.reds).
@@ -252,7 +254,7 @@ public class LACSystem extends ScriptableSystem {
     return false;
   }
 
-  // ----- session scan: duplicate swaps and skeleton normalization -----
+  // ----- session scan: duplicate swaps and stray boosted copies -----
 
   public func ScheduleScan(delay: Float) {
     if this.m_scanPending {
@@ -294,7 +296,7 @@ public class LACSystem extends ScriptableSystem {
         if LACTrySwapCoronation(this, player, id) {
           swapped += 1;
         }
-      } else if s.normalizeSkeleton && this.C5().IsSideVariant(rec) {
+      } else if s.cleanStrayBoosted && this.C5().IsSideVariant(rec) {
         if LACNormalizeSkeleton(this, player, id) {
           normalized += 1;
         }
@@ -302,6 +304,13 @@ public class LACSystem extends ScriptableSystem {
     }
     this.Debug("session scan: " + IntToString(ArraySize(ids)) + " items, " + IntToString(swapped) + " swapped, "
       + IntToString(normalized) + " normalized");
+  }
+
+  public func Boosts() -> ref<LACBoostFixes> {
+    if !IsDefined(this.m_boosts) {
+      this.m_boosts = new LACBoostFixes();
+    }
+    return this.m_boosts;
   }
 
   public func C5() -> ref<LACC5Map> {

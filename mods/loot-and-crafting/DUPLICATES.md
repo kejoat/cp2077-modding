@@ -146,6 +146,9 @@ itself gives the next base record. So a "2" record is the perk bonus, not a seco
 - Installed cyberware is never touched, and the ripperdoc side-upgrade path is left as it is: hiding it would remove
   the perk's effect. This differs from the original scope item 7 ("hide or redirect the side-upgrade path") because of
   the finding above.
-- Vanilla data slips found on the way (no fix implemented): Feen-X (all tiers), Kinetic Frame Rare and Universal
-  Booster Uncommon get no boost from the perk; Kinetic Frame Legendary "2" adds +40 Armor more than the other tiers;
-  Rara Avis Uncommon "2" shows a wrong tooltip value. A TweakXL data fix is possible if wanted.
+- Vanilla data slips found on the way, **fixed since 0.2.0** (each a Mod Settings switch, default on, runtime TweakXL
+  writes in `Boosts.reds`; the table above shows the vanilla values): Feen-X (all tiers; RAM threshold +1 step),
+  Kinetic Frame Rare (12 to 14 %) and Universal Booster Uncommon (+15 Armor) get the perk boost; Kinetic Frame
+  Legendary "2" loses its extra +40 Armor; Rara Avis Uncommon "2" shows 19 % like its stat. The proposed target for the
+  stray-copy cleanup (the base record for all 13 items) is implemented as switch "Clean up stray boosted copies",
+  default on.

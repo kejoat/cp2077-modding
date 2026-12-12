@@ -37,9 +37,17 @@ game.**
     prologue, or is removed if you already own a Ping;
   - the quest copy of Coronation becomes the real iconic if it ever stays in your inventory after its quest;
   - the prologue Dying Night and the Nomad start's DR5 Nova lose their quest tag after the prologue.
-- **Normalize skeleton cyberware** (experimental, default off): loose leftover "boosted" copies of skeleton cyberware
-  from the License to Chrome perk become the normal item again. Installed cyberware is never touched. See
-  DUPLICATES.md, "C5 normalization targets".
+- **License to Chrome** (skeleton cyberware; the "2" items are the perk's boosted versions, see DUPLICATES.md C5), four
+  switches, all on by default:
+  - *Clean up stray boosted copies*: loose (not installed) boosted copies become the normal item again. Installed
+    cyberware and the perk are never touched.
+  - *Fix missing boosts*: Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk boost
+    the other items have (Feen-X: one step more RAM threshold; Kinetic Rare 12 to 14 %; Booster Uncommon +15 Armor).
+  - *Kinetic Frame Legendary*: the boosted Legendary loses its extra +40 Armor.
+  - *Rara Avis Uncommon tooltip*: shows the real +19 % instead of 12 %.
+  The three data fixes are written to the game's data at the start of a session and again when you leave the settings,
+  in both directions (off restores vanilla). A boosted item that is already installed keeps its old stats until it is
+  installed again (take it out, or toggle the perk).
 - Debug log option for bug reports.
 
 ## Requirements
@@ -81,7 +89,7 @@ folder.
 
 Effect on saves: the mod stores nothing in saves. Loot chances, prices, quest tags and the recipe list go back to
 vanilla at the next game start. **Permanent** are only the item changes the features made on purpose: items that were
-auto-disassembled, duplicates that were swapped, weapon mods taken out, and normalized cyberware. Settings stay in Mod
+auto-disassembled, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Settings stay in Mod
 Settings' own file until you remove them there.
 
 ## Settings
@@ -108,7 +116,10 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Duplicate items | Replace the quest Coronation | on | After its quest |
 | Duplicate items | Dying Night: drop quest tag | on | After the prologue |
 | Duplicate items | Nomad Nova: drop quest tag | on | After the prologue |
-| Duplicate items | Normalize skeleton cyberware | off | Experimental, see DUPLICATES.md |
+| License to Chrome | Clean up stray boosted copies | on | Loose copies only |
+| License to Chrome | Fix missing boosts | on | Feen-X, Kinetic Frame Rare, Universal Booster Uncommon |
+| License to Chrome | Kinetic Frame Legendary | on | Removes the extra +40 Armor |
+| License to Chrome | Rara Avis Uncommon tooltip | on | Shows 19 % instead of 12 % |
 | Debug | Debug log | off | Verbose log for bug reports |
 
 ## Known limits

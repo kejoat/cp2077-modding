@@ -193,6 +193,16 @@ class Syntax(unittest.TestCase):
                     self.assertTrue(head.startswith(f"{prefix} SPDX-License-Identifier: AGPL-3.0-or-later"), fn)
                     self.assertIn("Copyright (C) 2026 Johannes Skalla", head, fn)
 
+    def test_boost_fix_records_named_in_script(self):
+        text = script_texts()["Boosts.reds"]
+        for name in ("AdvancedNeuroMatrix", "AdvancedBoneMarrowCellsRare2", "AdvancedPainDistributorUncommon2",
+                     "AdvancedPainDistributorCommon2", "AdvancedBoneMarrowCellsLegendary2",
+                     "IconicAdvancedT1000Uncommon2"):
+            self.assertIn(name, text)
+        settings = script_texts()["Settings.reds"]
+        for field in ("cleanStrayBoosted", "fixMissingBoosts", "fixKineticLegendary", "fixRaraAvisTooltip"):
+            self.assertIn(f"public let {field}: Bool = true;", settings)
+
     def test_only_wrapmethod(self):
         for fn, text in script_texts().items():
             self.assertNotIn("@replaceMethod", text, fn)
@@ -284,6 +294,54 @@ class GameData(unittest.TestCase):
             if isinstance(side, str) and side:
                 area = self.db.resolve(side).get("equipArea", "")
                 self.assertEqual(area, "EquipmentArea.MusculoskeletalSystemCW", side)
+
+    # ----- License to Chrome fixes (Boosts.reds): the vanilla values the code expects -----
+
+    def _own_fields(self, name):
+        return {field for field, _op, _value in self.db.raw[name][1]}
+
+    def _pkg(self, name):
+        return self.db.resolve(f"Items.{name}")["OnEquip"][0]
+
+    def test_boost_feenx_vanilla(self):
+        for t, tier in enumerate(("Common", "Uncommon", "Rare", "Epic", "Legendary")):
+            for name in (f"AdvancedNeuroMatrix{tier}", f"AdvancedNeuroMatrix{tier}2"):
+                pkg = self._pkg(name)
+                self.assertEqual(pkg["effectors"][0]["startingThreshold"], 4 + t, name)
+                self.assertEqual(pkg["UIData"]["floatValues"], [3 + t, 250], name)
+            # the "2" record owns its package (a base package would change the base item)
+            self.assertIn("OnEquip", self._own_fields(f"Items.AdvancedNeuroMatrix{tier}2"))
+
+    def test_boost_kinetic_rare_vanilla(self):
+        pkg = self._pkg("AdvancedBoneMarrowCellsRare2")
+        self.assertEqual(pkg["effectors"][0]["statGroup"]["statModifiers"][0]["value"], 12)
+        self.assertEqual(pkg["UIData"]["floatValues"], [85, 12])
+        self.assertIn("OnEquip", self._own_fields("Items.AdvancedBoneMarrowCellsRare2"))
+        # the pattern: other tiers' "2" = base + 2
+        for tier, base in (("Common", 8), ("Uncommon", 10), ("Epic", 14), ("Legendary", 16)):
+            two = self._pkg(f"AdvancedBoneMarrowCells{tier}2")
+            self.assertEqual(two["effectors"][0]["statGroup"]["statModifiers"][0]["value"], base + 2, tier)
+
+    def test_boost_booster_uncommon_vanilla(self):
+        unc2 = self.db.resolve("Items.AdvancedPainDistributorUncommon2")["statModifiers"]
+        com2 = self.db.resolve("Items.AdvancedPainDistributorCommon2")["statModifiers"]
+        self.assertEqual(len(com2), len(unc2) + 1)
+        self.assertEqual(com2[-1]["value"], 15.0)
+        self.assertEqual(com2[-1]["statType"], "BaseStats.Armor")
+
+    def test_boost_kinetic_legendary_vanilla(self):
+        two = self.db.resolve("Items.AdvancedBoneMarrowCellsLegendary2")["statModifiers"]
+        base = self.db.resolve("Items.AdvancedBoneMarrowCellsLegendary")["statModifiers"]
+        self.assertEqual(len(two), len(base) + 1)
+        self.assertEqual(two[:-1], base)
+        self.assertEqual((two[-1]["statType"], two[-1]["value"]), ("BaseStats.Armor", 40.0))
+
+    def test_boost_rara_avis_vanilla(self):
+        pkg = self._pkg("IconicAdvancedT1000Uncommon2")
+        self.assertEqual(pkg["UIData"]["floatValues"], [12])
+        stats = pkg["stats"]
+        self.assertEqual([m["value"] for m in stats if m["statType"] == "BaseStats.ArmorMultBonus"][-1], 0.19)
+        self.assertIn("OnEquip", self._own_fields("Items.IconicAdvancedT1000Uncommon2"))
 
 
 if __name__ == "__main__":

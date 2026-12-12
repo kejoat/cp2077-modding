@@ -55,6 +55,73 @@ public func LACSetTags(record: TweakDBID, tags: array<CName>) -> Bool {
   return false;
 }
 
+// Flat writers addressed by TweakDBID (for inline records, whose IDs are read
+// from the record tree at runtime). Each writes only if the value differs and
+// returns true if it wrote.
+@if(ModuleExists("TweakXL"))
+public func LACSetIntFlatID(id: TweakDBID, value: Int32) -> Bool {
+  if TweakDBInterface.GetInt(id, -12345) == value {
+    return false;
+  }
+  return TweakDBManager.SetFlat(id, ToVariant(value));
+}
+
+@if(!ModuleExists("TweakXL"))
+public func LACSetIntFlatID(id: TweakDBID, value: Int32) -> Bool {
+  return false;
+}
+
+@if(ModuleExists("TweakXL"))
+public func LACSetFloatFlatID(id: TweakDBID, value: Float) -> Bool {
+  if AbsF(TweakDBInterface.GetFloat(id, -12345.0) - value) < 0.00001 {
+    return false;
+  }
+  return TweakDBManager.SetFlat(id, ToVariant(value));
+}
+
+@if(!ModuleExists("TweakXL"))
+public func LACSetFloatFlatID(id: TweakDBID, value: Float) -> Bool {
+  return false;
+}
+
+@if(ModuleExists("TweakXL"))
+public func LACSetFloatsID(id: TweakDBID, values: array<Float>) -> Bool {
+  let current: array<Float> = TweakDBInterface.GetFloatArray(id);
+  let same: Bool = ArraySize(current) == ArraySize(values);
+  let i: Int32 = 0;
+  while same && i < ArraySize(values) {
+    same = AbsF(current[i] - values[i]) < 0.00001;
+    i += 1;
+  }
+  if same {
+    return false;
+  }
+  return TweakDBManager.SetFlat(id, ToVariant(values));
+}
+
+@if(!ModuleExists("TweakXL"))
+public func LACSetFloatsID(id: TweakDBID, values: array<Float>) -> Bool {
+  return false;
+}
+
+@if(ModuleExists("TweakXL"))
+public func LACSetIDsFlat(id: TweakDBID, values: array<TweakDBID>) -> Bool {
+  return TweakDBManager.SetFlat(id, ToVariant(values));
+}
+
+@if(!ModuleExists("TweakXL"))
+public func LACSetIDsFlat(id: TweakDBID, values: array<TweakDBID>) -> Bool {
+  return false;
+}
+
+@if(ModuleExists("TweakXL"))
+public func LACUpdateRecordID(id: TweakDBID) {
+  TweakDBManager.UpdateRecord(id);
+}
+
+@if(!ModuleExists("TweakXL"))
+public func LACUpdateRecordID(id: TweakDBID) {}
+
 // Appends the mod's sell-price modifiers to every covered item record once,
 // when TweakDB is built (before any save is loaded). The modifier records
 // themselves are defined in r6/tweaks/LootAndCrafting/prices.yaml; their values

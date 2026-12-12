@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- License to Chrome switches (issue #12), all in Mod Settings and on by default:
+  - "Clean up stray boosted copies" replaces the experimental "Normalize skeleton cyberware" (was off): loose boosted
+    copies only, installed cyberware and the perk untouched.
+  - "Fix missing boosts": Feen-X (all qualities, RAM threshold one step higher), Kinetic Frame Rare (12 to 14 %) and
+    Universal Booster Uncommon (+15 Armor) get the boost of their boosted version.
+  - "Kinetic Frame Legendary": extra +40 Armor of the boosted record removed.
+  - "Rara Avis Uncommon tooltip": shows the real +19 %.
+  The fixes are TweakXL runtime writes (both directions), so they follow the switches without a restart; not yet
+  tested in the game.
+- Compiles with redscript 0.5.32 (the version the game runs) as well as 1.0.5: no `continue`, `ref<>` in the recipe
+  list type, explicit trailing returns.
+
 ## 0.1.0 (unreleased)
 
 First version (issue #12). Not yet tested in the game.

@@ -252,17 +252,38 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "After the prologue, the Nomad start's DR5 Nova loses its quest tag, so it can be sold or disassembled.")
   public let untagNomadNova: Bool = true;
 
+  // License to Chrome (skeleton cyberware)
+
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.displayName", "Normalize skeleton cyberware")
-  @runtimeProperty("ModSettings.description", "Experimental, off until confirmed. Loose (not installed) boosted copies of skeleton cyberware from the License to Chrome perk are turned back into the normal item. Installed cyberware is never touched.")
-  public let normalizeSkeleton: Bool = false;
+  @runtimeProperty("ModSettings.category", "License to Chrome")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Clean up stray boosted copies")
+  @runtimeProperty("ModSettings.description", "Loose (not installed) boosted copies of skeleton cyberware, left over from the License to Chrome perk, are turned back into the normal item. Installed cyberware and the perk itself are never touched.")
+  public let cleanStrayBoosted: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "License to Chrome")
+  @runtimeProperty("ModSettings.displayName", "Fix missing boosts")
+  @runtimeProperty("ModSettings.description", "Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk's stat boost like the other skeleton cyberware. Applies as soon as you leave the menu; an installed item picks it up when it is installed again.")
+  public let fixMissingBoosts: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "License to Chrome")
+  @runtimeProperty("ModSettings.displayName", "Kinetic Frame Legendary")
+  @runtimeProperty("ModSettings.description", "Removes the extra +40 Armor that only the boosted Legendary Kinetic Frame has (vanilla data slip), so it matches the other qualities.")
+  public let fixKineticLegendary: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "License to Chrome")
+  @runtimeProperty("ModSettings.displayName", "Rara Avis Uncommon tooltip")
+  @runtimeProperty("ModSettings.description", "The boosted Uncommon Rara Avis shows +19 % Armor in its tooltip, the value it really gives, instead of 12 %.")
+  public let fixRaraAvisTooltip: Bool = true;
 
   // Debug
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: pickup decisions, price and loot values, swaps and recipe filtering.")
   public let debugLog: Bool = false;

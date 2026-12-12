@@ -56,8 +56,9 @@ public func LACPriceGroupOf(item: wref<Item_Record>) -> LACPriceGroup {
     case LACClass.Quickhack:
       return LACPriceGroup.Hack;
     default:
-      return LACPriceGroup.None;
+      break;
   }
+  return LACPriceGroup.None;
 }
 
 public func LACTierRecordName(prefix: String, tier: Int32) -> String {
