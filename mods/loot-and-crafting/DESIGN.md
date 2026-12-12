@@ -281,3 +281,21 @@ In game (owner):
    quests.
 5. **TweakXL is a requirement.** Our pickup auto-disassemble switches itself off when Smarter Scrapper is detected, with a
    note in Mod Settings.
+
+## Scope additions (owner, 2026-12-12)
+
+7. **Normalize the side-upgrade cyberware variants** (DUPLICATES.md C5: 13 skeleton cyberware with `<Quality>2` /
+   `2Plus` records, same name, different stats). Each item/tier is converted to **one** variant. Which variant is
+   the target per item gets decided from a stat comparison table during implementation and confirmed by the owner.
+   The ripperdoc side-upgrade path is then hidden or redirected. Toggle; check that the in-game action producing the
+   "2" variants is understood first.
+8. **Unequip mods without scrapping:** a key (default middle mouse button, rebindable) on an installed weapon mod or
+   attachment returns it to the inventory instead of destroying it. Check what vanilla 2.51 already allows for
+   attachments vs. mods; clothing mod slots were removed in 2.0 (verify), so this likely covers weapons only. Prior
+   art: "Unequip Mods" 2358 (study only).
+9. **Spare installed mods when scrapping:** an option for manual and auto-disassembly. When on, the item's installed
+   mods/attachments return to the inventory before it is scrapped. **Default off.** Prior art: "Auto Unequip Weapon
+   Mods And Attachments" 9604 (study only).
+
+No more "rolling" on cyberware upgrades in 2.0+, per the game data: cyberware has fixed per-tier records, and an
+upgrade swaps to the next tier's record. Only weapons/clothing roll quality on drop. To confirm in game.
