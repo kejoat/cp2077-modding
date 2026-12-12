@@ -1,5 +1,14 @@
 # cp2077-modding
 
+<p align="center"><img src="docs/images/banner.svg" alt="cp2077-modding banner: project title on the left, a Breach Protocol code grid with a solved path numbered 1 to 5 on the right" width="900"></p>
+
+<p align="center">
+<a href="https://github.com/sponsors/kejoat"><img src="https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
+<a href="https://ko-fi.com/kejoat"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+<a href="https://paypal.me/kejoat"><img src="https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white" alt="Donate via PayPal"></a>
+</p>
+<p align="center"><sub>Donations (GitHub Sponsors, Ko-fi, PayPal) are voluntary and support development. The mods stay free.</sub></p>
+
 Mods and tooling for **Cyberpunk 2077** (PC), built with the community modding frameworks (redscript, Cyber Engine
 Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
