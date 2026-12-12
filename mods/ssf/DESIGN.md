@@ -2,8 +2,9 @@
 
 # SSF - Sort, Search and Filter: design
 
-Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0, compile-checked, not yet tested in the game; see
-"Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and tested in the game (0.1.1); the owner's
+feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0,
+compile-checked, not yet tested in the game; see "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -448,3 +449,124 @@ defaults, the label wraps return after vanilla, and the guards return at once wh
    next open.
 10. Uninstall: remove SSF, load a save, open the backpack and a vendor: vanilla sort dropdown shows a valid entry.
 11. With Clean Inventory installed: SSF steps aside and the note shows (confirms the module name).
+
+## Implementation notes (0.2.0, owner feedback + phases 2-3 search, 2026-12-13)
+
+Owner feedback after the first in-game test of 0.1.1 (issue #15): (a) the sort list opened at the vanilla spot on the
+far right although the sort button had moved; (b) the filters panel's `[ ]` text boxes looked out of place; (c)
+toolbar order Search > Sort > Filters with equal gaps; (d) search in crafting / upgrades, journal quests, shards and
+the database. Find-EX is not installed on the test PC. Compiles with 0 SSF errors on redscript 0.5.32 and 1.0.5
+(together with every other mod of this repository); nothing of 0.2.0 has been seen in the game yet.
+
+### New files
+
+| File | Content |
+| --- | --- |
+| `Layout.reds` | `SSFLayout` (bounded ancestor / child lookup, `IsShown`, `Offset` from `GetChildPosition`), `SSFInk` (atlas images and texts bound to `main_colors.inkstyle`), `DropdownListController.SSFPlaceUnder` / `SSFFitWidth` |
+| `Crafting.reds` | `CraftingDataView.FilterItem` wrap, crafting / upgrades adapter (`CraftingMainLogicController.Init`), sort-list placement, guards |
+| `Journal.reds` | `QuestListVirtualDataView.FilterItem` and `VirtualNestedListDataView.FilterItem` wraps, the level pass, quest / database / shards adapters, guards |
+| `TextRows.reds` | Search text of recipes, upgradable items, quests, database entries and shards (cached on the data objects) |
+
+`Types.reds` gained the new views and panes plus three pure helpers mirrored in `tests/ssf_ref.py`:
+`SSFDropdownMath` (list placement), `SSFNested` (visibility while searching), `SSFCountText`.
+
+### (a) + (c): toolbar order and the sort list
+
+- The toolbar takes the menu's own sort button: `SSFToolbar.AdoptSort` reparents the vanilla widget into the toolbar
+  panel at index 1 (after the search box). It is the same widget, so its controller, the vanilla click callbacks and
+  the vendor's `evt.triggerButton.GetRootWidget() == inkWidgetRef.Get(m_*SortingButton)` test keep working.
+  `RestoreSort` puts it back (same parent, index, margin, alignment, visibility) when the toolbar is removed while the
+  menu stays open (backpack `OnPlayerAttach` again, vendor rebuild); on menu close nothing is restored.
+- Gaps: 24 px between Search, Sort, Filters and the count (`SSFToolbar.Gap`). The Filters button is 260 x 74 (the
+  vanilla sort button is 432 x 74). With a width limit (vendor pane 1378, crafting list 1350, journal 1500, database
+  700) the search box shrinks, not below 250 (`FitWidth`).
+- Placement per screen (`SSFPlacement`):
+  - backpack: appended to `filter_buttons` (category grid, then the toolbar) where the sort button was;
+  - vendor / stash: a new row in each pane's header vertical panel, inserted before the filter row (radio filters).
+    The layout keeps a 117 px top margin on that row; the toolbar uses it (`topMargin` 21, filter row margin set to
+    16 and restored on removal), so nothing below moves. The old title-row spot (next to the money) is gone.
+- Sort list: vanilla keeps the list root (`dropdownContainer`, a vertical panel whose inner list has a 300 px margin on
+  every side as hover area) at a fixed spot (backpack margin (2879, 188); vendor `SetTranslation(1119, 268)` /
+  `(2650, 270)` in its click handlers; crafting (657, 423)). SSF wraps the click handlers
+  (`BackpackMainGameController.OnSortingButtonClicked`, `FullscreenVendorGameController.On{Player,Vendor}SortingButtonClicked`,
+  `CraftingMainLogicController.OnSortingButtonClicked`) and, after vanilla opened the list, calls `SSFPlaceUnder`:
+  - button position in the list root's parent = sum of `inkCompoundWidget.GetChildPosition(child)` up the parent
+    chain, divided by the scale `GetChildSize(button).X / button.GetWidth()` (in case the arranged geometry is in
+    screen pixels) **[unverified which space the natives use; the scale covers both]**;
+  - root anchor TopLeft, margin 0, translation = (button.x - inset.left, listTop - inset.top), inset = the inner
+    list's margin (300, 300);
+  - `listTop` = under the button, or above it when the list (rows x 64 + 10) would pass 2160 - 120 (button hints);
+    the up / down decision uses the button's position in the menu root (crafting's toolbar is near the bottom);
+  - every entry's `foreground/minSize` canvas (382 wide in `dropdownElement`) gets the button's width.
+  If the position is unknown (not laid out) the vanilla position stays and the debug log says so.
+
+### (b): filters panel
+
+Drawn from `atlas_shapes_sync` parts with `main_colors.inkstyle` bindings (no Codeware ThemeColors any more):
+panel `cell_bg` (PrimaryBackgroundDarkest 0.97) + `cell_fg` (Red 0.6), nine-slice 15/15/30/30 from the atlas slice
+data; each facet a row with a 38 px checkbox (`rect_shape_fg` frame, `rect_shape_bg` fill inset 8, nine-slice 6) and
+the label; on = `MainColors.Blue` (the settings menu's "on" colour), off = `MainColors.Red` (frame at 0.6); hover and
+pad focus = the row's `cell_fg` frame (Red 0.8) and a faint `cell_bg` fill (Red 0.1). Reset / Close use
+`sorting_bg` / `sorting_fg` like the sort button. The atlas also has a `checkbox_fill` part (used by the mod browser's
+filter items with their own stroke part in another atlas); SSF does not use it because its size is unknown.
+`toggles.inkwidget` only has icon filter toggles (140 x 80, `filter3_*`), no checkbox, and spawning library items from
+another menu's `.inkwidget` (`SpawnFromExternal`) would load the resource synchronously, so the panel is drawn.
+
+### (d): new screens
+
+| Screen | Data view and rows | Hook | Toolbar | Guards while typing |
+| --- | --- | --- | --- | --- |
+| Crafting / upgrades | `CraftingDataView` (one per tab, created in `CraftingMainLogicController.InitVirtualList`); `RecipeData` (`label` is localized) / `ItemCraftingData` (`InventoryItemData.GetName`) | wrap `FilterItem` | `Init` wrap; inserted into `leftContainer` after `list_holder`, top margin -70 (the 75 px gap vanilla keeps under the list for the hidden crafting sort button); takes the tab's sort button (crafting: unhidden; upgrading: moved from the filter row) | `CraftingMainGameController.OnSubMenuRelease` (tab switch, `option_switch_*_settings`), `OnPressSelectedItem` / `OnHoldSelectedItem` (craft / upgrade on the hovered item) |
+| Journal quests | `QuestListVirtualDataView` owned by `QuestListVirtualController` (`m_dataView` / `m_dataSource` protected: read through `@addMethod`s); `QuestListItemData`, title = `m_questData.GetTitle(m_journalManager)` (a loc key, through `GetLocalizedText`) | wrap `FilterItem` | `questLogGameController.OnInitialize` wrap; inserted into `holder` before `quest_list` (between the type buttons and the list) | `questLogGameController.OnReleaseInput` (filters, Tab sort cycle, map, codex link, track), `SimpleQuestListItemController.OnPress` (track on the hovered quest) |
+| Database | `CodexListVirtualNestedDataView` (`VirtualNestedListDataView`) in `CodexListVirtualNestedListController`; `VirutalNestedListData` with `m_data: CodexEntryData` (`m_title` loc key, `m_category`) | wrap the private base `VirtualNestedListDataView.FilterItem` | `CodexGameController.OnPlayerAttach` wrap (before vanilla's `PopulateData`); appended to `CategoryContainer` (4 category buttons of 148 px) | hub keys only (the codex has no global key handler) |
+| Shards | `ShardsNestedListDataView`; `ShardEntryData` | same wrap | `ShardsMenuGameController.OnPlayerAttach` wrap; top left of `list_wrapper` (a canvas), the `list` flex moves down 110 px (restored on removal) | `ShardsMenuGameController.OnButtonRelease` (decrypt key on an encrypted shard; note: vanilla marks every release handled there) |
+
+- Nested lists while searching: the wrap ignores the collapsed state. An entry shows if vanilla's `FilterItems`
+  (codex category) passes and its text matches; a header shows if its level has a matching entry
+  (`SSFNested.Visible`). The levels come from one bounded pass over the source (`SSFCollectLevels`, max 20000 items),
+  cached on the pane and rebuilt when the search changes or the source changed (size or first item). The pass runs
+  inside the native filter pass but only reads. After SSF's own `Filter()` the text lists call `Sort()` once (with
+  sorting enabled for the call), like vanilla after its filter changes, so revealed entries sit under their header.
+  Clearing the search returns to vanilla's collapsed state. The header arrows are not updated **[cosmetic]**.
+- Text panes have no remembered state: `SSFPanes.Count()` stays 5 (the item lists) and the service's memory methods
+  return early for other panes (`SSFPanes.HasMemory`).
+- Ctrl+F on the crafting screen goes to the visible tab (`SSFToolbar.IsShown`, bounded parent walk over `IsVisible`).
+- Find-EX (`@if(ModuleExists("FindEx"))`) steps aside on these four screens like Clean Inventory on the item lists;
+  `SSFConflictOf(kind)` names the conflict per screen; a note class is registered only when detected.
+- Skipped on purpose: SSF sorts and the Filters panel on the new screens (search was the priority; crafting gets the
+  vanilla sort list), quest objective text, a "craftable now" filter.
+
+### redscript portability findings (0.2.0)
+
+- `widget.GetMargin().top` / `parent.GetChildSize(w).X` as an expression is rejected by both compilers (0.5.32: "use
+  of a temporary value is not allowed", 1.0.5: INVALID_TEMP): store the struct in a local first.
+- Wrapping a `private func` of a base class (`VirtualNestedListDataView.FilterItem`) and a `private final func`
+  (`CraftingMainLogicController.OnPressSelectedItem`) compiles in both.
+- Native `inkWidget.Reparent(parent, opt index)`: SSF always passes the index (-1 = append; Codeware's own
+  `inkCustomController.Reparent(parent)` passes -1 too).
+
+### In-game test plan (0.2.0)
+
+Debug log on. At 1080p / 1440p / 4K if possible.
+
+1. Backpack: toolbar = search, sort, Filters, count, equal gaps, nothing overlaps the category buttons. Click the
+   sort button: the list opens directly under it, left edges aligned, entries as wide as the button. Pick a vanilla
+   and an SSF entry; both sort.
+2. Vendor: each pane has the toolbar as a row above its filter buttons; the filter buttons and the grid did not move.
+   Sort list under the clicked pane's button, for both panes; buy / sell still work.
+3. Stash: as 2.
+4. Filters panel (backpack, vendor stock): checkboxes, not `[ ]`; blue = on, red = off; hover shows the red row frame;
+   Reset / Close look like the sort button; D-pad / arrow keys move a visible focus; Reset and Close work.
+5. Backpack, close and reopen, and change the category filter: the toolbar does not double, the sort button stays in
+   it (after a backpack refresh, e.g. equip something).
+6. Crafting tab: search box under the recipe list with the sort button next to it; typing filters recipes by name;
+   the sort list opens above the button (near the screen bottom) and sorts. Upgrades tab: the same (its sort button
+   moved down from the filter row). Ctrl+F focuses the box of the open tab. While typing, Q / E (or the tab keys) do
+   not switch tabs and no key starts crafting the hovered item.
+7. Journal: search box between the quest type buttons and the list; typing filters quest titles, the count updates;
+   the type buttons still work together with the search; Tab / T / M do nothing while typing; Esc clears.
+8. Database: search box after the category buttons; typing shows matching entries with their groups expanded and
+   hides groups without a match; a category button plus a search work together; Esc restores the collapsed groups.
+9. Shards: search box above the list (the list moved down, nothing cut off at the bottom); as 8.
+10. Mod Settings: the four new Screens switches remove the search box on the next open.
+11. No freeze at start or when opening any of these screens; no new errors in the redscript log.

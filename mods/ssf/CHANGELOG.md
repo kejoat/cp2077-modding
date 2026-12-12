@@ -2,6 +2,35 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Owner feedback from the first in-game test of 0.1.1 (issue #15) and phases 2-3 of DESIGN.md §7 (search only). Compile-
+checked with redscript 0.5.32 and 1.0.5; not yet tested in the game.
+
+- **Toolbar order** in backpack, vendor and stash: **Search > Sort > Filters**, equal 24 px gaps, the "shown / total"
+  count at the right end. The menu's own vanilla sort button moves into the toolbar (same widget and controller; it
+  is put back if the menu rebuilds its lists while open).
+  - Vendor and stash: the toolbar is now a row of its own in each pane's header, in the gap above the filter row (it
+    was in the title row next to the money). The filter row does not move.
+- **Sort list under its button:** the list opens directly under the sort button (above it near the bottom of the
+  screen), with the button's width, instead of at the vanilla spot on the far right.
+- **Filters panel in the game's style:** square checkboxes and rows drawn from the game's own atlas parts and colours
+  (blue = on, red = off, red frame on hover / pad focus), Reset and Close in the sort button's look; same three
+  columns. No more `[ ]` text boxes.
+- **New screens (search by typing):**
+  - **Crafting and upgrades**: a search box in both tabs (recipe / item names). The crafting tab's sort list, hidden in
+    the vanilla layout, is shown next to it (vanilla sort modes).
+  - **Journal quests**: search the quest titles; the box sits between the quest type buttons and the list.
+  - **Database (codex)** and **Shards**: search titles (and the text with "Search descriptions too"). While searching,
+    every matching entry is shown with its group expanded; groups without a match are hidden. The count shows matching
+    / all entries.
+  - Each screen has its own switch under Screens. Keys are blocked while typing there too (crafting tab switch and
+    craft / upgrade key on the hovered item, journal filter / sort / map / track keys, the shard decrypt key).
+- **Find-EX detection** (module `FindEx`): like Clean Inventory, SSF steps aside on the four new screens and shows a
+  note under Compatibility.
+- The safe start, re-entrancy guards and bounded loops of 0.1.1 cover every new hook; `tests/test_loop_audit.py`
+  checks them. 98 unit tests.
+
 ## 0.1.1 (unreleased)
 
 Freeze hardening (issue #20: with 0.1.0 deployed the game hung about 15 s after start and was ended by the engine

@@ -329,7 +329,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
                  "StateMask": R.STATE_MASK, "VolatileMask": R.VOLATILE_MASK, "AllMask": R.ALL_MASK}
         for name, value in masks.items():
             self.assertIn(f"public static func {name}() -> Int32 = {value};", types)
-        bits = re.findall(r"public static func (\w+)\(\) -> Int32 = (\d+);", types)
+        facet = types[types.index("public abstract class SSFFacet"):types.index("public static func Bit(")]
+        bits = re.findall(r"public static func (\w+)\(\) -> Int32 = (\d+);", facet)
         singles = [int(v) for n, v in bits if not n.endswith("Mask") and n != "Count"]
         self.assertEqual(singles, [R.bit(i) for i in range(R.FACET_COUNT)])
 
@@ -403,11 +404,17 @@ class RedscriptConsistencyTests(unittest.TestCase):
                      "public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;"):
             self.assertIn(line, s)
 
-    def test_hooks_are_wraps_on_phase1_classes_only(self):
+    def test_hooks_are_on_known_classes_only(self):
         allowed = {"BackpackDataView", "WrappedInventoryItemData", "BackpackMainGameController",
                    "FullscreenVendorGameController", "DropdownElementController", "DropdownButtonController",
                    "MenuScenario_HubMenu", "MenuScenario_Vendor", "MenuScenario_Storage", "MenuHubGameController",
-                   "SubMenuPanelLogicController", "VendorHubMenuGameController"}
+                   "SubMenuPanelLogicController", "VendorHubMenuGameController",
+                   # 0.2.0: sort list placement, crafting, journal, database, shards
+                   "DropdownListController", "CraftingDataView", "RecipeData", "ItemCraftingData",
+                   "CraftingMainLogicController", "CraftingMainGameController", "QuestListVirtualDataView",
+                   "QuestListVirtualController", "QuestListItemData", "questLogGameController",
+                   "SimpleQuestListItemController", "VirtualNestedListDataView", "VirtualNestedListController",
+                   "GenericCodexEntryData", "CodexGameController", "ShardsMenuGameController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -440,6 +447,200 @@ class RedscriptConsistencyTests(unittest.TestCase):
                     ptype = param.split(":", 1)[1].strip()
                     if ptype[0].isupper() and ptype not in ("Int32", "Bool", "Float", "String", "CName"):
                         self.assertRegex(ptype, r"^(ref|wref)<", f"{name}: {param}")
+
+
+# ---------------------------------------------------------------- 0.2.0: panes, sort list, nested lists
+
+def func_body(text: str, signature: str) -> str:
+    start = text.index(signature)
+    return text[start:text.index("\n  }\n", start)]
+
+
+class PaneTests(unittest.TestCase):
+    def test_memory_only_for_item_lists(self):
+        self.assertEqual([R.has_memory(i) for i in range(len(R.PANES))], [True] * 5 + [False] * 5)
+        self.assertEqual([R.is_nested(i) for i in range(len(R.PANES))], [False] * 8 + [True] * 2)
+        self.assertEqual(len(R.PANE_KEYS), R.MEMORY_PANES)
+
+    def test_enums_and_kinds_match_the_script(self):
+        types = read_script("Types.reds")
+        panes = re.search(r"enum SSFPaneId \{(.*?)\}", types, re.S).group(1)
+        names = [n for n, _ in re.findall(r"(\w+) = (\d+)", panes)]
+        self.assertEqual([int(v) for _, v in re.findall(r"(\w+) = (\d+)", panes)], list(range(len(R.PANES))))
+        views = re.search(r"enum SSFViewKind \{(.*?)\}", types, re.S).group(1)
+        self.assertEqual([n for n, _ in re.findall(r"(\w+) = (\d+)", views)], R.VIEWS)
+        kind = types[types.index("public static func Kind("):types.index("public static func Key(")]
+        for pane, view in zip(names, R.PANE_VIEW):
+            if view == "Backpack":
+                continue
+            block = re.search(r"((?:case SSFPaneId\.\w+:\s*)+)return SSFViewKind\.%s;" % view, kind)
+            self.assertIsNotNone(block, view)
+            self.assertIn(f"SSFPaneId.{pane}:", block.group(1), pane)
+        self.assertIn("public static func Count() -> Int32 = 5;", types)
+        self.assertIn("return i >= 0 && i < SSFPanes.Count();", types)
+
+    def test_settings_have_a_switch_per_view(self):
+        s = read_script("Settings.reds")
+        for field in ("backpackEnabled", "vendorEnabled", "stashEnabled", "craftingEnabled", "questsEnabled",
+                      "codexEnabled", "shardsEnabled"):
+            self.assertIn(f"public let {field}: Bool = true;", s)
+            self.assertIn(f"return this.{field};", s)
+
+    def test_service_memory_is_bounded(self):
+        svc = read_script("Service.reds")
+        for name in ("RememberedSort", "RememberedMask", "RememberSort", "RememberMask"):
+            body = func_body(svc, f"public func {name}(")
+            self.assertLess(body.index("SSFPanes.HasMemory(pane)"), body.index("this.LoadMemory();"), name)
+
+
+class DropdownPlacementTests(unittest.TestCase):
+    def test_list_opens_under_the_button(self):
+        # backpack: button at the right end of the category row, top 411 in the menu
+        tr = R.place_under((3178.0, 411.0), 411.0, 74.0, 20, (300.0, 300.0))
+        self.assertEqual(tr, (3178.0 - 300.0, 411.0 + 74.0 - 300.0))
+
+    def test_list_opens_above_near_the_bottom(self):
+        # crafting: toolbar under the list, about y = 1860
+        lh = R.list_height(13)
+        self.assertFalse(R.opens_below(1860.0, 74.0, lh))
+        self.assertEqual(R.list_top(1860.0, 74.0, lh), 1860.0 - lh)
+        # the host's space is offset from the menu's: only the menu decides up or down
+        tr = R.place_under((100.0, 1530.0), 1860.0, 74.0, 13, (300.0, 300.0))
+        self.assertEqual(tr, (100.0 - 300.0, 1530.0 - lh - 300.0))
+
+    def test_no_room_either_way_stays_below(self):
+        lh = R.list_height(40)
+        self.assertGreater(lh, 2160.0)
+        self.assertTrue(R.opens_below(900.0, 74.0, lh))
+
+    def test_unknown_menu_position_keeps_below(self):
+        self.assertEqual(R.place_under((10.0, 20.0), None, 74.0, 50, (300.0, 300.0)), (-290.0, -206.0))
+
+    def test_scale_and_offset(self):
+        self.assertEqual(R.scale(216.0, 432.0), 0.5)
+        self.assertEqual(R.scale(0.0, 432.0), 0.0)
+        self.assertEqual(R.scale(432.0, 0.0), 0.0)
+        self.assertEqual(R.offset([(10.0, 5.0), (100.0, 50.0)], 216.0, 432.0), (220.0, 110.0))
+        self.assertIsNone(R.offset([(1.0, 1.0)], 0.0, 432.0))
+
+    def test_script_constants(self):
+        types = read_script("Types.reds")
+        for line in ("public static func ScreenHeight() -> Float = 2160.0;",
+                     "public static func BottomReserve() -> Float = 120.0;",
+                     "public static func RowHeight() -> Float = 64.0;",
+                     "return Cast<Float>(Max(rows, 0)) * SSFDropdownMath.RowHeight() + 10.0;",
+                     "return buttonY - listH < 0.0;", "return arranged / local;"):
+            self.assertIn(line, types)
+        layout = read_script("Layout.reds")
+        self.assertIn("root.SetTranslation(Vector2(pos.X - inset.left, listTop - inset.top));", layout)
+        self.assertIn("listTop = pos.Y + (SSFDropdownMath.ListTop(abs.Y, buttonH, listH) - abs.Y);", layout)
+        self.assertIn("return Vector2(x / scale, y / scale);", layout)
+        self.assertIn("this.SSFFitWidth(button.GetWidth());", layout)
+        self.assertIn('GetWidgetByPathName(n"foreground/minSize")', layout)
+
+
+class ToolbarWidthTests(unittest.TestCase):
+    def test_vendor_pane_fits(self):
+        w = R.box_width(1378.0, 450.0, 432.0, True)
+        self.assertEqual(w, 450.0)
+        total = w + R.GAP + 432.0 + R.GAP + R.FILTER_W + R.GAP + R.COUNT_RESERVE
+        self.assertLessEqual(total, 1378.0)
+
+    def test_shrinks_but_not_below_minimum(self):
+        expected = 1200.0 - (R.COUNT_RESERVE + R.GAP) - (432.0 + R.GAP) - (R.FILTER_W + R.GAP)
+        self.assertGreater(expected, R.MIN_BOX_W)
+        self.assertEqual(R.box_width(1200.0, 450.0, 432.0, True), expected)
+        self.assertEqual(R.box_width(500.0, 450.0, 432.0, True), R.MIN_BOX_W)
+        self.assertEqual(R.box_width(0.0, 600.0, None, False), 600.0)
+        self.assertEqual(R.box_width(700.0, 450.0, None, False), 450.0)
+
+    def test_script_constants(self):
+        tb = read_script("Toolbar.reds")
+        for line in ("public static func Gap() -> Float = 24.0;", "public static func FilterWidth() -> Float = 260.0;",
+                     "public static func CountReserve() -> Float = 150.0;",
+                     "public static func MinBoxWidth() -> Float = 250.0;",
+                     "this.m_input.SetWidth(MinF(wanted, room));"):
+            self.assertIn(line, tb)
+
+    def test_order_search_sort_filters_count(self):
+        tb = read_script("Toolbar.reds")
+        create = tb[tb.index("protected cb func OnCreate()"):tb.index("private func MakeTimerWidget(")]
+        order = ["input.Reparent(panel);", "this.MakeFilterButton(panel)", "count.Reparent(panel, -1);"]
+        positions = [create.index(x) for x in order]
+        self.assertEqual(positions, sorted(positions))
+        # the sort button goes right after the search box, and back where it came from
+        self.assertIn("button.Reparent(panel, 1);", tb)
+        restore = func_body(tb, "public func RestoreSort()")
+        self.assertIn("parent.ReorderChild(button, this.m_sortIndex);", restore)
+        detach = func_body(tb, "public func Detach(removeWidget: Bool)")
+        self.assertLess(detach.index("this.RestoreSort();"), detach.index("parent.RemoveChild(root);"))
+
+
+class NestedSearchTests(unittest.TestCase):
+    ITEMS = [
+        R.NestedItem(0, True, "People"), R.NestedItem(0, False, "Jackie Welles", 1),
+        R.NestedItem(0, False, "Judy Alvarez", 1),
+        R.NestedItem(1, True, "Places"), R.NestedItem(1, False, "Afterlife", 2),
+        R.NestedItem(2, True, "Tarot"), R.NestedItem(2, False, "The Fool", 3),
+    ]
+
+    @staticmethod
+    def titles(items):
+        return [i.title for i in items]
+
+    def test_without_search_vanilla_collapse(self):
+        visible = R.nested_filter(self.ITEMS, R.Query(), lambda i: True, expanded={1})
+        self.assertEqual(self.titles(visible), ["People", "Places", "Afterlife", "Tarot"])
+
+    def test_search_expands_matching_groups_only(self):
+        q = R.Query()
+        q.set_text("ju")
+        visible = R.nested_filter(self.ITEMS, q, lambda i: True, expanded=set())
+        self.assertEqual(self.titles(visible), ["People", "Judy Alvarez"])
+
+    def test_search_and_category_filter(self):
+        q = R.Query()
+        q.set_text("e")
+
+        def only_places(i):
+            return i.is_header or i.category == 2
+
+        visible = R.nested_filter(self.ITEMS, q, only_places, expanded=set())
+        self.assertEqual(self.titles(visible), ["Places", "Afterlife"])
+
+    def test_no_match_hides_everything(self):
+        q = R.Query()
+        q.set_text("zzz")
+        self.assertEqual(R.nested_filter(self.ITEMS, q, lambda i: True, expanded={0, 1, 2}), [])
+
+    def test_counts(self):
+        q = R.Query()
+        q.set_text("-fool")
+        self.assertEqual(R.collect_levels(self.ITEMS, q, lambda i: True), ({0, 1}, 3, 4))
+
+    def test_visible_truth_table(self):
+        for header, level, cat, text in itertools.product((False, True), repeat=4):
+            expected = cat and (level if header else text)
+            self.assertEqual(R.nested_visible(header, level, cat, text), expected)
+
+    def test_count_text(self):
+        self.assertEqual(R.count_text(3, 9, True, False), "")
+        self.assertEqual(R.count_text(3, 9, True, True), "3 / 9")
+        self.assertEqual(R.count_text(3, 9, False, False), "3 / 9")
+
+    def test_script_shape(self):
+        types = read_script("Types.reds")
+        self.assertIn("public static func MaxItems() -> Int32 = 20000;", types)
+        visible = types[types.index("public static func Visible(isHeader"):]
+        order = ["if !categoryPass {", "return false;", "if isHeader {", "return levelMatched;", "return textMatch;"]
+        positions = [visible.index(x) for x in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('if nested && !searching {\n      return "";', types)
+        journal = read_script("Journal.reds")
+        self.assertIn("if IsDefined(item) && !item.m_isHeader && this.FilterItems(item) {", journal)
+        self.assertIn("let n: Int32 = Min(size, SSFNested.MaxItems());", journal)
+        self.assertIn("SSFNested.Visible(item.m_isHeader, pane.LevelMatched(item.m_level), this.FilterItems(item), "
+                      "textMatch)", journal)
 
 
 # ---------------------------------------------------------------- input xml and repo rules

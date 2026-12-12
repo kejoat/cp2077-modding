@@ -94,12 +94,14 @@ public class SSFService extends ScriptableService {
   private let m_settings: ref<SSFSettings>;
   private let m_defaults: ref<SSFSettings>;
   private let m_note: ref<SSFConflictNote>;
+  private let m_findExNote: ref<SSFFindExNote>;
   private let m_sorts: array<Int32>;
   private let m_masks: array<Int32>;
   private let m_memoryDirty: Bool;
   private let m_persistPending: Bool;
   private let m_persisting: Bool;
   private let m_loggedStepAside: Bool;
+  private let m_loggedFindEx: Bool;
   private let m_armed: Bool;
   private let m_inSetup: Bool;
   private let m_inGuard: Bool;
@@ -108,6 +110,8 @@ public class SSFService extends ScriptableService {
   private let m_flyout: wref<SSFToolbar>;
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
+
+  public static func Version() -> String = "0.2.0";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -124,6 +128,9 @@ public class SSFService extends ScriptableService {
     }
     if IsDefined(this.m_note) {
       SSFUnregisterSettings(this.m_note);
+    }
+    if IsDefined(this.m_findExNote) {
+      SSFUnregisterSettings(this.m_findExNote);
     }
   }
 
@@ -172,8 +179,13 @@ public class SSFService extends ScriptableService {
         this.m_note = new SSFConflictNote();
         SSFRegisterSettings(this.m_note);
       }
-      SSFDebug("loaded v0.1.1, settings ready: enabled " + BoolToString(this.m_settings.enabled)
-        + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : ""));
+      if SSFFindExDetected() {
+        this.m_findExNote = new SSFFindExNote();
+        SSFRegisterSettings(this.m_findExNote);
+      }
+      SSFDebug("loaded v" + SSFService.Version() + ", settings ready: enabled " + BoolToString(this.m_settings.enabled)
+        + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : "")
+        + (SSFFindExDetected() ? ", Find-EX detected" : ""));
     }
     return this.m_settings;
   }
@@ -205,10 +217,15 @@ public class SSFService extends ScriptableService {
     if !s.enabled || !s.ViewEnabled(kind) {
       return false;
     }
-    if SSFConflictAffects(kind) && Equals(s.conflictMode, SSFConflictMode.StepAside) {
-      if !this.m_loggedStepAside {
+    let conflict: Int32 = SSFConflictOf(kind);
+    if conflict != 0 && Equals(s.conflictMode, SSFConflictMode.StepAside) {
+      if conflict == 1 && !this.m_loggedStepAside {
         SSFLog("Clean Inventory detected: SSF steps aside in the backpack, vendor and stash screens");
         this.m_loggedStepAside = true;
+      }
+      if conflict == 2 && !this.m_loggedFindEx {
+        SSFLog("Find-EX detected: SSF steps aside in crafting, the journal, the database and shards");
+        this.m_loggedFindEx = true;
       }
       return false;
     }
@@ -225,17 +242,28 @@ public class SSFService extends ScriptableService {
     }
   }
 
+  // Only the item lists have a remembered sort and filters (SSFPanes.Count());
+  // the text lists (crafting, journal, ...) never reach the arrays.
   public func RememberedSort(pane: SSFPaneId) -> Int32 {
+    if !SSFPanes.HasMemory(pane) {
+      return 0;
+    }
     this.LoadMemory();
     return this.m_sorts[EnumInt(pane)];
   }
 
   public func RememberedMask(pane: SSFPaneId) -> Int32 {
+    if !SSFPanes.HasMemory(pane) {
+      return 0;
+    }
     this.LoadMemory();
     return this.m_masks[EnumInt(pane)];
   }
 
   public func RememberSort(pane: SSFPaneId, id: Int32) {
+    if !SSFPanes.HasMemory(pane) {
+      return;
+    }
     this.LoadMemory();
     let value: Int32 = SSFSortIds.IsSsf(id) ? id : 0;
     if this.m_sorts[EnumInt(pane)] != value {
@@ -245,6 +273,9 @@ public class SSFService extends ScriptableService {
   }
 
   public func RememberMask(pane: SSFPaneId, mask: Int32) {
+    if !SSFPanes.HasMemory(pane) {
+      return;
+    }
     this.LoadMemory();
     if this.m_masks[EnumInt(pane)] != mask {
       this.m_masks[EnumInt(pane)] = mask;
@@ -373,14 +404,15 @@ public class SSFService extends ScriptableService {
   }
 
   // The toolbar that Ctrl+F and the pad's filter key act on: the last one
-  // used in this menu, else the preferred pane (stock / stored / backpack).
+  // used in this menu, else the preferred pane (stock / stored / backpack /
+  // crafting tab). Hidden toolbars (the other crafting tab) are skipped.
   public func GetTarget(owner: wref<inkGameController>) -> wref<SSFToolbar> {
-    if IsDefined(this.m_target) && this.m_target.GetOwner() == owner {
+    if IsDefined(this.m_target) && this.m_target.GetOwner() == owner && this.m_target.IsShown() {
       return this.m_target;
     }
     let first: wref<SSFToolbar>;
     for t in this.m_toolbars {
-      if t.GetOwner() == owner {
+      if t.GetOwner() == owner && t.IsShown() {
         if t.IsPreferred() {
           return t;
         }

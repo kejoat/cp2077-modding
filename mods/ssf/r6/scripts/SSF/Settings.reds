@@ -77,6 +77,30 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Both panes of the stash (your items and the stored items).")
   public let stashEnabled: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Crafting and upgrades")
+  @runtimeProperty("ModSettings.description", "Search box in both tabs of the crafting screen; the hidden vanilla sort list of the crafting tab is shown next to it.")
+  public let craftingEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Journal: quests")
+  @runtimeProperty("ModSettings.description", "Search box above the quest list of the journal (quest titles).")
+  public let questsEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Database")
+  @runtimeProperty("ModSettings.description", "Search box in the database (codex). While searching, every matching entry is shown with its group expanded.")
+  public let codexEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Shards")
+  @runtimeProperty("ModSettings.description", "Search box above the shard list. While searching, every matching shard is shown with its group expanded.")
+  public let shardsEnabled: Bool = true;
+
   // ---------------------------------------------------------------- Layout
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Layout")
@@ -124,7 +148,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
-  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
+  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash; Find-EX: crafting, journal, database, shards), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
   @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
   @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
   public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
@@ -152,6 +176,14 @@ public class SSFSettings {
         return this.vendorEnabled;
       case SSFViewKind.Stash:
         return this.stashEnabled;
+      case SSFViewKind.Crafting:
+        return this.craftingEnabled;
+      case SSFViewKind.Quests:
+        return this.questsEnabled;
+      case SSFViewKind.Codex:
+        return this.codexEnabled;
+      case SSFViewKind.Shards:
+        return this.shardsEnabled;
       default:
         return this.backpackEnabled;
     }
@@ -176,6 +208,15 @@ public class SSFConflictNote {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.displayName", "Clean Inventory detected")
   @runtimeProperty("ModSettings.description", "Clean Inventory changes the backpack, vendor and stash screens too. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
+  public let detected: Bool = true;
+}
+
+// Shown on the settings page only when Find-EX was detected at compile time.
+public class SSFFindExNote {
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Compatibility")
+  @runtimeProperty("ModSettings.displayName", "Find-EX detected")
+  @runtimeProperty("ModSettings.description", "Find-EX adds its own search to crafting, the journal, the database and shards. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
   public let detected: Bool = true;
 }
 

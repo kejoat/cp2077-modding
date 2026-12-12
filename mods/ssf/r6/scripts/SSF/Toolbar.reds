@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// The toolbar next to a list (DESIGN.md §3): a Codeware HubTextInput (the
-// same atlas as the vanilla sort dropdown), a Filters button and a
-// "shown / total" count. One toolbar per pane.
+// The toolbar next to a list (DESIGN.md §3): Search > Sort > Filters with equal
+// gaps, then the "shown / total" count at the right end (issue #15 feedback c).
+// Search is a Codeware HubTextInput (the same atlas as the vanilla sort
+// dropdown); Sort is the menu's own vanilla sort button, moved into the
+// toolbar (and put back when the toolbar is removed while the menu stays
+// open); Filters is SSF's button for the filters panel. Text lists (crafting,
+// journal, database, shards) have no Filters button. One toolbar per pane.
 //
 // Timers (search debounce, count refresh, Esc handling) are ink animations
 // on invisible helper widgets, so they run in paused menus and need no game
@@ -70,13 +74,60 @@ public class SSFSearchInput extends HubTextInput {
   }
 }
 
+// Where a toolbar goes in a vanilla layout. Built by the adapters.
+public enum SSFPlace {
+  // appended to a panel (backpack category row, database category row)
+  Append = 0,
+  // inserted into a panel at `index` (vendor / stash header, journal, crafting)
+  Insert = 1,
+  // anchored to the right edge of a canvas (fallback)
+  CanvasRight = 2,
+  // top left of a canvas; `push` is moved down to make room (shards)
+  CanvasTop = 3
+}
+
+public class SSFPlacement {
+  public let parent: wref<inkCompoundWidget>;
+  public let mode: SSFPlace;
+  public let index: Int32;
+  public let rightMargin: Float;
+  public let topMargin: Float;
+  public let flyoutHost: wref<inkCompoundWidget>;
+  // a vanilla widget whose top margin is changed while the toolbar is there
+  public let push: wref<inkWidget>;
+  public let pushTop: Float;
+  // > 0: the toolbar must fit this width (the search box gets narrower)
+  public let maxWidth: Float;
+
+  public static func Make(parent: wref<inkCompoundWidget>, mode: SSFPlace, flyoutHost: wref<inkCompoundWidget>) -> ref<SSFPlacement> {
+    let p: ref<SSFPlacement> = new SSFPlacement();
+    p.parent = parent;
+    p.mode = mode;
+    p.index = -1;
+    p.flyoutHost = flyoutHost;
+    return p;
+  }
+}
+
 public class SSFToolbar extends inkCustomController {
   private let m_pane: ref<SSFPane>;
   private let m_owner: wref<inkGameController>;
   private let m_preferred: Bool;
+  private let m_showFilters: Bool;
   private let m_attached: Bool;
   private let m_panel: wref<inkHorizontalPanel>;
   private let m_input: ref<SSFSearchInput>;
+  // the vanilla sort button while it sits in the toolbar, and where it came from
+  private let m_sort: wref<inkWidget>;
+  private let m_sortParent: wref<inkCompoundWidget>;
+  private let m_sortIndex: Int32;
+  private let m_sortMargin: inkMargin;
+  private let m_sortHAlign: inkEHorizontalAlign;
+  private let m_sortVAlign: inkEVerticalAlign;
+  private let m_sortVisible: Bool;
+  private let m_push: wref<inkWidget>;
+  private let m_pushMargin: inkMargin;
+  private let m_maxWidth: Float;
   private let m_filterButton: wref<inkCanvas>;
   private let m_filterFrame: wref<inkImage>;
   private let m_filterLabel: wref<inkText>;
@@ -99,12 +150,19 @@ public class SSFToolbar extends inkCustomController {
     self.m_pane = pane;
     self.m_owner = owner;
     self.m_preferred = preferred;
+    self.m_showFilters = pane.IsItemList();
     self.CreateInstance();
     pane.SetToolbar(self);
     return self;
   }
 
   public static func Font() -> String = "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily";
+
+  // The equal gap between Search, Sort, Filters and the count.
+  public static func Gap() -> Float = 24.0;
+  public static func FilterWidth() -> Float = 260.0;
+  public static func CountReserve() -> Float = 150.0;
+  public static func MinBoxWidth() -> Float = 250.0;
 
   // ------------------------------------------------------------ layout
 
@@ -125,8 +183,10 @@ public class SSFToolbar extends inkCustomController {
     input.RegisterToCallback(n"OnInput", this, n"OnSearchInput");
     this.m_input = input;
 
-    this.m_filterButton = this.MakeFilterButton(panel);
-    this.m_filterButton.SetMargin(inkMargin(16.0, 0.0, 0.0, 0.0));
+    if this.m_showFilters {
+      this.m_filterButton = this.MakeFilterButton(panel);
+      this.m_filterButton.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+    }
 
     let count: ref<inkText> = new inkText();
     count.SetName(n"ssf_count");
@@ -135,11 +195,11 @@ public class SSFToolbar extends inkCustomController {
     count.SetFontSize(34);
     count.SetFitToContent(true);
     count.SetVAlign(inkEVerticalAlign.Center);
-    count.SetMargin(inkMargin(16.0, 0.0, 0.0, 0.0));
+    count.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
     count.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
     count.BindProperty(n"tintColor", n"MainColors.Red");
     count.SetVisible(s.showCount);
-    count.Reparent(panel);
+    count.Reparent(panel, -1);
     this.m_count = count;
 
     this.m_debounceTimer = this.MakeTimerWidget(panel, n"ssf_t1");
@@ -156,73 +216,153 @@ public class SSFToolbar extends inkCustomController {
     r.SetSize(Vector2(0.0, 0.0));
     r.SetOpacity(0.0);
     r.SetInteractive(false);
-    r.Reparent(parent);
+    r.Reparent(parent, -1);
     return r;
   }
 
-  private func MakeAtlasImage(parent: ref<inkCompoundWidget>, name: CName, part: CName, color: CName, opacity: Float) -> ref<inkImage> {
-    let img: ref<inkImage> = new inkImage();
-    img.SetName(name);
-    img.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
-    img.SetTexturePart(part);
-    img.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-    img.BindProperty(n"tintColor", color);
-    img.SetOpacity(opacity);
-    img.SetAnchor(inkEAnchor.Fill);
-    img.SetNineSliceScale(true);
-    img.SetNineSliceGrid(inkMargin(50.0, 30.0, 100.0, 30.0));
-    img.Reparent(parent);
-    return img;
-  }
-
+  // Same size and parts as the vanilla sort button (432 x 74 there).
   private func MakeFilterButton(parent: ref<inkCompoundWidget>) -> wref<inkCanvas> {
     let button: ref<inkCanvas> = new inkCanvas();
     button.SetName(n"ssf_filters");
-    button.SetSize(Vector2(300.0, 80.0));
+    button.SetSize(Vector2(SSFToolbar.FilterWidth(), 74.0));
     button.SetVAlign(inkEVerticalAlign.Center);
     button.SetInteractive(true);
-    this.MakeAtlasImage(button, n"bg", n"sorting_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.61);
-    this.m_filterFrame = this.MakeAtlasImage(button, n"frame", n"sorting_fg", n"MainColors.Fullscreen_SecondaryBackground4", 1.0);
+    SSFInk.Image(button, n"bg", n"sorting_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.61, SSFInk.SortGrid());
+    this.m_filterFrame = SSFInk.Image(button, n"frame", n"sorting_fg", n"MainColors.Fullscreen_SecondaryBackground4", 1.0, SSFInk.SortGrid());
     let label: ref<inkText> = new inkText();
     label.SetName(n"label");
     label.SetFontFamily(SSFToolbar.Font());
     label.SetFontStyle(n"Medium");
-    label.SetFontSize(38);
+    label.SetFontSize(34);
     label.SetLetterCase(textLetterCase.UpperCase);
     label.SetAnchor(inkEAnchor.Centered);
     label.SetAnchorPoint(Vector2(0.5, 0.5));
     label.SetFitToContent(true);
     label.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
     label.BindProperty(n"tintColor", n"MainColors.Red");
-    label.Reparent(button);
+    label.Reparent(button, -1);
     this.m_filterLabel = label;
     button.RegisterToCallback(n"OnRelease", this, n"OnFilterButtonRelease");
     button.RegisterToCallback(n"OnHoverOver", this, n"OnFilterButtonHoverOver");
     button.RegisterToCallback(n"OnHoverOut", this, n"OnFilterButtonHoverOut");
-    button.Reparent(parent);
+    button.Reparent(parent, -1);
     return button;
+  }
+
+  // ------------------------------------------------------------ sort button
+
+  // Moves the menu's vanilla sort button into the toolbar, between Search and
+  // Filters. The button keeps its controller and callbacks (it is the same
+  // widget); only its parent, margin and alignment change. RestoreSort puts
+  // it back exactly where it was.
+  public func AdoptSort(button: wref<inkWidget>) {
+    let panel: ref<inkHorizontalPanel> = this.m_panel;
+    if !IsDefined(button) || !IsDefined(panel) || IsDefined(this.m_sort) {
+      return;
+    }
+    let parent: wref<inkCompoundWidget> = button.GetParentWidget() as inkCompoundWidget;
+    if !IsDefined(parent) {
+      return;
+    }
+    this.m_sortParent = parent;
+    this.m_sortIndex = SSFLayout.ChildIndex(parent, button);
+    this.m_sortMargin = button.GetMargin();
+    this.m_sortHAlign = button.GetHAlign();
+    this.m_sortVAlign = button.GetVAlign();
+    this.m_sortVisible = button.IsVisible();
+    button.Reparent(panel, 1);
+    button.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+    button.SetHAlign(inkEHorizontalAlign.Left);
+    button.SetVAlign(inkEVerticalAlign.Center);
+    button.SetVisible(true);
+    this.m_sort = button;
+    this.FitWidth(this.m_maxWidth);
+  }
+
+  public func RestoreSort() {
+    let button: wref<inkWidget> = this.m_sort;
+    let parent: wref<inkCompoundWidget> = this.m_sortParent;
+    this.m_sort = null;
+    if !IsDefined(button) || !IsDefined(parent) {
+      return;
+    }
+    button.Reparent(parent, -1);
+    if this.m_sortIndex >= 0 {
+      parent.ReorderChild(button, this.m_sortIndex);
+    }
+    button.SetMargin(this.m_sortMargin);
+    button.SetHAlign(this.m_sortHAlign);
+    button.SetVAlign(this.m_sortVAlign);
+    button.SetVisible(this.m_sortVisible);
+  }
+
+  public func GetSortButton() -> wref<inkWidget> {
+    return this.m_sort;
+  }
+
+  // The search box shrinks (not below MinBoxWidth) so that the whole toolbar
+  // fits maxWidth.
+  private func FitWidth(maxWidth: Float) {
+    if maxWidth <= 0.0 || !IsDefined(this.m_input) {
+      return;
+    }
+    let others: Float = SSFToolbar.CountReserve() + SSFToolbar.Gap();
+    if IsDefined(this.m_sort) {
+      others += this.m_sort.GetWidth() + SSFToolbar.Gap();
+    }
+    if this.m_showFilters {
+      others += SSFToolbar.FilterWidth() + SSFToolbar.Gap();
+    }
+    let wanted: Float = Cast<Float>(SSFService.Get().GetSettings().boxWidth);
+    let room: Float = MaxF(SSFToolbar.MinBoxWidth(), maxWidth - others);
+    this.m_input.SetWidth(MinF(wanted, room));
   }
 
   // ------------------------------------------------------------ attach / detach
 
-  // parent: the row the toolbar joins. A canvas gets the toolbar anchored to
-  // its right edge (rightMargin keeps clear of e.g. the money display); a
-  // panel simply appends it after the sort dropdown.
-  public func Attach(parent: wref<inkCompoundWidget>, rightMargin: Float, flyoutHost: wref<inkCompoundWidget>) -> Bool {
-    if !IsDefined(parent) || !IsDefined(this.m_owner) {
+  // Joins the vanilla layout as the placement says (see SSFPlace).
+  public func Attach(place: ref<SSFPlacement>) -> Bool {
+    if !IsDefined(place) || !IsDefined(place.parent) || !IsDefined(this.m_owner) {
       SSFLog("no place for the toolbar of the " + SSFPanes.Label(this.m_pane.id) + " list");
       return false;
     }
+    let parent: wref<inkCompoundWidget> = place.parent;
     let s: ref<SSFSettings> = SSFService.Get().GetSettings();
     this.Reparent(parent, this.m_owner);
     let panel: ref<inkHorizontalPanel> = this.m_panel;
-    if parent.IsA(n"inkCanvas") {
-      panel.SetAnchor(inkEAnchor.CenterRight);
-      panel.SetAnchorPoint(Vector2(1.0, 0.5));
-      panel.SetMargin(inkMargin(0.0, 0.0, rightMargin, 0.0));
+    panel.SetHAlign(inkEHorizontalAlign.Left);
+    switch place.mode {
+      case SSFPlace.Append:
+        panel.SetMargin(inkMargin(SSFToolbar.Gap(), place.topMargin, 0.0, 0.0));
+        break;
+      case SSFPlace.Insert:
+        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0));
+        if place.index >= 0 {
+          parent.ReorderChild(panel, place.index);
+        }
+        break;
+      case SSFPlace.CanvasTop:
+        panel.SetAnchor(inkEAnchor.TopLeft);
+        panel.SetAnchorPoint(Vector2(0.0, 0.0));
+        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0));
+        break;
+      default:
+        if parent.IsA(n"inkCanvas") {
+          panel.SetAnchor(inkEAnchor.CenterRight);
+          panel.SetAnchorPoint(Vector2(1.0, 0.5));
+          panel.SetMargin(inkMargin(0.0, 0.0, place.rightMargin, 0.0));
+        }
     }
+    if IsDefined(place.push) {
+      this.m_push = place.push;
+      this.m_pushMargin = place.push.GetMargin();
+      let m: inkMargin = this.m_pushMargin;
+      place.push.SetMargin(inkMargin(m.left, place.pushTop, m.right, m.bottom));
+    }
+    this.m_maxWidth = place.maxWidth;
+    this.FitWidth(place.maxWidth);
     panel.SetTranslation(Vector2(Cast<Float>(s.offsetX), Cast<Float>(s.offsetY)));
-    this.m_flyoutHost = flyoutHost;
+    this.m_flyoutHost = place.flyoutHost;
     let owner: ref<inkGameController> = this.m_owner;
     owner.RegisterToGlobalInputCallback(n"OnPostOnPress", this, n"OnGlobalPress");
     owner.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnGlobalRelease");
@@ -258,6 +398,13 @@ public class SSFToolbar extends inkCustomController {
     }
     this.m_pane.SetToolbar(null);
     if removeWidget {
+      // The menu stays open (it rebuilds its lists): give back the vanilla
+      // widgets before the toolbar goes.
+      this.RestoreSort();
+      if IsDefined(this.m_push) {
+        this.m_push.SetMargin(this.m_pushMargin);
+        this.m_push = null;
+      }
       let root: wref<inkWidget> = this.GetRootWidget();
       if IsDefined(root) {
         let parent: wref<inkCompoundWidget> = root.GetParentWidget() as inkCompoundWidget;
@@ -279,6 +426,11 @@ public class SSFToolbar extends inkCustomController {
 
   public func GetPane() -> ref<SSFPane> {
     return this.m_pane;
+  }
+
+  // False while the toolbar's tab or screen part is hidden (crafting tabs).
+  public func IsShown() -> Bool {
+    return this.m_attached && SSFLayout.IsShown(this.GetRootWidget());
   }
 
   // ------------------------------------------------------------ state
@@ -417,7 +569,7 @@ public class SSFToolbar extends inkCustomController {
     if this.m_pane.countDirty && !this.m_pane.IsBusy() {
       this.m_pane.countDirty = false;
       if IsDefined(this.m_count) {
-        this.m_count.SetText(IntToString(this.m_pane.Visible()) + " / " + IntToString(this.m_pane.Total()));
+        this.m_count.SetText(this.m_pane.CountText());
       }
     }
     this.ScheduleCount();
@@ -567,7 +719,7 @@ public class SSFToolbar extends inkCustomController {
     if evt.IsAction(n"SSFModifier") {
       svc.SetCtrl(false);
     }
-    if evt.IsAction(n"SSFFilterMenu") && svc.GetTarget(this.m_owner) == this {
+    if evt.IsAction(n"SSFFilterMenu") && this.m_showFilters && svc.GetTarget(this.m_owner) == this {
       this.ToggleFlyout();
       return false;
     }

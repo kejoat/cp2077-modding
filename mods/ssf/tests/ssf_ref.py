@@ -5,7 +5,10 @@
   - r6/scripts/SSF/Query.reds   (SSFQuery.Tokenize / MatchText, SSFSortIds, SSFCompare)
   - r6/scripts/SSF/Row.reds     (SSFRow.QualityKey / ValuePerWeight)
   - r6/scripts/SSF/Service.reds (SSFMemory)
-  - r6/scripts/SSF/Toolbar.reds (search debounce, Esc)
+  - r6/scripts/SSF/Toolbar.reds (search debounce, Esc, search box width)
+  - r6/scripts/SSF/Types.reds   (SSFPanes, SSFDropdownMath, SSFNested, SSFCountText; 0.2.0)
+  - r6/scripts/SSF/Layout.reds  (sort list placement, SSFPlaceUnder; 0.2.0)
+  - r6/scripts/SSF/Journal.reds (nested list search: hook + level collection; 0.2.0)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -394,3 +397,149 @@ def debounce(events: list[tuple[float, str, str]], delay_ms: int) -> list[tuple[
                 esc_at = t + 0.1
     flush(float("inf"))
     return applied
+
+
+# ---------------------------------------------------------------- panes and views (0.2.0)
+
+# SSFPaneId order; the first MEMORY_PANES have a remembered sort and filters.
+PANES = ["backpack", "vendor_player", "vendor_stock", "stash_player", "stash_storage",
+         "crafting", "upgrading", "quests", "codex", "shards"]
+MEMORY_PANES = 5
+# SSFViewKind order and the view of each pane (SSFPanes.Kind)
+VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards"]
+PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards"]
+
+
+def has_memory(pane: int) -> bool:
+    return 0 <= pane < MEMORY_PANES
+
+
+def is_nested(pane: int) -> bool:
+    return PANES[pane] in ("codex", "shards")
+
+
+# ---------------------------------------------------------------- sort list placement
+
+SCREEN_H = 2160.0
+BOTTOM_RESERVE = 120.0
+ROW_H = 64.0
+
+
+def list_height(rows: int) -> float:
+    return max(rows, 0) * ROW_H + 10.0
+
+
+def opens_below(button_y: float, button_h: float, list_h: float) -> bool:
+    if button_y + button_h + list_h <= SCREEN_H - BOTTOM_RESERVE:
+        return True
+    return button_y - list_h < 0.0
+
+
+def list_top(button_y: float, button_h: float, list_h: float) -> float:
+    if opens_below(button_y, button_h, list_h):
+        return button_y + button_h
+    return button_y - list_h
+
+
+def scale(arranged: float, local: float) -> float:
+    if arranged <= 0.0 or local <= 0.0:
+        return 0.0
+    return arranged / local
+
+
+def offset(chain: list[tuple[float, float]], arranged_w: float, local_w: float):
+    """SSFLayout.Offset: chain = GetChildPosition of each step up to the ancestor (arranged units).
+    Returns (x, y) in layout units, or None when the scale is unknown (not laid out)."""
+    s = scale(arranged_w, local_w)
+    if s <= 0.0:
+        return None
+    return (sum(p[0] for p in chain) / s, sum(p[1] for p in chain) / s)
+
+
+def place_under(pos: tuple[float, float], abs_y: float | None, button_h: float, rows: int,
+                inset: tuple[float, float]) -> tuple[float, float]:
+    """DropdownListController.SSFPlaceUnder: translation of the list root (its anchor and margin are
+    reset to the host's top left). pos = button in the host's space, abs_y = button in the menu's
+    space (None if unknown), inset = margin of the list inside its root (left, top)."""
+    lh = list_height(rows)
+    top = pos[1] + button_h
+    if abs_y is not None:
+        top = pos[1] + (list_top(abs_y, button_h, lh) - abs_y)
+    return (pos[0] - inset[0], top - inset[1])
+
+
+# ---------------------------------------------------------------- toolbar width
+
+GAP = 24.0
+FILTER_W = 260.0
+COUNT_RESERVE = 150.0
+MIN_BOX_W = 250.0
+
+
+def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: bool) -> float:
+    """SSFToolbar.FitWidth (max_w <= 0: no limit)."""
+    if max_w <= 0.0:
+        return wanted
+    others = COUNT_RESERVE + GAP
+    if sort_w is not None:
+        others += sort_w + GAP
+    if show_filters:
+        others += FILTER_W + GAP
+    return min(wanted, max(MIN_BOX_W, max_w - others))
+
+
+# ---------------------------------------------------------------- nested lists
+
+MAX_NESTED = 20000
+
+
+def nested_visible(is_header: bool, level_matched: bool, category_pass: bool, text_match: bool) -> bool:
+    if not category_pass:
+        return False
+    if is_header:
+        return level_matched
+    return text_match
+
+
+@dataclass
+class NestedItem:
+    level: int
+    is_header: bool
+    title: str = ""
+    category: int = 0
+
+
+def collect_levels(items: list[NestedItem], q: Query, category_ok) -> tuple[set[int], int, int]:
+    """SSFCollectLevels: levels with a matching entry, matched and total entry counts."""
+    levels: set[int] = set()
+    matched = total = 0
+    for it in items[:MAX_NESTED]:
+        if it.is_header or not category_ok(it):
+            continue
+        total += 1
+        if q.match_text(lower(it.title)):
+            matched += 1
+            levels.add(it.level)
+    return levels, matched, total
+
+
+def nested_filter(items: list[NestedItem], q: Query, category_ok, expanded: set[int],
+                  default_collapsed: bool = True) -> list[NestedItem]:
+    """Visible items: vanilla (VirtualNestedListDataView.FilterItem) without a search, SSF's rule
+    with one."""
+    if not q.has_search():
+        return [it for it in items
+                if (it.is_header or ((it.level in expanded) == default_collapsed)) and category_ok(it)]
+    levels, _, _ = collect_levels(items, q, category_ok)
+    out = []
+    for it in items:
+        text = (not it.is_header) and q.match_text(lower(it.title))
+        if nested_visible(it.is_header, it.level in levels, category_ok(it), text):
+            out.append(it)
+    return out
+
+
+def count_text(shown: int, total: int, nested: bool, searching: bool) -> str:
+    if nested and not searching:
+        return ""
+    return f"{shown} / {total}"

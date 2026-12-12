@@ -66,37 +66,85 @@ private final func SetupDropdown() {
 private final func SSFSetupDropdown(playerPane: ref<SSFPane>, vendorPane: ref<SSFPane>) {
   let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
   let data: array<ref<DropdownItemData>> = SSFSortMenu.Install(list, this);
-  let host: wref<inkCompoundWidget> = this.GetRootCompoundWidget();
+  // Rebuild while open: the old toolbars give the sort buttons back first.
   SSFService.Get().DetachOwner(this, true);
   if IsDefined(playerPane) {
     let playerButton: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_playerSortingButton) as DropdownButtonController;
     SSFSortMenu.Restore(playerPane, data, playerButton);
-    let playerToolbar: ref<SSFToolbar> = SSFToolbar.Create(playerPane, this, false);
-    playerToolbar.Attach(this.SSFTitleRow(this.m_playerBalance), 560.0, host);
-    if playerPane.query.IsFiltering() {
-      playerPane.ApplyFilter();
-    }
+    this.SSFAttachPane(playerPane, this.m_playerSortingButton, false);
   }
   if IsDefined(vendorPane) {
     let vendorButton: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_vendorSortingButton) as DropdownButtonController;
     SSFSortMenu.Restore(vendorPane, data, vendorButton);
-    let vendorToolbar: ref<SSFToolbar> = SSFToolbar.Create(vendorPane, this, true);
-    vendorToolbar.Attach(this.SSFTitleRow(this.m_vendorBalance), 560.0, host);
-    if vendorPane.query.IsFiltering() {
-      vendorPane.ApplyFilter();
-    }
+    this.SSFAttachPane(vendorPane, this.m_vendorSortingButton, true);
   }
 }
 
-// The pane's title row: the parent of its money display (hidden at the
-// stash, but the row is still there). [unverified placement]
+// Each pane's header is a vertical panel: title row, line, a 117 px gap, then
+// the filter row (radio filters + sort button). The toolbar becomes a row of
+// its own inside that gap, just above the filter row, and takes the pane's
+// sort button; the filter row's top margin shrinks by the toolbar's height so
+// nothing below moves. If the layout differs, the toolbar is inserted anyway
+// and the list moves down a little.
 @addMethod(FullscreenVendorGameController)
-private final func SSFTitleRow(balance: inkWidgetRef) -> wref<inkCompoundWidget> {
-  let w: wref<inkWidget> = inkWidgetRef.Get(balance);
-  if !IsDefined(w) {
-    return null;
+private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, preferred: Bool) {
+  let button: wref<inkWidget> = inkWidgetRef.Get(sortButton);
+  if !IsDefined(button) {
+    return;
   }
-  return w.GetParentWidget() as inkCompoundWidget;
+  let row: wref<inkWidget> = button.GetParentWidget();
+  if !IsDefined(row) {
+    return;
+  }
+  let header: wref<inkCompoundWidget> = row.GetParentWidget() as inkCompoundWidget;
+  let place: ref<SSFPlacement> = SSFPlacement.Make(header, SSFPlace.Insert, this.GetRootCompoundWidget());
+  place.index = SSFLayout.ChildIndex(header, row);
+  place.maxWidth = 1378.0;
+  let rowMargin: inkMargin = row.GetMargin();
+  let gap: Float = rowMargin.top;
+  let needed: Float = 80.0 + 2.0 * 16.0;
+  if gap >= needed {
+    place.topMargin = gap - 80.0 - 16.0;
+    place.push = row;
+    place.pushTop = 16.0;
+  } else {
+    place.topMargin = 16.0;
+  }
+  let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, preferred);
+  if toolbar.Attach(place) {
+    toolbar.AdoptSort(button);
+  }
+  if pane.query.IsFiltering() {
+    pane.ApplyFilter();
+  }
+}
+
+// Vanilla moves the shared sort list to one of two fixed spots; SSF then puts
+// it under the clicked pane's sort button, as wide as the button.
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnPlayerSortingButtonClicked(evt: ref<inkPointerEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if IsDefined(this.m_playerItemsDataView) && IsDefined(this.m_playerItemsDataView.ssf_pane) {
+    this.SSFPlaceSortList(this.m_playerSortingButton);
+  }
+  return result;
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnVendorSortingButtonClicked(evt: ref<inkPointerEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if IsDefined(this.m_vendorItemsDataView) && IsDefined(this.m_vendorItemsDataView.ssf_pane) {
+    this.SSFPlaceSortList(this.m_vendorSortingButton);
+  }
+  return result;
+}
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFPlaceSortList(sortButton: inkWidgetRef) {
+  let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
+  if IsDefined(list) && list.IsOpened() {
+    list.SSFPlaceUnder(inkWidgetRef.Get(sortButton));
+  }
 }
 
 @wrapMethod(FullscreenVendorGameController)

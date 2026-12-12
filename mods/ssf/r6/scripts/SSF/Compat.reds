@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Conflict detection (DESIGN.md §5, decision 1). Clean Inventory changes the
-// backpack, vendor and stash screens with its own search, sort and filters.
-// It is closed source; SSF detects it only by its redscript module name at
-// compile time. The name "CleanInventory" is [unverified]: if the in-game
-// test shows a different module name, change it here (both lines).
-// Nothing of Clean Inventory is read, called or patched.
+// Conflict detection (DESIGN.md §5, decision 1), by redscript module name at
+// compile time. Nothing of the other mods is read, called or patched.
+// - Clean Inventory changes the backpack, vendor and stash screens with its own
+//   search, sort and filters. It is closed source; the module name
+//   "CleanInventory" is [unverified]: if the in-game test shows a different
+//   name, change it here (both lines).
+// - Find-EX (MIT) adds a search box to crafting, the journal, the database and
+//   shards; module "FindEx" (DESIGN.md §5).
 
 module SortSearchFilter
 
@@ -20,19 +22,30 @@ public func SSFCleanInventoryDetected() -> Bool {
   return false;
 }
 
-// Which screens a detected conflict affects. Clean Inventory covers all three
-// phase-1 screens; later views (crafting, journal, ...) are not affected.
-public func SSFConflictAffects(kind: SSFViewKind) -> Bool {
-  if !SSFCleanInventoryDetected() {
-    return false;
-  }
+@if(ModuleExists("FindEx"))
+public func SSFFindExDetected() -> Bool {
+  return true;
+}
+
+@if(!ModuleExists("FindEx"))
+public func SSFFindExDetected() -> Bool {
+  return false;
+}
+
+// The mod that a screen conflicts with: 1 = Clean Inventory (backpack, vendor,
+// stash), 2 = Find-EX (crafting, journal quests, database, shards), 0 = none.
+public func SSFConflictOf(kind: SSFViewKind) -> Int32 {
   switch kind {
     case SSFViewKind.Backpack:
     case SSFViewKind.Vendor:
     case SSFViewKind.Stash:
-      return true;
+      return SSFCleanInventoryDetected() ? 1 : 0;
     default:
-      return false;
+      return SSFFindExDetected() ? 2 : 0;
   }
-  return false;
+  return 0;
+}
+
+public func SSFConflictAffects(kind: SSFViewKind) -> Bool {
+  return SSFConflictOf(kind) != 0;
 }

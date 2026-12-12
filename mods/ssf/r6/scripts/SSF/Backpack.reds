@@ -47,16 +47,20 @@ private final func SSFSetupDropdown(pane: ref<SSFPane>) {
   let button: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_sortingButton) as DropdownButtonController;
   let data: array<ref<DropdownItemData>> = SSFSortMenu.Install(list, this, button);
   SSFSortMenu.Restore(pane, data, button);
-  // The toolbar joins the row of the category buttons and the sort dropdown.
+  // OnPlayerAttach can run again while the menu is open: replace the old
+  // toolbar (this also puts the sort button back first).
+  SSFService.Get().DetachOwner(this, true);
+  // The toolbar joins the row of the category buttons (filter_buttons) where
+  // the sort button was, and takes the sort button: Search > Sort > Filters.
   let anchor: wref<inkWidget> = inkWidgetRef.Get(this.m_sortingButton);
   let parent: wref<inkCompoundWidget>;
   if IsDefined(anchor) {
     parent = anchor.GetParentWidget() as inkCompoundWidget;
   }
-  // OnPlayerAttach can run again while the menu is open: replace the old toolbar.
-  SSFService.Get().DetachOwner(this, true);
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
-  toolbar.Attach(parent, 0.0, this.GetRootCompoundWidget());
+  if toolbar.Attach(SSFPlacement.Make(parent, SSFPlace.Append, this.GetRootCompoundWidget())) {
+    toolbar.AdoptSort(anchor);
+  }
   if pane.query.IsFiltering() {
     pane.ApplyFilter();
   }
@@ -85,6 +89,20 @@ protected cb func OnDropdownItemClickedEvent(evt: ref<DropdownItemClickedEvent>)
     pane.SetSortId(0, true);
   }
   return wrappedMethod(evt);
+}
+
+// The sort list opens under the sort button, as wide as the button (vanilla
+// keeps it at a fixed spot on the far right).
+@wrapMethod(BackpackMainGameController)
+protected cb func OnSortingButtonClicked(evt: ref<inkPointerEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if IsDefined(this.m_backpackItemsDataView) && IsDefined(this.m_backpackItemsDataView.ssf_pane) {
+    let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
+    if IsDefined(list) && list.IsOpened() {
+      list.SSFPlaceUnder(inkWidgetRef.Get(this.m_sortingButton));
+    }
+  }
+  return result;
 }
 
 @wrapMethod(BackpackMainGameController)

@@ -10,16 +10,26 @@ module SortSearchFilter
 public enum SSFViewKind {
   Backpack = 0,
   Vendor = 1,
-  Stash = 2
+  Stash = 2,
+  Crafting = 3,
+  Quests = 4,
+  Codex = 5,
+  Shards = 6
 }
 
-// One list with its own query and its own remembered sort and filters.
+// One list with its own query. The item lists (0-4) also have a remembered
+// sort and filters; the text lists (5-9, phase 2-3) have a search only.
 public enum SSFPaneId {
   Backpack = 0,
   VendorPlayer = 1,
   VendorStock = 2,
   StashPlayer = 3,
-  StashStorage = 4
+  StashStorage = 4,
+  Crafting = 5,
+  Upgrading = 6,
+  Quests = 7,
+  Codex = 8,
+  Shards = 9
 }
 
 public enum SSFSortKey {
@@ -40,7 +50,19 @@ public enum SSFConflictMode {
 }
 
 public abstract class SSFPanes {
+  // Panes with a remembered sort and filters (the item lists, 0-4); the
+  // remembered-state string and its arrays cover only these.
   public static func Count() -> Int32 = 5;
+
+  public static func HasMemory(pane: SSFPaneId) -> Bool {
+    let i: Int32 = EnumInt(pane);
+    return i >= 0 && i < SSFPanes.Count();
+  }
+
+  // Codex and shards: lists of headers with collapsible entries.
+  public static func IsNested(pane: SSFPaneId) -> Bool {
+    return Equals(pane, SSFPaneId.Codex) || Equals(pane, SSFPaneId.Shards);
+  }
 
   public static func Kind(pane: SSFPaneId) -> SSFViewKind {
     switch pane {
@@ -50,6 +72,15 @@ public abstract class SSFPanes {
       case SSFPaneId.StashPlayer:
       case SSFPaneId.StashStorage:
         return SSFViewKind.Stash;
+      case SSFPaneId.Crafting:
+      case SSFPaneId.Upgrading:
+        return SSFViewKind.Crafting;
+      case SSFPaneId.Quests:
+        return SSFViewKind.Quests;
+      case SSFPaneId.Codex:
+        return SSFViewKind.Codex;
+      case SSFPaneId.Shards:
+        return SSFViewKind.Shards;
       default:
         return SSFViewKind.Backpack;
     }
@@ -102,6 +133,16 @@ public abstract class SSFPanes {
         return "stash (your items)";
       case SSFPaneId.StashStorage:
         return "stash (stored)";
+      case SSFPaneId.Crafting:
+        return "crafting";
+      case SSFPaneId.Upgrading:
+        return "upgrades";
+      case SSFPaneId.Quests:
+        return "journal quests";
+      case SSFPaneId.Codex:
+        return "database";
+      case SSFPaneId.Shards:
+        return "shards";
       default:
         return "backpack";
     }
@@ -289,5 +330,75 @@ public abstract class SSFQualityMap {
 
   public static func TierBit(tier: Int32) -> Int32 {
     return SSFFacet.Bit(11 + Max(0, Min(tier, 4)));
+  }
+}
+
+// Where a sort list opens (DESIGN.md "Implementation notes 0.2.0"): its left
+// edge on the button's left edge, directly under the button, or above it when
+// the list would leave the 2160 px high menu (the button hints sit at the
+// bottom). All values are in the menu's 4K layout units. Pure; tests mirror it.
+public abstract class SSFDropdownMath {
+  public static func ScreenHeight() -> Float = 2160.0;
+  public static func BottomReserve() -> Float = 120.0;
+  // Height of one vanilla dropdownElement (74) minus the list's -10 spacing.
+  public static func RowHeight() -> Float = 64.0;
+
+  public static func ListHeight(rows: Int32) -> Float {
+    return Cast<Float>(Max(rows, 0)) * SSFDropdownMath.RowHeight() + 10.0;
+  }
+
+  public static func OpensBelow(buttonY: Float, buttonH: Float, listH: Float) -> Bool {
+    if buttonY + buttonH + listH <= SSFDropdownMath.ScreenHeight() - SSFDropdownMath.BottomReserve() {
+      return true;
+    }
+    // Not enough room above either: below is the lesser evil (vanilla).
+    return buttonY - listH < 0.0;
+  }
+
+  // Top edge of the visible list, in the same space as buttonY.
+  public static func ListTop(buttonY: Float, buttonH: Float, listH: Float) -> Float {
+    if SSFDropdownMath.OpensBelow(buttonY, buttonH, listH) {
+      return buttonY + buttonH;
+    }
+    return buttonY - listH;
+  }
+
+  // Layout units per arranged unit: GetChildSize may report scaled pixels.
+  // 0 = not laid out yet (the caller leaves the vanilla position).
+  public static func Scale(arranged: Float, local: Float) -> Float {
+    if arranged <= 0.0 || local <= 0.0 {
+      return 0.0;
+    }
+    return arranged / local;
+  }
+}
+
+// Visibility in a nested list (codex, shards) while a search runs: entries
+// show when they match, whatever their header's collapsed state; a header
+// shows when one of its entries matches. Vanilla's category filter
+// (FilterItems) applies to both. Pure; tests mirror it.
+public abstract class SSFNested {
+  // Hard bound on one pass over a list's source (loop audit).
+  public static func MaxItems() -> Int32 = 20000;
+
+  public static func Visible(isHeader: Bool, levelMatched: Bool, categoryPass: Bool, textMatch: Bool) -> Bool {
+    if !categoryPass {
+      return false;
+    }
+    if isHeader {
+      return levelMatched;
+    }
+    return textMatch;
+  }
+}
+
+// The "shown / total" text. Nested lists count entries, and only while a
+// search runs (their headers and collapsed levels make the raw sizes useless).
+public abstract class SSFCountText {
+  public static func Format(shown: Int32, total: Int32, nested: Bool, searching: Bool) -> String {
+    if nested && !searching {
+      return "";
+    }
+    return IntToString(shown) + " / " + IntToString(total);
   }
 }

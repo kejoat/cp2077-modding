@@ -124,20 +124,56 @@ class HookReentrancyTests(unittest.TestCase):
                                     "PlayAnimation(", "GetSettings(", "SSFStoreRemembered(", "AcceptChanges(",
                                     "SetValue(", "DelayCallback(")
 
+    # Every wrap that runs inside a native Filter() / Sort() pass (0.2.0: the text lists too).
+    DATA_VIEW_HOOKS = (("Pane.reds", "BackpackDataView", "FilterItem"), ("Pane.reds", "BackpackDataView", "SortItem"),
+                       ("Crafting.reds", "CraftingDataView", "FilterItem"),
+                       ("Journal.reds", "QuestListVirtualDataView", "FilterItem"),
+                       ("Journal.reds", "VirtualNestedListDataView", "FilterItem"))
+
     def hook(self, name: str) -> str:
         return body_of("Pane.reds", name, "@wrapMethod(BackpackDataView)")
 
     def test_filter_and_sort_wraps_are_leaf_code(self):
-        for name in ("FilterItem", "SortItem"):
-            body = self.hook(name).replace("wrappedMethod(", "")
+        for file, cls, name in self.DATA_VIEW_HOOKS:
+            body = body_of(file, name, f"@wrapMethod({cls})").replace("wrappedMethod(", "")
             for bad in self.FORBIDDEN_IN_DATA_VIEW_HOOKS:
-                self.assertNotIn(bad, body, f"{name} calls {bad}")
+                self.assertNotIn(bad, body, f"{cls}.{name} calls {bad}")
 
     def test_wraps_are_guarded(self):
-        for name in ("FilterItem", "SortItem"):
-            body = self.hook(name)
+        for file, cls, name in self.DATA_VIEW_HOOKS:
+            body = body_of(file, name, f"@wrapMethod({cls})")
             self.assertIn("pane.EnterHook()", body, name)
             self.assertEqual(body.count("pane.EnterHook()"), body.count("pane.LeaveHook()"), name)
+            # no pane (another screen, SSF off, main menu): vanilla at once
+            self.assertRegex(body, r"if !?IsDefined\(pane\)", f"{cls}.{name}")
+
+    def test_nested_level_pass_only_reads(self):
+        body = body_of("Journal.reds", "SSFCollectLevels", "@addMethod(VirtualNestedListDataView)")
+        for bad in self.FORBIDDEN_IN_DATA_VIEW_HOOKS:
+            self.assertNotIn(bad, body, bad)
+        self.assertIn("if pane.LevelsValid(size, first) {", body)
+        callers = [(f, n) for f, d, n, b in all_functions() if "SSFCollectLevels(" in b and n != "SSFCollectLevels"]
+        self.assertEqual(callers, [("Journal.reds", "FilterItem")])
+
+    def test_text_rows_only_read(self):
+        text = sources()["TextRows.reds"]
+        for bad in ("Filter(", "Sort(", "SetSortMode(", "StartTimer(", "GetSettings(", "AcceptChanges(",
+                    "DelayCallback("):
+            self.assertNotIn(bad, text, bad)
+
+    def test_sort_list_placement_only_from_click_wraps(self):
+        callers = sorted((f, n) for f, d, n, b in all_functions() if "SSFPlaceUnder(" in b and n != "SSFPlaceUnder")
+        self.assertEqual(callers, [("Backpack.reds", "OnSortingButtonClicked"),
+                                   ("Crafting.reds", "OnSortingButtonClicked"),
+                                   ("Vendor.reds", "SSFPlaceSortList")])
+        for file, name in (("Backpack.reds", "OnSortingButtonClicked"), ("Crafting.reds", "OnSortingButtonClicked")):
+            body = body_of(file, name)
+            self.assertLess(body.index("wrappedMethod(evt)"), body.index("SSFPlaceUnder("), file)
+            self.assertIn("ssf_pane", body, file)
+        for name in ("OnPlayerSortingButtonClicked", "OnVendorSortingButtonClicked"):
+            body = body_of("Vendor.reds", name)
+            self.assertLess(body.index("wrappedMethod(evt)"), body.index("this.SSFPlaceSortList("), name)
+            self.assertIn("ssf_pane", body, name)
 
     def test_apply_refuses_while_busy(self):
         for name in ("ApplyFilter", "ApplySort"):
@@ -154,11 +190,34 @@ class HookReentrancyTests(unittest.TestCase):
             self.assertNotIn(bad, text, bad)
 
     def test_setup_wraps_are_guarded(self):
+        for file, cls, name in (("Backpack.reds", "BackpackMainGameController", "SetupDropdown"),
+                                ("Vendor.reds", "FullscreenVendorGameController", "SetupDropdown"),
+                                ("Crafting.reds", "CraftingMainLogicController", "Init"),
+                                ("Journal.reds", "questLogGameController", "OnInitialize"),
+                                ("Journal.reds", "CodexGameController", "OnPlayerAttach"),
+                                ("Journal.reds", "ShardsMenuGameController", "OnPlayerAttach")):
+            body = body_of(file, name, f"@wrapMethod({cls})")
+            self.assertIn("svc.BeginSetup()", body, f"{cls}.{name}")
+            self.assertIn("svc.EndSetup();", body, f"{cls}.{name}")
+
+    def test_every_screen_detaches_on_close(self):
         for file, cls in (("Backpack.reds", "BackpackMainGameController"),
-                          ("Vendor.reds", "FullscreenVendorGameController")):
-            body = body_of(file, "SetupDropdown", f"@wrapMethod({cls})")
-            self.assertIn("svc.BeginSetup()", body, file)
-            self.assertIn("svc.EndSetup();", body, file)
+                          ("Vendor.reds", "FullscreenVendorGameController"),
+                          ("Crafting.reds", "CraftingMainGameController"),
+                          ("Journal.reds", "questLogGameController"), ("Journal.reds", "CodexGameController"),
+                          ("Journal.reds", "ShardsMenuGameController")):
+            body = body_of(file, "OnUninitialize", f"@wrapMethod({cls})")
+            self.assertLess(body.index("svc.DetachOwner(this, false);"), body.index("return wrappedMethod();"), cls)
+
+    def test_new_input_guards_come_first(self):
+        for file, cls, name in (("Crafting.reds", "CraftingMainGameController", "OnSubMenuRelease"),
+                                ("Crafting.reds", "CraftingMainLogicController", "OnPressSelectedItem"),
+                                ("Crafting.reds", "CraftingMainLogicController", "OnHoldSelectedItem"),
+                                ("Journal.reds", "questLogGameController", "OnReleaseInput"),
+                                ("Journal.reds", "SimpleQuestListItemController", "OnPress"),
+                                ("Journal.reds", "ShardsMenuGameController", "OnButtonRelease")):
+            body = body_of(file, name, f"@wrapMethod({cls})").strip()
+            self.assertRegex(body, r"^if SSFGuard(Pointer|Press)\(", f"{cls}.{name}")
 
     def test_search_is_not_nested(self):
         body = body_of("Toolbar.reds", "ApplySearch")
@@ -285,10 +344,14 @@ class SafeStartTests(unittest.TestCase):
         self.assertLess(settings.index("SSFSafeStart.InGame()"), settings.index("SSFSettings.Create()"))
 
     def test_panes_attach_only_after_the_check(self):
+        seen = 0
         for file, deco, name, body in all_functions():
-            if "SSFPane.Create(" in body:
+            m = re.search(r"SSFPane\.Create\w*\(", body)
+            if m:
+                seen += 1
                 self.assertIn("IsViewActive(", body, f"{file}: {name}")
-                self.assertLess(body.index("IsViewActive("), body.index("SSFPane.Create("), f"{file}: {name}")
+                self.assertLess(body.index("IsViewActive("), m.start(), f"{file}: {name}")
+        self.assertGreaterEqual(seen, 6)
 
     def test_global_label_wraps_wait_for_arming(self):
         for cls, name in (("DropdownElementController", "Setup"), ("DropdownButtonController", "SetData")):

@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Adapters: journal quests, database (codex) and shards (DESIGN.md §1 #8-10,
+// phase 3). Search only (names; descriptions with the setting for database
+// entries and shards).
+//
+// - Quests: questLogGameController -> QuestListVirtualController ->
+//   QuestListVirtualDataView (QuestListItemData rows). The toolbar is a new row
+//   between the quest type buttons and the list.
+// - Database and shards: CodexGameController / ShardsMenuGameController ->
+//   VirtualNestedListController -> VirtualNestedListDataView (headers and
+//   entries, VirutalNestedListData, collapsed per level). While a search runs,
+//   matching entries are shown whatever their header's state, and a header only
+//   if one of its entries matches (SSFNested.Visible). Vanilla's category
+//   filter (FilterItems) keeps working. The database toolbar joins the
+//   category button row; the shard list moves down to make room for it.
+//
+// Every hook is a @wrapMethod; the FilterItem wraps are leaf code with the
+// pane's re-entrancy guard (issue #20 rules).
+
+module SortSearchFilter
+
+@addField(QuestListVirtualDataView)
+public let ssf_pane: ref<SSFPane>;
+
+@addField(VirtualNestedListDataView)
+public let ssf_pane: ref<SSFPane>;
+
+// ---------------------------------------------------------------- data views
+
+@wrapMethod(QuestListVirtualDataView)
+public func FilterItem(data: ref<IScriptable>) -> Bool {
+  let pass: Bool = wrappedMethod(data);
+  let pane: ref<SSFPane> = this.ssf_pane;
+  if !IsDefined(pane) || !pane.EnterHook() {
+    return pass;
+  }
+  pane.countDirty = true;
+  let result: Bool = pass;
+  if pass && pane.query.HasSearch() {
+    result = pane.query.MatchText(SSFTextRows.Quest(data));
+  }
+  pane.LeaveHook();
+  return result;
+}
+
+@wrapMethod(VirtualNestedListDataView)
+private func FilterItem(data: ref<IScriptable>) -> Bool {
+  let pane: ref<SSFPane> = this.ssf_pane;
+  if !IsDefined(pane) || !pane.query.HasSearch() {
+    return wrappedMethod(data);
+  }
+  let item: ref<VirutalNestedListData> = data as VirutalNestedListData;
+  if !IsDefined(item) || !pane.EnterHook() {
+    return wrappedMethod(data);
+  }
+  pane.countDirty = true;
+  this.SSFCollectLevels(pane);
+  let entry: ref<GenericCodexEntryData> = item.m_data as GenericCodexEntryData;
+  let textMatch: Bool = !item.m_isHeader && pane.query.MatchText(SSFTextRows.Entry(entry, pane));
+  let result: Bool = SSFNested.Visible(item.m_isHeader, pane.LevelMatched(item.m_level), this.FilterItems(item), textMatch);
+  pane.LeaveHook();
+  return result;
+}
+
+// The levels with a matching entry, for the headers. Rebuilt from the source
+// when the search changed or the list got new data (size or first item
+// differ); one bounded pass that only reads. Runs inside the native filter
+// pass (from the hook above) and calls nothing that filters or sorts.
+@addMethod(VirtualNestedListDataView)
+public final func SSFCollectLevels(pane: ref<SSFPane>) {
+  let source: ref<ScriptableDataSource> = pane.GetSource();
+  if !IsDefined(source) {
+    return;
+  }
+  let size: Int32 = Cast<Int32>(source.GetArraySize());
+  let first: wref<IScriptable>;
+  if size > 0 {
+    first = source.GetItem(Cast<Uint32>(0));
+  }
+  if pane.LevelsValid(size, first) {
+    return;
+  }
+  let levels: array<Int32>;
+  let matched: Int32 = 0;
+  let total: Int32 = 0;
+  let n: Int32 = Min(size, SSFNested.MaxItems());
+  let i: Int32 = 0;
+  while i < n {
+    let item: ref<VirutalNestedListData> = source.GetItem(Cast<Uint32>(i)) as VirutalNestedListData;
+    if IsDefined(item) && !item.m_isHeader && this.FilterItems(item) {
+      total += 1;
+      if pane.query.MatchText(SSFTextRows.Entry(item.m_data as GenericCodexEntryData, pane)) {
+        matched += 1;
+        if !ArrayContains(levels, item.m_level) {
+          ArrayPush(levels, item.m_level);
+        }
+      }
+    }
+    i += 1;
+  }
+  pane.SetLevels(levels, size, first, matched, total);
+}
+
+// ---------------------------------------------------------------- quests
+
+@addMethod(QuestListVirtualController)
+public final func SSFGetView() -> ref<QuestListVirtualDataView> {
+  return this.m_dataView;
+}
+
+@addMethod(QuestListVirtualController)
+public final func SSFGetSource() -> ref<ScriptableDataSource> {
+  return this.m_dataSource;
+}
+
+// The quest list exists after OnInitialize; the toolbar goes in then (the
+// journal opens in a running game only; IsViewActive checks that).
+@wrapMethod(questLogGameController)
+protected cb func OnInitialize() -> Bool {
+  let result: Bool = wrappedMethod();
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(svc) || !IsDefined(this.m_virtualListController) {
+    return result;
+  }
+  let view: ref<QuestListVirtualDataView> = this.m_virtualListController.SSFGetView();
+  if !IsDefined(view) || !svc.IsViewActive(SSFViewKind.Quests) {
+    return result;
+  }
+  let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Quests, view, this.m_virtualListController.SSFGetSource());
+  view.ssf_pane = pane;
+  if !svc.BeginSetup() {
+    return result;
+  }
+  // holder = [type buttons] [quest_list]: the toolbar goes in between.
+  let virtualList: wref<inkWidget> = inkWidgetRef.Get(this.m_virtualList);
+  let holder: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"holder", 4);
+  let row: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"quest_list", 3);
+  let index: Int32 = SSFLayout.ChildIndex(holder, row);
+  if index >= 0 {
+    let place: ref<SSFPlacement> = SSFPlacement.Make(holder, SSFPlace.Insert, this.GetRootCompoundWidget());
+    place.index = index;
+    place.topMargin = 20.0;
+    place.maxWidth = 1500.0;
+    let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
+    toolbar.Attach(place);
+  } else {
+    SSFLog("journal layout not recognised: no search box there");
+  }
+  svc.EndSetup();
+  return result;
+}
+
+@wrapMethod(questLogGameController)
+protected cb func OnUninitialize() -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) {
+    svc.DetachOwner(this, false);
+  }
+  return wrappedMethod();
+}
+
+// Journal keys while typing: filter switching, sort cycling (Tab), map,
+// codex link and track.
+@wrapMethod(questLogGameController)
+protected cb func OnReleaseInput(e: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardPointer(e, "journal") {
+    return false;
+  }
+  return wrappedMethod(e);
+}
+
+// The quest under the mouse would be tracked on the track key.
+@wrapMethod(SimpleQuestListItemController)
+protected cb func OnPress(e: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardPress(e, "quest item") {
+    return false;
+  }
+  return wrappedMethod(e);
+}
+
+// ---------------------------------------------------------------- nested lists
+
+@addMethod(VirtualNestedListController)
+public final func SSFGetView() -> ref<VirtualNestedListDataView> {
+  return this.m_dataView;
+}
+
+@addMethod(VirtualNestedListController)
+public final func SSFGetSource() -> ref<ScriptableDataSource> {
+  return this.m_dataSource;
+}
+
+// Database: the toolbar joins the category buttons (4 buttons, room left).
+// PopulateData (from OnPlayerAttach) fills the list; the pane exists before.
+@wrapMethod(CodexGameController)
+protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) && IsDefined(this.m_listController) && svc.IsViewActive(SSFViewKind.Codex) {
+    let view: ref<VirtualNestedListDataView> = this.m_listController.SSFGetView();
+    if IsDefined(view) && !IsDefined(view.ssf_pane) && svc.BeginSetup() {
+      let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Codex, view, this.m_listController.SSFGetSource());
+      view.ssf_pane = pane;
+      let row: wref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filtersContainer) as inkCompoundWidget;
+      let place: ref<SSFPlacement> = SSFPlacement.Make(row, SSFPlace.Append, this.GetRootCompoundWidget());
+      place.maxWidth = 700.0;
+      let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
+      toolbar.Attach(place);
+      svc.EndSetup();
+    }
+  }
+  return wrappedMethod(playerPuppet);
+}
+
+@wrapMethod(CodexGameController)
+protected cb func OnUninitialize() -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) {
+    svc.DetachOwner(this, false);
+  }
+  return wrappedMethod();
+}
+
+// Shards: list_wrapper (a canvas) = [list]. The toolbar goes to its top left
+// and the list moves down by the toolbar's height.
+@wrapMethod(ShardsMenuGameController)
+protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) && IsDefined(this.m_listController) && svc.IsViewActive(SSFViewKind.Shards) {
+    let view: ref<VirtualNestedListDataView> = this.m_listController.SSFGetView();
+    if IsDefined(view) && !IsDefined(view.ssf_pane) && svc.BeginSetup() {
+      let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Shards, view, this.m_listController.SSFGetSource());
+      view.ssf_pane = pane;
+      let virtualList: wref<inkWidget> = inkWidgetRef.Get(this.m_virtualList);
+      let list: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"list", 3);
+      let wrapper: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"list_wrapper", 4);
+      if IsDefined(list) && IsDefined(wrapper) {
+        let place: ref<SSFPlacement> = SSFPlacement.Make(wrapper, SSFPlace.CanvasTop, this.GetRootCompoundWidget());
+        place.push = list;
+        let listMargin: inkMargin = list.GetMargin();
+        place.pushTop = listMargin.top + 110.0;
+        place.maxWidth = 1350.0;
+        let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
+        toolbar.Attach(place);
+      } else {
+        SSFLog("shards layout not recognised: no search box there");
+      }
+      svc.EndSetup();
+    }
+  }
+  return wrappedMethod(playerPuppet);
+}
+
+@wrapMethod(ShardsMenuGameController)
+protected cb func OnUninitialize() -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) {
+    svc.DetachOwner(this, false);
+  }
+  return wrappedMethod();
+}
+
+// Shard keys while typing (e.g. the decrypt key on an encrypted shard).
+@wrapMethod(ShardsMenuGameController)
+protected cb func OnButtonRelease(e: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardPointer(e, "shards") {
+    return false;
+  }
+  return wrappedMethod(e);
+}

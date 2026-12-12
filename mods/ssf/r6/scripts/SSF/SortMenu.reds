@@ -99,7 +99,7 @@ public abstract class SSFSortMenu {
   // equivalent of a vanilla mode that is no longer listed, else vanilla's.
   // Returns the sort id applied (0 = vanilla keeps its own).
   public static func Restore(pane: ref<SSFPane>, data: array<ref<DropdownItemData>>, button: ref<DropdownButtonController>) -> Int32 {
-    let view: ref<BackpackDataView> = pane.GetView();
+    let view: ref<BackpackDataView> = pane.GetItemView();
     if !IsDefined(view) {
       return 0;
     }

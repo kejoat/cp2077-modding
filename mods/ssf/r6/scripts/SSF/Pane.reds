@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // One list (pane) with its own query, attached to the game's data view
-// (DESIGN.md §2). The hooks below are the core: both wrap the native data
-// view's script virtuals and only narrow vanilla's verdict (FilterItem) or
-// replace the order while an SSF sort is chosen (SortItem). VendorDataView
-// inherits both from BackpackDataView, so one pair covers the backpack, both
-// vendor panes and both stash panes. Data views without an SSF pane (none in
-// vanilla today) are untouched.
+// (DESIGN.md §2). The hooks below are the core of the item lists: both wrap
+// the native data view's script virtuals and only narrow vanilla's verdict
+// (FilterItem) or replace the order while an SSF sort is chosen (SortItem).
+// VendorDataView inherits both from BackpackDataView, so one pair covers the
+// backpack, both vendor panes and both stash panes. The text lists of phase
+// 2-3 (crafting, journal, database, shards) have their own FilterItem wraps in
+// Crafting.reds and Journal.reds; they use the same pane class with a search
+// only. Data views without an SSF pane are untouched.
 
 module SortSearchFilter
 
@@ -58,15 +60,46 @@ public class SSFPane {
   // Set by FilterItem (the visible count may have changed); the toolbar's
   // count poll reads and clears it. FilterItem itself starts nothing.
   public let countDirty: Bool;
-  private let m_view: wref<BackpackDataView>;
+  private let m_view: wref<ScriptableDataView>;
+  private let m_itemView: wref<BackpackDataView>;
   private let m_source: wref<ScriptableDataSource>;
   private let m_toolbar: wref<SSFToolbar>;
+  // Nested lists (codex, shards): the levels (header groups) that have a
+  // matching entry for the current search, and the entry counts. Rebuilt from
+  // the source when the search changes or the source was replaced.
+  private let m_levels: array<Int32>;
+  private let m_levelsValid: Bool;
+  private let m_levelsSize: Int32;
+  private let m_levelsFirst: wref<IScriptable>;
+  public let nestedMatched: Int32;
+  public let nestedTotal: Int32;
   // Re-entrancy guards: inside FilterItem / SortItem, and inside SSF's own
   // Filter() / SetSortMode() call.
   private let m_inHook: Bool;
   private let m_applying: Bool;
 
+  // An item list (backpack, vendor, stash): search, sorts and filters.
   public static func Create(id: SSFPaneId, view: ref<BackpackDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(id, view, source);
+    p.m_itemView = view;
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) && svc.GetSettings().rememberFilters {
+      p.query.facets = svc.RememberedMask(id);
+    }
+    view.ssf_pane = p;
+    SSFDebug("attached to the " + SSFPanes.Label(id) + " list");
+    return p;
+  }
+
+  // A text list (crafting, journal, database, shards): search only. The
+  // caller stores the pane on its data view's own ssf_pane field.
+  public static func CreateText(id: SSFPaneId, view: ref<ScriptableDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(id, view, source);
+    SSFDebug("attached to the " + SSFPanes.Label(id) + " list");
+    return p;
+  }
+
+  private static func Make(id: SSFPaneId, view: ref<ScriptableDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
     let p: ref<SSFPane> = new SSFPane();
     p.id = id;
     p.kind = SSFPanes.Kind(id);
@@ -75,23 +108,49 @@ public class SSFPane {
     p.m_source = source;
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) {
-      let s: ref<SSFSettings> = svc.GetSettings();
-      p.searchDescriptions = s.searchDescriptions;
-      if s.rememberFilters {
-        p.query.facets = svc.RememberedMask(id);
-      }
+      p.searchDescriptions = svc.GetSettings().searchDescriptions;
     }
-    view.ssf_pane = p;
-    SSFDebug("attached to the " + SSFPanes.Label(id) + " list");
     return p;
+  }
+
+  public func IsItemList() -> Bool {
+    return IsDefined(this.m_itemView);
+  }
+
+  public func IsNested() -> Bool {
+    return SSFPanes.IsNested(this.id);
   }
 
   public func SetToolbar(t: ref<SSFToolbar>) {
     this.m_toolbar = t;
   }
 
-  public func GetView() -> wref<BackpackDataView> {
-    return this.m_view;
+  public func GetItemView() -> wref<BackpackDataView> {
+    return this.m_itemView;
+  }
+
+  public func GetSource() -> wref<ScriptableDataSource> {
+    return this.m_source;
+  }
+
+  // ------------------------------------------------------------ nested lists
+
+  // True if the level cache fits the source (same size, same first item).
+  public func LevelsValid(size: Int32, first: wref<IScriptable>) -> Bool {
+    return this.m_levelsValid && this.m_levelsSize == size && this.m_levelsFirst == first;
+  }
+
+  public func SetLevels(levels: array<Int32>, size: Int32, first: wref<IScriptable>, matched: Int32, total: Int32) {
+    this.m_levels = levels;
+    this.m_levelsSize = size;
+    this.m_levelsFirst = first;
+    this.nestedMatched = matched;
+    this.nestedTotal = total;
+    this.m_levelsValid = true;
+  }
+
+  public func LevelMatched(level: Int32) -> Bool {
+    return ArrayContains(this.m_levels, level);
   }
 
   // Facets first (cheap bit test), then the text tokens.
@@ -150,6 +209,7 @@ public class SSFPane {
 
   public func SetSearch(text: String) {
     if this.query.SetText(text) {
+      this.m_levelsValid = false;
       this.ApplyFilter();
       SSFDebug(SSFPanes.Label(this.id) + ": search '" + this.query.text + "', "
         + IntToString(ArraySize(this.query.includes)) + " words, " + IntToString(ArraySize(this.query.excludes))
@@ -186,21 +246,35 @@ public class SSFPane {
 
   // Never from inside FilterItem / SortItem and never nested: a request
   // while busy is dropped (the running pass already uses the new query).
+  // Text lists re-sort once after filtering, as vanilla does after its own
+  // filter changes (nested lists need it so that revealed entries sit under
+  // their header); the view's sorting switch is restored afterwards.
   public func ApplyFilter() {
-    let view: ref<BackpackDataView> = this.m_view;
+    let view: ref<ScriptableDataView> = this.m_view;
     if !IsDefined(view) || this.IsBusy() {
       return;
     }
     this.m_applying = true;
     view.Filter();
+    if !this.IsItemList() {
+      let wasSorting: Bool = view.IsSortingEnabled();
+      if !wasSorting {
+        view.EnableSorting();
+      }
+      view.Sort();
+      if !wasSorting {
+        view.DisableSorting();
+      }
+    }
     this.m_applying = false;
     this.countDirty = true;
   }
 
   // Re-sorts through vanilla's own path (it enables sorting for the call if
   // the view has it switched off); SortItem above then uses SSF's order.
+  // Item lists only (the text lists keep vanilla's order).
   public func ApplySort() {
-    let view: ref<BackpackDataView> = this.m_view;
+    let view: ref<BackpackDataView> = this.m_itemView;
     if !IsDefined(view) || this.IsBusy() {
       return;
     }
@@ -210,7 +284,10 @@ public class SSFPane {
   }
 
   public func Visible() -> Int32 {
-    let view: ref<BackpackDataView> = this.m_view;
+    if this.IsNested() {
+      return this.nestedMatched;
+    }
+    let view: ref<ScriptableDataView> = this.m_view;
     if !IsDefined(view) {
       return 0;
     }
@@ -218,10 +295,17 @@ public class SSFPane {
   }
 
   public func Total() -> Int32 {
+    if this.IsNested() {
+      return this.nestedTotal;
+    }
     let source: ref<ScriptableDataSource> = this.m_source;
     if !IsDefined(source) {
       return 0;
     }
     return Cast<Int32>(source.GetArraySize());
+  }
+
+  public func CountText() -> String {
+    return SSFCountText.Format(this.Visible(), this.Total(), this.IsNested(), this.query.HasSearch());
   }
 }

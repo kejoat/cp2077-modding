@@ -2,26 +2,36 @@
 
 # SSF - Sort, Search and Filter
 
-Search, extra sorts and filters for the item lists of Cyberpunk 2077: a search box that filters as you type, more
+Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search box that filters as you type, more
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.1.1, unreleased (phase 1).** Built and compile-checked against the game's 2.51 scripts with redscript
-0.5.32 and 1.0.5. **Not yet tested in the game.** 0.1.0 froze the game shortly after start (see Known issues).
+Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+1.0.5. 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0 changes (toolbar order, sort list position,
+filters panel look, the four new screens) are **not yet tested in the game**.
 
-## Phase 1 scope
+## Screens
 
-| Screen | Lists |
-| --- | --- |
-| Inventory backpack | the backpack grid |
-| Vendors | both panes: your items (sell) and the vendor's stock (buy, incl. buyback) |
-| Stash | both panes: your items and the stored items |
+| Screen | Lists | Search | Sort | Filters |
+| --- | --- | --- | --- | --- |
+| Inventory backpack | the backpack grid | yes | vanilla + 18 SSF entries | SSF panel + vanilla buttons |
+| Vendors | both panes: your items (sell) and the vendor's stock (buy, incl. buyback) | yes | vanilla + SSF | SSF panel + vanilla buttons |
+| Stash | both panes: your items and the stored items | yes | vanilla + SSF | SSF panel + vanilla buttons |
+| Crafting | crafting tab (recipes) and upgrades tab (your items) | yes (names) | vanilla (the crafting tab's hidden sort list is shown) | vanilla category buttons |
+| Journal | quests | yes (titles) | vanilla | vanilla type buttons |
+| Database | codex entries | yes (titles, text optional) | vanilla | vanilla category buttons |
+| Shards | shards | yes (titles, text optional) | vanilla | - |
 
-Every list has its own search, sort and filters. Later phases (item chooser, crafting, wardrobe, ripperdoc, journal,
-codex, shards, messages) are planned in [DESIGN.md](DESIGN.md) and not part of this version.
+Every list has its own search. Later phases (item chooser, wardrobe, ripperdoc, messages, vehicles) are planned in
+[DESIGN.md](DESIGN.md) and not part of this version.
 
 ## Features
 
+- **Toolbar** above each item list (backpack, vendor and stash panes): **Search > Sort > Filters** with equal gaps
+  and the "shown / total" count at the right end. The sort button is the game's own; its list opens directly under
+  it, with the button's width. On the crafting screen the toolbar sits under the list (Search > Sort), in the journal
+  between the quest type buttons and the list, in the database next to the category buttons, and above the list for
+  shards.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
   - Matches item **names**; a setting extends it to **descriptions**.
   - Not case-sensitive. Several words must all match (`kang tao smart`).
@@ -35,18 +45,22 @@ codex, shards, messages) are planned in [DESIGN.md](DESIGN.md) and not part of t
   **weight**, **type**, **newest**, **required level**. Ties are broken by name, then quality, then a fixed item key,
   so the order is stable. The vanilla *Default* and *New items* entries stay; the vanilla name, quality, weight,
   price, type and DPS entries are replaced by SSF's (a setting keeps both).
-- **Filters** button: a panel with three groups.
+- **Filters** button (item lists): a panel with three columns of checkboxes in the game's style.
   - Type: Power, Tech, Smart, Blade, Blunt, Clothing, Cyberware, Mods, Consumables, Quickhacks, Other.
   - Quality: Common, Uncommon, Rare, Epic, Legendary, and "+ / ++ only".
   - State: Equipped, Quest, Favourite, Sellable, Iconic, New, and Affordable (vendor stock only).
   - Entries inside a group combine with OR, groups with AND ("Power + Tech" and "Legendary" = legendary Power or
     Tech weapons). Reset clears all filters, the search stays. The vanilla category buttons keep working on top.
   - The button shows the number of active filters; a count "shown / total" sits next to it.
-- **Remembers** the last SSF sort and the filters of each list (backpack, vendor your items / stock, stash your items
-  / stored), **globally** for all saves. The search text is not kept.
-- **Per-screen switches** (backpack, vendors, stash) to keep another mod on a screen.
-- **Conflict detection:** if Clean Inventory is detected, SSF steps aside on its screens and says so on the settings
-  page (see Conflicts).
+- **Database and shards**: while you search, every matching entry is shown with its group expanded, and groups
+  without a match are hidden; clearing the search restores the groups as they were. The count shows matching / all
+  entries.
+- **Remembers** the last SSF sort and the filters of each item list (backpack, vendor your items / stock, stash your
+  items / stored), **globally** for all saves. The search text is not kept.
+- **Per-screen switches** (backpack, vendors, stash, crafting, journal, database, shards) to keep another mod on a
+  screen.
+- **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens and says so on
+  the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
   on a controller in this version.
 - **Debug log** option for bug reports.
@@ -73,7 +87,8 @@ until the game is closed. Without Input Loader click the search box and the Filt
    - `<game folder>/r6/input/ssf.xml` (keys, used by Input Loader)
 
    With Vortex, use "install from file" on a release zip instead.
-3. Start the game and open the inventory, a vendor or the stash. Settings: Mods > Sort, Search and Filter.
+3. Start the game and open the inventory, a vendor, the stash, the crafting screen or the journal (quests, database,
+   shards). Settings: Mods > Sort, Search and Filter.
 
 ## Uninstall
 
@@ -95,6 +110,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Remember filters | on | Restore the filters per list (global); the search text is never kept |
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
+| Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
 | Layout | Toolbar offset X / Y | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 | Hotkeys | Focus search key | F | The key that puts the cursor into the search box (needs Input Loader) |
@@ -107,11 +123,12 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Click on the search box, Ctrl+F | backpack, vendor, stash | Type in the search box (Ctrl+F needs Input Loader; at a vendor it goes to the pane you used last, else the stock) |
+| Click on the search box, Ctrl+F | every SSF screen | Type in the search box (Ctrl+F needs Input Loader; at a vendor it goes to the pane you used last, else the stock; on the crafting screen to the open tab) |
 | Enter, click elsewhere | while typing | Leave the box, keep the text |
 | Esc, right mouse | while typing | Clear the box and leave it |
 | Middle mouse | on the box (not typing) | Clear the box |
 | Click Filters, L3 (controller) | backpack, vendor, stash | Open / close the Filters panel |
+| Click the sort button | every SSF screen with a sort list | The list opens under the button (above it near the screen bottom) |
 | D-pad / arrow keys, A / Enter, B / Esc | Filters panel | Move, toggle, close |
 
 ## Conflicts
@@ -120,6 +137,9 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   name and then stays off on the backpack, vendor and stash screens ("Step aside", default) and shows a note under
   Compatibility. "Run anyway" or the Screens switches change that; to use SSF there, uninstall Clean Inventory.
   The module name SSF looks for (`CleanInventory`) is not confirmed yet.
+- **Find-EX** adds a search box to crafting, the journal, the database and shards. SSF detects it (module `FindEx`)
+  and stays off on those four screens by default, with a note under Compatibility. "Run anyway" or the Screens
+  switches change that.
 - Other mods that add sort entries to the same dropdown keep their entries (SSF only removes the vanilla ones it
   replaces). Mods that add category buttons keep working (SSF does not touch the buttons).
 - The project's own mods (Loot & Crafting, Choombox, Netwatch Bypass, Better Hacking, ...) were compiled together with
@@ -127,22 +147,31 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 
 ## Known issues
 
-- **0.1.0 froze the game** about 15 seconds after start (main menu), and the engine watchdog ended it after
-  2 minutes (issue #20). 0.1.1 adds a safe start (SSF does nothing until a backpack, vendor or stash screen opens in a
-  running game), re-entrancy guards on every hook, bounded loops and a deferred settings write. The script audit
-  found no loop that SSF 0.1.0 could run in the main menu, so the trigger may also be in what the native plugins
-  read from SSF at start (the Input Loader file `r6/input/ssf.xml`, or the Mod Settings page). **First test of
-  0.1.1:** deploy it, delete `r6/input/ssf.xml` from the game folder, start the game and load a save. If that runs,
-  put the file back and start again. Without the file only Ctrl+F and the controller key for the Filters panel are
-  missing. Report which start froze, with `red4ext/logs/mod_settings-*.log` and `red4ext/logs/input_loader.log`.
+- **0.1.0 froze the game** about 15 seconds after start (issue #20). 0.1.1 fixed it with a safe start (SSF does
+  nothing until a supported screen opens in a running game), re-entrancy guards on every hook, bounded loops and a
+  deferred settings write; 0.1.1 ran without a freeze in the first in-game test. 0.2.0 keeps these rules for every
+  new hook.
+
+## Testing 0.2.0 in the game
+
+Turn on the debug log first. Then, in this order: backpack, a vendor, the stash (toolbar order, sort list under the
+button, filters panel look), the crafting screen (both tabs), the journal, the database and the shards (type a word,
+clear it with Esc). The full checklist is in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)"). If a screen looks
+wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **Not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5, and
-  the pure logic is unit-tested, but nothing has been seen in the game yet. Turn on the debug log for the first test.
-- **Toolbar placement** is computed from the menu layout files, not seen in the game: backpack = after the sort
-  dropdown in the category row, vendor / stash = in each pane's title row, left of the money display. If it overlaps
-  something, use the Layout offsets.
+- **0.2.0 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
+  and the pure logic is unit-tested.
+- **Toolbar placement** is computed from the menu layout files: backpack = in the category row where the sort button
+  was; vendor / stash = a row of its own above each pane's filter buttons; crafting = under the list; journal =
+  between the type buttons and the list; database = after the category buttons; shards = above the list (the list
+  moves down). If it overlaps something, use the Layout offsets.
+- **Sort list position** is computed from the button's position when the list opens (the game's layout data). If the
+  list still opens somewhere else, please report it with your resolution and UI scale.
+- **Database / shards:** while searching, the group arrows may still show "collapsed" although the group's matches
+  are listed; clicking a group header does nothing until the search is cleared.
+- **Journal:** only quest titles are searched (not the objectives).
 - **Key blocking** works on the script handlers of the menus. Keys the game handles natively before any script
   cannot be blocked; if a key still triggers an action while you type, please report it with the debug log.
 - **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. If the focus key does nothing,
@@ -157,7 +186,9 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with
   `redscript`).
 - No Ctrl+F: check that Input Loader is installed (`red4ext/logs/input_loader.log`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/SSF/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin of this project's
+  breach-solver mod (CPModLog) the log goes to `<game folder>/red4ext/logs/cp2077-modding/ssf.log`. Otherwise, with
+  the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/SSF/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
 
 ## Credits
 
@@ -170,7 +201,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 ## For developers
 
 - `tests/ssf_ref.py` mirrors the pure logic in `r6/scripts/SSF/` (query parsing, facet test, sort ids and
-  comparator, remembered-state string, search debounce). Run the tests from the repository root:
+  comparator, remembered-state string, search debounce, sort list placement, toolbar width, nested-list search). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/ssf/tests`. `tests/test_loop_audit.py` scans the scripts for patterns
   that can hang the game (unbounded loops, calls out of the filter / sort hooks, settings writes in callbacks,
   0-second timers, the safe-start order).
