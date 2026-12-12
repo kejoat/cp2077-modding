@@ -1,0 +1,6 @@
+# ripgrep / Claude Grep tool: never search secret files (works without git, unlike .gitignore)
+.env
+.env.*
+*.env
+!.env.example
+*.cred.xml

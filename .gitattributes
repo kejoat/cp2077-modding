@@ -1,0 +1,14 @@
+* text=auto eol=lf
+
+*.ps1   text eol=crlf
+*.psd1  text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+*.archive binary
+*.xl      text eol=lf
+*.png     binary
+*.jpg     binary
+*.dds     binary
+*.zip     binary
+*.7z      binary
