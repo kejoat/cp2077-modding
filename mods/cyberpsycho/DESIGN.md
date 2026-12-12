@@ -1,0 +1,288 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# cyberpsycho: design
+
+Status: research and design only, nothing implemented (issue #17). Research date: 2026-12, against game 2.51 +
+Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
+
+## Goal
+
+A cyberware and combat-loadout mod, configured only through **Mod Settings** (no CET, no ImGui):
+
+1. Configurable cyberware capacity (moved here from Netwatch Bypass, owner decision 2026-12-12; may exceed 450).
+2. More slots per body part; lowering a count unequips the affected cyberware to the inventory.
+3. Toggle: equip/swap cyberware anywhere (no ripperdoc).
+4. Cyberdeck + Sandevistan + Berserk at the same time.
+5. Projectile launcher + melee cyberarm at the same time.
+6. At least 8 quickslots: grenade cycling in one slot, one slot per healing item, healing items not blocking each other.
+7. Optional emergency auto-activation of Berserk and Overclock; Sandevistan stays manual.
+
+Hooks: `@wrapMethod` only (`@addMethod`/`@addField` where needed). TweakDB edits via TweakXL.
+
+## 1. Verified vanilla mechanics (2.51)
+
+Method: scripts decompiled from the 2.51 `final.redscripts` (redscript-cli 1.0.5); TweakDB from CDPR's REDmod tweak
+sources. Details and more facts: the project skill reference `cyberware.md`.
+
+| Topic | Finding | Evidence |
+| --- | --- | --- |
+| Capacity | `Humanity` = 21 + 3 x Level; Available = Humanity - Allocated; stat max 450; vanilla reachable max about 410 | `player_base_stats.tweak`, `cyberware_stats.tweak` |
+| Capacity gate | Equip requirement on `HumanityAvailable`; ripperdoc bar max = `GetMaxCapacityPossible()` (fixed sum + 40) | `RipperDocGameController` |
+| Slot counts | OS 1, Frontal 3, Eyes 2 (2nd = mask, quest fact), Skeleton 3 (3rd perk-gated), Nervous 3, Cardio 3, Immune 2, Integumentary 3, Hands 2 (2nd perk-gated), Arms 1, Legs 1 | `cyberware_equipment_areas.tweak` |
+| Slot storage | `EquipmentSystemPlayerData.m_equipment` is **saved**; load re-reads the record and fills the first N entries, extra saved entries are never trimmed | `OnRestored`, `InitializeEquipSlotsFromRecords` |
+| One per type | `EquipItem` unequips every item of the same `cyberwareType` in the area (Cyberdeck/Sandevistan/Berserk; MantisBlades/NanoWires/ProjectileLauncher/StrongArms) | `EquipmentSystemPlayerData.EquipItem` |
+| OS exclusivity | All OS items share placement slot `AttachmentSlots.SystemReplacementCW`; activation uses the single active OS item | OS item records, `PlayerPuppet.ActivateIconicCyberware` |
+| Unequip | Item stays in the inventory; slot, attachment, GLPs removed; skipped for tag `UnequipBlocked` unless forced; public `UnequipRequest {areaType, slotIndex, force}` | `UnequipItem`, `UnequipRequest` |
+| Ripperdoc gate | UI-only: the hub Cyberware tab is the same `RipperDocGameController` with `m_screen = Inventory`; `OnSlotClick` returns early there. Equip itself is a plain `EquipRequest` | `RipperDocGameController.OnSlotClick`, `EquipCyberware` |
+| Berserk | Needs `BerserkCharge` pool at 100 %, applies `BerserkPlayerBuff`, drains the pool | `CyberwareAction.UseBerserk` |
+| Overclock | Needs cyberdeck, `CanUseOverclock`, perk `Intelligence_Central_Milestone_3` level 3, pool `CyberdeckOverclock` at max; `TryToCycleOverclockedState` **toggles**. While active, missing RAM is paid with HP (`OverclockedStateHealthCost` x missing RAM, never to 0) | `QuickHackableHelper` |
+| Healing pool | MaxDoc, Bounce Back and Blood Pump share **one** pool `HealingItemsCharges` (2 charges x 28 points, 28 s per charge base); items are never consumed (quantity 99899) | `player_base_stats.tweak`, `UseHealChargeAction` |
+| Healing cancel | Every use runs `RemoveStatusEffectsEffector` for tags `InhalerBuff` + `InjectorBuff`: a MaxDoc cancels a running Bounce Back or Blood Pump regen. `UseBloodPump` inherits it | `item_actions.tweak`, `cyberware_actions.tweak` |
+| Heal values | Come from OnEquip stats of the item in the healing hotkey; regen reads `InjectorBaseOverTheTimeHealing` live, so swapping the item changes or zeroes a running regen [inferred] | `inhalers.tweak`, `injectors.tweak`, `stat_buffs.tweak` |
+| Blood Pump | Cyberware (`Cyb_HealingAbility`). With no healing item in the hotkey: max charges -1 and it supplies its own heal values | `cardiovascular_system_general.tweak` |
+| Regen slot | Health has one Regeneration modifier; any regen effect ending resets it to base regen, cutting a parallel regen short | `ModifyStatPoolModifierEffector.RevertPoolModifier` |
+| Hotkeys | DPAD_UP healing (one item), RB grenade/launcher/ability, LBRB OS; grenades share pool `GrenadesCharges`; vanilla cycles grenades only in the radial wheel | `HotkeyManager.GetScope`, `CyclableRadialSlot` |
+
+## 2. Prior art and reuse decision
+
+Licenses from GitHub `LICENSE` files; Nexus permissions are not machine-readable. No checked mod forbids AI use.
+
+| Mod | Covers | 2.5x | Source / license | Settings UI | Decision |
+| --- | --- | --- | --- | --- | --- |
+| Cyberware-EX (Nexus 9429, psiberx) | 2, 4, 5 | 1.7.2, 2026-12; method names verified in 2.51 | GitHub psiberx/cp2077-cyberware-ex, **MIT** | none: compile-time config modules + console | **Soft dependency** for 2, 4, 5; configure it from our Mod Settings (see 3.2). Forking allowed but rejected: 20+ `@replaceMethod`s and attachment-slot plumbing we would have to maintain |
+| Custom Quickslots (3096) | 6 | 5.9.0, 2026-11 | no source, license unknown | Native Settings UI (CET) | Study description only; **own design** (CET rule; it also breaks heal-over-time on swap) |
+| Switchable Extra Quickslots (28721), Straight Edged Quickslots (34465), Easy Quickslots (39178), Straight Edged Controls (33044) | 6 | 2.5 | no source | config framework / CET / Mod Settings | Study only (UX ideas: scroll-cycling, charge display) |
+| Healing Item Instant Heal Fix + Stackable Regeneration (30323), Contextual Heal (34482), Immersive Healing (26281), Healing (30290) | 6 healing | 2026 | no source | none / Mod Settings / CET | Study only; confirms swap breaks regen. None gives separate cooldowns |
+| Enhanced Cyberware Capacity (15297/30514), Infinite Cyberware Capacity (36273), Max Cyberware Capacity (35881) | 1 | 2025-26 | no source | CET / Mod Settings / none | Study only; **own** (planned Netwatch design, two runtime modifiers) |
+| Cyberarm Switcher (36207), Cyberarm Cycle (5657), SimpleArmSwapper (GitHub oitenk, **MIT**) | 5 | 2.5 / unverified / 2.5 | no source / no source / MIT | Mod Settings / keys / none | Not needed with Cyberware-EX; SimpleArmSwapper is the fork fallback |
+| Cyberware-Ex OS Hotkeys (34727), cyberware-ae-dual-os (GitHub, **MIT**), Cyberware-AE (35708) | 4 | 2.5 | no source / MIT / derived from CWEX | CET / none / Mod Settings | Study only; Cyberware-AE competes with Cyberware-EX (install only one) |
+| Ripperdeck (GitHub psiberx, **MIT**) | 3 | 2022, outdated | MIT, CET Lua | CET ImGui | Study only; **own** for 3 |
+| (none found) | 7 | | | | **Own** |
+
+## 3. Per-feature approach
+
+### 3.1 Capacity (feature 1)
+Own, as planned for Netwatch Bypass: no saved data. On player attach and on every settings change, remove and re-add
+two **non-saved** `Humanity` modifiers: constant `S - P - 21` and combined `Level x (P - 3)` (S = capacity at level 1,
+P = per level; vanilla 24/3 gives zero), plus a constant `bonus`. Static TweakXL YAML raises
+`BaseStats.Humanity.max` 450 -> 2000 (vanilla-neutral: vanilla cannot reach 450). `@wrapMethod
+RipperDocGameController.GetMaxCapacityPossible` returns max(vanilla, current `Humanity`) so the bar does not overflow.
+Shards, perks and the booster keep stacking on top. Lowering capacity below the installed total: vanilla
+over-allocation rules apply (new installs blocked) [unverified in game].
+
+### 3.2 Slots (feature 2), OS combo (4), arms combo (5)
+With Cyberware-EX installed (`@if(ModuleExists("CyberwareEx"))`), we ship its documented extension modules:
+`CyberwareEx.OverrideMode` and `CyberwareEx.Customization` (`UserConfig`: per-area maxima = CWEX defaults: OS 4,
+Arms/Hands/Legs 4, Eyes 5, others 6; `CombinedAbilityMode` false). Override mode stores the slot count per save in the
+saved `equipSlots` array and handles attachment slots, `placementSlots`, OS activation routing (tap = Sandevistan,
+while blocking = Berserk, hold = Overclock) and launcher on the grenade key + melee arm on the weapon wheel.
+Cyberpsycho only sets the **target count** per area from Mod Settings:
+
+- Raise: `CyberwareEx.UpgradeSlot(game, area, target - current)` (free).
+- Lower: own logic below, not CWEX `ResetSlot` (bug by reading: it skips the first extra slot and indexes one past
+  the end).
+- Features 4/5 are "OS slots >= 3" and "Arms slots >= 2"; the one-per-`cyberwareType` rule still forbids two decks or
+  two launchers.
+- Without Cyberware-EX the Slots/Abilities categories show a notice and do nothing.
+
+### 3.3 Slot reduction -> unequip to inventory
+Runs on settings change, player attach (after load) and ripperdoc open; never in combat (deferred until combat ends).
+
+1. Per area: `target = clamp(setting, vanillaCount, cwexMax)`; `current = ArraySize(equipSlots)`.
+2. For `i` from `current - 1` down to `target`: if `equipSlots[i].itemID` is valid, call an `@addMethod` helper on
+   `EquipmentSystemPlayerData` that runs vanilla `UnequipItem(areaIndex, i, false)` (same path as the ripperdoc
+   unequip; the item stays in the inventory, stats/GLPs/attachments removed, arms/OS hotkeys refreshed).
+3. If the slot is still occupied (tag `UnequipBlocked`, quest lock), **stop shrinking at i + 1** and show a
+   notification; never drop an item from the array while it is equipped (no orphans).
+4. `ArrayResize(equipSlots, newCount)`; refresh UI blackboards (`UpdateUIBBAreaChanged`).
+5. Notify: "Cyberpsycho: N cyberware moved to the inventory (<area>)". Freed capacity follows automatically.
+
+Uninstall: set all counts to vanilla first (extra saved slots are not trimmed by vanilla).
+
+### 3.4 Equip anywhere (feature 3)
+`@wrapMethod RipperDocGameController.OnSlotClick`: if the toggle is on, `m_screen == Inventory` and the clicked item is
+the player's: set `m_screen = Ripperdoc`, call `wrappedMethod`, restore `m_screen`. Same for the unequip action. Add
+the "Equip/Unequip" button hints in `SetButtonHintsHover` (wrap). Vendor/upgrade/disassemble actions stay blocked (no
+vendor in that screen). Option "also in combat" (default off; the hub pauses the game anyway). Capacity, level and
+perk requirements stay vanilla. [unverified: refresh of the minigrid after equip in inventory mode]
+
+### 3.5 Quickslots (feature 6)
+Own. Input Loader XML declares actions `CyberpsychoQS1..12` in the on-foot contexts; each has a Mod Settings
+`EInputKey` field (the `overridableUI` mechanism). A `ScriptableSystem` handles them:
+
+- **Healing slot** (MaxDoc / Bounce Back / Blood Pump): find the best owned quality of that type, assign it to the
+  vanilla DPAD_UP hotkey (`HotkeyAssignmentRequest`), send `RequestConsumable` (same checks as the PSM: not in focus
+  mode, no choice hub, not restricted, charges > 0), then restore the previous item after the action ends.
+- **Grenade slot**: tap = next owned grenade type into the RB hotkey, hold = previous; throwing stays on the vanilla
+  key (script cannot press it). A toast names the new grenade.
+- **Assigned slot**: hover an item in the backpack and press the slot key (`@wrapMethod` on the backpack hover
+  handler); stored per save; use = assign to the matching vanilla hotkey and request it.
+- HUD: v1 uses toasts only; a slot strip (Codeware ink) is phase 2.
+
+### 3.6 Healing parallelism verdict
+Vanilla: **they block each other** in three ways: shared charges, explicit cancel on use, and swap-dependent heal
+values. Making them parallel is possible with these switches:
+
+| Fix | How | Feasibility |
+| --- | --- | --- |
+| No cancel | `ScriptableTweak` strips `RemoveStatusEffectsEffector` from every `UseHealCharge` action record (inline item actions + `CyberwareAction.UseBloodPump*`); needs a restart | High |
+| Regen survives swaps | While a regen buff runs and the hotkey item does not supply `InjectorBaseOverTheTimeHealing`, add a runtime modifier with the value snapshotted at use; remove it when the buff ends or the item returns | Medium [prototype] |
+| Two regens overlap | `@wrapMethod ModifyStatPoolModifierEffector.RevertPoolModifier`: if another `InjectorBuff` is still active, re-apply its regen record instead of the base regen | Medium |
+| No Blood Pump charge loss on swap | While our slot temporarily puts Blood Pump in the hotkey, add +1 `HealingItemMaxCharges` | Medium [pool clamp unverified] |
+| Separate cooldowns | Own per-item charge counters (saved) + refund of the shared pool after each use; own HUD needed | Low-medium, phase 2 |
+
+## 4. Auto-activation (feature 7)
+
+A `ScriptableSystem` listens to Health and Memory (`ScriptStatPoolsListener`) and the combat state; it evaluates at
+most every 0.25 s. Common guards: alive, `IsInCombat()`, not mounted, no scene/vehicle restriction tags, not in a
+menu, no takedown/finisher, ability equipped (any OS slot). Activation uses the vanilla paths:
+`ItemActionsHelper.UseItem(player, berserkItem)` and `QuickHackableHelper.TryToCycleOverclockedState` (called only when
+`!IsOverclockedStateActive` and the pool is full, because it toggles).
+
+Hysteresis per trigger: **Armed -> Fired -> Cooling** (min interval) **-> Armed** only after the re-arm condition holds
+(health back above the re-arm value, or combat ended). One activation per arming; manual use also disarms.
+
+- **Berserk:** fire when health <= X % (default 30) and `BerserkCharge` = 100 % and no Berserk buff; re-arm at >= X + 20 %.
+- **Overclock suggestions** (Overclock costs HP, so low health is the wrong trigger):
+  1. **RAM-starved:** RAM <= 20 % and health >= 60 %; re-arm at RAM >= 50 %.
+  2. **On a denied quickhack:** when an upload fails for lack of RAM, overclock and let the player retry (closest to
+     intent) [hook point to find in the quickhack wheel].
+  3. **Crowd:** RAM <= 40 % with >= N (default 3) hostiles in combat [hostile count source to verify].
+  4. **Safety cancel:** end Overclock when health drops below 25 % (protects against health payments).
+  5. **Never during Berserk** (option): Berserk players rarely hack; avoids surprise HP costs.
+
+## 5. Mod Settings (mod "Cyberpsycho")
+
+Defaults are vanilla except where the owner's request implies otherwise (marked *).
+
+| Category | Field | Type | Range | Default |
+| --- | --- | --- | --- | --- |
+| Capacity | `capacityEnabled` | bool | | false |
+| Capacity | `capacityAtLevel1` | int | 0 .. 2000 | 24 |
+| Capacity | `capacityPerLevel` | float | 0 .. 20, step 0.5 | 3 |
+| Capacity | `capacityBonus` | int | 0 .. 2000; description warns that totals above 450 exceed the vanilla engine cap | 0 |
+| Slots | `slotsEnabled` | bool (needs Cyberware-EX) | | true * |
+| Slots | `slotsOS`, `slotsArms` | int | 1 .. 4 | 3 *, 2 * |
+| Slots | `slotsFrontal`, `slotsCardio`, `slotsNervous`, `slotsIntegumentary`, `slotsSkeleton` | int | 3 .. 6 | 3 |
+| Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 2 .. 5 | 2 |
+| Slots | `slotsHands` / `slotsLegs` | int | 2 .. 4 / 1 .. 4 | 2 / 1 |
+| Ripperdoc | `equipAnywhere` / `equipAnywhereInCombat` | bool | | false / false |
+| Quickslots | `quickslotsEnabled` | bool | | true * |
+| Quickslots | `quickslotCount` | int | 8 .. 12 | 8 * |
+| Quickslots | `slot1..12Content` | enum {Empty, MaxDoc, BounceBack, BloodPump, Grenades, Assigned} | | MaxDoc, BounceBack, BloodPump, Grenades, rest Assigned * |
+| Quickslots | `slot1..12Key` | EInputKey | | to decide (see open questions) |
+| Quickslots | `grenadeHoldCyclesBack` / `quickslotToasts` | bool | | true / true |
+| Healing | `healNoCancel` (restart) | bool | | true * |
+| Healing | `healKeepRegenOnSwap` / `healStackRegen` / `healRestorePrevious` | bool | | true * / true * / true |
+| Healing | `healChargeModel` | enum {Shared, PerItem} (PerItem phase 2) | | Shared |
+| Auto Berserk | `autoBerserk` | bool | | false |
+| Auto Berserk | `berserkHealthBelow` / `berserkRearmAbove` | int % | 5 .. 90 / threshold+5 .. 100 | 30 / 50 |
+| Auto Berserk | `berserkMinInterval` | float s | 0 .. 120 | 10 |
+| Auto Overclock | `autoOverclock` | bool | | false |
+| Auto Overclock | `overclockTrigger` | enum {RamLow, DeniedHack, Both} | | Both |
+| Auto Overclock | `overclockRamBelow` / `overclockRearmRamAbove` | int % | 0 .. 100 | 20 / 50 |
+| Auto Overclock | `overclockMinHealth` / `overclockCancelBelowHealth` | int % | 0 .. 100 | 60 / 25 |
+| Auto Overclock | `overclockMinInterval` / `overclockNotDuringBerserk` | float s / bool | 0 .. 120 | 15 / true |
+| Debug | `debugLog` | bool | | false |
+
+## 6. Capacity coordination with Netwatch Bypass (#16)
+
+Decided by the owner: **capacity lives in Cyberpsycho**, capacity **shards stay in Netwatch Bypass** (per-type drop
+switch). Contract:
+
+- Cyberpsycho owns every runtime `Humanity` modifier and the 450 cap raise. Netwatch drops its capacity settings
+  (`capacityEnabled`, `capacityAtLevel1`, `capacityPerLevel`, `raiseCapacityCap`) and its capacity script file
+  (already self-contained by design). Its DESIGN.md needs that update (separate change).
+- Netwatch's shard switch only edits loot tables; learned shards keep their saved +2..+6 modifiers, which simply add
+  to Cyberpsycho's formula. No shared state, no load-order dependency.
+- If Netwatch perk toggles remove capacity perks (Edgerunner, `Tech_Central_Perk_2_2`), capacity follows vanilla stats.
+
+## 7. Compatibility with the project's mods
+
+- **SSF:** wraps ripperdoc/backpack data views (`RipperdocInventoryController`, `ScriptableDataView`); we wrap
+  `RipperDocGameController.OnSlotClick`/hints and the backpack hover handler. Both `@wrapMethod`, no overlap.
+- **loot-and-crafting:** auto-disassembly reacts to items being **added**; unequipping does not add an item, so
+  unequipped cyberware is safe [inferred]. Hidden healing recipes do not affect quickslots (best owned quality).
+- **better-hacking:** no shared hooks; auto-Overclock only reads RAM. Cost changes there just move our thresholds.
+- **Cyberware-EX** replaces `AssignItemToHotkey`, `ActivateIconicCyberware`, `UpdateArmSlot` and others: we only
+  call public paths and never replace them.
+
+## 8. Dependencies
+
+| Dependency | Minimum | Why |
+| --- | --- | --- |
+| RED4ext | 1.31.1 | frameworks |
+| redscript | 1.0.5 | scripts |
+| Mod Settings | 0.2.38 (needs ArchiveXL 1.28+) | settings + keybind fields |
+| ArchiveXL | 1.28.13 | Mod Settings |
+| TweakXL | 1.12.2 | cap raise, heal-cancel strip, CWEX |
+| Input Loader | 0.2.6 | quickslot actions |
+| Codeware | 1.21.6 | CWEX requirement; later the HUD strip |
+| Cyberware-EX | 1.7.2 (soft) | features 2, 4, 5 |
+
+## 9. Feasibility
+
+| Feature | Verdict |
+| --- | --- |
+| 1 Capacity | **High** (modifiers + static cap raise) |
+| 2 Slots | **High** with Cyberware-EX; own reduction logic; own implementation without CWEX would be low (attachment slots, UI) |
+| 3 Equip anywhere | **High/medium** (one UI gate; refresh in inventory mode to check) |
+| 4 Deck + Sandevistan + Berserk | **High** via CWEX (OS slots >= 3) |
+| 5 Launcher + melee arm | **High** via CWEX (Arms slots >= 2) |
+| 6 Quickslots | **Medium** (programmatic `RequestConsumable` outside the PSM input path to prototype); grenade cycling high |
+| 6 Healing parallel | No cancel **high**; regen on swap **medium**; separate cooldowns **low-medium** (phase 2) |
+| 7 Auto-activation | **High** logic, **medium** tuning |
+
+## 10. Test plan
+
+1. Defaults on a vanilla save without CWEX: nothing changes except quickslots and healing (diff stats and slots).
+2. Capacity: 24/3/0 = vanilla; 100/5 at level 30; 600 total (cap above 450, bar); lower below installed; uninstall.
+3. Slots: raise each area to max, fill, lower by 2 with items in the removed slots: items in the inventory, stats
+   gone, capacity freed; an `UnequipBlocked` item stops the shrink; save/reload keeps counts; CWEX missing -> notice.
+4. OS: deck + Sandevistan + Berserk installed; tap/block/hold routing; quickhacks still work.
+5. Arms: launcher on the grenade key + blades on the wheel; unequip either.
+6. Equip anywhere: hub Cyberware tab equip/unequip/swap; vendor actions blocked; toggle off restores the warning.
+7. Quickslots: 8 keys; each healing item from its key with the others in the hotkey; grenade cycle with 0/1/many
+   types; restore the previous healing item.
+8. Healing: MaxDoc during Bounce Back (regen continues, HP log), Blood Pump + Bounce Back overlap, charges never
+   lost on swap; restart-needed toggle documented.
+9. Auto: Berserk at 30 % once per arming; no fire out of combat, in vehicles, in scenes; Overclock RAM trigger,
+   denied-hack trigger, safety cancel; no toggling off an active Overclock.
+10. Compatibility: with SSF, loot-and-crafting, better-hacking, Netwatch Bypass (capacity removed there).
+
+## 11. Risks
+
+- CWEX is a large `@replaceMethod` mod: other mods replacing the same methods break it; installing CWEX add-on
+  configs clashes with our `CyberwareEx.Customization` module (compile error). Document "do not install CWEX
+  config add-ons".
+- CWEX updates may change `UpgradeSlot`/override internals; pin the tested version and check on each patch.
+- Removing the heal cancel is a TweakDB change (restart to toggle).
+- Programmatic consumable use bypasses parts of the PSM; animation or restriction edge cases [prototype].
+- Values above 450 capacity are untested by the engine (UI, overflow).
+- Extra saved slots stay in saves after uninstall unless counts are reset first.
+
+## 12. Open questions for the owner
+
+1. Slots: sliders only, or keep CWEX's ripperdoc slot purchase as well (then sliders set only a floor)?
+2. Default OS 3 / Arms 2 when CWEX is present: OK, or start at vanilla 1/1?
+3. Quickslot keys: keyboard defaults (F1..F8? numpad?) and gamepad support (modifier + D-pad chords)?
+4. Healing: is "no cancel + regen survives swaps" enough, or are fully separate cooldowns per item (phase 2, own HUD)
+   wanted?
+5. Overclock triggers: which of the five suggestions; is auto-cancel on low health wanted?
+6. Should equip-anywhere require something (cost, cooldown, out of combat) for balance?
+7. Report the CWEX `ResetSlot` off-by-one upstream (psiberx)?
+
+## Decisions (2026-12-12)
+
+1. **Slots:** sliders in Mod Settings. Defaults **OS 3, Arms 2**, all other body parts vanilla. Reducing a slot unequips
+   the item to the inventory. No buying of slots.
+2. **Capacity** lives here (moved from Netwatch Bypass #16) and may exceed the engine's 450 cap (with a warning).
+3. **Healing, all in v1:** no mutual cancel, a running regen survives swapping items, **and separate charges/cooldowns
+   per healing item** (MaxDoc, Bounce Back, Blood Pump). Balance values configurable.
+4. **Overclock auto-triggers:** each a separate toggle with thresholds. **On by default:** "quickhack failed for lack
+   of RAM", "RAM ≤ 20 % while health ≥ 60 %". **Available, off by default:** "low RAM + ≥ 3 enemies", "auto-cancel
+   below 25 % health". Overclock never auto-starts during Berserk. Berserk triggers as designed, each a toggle.
+   Sandevistan stays manual.
+5. **Insta-swap:** free anywhere, but **blocked in combat**.
+6. Quickslots: our own implementation (Custom Quickslots has no source or license and uses a CET overlay). Keyboard
+   in v1, with keys in Mod Settings.
