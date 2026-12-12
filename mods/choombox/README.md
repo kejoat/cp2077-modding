@@ -25,7 +25,10 @@ Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51
 - **Skip key** (default **F8**): next track by the current mode. It also cuts a running news or DJ segment.
 - **Menu** (default **F7**), medium-sized and centred. The game pauses while it is open; the radio keeps playing.
   One row per station (expand to see its tracks, station weight - / +, TUNE to switch to it), one row per track
-  (click the title to play it now, ON / VIP / OFF switch), now-playing line, mode switch and a NEXT TRACK button.
+  (click the title to play it now; one state button per track, click to cycle ON > VIP > OFF), now-playing line, mode
+  switch and a NEXT TRACK button. The **WEIGHT** next to a station (0 to 10, - / +) is its share in cross-station
+  shuffle only (0 = never picked); it has no effect in the other modes. A hint line at the bottom of the menu says so.
+  Widgets are built once and updated only where something changed, so the open menu costs next to nothing.
   Mouse, mouse wheel, keyboard and controller.
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
   it in memory; turning it back on restores it without a restart. Nothing is written to game files.
@@ -101,7 +104,7 @@ playlist; clear all three to reset. Entries for tracks a patch removed are kept,
 | F8 | on foot, in vehicles | Next track (cuts a running announcement) |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
-| Left / Right | menu | Track: ON / VIP / OFF. Station: weight - / + |
+| Left / Right | menu | Track: cycle state (back / forward). Station: weight - / + |
 | Enter / A, click | menu | Station: expand or collapse. Track: play now |
 
 ## Known limits
@@ -119,6 +122,9 @@ playlist; clear all three to reset. Entries for tracks a patch removed are kept,
   later patch adds by name are covered too.
 - **Segments and edits in memory:** whether the game picks up muted segments and jingles at once or only for the
   next segment is not known yet. Quest scenes on the radio are never muted.
+- **No seek / scrubbing.** Dragging on the playing track to jump within the song is not possible: the game's script
+  API can start a song (`RequestSongOnRadioStation`) but has no call to read or set the playback position of a radio
+  track, so it would need native code. Not implemented.
 - **Cross-station shuffle** visibly changes the station on the dial.
 - **Hotkeys** are keyboard keys (Input Loader). The menu closes with Esc / B; whether F7 also closes it depends on
   the game passing the key while a popup is open.

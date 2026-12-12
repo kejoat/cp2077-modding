@@ -6,6 +6,20 @@
 
 - Debug log is now a real file: `r6/storages/Choombox/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.1.1" line is logged at session start when Debug log is on.
+- Menu: the three ON / VIP / OFF buttons per track are now **one button** that shows the state (colour and label) and
+  cycles ON > VIP > OFF > ON on each click (Left / Right on the keyboard cycles back and forth). The track title gets
+  the freed space.
+- Menu performance (the game felt sluggish while the menu was open): the whole list was redrawn on every hover change
+  and every 0.25 s director tick, each time re-reading the receiver once per row and re-setting every text, colour and
+  visibility. Now widgets are built once and every setter is cached, a hover redraws two rows, the tick (0.5 s while
+  the menu is open) only redraws when the playing track changed, and the receiver is read once per redraw. Station
+  track lists are only drawn once the station is opened.
+- The station weight is labelled "WEIGHT" and a two-line hint at the bottom of the menu explains it (0 to 10, used only
+  in cross-station shuffle, 0 = never) together with the cycle button.
+- Re-entrancy guards: the observation step cannot be entered again by a radio hook while it runs, and the Mod
+  Settings write-back ignores its own change callback.
+- Seek by dragging: researched, not feasible (the game's script API has no way to read or set a radio track's playback
+  position); no UI added. See DESIGN.md.
 
 ## 0.1.0 (unreleased)
 

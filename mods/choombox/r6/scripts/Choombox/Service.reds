@@ -20,6 +20,9 @@ public class CBXService extends ScriptableService {
   // The fields last written or read, to ignore our own Mod Settings echo.
   private let m_lastFields: array<String>;
   private let m_dirty: Bool;
+  // True while SavePlaylist writes to Mod Settings: its change callback comes
+  // back to OnModSettingsChange, which must not read or apply anything then.
+  private let m_saving: Bool;
   // Set after a failed build: no retry (and no log spam) until the next session.
   private let m_catalogFailed: Bool;
 
@@ -259,9 +262,10 @@ public class CBXService extends ScriptableService {
 
   // Writes the playlist code (and a mode picked in the menu) to Mod Settings.
   public func SavePlaylist() {
-    if !this.m_dirty {
+    if !this.m_dirty || this.m_saving {
       return;
     }
+    this.m_saving = true;
     let dropped: Int32;
     let fields: array<String> = CBXCodec.Encode(this.m_playlist, 1000, 3, dropped);
     if dropped > 0 {
@@ -274,6 +278,7 @@ public class CBXService extends ScriptableService {
     s.states2 = fields[1];
     s.states3 = fields[2];
     CBXStoreSettings(s, fields, s.mode);
+    this.m_saving = false;
   }
 
   // ------------------------------------------------------------ segments
@@ -299,6 +304,9 @@ public class CBXService extends ScriptableService {
 
   // Mod Settings callback (by name) after the player applied changes.
   public func OnModSettingsChange() -> Void {
+    if this.m_saving {
+      return;
+    }
     CBXDebug(this.m_settings, "settings changed");
     this.ReadPlaylist(false);
     this.ApplySegments();

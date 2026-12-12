@@ -294,6 +294,42 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.1.1, issue #14 feedback)
+
+First in-game feedback: the menu works, track switching works; it felt sluggish and the three buttons per row were
+too wide. Changes in `Menu.reds`, `Director.reds`, `Service.reds`, `Codec.reds`:
+
+- **One state button per track.** `CBXCodec.CycleState(state, delta)` = ON > VIP > OFF > ON (delta -1 goes back; an
+  unknown state counts as ON). Click = forward; keyboard Left / Right = back / forward. Python mirror and tests in
+  `tests/` (`CycleStateTests`). The freed width goes to the title.
+- **Sluggishness, cause.** Every hover change called `Refresh()` (all 15 rows), and the director tick (0.25 s with the
+  radio on) called it again while the menu was open. Each row then re-read the receiver (`CBXReceiver.Read`, several
+  native calls), ran `FindTrack` and set text, tint, opacity and visibility on about ten widgets regardless of change;
+  setting text on `fitToContent` widgets re-lays out the tree. That is thousands of widget calls per second while
+  moving the mouse.
+- **Fix.** Widgets are built once (`OnCreate`). `CBXButton.SetText/SetLook` and the row fields cache what is shown
+  and skip equal values. The playing station and track are read once per redraw (`ReadPlaying`). Hover redraws only the
+  old and new cursor row. `CBXSystem.OnTick` calls `RefreshPlaying()` (one receiver read, redraw only on change) and
+  runs every 0.5 s while the menu is open. Track rows exist as data only (`RebuildEntries`) for opened stations;
+  15 row widgets are reused (a window), so the list needs no virtualisation. Left: one global `OnPostOnRelative`
+  listener for the mouse wheel (its handler returns at once for other input).
+- **Re-entrancy.** `Observe()` has a guard flag (the `VehicleRadioEvent` hook calls `Poke()` while a tick or a forced
+  song may be running). `SavePlaylist()` sets `m_saving`; `OnModSettingsChange()` returns at once while it is set, so the
+  write-back (`AcceptChanges` calls the listeners) cannot re-read, re-apply or redraw. The tick is one delayed
+  callback that reschedules itself only at the end; no loops other than bounded `for` / `while` over the catalog.
+- **Weight explanation.** Label "WEIGHT" on station rows and a two-line hint below the list.
+- **Seek (drag on the current track): not feasible.** Searched the decompiled 2.51 bundle for seek, position,
+  progress, elapsed, duration and time on `AudioSystem`, `PocketRadio`, the `VehicleObject` radio members, vehicle
+  radio events and music events. Radio API in script: `RequestSongOnRadioStation(station, song)` (starts a song from
+  its beginning), `GetRadioReceiverTrackName`, `GetRadioStationCurrentTrackName`, `GetRadioReceiverStationName`,
+  playlist calls (`RequestSongOnPlaylist`, `GetPlaylistSongs`, `GetPlaylistCurrentSong`), plus generic Wwise `Play`,
+  `Stop`, `Switch`, `Parameter`, `GlobalParameter`. Nothing reads or sets a playback position or length. The position
+  lives in the audio engine; a seek would need a native (RED4ext) plugin that calls Wwise. Not built; the UI is left
+  out on purpose.
+- Checked: redscript 0.5.32 with all mods in the repository plus Codeware 1.22, Mod Settings 0.2.38, TweakXL,
+  ArchiveXL (with and without Red File System): 0 errors; 1.0.5: 0 errors in mod paths (the dependency sources have
+  their known errors, which do not stop body checks of the mod: a probe error was reported). 44 Python tests.
+
 ## Implementation notes (v0.1.0, 2026-12-12)
 
 Built in `r6/scripts/Choombox/` (module `Choombox`, class prefix `CBX`) and `r6/input/choombox.xml`. Checked offline

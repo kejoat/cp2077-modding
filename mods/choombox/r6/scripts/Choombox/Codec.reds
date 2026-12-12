@@ -94,6 +94,17 @@ public abstract class CBXCodec {
     return Min(Max(w, 0), 10);
   }
 
+  // The menu's one-button-per-track cycle: On (0) > VIP (1) > Off (2) > On.
+  // delta is +1 (click, right) or -1 (left); any other state counts as On.
+  public static func CycleState(state: Int32, delta: Int32) -> Int32 {
+    let s: Int32 = state;
+    if s < 0 || s > 2 {
+      s = 0;
+    }
+    let d: Int32 = delta < 0 ? 2 : 1;
+    return (s + d) % 3;
+  }
+
   public static func IsDigits(s: String) -> Bool {
     let n: Int32 = StrLen(s);
     if n == 0 {

@@ -101,6 +101,13 @@ def clamp_weight(w: int) -> int:
     return min(max(w, 0), 10)
 
 
+def cycle_state(state: int, delta: int) -> int:
+    """Menu cycle button: On > VIP > Off > On (delta < 0 goes backwards)."""
+    if state < 0 or state > 2:
+        state = 0
+    return (state + (2 if delta < 0 else 1)) % 3
+
+
 def is_digits(s: str) -> bool:
     return len(s) > 0 and all(c in "0123456789" for c in s)
 

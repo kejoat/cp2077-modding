@@ -81,6 +81,9 @@ public class CBXSystem extends ScriptableSystem {
   private let m_menuOpen: Bool;
   private let m_menuShown: Bool;
   private let m_menuRequestTime: Float;
+  // Guards Observe against re-entry (a hook fires Poke while the tick or a
+  // forced song is being handled).
+  private let m_observing: Bool;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -209,6 +212,9 @@ public class CBXSystem extends ScriptableSystem {
     }
   }
 
+  // The tick runs at most every 0.25 s (every 1 s with the radio off) and
+  // every 0.5 s while the menu is open.
+
   public func OnTick() {
     if !this.m_ticking {
       return;
@@ -220,7 +226,9 @@ public class CBXSystem extends ScriptableSystem {
         delay = 0.25;
       }
       if this.m_menuOpen && IsDefined(this.m_menu) {
-        this.m_menu.Refresh();
+        // Cheap: redraws only when station or track changed.
+        this.m_menu.RefreshPlaying();
+        delay = 0.5;
       }
     }
     this.Schedule(delay);
@@ -235,6 +243,16 @@ public class CBXSystem extends ScriptableSystem {
 
   // One observation. Returns true while a receiver is on.
   private func Observe() -> Bool {
+    if this.m_observing {
+      return true;
+    }
+    this.m_observing = true;
+    let on: Bool = this.ObserveOnce();
+    this.m_observing = false;
+    return on;
+  }
+
+  private func ObserveOnce() -> Bool {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);

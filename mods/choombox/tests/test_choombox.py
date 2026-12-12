@@ -268,6 +268,30 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(dropped, 0)
 
 
+class CycleStateTests(unittest.TestCase):
+    def test_forward_cycle(self):
+        self.assertEqual(R.cycle_state(R.STATE_ON, 1), R.STATE_VIP)
+        self.assertEqual(R.cycle_state(R.STATE_VIP, 1), R.STATE_OFF)
+        self.assertEqual(R.cycle_state(R.STATE_OFF, 1), R.STATE_ON)
+
+    def test_backward_cycle(self):
+        self.assertEqual(R.cycle_state(R.STATE_ON, -1), R.STATE_OFF)
+        self.assertEqual(R.cycle_state(R.STATE_OFF, -1), R.STATE_VIP)
+        self.assertEqual(R.cycle_state(R.STATE_VIP, -1), R.STATE_ON)
+
+    def test_three_clicks_return_and_stay_in_range(self):
+        for start in range(3):
+            s = start
+            for _ in range(3):
+                s = R.cycle_state(s, 1)
+                self.assertIn(s, (0, 1, 2))
+            self.assertEqual(s, start)
+
+    def test_invalid_state_counts_as_on(self):
+        self.assertEqual(R.cycle_state(7, 1), R.STATE_VIP)
+        self.assertEqual(R.cycle_state(-3, 1), R.STATE_VIP)
+
+
 class ClassifyTests(unittest.TestCase):
     # Samples from the 2.51 radio_content.questphase (scene, input, speaker).
     CASES = [
@@ -308,6 +332,18 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn('return "v";', codec)
         self.assertIn('return "o";', codec)
         self.assertIn("StrLen(right) <= 2 && StrLen(left) <= 4", codec)
+
+    def test_cycle_state_matches_reference(self):
+        codec = read_script("Codec.reds")
+        self.assertIn("let d: Int32 = delta < 0 ? 2 : 1;", codec)
+        self.assertIn("return (s + d) % 3;", codec)
+        menu = read_script("Menu.reds")
+        self.assertIn("CBXCodec.CycleState(EnumInt(t.state), action == 13 ? -1 : 1)", menu)
+
+    def test_menu_has_no_per_tick_full_redraw(self):
+        director = read_script("Director.reds")
+        self.assertIn("this.m_menu.RefreshPlaying();", director)
+        self.assertNotIn("this.m_menu.Refresh();\n      }\n    }\n    this.Schedule", director)
 
     def test_selector_constants(self):
         sel = read_script("Selector.reds")
