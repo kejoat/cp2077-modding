@@ -1,0 +1,294 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# apartment-companions: design
+
+Status: research and design only, nothing implemented. Research date: 2026-12, game 2.51 + Phantom Liberty.
+Items marked **[unverified]** must be checked in the game or in the game files before they are built on.
+
+Goal: small quality-of-life features for V's pets in the Megabuilding H10 apartment, all configured through
+**Mod Settings**. Project rule: no CET overlay; redscript first.
+
+## 1. Verified vanilla mechanics
+
+Method: quest files extracted from the game archives with WolvenKit.CLI 9.1.1 (`unbundle`, `convert serialize`) and
+the game scripts decompiled from `r6\cache\final.redscripts` with redscript-cli 1.0.5. **The game scripts contain no
+iguana, egg or cat logic.** Everything lives in quest graphs (`.questphase`, `.scene`).
+
+### 1.1 Iguana egg
+
+| What | Value | Evidence |
+| --- | --- | --- |
+| Egg item | `Items.q005_iguana_egg` ("Iguana Egg") | item conditions in `mws_wat_02.questphase` and `mws_wat_02.scene`; en-us onscreens |
+| Egg in the world | `base\quest\main_quests\prologue\q005\entities\q005_iquana_egg.ent` (sic), entity class `gameLootSlotSingleItem` holding the egg | entity JSON |
+| Where | Yorinobu's penthouse in Konpeki Plaza, quest **q005 "The Heist"**. No q005 phase references the egg, so it is a static loot slot, available while the penthouse is loaded. Exact spot and "missable after The Heist": guides only **[unverified]** | q005 phases; guides |
+| "Mentioned" | Jackie at the terrarium: "Look, V, another fuckin' iguana!" (`q005_07_vip_apartment.scene`). The egg itself is never mentioned in dialogue | en-us subtitles |
+| Hatching quest | `base\open_world\mini_world_stories\watson\mws_wat_02\mws_wat_02.questphase` + `scenes\mws_wat_02.scene` | quest JSON |
+
+The `mws_wat_02` phase runs these nodes in order:
+
+1. Pause until the player holds ≥1 `Items.q005_iguana_egg`.
+2. Pause until `q101_done` > 0, the end of **q101 "Playing for Time"**. The wiki quest-ID list maps
+   `q101_resurrection` to Playing for Time.
+3. Pause until the player is inside trigger `#mws_wat_02_tr_interior_v_room` (V's room).
+4. The scene offers **"[Place iguana egg]"** at a **bowl** (`#mws_wat_02_bowl`). It removes the item, sets
+   **`mws_wat_02_egg_placed` = 1** and shows the egg through prefab variant `#mws_wat_02_deco`. Vanilla has no
+   incubator device: the "incubator" in this design means that bowl.
+5. **`questGameTimeDelay_ConditionType` days = 90** (hours/minutes/seconds 0). This is game time, so sleeping and
+   skipping time count.
+6. Set **`mws_wat_02_iguana_hatched` = 1**. A scene node waiting on this fact spawns community `#mws_wat_02_iguana`
+   and offers "[Pet]" (`mws_wat_02_iguana_petted`).
+7. Pause until `q203_active` (Path of Glory), then the iguana moves to the penthouse planter.
+
+The delay is armed when the egg is placed, so the hatch timer starts at placement. Its start time is internal
+quest-node state in the save, and **no script API reads it**. This matches Nexus 5112's note that a changed `days`
+value only affects eggs placed later. Setting `mws_wat_02_iguana_hatched` = 1 from script skips the wait: the
+scene's pause node reacts to the fact live. When the vanilla delay later runs out, it sets the fact to 1 again, which
+changes nothing.
+
+**Where elapsed time can be read:** nowhere in vanilla. The mod must record its own timestamp (see 3.1).
+
+### 1.2 Nibbles
+
+| What | Value | Evidence |
+| --- | --- | --- |
+| Logic | `q003\phases\q003_stout.questphase` (journal `q003_stout` "Venus in Furs"; starts after The Pickup), subphase gated by **`q101_done` > 0** | phase JSON |
+| Adoption | `q003_08_stout.scene`: "[Leave food]" removes **`Items.LowQualityFood11`** (cat food). Then pause until V leaves trigger `#q003_tr_cat_spot` (the bowl spot just outside V's door). Then **4 game hours**. Then V is back in the trigger, and "[Pick up]" sets **`nibbles_unlocked` = 1** | scene JSON |
+| "Food left" | no fact: scene-internal state | scene JSON |
+| In the flat | community `#q003_nibbles`; a randomizer picks sleep, lie, scratch, eat and idle spots; shower reaction `nibbles_in_shower` | phase JSON, quest sector |
+| Animations | vanilla already has synced pet-cat animations in `q003_08_stout.scene` (`synced__pet_cat__forward__01__player/___cat`, `synced__pet_cat__01_man_player_1`) | scene JSON |
+| Apartments | only H10. The 2.0 apartments have no cat | communities, sectors |
+
+Guides say the cat food comes from a food vendor and that there is no story gate. **Correction:** the phase waits for
+`q101_done`, so cat food left before Playing for Time does nothing. The cat food vendor's location is **[unverified]**.
+
+Anchor positions from the quest sector (trigger-node origins, not centres **[unverified as anchors]**): V's room
+(-1381.8, 1270.8, 123.1); cat spot (-1395.7, 1252.4, 123.0).
+
+### 1.3 Script APIs (present in the 2.51 dump)
+
+- `QuestsSystem.GetFact/SetFact`.
+- `RegisterListener(fact, obj, n"Cb")`. The callback takes `(value: Int32)`.
+- `TimeSystem.GetGameTime()`. `GameTime.GetSeconds(t)` returns total game seconds: inferred from vendor timers
+  **[verify]**.
+- `TransactionSystem.HasItem/GiveItem`.
+- `SimpleScreenMessage` through `UI_Notifications.WarningMessage`.
+- `gameLootContainerBase.OnGameAttached` and `MarkAsQuest`. Whether `gameLootSlotSingleItem` inherits these is
+  **[unverified]**: the class is not script-declared.
+- `ResolveNodeRef` and `Cast(GlobalNodeRef) -> EntityID`.
+
+## 2. Prior art and permissions
+
+| Mod | How it works | Requirements | Permissions |
+| --- | --- | --- | --- |
+| Nexus 5112 "Faster Iguana Hatch" 2.0.3 (DJ_Kovrik) | `.archive` variants (10/30/45 days) that change the `days` value in the hatch questphase. Separate "Cheat" `forceIguanaHatchCheat.reds` forces the hatch (presumably sets the fact; not inspected). Works only if installed **before** placing the egg | none (+ redscript for Cheat) | could not be read **[owner: check tab]** |
+| Nexus 6198 "Pet Your Cat" 3.1.1 (Deceptious, 2026-09) | archive only (`#PetTheCat.archive`). Replaces `q003_stout.questphase`, `q003_08_stout.scene` and q003_08 localization. Its description also lists `mq000_01_apartment.scene` and a quest streaming sector, but its 3.0.0 changelog says it no longer edits apartment files. "Fuss/Greet", then the cat moves 50/50 to the holo-ad sit spot or the laundry basket, then "Pet". Uses existing synced animations | no CET, AMM or redscript | could not be read **[owner: check tab]** |
+
+The Nexus web pages refuse automated fetches, and API v1 has no permission fields. **Verdict: own clean
+implementation, no reuse.** Neither mod is needed as a source: every fact, item and animation above comes from vanilla
+data. We copy no code or assets from either mod. For petting, v1 relies on a **soft dependency** (Pet Your Cat is
+recommended, not required), and the mod does not touch the vanilla files that Pet Your Cat replaces. Both mods stay
+compatible:
+
+- 5112: whichever trigger fires first wins.
+- 6198: no file overlap.
+
+## 3. Feature design
+
+One `ScriptableSystem` (`ApartmentCompanions.System`) holds the state machine.
+
+**Ticks:**
+
+- on save load (`OnRestored`, plus `PlayerPuppet.OnGameAttached` for new games);
+- on fact listeners: `mws_wat_02_egg_placed`, `mws_wat_02_iguana_hatched`, `nibbles_unlocked`;
+- a light poll every 2 s real time through `DelaySystem`: a few `GetFact` calls, one inventory check and one distance
+  check.
+
+**Mod state** is stored in **quest facts**, which the save keeps and which stay harmless after an uninstall:
+
+| Fact | Meaning |
+| --- | --- |
+| `apco_egg_start_min` | game minutes (`GetSeconds/60`) when tracking began; 0 = not tracked |
+| `apco_egg_start_exact` | 1 = observed at placement; 0 = egg placed before install (start is a lower bound) |
+| `apco_hatched_by_mod` | 1 when the mod forced the hatch |
+| `apco_heist_hint_done` | the Heist hint was shown |
+
+### 3.1 a) Configurable hatch duration
+
+- Effective duration `D` = `hatchValue` × (1 or 7), clamped to 1..90 days.
+- When `egg_placed` = 1, `hatched` = 0 and elapsed ≥ `D`: `SetFact(n"mws_wat_02_iguana_hatched", 1)`. If V is in the
+  room, the iguana appears live **[verify]**; otherwise it appears on the next room entry.
+- **Longer than 90 days is not possible** without editing the questphase, because the vanilla timer always fires at
+  90. That edit would conflict with 5112 and only work for eggs placed later. The vanilla timer therefore remains an
+  upper bound: the mod can only speed hatching up.
+- **Duration changed mid-hatch:** elapsed is measured from the stored start, so the new duration applies at once. A
+  shorter duration that is already exceeded hatches on the next tick. A longer one (up to 90) keeps waiting.
+- **Ongoing save, egg placed before install:** the start is unknown. Tracking begins at the first load
+  (`exact` = 0), elapsed is shown as "at least …", and the vanilla 90 days (counted from the real placement) still
+  cap it. Option `hatchNow` (one-shot) hatches at once.
+- **Already hatched:** no action; the status shows "Hatched".
+
+### 3.2 b) Elapsed time
+
+The status text is built from facts and the stored start:
+
+- "Egg placed 12 d 5 h ago, hatches in about 18 d".
+- "Tracking since load: ≥ 3 d 2 h" (when `exact` = 0).
+- "Hatched".
+
+Two outputs:
+
+1. A **status line in Mod Settings**. Mod Settings 0.2.38 has no read-only field type. The mod writes the text into
+   a `String` setting through `ModSettings.GetVars(...)` and `ModConfigVarString.SetValue` when the pause menu opens.
+   Typed edits are overwritten. Caveats: the text is per save but `user.ini` is global, and it is stale in the main
+   menu **[verify that SetValue refreshes the row]**.
+2. A **hint on entering V's room**, at most once per visit. V's room is detected by distance to the room anchor
+   (< 8 m **[tune]**), and the hint is an on-screen `SimpleScreenMessage`. Being near the bowl (< 2.5 m) re-shows it
+   after a cooldown. Precise look-at detection on the bowl is not used: the bowl is a scene interaction, not an
+   entity.
+
+### 3.3 c) Hint when hatching has not started
+
+Shown in the same two outputs. The state comes from `q005_active`, `q005_done`, `q101_done`, `HasItem(player, egg)`
+and `egg_placed`:
+
+| State | Hint |
+| --- | --- |
+| before or during The Heist, no egg | "An iguana egg waits in Yorinobu's penthouse (Konpeki Plaza) during The Heist. Take it." |
+| egg held, `q101_done` = 0 | "Keep the egg. After Playing for Time, place it in the bowl in V's apartment (H10)." |
+| egg held, `q101_done` = 1 | "Place the egg in the bowl in V's apartment." |
+| `q005_done`, no egg, not placed | "Egg missed: it can only be taken during The Heist." Optional one-shot `restoreEgg` (default off) does `GiveItem(egg, 1)`, as vanilla's own debug quest does |
+
+The egg could also sit in the stash, where `HasItem` on the player misses it **[verify whether quest items can be
+stashed]**.
+
+### 3.4 d) Heist hint "Get the egg"
+
+The **lightest approach is pure redscript**:
+
+1. `@wrapMethod(gameLootContainerBase) OnGameAttached`: if the container holds `Items.q005_iguana_egg`, keep a weak
+   ref to it ("obtainable").
+2. While `q005_active` = 1 and the player lacks the egg, the poll measures the distance to that container. Within
+   12 m **[tune]**, it shows once: "There's an iguana egg here. Take it, it can hatch in V's apartment later."
+3. Optional `MarkAsQuest(true)` gives the egg the quest highlight in scanner and focus.
+4. Picking up the egg shows "Egg taken".
+
+"Mentioned" is approximated by "the penthouse is loaded and V is near the egg". Hooking Jackie's scene line is not
+worth it.
+
+The **alternative** is a real journal objective. An ArchiveXL quest phase (`quest: phases: path/parent
+base\quest\cyberpunk2077.quest`) plus a custom `.journal` (`journal:` key) is authored in WolvenKit. Its nodes pause
+on `q005_active` and an area trigger, add the objective, succeed on the inventory condition and fail on `q005_done`.
+The objective would appear as a separate entry, not inside The Heist **[unverified: whether an objective can be
+injected into the vanilla q005 entry]**. More effort and binary assets: phase 2 at the earliest.
+
+### 3.5 Cat
+
+| Item | Design |
+| --- | --- |
+| Hint "how to get Nibbles" (owner idea) | while `nibbles_unlocked` = 0. Before `q101_done`: "A stray cat shows up outside V's door after Playing for Time." After it: "Leave cat food in the bowl outside V's door, go away, come back after about 4 hours, then pick the cat up." Shown near the cat spot or on entering V's room, once per visit, and in the cat status line. Optional: say whether V carries cat food (`LowQualityFood11`) |
+| Status line | "Adopted" / "Not adopted" (+ hint) |
+| Petting | **not feasible in redscript only.** Script cannot add an interaction to a community NPC and play a synced player+cat animation (that needs a scene or workspot). v1: recommend Pet Your Cat (soft dependency) and touch none of its files. Phase 2 option: own ArchiveXL-injected quest phase + small `.scene` that shows "[Pet]" near Nibbles when `nibbles_unlocked` = 1 and plays the vanilla synced pet animations. No vanilla files are replaced, but it must not take the cat while a vanilla scene drives it **[risk]**, and it duplicates Pet Your Cat if both are installed |
+| Petting options (phase 2) | `pettingEnabled` Bool; `petCooldownMin` Int 0..120; `purr` Bool (vanilla events `anm_cat_purring_start/stop`); `petBuff` Bool, off by default (a short TweakXL status effect, if the owner wants gameplay) |
+| Other apartments (idea, out of scope) | Nibbles exists only in H10. Other apartments would need an own community/spawner, a streaming-sector addition and quest logic (third-party "Apartment Cats" mods add separate cats). Open question, own issue if wanted |
+
+### 3.6 Mod Settings (`@runtimeProperty("ModSettings.mod", "Apartment Companions")`)
+
+| Category | Field | Type | Default | Notes |
+| --- | --- | --- | --- | --- |
+| Iguana | `iguanaEnabled` | Bool | true | master switch; off = vanilla |
+| Iguana | `hatchUnit` | enum { Days, Weeks } | Days | |
+| Iguana | `hatchValue` | Int 1..90 | 90 | clamped to 90 days total (weeks 1..12) |
+| Iguana | `hatchNow` | Bool | false | one-shot; the mod resets it after hatching |
+| Iguana | `iguanaHints` | Bool | true | on-screen hints (b, c) |
+| Iguana | `iguanaStatus` | String (max 120) | "" | status line, written by the mod; edits are overwritten |
+| Heist | `heistHint` | enum { Off, Message, MessageAndHighlight } | Message | d) |
+| Heist | `restoreEgg` | Bool | false | one-shot rescue if the egg was missed |
+| Cat | `catHints` | Bool | true | adoption hints |
+| Cat | `catStatus` | String (max 120) | "" | status line |
+| Debug | `debugLog` | Bool | false | `FTLog` lines for bug reports |
+
+## 4. Feasibility
+
+| Feature | Verdict | Lightest approach |
+| --- | --- | --- |
+| a) duration | doable with caveats (≤ 90 days only) | redscript: own start fact + `SetFact(hatched)` |
+| b) elapsed | doable with caveats (pre-install saves give a lower bound; status line is pseudo read-only) | redscript: fact timestamp, String status, room message |
+| c) not-started hint | doable | redscript: facts + inventory |
+| d) Heist hint | doable with caveats (loot-class hook unverified) | redscript: loot hook + proximity message + optional highlight. Journal objective: doable, heavy (ArchiveXL + WolvenKit) |
+| Cat hint | doable | redscript: `nibbles_unlocked`, `q101_done`, distance |
+| Cat petting | not feasible in redscript only; doable with caveats as ArchiveXL quest phase + scene | v1: soft dependency on Pet Your Cat |
+
+## 5. Layout, dependencies, tests, risks
+
+Files in game layout (v1 is redscript only):
+
+```
+mods/apartment-companions/
+  README.md  DESIGN.md  CHANGELOG.md
+  r6/scripts/ApartmentCompanions/
+    Settings.reds   (Mod Settings class)
+    System.reds     (ScriptableSystem, ticks, fact listeners, state)
+    Iguana.reds     (hatch timing, status text, hints)
+    Heist.reds      (@wrapMethod gameLootContainerBase, proximity hint)
+    Cat.reds        (adoption state, hints)
+    Ui.reds         (SimpleScreenMessage, status strings)
+  tests/            (offline compile check, status-text unit cases)
+  # phase 2 only: archive/pc/mod/ApartmentCompanions.archive + .archive.xl, WolvenKit project sources
+```
+
+**Dependencies:** redscript 1.0.5, RED4ext 1.31.1 and Mod Settings 0.2.38. Mod Settings itself needs ArchiveXL
+1.28.x, so ArchiveXL 1.28.13 is present anyway. No CET, Codeware or TweakXL in v1. Phase 2 adds content for ArchiveXL
+1.28.13. All versions have been tested offline only so far.
+
+**Test plan:**
+
+- **Offline:** `redscript-cli compile` and `lint` against the 2.51 bundle plus the Mod Settings stubs (as in
+  breach-solver), and Python unit tests of the duration and elapsed-time formatter.
+- **In game (owner).** Each scenario needs a save:
+  1. New placement with 1 day set: sleep 24 h, leave and re-enter, the iguana appears.
+  2. Egg placed before install: the status shows "≥", and `hatchNow` works.
+  3. Already hatched: no changes.
+  4. Duration changed mid-hatch, shorter and longer.
+  5. Heist save before the penthouse: the hint appears and disappears after pickup; check the highlight.
+  6. Missed-egg save with `restoreEgg`.
+  7. Cat not adopted, before and after Playing for Time: hints. Adopted: silent.
+  8. With 5112 and Pet Your Cat installed.
+  9. Uninstall: the save loads and the iguana stays.
+
+**Risks:**
+
+- The `GameTime` seconds semantics.
+- Mod Settings String rows as status: refresh behaviour, `user.ini` write, stale text.
+- The loot-slot class hook (fallback: check every loot container's inventory only while `q005_active`).
+- Room anchors taken from trigger origins.
+- Setting `hatched` while the vanilla scene is mid-interaction.
+- Hint spam (rate-limit per visit).
+- English-only texts.
+
+**Open questions for the owner:**
+
+1. Is a cap of 90 days (vanilla maximum) acceptable for a)?
+2. Status in Mod Settings as an overwritten text row, or on-screen messages only?
+3. Pre-install eggs: count from install (default) plus the `hatchNow` button. OK?
+4. d): message only, or also the scanner highlight? Is a journal objective (phase 2, ArchiveXL) wanted?
+5. Is the `restoreEgg` rescue acceptable (cheat-like, off by default)?
+6. Cat petting: v1 recommends Pet Your Cat, and own scene-based petting comes in phase 2. Which petting options
+   matter (cooldown, purr, buff)?
+7. Hint language: English only, or English + German via localization?
+8. Nibbles in other apartments: separate issue?
+9. Please check the Nexus "Permissions" tabs of 5112 and 6198 (they could not be read automatically).
+10. Which test saves exist (mid-Heist, egg placed, cat not adopted)?
+
+## Decisions (2026-12-12)
+
+1. Hatch duration: a slider from instant to **at most 90 days** (vanilla). The mod can only shorten the quest delay.
+2. Iguana status: **both** a status row in Mod Settings (rewritten text row) **and** a short on-screen message at the
+   incubator.
+3. Eggs placed before the install: the mod's own clock starts at the install (status "at least X days"), plus a
+   one-shot **"Hatch now"** switch.
+4. Heist hint: an on-screen **message plus a scanner highlight** of the egg, both switchable. No journal objective.
+5. "Restore missed egg": a toggle, default off. Texts in English for v1.
+6. **Petting: our own implementation in v1** (owner decision): an ArchiveXL scene/workspot that reuses the game's
+   existing petting animations, no assets from other mods. This makes v1 depend on ArchiveXL (and possibly Codeware)
+   and needs WolvenKit work. Highest-risk part of v1; keep it separable so the iguana features can ship first if
+   petting stalls. Stays compatible with "Pet Your Cat".
