@@ -66,6 +66,10 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
   **No CET ImGui overlay windows** (the floating overlay UI), not even for options or debug. CET is used only when a
   feature is impossible otherwise; then its options go through Native Settings UI, never ImGui. A third-party mod
   that only offers a CET overlay is a candidate for an own re-implementation.
+- **redscript compatibility (hard rule, 2026-12):** the ecosystem (Codeware, Mod Settings) still requires **redscript
+  0.5.32**. redscript 1.0.x rejects their scripts and the game then drops every script mod. Every mod must compile
+  with **0 errors on both 0.5.32 and 1.0.5**. Avoid 1.0-only syntax (e.g. `continue`). Check with both
+  `redscript-cli` versions before committing.
 - Every mod README lists its requirements (framework and minimum version), the game version it was tested on, install
   and uninstall steps.
 - **Respect other mod authors' permissions.** Copy no code or assets without explicit permission. If a mod's page or
