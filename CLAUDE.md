@@ -68,6 +68,9 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
   that only offers a CET overlay is a candidate for an own re-implementation.
 - Every mod README lists its requirements (framework and minimum version), the game version it was tested on, install
   and uninstall steps.
+- **Respect other mod authors' permissions.** Copy no code or assets without explicit permission. If a mod's page or
+  files forbid use with AI tools, don't read its content at all (code, assets or detailed descriptions); note it as
+  "not consulted" and design independently.
 - Dependencies come from their official sources (GitHub releases or Nexus); never vendor third-party binaries here.
 - Commit messages: conventional style, `feat(<mod>): …`, `fix(<mod>): …`, `docs: …`, `chore: …`. Commit only what
   works or what the owner keeps.
