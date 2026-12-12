@@ -20,6 +20,32 @@ from parameters or environment variables (`CP2077_GAME_DIR`), never hard-coded. 
 `git diff --cached` for leaks. A local pre-commit hook blocks known personal patterns. Keep it installed and never
 bypass it (`--no-verify`).
 
+## Tasks: GitHub issues (hard rule)
+
+All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). Don't keep task lists in files.
+
+- **Labels:**
+  - priority: `prio: high` / `prio: low`
+  - `deferred` (owner postponed it: **do not work on it**)
+  - `in progress`
+  - area: `area: breach-solver` / `area: tooling` / `area: setup`
+  - type: `bug`, `enhancement`, `documentation`
+- **The owner changes labels at any time.** Before starting work on an issue (main session or agent), re-read its
+  current state: `gh issue view <n> --json state,labels,title,body`. Skip it if it is closed or `deferred`. Re-check
+  before finishing too.
+- When starting, add `in progress`. When done, remove `in progress` and close the issue. New tasks or ideas found while
+  working become new issues with labels.
+- **Every change to an issue gets a comment (hard rule):** any update, progress step, label/scope change, completion
+  or close is documented in the issue itself, so its history is readable afterwards. The comment says:
+  - **What was done:** changes and commits (`abc1234`), files.
+  - **What was decided, and why:** including the owner's decisions.
+  - **What is still open or was moved:** new issue numbers.
+
+  A bare `Closes #n` in a commit is not enough: post the summary comment too (`gh issue comment <n> -b "…"`, then
+  `gh issue close <n>`).
+- **Issues are public:** write them neutrally. No hardware details, paths, names, mod choices or other personal data
+  (see below). Personal details stay in the local files.
+
 ## Layout
 
 | Path | Content | Tracked |
