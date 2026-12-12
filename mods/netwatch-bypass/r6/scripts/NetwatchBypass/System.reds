@@ -17,6 +17,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   private let m_carryAddMod: ref<gameStatModifierData>;
   private let m_carryMultMod: ref<gameStatModifierData>;
   private let m_staminaListener: ref<NWBStaminaListener>;
+  private let m_healthListener: ref<NWBHealthListener>;
   // Session state for the hooks (not saved).
   private let m_forcedLevelDepth: Int32;
   private let m_xpRemainder: array<Float>;
@@ -39,6 +40,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.RemoveStatModifiers();
     this.UnregisterFocusListener();
     this.UnregisterStaminaListener();
+    this.UnregisterHealthListener();
     if IsDefined(this.m_player) {
       NWBCheats.ClearGodMode(this.m_player);
     }
@@ -106,6 +108,81 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.ApplyAll();
   }
 
+  // Player entity exists (every spawn, load and session start): protect health
+  // at once, before the grace period ends. Everything else waits for
+  // OnPlayerReady.
+  public func OnPlayerAttached(player: ref<PlayerPuppet>) {
+    if !IsDefined(player) || player.IsReplacer() || !IsDefined(this.m_settings) {
+      return;
+    }
+    this.m_player = player;
+    this.ApplyHealth();
+  }
+
+  // Idempotent: god mode (own source tag), verification, Health listener.
+  public func ApplyHealth() {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) || !IsDefined(this.m_settings) {
+      return;
+    }
+    let mode: NWBHealthMode = this.m_settings.healthMode;
+    let ok: Bool = NWBCheats.ApplyGodMode(player, mode);
+    NWBDebug(this.m_settings, "infinite health " + ToString(mode) + ": god mode "
+      + (ok ? "active" : "NOT reported by the game")
+      + ", Immortal sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Immortal)
+      + "], Invulnerable sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Invulnerable) + "]");
+    this.UpdateHealthListener();
+  }
+
+  // From the Health listener when health drops low: re-adds the god mode if
+  // something removed it. The damage clamp covers the gap in the meantime.
+  public func RecheckHealth(healthPercent: Float) {
+    if !IsDefined(this.m_player) || !IsDefined(this.m_settings) {
+      return;
+    }
+    let mode: NWBHealthMode = this.m_settings.healthMode;
+    if !NWBMath.NeedsGodModeCheck(EnumInt(mode), healthPercent) || NWBCheats.HasGodMode(this.m_player, mode) {
+      return;
+    }
+    let ok: Bool = NWBCheats.ApplyGodMode(this.m_player, mode);
+    NWBDebug(this.m_settings, "god mode was missing at " + FloatToString(healthPercent)
+      + " % health, re-applied: " + (ok ? "active" : "still NOT reported"));
+  }
+
+  // The Health listener exists only while infinite health is on; registered
+  // anew on every apply, in case the pool did not exist yet at attach time.
+  private func UpdateHealthListener() {
+    this.UnregisterHealthListener();
+    if Equals(this.m_settings.healthMode, NWBHealthMode.Off) || !IsDefined(this.m_player) {
+      return;
+    }
+    this.m_healthListener = new NWBHealthListener();
+    this.m_healthListener.player = this.m_player;
+    GameInstance
+      .GetStatPoolsSystem(this.m_player.GetGame())
+      .RequestRegisteringListener(
+        Cast<StatsObjectID>(this.m_player.GetEntityID()),
+        gamedataStatPoolType.Health,
+        this.m_healthListener
+      );
+  }
+
+  private func UnregisterHealthListener() {
+    if IsDefined(this.m_healthListener) {
+      let player: ref<PlayerPuppet> = this.m_healthListener.player;
+      if IsDefined(player) {
+        GameInstance
+          .GetStatPoolsSystem(player.GetGame())
+          .RequestUnregisteringListener(
+            Cast<StatsObjectID>(player.GetEntityID()),
+            gamedataStatPoolType.Health,
+            this.m_healthListener
+          );
+      }
+    }
+    this.m_healthListener = null;
+  }
+
   public func ApplyAll() {
     NWBTweaks.Apply(this.m_settings);
     let player: ref<PlayerPuppet> = this.m_player;
@@ -119,7 +196,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     }
     this.ApplyStatModifiers();
     this.UpdateFocusListener();
-    NWBCheats.ApplyGodMode(player, this.m_settings.healthMode);
+    this.ApplyHealth();
     this.UpdateStaminaListener();
     NWBDebug(this.m_settings, "god mode " + ToString(this.m_settings.healthMode) + ", infinite stamina "
       + BoolToString(this.m_settings.infiniteStamina) + ", carry capacity "
@@ -280,6 +357,17 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
   let sys: ref<NetwatchBypassSystem> = NetwatchBypassSystem.Get(this.GetGame());
   if IsDefined(sys) {
     sys.OnPlayerReady(this);
+  }
+  return result;
+}
+
+// Player entity attached: session start, load, respawn.
+@wrapMethod(PlayerPuppet)
+protected cb func OnGameAttached() -> Bool {
+  let result: Bool = wrappedMethod();
+  let sys: ref<NetwatchBypassSystem> = NetwatchBypassSystem.Get(this.GetGame());
+  if IsDefined(sys) {
+    sys.OnPlayerAttached(this);
   }
   return result;
 }

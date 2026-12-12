@@ -29,6 +29,15 @@ private final func ProcessQuickHackModifiers(hitEvent: ref<gameHitEvent>) {
   NWBScaleDamage(hitEvent);
 }
 
+// Infinite health, second layer: the last stage before DealDamages. Whatever
+// the earlier stages (and other mods) computed, a hit on the player never does
+// more health damage than the mode allows. Runs after the damage scaling.
+@wrapMethod(DamageSystem)
+private final func ProcessOneShotProtection(hitEvent: ref<gameHitEvent>) {
+  wrappedMethod(hitEvent);
+  NWBClampLethal(hitEvent);
+}
+
 // Which perk an attack belongs to, for the spare filter.
 enum NWBPerkAttack {
   None = 0,
@@ -170,5 +179,34 @@ public func NWBScaleDamage(hitEvent: ref<gameHitEvent>) {
   if factor != 1.0 {
     hitEvent.attackComputed.MultAttackValue(factor);
     NWBDebug(s, "damage x" + FloatToString(factor) + (targetIsPlayer ? " (taken)" : " (dealt)"));
+  }
+}
+
+public func NWBClampLethal(hitEvent: ref<gameHitEvent>) {
+  let target: ref<GameObject> = hitEvent.target;
+  if !IsDefined(target) || !target.IsPlayer() || !IsDefined(hitEvent.attackData) {
+    return;
+  }
+  let s: ref<NWBSettings> = NWBGetSettings(target.GetGame());
+  if !IsDefined(s) || Equals(s.healthMode, NWBHealthMode.Off) {
+    return;
+  }
+  let total: Float = hitEvent.attackComputed.GetTotalAttackValue(gamedataStatPoolType.Health);
+  if total <= 0.0 {
+    return;
+  }
+  let health: Float = GameInstance
+    .GetStatPoolsSystem(target.GetGame())
+    .GetStatPoolValue(Cast<StatsObjectID>(target.GetEntityID()), gamedataStatPoolType.Health, false);
+  let cap: Float = NWBMath.HealthDamageCap(
+    EnumInt(s.healthMode),
+    health,
+    hitEvent.attackData.HasFlag(hitFlag.IgnoreImmortalityModes)
+  );
+  let factor: Float = NWBMath.HealthDamageFactor(total, cap);
+  if factor < 1.0 {
+    hitEvent.attackComputed.MultAttackValue(factor);
+    NWBDebug(s, "lethal hit clamped: " + FloatToString(total) + " damage, health " + FloatToString(health)
+      + ", cap " + FloatToString(cap) + ", factor " + FloatToString(factor));
   }
 }

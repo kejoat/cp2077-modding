@@ -444,3 +444,21 @@ in the game. New file `Cheats.reds`; hooks in `System.reds` (`ApplyAll`), settin
   multipliers, then multipliers, so the multiplier covers the total; the additive percentage bonuses also scale the
   extra kg (small difference). Pure math: `NWBMath.CarryBonus/CarryMultiplier/CarryTotal`, mirrored in
   `tests/nwb_ref.py`.
+
+### Addendum (2026-12-12): infinite health hardening (v0.2.1, issue #16)
+
+Report: Immortal set, player still flatlined; damage scaling worked. Reading the 2.51 scripts: Immortal is honoured in
+script only by `StatPoolsManager.DrainStatPool` (health floor of 1 %, via `HasGodMode(Immortal)`) and by vehicle code;
+the `ImmortalTarget` hit flag is consumed natively. The mod added the god mode from one event only
+(`EndGracePeriodAfterSpawn`, which is scheduled only when the TweakDB grace duration is > 0) and never checked the
+result, so a missing or later removed entry went unnoticed. The native side of `GodModeSystem` cannot be inspected.
+
+- Apply on `PlayerPuppet.OnGameAttached` (every spawn/load), on player ready and on every settings change; each apply
+  starts with `ClearGodMode(id, source)`, then `AddGodMode`, then `HasGodMode` is checked and logged with the sources.
+- `NWBHealthListener` (Health pool): when health (percent) drops below 40 and the god mode is missing, it is re-applied.
+  Event driven; registered anew on every apply, so a pool that did not exist at attach time is not missed.
+- Second layer, independent of the god mode: wrap `DamageSystem.ProcessOneShotProtection` (the last stage before
+  `DealDamages`, after damage scaling) and clamp the player's health damage. Immortal: at most `health - 1` points
+  (below 1 point becomes 0, because `ApplyDamage` raises damage in (0, 1) to 1). Invulnerable: 0, except for hits with
+  `IgnoreImmortalityModes`. Pure logic: `NWBMath.HealthDamageCap/HealthDamageFactor/NeedsGodModeCheck`, tested.
+- Not covered: health removed outside the damage pipeline (direct pool changes, scripted kills).

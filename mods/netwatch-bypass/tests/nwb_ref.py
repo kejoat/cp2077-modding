@@ -113,6 +113,28 @@ def carry_total(vanilla: float, kg: int, mult: float) -> float:
     return (vanilla + carry_bonus(kg)) * carry_multiplier(mult)
 
 
+def health_damage_cap(mode: int, health: float, ignores_immortality: bool) -> float:
+    """Largest health damage one hit may do; -1.0 = no limit. mode: 0 Off, 1 Immortal, 2 Invulnerable."""
+    if mode == 1:
+        allowed = health - 1.0
+        return 0.0 if allowed < 1.0 else allowed
+    if mode == 2 and not ignores_immortality:
+        return 0.0
+    return -1.0
+
+
+def health_damage_factor(total: float, cap: float) -> float:
+    if cap < 0.0 or total <= 0.0 or total <= cap:
+        return 1.0
+    if cap <= 0.0:
+        return 0.0
+    return cap / total
+
+
+def needs_god_mode_check(mode: int, health_percent: float) -> bool:
+    return mode != 0 and health_percent < 40.0
+
+
 class Ledger:
     """Simulates the point sync in Points.reds: quest facts given/taken plus the
     game's unspent/spent counters for one point type."""

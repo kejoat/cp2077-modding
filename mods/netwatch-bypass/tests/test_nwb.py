@@ -303,5 +303,57 @@ class Carry(unittest.TestCase):
         self.assertEqual(R.carry_multiplier(50.0), 20.0)
 
 
+class HealthProtection(unittest.TestCase):
+    def survives(self, mode, health, damage, ignores=False):
+        cap = R.health_damage_cap(mode, health, ignores)
+        applied = damage * R.health_damage_factor(damage, cap)
+        # The game raises any damage between 0 and 1 to 1 (StatPoolsManager.ApplyDamage).
+        if 0.0 < applied < 1.0:
+            applied = 1.0
+        return health - applied
+
+    def test_off_never_limits(self):
+        self.assertEqual(R.health_damage_cap(0, 100.0, False), -1.0)
+        self.assertEqual(R.health_damage_factor(500.0, -1.0), 1.0)
+
+    def test_immortal_keeps_at_least_one_point(self):
+        for health in (1.0, 1.5, 2.0, 2.4, 50.0, 1000.0):
+            for damage in (0.3, 1.0, 49.0, 5000.0):
+                self.assertGreaterEqual(self.survives(1, health, damage), 1.0, (health, damage))
+
+    def test_immortal_small_hits_pass(self):
+        self.assertEqual(R.health_damage_factor(10.0, R.health_damage_cap(1, 100.0, False)), 1.0)
+
+    def test_immortal_cap_below_one_becomes_zero(self):
+        self.assertEqual(R.health_damage_cap(1, 1.0, False), 0.0)
+        self.assertEqual(R.health_damage_cap(1, 1.9, False), 0.0)
+        self.assertEqual(R.health_damage_cap(1, 0.0, False), 0.0)
+        self.assertEqual(R.health_damage_cap(1, 2.0, False), 1.0)
+
+    def test_immortal_ignores_the_ignore_flag(self):
+        self.assertEqual(R.health_damage_cap(1, 10.0, True), 9.0)
+
+    def test_invulnerable(self):
+        self.assertEqual(R.health_damage_cap(2, 100.0, False), 0.0)
+        self.assertEqual(R.health_damage_factor(30.0, 0.0), 0.0)
+        self.assertEqual(R.health_damage_cap(2, 100.0, True), -1.0)
+
+    def test_factor(self):
+        self.assertEqual(R.health_damage_factor(200.0, 99.0), 0.495)
+        self.assertEqual(R.health_damage_factor(0.0, 5.0), 1.0)
+
+    def test_recheck_threshold(self):
+        self.assertFalse(R.needs_god_mode_check(0, 1.0))
+        self.assertFalse(R.needs_god_mode_check(1, 40.0))
+        self.assertTrue(R.needs_god_mode_check(1, 39.9))
+        self.assertTrue(R.needs_god_mode_check(2, 0.0))
+
+    def test_reds_mirrors_reference(self):
+        text = read_script("Math.reds")
+        for name in ("HealthDamageCap", "HealthDamageFactor", "NeedsGodModeCheck"):
+            self.assertIn("static func " + name + "(", text)
+        self.assertIn("40.0", text)
+
+
 if __name__ == "__main__":
     unittest.main()

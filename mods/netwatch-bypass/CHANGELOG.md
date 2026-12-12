@@ -4,6 +4,8 @@
 
 ## 0.2.1 (unreleased)
 
+- Fix (issue #16): Infinite health "Immortal" did not keep the player alive (the god mode was applied from a single event, with no check; not reproducible without the game). The god mode is now applied when the player entity attaches (not only after the spawn grace period), on player ready and on every settings change, checked with `HasGodMode` after each apply, and re-applied from a Health pool listener (event driven) if the game dropped it. As a second layer, the damage pipeline clamps hits on the player (last stage before damage is dealt): Immortal never lets health fall below 1, Invulnerable lets no damage through. Debug log shows the apply result and every clamped hit.
+- Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/netwatch-bypass.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
 - Debug log is now a real file: `r6/storages/NetwatchBypass/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.2.1" line is logged at session start when Debug log is on.
 

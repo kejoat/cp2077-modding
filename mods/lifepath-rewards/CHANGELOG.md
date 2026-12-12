@@ -4,6 +4,7 @@
 
 ## 0.1.1 (unreleased)
 
+- Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/lifepath-rewards.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
 - Debug log is now a real file: `r6/storages/LifepathRewards/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.1.1" line is logged at session start when Debug log is on.
 

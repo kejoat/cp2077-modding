@@ -170,4 +170,39 @@ public abstract class NWBMath {
   public static func CarryTotal(vanilla: Float, kg: Int32, mult: Float) -> Float {
     return (vanilla + NWBMath.CarryBonus(kg)) * NWBMath.CarryMultiplier(mult);
   }
+
+  // Health protection (infinite health) in the damage pipeline. mode is
+  // EnumInt(NWBHealthMode): 0 Off, 1 Immortal, 2 Invulnerable. Returns the
+  // largest health damage one hit may do, or -1.0 for "no limit". Immortal
+  // keeps at least 1 point; a cap below 1 becomes 0, because the game raises
+  // any damage between 0 and 1 to 1 before it is applied. Invulnerable lets
+  // nothing through, except hits that carry the game's "ignore immortality"
+  // flag (the game's own god mode ignores them too).
+  public static func HealthDamageCap(mode: Int32, health: Float, ignoresImmortality: Bool) -> Float {
+    if mode == 1 {
+      let allowed: Float = health - 1.0;
+      return allowed < 1.0 ? 0.0 : allowed;
+    }
+    if mode == 2 && !ignoresImmortality {
+      return 0.0;
+    }
+    return -1.0;
+  }
+
+  // Factor for the attack values so the hit's total health damage fits the cap.
+  public static func HealthDamageFactor(total: Float, cap: Float) -> Float {
+    if cap < 0.0 || total <= 0.0 || total <= cap {
+      return 1.0;
+    }
+    if cap <= 0.0 {
+      return 0.0;
+    }
+    return cap / total;
+  }
+
+  // The Health pool listener re-checks the god mode when health (percent)
+  // drops below this value.
+  public static func NeedsGodModeCheck(mode: Int32, healthPercent: Float) -> Bool {
+    return mode != 0 && healthPercent < 40.0;
+  }
 }
