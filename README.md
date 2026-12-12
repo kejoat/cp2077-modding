@@ -1,6 +1,6 @@
 # cp2077-modding
 
-<p align="center"><img src="docs/images/banner.svg" alt="cp2077-modding banner: project title on the left, a Breach Protocol code grid with a solved path numbered 1 to 5 on the right" width="900"></p>
+<p align="center"><img src="docs/images/banner.svg" alt="cp2077-modding banner: project title on the left, a neon night city skyline in the rain on the right" width="900"></p>
 
 <p align="center">
 <a href="https://github.com/sponsors/kejoat"><img src="https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
