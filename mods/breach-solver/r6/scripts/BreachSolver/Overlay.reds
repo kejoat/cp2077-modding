@@ -23,7 +23,38 @@ public class Overlay {
   }
 
   private func Accent() -> HDRColor {
-    return HDRColor(0.30, 0.95, 1.00, 1.0); // cyan, not used by the vanilla breach palette
+    let c: BSColor = BSColor.Cyan;
+    if IsDefined(this.m_settings) {
+      c = this.m_settings.highlightColor;
+    }
+    switch c {
+      case BSColor.Blue:
+        return HDRColor(0.25, 0.55, 1.00, 1.0);
+      case BSColor.Green:
+        return HDRColor(0.30, 1.00, 0.45, 1.0);
+      case BSColor.Yellow:
+        return HDRColor(1.00, 0.90, 0.20, 1.0);
+      case BSColor.Magenta:
+        return HDRColor(1.00, 0.30, 0.85, 1.0);
+      case BSColor.White:
+        return HDRColor(1.00, 1.00, 1.00, 1.0);
+      default:
+        return HDRColor(0.30, 0.95, 1.00, 1.0); // cyan, not used by the vanilla breach palette
+    }
+  }
+
+  private func NumberSize() -> Int32 {
+    if IsDefined(this.m_settings) && this.m_settings.numberSize >= 8 {
+      return this.m_settings.numberSize;
+    }
+    return 52;
+  }
+
+  private func FrameThickness() -> Float {
+    if IsDefined(this.m_settings) && this.m_settings.frameThickness >= 1 {
+      return Cast<Float>(this.m_settings.frameThickness);
+    }
+    return 4.0;
   }
 
   // ---- finding the grid ----
@@ -125,9 +156,10 @@ public class Overlay {
     mark.Reparent(host);
     ArrayPush(this.m_marks, mark);
 
-    let thickness: Float = 2.0;
+    // Frames stay fully opaque in the highlight color (owner feedback: the thin, faded frames did not read as colored).
+    let thickness: Float = this.FrameThickness();
     if isNext {
-      thickness = 5.0;
+      thickness = thickness * 2.0;
       let fill: ref<inkRectangle> = new inkRectangle();
       fill.SetName(n"BreachSolver_Fill");
       fill.SetAnchor(inkEAnchor.Fill);
@@ -135,8 +167,6 @@ public class Overlay {
       fill.SetOpacity(0.18);
       fill.SetInteractive(false);
       fill.Reparent(mark);
-    } else {
-      mark.SetOpacity(0.7);
     }
     this.AddEdge(mark, inkEAnchor.TopFillHorizontaly, 0.0, thickness, color);
     this.AddEdge(mark, inkEAnchor.BottomFillHorizontaly, 0.0, thickness, color);
@@ -147,7 +177,7 @@ public class Overlay {
     badge.SetName(n"BreachSolver_Badge");
     badge.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     badge.SetFontStyle(n"Semi-Bold");
-    badge.SetFontSize(32);
+    badge.SetFontSize(this.NumberSize());
     badge.SetText(IntToString(order));
     badge.SetTintColor(color);
     badge.SetAnchor(inkEAnchor.TopLeft);

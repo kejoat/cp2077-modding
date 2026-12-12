@@ -62,6 +62,9 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 | Fastest when time is low | off | Plan for the fewest picks when the timer is below 25 % at a re-plan |
 | Show order numbers | on | Numbers on every route cell. Off: only the next cell is marked |
 | Show summary | on | The summary line at the top of the breach screen |
+| Number size | 52 | Font size of the order numbers (24-96) |
+| Frame thickness | 4 | Frame around route cells; the next cell gets twice the thickness |
+| Highlight color | Cyan | Color of numbers, frames and summary |
 | Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 ## Known limits

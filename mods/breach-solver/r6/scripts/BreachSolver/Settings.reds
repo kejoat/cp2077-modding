@@ -21,6 +21,15 @@ enum BSCategory {
   Combat = 4,
 }
 
+enum BSColor {
+  Cyan = 0,
+  Blue = 1,
+  Green = 2,
+  Yellow = 3,
+  Magenta = 4,
+  White = 5,
+}
+
 public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "General")
@@ -65,6 +74,36 @@ public class Settings {
   @runtimeProperty("ModSettings.displayName", "Show summary")
   @runtimeProperty("ModSettings.description", "One line such as \"5 picks, 3/3 daemons\".")
   public let showSummary: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Number size")
+  @runtimeProperty("ModSettings.description", "Font size of the order numbers on the grid cells.")
+  @runtimeProperty("ModSettings.min", "24")
+  @runtimeProperty("ModSettings.max", "96")
+  @runtimeProperty("ModSettings.step", "4")
+  public let numberSize: Int32 = 52;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Frame thickness")
+  @runtimeProperty("ModSettings.description", "Thickness of the frame around route cells. The next cell to pick gets a frame twice as thick.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "1")
+  public let frameThickness: Int32 = 4;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Highlight color")
+  @runtimeProperty("ModSettings.description", "Color of the numbers, frames and summary line.")
+  @runtimeProperty("ModSettings.displayValues.Cyan", "Cyan")
+  @runtimeProperty("ModSettings.displayValues.Blue", "Blue")
+  @runtimeProperty("ModSettings.displayValues.Green", "Green")
+  @runtimeProperty("ModSettings.displayValues.Yellow", "Yellow")
+  @runtimeProperty("ModSettings.displayValues.Magenta", "Magenta")
+  @runtimeProperty("ModSettings.displayValues.White", "White")
+  public let highlightColor: BSColor = BSColor.Cyan;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Debug")

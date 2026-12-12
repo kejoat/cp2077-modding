@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Display options: number size (default 52, was 32), frame thickness (default 4; the next cell twice as thick) and
+  highlight color (cyan, blue, green, yellow, magenta, white).
+- Route frames are fully opaque in the highlight color (they were thin and faded).
+- First in-game test on 2.51: order numbers show on the grid.
+
 ## 0.1.0 (unreleased)
 
 First version: highlight mode.
