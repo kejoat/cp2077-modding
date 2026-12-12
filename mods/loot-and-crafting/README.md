@@ -1,0 +1,155 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Loot & Crafting
+
+Loot, selling and crafting quality-of-life for Cyberpunk 2077: no broken weapons in loot, sell prices by quality,
+optional auto-disassembly per item type, a tidier recipe list, fixes for a few duplicate quest items, and weapon mods
+that can be taken out again. redscript + TweakXL; all options are in Mod Settings.
+
+Status: **0.1.0, unreleased.** Built and checked against the game's 2.51 scripts and data. **Not yet tested in the
+game.**
+
+## Features
+
+- **No broken loot.** Enemies no longer drop broken weapons (vanilla: 60 % of NPC weapon drops). Toggle in Mod
+  Settings.
+- **Sell value by quality** (selling only; buying stays vanilla). Defaults in percent of the vanilla price: Common 5,
+  Uncommon 15, Rare 40, Epic 80, Legendary and iconic 100. Each value 0 to 200 %, each item group can be switched off.
+  - Weapon mods, scopes, muzzles, cyberware, cyberware mods and quickhacks use the exact value of their quality.
+  - Weapons and clothing roll their quality per item, and the game cannot apply a per-quality table to that without a
+    custom curve file. They use a **straight line between the Common and Legendary values** instead: with the
+    defaults 5 / 29 / 53 / 76 / 100 %. Iconic weapons use the Legendary value. Clothing has no quality factor in
+    vanilla; with this mod it gets one.
+- **Auto-disassemble on pickup**, per item type up to a chosen quality: ranged weapons, melee weapons, clothing, weapon
+  mods and attachments, cyberware mods, quickhacks, food and drink, junk, loose cyberware. **Every type is Off by
+  default.** Never touched: quest items, iconics, equipped items, favourites, purchases, crafted items, and (with
+  "Only looted items", default on) anything you did not loot from a body, container or the floor. Food and junk are
+  disassembled as a whole stack. Turns itself off when Smarter Scrapper is installed.
+- **Spare installed mods** (default off): when a weapon is disassembled, by hand or automatically, its mods, scopes and
+  muzzles go back to the inventory instead of being destroyed. Vanilla keeps only Chimera mods.
+- **Unequip weapon mods** (default on): in a weapon's mod view, the unequip key (middle mouse; R and the pad's Y work
+  too) takes an installed weapon mod out and puts it in the inventory. Vanilla allows this only for scopes, muzzles and
+  iconic mods. The key can be changed in Mod Settings (another key needs Input Loader).
+- **Hide lower recipes:** the crafting list shows only the best known quality of each item, and one entry for
+  same-quality duplicates. Display only: no recipe is forgotten.
+- **Duplicate items** (each a toggle, all on):
+  - the prologue's tutorial Ping (a quest item that cannot be sold or disassembled) becomes the normal Ping after the
+    prologue, or is removed if you already own a Ping;
+  - the quest copy of Coronation becomes the real iconic if it ever stays in your inventory after its quest;
+  - the prologue Dying Night and the Nomad start's DR5 Nova lose their quest tag after the prologue.
+- **Normalize skeleton cyberware** (experimental, default off): loose leftover "boosted" copies of skeleton cyberware
+  from the License to Chrome perk become the normal item again. Installed cyberware is never touched. See
+  DUPLICATES.md, "C5 normalization targets".
+- Debug log option for bug reports.
+
+## Requirements
+
+| What | Minimum | Notes |
+| --- | --- | --- |
+| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
+| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| RED4ext | 1.31.1 | Needed by TweakXL and Mod Settings |
+| TweakXL | 1.12.2 | **Required** for no broken loot, sell prices and the quest-tag fixes. Without it those features do nothing |
+| Mod Settings | 0.2.38 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.28.0+ |
+| Input Loader | 0.2.6 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
+
+Codeware and Cyber Engine Tweaks are not needed.
+
+**Do not combine with** other mods that change NPC loot or item prices (for example Economy of 2077; The Weapons ARE
+NOT broken is not needed alongside this mod), or with another auto-disassembly mod. If Smarter Scrapper is installed, this mod's
+auto-disassembly should switch itself off; that detection is not yet confirmed, so leave every auto-disassemble type
+Off when using it.
+
+## Install
+
+1. Install RED4ext, redscript, TweakXL, ArchiveXL and Mod Settings (and Input Loader if you want another unequip key).
+2. Copy the folders from this mod's `r6/` into the game's `r6/` folder:
+   - `r6/scripts/LootAndCrafting/` (scripts),
+   - `r6/tweaks/LootAndCrafting/` (TweakXL data),
+   - `r6/input/LootAndCrafting.xml` (only with Input Loader).
+
+   With Vortex, use "install from file" on a release zip instead.
+3. Start the game. If redscript reports an error at startup, see Troubleshooting.
+
+Installing in the middle of a playthrough is fine. Weapons that were already dropped broken stay broken (vanilla still
+scraps them on pickup).
+
+## Uninstall
+
+Delete `r6/scripts/LootAndCrafting/`, `r6/tweaks/LootAndCrafting/` and `r6/input/LootAndCrafting.xml` from the game
+folder.
+
+Effect on saves: the mod stores nothing in saves. Loot chances, prices, quest tags and the recipe list go back to
+vanilla at the next game start. **Permanent** are only the item changes the features made on purpose: items that were
+auto-disassembled, duplicates that were swapped, weapon mods taken out, and normalized cyberware. Settings stay in Mod
+Settings' own file until you remove them there.
+
+## Settings
+
+In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
+
+| Category | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| Loot | No broken weapons in loot | on | Off: vanilla chance (may need a game restart, see Known limits) |
+| Sell prices | Scale sell prices by quality | on | Master switch for the price feature |
+| Sell prices | Common / Uncommon / Rare / Epic (%) | 5 / 15 / 40 / 80 | 0 to 200 % of the vanilla sell price |
+| Sell prices | Legendary and iconic (%) | 100 | Also used for iconic weapons |
+| Sell prices | Weapons / Clothing | on / on | Straight line between Common and Legendary |
+| Sell prices | Weapon mods and attachments / Cyberware and cyberware mods / Quickhacks | on / on / on | Exact value per quality |
+| Auto-disassemble | Ranged weapons, Melee weapons, Clothing, Weapon mods and attachments, Cyberware mods, Quickhacks, Food and drink, Junk and jewellery, Cyberware: up to | Off (all) | Off, Common, Uncommon, Rare, Epic, Legendary |
+| Auto-disassemble | Only looted items | on | Off: every pickup counts except purchases, crafted items and quest grants |
+| Auto-disassemble | Show in activity log | on | One line per disassembled item |
+| Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly |
+| Weapon mods | Unequip weapon mods | on | The key below takes weapon mods out in the mod view |
+| Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
+| Recipes | Hide lower recipes | on | Only the best known quality per item is listed |
+| Recipes | Merge same-quality duplicates | on | Only with the option above |
+| Duplicate items | Replace the tutorial Ping | on | After the prologue |
+| Duplicate items | Replace the quest Coronation | on | After its quest |
+| Duplicate items | Dying Night: drop quest tag | on | After the prologue |
+| Duplicate items | Nomad Nova: drop quest tag | on | After the prologue |
+| Duplicate items | Normalize skeleton cyberware | off | Experimental, see DUPLICATES.md |
+| Debug | Debug log | off | Verbose log for bug reports |
+
+## Known limits
+
+- **Not yet tested in the game.** All hooks follow the game's 2.51 scripts and data; what only the game can confirm is
+  listed in DESIGN.md, "Implementation notes".
+- Price and loot changes are written to the game's data when it starts and again when you change a setting. If the
+  game turns out to read those values only at startup, a changed setting takes effect after a restart.
+- Weapons and clothing use a straight price line between the Common and Legendary values, not the three middle
+  values (see Features).
+- "Only looted items" relies on the time between a loot action and the item arriving (1 second). An item that arrives
+  much later may count as not looted and stays.
+- The Coronation swap depends on a quest fact whose name is not confirmed; if it is wrong, the swap simply never
+  happens.
+- The installed tutorial Ping stays in your deck until you take it out; then it is replaced.
+- Clothing mods no longer exist in 2.51, so the unequip and spare features cover weapons only.
+
+## Troubleshooting
+
+- Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
+- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml` and `prices.yaml`.
+- Debug output uses the game's `FTLog` native. Where its lines are written depends on the installed tools (not verified
+  yet); look in `r6/logs/` and `red4ext/logs/`.
+
+## Credits
+
+- Independent implementation from the game's scripts and data. Prior art studied for the design (no code or assets
+  used): The Weapons ARE NOT broken, Disassemble Weapons for Recipes, Unequip Mods, Auto Unequip Weapon Mods And
+  Attachments. Smarter Scrapper's code was not consulted.
+- redscript by jac3km4; RED4ext by WopsS; TweakXL and ArchiveXL by psiberx; Mod Settings and Input Loader by
+  jackhumbert.
+
+## For developers
+
+- `tests/logic_ref.py` is a reference model of the pure logic in `r6/scripts/LootAndCrafting/Logic.reds` (item classes,
+  disassembly decision, loot window, price line, recipe filter). `tests/test_data.py` checks the YAML and XML files and,
+  with `CP2077_GAME_DIR` set to the game folder, that every TweakDB record and flat used exists in the game's REDmod
+  tweak sources (`tests/tweak_parser.py`). Run from the repository root:
+  `python -I -m unittest discover -s mods/loot-and-crafting/tests`.
+- Design, research and implementation notes: [DESIGN.md](DESIGN.md). Duplicate items: [DUPLICATES.md](DUPLICATES.md).
+
+## License
+
+AGPL-3.0-or-later (see the repository's `LICENSE`).

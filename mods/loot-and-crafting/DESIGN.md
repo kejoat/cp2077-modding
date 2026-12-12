@@ -2,7 +2,8 @@
 
 # loot-and-crafting: design
 
-Status: research and design only, nothing implemented (issue #12). Research date: 2026-12, against game 2.51 +
+Status: v0.1.0 implemented, unreleased and **not yet tested in the game** (issue #12). See "Implementation notes
+(v0.1.0)" at the end for where the code differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The duplicate-item decision list is in [DUPLICATES.md](DUPLICATES.md).
 
@@ -35,7 +36,7 @@ WolvenKit.CLI 9.1.1.
 | Quality curves | `price_curves` with x = `BaseStats.Quality` (0 Common .. 4 Legendary): `quality_to_price_mult` 7 / 13.5 / 26.3 / 51.3 / 99.7; `weapon_quality_to_sell_price_mult` 0.1 / 0.1 / 0.072 / 0.05 / 0.05; `quality_to_sell_price_mult` 1 / 1.5 / 3 / 5 / 7 | `base\gameplay\curves\statcurves\items\price_curves.curveset` |
 | Vanilla sell values | Weapon base before class multipliers: Common 700, Uncommon 1350, Rare 1895, Epic 2565, Legendary 4987. **Clothing has no quality factor at all** (1500 x 0.05 x slot multiplier) | same |
 | Pickup flow | `OnItemAddedToInventory(evt: ItemAddedEvent)` fires for every add: loot, purchase, craft, quest grant, stash. The event carries `itemID`, `itemData`, `currentQuantity`, `flaggedAsSilent`. Provenance stats: `ItemPurchasedAtVendor`, `IsItemCrafted`. Loot interactions go through `Inventory.OnInteractionUsed` and `Inventory.OnLootAllEvent` (callbacks on the looted object); the transfer itself is native | decompiled `PlayerPuppet`, `Inventory`, `RPGManager` |
-| Disassembly guard | `CraftingSystem.CanItemBeDisassembled` rejects tags `IconicWeapon`, `Quest`, `UnequipBlocked`, records without a Disassemble action, and equipped items. Every route (`ItemActionsHelper.DisassembleItem` -> `DisassembleItemRequest`) re-checks it. Disassembly returns attached mods | decompiled `CraftingSystem` |
+| Disassembly guard | `CraftingSystem.CanItemBeDisassembled` rejects tags `IconicWeapon`, `Quest`, `UnequipBlocked`, records without a Disassemble action, and equipped items. Every route (`ItemActionsHelper.DisassembleItem` -> `DisassembleItemRequest`) re-checks it. Disassembly returns only parts tagged `Retrievable` (Chimera mods); other mods are destroyed (corrected during implementation) | decompiled `CraftingSystem` |
 | Junk | Player stat `CanAutomaticallyDisassembleJunk` > 0 makes vanilla scrap `Gen_Junk` on pickup. The 2.0 perk that set it is gone, but the code path remains | `OnItemAddedToInventory` |
 | Consumables | Grenades, inhalers and injectors are merged on pickup (`LeaveTheBestQualityConsumable`), and the lower recipe is hidden | same |
 | Favourites | **Exist in 2.x**: `UIScriptableSystem.IsItemPlayerFavourite(itemID)` (persistent list). The backpack blocks disassembling favourites | `UIScriptableSystem`, `BackpackMainGameController` |
@@ -299,3 +300,165 @@ In game (owner):
 
 No more "rolling" on cyberware upgrades in 2.0+, per the game data: cyberware has fixed per-tier records, and an
 upgrade swaps to the next tier's record. Only weapons/clothing roll quality on drop. To confirm in game.
+
+## Implementation notes (v0.1.0)
+
+Written 2026-12-12 with the code. Everything was checked against the 2.51 script bundle (decompiled with
+redscript-cli 1.0.5) and the REDmod tweak sources; nothing has run in the game yet. **[unverified]** marks what only
+the game can confirm.
+
+### Layout
+
+```text
+r6/scripts/LootAndCrafting/
+  Settings.reds   Mod Settings page (LACSettings), register helpers (no-ops without Mod Settings)
+  Logic.reds      pure logic, mirrored by tests/logic_ref.py: classes, decision, loot window, price line, recipe filter
+  System.reds     LACSystem (ScriptableSystem): settings, runtime TweakDB values, pickup queue, session scan
+  Hooks.reds      PlayerPuppet.OnGameAttached / OnItemAddedToInventory, Inventory.OnInteractionUsed / OnLootAllEvent
+  Tweaks.reds     TweakXL helpers and LACPriceTweak (ScriptableTweak); no-ops without TweakXL
+  Prices.reds     F2 mapping of items to modifier records, runtime values
+  Loot.reds       F1 runtime toggle
+  Duplicates.reds F6 Ping / Coronation swaps, quest-tag removal, auto-disassembly deny list
+  Cyberware.reds  C5 table (single data source) and normalization
+  Recipes.reds    F5 view filter
+  UnequipMods.reds F8
+  SpareMods.reds  F9
+  Compat.reds     Smarter Scrapper detection
+r6/tweaks/LootAndCrafting/  loot.yaml (F1), prices.yaml (F2 modifier records with default values)
+r6/input/LootAndCrafting.xml  optional Input Loader action for a non-default F8 key
+```
+
+All hooks are `@wrapMethod`. TweakXL- and Mod-Settings-dependent code sits behind `@if(ModuleExists(...))`, so the
+scripts compile (and do nothing for those parts) when a dependency is missing instead of breaking the whole script
+bundle; the README still lists TweakXL as required. No persistent fields: nothing is written to saves except the
+item changes the features make on purpose.
+
+### F1 no broken loot
+
+`loot.yaml` sets `brokenChance` and `brokenOverrideChance` of `LootInjection.DefaultLootInjectionSettings` to 0 when
+TweakDB is built; this is the static fallback from section 3 and works on its own. The Mod Settings toggle also writes
+both flats at runtime (0 or the vanilla 0.60 / 0.5) plus `UpdateRecord` on game start and on every settings change.
+Whether the native loot injector reads the record at drop time is **[unverified]**: if it caches it, turning the
+option off needs a restart and the YAML value wins until then (documented in the README).
+
+### F2 sell value by quality: linear fallback for weapons and clothing
+
+- **No custom curve.** A `CurveStatModifier` can only point at a curve resource; adding one means shipping an
+  `.archive` with a new or overridden `.curveset`. Prototype gate P1 (does a new curve set get picked up, does an
+  override of `price_curves` conflict) cannot be checked offline, so the archive approach was not built.
+- Combined stat modifiers offer only `*`, `/`, `inv` and `*(1-x)` on one stat (all uses in the tweak sources), so
+  no per-quality step function is possible either. The price is
+  `(sum of Additive) x (1 + sum of AdditiveMultiplier) x product of Multiplier` (vanilla's broken-item modifier is
+  an AdditiveMultiplier of -0.9).
+- **Fixed-quality records** (weapon mods, scopes, muzzles, cyberware, cyberware mods, quickhacks) get one Multiplier
+  per record with the **exact** factor of the record's tier (`LootAndCrafting.Sell{Mods,Cyber,Hacks}Q0..Q4`). Their
+  quality never changes per item (a cyberware upgrade swaps the record).
+- **Random-quality records** (weapons, clothing) roll their quality per item, and weapons can be upgraded, so the
+  factor must come from the item's `BaseStats.Quality`. They get the **linear fallback**: a straight line through the
+  Common and Legendary settings, `M x (1 + A + B x Quality)` with M = Legendary (Multiplier), A = Common / Legendary - 1
+  (constant AdditiveMultiplier), B = (Legendary - Common) / 4 / Legendary (AdditiveMultiplier on Quality). With the
+  defaults: 5 / 28.75 / 52.5 / 76.25 / 100 % instead of 5 / 15 / 40 / 80 / 100 %. Iconic weapons (record tag
+  `IconicWeapon`) get the Legendary factor as one Multiplier.
+- The other AdditiveMultiplier terms in vanilla sell lists are player stats `VendorSellPriceDiscount` and
+  `CraftingTrait01Stat`, which in 2.51 only removed content (clothing mods, old traits) sets, so the shared sum does
+  not distort the line in practice. A broken weapon ends below 0 and is clamped to 0 by the `Price` stat's minimum.
+- `LACPriceTweak.OnApply` (TweakXL ScriptableTweak) appends the record IDs to `sellPrice` of every covered item record
+  once, in one TweakDB batch, when TweakDB is built (records of types `Item`, `WeaponItem` and `Clothing`; grenades and
+  consumables are untouched; `buyPrice` is never touched). It does not touch Mod Settings that early. The values start
+  at the defaults in `prices.yaml`; `LACSystem` writes the saved values on attach and on every change (22 flats at
+  most). Whether native price evaluation picks up a changed modifier value without a restart is **[unverified]**.
+- Per-category switches set their records to neutral (1 / 0 / 0). The design's step enum was replaced by 0..200 %
+  sliders, and there is no "also buy prices" option (owner decision: sell only).
+
+### F3 auto-disassemble
+
+- Every class defaults to Off (owner decision). The pickup hook runs after vanilla and costs one item-type lookup
+  for items whose class is Off. Items whose class has a rule are queued; the queue is decided 0.3 s later in one pass
+  (a loot-all burst is one pass), because the engine does not fix the order of the loot interaction and the add.
+- "Only looted" counts an add as loot when a loot interaction (`Inventory.OnInteractionUsed` or `OnLootAllEvent`,
+  player as activator) happened within 1 s before or after it **[window to tune in game]**.
+- Never: silent adds, vendor purchases (`ItemPurchasedAtVendor`), crafted items, tags `Quest`, `UnequipBlocked`,
+  `IconicWeapon`, `DeprecatedIconic`, `Recipe`, `HideInUI`, `IgnoreInventory`, `TakeAndEquip`, permanent food,
+  iconic items, equipped items, favourites, broken items (vanilla handles them), the quest copies listed in
+  `LACScrapDenyList()`, and cyberware whose boosted copy is installed or which is itself a boosted copy (C5). The
+  final action is `ItemActionsHelper.DisassembleItem`, so vanilla's `CanItemBeDisassembled` check runs again.
+- Stackable items (food, junk) are disassembled as a whole stack.
+- Smarter Scrapper: `@if(ModuleExists("SmarterScrapper"))`. The module name is an assumption **[unverified]**: its
+  code was not read (All Rights Reserved). If the name is wrong, both mods act; the README says to leave every class
+  Off in that case.
+
+### F4 manual scrap
+
+Dropped (vanilla has it).
+
+### F5 recipe cleanup
+
+Wraps `CraftingLogicController.GetRecipesList()` instead of `CraftBook.GetCraftableItems()`, so only the crafting
+screen's list is filtered and other callers (other mods, the legacy armor screen) still see every recipe. Family =
+display name + item type + iconic flag; rank = quality record value (Plus above base). Ammo, consumables, grenades and
+random/iconic-quality targets are never filtered. "Merge same-quality duplicates" works only together with "Hide
+lower recipes".
+
+### F6 duplicate fixes
+
+- Quest Ping (Q1): swapped on pickup and in the session scan, only after fact `q005_done` (vanilla scripts use it as
+  "prologue finished"). Only loose copies: an installed quickhack is a part of the deck, not an inventory item, so it
+  is swapped once the player removes it. Owning any Ping record means the copy is removed instead.
+- Coronation (W3): session scan only, after fact `mq062_done` **[unverified name; fails closed]**.
+- Dying Night (W1) and Nomad Nova (W9): the `Quest` tag is removed from the record at runtime (TweakXL `SetFlat` of
+  `tags`) once `q005_done` is set, and restored when the option is off or a save before that point is loaded. Whether
+  item instances read their tags from the record at query time is **[unverified]**.
+
+### C5 skeleton cyberware (scope addition 7)
+
+The "2" records are the License to Chrome level-3 boost, swapped in and out of the slot by vanilla (DUPLICATES.md,
+"C5 normalization targets"). The implemented mechanism, off by default, turns **loose** "2" copies back into the base
+record (stats-shard roll kept with vanilla's seed duplication) in the session scan; installed cyberware and the
+ripperdoc path are not touched. The per-item target comes only from `LACC5Table()` (Base or Keep; "2" as a target is
+deliberately not offered).
+
+### F8 unequip weapon mods (scope addition 8)
+
+- Vanilla 2.51 (`RPGManager.CanPartBeUnequipped`): scopes, muzzles, quickhacks and cyberware mods can be removed with
+  the unequip key (`unequip_item`: middle mouse, R, pad Y) and go back to the inventory; weapon mods only if the mod is
+  iconic. Installing over a mod is blocked on normal weapons and destroys the old mod on iconic weapons.
+- Clothing mods do not exist in 2.51 for the player: the standard clothing blueprints have no mod slots, and
+  `ItemModificationSystem.OnRestored` strips mods from clothing in older saves (fact `ClothingModsRemoved`). A few
+  armored items keep an intrinsic slot that is not player-modifiable. The feature covers weapons only.
+- With the default key (or R / pad Y) the wrap of `CanPartBeUnequipped` lets weapon mods through, so the vanilla path
+  (hint, `RemoveItemPart`, part to inventory) does the rest. Any other key needs Input Loader: `LootAndCrafting.xml`
+  adds the action `LootAndCraftingUnequipMod` to the `UIMenu` context, Mod Settings binds it (variable name =
+  `overridableUI`), and the wrap of `InventoryGenericItemChooser.OnItemInventoryClick` queues the same
+  `RemoveItemPart` request. Whether a custom UI action reaches the item widgets' `OnRelease` is **[unverified]**.
+
+### F9 spare installed mods (scope addition 9)
+
+Vanilla disassembly returns only parts tagged `Retrievable` (the Chimera mods); other mods, scopes and muzzles are
+destroyed with the weapon. With the option on (default off), the wrap of `CraftingSystem.OnDisassembleItemRequest`
+removes every weapon mod, scope and muzzle (slots from `RPGManager.GetAttachmentSlotIDs` and `GetModsSlotIDs`) to the
+inventory first, but only if vanilla will accept the request. This covers manual, crafting-screen, this mod's and
+vanilla's automatic disassembly.
+
+### Verification done
+
+- `redscript-cli compile` against the 2.51 bundle: with Mod Settings (`module.reds` + native class block) and TweakXL
+  scripts, without any dependency, and with `--runtime-compatible`: 0 errors, 0 warnings. `lint -L pedantic`: clean.
+- `tests/` (stdlib unittest): reference model of the logic, YAML and XML syntax, headers, and with `CP2077_GAME_DIR`
+  set, existence of every record and flat used against the REDmod sources, and the C5 table against all 131
+  `sideUpgradeItem` records.
+
+### Owner's in-game test list
+
+1. Load a save with Mod Settings, TweakXL and the mod: no redscript error, `Loot & Crafting` page present, TweakXL
+   log without errors for `loot.yaml` and `prices.yaml`.
+2. F1: about 20 gunner kills, no broken drops; toggle off: broken drops back without restart? (note the answer)
+3. F2: sell one weapon, clothing item, weapon mod, quickhack and cyberware of several qualities; compare with vanilla
+   x the factor; change a percentage and re-check without restart.
+4. F3: set Ranged to Uncommon, loot bodies, containers and floor items; buy and craft a Common weapon (must stay);
+   check favourites, equipped and iconic items stay. Tune the 1 s loot window if loot is missed.
+5. F5: know a Common and a Rare recipe of one weapon: only Rare shows; option off: both show.
+6. F6: after the prologue, the loose quest Ping turns into Ping; Dying Night can be sold.
+7. F8: in a weapon's mod view, middle mouse on a weapon mod puts it in the backpack; with another key bound (Input
+   Loader) the same.
+8. F9: option on, disassemble a weapon with a scope and a mod: both come back.
+9. C5 (only after confirming the table): option on with License to Chrome 3; installed skeleton cyberware unchanged.

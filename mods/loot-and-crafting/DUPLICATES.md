@@ -44,7 +44,7 @@ after the quest is done, never on equipped or installed items, and skipped if th
 | C2 | `AdvancedKiroshiOptics_q001_1` / `_q001_2` / `_q001_3` | `AdvancedKiroshiOpticsBareCommon` / `AdvancedKiroshiOptics` | Basic Kiroshi Optics / Kiroshi Optics Mk.1 | Starting builds / Vik (q001) | Tag only | **Keep** (same reason) |
 | C3 | `AdvancedBoringPlating_Q001`, `AdvancedChargeSystem_Q001`, `AdvancedProximityReducer_Q001` | `...Common` | Subdermal Armor, RangeGuard, ProxiShield | Prologue (q001, inferred; no TweakDB reference) | None | **Keep** |
 | C4 | `Advanced{BoringPlating, KiroshiOptics(Sensor), PowerGrip, SmartLink}_Tutorial_<Quality>` (41 records) | `Advanced...<Quality>` | Subdermal Armor, Kiroshi "Sentry" Optics, Ballistic Coprocessor, Smart Link | Ripperdoc tutorial stock **[uncertain: not referenced in TweakDB]** | `+MustBeWearableToPurchase` only | **Keep** |
-| C5 | `<Name><Quality>2` and `<Name><Quality>2Plus` for 13 skeleton cyberware (Spring Joints, Bionic Joints, Kinetic Frame, RAM Recoup, Dense Marrow, Feen-X, Scar Coalescer, Scarab, Titanium Bones, Universal Booster, Para Bellum, Rara Avis, Epimorphic Skeleton; 131 records) | `<Name><Quality>` | same names | Vanilla `sideUpgradeItem`: the alternative upgrade path at the ripperdoc (`RPGManager.CyberwareHasSideUpgrade`) | **Different stats under the same name**, e.g. Bionic Joints Epic2 +35 Armor, Dense Marrow Rare2 melee x1.21 vs x1.18. Also `SkipActivityLog` | **Keep.** This is a vanilla mechanic. It may *look* like broken duplicates in the inventory. **[uncertain]**: which in-game action yields the "2" variant |
+| C5 | `<Name><Quality>2`, `2Plus` and `2PlusPlus` for 13 skeleton cyberware (Spring Joints, Bionic Joints, Kinetic Frame, RAM Recoup, Dense Marrow, Feen-X, Scar Coalescer, Scarab, Titanium Bones, Universal Booster, Para Bellum, Rara Avis, Epimorphic Skeleton; 131 records) | `<Name><Quality>` | same names | Vanilla `sideUpgradeItem`: the stat boost of the perk **License to Chrome** (Technical Ability, level 3). While the perk is at level 3, skeleton cyberware put into a slot is replaced *in the slot* by its "2" record; the original stays in the inventory, hidden in the ripperdoc lists, and unequipping deletes the "2" copy again (`PowerUpCyberwareEffector`, `EquipmentSystem`) | **Different stats under the same name**: the "2" record is the boosted version (table below). Also `SkipActivityLog` | **Resolved (2026-12-12):** not a duplicate but the perk bonus. Optional normalization of *loose* "2" copies back to the base record, off by default; see "C5 normalization targets" |
 | C6 | `CapacityBooster<Quality>_Regina`, `IconicAdvancedSubdermalCoProcessor<Quality>_Regina` | same without `_Regina` | Chrome Compressor, Axolotl | Cyberpsycho reward (`LootTables.cyberpsychos_reward`) | No `IllegalItem` tag (Axolotl adds a `_Regina` tag) | **Keep.** It is a reward copy and slightly better (legal) |
 | C7 | `HauntedCyberdeck_Rare` | `HauntedCyberdeck` | Militech Canto Mk.6 | PL; recipes reference `_Rare` | `_Rare` adds the Blackwall program and Memory | **Keep [uncertain]**: likely the obtainable one, with the base being an abstract parent |
 | C8 | `EP1_Stanalone_StartingBuild_Cyberdeck` | `AdvancedBiotechSigmaMKIUncommon` | Biotech Σ Mk.1 | PL standalone start only | None | **Keep** (irrelevant for a normal playthrough) |
@@ -99,4 +99,53 @@ own. "Swap" therefore only makes sense where the copy is worse.
 
 - Quest grants live in quest files, which were not traced. The "inferred" sources and the q001 done-fact name need
   a check (quest graph extraction as done for lifepath-rewards).
-- C5 trigger, C7 obtainable record, and the W3/W7 in-inventory behaviour need in-game confirmation.
+- C7 obtainable record and the W3/W7 in-inventory behaviour need in-game confirmation. The C5 trigger is resolved
+  (License to Chrome level 3, see below).
+
+## C5 normalization targets
+
+Added 2026-12-12 (scope addition 7). Source: the REDmod tweak sources of game 2.51 (inheritance resolved) and the
+decompiled 2.51 scripts. Values are the numbers the item tooltip shows (`UIData` of the item's `OnEquip`), plus the flat
+Armor the record adds. "Plus" records have the same values as their base tier and "2Plus" the same as "2" (exception:
+Rara Avis, see its row); Legendary++ follows the Legendary pattern. Tiers: C Common, U Uncommon, R Rare, E Epic,
+L Legendary.
+
+**What the "2" records are.** `PowerUpCyberwareEffector` (on each skeleton slot) and
+`PlayerDevelopmentData.HandleAddingPerkLevel` swap an installed skeleton cyberware for its `sideUpgradeItem` when the
+perk License to Chrome (`Tech_Central_Milestone_3`, "Unlocks a new cyberware slot for the Skeleton. All Skeleton
+cyberware have boosted stats.") reaches level 3. The original stays in the inventory and is hidden in the ripperdoc
+(`IsSideUpgradeEquipped`). When the slot is emptied, the effector deletes the "2" copy; respeccing the perk puts the
+originals back. The ripperdoc's upgrade preview also shows the "2" record when the perk is active, but the upgrade
+itself gives the next base record. So a "2" record is the perk bonus, not a second item.
+
+| Item (record stem) | Value shown | Base C / U / R / E / L | "2" C / U / R / E / L | Notes |
+| --- | --- | --- | --- | --- |
+| Spring Joints (`AdvancedAgileJoints`) | Mitigation Strength % (cap 90 %) | 8 / 10 / 12 / 14 / 16 | 11 / 13 / 15 / 17 / 19 | |
+| Bionic Joints (`AdvancedBionicJoints`) | flat Armor (plus the quality-scaled Armor all tiers share) | 25 at every tier | 60 at every tier | "2" adds +35 Armor |
+| Kinetic Frame (`AdvancedBoneMarrowCells`) | Mitigation Chance % while Stamina > 85 % | 8 / 10 / 12 / 14 / 16 | 10 / 12 / **12** / 16 / 18 | Rare "2" has no boost; Legendary "2" also +40 Armor (vanilla data slips) |
+| RAM Recoup (`AdvancedCompilingSkeleton`) | % of damage restored as RAM / Max RAM | 2.0 / 2.2 / 2.4 / 2.6 / 2.8 (+1 / 1 / 2 / 2 / 2 RAM) | 2.2 / 2.4 / 2.6 / 2.8 / 3.0 (same RAM) | |
+| Dense Marrow (`AdvancedDenseMarrow`) | melee damage bonus % | 12 / 15 / 18 / 21 / 24 | 15 / 18 / 21 / 24 / 27 | Legendary "2" carries its effect inline (same values) |
+| Epimorphic Skeleton (`AdvancedEndoskeleton`, Epic and Legendary only) | main value | - / - / - / 10 / 13 | - / - / - / 12 / 15 | Legendary side record is spelled `AdvancedEndoSkeletonLegendary2` |
+| Feen-X (`AdvancedNeuroMatrix`) | RAM regen % while RAM is low | 3 / 4 / 5 / 6 / 7 | 3 / 4 / 5 / 6 / 7 | **No difference at any tier** (the perk boost is missing) |
+| Scar Coalescer (`AdvancedNoPainNoGain`) | Armor % below 50 % Health | 10 / 12.5 / 15 / 17.5 / 20 | 12 / 14.5 / 17 / 19.5 / 22 | Legendary base is `AdvancedNoPainNoGain_Legendary` |
+| Universal Booster (`AdvancedPainDistributor`) | Armor % / duration after a health item (Rare+) | - / - / 5 / 7 / 9 % | +15 Armor / **same** / 6 / 8 / 10 % | Common and Uncommon have no effect values; Uncommon "2" has no boost; Plus tiers only from Rare |
+| Scarab (`AdvancedRapidMuscleNurish`) | Armor while crouched | 30 / 50 / 70 / 90 / 110 | 50 / 70 / 90 / 110 / 130 | |
+| Para Bellum (`AdvancedT1000`) | Armor % | 10 / 10 / 8 / 10 / 12 | 12 / 12 / 9 / 11 / 13 | Plus tiers only from Rare |
+| Titanium Bones (`AdvancedTitaniumInfusedBones`) | main value (carry capacity, label not checked) | 30 / 38 / 46 / 54 / 62 | 34 / 42 / 50 / 58 / 66 | |
+| Rara Avis (`IconicAdvancedT1000`) | Armor % | 10 / 17 / 26 / 31 / 35 | 12 / **12** / 28 / 33 / 37 | Uncommon "2": tooltip says 12, the stat is +19 % (text slip). Plus: 28 / 32 / 37 (R / E / L), 2Plus: 30 / 34 / 39; ++: 40 vs 42 |
+
+**Proposed target: the base record, for all 13 items** (owner to confirm; the data lives in one place,
+`LACC5Table()` in `r6/scripts/LootAndCrafting/Cyberware.reds`).
+
+- The "2" record is only correct while it sits in a slot with the perk at level 3; vanilla creates and deletes it
+  there. A loose "2" copy (left over after an interrupted swap, a respec or another mod) is a stray: converting it back
+  to the base record loses nothing, because vanilla boosts it again when it is installed.
+- The other direction ("2" as the target) is unsafe: an installed "2" record without its original is deleted by
+  vanilla when it is unequipped (`PowerUpCyberwareEffector.Uninitialize`), and it would grant the perk bonus without
+  the perk. The mechanism therefore offers only "Base" or "Keep" per item.
+- Installed cyberware is never touched, and the ripperdoc side-upgrade path is left as it is: hiding it would remove
+  the perk's effect. This differs from the original scope item 7 ("hide or redirect the side-upgrade path") because of
+  the finding above.
+- Vanilla data slips found on the way (no fix implemented): Feen-X (all tiers), Kinetic Frame Rare and Universal
+  Booster Uncommon get no boost from the perk; Kinetic Frame Legendary "2" adds +40 Armor more than the other tiers;
+  Rara Avis Uncommon "2" shows a wrong tooltip value. A TweakXL data fix is possible if wanted.

@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Sell-price modifiers by quality. These records are appended to the sellPrice
+# list of item records by LACPriceTweak (r6/scripts/LootAndCrafting/Tweaks.reds);
+# their values are written from Mod Settings (Prices.reds). The values below
+# are the defaults (Common 5 %, Uncommon 15 %, Rare 40 %, Epic 80 %,
+# Legendary 100 %), so prices are right even before the settings are read.
+#
+# Weapons and clothing (quality rolled per item): straight line through the
+# Common and Legendary factors, M * (1 + A + B * Quality):
+#   M = Legendary, A = Common / Legendary - 1, B = (Legendary - Common) / (4 * Legendary).
+# Fixed-quality records (mods, cyberware, quickhacks): one factor per tier.
+
+LootAndCrafting.SellWeaponM:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.0000
+
+LootAndCrafting.SellWeaponA:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: AdditiveMultiplier
+  value: -0.9500
+
+LootAndCrafting.SellWeaponB:
+  $type: CombinedStatModifier
+  statType: BaseStats.Price
+  modifierType: AdditiveMultiplier
+  refStat: BaseStats.Quality
+  refObject: Item
+  opSymbol: "*"
+  value: 0.2375
+
+LootAndCrafting.SellClothingM:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.0000
+
+LootAndCrafting.SellClothingA:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: AdditiveMultiplier
+  value: -0.9500
+
+LootAndCrafting.SellClothingB:
+  $type: CombinedStatModifier
+  statType: BaseStats.Price
+  modifierType: AdditiveMultiplier
+  refStat: BaseStats.Quality
+  refObject: Item
+  opSymbol: "*"
+  value: 0.2375
+
+# Iconic weapons: the Legendary factor.
+LootAndCrafting.SellIconic:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.0
+
+LootAndCrafting.SellModsQ0:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.05
+
+LootAndCrafting.SellModsQ1:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.15
+
+LootAndCrafting.SellModsQ2:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.40
+
+LootAndCrafting.SellModsQ3:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.80
+
+LootAndCrafting.SellModsQ4:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.00
+
+LootAndCrafting.SellCyberQ0:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.05
+
+LootAndCrafting.SellCyberQ1:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.15
+
+LootAndCrafting.SellCyberQ2:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.40
+
+LootAndCrafting.SellCyberQ3:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.80
+
+LootAndCrafting.SellCyberQ4:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.00
+
+LootAndCrafting.SellHacksQ0:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.05
+
+LootAndCrafting.SellHacksQ1:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.15
+
+LootAndCrafting.SellHacksQ2:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.40
+
+LootAndCrafting.SellHacksQ3:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 0.80
+
+LootAndCrafting.SellHacksQ4:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 1.00

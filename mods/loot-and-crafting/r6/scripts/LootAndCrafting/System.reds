@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// State of the mod: settings, runtime TweakDB values (loot, prices, quest
+// tags), the pickup queue for auto-disassembly and duplicate swaps, and the
+// session scan. Nothing is saved: the system has no persistent fields.
+
+module LootAndCrafting
+
+enum LACPendingKind {
+  Scrap = 0,
+  Swap = 1,
+}
+
+public class LACPending {
+  public let itemID: ItemID;
+  public let time: Float;
+  public let silent: Bool;
+  public let kind: LACPendingKind;
+  public let cls: LACClass;
+}
+
+public class LACFlushCallback extends DelayCallback {
+  public let system: wref<LACSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.Flush();
+    }
+  }
+}
+
+public class LACScanCallback extends DelayCallback {
+  public let system: wref<LACSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.SessionScan();
+    }
+  }
+}
+
+public class LACSystem extends ScriptableSystem {
+  // Seconds between a loot interaction and an item add that still count as one.
+  private let m_lootWindow: Float = 1.0;
+  // Pickups of one burst (loot all) are collected this long, then decided together.
+  private let m_flushDelay: Float = 0.3;
+  // Delay of the session scan after the player is attached (equipment settles first).
+  private let m_scanDelay: Float = 5.0;
+
+  private let m_settings: ref<LACSettings>;
+  private let m_lastLootTime: Float;
+  private let m_queue: array<ref<LACPending>>;
+  private let m_flushPending: Bool;
+  private let m_scanPending: Bool;
+  private let m_otherScrapper: Bool;
+  private let m_c5: ref<LACC5Map>;
+
+  public func OnAttach() {
+    this.m_lastLootTime = -1.0;
+    this.m_settings = LACSettings.Create();
+    this.m_otherScrapper = LACOtherScrapperInstalled();
+    LACRegisterChangeListener(this);
+    this.ApplyTweakValues();
+  }
+
+  public func OnDetach() {
+    LACUnregisterChangeListener(this);
+    if IsDefined(this.m_settings) {
+      this.m_settings.Release();
+    }
+  }
+
+  public static func Get(game: GameInstance) -> ref<LACSystem> {
+    return GameInstance.GetScriptableSystemsContainer(game).Get(n"LootAndCrafting.LACSystem") as LACSystem;
+  }
+
+  public func GetSettings() -> ref<LACSettings> {
+    if !IsDefined(this.m_settings) {
+      this.m_settings = LACSettings.Create();
+    }
+    return this.m_settings;
+  }
+
+  public func IsOtherScrapperInstalled() -> Bool {
+    return this.m_otherScrapper;
+  }
+
+  private func Now() -> Float {
+    return EngineTime.ToFloat(GameInstance.GetTimeSystem(this.GetGameInstance()).GetSimTime());
+  }
+
+  public func Debug(msg: String) {
+    LACDebug(this.m_settings, msg);
+  }
+
+  // Mod Settings calls this after any settings page was applied.
+  public cb func OnModSettingsChange() -> Void {
+    this.ApplyTweakValues();
+    let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
+    if IsDefined(player) {
+      LACApplyQuestTags(this, player);
+      this.ScheduleScan(0.5);
+    }
+  }
+
+  private func ApplyTweakValues() {
+    let s: ref<LACSettings> = this.GetSettings();
+    if !LACHasTweakXL() {
+      LACLog("TweakXL not found: loot, price and quest-tag changes are off");
+      return;
+    }
+    let loot: Bool = LACApplyLoot(s);
+    let prices: Int32 = LACApplyPrices(s);
+    this.Debug("tweak values applied: loot changed " + BoolToString(loot) + ", price records changed "
+      + IntToString(prices));
+  }
+
+  // Called from PlayerPuppet.OnGameAttached (Pickup.reds).
+  public func OnPlayerAttached(player: ref<PlayerPuppet>) {
+    this.m_lastLootTime = -1.0;
+    ArrayClear(this.m_queue);
+    LACApplyQuestTags(this, player);
+    this.ScheduleScan(this.m_scanDelay);
+  }
+
+  // ----- pickup -----
+
+  public func OnLootInteraction() {
+    this.m_lastLootTime = this.Now();
+  }
+
+  // Called after vanilla handled the add. Must stay cheap: most adds return
+  // after one type lookup.
+  public func OnItemAdded(player: ref<PlayerPuppet>, evt: ref<ItemAddedEvent>) {
+    let id: ItemID = evt.itemID;
+    if !ItemID.IsValid(id) {
+      return;
+    }
+    let s: ref<LACSettings> = this.GetSettings();
+    if s.swapQuestPing && ItemID.GetTDBID(id) == LACQuestPingID() {
+      this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Swap, LACClass.None);
+      return;
+    }
+    if this.m_otherScrapper {
+      return;
+    }
+    let c: LACClass = LACClassify(RPGManager.GetItemType(id));
+    if Equals(c, LACClass.None) || s.MaxFor(c) <= 0 {
+      return;
+    }
+    this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Scrap, c);
+  }
+
+  private func Enqueue(id: ItemID, silent: Bool, kind: LACPendingKind, c: LACClass) {
+    let p: ref<LACPending> = new LACPending();
+    p.itemID = id;
+    p.time = this.Now();
+    p.silent = silent;
+    p.kind = kind;
+    p.cls = c;
+    ArrayPush(this.m_queue, p);
+    if !this.m_flushPending {
+      this.m_flushPending = true;
+      let cb: ref<LACFlushCallback> = new LACFlushCallback();
+      cb.system = this;
+      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_flushDelay, false);
+    }
+  }
+
+  public func Flush() {
+    this.m_flushPending = false;
+    let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
+    let queue: array<ref<LACPending>> = this.m_queue;
+    ArrayClear(this.m_queue);
+    if !IsDefined(player) {
+      return;
+    }
+    for p in queue {
+      if Equals(p.kind, LACPendingKind.Swap) {
+        LACTrySwapQuestPing(this, player, p.itemID);
+      } else {
+        this.TryScrap(player, p);
+      }
+    }
+  }
+
+  private func TryScrap(player: ref<PlayerPuppet>, p: ref<LACPending>) {
+    let game: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(game);
+    let data: wref<gameItemData> = ts.GetItemData(player, p.itemID);
+    if !IsDefined(data) {
+      return; // consumed, merged or moved meanwhile
+    }
+    let s: ref<LACSettings> = this.GetSettings();
+    let f: LACScrapFacts;
+    f.otherScrapper = this.m_otherScrapper;
+    f.maxQuality = s.MaxFor(p.cls);
+    f.tier = LACTierFromStat(data.GetStatValueByType(gamedataStatType.Quality));
+    f.silent = p.silent;
+    f.purchased = data.HasStatData(gamedataStatType.ItemPurchasedAtVendor);
+    f.crafted = RPGManager.IsItemCrafted(data);
+    f.onlyLooted = s.onlyLooted;
+    f.looted = LACIsLooted(p.time, this.m_lastLootTime, this.m_lootWindow);
+    f.protectedItem = this.IsProtected(player, data, p.itemID);
+    f.equipped = RPGManager.IsItemEquipped(player, p.itemID);
+    f.favourite = UIScriptableSystem.GetInstance(game).IsItemPlayerFavourite(p.itemID);
+    f.broken = RPGManager.IsItemBroken(data);
+    f.canDisassemble = RPGManager.CanItemBeDisassembled(game, data);
+    let v: LACVerdict = LACDecide(f);
+    this.Debug("pickup " + LACItemName(p.itemID) + " tier " + IntToString(f.tier) + ": " + LACVerdictName(v));
+    if NotEquals(v, LACVerdict.Scrap) {
+      return;
+    }
+    let qty: Int32 = ts.GetItemQuantity(player, p.itemID);
+    if qty <= 0 {
+      return;
+    }
+    let name: String = UIItemsHelper.GetItemName(TweakDBInterface.GetItemRecord(ItemID.GetTDBID(p.itemID)), data);
+    ItemActionsHelper.DisassembleItem(player, p.itemID, qty);
+    if s.logScrapped {
+      GameInstance.GetActivityLogSystem(game).AddLog("Auto-disassembled: " + name);
+    }
+  }
+
+  private func IsProtected(player: ref<PlayerPuppet>, data: wref<gameItemData>, id: ItemID) -> Bool {
+    if data.HasTag(n"Quest") || data.HasTag(n"UnequipBlocked") || data.HasTag(n"IconicWeapon")
+      || data.HasTag(n"DeprecatedIconic") || data.HasTag(n"Recipe") || data.HasTag(n"HideInUI")
+      || data.HasTag(n"IgnoreInventory") || data.HasTag(n"TakeAndEquip") || data.HasTag(n"PermanentFood")
+      || data.HasTag(n"PermanentHealthFood") || data.HasTag(n"PermanentStaminaFood")
+      || data.HasTag(n"PermanentMemoryFood") {
+      return true;
+    }
+    if RPGManager.IsItemIconic(data) || Equals(RPGManager.GetItemDataQuality(data), gamedataQuality.Iconic) {
+      return true;
+    }
+    let rec: TweakDBID = ItemID.GetTDBID(id);
+    let deny: array<TweakDBID> = LACScrapDenyList();
+    if ArrayContains(deny, rec) {
+      return true;
+    }
+    if Equals(RPGManager.GetItemCategory(id), gamedataItemCategory.Cyberware) {
+      // A cyberware whose boosted copy is installed counts as installed, and
+      // a boosted copy itself belongs to the perk mechanism.
+      if EquipmentSystem.GetData(player).IsSideUpgradeEquipped(id) {
+        return true;
+      }
+      if this.C5().IsSideVariant(rec) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ----- session scan: duplicate swaps and skeleton normalization -----
+
+  public func ScheduleScan(delay: Float) {
+    if this.m_scanPending {
+      return;
+    }
+    this.m_scanPending = true;
+    let cb: ref<LACScanCallback> = new LACScanCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, delay, false);
+  }
+
+  public func SessionScan() {
+    this.m_scanPending = false;
+    let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
+    if !IsDefined(player) {
+      return;
+    }
+    let s: ref<LACSettings> = this.GetSettings();
+    // Facts are certainly restored by now; re-check the quest tags.
+    LACApplyQuestTags(this, player);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.GetGameInstance());
+    let list: array<wref<gameItemData>>;
+    ts.GetItemList(player, list);
+    let ids: array<ItemID>;
+    for d in list {
+      if IsDefined(d) {
+        ArrayPush(ids, d.GetID());
+      }
+    }
+    let swapped: Int32 = 0;
+    let normalized: Int32 = 0;
+    for id in ids {
+      let rec: TweakDBID = ItemID.GetTDBID(id);
+      if s.swapQuestPing && rec == LACQuestPingID() {
+        if LACTrySwapQuestPing(this, player, id) {
+          swapped += 1;
+        }
+      } else if s.swapCoronation && rec == LACQuestCoronationID() {
+        if LACTrySwapCoronation(this, player, id) {
+          swapped += 1;
+        }
+      } else if s.normalizeSkeleton && this.C5().IsSideVariant(rec) {
+        if LACNormalizeSkeleton(this, player, id) {
+          normalized += 1;
+        }
+      }
+    }
+    this.Debug("session scan: " + IntToString(ArraySize(ids)) + " items, " + IntToString(swapped) + " swapped, "
+      + IntToString(normalized) + " normalized");
+  }
+
+  public func C5() -> ref<LACC5Map> {
+    if !IsDefined(this.m_c5) {
+      this.m_c5 = LACC5Map.Build();
+    }
+    return this.m_c5;
+  }
+}
+
+// Settings for static contexts (UI hooks without a system reference).
+public func LACSettingsNow() -> ref<LACSettings> {
+  let sys: ref<LACSystem> = LACSystem.Get(GetGameInstance());
+  if !IsDefined(sys) {
+    return null;
+  }
+  return sys.GetSettings();
+}

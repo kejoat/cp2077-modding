@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Johannes Skalla -->
+<!-- Optional (needs Input Loader): a rebindable key for "Unequip weapon mods" in menus.
+     The key is set in Mod Settings (Loot & Crafting > Weapon mods > Unequip key). With the default
+     (middle mouse) the game's own unequip key is used and this file is not needed. -->
+<bindings>
+	<context name="UIMenu" append="true">
+		<action name="LootAndCraftingUnequipMod" map="LootAndCraftingUnequipMod_Button" priority="-1" />
+	</context>
+	<mapping name="LootAndCraftingUnequipMod_Button" type="Button">
+		<button id="IK_MiddleMouse" overridableUI="LootAndCraftingUnequipModKey" />
+	</mapping>
+	<acceptedEvents action="LootAndCraftingUnequipMod">
+		<event name="BUTTON_RELEASED" />
+	</acceptedEvents>
+</bindings>

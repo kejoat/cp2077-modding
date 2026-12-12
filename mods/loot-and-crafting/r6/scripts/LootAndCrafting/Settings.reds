@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Settings page (Mods > Loot & Crafting) through Mod Settings. Without Mod
+// Settings installed the defaults below apply. The system registers one
+// instance as a listener; changes apply at once where the game allows it.
+
+module LootAndCrafting
+
+// Highest quality that is auto-disassembled for an item class. None = off.
+enum LACMaxQuality {
+  None = 0,
+  Common = 1,
+  Uncommon = 2,
+  Rare = 3,
+  Epic = 4,
+  Legendary = 5,
+}
+
+public class LACSettings {
+  // Loot
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Loot")
+  @runtimeProperty("ModSettings.category.order", "0")
+  @runtimeProperty("ModSettings.displayName", "No broken weapons in loot")
+  @runtimeProperty("ModSettings.description", "Enemies no longer drop broken weapons. Off: the vanilla chance returns (if the game picks up the change without a restart). Weapons already lying around stay as they are.")
+  public let noBrokenLoot: Bool = true;
+
+  // Sell prices
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Scale sell prices by quality")
+  @runtimeProperty("ModSettings.description", "What vendors pay you depends on the item's quality, in percent of the vanilla price. Buying stays vanilla.")
+  public let priceScaling: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Common (%)")
+  @runtimeProperty("ModSettings.description", "Sell price of Common items in percent of vanilla.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "1")
+  public let sellCommon: Int32 = 5;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Uncommon (%)")
+  @runtimeProperty("ModSettings.description", "Sell price of Uncommon items in percent of vanilla. Weapons and clothing use a straight line between the Common and Legendary values instead (game limit, see the readme).")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "1")
+  public let sellUncommon: Int32 = 15;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Rare (%)")
+  @runtimeProperty("ModSettings.description", "Sell price of Rare items in percent of vanilla. Weapons and clothing use a straight line between the Common and Legendary values instead.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "1")
+  public let sellRare: Int32 = 40;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Epic (%)")
+  @runtimeProperty("ModSettings.description", "Sell price of Epic items in percent of vanilla. Weapons and clothing use a straight line between the Common and Legendary values instead.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "1")
+  public let sellEpic: Int32 = 80;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Legendary and iconic (%)")
+  @runtimeProperty("ModSettings.description", "Sell price of Legendary items and of iconic weapons in percent of vanilla.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "1")
+  public let sellLegendary: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Weapons")
+  @runtimeProperty("ModSettings.description", "Apply the scaling to weapons (straight line between Common and Legendary; iconic weapons use the Legendary value).")
+  public let priceWeapons: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Clothing")
+  @runtimeProperty("ModSettings.description", "Apply the scaling to clothing (vanilla clothing has no quality factor; straight line between Common and Legendary).")
+  public let priceClothing: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Weapon mods and attachments")
+  @runtimeProperty("ModSettings.description", "Apply the scaling to weapon mods, scopes and muzzles (exact per quality).")
+  public let priceMods: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Cyberware and cyberware mods")
+  @runtimeProperty("ModSettings.description", "Apply the scaling to cyberware and cyberware mods (exact per quality).")
+  public let priceCyberware: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Sell prices")
+  @runtimeProperty("ModSettings.displayName", "Quickhacks")
+  @runtimeProperty("ModSettings.description", "Apply the scaling to quickhacks (exact per quality).")
+  public let priceQuickhacks: Bool = true;
+
+  // Auto-disassemble
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Ranged weapons up to")
+  @runtimeProperty("ModSettings.description", "Picked-up ranged weapons up to this quality are disassembled at once. Never: quest items, iconics, equipped items, favourites. Turns itself off when Smarter Scrapper is installed.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxRanged: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Melee weapons up to")
+  @runtimeProperty("ModSettings.description", "Picked-up melee weapons up to this quality are disassembled at once.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxMelee: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Clothing up to")
+  @runtimeProperty("ModSettings.description", "Picked-up clothing up to this quality is disassembled at once. Its look stays in the wardrobe. Outfits are never touched.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxClothing: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Weapon mods and attachments up to")
+  @runtimeProperty("ModSettings.description", "Picked-up weapon mods, scopes and muzzles up to this quality are disassembled at once.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxWeaponMods: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Cyberware mods up to")
+  @runtimeProperty("ModSettings.description", "Picked-up cyberware mods up to this quality are disassembled at once.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxCyberMods: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Quickhacks up to")
+  @runtimeProperty("ModSettings.description", "Picked-up quickhacks up to this quality are disassembled at once.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxQuickhacks: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Food and drink up to")
+  @runtimeProperty("ModSettings.description", "Picked-up food and drinks up to this quality are disassembled at once (the whole stack). Grenades, inhalers and injectors are never touched.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxFood: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Junk and jewellery up to")
+  @runtimeProperty("ModSettings.description", "Picked-up junk up to this quality is disassembled at once (the whole stack).")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxJunk: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Cyberware up to")
+  @runtimeProperty("ModSettings.description", "Picked-up loose cyberware (airdrops, chests) up to this quality is disassembled at once.")
+  @runtimeProperty("ModSettings.displayValues.None", "Off")
+  public let maxCyberware: LACMaxQuality = LACMaxQuality.None;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Only looted items")
+  @runtimeProperty("ModSettings.description", "Only items taken from bodies, containers or the ground. Off: every pickup counts except purchases, crafted items and quest grants.")
+  public let onlyLooted: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Show in activity log")
+  @runtimeProperty("ModSettings.description", "Write a line to the activity log for every auto-disassembled item.")
+  public let logScrapped: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Spare installed mods")
+  @runtimeProperty("ModSettings.description", "Before a weapon is disassembled (by hand or automatically), its installed mods, scopes and muzzles go back to the inventory instead of being destroyed.")
+  public let spareMods: Bool = false;
+
+  // Weapon mods
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapon mods")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Unequip weapon mods")
+  @runtimeProperty("ModSettings.description", "In a weapon's mod view, the key below removes an installed weapon mod and puts it back in the inventory. Vanilla only lets you remove scopes and muzzles.")
+  public let unequipMods: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapon mods")
+  @runtimeProperty("ModSettings.displayName", "Unequip key")
+  @runtimeProperty("ModSettings.description", "Default: middle mouse (the game's own unequip key; R and the pad's Y work too). Another key needs Input Loader.")
+  public let LootAndCraftingUnequipModKey: EInputKey = EInputKey.IK_MiddleMouse;
+
+  // Recipes
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Hide lower recipes")
+  @runtimeProperty("ModSettings.description", "The crafting list shows only the best known quality of each item. Display only: nothing is forgotten, and turning this off shows all again.")
+  public let hideLowerRecipes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Merge same-quality duplicates")
+  @runtimeProperty("ModSettings.description", "With Hide lower recipes: also show only one recipe when the same item is known twice at the same quality.")
+  public let collapseSameTier: Bool = true;
+
+  // Duplicates
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Duplicate items")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Replace the tutorial Ping")
+  @runtimeProperty("ModSettings.description", "After the prologue, a loose copy of the tutorial Ping (a quest item) becomes the normal Ping, or is removed if you already own a Ping. An installed copy is left alone until you remove it.")
+  public let swapQuestPing: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Duplicate items")
+  @runtimeProperty("ModSettings.displayName", "Replace the quest Coronation")
+  @runtimeProperty("ModSettings.description", "If the quest copy of Coronation ever stays in your inventory after its quest, it becomes the real iconic revolver.")
+  public let swapCoronation: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Duplicate items")
+  @runtimeProperty("ModSettings.displayName", "Dying Night: drop quest tag")
+  @runtimeProperty("ModSettings.description", "After the prologue, the prologue copy of Dying Night loses its quest tag, so it can be sold like other iconics.")
+  public let untagDyingNight: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Duplicate items")
+  @runtimeProperty("ModSettings.displayName", "Nomad Nova: drop quest tag")
+  @runtimeProperty("ModSettings.description", "After the prologue, the Nomad start's DR5 Nova loses its quest tag, so it can be sold or disassembled.")
+  public let untagNomadNova: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Duplicate items")
+  @runtimeProperty("ModSettings.displayName", "Normalize skeleton cyberware")
+  @runtimeProperty("ModSettings.description", "Experimental, off until confirmed. Loose (not installed) boosted copies of skeleton cyberware from the License to Chrome perk are turned back into the normal item. Installed cyberware is never touched.")
+  public let normalizeSkeleton: Bool = false;
+
+  // Debug
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Debug log")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: pickup decisions, price and loot values, swaps and recipe filtering.")
+  public let debugLog: Bool = false;
+
+  public static func Create() -> ref<LACSettings> {
+    let s: ref<LACSettings> = new LACSettings();
+    LACRegisterSettings(s);
+    return s;
+  }
+
+  public func Release() {
+    LACUnregisterSettings(this);
+  }
+
+  public func MaxFor(c: LACClass) -> Int32 {
+    switch c {
+      case LACClass.Ranged:
+        return EnumInt(this.maxRanged);
+      case LACClass.Melee:
+        return EnumInt(this.maxMelee);
+      case LACClass.Clothing:
+        return EnumInt(this.maxClothing);
+      case LACClass.WeaponMod:
+        return EnumInt(this.maxWeaponMods);
+      case LACClass.CyberMod:
+        return EnumInt(this.maxCyberMods);
+      case LACClass.Quickhack:
+        return EnumInt(this.maxQuickhacks);
+      case LACClass.Food:
+        return EnumInt(this.maxFood);
+      case LACClass.Junk:
+        return EnumInt(this.maxJunk);
+      case LACClass.Cyberware:
+        return EnumInt(this.maxCyberware);
+      default:
+        return 0;
+    }
+  }
+
+  // Sell factor per quality tier (0 Common .. 4 Legendary) as a fraction.
+  public func SellFactor(tier: Int32) -> Float {
+    switch tier {
+      case 0:
+        return Cast<Float>(this.sellCommon) / 100.0;
+      case 1:
+        return Cast<Float>(this.sellUncommon) / 100.0;
+      case 2:
+        return Cast<Float>(this.sellRare) / 100.0;
+      case 3:
+        return Cast<Float>(this.sellEpic) / 100.0;
+      default:
+        return Cast<Float>(this.sellLegendary) / 100.0;
+    }
+  }
+}
+
+// Mod Settings is optional: these compile to no-ops without it.
+@if(ModuleExists("ModSettingsModule"))
+public func LACRegisterSettings(s: ref<LACSettings>) {
+  ModSettings.RegisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func LACRegisterSettings(s: ref<LACSettings>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func LACUnregisterSettings(s: ref<LACSettings>) {
+  ModSettings.UnregisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func LACUnregisterSettings(s: ref<LACSettings>) {}
+
+// Change notifications (ModSettings calls OnModSettingsChange on the listener).
+@if(ModuleExists("ModSettingsModule"))
+public func LACRegisterChangeListener(listener: ref<IScriptable>) {
+  ModSettings.RegisterListenerToModifications(listener);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func LACRegisterChangeListener(listener: ref<IScriptable>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func LACUnregisterChangeListener(listener: ref<IScriptable>) {
+  ModSettings.UnregisterListenerToModifications(listener);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func LACUnregisterChangeListener(listener: ref<IScriptable>) {}

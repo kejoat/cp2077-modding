@@ -22,6 +22,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.1.0 built (tagging), not yet tested in game |
 | [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint (cat petting coming later) | 0.1.0 built, not yet tested in game |
 | [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.0 built, not yet tested in game |
+| [loot-and-crafting](mods/loot-and-crafting/) | No broken loot, sell value by quality, opt-in auto-disassemble per type and quality, recipe cleanup, duplicate-item fixes, unequip weapon mods without scrapping | 0.1.0 built, not yet tested in game |
 | [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.0 built, not yet tested in game |
 
 Each mod folder has its own README with requirements and install steps.

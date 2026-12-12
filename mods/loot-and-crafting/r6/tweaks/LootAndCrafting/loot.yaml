@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# No broken weapons in NPC loot. The only LootInjectionSettings record of the
+# game (characters/loot_injection.tweak) is the default loot injection of every
+# NPC. Vanilla: brokenChance 0.60, brokenOverrideChance 0.5.
+# Applied when TweakDB is built, so it works even if the runtime toggle in
+# Mod Settings does not reach the native loot injection.
+LootInjection.DefaultLootInjectionSettings:
+  brokenChance: 0.0
+  brokenOverrideChance: 0.0
