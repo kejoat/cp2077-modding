@@ -1,0 +1,282 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# better-hacking: design
+
+Status: research and design only, nothing is implemented yet. Research date: 2026-12. Scripts were checked against the
+2.51 script bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). TweakDB facts come from the REDmod tweak
+sources that ship with the game. Their patch level is not stated, but they match the 2.51 scripts wherever both were
+checked. **[unverified]** marks anything that has not been confirmed in the game or the dump.
+
+Goal: replace "Ping Tags Enemies - CET" (Nexus 14256) with a redscript-only mod with its settings in Mod Settings:
+(1) the Ping quickhack auto-tags what it reveals, with each type switchable; (2) a tag budget so tags are never
+overloaded or left as ghosts; (3) **holding** the tag key un-tags every tagged object of the same type as the target.
+
+## 1. Verified vanilla mechanics
+
+### 1.1 Ping
+
+- Quickhack `QuickHack.PingHack` (and `PingLvl2..4Hack`) applies `BaseStatusEffect.Ping` / `PingLevel2..4PlusPlus` to
+  the target. Gameplay tags: `Ping`, `Stealth` (plus `Ping2`...). Its effector is `PingSquadEffector`.
+- `PingSquadEffector.ActionOn` → `MarkSquad(true)`: it applies `BaseStatusEffect.PingMarkStatusEffect` (or
+  `PingLvl2/Lvl4/Lvl4PlusPlusMarkStatusEffect`, tags `Ping`, `PingMark`, `Stealth`) to every **squadmate** except the
+  target, with the player as instigator. A squad that is already marked (`NetworkSystem.IsSquadMarkedWithPing`) is
+  skipped. While the effect runs, Ping on the same squad does not fire again. This explains the original's "short
+  delay before ping can tag again".
+- `ScriptedPuppet.OnStatusEffectApplied`: for a status effect tagged `Ping` it sends
+  `SendForceRevealObjectEvent(this, true, n"PingQuickhack")`, **except for NPCs that can quickhack (netrunners)**,
+  which get only an `ENEMY_NETRUNNER` forced highlight. `OnStatusEffectRemoved` reverts it.
+- Devices: the `PingSquad` action → `ScriptedPuppetPS.OnPingSquad` → `DeviceLink.PingDevicesNetwork()` queues a
+  `PingDevice` action on each access point → `Device.OnActionPing` → `PulseNetwork(true)` → NetworkSystem space ping.
+  Network links (`SNetworkLinkData`, with `isPing`, `linkType`, `revealMaster/Slave`) then reach each device as a
+  `RevealDeviceRequest`. `Device.OnRevealDeviceRequest` turns that into a `RevealObjectEvent` with reason `network`.
+  A Ping on a device (`DeviceAction.PingDevice`, `ShouldForward()` true) runs the same chain.
+  **[the middle steps are inferred: links are registered natively]**
+- The network reveal of focus-mode scanning also uses the reason `network`, and `StartPingingNetwork` runs when a
+  device is scanned. The reveal reason alone therefore cannot tell Ping from scanning.
+- Limits in the active preset `Network.NetworkKnown_NoBreach`: `pingRange` 35 m, `maxFreePingLinks` 33,
+  `networkRevealDuration` 1.6 s, and at most 10 active pings (`NetworkSystem.IsActivePingsLimitReached`, `> 10`).
+  Past these limits some enemies or devices are never revealed. This is the original's "in crowded areas some are not
+  revealed" **[inferred]**.
+- `Intelligence_60_Ping` (a perk aura that pings within 10 m) inherits from `PingMarkStatusEffect`, so it also carries
+  `Ping`. It is not the quickhack. Its extra tag `Int60_Ping` tells it apart.
+
+### 1.2 Tagging
+
+- `GameObject.TagObject(obj)` / `UntagObject(obj)` (static) queue `TagObjectRequest` / `UnTagObjectRequest` on the
+  scriptable system `FocusModeTaggingSystem`. `TagObject` returns early unless `obj.CanBeTagged()` is true.
+- `FocusModeTaggingSystem.TagObject` (private) does: `CanTag()` (player has `HasCybereye` and no `NoScanning`) →
+  native `ScanningController.TagObject` → `RevealObjectEvent` (reason `tag`, the outline through walls) →
+  `UI_Scanner.LastTaggedTarget` → `HUDManager` `TagStatusNotification` (`HUDActor.SetTagged` plus a HUD job for the
+  actor) → `RegisterObjectToBlackboard`.
+- `TaggedObjectsList.taggedObjectsList` is a blackboard `Variant` that holds `[wref<GameObject>]`. Each tag or untag
+  copies the whole array out, cleans out null refs, inserts or removes one entry and writes it back (`SetVariant` signals
+  the listeners), so the cost grows linearly with the number of tags. The listeners are player-controlled
+  cameras and turrets in **tag-kill mode** (`SensorDevice.OnKillTaggedTarget` attacks the first live tagged object).
+- `UntagObject` also queues an `UpdateNetworkVisualisationRequest` while in focus mode. `UntagAll` (`RequestUntagAll`)
+  calls native `UntagAll` and then sends that request **once per object**.
+- `IsTaggedinFocusMode()` = native `ScanningController.IsTagged`. Tags survive streaming: `GameObject.OnPostInitialize`
+  re-tags an object the controller still knows. Whether tags of despawned entities are ever freed is
+  **[unverified]**. They cannot be untagged by script, because the API takes a `GameObject`.
+- Other vanilla tag sources: status effects tagged `AutoTag` (EMP, some weapon mods) tag on apply. When the last one
+  ends, `UntagObject` runs, **even if the player or Ping tagged the NPC**. Cameras and turrets with
+  `CanTagEnemies` tag what they see. Linked clues and loot tag too. Vanilla untags devices on `DeactivateDevice`,
+  turrets on death, and loot when it is emptied. Dead NPCs stay tagged **[unverified in game]**.
+
+### 1.3 Rendering and the real limit
+
+- A tagged NPC or device shows a `gamemappinsStealthMappin` (`StealthMappinController.OnUpdate`:
+  `EnableVisibilityThroughWalls(... || isTagged)`, tagged container visible) plus the outline through walls.
+- **Stealth marker pool** (native, found by the author of the original mod, MIT repo "TagMarkerAtlasFix"): 32 slots,
+  a 1024×1024 atlas, 256 px logical tiles in a 3840×2160 space. At 4K only 4×4 = **16 markers** fit. The 17th tag
+  becomes a "ghost tag": the outline shows but the arrow does not, the marker stays in `WorldMappins_QueueHolder`, and
+  untag/retag stops working. By the same arithmetic, all 32 fit at ≤1440p (6×6) **[derived]**. Their RED4ext fix
+  enlarges the atlas but accepts only the 2.50 exe, so it does not load on 2.51.
+- No vanilla script constant limits the number of tags. The limit is the marker atlas, and the cost per tag is the
+  blackboard copy, a HUD job and one marker widget that is updated every frame.
+
+### 1.4 Tag key input
+
+- `FocusModeTaggingSystem.Register` → `RegisterInputListenerWithOwner(this, n"TagButton")`.
+  `OnActionWithOwner` acts only when `Vision == 1` (focus mode) **and on `IsButtonJustPressed`**. Target lookup:
+  `UI_Scanner.ScannedObject`, then `TargetingSystem.GetLookAtObject` (a non-revealed object found by the second lookup
+  cannot be tagged, but it can be untagged). The key toggles at once on press.
+- `TagButton` = `Tag_Button` (middle mouse, right stick on a pad). It has **no** `<hold>` entry in
+  `inputContexts.xml`, so no `BUTTON_HOLD_COMPLETE` is sent for it. `ListenerAction` gives
+  `IsButtonJustPressed/Released`, `GetType` (`gameinputActionType`). `DelaySystem.DelayCallback(cb, t,
+  isAffectedByTimeDilation)` returns a `DelayID` that `CancelCallback` cancels. A script timer can therefore detect a
+  hold of any length without Input Loader.
+
+## 2. The original mod (Nexus 14256, CET Lua, by Shaydera, v1.4.0 2026-10-30)
+
+How it works (source v1.2.0 read from a public script dump; v1.3/1.4 only from the changelog):
+`ObserveAfter("ScanningComponent", "OnRevealStateChanged")` tags the owner on `ERevealState.STARTED` when the reason
+is `PingQuickhack` **or `network`** and the type is enabled (NPC, access point, camera via `IsSensor()`, turret, or a
+computer as an active backdoor). It untags cameras on `SensorDevice.TurnOffDevice`/`OnDeath` and access points after a
+successful breach. A CET hotkey runs `RequestUntagAll()`. Settings are kept in a CET overlay or Native Settings UI
+(`config.json`). It is a port of CactusPi3's redscript "Ping Tags Enemies" (9950, 2023, `@wrapMethod` on the same
+callback, NPCs and access points only).
+
+| Problem | Cause (from source or dump) | Our answer |
+| --- | --- | --- |
+| Cameras and computers tagged by hovering in the scanner | Reason `network` is also used for focus-mode network reveals | Tag devices only inside a Ping window opened by a player Ping (3.2) |
+| Turret switch has no effect | `IsSensor()` is true for every `SensorDevice`, turrets included, and is tested before `IsTurret()` | Classify by class: `SecurityTurret` before `SurveillanceCamera` |
+| Enemy netrunners not tagged | Netrunners get no `PingQuickhack` reveal (1.1) | Detect Ping through the status effect tag, not the reveal |
+| Optics cyberware reveals were tagged (fixed in 1.3 with options) | Reveal events from any source | We never listen to reveal events for NPCs |
+| Ghost tags and markers without arrows when many are tagged (4K) | Stealth marker atlas full (1.3) | Tag budget, default 16 (3.3) |
+| Tags pile up: corpses, every pinged squad, forever | No cap, no expiry, death untag optional | Budget, oldest out, untag on death or defeat, optional lifetime, distance sweep |
+| Delay before re-ping tags again | Squad stays marked while Ping is active (1.1) | Vanilla behaviour, unchanged. Re-pinging an already tagged NPC needs nothing |
+| A tag disappears when an Oracle optics timer runs out (user report, cause **[unverified]**) | Probably an `AutoTag` status effect whose removal untags | Optional: re-tag our own auto-tags after an `AutoTag` removal (open question) |
+| Needs CET, overlay settings, a CET keybind | Design choice | redscript, Mod Settings, the vanilla tag key |
+
+**Permissions:** the Nexus API does not return the permissions block, and the mod page refused automated access. No
+licence file is known for 14256 or 9950. We therefore copy **no code**. This design is an independent implementation
+from the vanilla scripts. The owner should check the permissions tab by hand before any credit text is written. Prior
+art worth noting: Clairvoyance (Nexus 13112, redscript) tags by type in Mod Settings and spreads tagging over frames
+with an FPS target, which confirms that tagging in bulk has a cost.
+
+## 3. Feature design
+
+All hooks are `@wrapMethod` and call `wrappedMethod` first. Module `BetterHacking`. State lives in
+`BetterHacking.TagSystem extends ScriptableSystem`: the auto-tag records (`EntityID`, `wref`, type, time), the pending
+candidates, the Ping window end time and the sweep `DelayID`.
+
+### 3.1 Entity type classification (`BTType`)
+
+`NPCPuppet` → **Enemy** (drones and mechs included; skip `IsCrowd()`/`IsCharacterCivilian()`, dead, incapacitated).
+`SecurityTurret` → **Turret**. `SurveillanceCamera` → **Camera**. `AccessPoint` → **AccessPoint**. Any other `Device`
+→ **Device** (computers, sniper nests and so on). Anything else (loot, clues) → **Other**: never auto-tagged and never
+bulk-untagged. For the long press, **AccessPoint and Device form one group, "devices"** (the owner's four groups).
+
+### 3.2 Ping auto-tag (feature 1)
+
+- NPCs: `@wrapMethod(ScriptedPuppet) OnStatusEffectApplied`. Act if `this` is an `NPCPuppet` and the status effect
+  tags contain `Ping` but not `Int60_Ping` (unless that setting is on), the instigator is the local player, and
+  `isNewApplication`. This covers the quickhack target and every `PingMark` squadmate, netrunners included. The same
+  hook opens the **Ping window** (now + 3 s, an internal constant tuned in testing).
+- Ping on a device: `@wrapMethod(Device) OnActionPing` when `evt.ShouldForward()` and the executor is the player →
+  open the window and add the device itself.
+- Devices: `@wrapMethod(Device) OnRevealDeviceRequest`. Act if `shouldReveal`, `linkData.isPing`,
+  `linkType == NETWORK`, the window is open, the type is enabled, and the device is on and powered when
+  "Skip inactive devices" is set.
+- Candidates go to `TagSystem.Enqueue`. Nothing is tagged inside the event. **Batching:** a `DelayCallback` flushes
+  the queue 0.25 s after the first candidate. The flush removes duplicates and objects that are already tagged, applies
+  the distance cap, sorts by priority (Enemy, Turret, Camera, AccessPoint, Device), then by distance, and calls
+  `GameObject.TagObject` until the budget is full. One flush per burst, not one decision per event.
+
+### 3.3 Tag budget and performance (feature 2)
+
+- **Budget** = the size of `taggedObjectsList`, a single blackboard read. Every tag counts, manual tags too. The
+  default is 16, because 16 markers is the measured 4K limit. Players at ≤1440p can raise it to 32.
+- When the budget is full: `ReplaceOldest` (default) untags our own oldest or farthest auto-tags to make room for the
+  new Ping. `SkipNew` keeps the old ones. **Manual tags are never evicted, and the vanilla key is never blocked.**
+- Distance cap for auto-tagging (default 50 m, 0 = off). Optional lifetime (default 0 = until death or untag).
+- Cleanup: `@wrapMethod(NPCPuppet) OnIncapacitated` (death and defeat) → untag, if "Untag dead or defeated" is on (it
+  applies to every NPC tag). `@wrapMethod(SensorDevice) TurnOffDevice` → untag the camera or turret.
+  `@wrapMethod(Device) OnAccessPointMiniGameStatus` (success) → untag the access point. Vanilla already untags
+  destroyed devices. A sweep timer (every 5 s, running only while we hold auto-tags) drops records whose
+  object is gone or was untagged by hand, untags auto-tags beyond `2 × maxDistance` **before** they stream out, and
+  expires the lifetime.
+- Bulk untag goes through the vanilla `GameObject.UntagObject` for each object. The cost grows with the square of the
+  count, but there are at most 32 objects, and the path keeps the HUD, network and blackboard in sync for other mods. A
+  batched `@addMethod(FocusModeTaggingSystem)` is a fallback only if profiling ever demands it.
+
+### 3.4 Long press: bulk untag by type (feature 3)
+
+`@wrapMethod(FocusModeTaggingSystem) OnActionWithOwner`, plus `@addField` for the hold state (`DelayID`, target
+`wref`, group):
+1. When `TagButton` is just pressed in focus mode: resolve the target **before** `wrappedMethod`, with the same order as
+   vanilla (scanner target, then the look-at objects). Store its group and start
+   `DelayCallback(holdCb, holdThreshold, false)`, a real-time timer that time dilation does not slow.
+   Then call `wrappedMethod`: **a short press keeps the vanilla tag/untag on press exactly.**
+2. When `TagButton` is released, or focus mode or the target is lost: `CancelCallback`.
+3. When the timer fires: read `taggedObjectsList`, untag every object of the target's group (the target too, which
+   undoes the tag that the press may just have added), forget our records for them, and optionally play the vanilla
+   untag sound or UI feedback **[to choose]**. With the scope `AllTypes`, `RequestUntagAll()` is used instead.
+   The quirk: a hold on an untagged target briefly tags it before the bulk untag. A clean fix would need deferring
+   vanilla until release, which delays every short press and needs `@replaceMethod`. That is rejected.
+
+### 3.5 Mod Settings (`@runtimeProperty("ModSettings.mod", "Better Hacking")`, class `BetterHacking.Settings`)
+
+| Category | Field | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| General | `enabled` | Bool | true | Master switch |
+| General | `debugLog` | Bool | false | Verbose log |
+| Ping | `tagEnemies` | Bool | true | NPCs revealed by Ping, squadmates included |
+| Ping | `tagCameras` | Bool | true | Surveillance cameras |
+| Ping | `tagTurrets` | Bool | true | Security turrets |
+| Ping | `tagAccessPoints` | Bool | false | Access points |
+| Ping | `tagOtherDevices` | Bool | false | Computers and other network devices |
+| Ping | `skipCivilians` | Bool | true | Never tag crowd or civilian NPCs |
+| Ping | `skipInactiveDevices` | Bool | true | Skip devices that are off or unpowered |
+| Ping | `includePerkPing` | Bool | false | Also the Intelligence 60 ping aura |
+| Limits | `tagBudget` | Int 4..32 | 16 | Most tags in total (4K safe at 16) |
+| Limits | `whenFull` | enum ReplaceOldest/SkipNew | ReplaceOldest | Budget policy for auto-tags |
+| Limits | `maxDistance` | Float 0..100, step 5 | 50 | Auto-tag radius in m, 0 = no limit |
+| Limits | `autoTagLifetime` | Float 0..300, step 10 | 0 | Seconds, 0 = keep |
+| Limits | `untagDead` | Bool | true | Untag NPCs on death or defeat |
+| Limits | `untagDisabledDevices` | Bool | true | Untag on camera or turret off, or a breached access point |
+| Tag key | `holdUntag` | Bool | true | Long press un-tags the group |
+| Tag key | `holdThreshold` | Float 0.3..2.0, step 0.1 | 0.6 | Hold time in seconds |
+| Tag key | `holdScope` | enum SameType/AllTypes | SameType | Group, or everything |
+
+The page reads settings live through a listener, so changes apply at once. Without Mod Settings the defaults apply.
+
+### 3.6 Compatibility
+
+The vanilla tag key is never blocked or delayed. All hooks wrap, so other wraps compose. **Do not run** together with
+14256 or 9950: they would tag twice, ignore the budget and tag again what we evict. Clairvoyance tags everything by
+type and would exceed the budget, so the two are incompatible by design. Turrets in tag-kill mode still attack the
+first tagged object, so auto-tagging changes their pick slightly (vanilla mechanic). `AutoTag` status effects can still
+untag our tags (1.2). A future atlas fix for 2.51 would make a budget of 32 safe at 4K.
+
+## 4. Feasibility
+
+| Feature | Verdict |
+| --- | --- |
+| 1 Ping auto-tag by type | **Feasible, redscript only.** Better detection than the original. The device window timing needs tuning in game |
+| 2 Performance, limits, bugs | **Feasible** for the budget, cleanup and batching. The atlas limit itself cannot be fixed by script (it needs RED4ext, out of scope). Freeing tags of despawned entities is **[unverified]** |
+| 3 Hold to untag by type | **Feasible, redscript only** (timer plus wrap, no Input Loader). One cosmetic quirk on untagged targets |
+
+## 5. Files, dependencies, tests, risks, questions
+
+```
+mods/better-hacking/
+  DESIGN.md  README.md  CHANGELOG.md
+  r6/scripts/BetterHacking/
+    Settings.reds   Types.reds (BTType, classify)   TagSystem.reds (budget, queue, sweep)
+    PingHooks.reds  CleanupHooks.reds   HoldUntag.reds   Log.reds
+```
+
+Dependencies: Cyberpunk 2077 2.51, redscript 1.0.5. Mod Settings 0.2.38 is optional (it needs RED4ext 1.31.1 and
+ArchiveXL 1.28.13). No CET, Codeware, Input Loader or TweakXL.
+
+Tests:
+- Offline: `redscript-cli compile` and `lint` against the 2.51 bundle plus the Mod Settings stubs.
+- In game, by the owner:
+  - Ping a squad with a netrunner: all tagged.
+  - Ping a camera: its network is tagged per switch.
+  - Scanner hover with no Ping: nothing is tagged.
+  - A turret is tagged only when the turret switch is on.
+  - Three squads at 4K with a budget of 16: no ghost tags, oldest out.
+  - A kill untags. Turning a camera off untags it.
+  - Short press tags and untags as in vanilla. A hold of 0.6 s on an enemy clears all enemies but keeps cameras.
+    A hold on an untagged camera clears the cameras.
+  - Controller R3.
+  - Save and load with tags. Streaming out and back in.
+
+Risks:
+- Ping window false positives from scanning during the window.
+- Reveal timing past 3 s on large networks.
+- Wraps on hot callbacks (`OnStatusEffectApplied` for every status effect): keep the early-out cheap (tag check first).
+- `@wrapMethod` access to private `FocusModeTaggingSystem` members has to compile.
+- The REDmod tweak sources may differ from 2.51.
+
+Open questions for the owner:
+1. What output resolution do you play at? It sets the default budget: 16 is 4K-safe, 32 fits ≤1440p.
+2. Default types: enemies, cameras and turrets on; access points and other devices off. Is that right?
+3. Should auto-tags expire (lifetime), or stay until death or untag?
+4. Should "Untag dead or defeated" cover manual tags too (currently yes) or only auto-tags?
+5. Hold groups: are access points and computers one "devices" group, or separate? Do you also want the `AllTypes` scope?
+6. Should we re-tag our auto-tags that an `AutoTag` effect (EMP, Oracle optics?) removes?
+7. Should optics-revealed enemies also be tagged (the original 1.3 option)? Not planned.
+
+## Decisions (2026-12-12)
+
+The mod is renamed from better-tagging to **better-hacking**, so more hacking features can join it later. Tagging is its
+first feature set.
+
+1. **Auto-tag by the pinged target's type:** pinging an enemy tags all enemies in range, but **not netrunners**.
+   **Netrunners are their own type:** pinging one tags all netrunners. Pinging a camera tags all cameras, and the same
+   for turrets and devices. Each type stays switchable.
+2. **Auto-tag lifetime:** a slider from "until gone" to N minutes in 0.5-minute steps. **Default 2 minutes.** Manual
+   tags never expire.
+3. **On death/defeat:** a choice of remove all tags / remove only auto-tags / keep all. **Default: remove all.**
+4. **Hold on the tag key** (a short press stays vanilla):
+   - hold past threshold 1 (**default 1.0 s**): un-tag all of the target's type
+   - hold past threshold 2 (**default 2.0 s**): un-tag everything
+
+   Both thresholds are configurable from 0.5 to 5 s in 0.5 s steps, and threshold 2 must be above threshold 1. On-screen
+   feedback shows which stage is reached.
+5. **Optics auto-tag** (enemies revealed by optics cyberware): a toggle, **default off** (it uses the scarce tag slots). **Re-tag after EMP:** a toggle, **default off**.
+6. Tag budget: default 16, from the native marker pool (≈16 at 4K and above, ≈32 at 1440p and below). The oldest
+   auto-tags drop first; manual tags are never dropped. Raising the pool needs a RED4ext plugin (separate idea issue).
