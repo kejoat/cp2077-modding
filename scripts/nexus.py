@@ -32,8 +32,17 @@ APP_VERSION = "0.1.0"
 class NexusError(RuntimeError):
     pass
 
+def _load_local_env() -> None:
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if os.path.exists(p):
+        for line in open(p, encoding="utf-8"):
+            k, _, v = line.strip().partition("=")
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k == "NEXUS_API_KEY" and v and not os.environ.get(k):
+                os.environ[k] = v
 
 def _key() -> str:
+    _load_local_env()
     key = os.environ.get("NEXUS_API_KEY", "").strip()
     if not key:
         raise NexusError("NEXUS_API_KEY is not set in the environment (see .env.example).")
