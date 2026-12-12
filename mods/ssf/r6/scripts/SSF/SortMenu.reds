@@ -68,9 +68,12 @@ public abstract class SSFSortMenu {
     return null;
   }
 
+  // Called from the two label wraps, which run for every dropdown in the
+  // game (also the main menu's mod browser): never creates or registers the
+  // settings, only reads them.
   public static func Label(id: Int32) -> String {
     let svc: ref<SSFService> = SSFService.Get();
-    let marked: Bool = IsDefined(svc) && svc.GetSettings().keepVanillaSorts;
+    let marked: Bool = IsDefined(svc) && svc.PeekSettings().keepVanillaSorts;
     return SSFSortIds.Label(id, marked);
   }
 
@@ -125,10 +128,16 @@ public abstract class SSFSortMenu {
   }
 }
 
-// Labels of SSF entries, in the open list and on the closed button.
+// Labels of SSF entries, in the open list and on the closed button. These
+// two wraps run for every dropdown of the game: SSF entries exist only after
+// an adapter armed the service, so anything else returns after vanilla.
 @wrapMethod(DropdownElementController)
 public final func Setup(data: ref<DropdownItemData>) {
   wrappedMethod(data);
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(svc) || !svc.IsArmed() {
+    return;
+  }
   let id: Int32 = SSFSortMenu.IdOf(data);
   if SSFSortIds.IsSsf(id) {
     inkTextRef.SetText(this.m_text, SSFSortMenu.Label(id));
@@ -138,6 +147,10 @@ public final func Setup(data: ref<DropdownItemData>) {
 @wrapMethod(DropdownButtonController)
 public final func SetData(data: ref<DropdownItemData>) {
   wrappedMethod(data);
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(svc) || !svc.IsArmed() {
+    return;
+  }
   let id: Int32 = SSFSortMenu.IdOf(data);
   if SSFSortIds.IsSsf(id) {
     inkTextRef.SetText(this.m_label, SSFSortMenu.Label(id));

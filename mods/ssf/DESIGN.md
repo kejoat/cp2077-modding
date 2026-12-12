@@ -352,7 +352,8 @@ repository. Nothing below has been seen in the game yet.
 - **Labels** are written onto the widgets by two small wraps, so they need no localization table; vanilla keys
   (`UI-Sorting-Name`, ...) are reused where they exist.
 - **Remembered state** is one Mod Settings text field ("b=104.2048;vs=112.0": pane, sort id, facet mask), written
-  once when a menu closes (same `ModConfigVarString` + `AcceptChanges` path as Choombox). Global, as decided.
+  at most once per menu, 0.5 s after it closed (same `ModConfigVarString` + `AcceptChanges` path as Choombox, but
+  deferred since 0.1.1, see "Freeze analysis"). Global, as decided.
 - **Search placement**: backpack = appended to the parent panel of the sort button (the category row); vendor / stash
   = the parent of each pane's money display (title row), anchored right with a 560 px gap if it is a canvas. Layout
   offsets in Mod Settings cover surprises.
@@ -370,10 +371,56 @@ repository. Nothing below has been seen in the game yet.
   acts on press. The F release that follows is a `use_item` and is swallowed because the box has focus by then.
 - **Clean Inventory** is detected only by `@if(ModuleExists("CleanInventory"))` (name unconfirmed, nothing of the mod
   is read). The note on the settings page is a separate settings class registered only when detected.
-- **Count** ("shown / total"): every `FilterItem` call schedules one refresh 0.05 s later (view `Size()` vs. source
-  `GetArraySize()`), so vanilla category changes and list refreshes update it too.
+- **Count** ("shown / total"): `FilterItem` only marks the pane dirty; the toolbar polls every 0.25 s while it is
+  attached and redraws (view `Size()` vs. source `GetArraySize()`) when dirty, so vanilla category changes and list
+  refreshes update it too. (0.1.0 started a 0.05 s timer from inside every filter pass; changed in 0.1.1.)
 - **Not done in phase 1**: localized SSF labels (Codeware `ModLocalizationProvider`), "N of M" empty-state text,
   scroll-position handling, timing measurements (no high-resolution script clock), controller search.
+
+### Freeze analysis (issue #20, 0.1.1)
+
+Report: with 0.1.0 deployed (game 2.51, RED4ext CI, Codeware 1.22.0 beta, Mod Settings CI, Input Loader CI,
+redscript 0.5.32, all other mods of this repository) the scripts compile, and the engine watchdog ends the game
+(`engineWatchdog.cpp:224 Watchdog timeout! (120 seconds)`): the main thread hung. Without SSF the game runs. No SSF
+log exists (Red File System was not installed, so the log went nowhere).
+
+Evidence:
+
+- **When:** the watchdog fired 135 s after the script compile (RED4ext log), so the main thread stopped about 15 s
+  after the compile. In the next start without SSF the Mod Settings pages were added at +5 s and the first
+  key-binding override pass ran at +10.8 s after the compile: the hang falls in the main-menu phase, before any
+  backpack, vendor or stash screen.
+- **Script reach at that time (static audit of 0.1.0):** the Codeware service (empty `OnLoad`), the two dropdown
+  label wraps (they also run for the main menu's mod browser dropdowns, but did nothing there: no SSF id), and the
+  hub / vendor guards (in-game menus only). No `while` without a bound, no recursion and no timer in that set. The
+  data views SSF hooks exist only in `BackpackMainGameController` and `FullscreenVendorGameController` (2.51 bundle:
+  one `new BackpackDataView()` and two `new VendorDataView()`), not in the main menu.
+- **What is SSF-specific and active at start without any script:** `r6/input/ssf.xml` (three actions appended to
+  `UIMenu`, Ctrl / F / L3, `overridableUI="ssfFocusKey"`; Input Loader merges it at start and Mod Settings' key
+  binding pass touches it in the main menu) and SSF's Mod Settings properties (the only negative `min` values in the
+  project, a text setting, a mod name with a comma). Neither could be checked without a log of the frozen start.
+
+Ranked causes:
+
+1. **Not proven: a native-side trigger at start** (input file or settings data). It is the only SSF part that is
+   active at the time the hang began. Not fixable in script; the README's first-test plan (start without
+   `ssf.xml`, then with it) separates it from the scripts.
+2. **Mod Settings write-back inside menu callbacks** (real hazard in 0.1.0). `PersistMemory` ran from
+   `DetachOwner`, which the adapters also called from inside their `SetupDropdown` wraps. In Mod Settings CI
+   `AcceptChanges` rewrites `user.ini`, re-runs the game's input `ApplyOverrides` and calls every mod's
+   `OnModSettingsChange` synchronously, so this put file I/O, an input-system pass and other mods' code inside a menu
+   being built or torn down. Fixed: deferred by 0.5 s after the close (one-shot delay callback), nesting guard,
+   compare before write, no write on a rebuild. SSF has no settings-changed callback, so no self-loop.
+3. **Re-entrancy in the data-view hooks** (inventory screens only). `FilterItem` started an ink animation (count
+   timer) from inside every native filter pass, and `ApplyFilter` / `ApplySort` could be called while a pass ran.
+   Bounded in 0.1.0 (pending flag), but unguarded. Fixed: the hooks are leaf code with a guard, SSF's own passes are
+   dropped while busy, the count is polled at 0.25 s.
+4. **Minor:** the tokenizer and `Bit()` always terminated, but now carry hard bounds; NaN stats could break the
+   strict weak order of the native sort (now 0).
+
+Safe start (0.1.1): nothing runs until an adapter's `IsViewActive` arms the service, and arming needs a running game
+with a local player (`GetPlayerSystem().GetLocalPlayerMainGameObject()`). Before that `GetSettings` returns unregistered
+defaults, the label wraps return after vanilla, and the guards return at once while no toolbar is attached.
 
 ### redscript portability findings (0.5.32 and 1.0.5)
 

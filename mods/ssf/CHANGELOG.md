@@ -4,6 +4,27 @@
 
 ## 0.1.1 (unreleased)
 
+Freeze hardening (issue #20: with 0.1.0 deployed the game hung about 15 s after start and was ended by the engine
+watchdog, "Watchdog timeout! (120 seconds)"). The exact trigger is not proven yet; see DESIGN.md "Freeze analysis".
+
+- **Safe start:** SSF does nothing until a supported screen (backpack, vendor, stash) opens in a running game. The
+  service's load is empty, the settings are created and registered with Mod Settings only then, and the global
+  dropdown-label and hotkey-guard hooks return to vanilla at once while nothing is attached (main menu, gameplay).
+- **Re-entrancy guards** on every hook: `FilterItem` / `SortItem` are leaf code with a guard (they no longer start a
+  timer per item pass), SSF's own `Filter()` / `SetSortMode()` calls are dropped while a pass runs, the adapters'
+  `SetupDropdown` wraps and the input guards cannot nest, and a search cannot re-trigger itself through the box's
+  own `OnInput`.
+- **Mod Settings write-back** (remembered sorts and filters) no longer runs inside a menu callback: it is deferred by
+  0.5 s after the menu closes (one shot, never re-scheduled from itself), guarded against nesting, compares before it
+  writes, and no longer happens when a menu only rebuilds its lists. SSF has no settings-changed callback, so it
+  cannot answer its own write.
+- **Bounded loops:** the search tokenizer has a hard step bound and the text is cut at 128 characters; `Bit()` is
+  clamped; the remembered-state parser ignores over-long text. NaN stats count as 0 so the sort order stays valid.
+- The "shown / total" count is polled every 0.25 s while a toolbar is attached (was: a 0.05 s timer started from
+  every filter pass).
+- New static loop audit (`tests/test_loop_audit.py`): unbounded `while`, calls out of the filter / sort hooks,
+  settings writes in listener callbacks or outside the one deferred path, 0-second or next-frame timers, and the
+  safe-start order.
 - Debug log is now a real file: `r6/storages/SSF/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.1.1" line is logged at session start when Debug log is on.
 

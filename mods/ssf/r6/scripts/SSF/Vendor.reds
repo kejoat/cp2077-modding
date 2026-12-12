@@ -24,6 +24,7 @@ private final func InitializeVirtualLists() {
   if !IsDefined(svc) {
     return;
   }
+  // Safe start: IsViewActive arms SSF only in a running game.
   let stash: Bool = this.SSFIsStash();
   if !svc.IsViewActive(stash ? SSFViewKind.Stash : SSFViewKind.Vendor) {
     return;
@@ -50,6 +51,19 @@ private final func SetupDropdown() {
   if !IsDefined(playerPane) && !IsDefined(vendorPane) {
     return;
   }
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(svc) {
+    return;
+  }
+  if !svc.BeginSetup() {
+    return;
+  }
+  this.SSFSetupDropdown(playerPane, vendorPane);
+  svc.EndSetup();
+}
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFSetupDropdown(playerPane: ref<SSFPane>, vendorPane: ref<SSFPane>) {
   let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
   let data: array<ref<DropdownItemData>> = SSFSortMenu.Install(list, this);
   let host: wref<inkCompoundWidget> = this.GetRootCompoundWidget();

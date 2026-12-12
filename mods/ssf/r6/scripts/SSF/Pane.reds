@@ -14,28 +14,37 @@ module SortSearchFilter
 @addField(BackpackDataView)
 public let ssf_pane: ref<SSFPane>;
 
+// Both wraps are leaf code (issue #20 audit): they never call Filter, Sort,
+// SetSortMode, a refresh, a timer or Mod Settings, only read the row cache.
+// A nested call (an item getter that ends up filtering the same view) gets
+// vanilla's answer instead of recursing into SSF.
 @wrapMethod(BackpackDataView)
 public func FilterItem(data: ref<IScriptable>) -> Bool {
   let pass: Bool = wrappedMethod(data);
   let pane: ref<SSFPane> = this.ssf_pane;
-  if !IsDefined(pane) {
+  if !IsDefined(pane) || !pane.EnterHook() {
     return pass;
   }
-  pane.NoteFilterPass();
-  if !pass || !pane.query.IsFiltering() {
-    return pass;
+  pane.countDirty = true;
+  let result: Bool = pass;
+  if pass && pane.query.IsFiltering() {
+    result = pane.Accept(data as WrappedInventoryItemData);
   }
-  return pane.Accept(data as WrappedInventoryItemData);
+  pane.LeaveHook();
+  return result;
 }
 
 @wrapMethod(BackpackDataView)
 public func SortItem(left: ref<IScriptable>, right: ref<IScriptable>) -> Bool {
   let pane: ref<SSFPane> = this.ssf_pane;
-  if IsDefined(pane) && pane.query.IsSorting() {
+  if IsDefined(pane) && pane.query.IsSorting() && pane.EnterHook() {
     let a: ref<SSFRow> = SSFRowBuilder.Get(left as WrappedInventoryItemData, pane);
     let b: ref<SSFRow> = SSFRowBuilder.Get(right as WrappedInventoryItemData, pane);
-    if IsDefined(a) && IsDefined(b) {
-      return pane.query.Less(a, b);
+    let ok: Bool = IsDefined(a) && IsDefined(b);
+    let less: Bool = ok && pane.query.Less(a, b);
+    pane.LeaveHook();
+    if ok {
+      return less;
     }
   }
   return wrappedMethod(left, right);
@@ -46,9 +55,16 @@ public class SSFPane {
   public let kind: SSFViewKind;
   public let query: ref<SSFQuery>;
   public let searchDescriptions: Bool;
+  // Set by FilterItem (the visible count may have changed); the toolbar's
+  // count poll reads and clears it. FilterItem itself starts nothing.
+  public let countDirty: Bool;
   private let m_view: wref<BackpackDataView>;
   private let m_source: wref<ScriptableDataSource>;
   private let m_toolbar: wref<SSFToolbar>;
+  // Re-entrancy guards: inside FilterItem / SortItem, and inside SSF's own
+  // Filter() / SetSortMode() call.
+  private let m_inHook: Bool;
+  private let m_applying: Bool;
 
   public static func Create(id: SSFPaneId, view: ref<BackpackDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
     let p: ref<SSFPane> = new SSFPane();
@@ -115,10 +131,21 @@ public class SSFPane {
     return bits;
   }
 
-  public func NoteFilterPass() {
-    if IsDefined(this.m_toolbar) {
-      this.m_toolbar.ScheduleCount();
+  public func EnterHook() -> Bool {
+    if this.m_inHook {
+      return false;
     }
+    this.m_inHook = true;
+    return true;
+  }
+
+  public func LeaveHook() {
+    this.m_inHook = false;
+  }
+
+  // True while the view is filtering or sorting (vanilla's pass or SSF's).
+  public func IsBusy() -> Bool {
+    return this.m_inHook || this.m_applying;
   }
 
   public func SetSearch(text: String) {
@@ -157,20 +184,29 @@ public class SSFPane {
     SSFDebug(SSFPanes.Label(this.id) + ": sort " + IntToString(id));
   }
 
+  // Never from inside FilterItem / SortItem and never nested: a request
+  // while busy is dropped (the running pass already uses the new query).
   public func ApplyFilter() {
     let view: ref<BackpackDataView> = this.m_view;
-    if IsDefined(view) {
-      view.Filter();
+    if !IsDefined(view) || this.IsBusy() {
+      return;
     }
+    this.m_applying = true;
+    view.Filter();
+    this.m_applying = false;
+    this.countDirty = true;
   }
 
   // Re-sorts through vanilla's own path (it enables sorting for the call if
   // the view has it switched off); SortItem above then uses SSF's order.
   public func ApplySort() {
     let view: ref<BackpackDataView> = this.m_view;
-    if IsDefined(view) {
-      view.SetSortMode(view.GetSortMode());
+    if !IsDefined(view) || this.IsBusy() {
+      return;
     }
+    this.m_applying = true;
+    view.SetSortMode(view.GetSortMode());
+    this.m_applying = false;
   }
 
   public func Visible() -> Int32 {

@@ -24,6 +24,9 @@ FACET_COUNT = 24
 
 
 def bit(index: int) -> int:
+    """SSFFacet.Bit: 0 outside 0..30."""
+    if index < 0 or index > 30:
+        return 0
     return 1 << index
 
 
@@ -99,14 +102,23 @@ def lower(s: str) -> str:
     return s.lower()
 
 
+TOKENIZE_STATS = {"max_outer_passes_over_n": 0.0}
+MAX_TEXT = 128
+
+
 def tokenize(s: str) -> tuple[list[str], list[str]]:
-    """Byte-wise like SSFQuery.Tokenize; separators are ASCII so UTF-8 survives."""
+    """Byte-wise like SSFQuery.Tokenize; separators are ASCII so UTF-8 survives.
+    The outer loop carries the same hard bound as the script (steps <= n)."""
     b = s.encode("utf-8")
     n = len(b)
     inc: list[bytes] = []
     exc: list[bytes] = []
     i = 0
-    while i < n:
+    steps = 0
+    while i < n and steps <= n:
+        steps += 1
+        if n:
+            TOKENIZE_STATS["max_outer_passes_over_n"] = max(TOKENIZE_STATS["max_outer_passes_over_n"], steps / n)
         c = b[i:i + 1]
         if c in (b" ", b"\t"):
             i += 1
@@ -145,6 +157,8 @@ class Query:
 
     def set_text(self, raw: str) -> bool:
         lowered = lower(raw)
+        if len(lowered.encode("utf-8")) > MAX_TEXT:
+            lowered = lowered.encode("utf-8")[:MAX_TEXT].decode("utf-8", errors="ignore")
         if lowered == self.text:
             return False
         self.text = lowered

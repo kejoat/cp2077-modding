@@ -12,11 +12,13 @@
 
 module SortSearchFilter
 
+// Safe start: IsViewActive arms SSF only in a running game (never in the
+// main menu); without a pane every other hook below returns to vanilla.
 @wrapMethod(BackpackMainGameController)
 protected final func SetupVirtualGrid() {
   wrappedMethod();
   let svc: ref<SSFService> = SSFService.Get();
-  if IsDefined(svc) && svc.IsViewActive(SSFViewKind.Backpack) && IsDefined(this.m_backpackItemsDataView) {
+  if IsDefined(svc) && IsDefined(this.m_backpackItemsDataView) && svc.IsViewActive(SSFViewKind.Backpack) {
     SSFPane.Create(SSFPaneId.Backpack, this.m_backpackItemsDataView, this.m_backpackItemsDataSource);
   }
 }
@@ -28,9 +30,19 @@ private final func SetupDropdown() {
     return;
   }
   let pane: ref<SSFPane> = this.m_backpackItemsDataView.ssf_pane;
-  if !IsDefined(pane) {
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(pane) || !IsDefined(svc) {
     return;
   }
+  if !svc.BeginSetup() {
+    return;
+  }
+  this.SSFSetupDropdown(pane);
+  svc.EndSetup();
+}
+
+@addMethod(BackpackMainGameController)
+private final func SSFSetupDropdown(pane: ref<SSFPane>) {
   let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
   let button: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_sortingButton) as DropdownButtonController;
   let data: array<ref<DropdownItemData>> = SSFSortMenu.Install(list, this, button);

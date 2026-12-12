@@ -152,7 +152,11 @@ public abstract class SSFFacet {
 
   public static func Count() -> Int32 = 24;
 
+  // 0 outside 0..30 (keeps the loop short and the result a valid Int32).
   public static func Bit(index: Int32) -> Int32 {
+    if index < 0 || index > 30 {
+      return 0;
+    }
     let v: Int32 = 1;
     let i: Int32 = 0;
     while i < index {

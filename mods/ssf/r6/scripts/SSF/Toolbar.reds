@@ -90,6 +90,7 @@ public class SSFToolbar extends inkCustomController {
   private let m_escapeProxy: ref<inkAnimProxy>;
   private let m_countPending: Bool;
   private let m_escapePending: Bool;
+  private let m_applyingSearch: Bool;
   private let m_flyout: ref<SSFFlyout>;
   private let m_flyoutHost: wref<inkCompoundWidget>;
 
@@ -227,6 +228,7 @@ public class SSFToolbar extends inkCustomController {
     owner.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnGlobalRelease");
     this.m_attached = true;
     SSFService.Get().Register(this);
+    this.m_pane.countDirty = true;
     this.ScheduleCount();
     return true;
   }
@@ -338,15 +340,20 @@ public class SSFToolbar extends inkCustomController {
 
   protected cb func OnEscapeDone(proxy: ref<inkAnimProxy>) -> Bool {
     this.m_escapePending = false;
+    if !this.m_attached {
+      return true;
+    }
     if IsDefined(this.m_flyout) {
       this.CloseFlyout();
       return true;
     }
     this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
+    this.m_applyingSearch = true;
     if StrLen(this.m_input.GetText()) > 0 {
       this.m_input.SetText("");
     }
     this.m_pane.SetSearch("");
+    this.m_applyingSearch = false;
     this.EndTyping();
     return true;
   }
@@ -354,6 +361,9 @@ public class SSFToolbar extends inkCustomController {
   // ------------------------------------------------------------ search
 
   protected cb func OnSearchInput(widget: wref<inkWidget>) -> Bool {
+    if !this.m_attached {
+      return true;
+    }
     let delay: Int32 = SSFService.Get().GetSettings().searchDelayMs;
     this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
     if delay <= 0 {
@@ -366,32 +376,51 @@ public class SSFToolbar extends inkCustomController {
 
   protected cb func OnDebounceDone(proxy: ref<inkAnimProxy>) -> Bool {
     this.m_debounceProxy = null;
-    this.ApplySearch();
+    if this.m_attached {
+      this.ApplySearch();
+    }
     return true;
   }
 
+  // Not nested: SetText on the box raises OnInput, which must not filter again.
   private func ApplySearch() {
-    if IsDefined(this.m_input) {
-      this.m_pane.SetSearch(this.m_input.GetText());
+    if !IsDefined(this.m_input) || this.m_applyingSearch {
+      return;
     }
+    this.m_applyingSearch = true;
+    this.m_pane.SetSearch(this.m_input.GetText());
+    this.m_applyingSearch = false;
   }
 
   // ------------------------------------------------------------ count
+
+  // The "shown / total" text is polled while the toolbar is attached: every
+  // CountPoll() seconds (never 0) it is redrawn if a filter pass marked the
+  // pane dirty. FilterItem itself starts no timer (issue #20). The poll stops
+  // with Detach and never runs outside an open SSF menu.
+  public static func CountPoll() -> Float = 0.25;
 
   public func ScheduleCount() {
     if this.m_countPending || !this.m_attached {
       return;
     }
     this.m_countPending = true;
-    this.m_countProxy = this.StartTimer(this.m_countTimer, 0.05, n"OnCountDone");
+    this.m_countProxy = this.StartTimer(this.m_countTimer, SSFToolbar.CountPoll(), n"OnCountDone");
   }
 
   protected cb func OnCountDone(proxy: ref<inkAnimProxy>) -> Bool {
     this.m_countPending = false;
     this.m_countProxy = null;
-    if IsDefined(this.m_count) {
-      this.m_count.SetText(IntToString(this.m_pane.Visible()) + " / " + IntToString(this.m_pane.Total()));
+    if !this.m_attached {
+      return true;
     }
+    if this.m_pane.countDirty && !this.m_pane.IsBusy() {
+      this.m_pane.countDirty = false;
+      if IsDefined(this.m_count) {
+        this.m_count.SetText(IntToString(this.m_pane.Visible()) + " / " + IntToString(this.m_pane.Total()));
+      }
+    }
+    this.ScheduleCount();
     return true;
   }
 

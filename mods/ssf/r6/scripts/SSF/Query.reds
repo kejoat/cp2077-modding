@@ -22,8 +22,14 @@ public class SSFQuery {
   // 0 = no SSF sort (vanilla sorts), else an SSF sort id (SSFSortIds).
   public let sortId: Int32;
 
+  // The box takes 64 characters; anything longer is cut (bounds the tokenizer).
+  public static func MaxText() -> Int32 = 128;
+
   public func SetText(raw: String) -> Bool {
     let lowered: String = UTF8StrLower(raw);
+    if StrLen(lowered) > SSFQuery.MaxText() {
+      lowered = StrLeft(lowered, SSFQuery.MaxText());
+    }
     if Equals(lowered, this.text) {
       return false;
     }
@@ -50,10 +56,14 @@ public class SSFQuery {
     this.sortId = SSFSortIds.IsSsf(id) ? id : 0;
   }
 
+  // Every pass of every loop moves i forward; `steps` is a hard bound on top
+  // of that (loop audit, issue #20), so a mistake here cannot hang the game.
   public static func Tokenize(s: String, out inc: array<String>, out exc: array<String>) {
     let n: Int32 = StrLen(s);
     let i: Int32 = 0;
-    while i < n {
+    let steps: Int32 = 0;
+    while i < n && steps <= n {
+      steps += 1;
       let c: String = StrMid(s, i, 1);
       if Equals(c, " ") || Equals(c, "\t") {
         i += 1;

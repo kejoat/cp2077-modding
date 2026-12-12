@@ -36,6 +36,11 @@ public abstract class SSFMemory {
       ArrayPush(masks, 0);
       i += 1;
     }
+    // The settings field holds at most 200 characters; anything longer was
+    // not written by SSF.
+    if StrLen(s) > 400 {
+      return;
+    }
     let entries: array<String> = StrSplit(s, ";");
     for entry in entries {
       let kv: array<String> = StrSplit(entry, "=");
@@ -57,13 +62,47 @@ public abstract class SSFMemory {
   }
 }
 
+// Safe start (issue #20): SSF does nothing in the main menu, the character
+// creation or a loading screen. Every adapter asks this before it attaches.
+public abstract class SSFSafeStart {
+  // A running game session with a local player.
+  public static func InGame() -> Bool {
+    let game: GameInstance = GetGameInstance();
+    if !GameInstance.IsValid(game) {
+      return false;
+    }
+    let players: ref<PlayerSystem> = GameInstance.GetPlayerSystem(game);
+    if !IsDefined(players) {
+      return false;
+    }
+    return IsDefined(players.GetLocalPlayerMainGameObject());
+  }
+}
+
+// Writes the remembered state outside of every menu callback (deferred from
+// the menu's OnUninitialize, see SSFService.RequestPersist). Fires once.
+public class SSFPersistCallback extends DelayCallback {
+  public func Call() {
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) {
+      svc.PersistFromDelay();
+    }
+  }
+}
+
 public class SSFService extends ScriptableService {
   private let m_settings: ref<SSFSettings>;
+  private let m_defaults: ref<SSFSettings>;
   private let m_note: ref<SSFConflictNote>;
   private let m_sorts: array<Int32>;
   private let m_masks: array<Int32>;
   private let m_memoryDirty: Bool;
+  private let m_persistPending: Bool;
+  private let m_persisting: Bool;
   private let m_loggedStepAside: Bool;
+  private let m_armed: Bool;
+  private let m_inSetup: Bool;
+  private let m_inGuard: Bool;
   private let m_toolbars: array<ref<SSFToolbar>>;
   private let m_typing: wref<SSFToolbar>;
   private let m_flyout: wref<SSFToolbar>;
@@ -75,7 +114,8 @@ public class SSFService extends ScriptableService {
   }
 
   private cb func OnLoad() {
-    // Nothing to log here: settings (and so the debug switch) are not ready yet.
+    // Nothing here on purpose (safe start): no settings, no listener, no
+    // timer until a supported screen opens in a running game.
   }
 
   private cb func OnUninitialize() {
@@ -87,9 +127,46 @@ public class SSFService extends ScriptableService {
     }
   }
 
-  // Created on first use: Mod Settings is ready by then.
+  // ------------------------------------------------------------ safe start
+
+  // An adapter calls this when a supported screen opens. False outside a
+  // running game: SSF then leaves the screen vanilla.
+  public func Arm() -> Bool {
+    if !SSFSafeStart.InGame() {
+      return false;
+    }
+    if !this.m_armed {
+      this.m_armed = true;
+      SSFDebug("armed: a supported screen opened in game");
+    }
+    return true;
+  }
+
+  public func IsArmed() -> Bool {
+    return this.m_armed;
+  }
+
+  // Re-entrancy guard for the adapters' SetupDropdown wraps.
+  public func BeginSetup() -> Bool {
+    if this.m_inSetup {
+      return false;
+    }
+    this.m_inSetup = true;
+    return true;
+  }
+
+  public func EndSetup() {
+    this.m_inSetup = false;
+  }
+
+  // Created on first use in a running game, when Mod Settings is long ready.
+  // Before that (main menu, loading) the defaults are returned and nothing is
+  // registered with Mod Settings.
   public func GetSettings() -> ref<SSFSettings> {
     if !IsDefined(this.m_settings) {
+      if !SSFSafeStart.InGame() {
+        return this.Defaults();
+      }
       this.m_settings = SSFSettings.Create();
       if SSFCleanInventoryDetected() {
         this.m_note = new SSFConflictNote();
@@ -101,11 +178,29 @@ public class SSFService extends ScriptableService {
     return this.m_settings;
   }
 
+  // The settings if they exist, else the defaults; never registers anything.
+  public func PeekSettings() -> ref<SSFSettings> {
+    if IsDefined(this.m_settings) {
+      return this.m_settings;
+    }
+    return this.Defaults();
+  }
+
+  private func Defaults() -> ref<SSFSettings> {
+    if !IsDefined(this.m_defaults) {
+      this.m_defaults = new SSFSettings();
+    }
+    return this.m_defaults;
+  }
+
   public func IsDebug() -> Bool {
     return IsDefined(this.m_settings) && this.m_settings.debugLog;
   }
 
   public func IsViewActive(kind: SSFViewKind) -> Bool {
+    if !this.Arm() {
+      return false;
+    }
     let s: ref<SSFSettings> = this.GetSettings();
     if !s.enabled || !s.ViewEnabled(kind) {
       return false;
@@ -157,15 +252,50 @@ public class SSFService extends ScriptableService {
     }
   }
 
-  // Called when a menu closes: one Mod Settings write per menu at most.
-  public func PersistMemory() {
-    if !this.m_memoryDirty {
+  // Called when a menu closes. The Mod Settings write (AcceptChanges rewrites
+  // user.ini, re-runs the game's key binding pass and calls every mod's
+  // OnModSettingsChange synchronously) never runs inside a menu callback: it
+  // is deferred by 0.5 s (one shot, never re-scheduled from itself). If the
+  // delay system is missing, the state stays in memory until the next close.
+  private func RequestPersist() {
+    if !this.m_memoryDirty || this.m_persistPending || this.m_persisting {
       return;
     }
+    let game: GameInstance = GetGameInstance();
+    if !GameInstance.IsValid(game) {
+      return;
+    }
+    let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(game);
+    if !IsDefined(delays) {
+      return;
+    }
+    this.m_persistPending = true;
+    delays.DelayCallback(new SSFPersistCallback(), SSFService.PersistDelay(), false);
+  }
+
+  public static func PersistDelay() -> Float = 0.5;
+
+  public func PersistFromDelay() {
+    this.m_persistPending = false;
+    // A supported menu is open again: it requests a new write when it closes.
+    if ArraySize(this.m_toolbars) > 0 {
+      return;
+    }
+    this.PersistMemory();
+  }
+
+  // At most one Mod Settings write per menu, never nested, and only if the
+  // text really changed (compare before write in SSFStoreRemembered).
+  private func PersistMemory() {
+    if !this.m_memoryDirty || this.m_persisting {
+      return;
+    }
+    this.m_persisting = true;
     this.m_memoryDirty = false;
     let value: String = SSFMemory.Encode(this.m_sorts, this.m_masks);
     this.GetSettings().remembered = value;
     let stored: Bool = SSFStoreRemembered(value);
+    this.m_persisting = false;
     SSFDebug("remembered '" + value + "'" + (stored ? "" : " (session only, Mod Settings not found)"));
   }
 
@@ -210,7 +340,10 @@ public class SSFService extends ScriptableService {
     }
     this.m_toolbars = keep;
     this.m_ctrlDown = false;
-    this.PersistMemory();
+    // Only a closing menu saves (a rebuild while open does not).
+    if !removeWidgets {
+      this.RequestPersist();
+    }
   }
 
   public func SetTyping(t: ref<SSFToolbar>, on: Bool) {
@@ -295,41 +428,65 @@ public class SSFService extends ScriptableService {
   // For global pointer handlers (menu back, tab switch, comparison toggle).
   // A mouse click passes (and ends typing when it lands outside the box);
   // "back" (Esc, right mouse, pad B) is turned into SSF's own Esc.
+  // Fast path for every guard hook: nothing attached (main menu, gameplay,
+  // other menus) or a guard already running further up the stack (focus
+  // changes can raise pointer events of their own) means "let vanilla run".
+  private func GuardIdle() -> Bool {
+    return this.m_inGuard || ArraySize(this.m_toolbars) == 0;
+  }
+
   public func SwallowPointer(evt: ref<inkPointerEvent>, where: String, isRelease: Bool) -> Bool {
+    if this.GuardIdle() {
+      return false;
+    }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if !IsDefined(t) {
       return false;
     }
+    this.m_inGuard = true;
+    let swallow: Bool = true;
     if IsDefined(evt) && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
       t.OnOutsideClick();
-      return false;
+      swallow = false;
+    } else {
+      // Esc acts on release only: a long press must not end typing before
+      // the release reaches the menu's own back handler.
+      if isRelease && IsDefined(evt) && evt.IsAction(n"back") {
+        t.RequestEscape();
+      }
+      SSFDebug("blocked input in " + where);
     }
-    // Esc acts on release only: a long press must not end typing before the
-    // release reaches the menu's own back handler.
-    if isRelease && IsDefined(evt) && evt.IsAction(n"back") {
-      t.RequestEscape();
-    }
-    SSFDebug("blocked input in " + where);
-    return true;
+    this.m_inGuard = false;
+    return swallow;
   }
 
   // For item actions (drop X, disassemble Z, favourite V, unequip R, use F,
   // ...): only a mouse click passes.
   public func SwallowItemAction(action: ref<inkActionName>, where: String) -> Bool {
+    if this.GuardIdle() {
+      return false;
+    }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if !IsDefined(t) {
       return false;
     }
+    this.m_inGuard = true;
+    let swallow: Bool = true;
     if IsDefined(action) && action.IsAction(n"click") {
       t.OnOutsideClick();
-      return false;
+      swallow = false;
+    } else {
+      SSFDebug("blocked item action in " + where);
     }
-    SSFDebug("blocked item action in " + where);
-    return true;
+    this.m_inGuard = false;
+    return swallow;
   }
 
   // For hub hotkeys (map, journal, inventory, perks, crafting, close).
   public func SwallowHotkey(where: String) -> Bool {
+    if this.GuardIdle() {
+      return false;
+    }
     if this.IsCapturing() {
       SSFDebug("blocked hotkey " + where);
       return true;

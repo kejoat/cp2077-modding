@@ -33,6 +33,15 @@ public class SSFRow {
     return tier * 10 + plus;
   }
 
+  // NaN compares neither < nor > anything, which would break the strict weak
+  // order the native sort relies on; such a value counts as 0.
+  public static func Finite(x: Float) -> Float {
+    if x != x {
+      return 0.0;
+    }
+    return x;
+  }
+
   public static func ValuePerWeight(value: Float, weight: Float) -> Float {
     if weight > 0.001 {
       return value / weight;
@@ -72,12 +81,12 @@ public abstract class SSFRowBuilder {
     row.tier = SSFQualityMap.Tier(q);
     row.plus = Max(SSFQualityMap.PlusLevel(q), Cast<Int32>(item.GetItemPlus() + 0.5));
     row.quality = SSFRow.QualityKey(row.tier, row.plus);
-    row.value = SSFRowBuilder.Value(w, item, pane);
-    row.weight = item.GetWeight();
-    row.valuePerWeight = SSFRow.ValuePerWeight(row.value, row.weight);
+    row.value = SSFRow.Finite(SSFRowBuilder.Value(w, item, pane));
+    row.weight = SSFRow.Finite(item.GetWeight());
+    row.valuePerWeight = SSFRow.Finite(SSFRow.ValuePerWeight(row.value, row.weight));
     let stat: wref<UIInventoryItemStat> = item.GetPrimaryStat();
     if IsDefined(stat) {
-      row.stat = stat.Value;
+      row.stat = SSFRow.Finite(stat.Value);
     }
     row.level = item.GetRequiredLevel();
     row.isNew = item.IsNew();

@@ -6,8 +6,8 @@ Search, extra sorts and filters for the item lists of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.1.0, unreleased (phase 1).** Built and compile-checked against the game's 2.51 scripts with redscript
-0.5.32 and 1.0.5. **Not yet tested in the game.**
+Status: **0.1.1, unreleased (phase 1).** Built and compile-checked against the game's 2.51 scripts with redscript
+0.5.32 and 1.0.5. **Not yet tested in the game.** 0.1.0 froze the game shortly after start (see Known issues).
 
 ## Phase 1 scope
 
@@ -125,6 +125,17 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 - The project's own mods (Loot & Crafting, Choombox, Netwatch Bypass, Better Hacking, ...) were compiled together with
   SSF; none of them hooks the same functions.
 
+## Known issues
+
+- **0.1.0 froze the game** about 15 seconds after start (main menu), and the engine watchdog ended it after
+  2 minutes (issue #20). 0.1.1 adds a safe start (SSF does nothing until a backpack, vendor or stash screen opens in a
+  running game), re-entrancy guards on every hook, bounded loops and a deferred settings write. The script audit
+  found no loop that SSF 0.1.0 could run in the main menu, so the trigger may also be in what the native plugins
+  read from SSF at start (the Input Loader file `r6/input/ssf.xml`, or the Mod Settings page). **First test of
+  0.1.1:** deploy it, delete `r6/input/ssf.xml` from the game folder, start the game and load a save. If that runs,
+  put the file back and start again. Without the file only Ctrl+F and the controller key for the Filters panel are
+  missing. Report which start froze, with `red4ext/logs/mod_settings-*.log` and `red4ext/logs/input_loader.log`.
+
 ## Known limits
 
 - **Not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5, and
@@ -160,5 +171,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 
 - `tests/ssf_ref.py` mirrors the pure logic in `r6/scripts/SSF/` (query parsing, facet test, sort ids and
   comparator, remembered-state string, search debounce). Run the tests from the repository root:
-  `python -I -m unittest discover -s mods/ssf/tests`.
+  `python -I -m unittest discover -s mods/ssf/tests`. `tests/test_loop_audit.py` scans the scripts for patterns
+  that can hang the game (unbounded loops, calls out of the filter / sort hooks, settings writes in callbacks,
+  0-second timers, the safe-start order).
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
