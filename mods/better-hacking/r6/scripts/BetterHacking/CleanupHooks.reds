@@ -28,7 +28,7 @@ protected func TurnOffDevice() {
 
 // A breached access point has done its job.
 @wrapMethod(Device)
-protected cb func OnAccessPointMiniGameStatus(evt: AccessPointMiniGameStatus) -> Bool {
+protected cb func OnAccessPointMiniGameStatus(evt: ref<AccessPointMiniGameStatus>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if Equals(evt.minigameState, HackingMinigameState.Succeeded) && this.IsAccessPoint() {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());

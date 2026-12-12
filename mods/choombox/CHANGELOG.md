@@ -20,3 +20,4 @@ First version. Compile-checked against the 2.51 scripts; not yet tested in the g
 - Experimental option to hide OFF tracks from the game's own station lists.
 - Debug log with track-change classification, forced-song verification and segment edit counts. Python reference
   with unit tests for the selector, the playlist code and the segment classification.
+- redscript 0.5.32 compatibility (also compiles with 1.0.5).

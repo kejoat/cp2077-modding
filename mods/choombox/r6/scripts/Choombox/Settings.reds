@@ -183,35 +183,34 @@ public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: C
   let found: Int32 = 0;
   let changed: Bool = false;
   for mod in ModSettings.GetMods() {
-    if !Equals(NameToString(mod), "Choombox") {
-      continue;
-    }
-    for category in ModSettings.GetCategories(mod) {
-      for v in ModSettings.GetVars(mod, category) {
-        let name: CName = v.GetName();
-        let idx: Int32 = -1;
-        if Equals(name, n"states1") {
-          idx = 0;
-        } else if Equals(name, n"states2") {
-          idx = 1;
-        } else if Equals(name, n"states3") {
-          idx = 2;
-        }
-        if idx >= 0 {
-          let sv: ref<ModConfigVarString> = v as ModConfigVarString;
-          if IsDefined(sv) {
-            found += 1;
-            let value: String = idx < ArraySize(fields) ? fields[idx] : "";
-            if NotEquals(sv.GetValue(), value) {
-              sv.SetValue(value);
+    if Equals(NameToString(mod), "Choombox") {
+      for category in ModSettings.GetCategories(mod) {
+        for v in ModSettings.GetVars(mod, category) {
+          let name: CName = v.GetName();
+          let idx: Int32 = -1;
+          if Equals(name, n"states1") {
+            idx = 0;
+          } else if Equals(name, n"states2") {
+            idx = 1;
+          } else if Equals(name, n"states3") {
+            idx = 2;
+          }
+          if idx >= 0 {
+            let sv: ref<ModConfigVarString> = v as ModConfigVarString;
+            if IsDefined(sv) {
+              found += 1;
+              let value: String = idx < ArraySize(fields) ? fields[idx] : "";
+              if NotEquals(sv.GetValue(), value) {
+                sv.SetValue(value);
+                changed = true;
+              }
+            }
+          } else if Equals(name, n"mode") {
+            let ev: ref<ModConfigVarEnum> = v as ModConfigVarEnum;
+            if IsDefined(ev) && ev.GetValue() != EnumInt(mode) {
+              ev.SetIndex(ev.GetIndexFor(EnumInt(mode)));
               changed = true;
             }
-          }
-        } else if Equals(name, n"mode") {
-          let ev: ref<ModConfigVarEnum> = v as ModConfigVarEnum;
-          if IsDefined(ev) && ev.GetValue() != EnumInt(mode) {
-            ev.SetIndex(ev.GetIndexFor(EnumInt(mode)));
-            changed = true;
           }
         }
       }

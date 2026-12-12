@@ -21,7 +21,7 @@ public let bhTaggedBeforeAutoTag: Bool;
 // they are caught here as well. The Intelligence perk aura (Int60_Ping) is not
 // the quickhack and is ignored.
 @wrapMethod(NPCPuppet)
-protected cb func OnStatusEffectApplied(evt: ApplyStatusEffectEvent) -> Bool {
+protected cb func OnStatusEffectApplied(evt: ref<ApplyStatusEffectEvent>) -> Bool {
   let tags: array<CName>;
   let isPing: Bool = false;
   if IsDefined(evt.staticData) {
@@ -43,7 +43,7 @@ protected cb func OnStatusEffectApplied(evt: ApplyStatusEffectEvent) -> Bool {
 }
 
 @wrapMethod(NPCPuppet)
-protected cb func OnStatusEffectRemoved(evt: RemoveStatusEffect) -> Bool {
+protected cb func OnStatusEffectRemoved(evt: ref<RemoveStatusEffect>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if IsDefined(evt.staticData) {
     let tags: array<CName> = evt.staticData.GameplayTags();
@@ -84,7 +84,7 @@ public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark:
 // persistent ID, not from `this`. NPC Pings also send PingDevice actions to
 // the access points, but without an executor; those are ignored here.
 @wrapMethod(Device)
-protected cb func OnActionPing(evt: PingDevice) -> Bool {
+protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   let executor: wref<GameObject> = evt.GetExecutor();
   if IsDefined(executor) && executor.IsPlayer() {
@@ -104,7 +104,7 @@ protected cb func OnActionPing(evt: PingDevice) -> Bool {
 // Network reveal from a Ping link. Scanning sends the same reveal, so the tag
 // system accepts it only inside the Ping window.
 @wrapMethod(Device)
-protected cb func OnRevealDeviceRequest(evt: RevealDeviceRequest) -> Bool {
+protected cb func OnRevealDeviceRequest(evt: ref<RevealDeviceRequest>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if evt.shouldReveal && evt.linkData.isPing && Equals(evt.linkData.linkType, ELinkType.NETWORK) {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());

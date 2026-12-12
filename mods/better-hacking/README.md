@@ -43,7 +43,7 @@ game.**
 | What | Minimum | Notes |
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
 
 Codeware, TweakXL, Input Loader and Cyber Engine Tweaks are not needed. Tagging needs the Kiroshi optics (any), as in

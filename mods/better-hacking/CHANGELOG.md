@@ -19,3 +19,4 @@ First version: feature set 1, tagging.
 - Optics auto-tag (default off, never evicts) and re-tag after EMP (default off).
 - Settings through Mod Settings (optional); defaults apply without it. Debug log option.
 - Python reference model of the decision logic with unit tests.
+- redscript 0.5.32 compatibility (also compiles with 1.0.5).

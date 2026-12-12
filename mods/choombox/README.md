@@ -40,7 +40,7 @@ Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
 | RED4ext | 1.31.1 | Needed by Codeware, Mod Settings and Input Loader |
-| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | Hotkeys (menu, skip). Without it there are no keys |

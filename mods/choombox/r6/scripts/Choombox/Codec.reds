@@ -198,20 +198,20 @@ public abstract class CBXCodec {
       let placed: Bool = false;
       if StrLen(e) > maxLen {
         dropped += 1;
-        continue;
-      }
-      while !placed && f < count {
-        let cur: String = fields[f];
-        let next: String = StrLen(cur) == 0 ? e : cur + "," + e;
-        if StrLen(next) <= maxLen {
-          fields[f] = next;
-          placed = true;
-        } else {
-          f += 1;
+      } else {
+        while !placed && f < count {
+          let cur: String = fields[f];
+          let next: String = StrLen(cur) == 0 ? e : cur + "," + e;
+          if StrLen(next) <= maxLen {
+            fields[f] = next;
+            placed = true;
+          } else {
+            f += 1;
+          }
         }
-      }
-      if !placed {
-        dropped += 1;
+        if !placed {
+          dropped += 1;
+        }
       }
     }
     return fields;

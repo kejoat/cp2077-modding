@@ -45,48 +45,47 @@ public class CBXCatalog {
         for t in tm.radioTracks {
           ArrayPush(radioTracks, t);
         }
-        continue;
-      }
-      let sm: ref<audioRadioStationMetadata> = entry as audioRadioStationMetadata;
-      if IsDefined(sm) {
-        ArrayPush(stationMeta, sm);
+      } else {
+        let sm: ref<audioRadioStationMetadata> = entry as audioRadioStationMetadata;
+        if IsDefined(sm) {
+          ArrayPush(stationMeta, sm);
+        }
       }
     }
     // Dial stations.
     let dial: array<ref<IScriptable>> = VehiclesManagerDataHelper.GetRadioStations(player);
     for item in dial {
       let data: ref<RadioListItemData> = item as RadioListItemData;
-      if !IsDefined(data) || !IsDefined(data.m_record) {
-        continue;
+      let uiIndex: Int32 = -1;
+      if IsDefined(data) && IsDefined(data.m_record) {
+        uiIndex = data.m_record.Index();
       }
-      let uiIndex: Int32 = data.m_record.Index();
-      if uiIndex < 0 {
-        continue;
-      }
-      let st: ref<CBXStation> = new CBXStation();
-      st.index = ArraySize(this.stations);
-      st.uiIndex = uiIndex;
-      st.enumIndex = EnumInt(RadioStationDataProvider.GetRadioStationByUIIndex(uiIndex));
-      st.audioName = RadioStationDataProvider.GetStationNameByIndex(uiIndex, true);
-      st.displayName = GetLocalizedText(data.m_record.DisplayName());
-      if StrLen(st.displayName) == 0 {
-        st.displayName = NameToString(st.audioName);
-      }
-      st.weight = CBXCodec.DefaultStationWeight();
-      ArrayPush(this.stations, st);
-      // Base list, then gated variants.
-      let baseName: String = NameToString(st.audioName);
-      for sm in stationMeta {
-        if Equals(sm.name, st.audioName) {
-          for ev in sm.tracks {
-            this.AddTrack(st, ev, radioTracks, false);
+      if uiIndex >= 0 {
+        let st: ref<CBXStation> = new CBXStation();
+        st.index = ArraySize(this.stations);
+        st.uiIndex = uiIndex;
+        st.enumIndex = EnumInt(RadioStationDataProvider.GetRadioStationByUIIndex(uiIndex));
+        st.audioName = RadioStationDataProvider.GetStationNameByIndex(uiIndex, true);
+        st.displayName = GetLocalizedText(data.m_record.DisplayName());
+        if StrLen(st.displayName) == 0 {
+          st.displayName = NameToString(st.audioName);
+        }
+        st.weight = CBXCodec.DefaultStationWeight();
+        ArrayPush(this.stations, st);
+        // Base list, then gated variants.
+        let baseName: String = NameToString(st.audioName);
+        for sm in stationMeta {
+          if Equals(sm.name, st.audioName) {
+            for ev in sm.tracks {
+              this.AddTrack(st, ev, radioTracks, false);
+            }
           }
         }
-      }
-      for sm in stationMeta {
-        if StrBeginsWith(NameToString(sm.name), baseName + "_completed_") {
-          for ev in sm.tracks {
-            this.AddTrack(st, ev, radioTracks, true);
+        for sm in stationMeta {
+          if StrBeginsWith(NameToString(sm.name), baseName + "_completed_") {
+            for ev in sm.tracks {
+              this.AddTrack(st, ev, radioTracks, true);
+            }
           }
         }
       }

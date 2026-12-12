@@ -17,3 +17,4 @@ tested in the game.
 - "Restore missed egg" toggle (off by default, once per save).
 - Nibbles adoption hint and status row while the cat is not adopted.
 - Debug log option. Python reference with unit tests for the pure logic and the texts.
+- redscript 0.5.32 compatibility (also compiles with 1.0.5).

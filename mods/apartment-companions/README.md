@@ -37,7 +37,7 @@ game.** Cat petting is **coming in a later version** (see "Planned").
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
 | RED4ext | 1.31.1 | Needed by redscript 1.x and Mod Settings |
-| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
 
 Cyber Engine Tweaks, Codeware and TweakXL are not needed.

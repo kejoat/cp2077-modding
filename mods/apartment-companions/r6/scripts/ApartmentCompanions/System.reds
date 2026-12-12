@@ -314,7 +314,7 @@ public class ApcoSystem extends ScriptableSystem {
     }
     if applies && IsDefined(container) {
       this.m_eggSeenInWorld = true;
-      if s.heistHighlight != this.m_highlightOn {
+      if NotEquals(s.heistHighlight, this.m_highlightOn) {
         container.ApcoSetQuestHighlight(s.heistHighlight);
         this.m_highlightOn = s.heistHighlight;
         ApcoDebug(this.m_settings, "egg highlight " + BoolToString(s.heistHighlight));

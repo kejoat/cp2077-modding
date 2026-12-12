@@ -106,25 +106,24 @@ public class CBXSegments {
       let phase: ref<questPhaseNodeDefinition> = node as questPhaseNodeDefinition;
       if IsDefined(phase) {
         this.CollectGraph(phase.phaseGraph, depth + 1);
-        continue;
+      } else {
+        let audio: ref<questAudioNodeDefinition> = node as questAudioNodeDefinition;
+        let ann: ref<questRadioAnnouncementNodeType>;
+        if IsDefined(audio) {
+          ann = audio.type as questRadioAnnouncementNodeType;
+        }
+        if IsDefined(ann) {
+          let backup: ref<CBXAnnouncementBackup> = new CBXAnnouncementBackup();
+          backup.node = ann;
+          backup.original = ann.radioStationEvents;
+          for ev in backup.original {
+            let path: String = ResRef.ToString(ResourceAsyncRef.GetPath(ev.announcementScene));
+            let kind: CBXSegmentKind = CBXSegments.Classify(path, NameToString(ev.sceneInput), EnumInt(ev.speaker));
+            ArrayPush(backup.kinds, EnumInt(kind));
+          }
+          ArrayPush(this.m_announcements, backup);
+        }
       }
-      let audio: ref<questAudioNodeDefinition> = node as questAudioNodeDefinition;
-      if !IsDefined(audio) {
-        continue;
-      }
-      let ann: ref<questRadioAnnouncementNodeType> = audio.type as questRadioAnnouncementNodeType;
-      if !IsDefined(ann) {
-        continue;
-      }
-      let backup: ref<CBXAnnouncementBackup> = new CBXAnnouncementBackup();
-      backup.node = ann;
-      backup.original = ann.radioStationEvents;
-      for ev in backup.original {
-        let path: String = ResRef.ToString(ResourceAsyncRef.GetPath(ev.announcementScene));
-        let kind: CBXSegmentKind = CBXSegments.Classify(path, NameToString(ev.sceneInput), EnumInt(ev.speaker));
-        ArrayPush(backup.kinds, EnumInt(kind));
-      }
-      ArrayPush(this.m_announcements, backup);
     }
   }
 
@@ -170,36 +169,34 @@ public class CBXSegments {
     let muted: Int32 = 0;
     let empty: ResourceAsyncRef;
     for b in this.m_announcements {
-      if !IsDefined(b.node) {
-        continue;
-      }
-      let events: array<questRadioStationAnnouncementEventStruct> = b.original;
-      let i: Int32 = 0;
-      while i < ArraySize(events) {
-        let kind: Int32 = b.kinds[i];
-        let mute: Bool = (kind == 1 && !news) || (kind == 2 && !ads) || (kind == 3 && !dj);
-        if mute {
-          let ev: questRadioStationAnnouncementEventStruct = events[i];
-          ev.announcementScene = empty;
-          events[i] = ev;
-          muted += 1;
+      if IsDefined(b.node) {
+        let events: array<questRadioStationAnnouncementEventStruct> = b.original;
+        let i: Int32 = 0;
+        while i < ArraySize(events) {
+          let kind: Int32 = b.kinds[i];
+          let mute: Bool = (kind == 1 && !news) || (kind == 2 && !ads) || (kind == 3 && !dj);
+          if mute {
+            let ev: questRadioStationAnnouncementEventStruct = events[i];
+            ev.announcementScene = empty;
+            events[i] = ev;
+            muted += 1;
+          }
+          i += 1;
         }
-        i += 1;
+        b.node.radioStationEvents = events;
       }
-      b.node.radioStationEvents = events;
     }
     let blipStations: Int32 = 0;
     for st in this.m_stations {
-      if !IsDefined(st.meta) {
-        continue;
-      }
-      if ads {
-        st.meta.blips = st.blips;
-      } else {
-        let none: array<audioRadioBlip>;
-        st.meta.blips = none;
-        if ArraySize(st.blips) > 0 {
-          blipStations += 1;
+      if IsDefined(st.meta) {
+        if ads {
+          st.meta.blips = st.blips;
+        } else {
+          let none: array<audioRadioBlip>;
+          st.meta.blips = none;
+          if ArraySize(st.blips) > 0 {
+            blipStations += 1;
+          }
         }
       }
     }
@@ -217,24 +214,23 @@ public class CBXSegments {
   public func ApplyHiddenTracks(s: ref<CBXSettings>, offEvents: array<CName>) {
     let hidden: Int32 = 0;
     for st in this.m_stations {
-      if !IsDefined(st.meta) {
-        continue;
-      }
-      if !s.hideOffTracks || !s.enabled || ArraySize(offEvents) == 0 {
-        st.meta.tracks = st.tracks;
-        continue;
-      }
-      let kept: array<CName>;
-      for t in st.tracks {
-        if !ArrayContains(offEvents, t) {
-          ArrayPush(kept, t);
+      if IsDefined(st.meta) {
+        if !s.hideOffTracks || !s.enabled || ArraySize(offEvents) == 0 {
+          st.meta.tracks = st.tracks;
+        } else {
+          let kept: array<CName>;
+          for t in st.tracks {
+            if !ArrayContains(offEvents, t) {
+              ArrayPush(kept, t);
+            }
+          }
+          if ArraySize(kept) == 0 {
+            st.meta.tracks = st.tracks;
+          } else {
+            hidden += ArraySize(st.tracks) - ArraySize(kept);
+            st.meta.tracks = kept;
+          }
         }
-      }
-      if ArraySize(kept) == 0 {
-        st.meta.tracks = st.tracks;
-      } else {
-        hidden += ArraySize(st.tracks) - ArraySize(kept);
-        st.meta.tracks = kept;
       }
     }
     if hidden != this.m_hiddenCount {
