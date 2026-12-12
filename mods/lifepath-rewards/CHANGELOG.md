@@ -1,0 +1,20 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First version: the rewards of the other lifepaths, at their vanilla story moments.
+
+- Jackie's Tuned ARCH: the Nomad Tech check is made for every non-Nomad V at Jackie's bike in The Pickup; on a pass
+  the vanilla fact `q003_jackie_motorcycle_upgraded` is set and Heroes delivers the tuned bike. Saves past Heroes get
+  the tuned bike in place of the normal ARCH when the check passes.
+- Galena "Rattler" when Ghost Town ends; SEMURAI crystaljock bomber when Heroes ends.
+- The other lifepaths' outfits, including the starting variants, into the inventory at the first apartment visit.
+- All three lifepath photo mode stickers after the prologue (fixes the missing Street Kid sticker).
+- Apparition when the Corpo side job would unlock (switchable).
+- Catch-up on load for saves past a reward's moment; per-save state in mod-owned facts (`lpr_*`), safe to uninstall;
+  owned items and vehicles are never given twice.
+- Short on-screen message per reward, shown after scenes end.
+- Settings through Mod Settings (optional): master switch, catch-up, messages, one switch per reward, debug log.
+- Python reference model of the decision logic and data checks (record IDs, facts) with unit tests.

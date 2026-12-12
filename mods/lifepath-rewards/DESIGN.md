@@ -2,8 +2,9 @@
 
 # lifepath-rewards: design
 
-Status: research and design only, nothing implemented. Research date: 2026-12, against game 2.51 + Phantom Liberty
-(PL). Items marked **[unverified]** must be checked in the game or the data before they are built on.
+Status: v0.1.0 implemented (redscript, compile-checked against 2.51; not tested in the game). See "Implementation
+notes" at the end for where the code differs from this design. Research date: 2026-12, against game 2.51 + Phantom
+Liberty (PL). Items marked **[unverified]** must be checked in the game or the data before they are built on.
 
 ## Goal and owner decisions
 
@@ -136,7 +137,7 @@ grants, use vanilla means (sell or drop the items).
 
 ## 5. Layout, dependencies, tests, risks
 
-```
+```text
 mods/lifepath-rewards/            (game layout under r6/; deployed with scripts/deploy-mod.ps1)
   DESIGN.md  README.md  CHANGELOG.md
   r6/scripts/LifepathRewards/
@@ -199,3 +200,54 @@ ownership checks cover that.
 4. Outfits go into the inventory, **including the starting variants**.
 5. **Photo-mode stickers included**, plus the **Street Kid sticker fix** for everyone (vanilla bug).
 6. **Apparition included anyway** (toggle; relevant for games without Phantom Liberty).
+
+## Implementation notes (v0.1.0)
+
+Where the code in `r6/scripts/LifepathRewards/` deviates from sections 3 to 5 or fills in details. Checked against the
+2.51 script bundle (`final.redscripts`, redscript-cli 1.0.5), the REDmod TweakDB sources and the 2.51 quest data
+(questphases extracted with WolvenKit.CLI); nothing here is tested in the game yet.
+
+- **Files.** `Rewards.reds` (reward table and pure decisions, mirrored by `tests/rewards_ref.py`), `System.reds`
+  (`LifepathRewards.RewardSystem`: listeners, processing, grants, messages), `Hooks.reds` (the one
+  `@wrapMethod(PlayerPuppet) OnGameAttached`), `Settings.reds`, `Log.reds`. No `@replaceMethod`, no TweakXL/ArchiveXL.
+- **Moments (decisions 2026-12-12) and verified facts.** Tuned ARCH `q003_jackie_met_motorcycle` (scene node 2513);
+  Galena `q103_done` (set in `q103.questphase`, the end of Ghost Town; replaces the Rogue meeting and the
+  `galenaMoment` setting); jacket `sq018_done` (set on both Heroes paths, after the bike); outfits
+  `q001_checked_stash` or `q001_01_go_to_sleep_done` (both set in `q001_ride_to_mb.questphase`); stickers `q000_done`;
+  Apparition `q110_done` (set in `q110b.questphase`; `mq041_corpo.questphase` waits for `q110_done` > 0, then a
+  content token and a Pacifica trigger). `tests/test_data.py` fails on any other vanilla fact in the scripts.
+- **State per reward** in one mod-owned fact `lpr_<reward>`: 0 none, 1 due (trigger seen live, grant pending),
+  2 granted, 3 declined (already owned or Tech check failed). The listener marks "due" at once, the grant runs 2 s
+  later (real time) and is retried every 10 s while V is not the controlled character (Johnny, replacers) or, for the
+  ARCH replacement, while V sits in a vehicle. "Due" is honoured even with catch-up off, so a save made between the
+  trigger and the grant does not lose the reward.
+- **Listeners.** `QuestsSystem.RegisterListener` on the six trigger facts, registered on the first player attach of
+  the system instance and unregistered in `OnDetach`. They stay registered with the master switch off; the callback
+  then does nothing (so turning the mod on works without a reload). The callback does not say which fact changed;
+  every reward is re-checked, which is cheap. `Process()` (the catch-up) runs after every `OnGameAttached`.
+- **Tuned ARCH.** The check is not a `Build_ScriptConditionType` object: the code calls what its `Evaluate` calls,
+  `RPGManager.GetBuildScore(PlayerBuilds.Techie)` >= `RPGManager.GetBluelineBuildCheckValue(DeviceContentAssignment.q003,
+  MEDIUM)`, and logs both values. Settings: one switch (decision 1 fixed "copy the check"; no Off/TechCheck/Always enum
+  and no `replaceNormalArch` switch, the replacement is always done). Order of cases (`LPRArchDecide`): tuned owned
+  -> declined; check failed -> declined; normal ARCH owned -> replace (enable tuned, disable normal with despawn);
+  `sq018_done` > 0 without a bike -> enable tuned; otherwise set `q003_jackie_motorcycle_upgraded` and let Heroes
+  deliver. Every passing case also sets that vanilla fact (the sq018 garage scene reads it). The PL standalone start
+  owns the tuned bike already, so it is declined.
+- **Vehicles** go through `VehicleSystem.EnablePlayerVehicle(<record name string>, enable, despawn)`; the record names
+  are literals (`TDBID.ToStringDEBUG` may not return names in release builds), and a test checks they match the
+  `t"..."` IDs. Ownership: `IsVehiclePlayerUnlocked`.
+- **Items** via `TransactionSystem.GiveItem(player, ItemID.FromTDBID(id), 1)`. "Owned" = an inventory entry with the
+  same TweakDB ID (`GetItemList`), equipped items included; the apartment stash is not checked. Outfits: the other two
+  lifepaths' sets incl. the starting variants (Corpo `FormalJacket`, Nomad `Vest`), 7 to 9 pieces.
+- **Apparition** is declined if `kenshin_frank_owned` > 0 or Apparition (or its deprecated `_Legendary` variant) is in
+  the inventory. After the grant the mod sets `kenshin_frank_owned` = 1, as looting it would (`OnLooted` effector), so
+  the PL black market no longer offers a second copy.
+- **Stickers** via `PhotoModeSystem.UnlockPhotoModeItem(PhotoModeStickers.txt_032/033/034)` (what `GiveReward` does
+  for `PhotoModeRewards.sticker_lifepath_*`), all three for every lifepath.
+- **Messages** are `SimpleScreenMessage`s on `UI_Notifications.OnscreenMessage` (as in better-hacking), queued and
+  shown one per 4.5 s while `PlayerPuppet.GetSceneTier(V)` <= 1 and V is controlled; after 80 waits (about 6 min)
+  they are shown anyway. Names come from `LocKeyToString(record.DisplayName())`; the rest of the text is English.
+- **[unverified in game]**: `EnablePlayerVehicle` from redscript in 2.51 (known from CET use); whether vanilla shows
+  its own "vehicle/item added" notifications for script grants; that sticker unlocks persist in saves when called
+  directly; listener lifetime across loads (handled defensively); `GetBluelineBuildCheckValue` outside a scene giving
+  the same value as in The Pickup; where `FTLog` lands.
