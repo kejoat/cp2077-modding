@@ -9,7 +9,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
 | Mod | What it does | Status |
 |---|---|---|
-| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | design |
+| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | design (v1: highlight, v2: auto-solve) |
 
 Each mod folder has its own README with requirements and install steps.
 

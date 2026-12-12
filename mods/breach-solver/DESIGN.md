@@ -1,0 +1,369 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# breach-solver: design
+
+Status: design only, nothing is implemented yet. Research date: 2026-12. Items marked **[unverified]** must be
+checked in the game or in the script dump before they are built on.
+
+## 1. Goal, scope, modes, settings
+
+Solve the Breach Protocol minigame inside the game. The mod reads the grid, the daemon sequences and the buffer size
+straight from game state, so there is no OCR and no external program. It replaces the external tool "Breach Protocol
+Autosolver" (Nexus 3071), which screenshots the game, runs OCR on it and sends OS input.
+
+- **Highlight mode** (default): draws the best path on the grid (order numbers, with the next cell emphasised). The
+  player still makes every pick. If the player goes off the path, the mod plans again from the current state.
+- **Auto-solve mode**: the mod enters the path one cell at a time and waits for the game to confirm each pick. It
+  starts when the breach opens or when the player presses a hotkey. Auto-solve needs a native input backend (see 3.4),
+  so it ships after highlight mode.
+- **In scope:** every breach that uses `HackingMinigameGameController`: access points, terminals and computers,
+  devices (vending machines and other breachable devices), remote breach (quickhack and mod-added breaches), item breach
+  (shards), Phantom Liberty breaches. **Out of scope:** `gameaiCyberwareBreachGameController`, which is the HUD shown
+  when an enemy netrunner hacks you, not this minigame.
+
+Settings use Mod Settings (`@runtimeProperty("ModSettings.mod", "Breach Solver")`), class `BreachSolver.Settings`:
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | Bool | true | Master switch. Off means fully vanilla |
+| `mode` | enum `BSMode` { Highlight, AutoSolve } | Highlight | AutoSolve is shown only when the native backend is installed |
+| `autoTrigger` | enum { OnOpen, OnHotkey } | OnHotkey | When AutoSolve starts |
+| `autoHotkey` | `EInputKey` | `IK_H` | Hotkey for AutoSolve (Mod Settings keybind, needs Input Loader). Check it does not collide with vanilla keys in the breach menu |
+| `autoStepDelayMs` | Int 0..500 | 120 | Pause between auto picks, so the player can see them |
+| `priority` | enum `BSPriority` { MostDaemons, PreferCategory, Fastest } | MostDaemons | Objective (see 4.3) |
+| `preferredCategory` | enum { None, Datamine, Cameras, Turrets, Combat } | None | Used by PreferCategory. Maps to `gamedataMinigameCategory` (DataAccess, CameraAccess, TurretAccess, Weapon/Neural/CyberwareAccess) **[unverified mapping]** |
+| `showNumbers` | Bool | true | Order numbers on the path cells. When off, only the next cell is shown |
+| `showSummary` | Bool | true | One line such as "5 picks, 3/3 daemons" |
+| `debugLog` | Bool | false | Verbose log for bug reports |
+
+## 2. Prior art, and build vs. reuse
+
+| Project | What it does | Tech | State / license |
+| --- | --- | --- | --- |
+| Breach Protocol Autosolver (Nexus 3071, source github.com/marcincichocki/breach-protocol-autosolver) | External OCR app; screenshot, then solve, then OS mouse/keys | Electron/TS | v2.12.0, last push 2023-12. **MIT**, "Copyright (c) 2021 Marcin Cichocki". The solver core is portable (see 2.1); the OCR is irrelevant in the game |
+| Hack Helper (Nexus 38807) | **Highlight**: route drawn inside the game's cells, numbers, the next cell pulses, plans again when the player goes off the path. Priorities: most daemons, highest value or shortest. Help is gated behind a hand implant (can be turned off) | CET + redscript + RED4ext + Codeware + TweakXL | Active (v1.1.0, 2026-11, built on 2.5). **No public source or license found**, so its code cannot be reused |
+| Daemon - Skip Breach Protocol (Nexus 39379, GitHub m1nsook/CP2077 `Daemon/`) | **Auto-solve**: reads the board in redscript, finds a path, picks cells through a native bridge, waits for each pick to be confirmed | redscript + M1 Arc (RED4ext DLL) | Active (2026-11). Repo is **MIT**. Its bridge M1 Arc (m1nsook/m1arc) is **GPL-3.0**, finds the game's internal cell selector by byte-signature scan, is **pinned to one exact exe build (2.5)**, and only accepts calls from Daemon's own manifest ID |
+| PreemChoomer Breach (Nexus 31746) | Marks every daemon as uploaded and closes the breach. Does not solve the puzzle | redscript + CET | Active, 2.5. Not a solver |
+| Breaching Breached (6439), Breach Route (37263) | Change the rules or replace the minigame | - | Not solvers |
+| Offline solvers: cxcorp/cyberpunk2077-hacking-solver (Apache-2.0), yuri-sevatz/cyber_breach (BSD-2), many others | Algorithms and test boards | web, C++ | Useful as test oracles and fixtures |
+
+**Verdict: build our own, and reuse ideas plus MIT-licensed pieces.**
+
+- There is no maintained, open-licensed mod that does both modes with Mod Settings. Hack Helper already covers
+  highlight mode for anyone who just wants to play, but it has no license and needs CET, TweakXL and an implant.
+- Daemon's MIT redscript shows how to read the board (an appended generation rule, plus `OnPositionSelected` as the
+  confirmation that a pick happened). Its auto-input depends on a GPL DLL that is pinned to one game build and
+  locked to Daemon. MIT code can go into this AGPL project if its notice is kept. GPL-3.0 code can be combined with
+  AGPL-3.0 (section 13 of both licenses), but a clean-room native part is preferred.
+- If the owner wants auto-solve before phase 2 exists, Daemon + M1 Arc can run next to this mod's highlight mode. All
+  hooks are `@wrapMethod` and the generation rules are only appended, so they should compose **[unverified]**.
+
+### 2.1 Porting the Autosolver's solver core
+
+What its core does (`src/core/solver/`, 2.12.0):
+
+- `daemon.ts`: marks daemons that are substrings of others as "children".
+- `combination-store.ts`: ranks daemon subsets by a bitmask "strength" built from a hierarchy, so a subset holding the
+  higher-ranked daemon wins even if it holds fewer daemons. The default hierarchy is list position (the bottom daemon
+  counts most, a 1.x assumption).
+- `sequence-factory.ts`: for each subset, all orders (Heap's algorithm), merged with `overlap.ts findOverlap`
+  (**largest overlap only**), kept if length <= buffer, de-duplicated, sorted by length.
+- `breach-protocol.ts`: DFS or BFS over the grid with a "tail" of the target still to match. Filler cells are allowed
+  only before the start or at "breaks" (where a daemon does not overlap the one before). When the buffer is larger
+  than the maximum, BFS cuts its queue in half, so results are approximate. The first sequence that has a path wins.
+
+Does it still fit 2.x? Yes: the grid rules (start in row 0, alternate column and row, cells used once, daemons as
+contiguous substrings of the buffer) did not change in 2.0 or Phantom Liberty. It already has a `patch: '1.x' | '2.x'`
+option, but that only changes the exit logic (2.x does not close the breach on its own when the buffer is full). What
+is outdated: the hierarchy assumes the 1.x daemon order and value, and the daemon ID list is OCR-specific. In the game
+we get daemon types from TweakDB instead (`programTweakID`, category). Its in-game blind spots also matter here:
+already-uploaded or perk-uploaded daemons, the `isPossible` state, and resuming mid-path.
+
+**Recommendation: port the core concepts to redscript, with the notice kept, and extend them.**
+
+- Port `findOverlap`, Heap's permutation, child-daemon pruning, the subset ranking, and the tail/breaks path DFS into
+  `r6/scripts/BreachSolver/Solver.reds`, and port the same code to `tests/solver_ref.py`. Changes on top of the port:
+  all overlap lengths (not only the largest), wildcard filler anywhere within the buffer slack, our scoring (4.3)
+  instead of the bitmask-only ranking, a sliced explicit-stack DFS (no recursion, and no BFS queue halving), and a
+  resume state.
+- Notice handling: both files start with `// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT` and the line
+  `// Portions derived from breach-protocol-autosolver, Copyright (c) 2021 Marcin Cichocki, MIT License`.
+  `mods/breach-solver/THIRD_PARTY_NOTICES.md` holds the full MIT text (from its `LICENSE.md`) plus the Daemon MIT
+  notice if any of its code is used. The README links to it.
+- Its 44 test boards (`src/core/bp-registry/test-data.json`, 15 boards; `registry.json`, 29 real screenshot boards
+  with grid, daemons and buffer) become `tests/fixtures/` (same MIT notice).
+
+## 3. Game hooks (2.5x)
+
+Sources: decompiled 2.5 scripts (`cyberpunk/UI/miniGames/hackingMinigameUtils.swift` in the codeberg
+adamsmasher/cyberpunk dump), the NativeDB RTTI dump, RED4ext.SDK generated headers, and Daemon's source. The old
+`NetworkInkGameController` / `NetworkMinigame*Controller` script classes (`devices/UI/accessPoint/`) are a legacy
+prototype and are **not** used by the 2.x breach. Do not hook them.
+
+### 3.1 How the minigame runs
+
+- `HackingMinigameGameController` (native `gameuiHackingMinigameGameController`, partly scripted) builds a
+  `MinigameData` in `OnInitialize`: `gridSize`, `bufferSize`, `timeLimit`, `timerWaitsForInteraction` (=true: the timer
+  starts on the first pick) and `rules: array<ref<MinigameGenerationRule>>`. It writes this to the blackboard
+  `HackingMinigame.MinigameDefaults`.
+- Native code runs the rules in order, each through `OnProcessRule(size: Uint32, out grid: array<array<GridCell>>)`:
+  `GridNoiseGenRule` or `MinigameGenerationRulePredefinedBoard(WithTraps)`, then `TrapsGenRule`, then
+  `MinigameGenerationRuleScalingPrograms` or `...OverridePrograms` (these call `AddUnlockableProgram`), then the native
+  `ProgramsGridGenRule`, which writes the daemon chains into the grid.
+- Grid rendering, hover, the row/column cursor, the buffer, daemon matching and the timer are all **native**
+  (`gameuiHackingMinigameLogicController`, widget refs `grid` (uniform grid), `buffer`, `programs`, `timer`). In the
+  RTTI dump that class has **properties only and no callable functions**. So no script API exists to select a cell.
+- Script callbacks fired by native code: `OnPositionSelected(position: Vector2)` after every accepted pick,
+  `OnGridCellPressed(wasHorizontalyActive: Bool)`, `OnGameStateChanged(value)` (blackboard `HackingMinigame.State`:
+  Unknown 0, InProgress 1, Succeeded 2, Failed 3), `OnUninitialize`.
+- Coordinates: `Vector2(X = row, Y = column)`, row 0 at the top. The first pick is in row 0, then picks alternate
+  column, row, column... (the tutorial whitelist `(0,0) > (4,0) > (4,1) > (2,1)` in `OnPositionSelected` confirms this).
+
+### 3.2 Hooks (all `@wrapMethod` / `@addMethod`, no `@replaceMethod`)
+
+| Hook | Purpose |
+| --- | --- |
+| `@wrapMethod(HackingMinigameGameController) OnInitialize` | Call `wrappedMethod()`. Then read `MinigameDefaults`, append our passive `BreachSolverCaptureRule` (with `minigameController = this`) to `rules` and write it back. Appending runs it **after** `ProgramsGridGenRule`, so it sees the final board (Daemon's technique). Start a session |
+| `BreachSolverCaptureRule extends MinigameGenerationRule` `OnProcessRule` | Read only and never change `grid`. Copy `grid[r][c].rarityValue` (symbol index) and `currentTrap`, plus `this.minigameController.GetProgramsChains()` / `GetUnlockablePrograms()`. Runs again when the board is regenerated (retry), and each run increments a capture serial |
+| `@wrapMethod ... OnPositionSelected` | Record the pick (used cells, buffer codes, axis). In highlight mode, check it against the plan and plan again if it differs. In auto mode, this is the confirmation that lets the next pick go out |
+| `@wrapMethod ... OnGameStateChanged` | Wait for InProgress before auto input (the intro keeps the state at Unknown for about 2 s, per Daemon). Stop and clean up on Succeeded/Failed |
+| `@wrapMethod ... OnUninitialize` | End the session, drop overlay references |
+| `@addMethod ... OnBreachSolverTick(evt)` | Event handler that drives slicing and pacing (see 4.5) |
+
+### 3.3 Data read
+
+- **Grid:** `rarityValue` per cell. Equal values mean equal symbols, so the solver never needs the hex text.
+  `GridCell.isActive` may mean "not consumed" **[unverified]**. Traps come from `currentTrap` (shown only, see risks).
+- **Daemons:** `CharactersChain.rarities` (symbol indices), `isFulfilled`, `isPossible`, `matchedValues`, `ownerId`.
+  Map `ownerId` to the index in `GetUnlockablePrograms()` (Daemon's assumption **[unverified]**). Skip `hidden` and
+  already-`isFulfilled` programs (for example from the Automatic Upload perk). Get the category from
+  `TweakDBInterface.GetMinigameActionRecord(programTweakID).Category().Type()`.
+- **Buffer size:** `MinigameData.bufferSize` from the blackboard, read after `wrappedMethod()` so changes from perks
+  and other mods are included. A second source is `MinigameGenerationRule.m_bufferSize`.
+- **Entered cells and buffer contents:** our own record from `OnPositionSelected`. After each pick, re-read
+  `GetProgramsChains()` to resync (`matchedValues`, `isPossible`).
+- **Timer:** blackboard `HackingMinigame.TimerLeftPercent`, used only for display and for aborting the auto-solve.
+- **Context:** `NetworkBlackboard` `RemoteBreach`, `ItemBreach`, `OfficerBreach`, `Attempt`; `IsWhitelistEnabled()`
+  (tutorial).
+
+### 3.4 Auto-input: how to make picks safely
+
+Script cannot pick a cell (see 3.1). Options:
+
+| Backend | Verdict |
+| --- | --- |
+| Own RED4ext plugin `BreachSolverNative` exposing `native func BreachSolver_SelectCell(logic: wref<inkLogicController>, pos: Vector2) -> Bool`, which calls the game's internal selector (the same idea as M1 Arc) | **Chosen for phase 2.** Most reliable, because the game itself handles the pick, the animations and the rewards. Cost: C++, and the signature must be checked again on **every game patch**, with an exact exe version gate so it fails closed |
+| Synthetic ink pointer event / `CallCustomCallback` on the cell widget | Time-boxed spike (2 h) before phase 2. Unlikely to work because native code handles the input **[unverified]** |
+| OS `SendInput` mouse clicks at the cell centre | Rejected. Daemon's logs show the clicks were sent but the game never confirmed them. Also depends on focus and the cursor |
+| CET | Rejected. It cannot inject game input either, and it only adds a dependency. Mod Settings + Input Loader cover settings and the hotkey |
+
+The redscript side declares the native function only in an optional file shipped with the DLL, and the main code
+guards it with `@if(ModuleExists("BreachSolver.Native"))` **[verify that redscript 1.0 supports this]**.
+Without the DLL, AutoSolve stays hidden and highlight mode still works.
+
+Safety rules for the sequencer: one pick in flight at a time. Send the next pick only after a matching
+`OnPositionSelected`. Abort and fall back to highlight on: no confirmation within 1 s of UI time, a position mismatch,
+a new capture serial, a state other than InProgress, the controller going away, the tutorial whitelist being on, or
+the setting being turned off. Never set `isFulfilled`, quest facts, the timer or rewards. Never pick again
+automatically after a pick that was not confirmed.
+
+## 4. Solver
+
+### 4.1 Problem
+
+Input: an n x n grid of symbol ids (n = 5..7 in vanilla, up to 8 with mods), daemons D1..Dk (k <= 4, each 2..5
+symbols, more with mods) with weights, buffer size B (4..8 in vanilla, more with mods), and an optional state the
+player already reached (used cells, current line, axis, codes so far). A path is p1..pm with m <= B: p1 is in row 0,
+then each pick is in the column of the previous one, then in its row, alternating. Cells are distinct. The code
+string is grid[p1]..grid[pm]. Daemon Di is uploaded if Di occurs as a **contiguous substring** of the code string.
+Daemons may overlap, chain, or contain one another, and cells that belong to no daemon may be used to bridge.
+
+### 4.2 Algorithm (target strings, then a constrained path search; derived from the Autosolver, see 2.1)
+
+1. Normalise: drop fulfilled, impossible and hidden daemons. Drop duplicates. Mark a daemon "free" if it is a
+   substring of another one.
+2. Build targets: for every subset S of the daemons, and every order of S, merge neighbours with each possible
+   overlap (from the largest down to 0) and keep strings of length <= B. That is at most 64 orders for k = 4, each
+   with a few overlap variants.
+3. Rank targets by the objective (4.3). For each target T in rank order, run a DFS over the grid. Each step either
+   **matches** the next symbol of T (only cells on the active line with that symbol, about n/|symbols| per step,
+   roughly 1.5) or uses a **wildcard** cell (any unused cell on the line). Wildcards are limited to `B - |T|`, and
+   the search deepens one wildcard count at a time (0, 1, 2...), so the first path found for T is the shortest one.
+   Prune when the remaining buffer is less than the remaining part of T.
+4. Recount the daemons on the real code string (wildcards can upload extra daemons by chance) and keep the best result.
+   Stop at the first feasible target of the top rank class.
+5. Resume (after a player pick that leaves the path): the same search, seeded with the used cells, the current line
+   and axis, and the codes so far. Targets may overlap the suffix of the existing codes. Depth is <= B - picks made,
+   so this is cheap.
+
+Test oracle: an exhaustive DFS with no pruning, in the Python reference only (section 7).
+
+### 4.3 Scoring
+
+Lexicographic tuple; higher is better.
+
+- **MostDaemons:** (sum of weights, -picks). All weights are 1.
+- **PreferCategory:** daemons in `preferredCategory` weigh 10 and the others weigh 1. Then (weight, -picks).
+- **Fastest:** (number of daemons >= 1, -picks, weight). The fewest picks that upload at least one daemon (the
+  preferred one wins ties), for when time is short.
+
+If no daemon is reachable, show "no route" and never guess.
+
+### 4.4 Complexity
+
+- Exhaustive bound for n = 7, B = 8: 7 * 6^7, about 2.0 M leaf paths. That is too much for one frame in redscript,
+  but it is fine as the offline oracle.
+- Targeted search: at most about 64-200 targets. Matched steps branch about 1.5 ways; wildcard steps branch at most
+  n - 1 ways, and there are few wildcards. A typical solve needs a few thousand nodes. Worst cases (B >= 10, k = 4,
+  many wildcards) are capped by the node budget below.
+- Memory: arrays of `Int32` only (cell index = r * n + c). Used cells are a bitmask, split into two `Int32`s for up to
+  64 cells.
+
+### 4.5 Keeping it frame-safe
+
+- Never solve inside `OnProcessRule`; only copy the data there. Solving starts on the next UI tick.
+- Run the search in **slices** (for example 15k nodes per tick) with an explicit stack, not recursion. Resume on the
+  next tick. Global cap of 1.5 M nodes; after that, use the best result so far and mark it "not proven optimal" in
+  the summary.
+- Ticks and the auto-pick delay use an ink animation proxy (`inkAnimDef` + `OnFinish` callback, the same pattern as
+  vanilla `TrapTooltipDisplayer`). These run on UI time, which keeps going while the breach menu stops game time.
+  `DelaySystem` is not used **[verify]**.
+- A capture serial and a session id make stale slices and stale clicks after a regeneration stop themselves.
+
+## 5. UI (highlight)
+
+- Find the grid: first through the logic controller (`GetRootWidget().GetControllerByType(n"gameuiHackingMinigameLogicController")`),
+  reading its native `grid` property with Codeware `Reflection` **[unverified API details]**. Fallback is the widget
+  path `AllParts/Top/NetworkCodeMapAndButton/wrapper/NetworkCodeMap/NetworkCodeMap/ContentWithBorder/ContentContainer/GridContainer/Grid`
+  (`inkUniformGrid`, from Daemon on 2.5). Check `GetWrappingWidgetCount() == n` and that there are at least n*n
+  children. Cell (r, c) is `GetWidgetByIndex(r * n + c)`.
+- Draw: add our own child widgets **inside** each path cell (named `BreachSolver_*`): a thin border or frame and a
+  small order-number badge in a corner. Do not change the vanilla cell states, tint or text, because native code
+  rewrites them on hover and select. Drawing inside the cells scales with any resolution and aspect ratio.
+  Fallback if a cell does not accept children: our own `inkUniformGrid` overlay as a sibling of `Grid`, with the
+  same wrapping count, cell size and margins, set to non-interactive.
+- Style: one accent colour that is not used by the vanilla palette (cyan, for example), so it is not confused with
+  the yellow hover or the red failure. The next cell gets a filled badge and a slow opacity pulse; later cells get an
+  outline badge at 70 % opacity. Picked cells lose their badge. Optional summary line under the daemon list. No line
+  drawing (keep it minimal).
+- Redraw after every capture (new board) and after every plan or re-plan. Remove everything on `OnUninitialize`.
+  Hidden while the tutorial whitelist is on.
+
+## 6. Files, dependencies, install
+
+```text
+mods/breach-solver/
+  README.md, DESIGN.md, THIRD_PARTY_NOTICES.md (MIT texts)
+  r6/scripts/BreachSolver/      (module BreachSolver.*)
+    Settings.reds      Mod Settings class + enums
+    Session.reds       ScriptableSystem: session, capture serial, state machine
+    CaptureRule.reds   BreachSolverCaptureRule (read-only)
+    Hooks.reds         @wrapMethod/@addMethod on HackingMinigameGameController
+    Solver.reds        pure solver (arrays in, path out), sliced
+    Overlay.reds       highlight widgets
+    AutoInput.reds     sequencer; native calls behind @if(ModuleExists("BreachSolver.Native"))
+    Log.reds           debug logging, gated by the setting
+  r6/input/BreachSolver.xml      Input Loader action for the hotkey
+  native/                        phase 2: RED4ext plugin source (CMake, RED4ext.SDK); build output not committed
+  tests/                         Python reference + fixtures (section 7)
+```
+
+Hack Helper installs as `BreachSolverOverlay`. Our folder and module are `BreachSolver`. Check its module names for
+clashes before release.
+
+| Dependency | Minimum (current 2026-12) | Why |
+| --- | --- | --- |
+| Cyberpunk 2077 | **2.5x** (current patch is 2.51) | The owner asked for 2.3x, but the current patch and Mod Settings builds are 2.5x. 2.3x is not targeted |
+| RED4ext | 1.31.0 | Mod Settings, Input Loader, own plugin |
+| redscript | 1.0.5 | Compiler |
+| Codeware | 1.21.6 | Reflection for the grid reference, widget helpers |
+| Mod Settings | 0.2.38 ("for 2.50") | Settings page. Also needs ArchiveXL 1.28.0+ |
+| Input Loader | 0.2.6 | Only for the AutoSolve hotkey |
+| BreachSolverNative (own) | phase 2 | AutoSolve. Pinned to the game build |
+
+README: requirements, "tested on game X.Y", install (extract into the game folder or Vortex "install from file"),
+uninstall (delete `r6/scripts/BreachSolver`, `r6/input/BreachSolver.xml`, `red4ext/plugins/BreachSolverNative`),
+settings under Mods > Breach Solver. State that AutoSolve needs the native plugin and stops after game patches until
+it is updated, and that other auto-solvers and overlays (Daemon, PreemChoomer, Hack Helper) should be disabled.
+
+## 7. Test plan
+
+**Offline (CI-able):** `tests/solver_ref.py` mirrors `Solver.reds` exactly (same targets, same order, same tie-breaks),
+and `tests/test_solver.py` (pytest) checks:
+
+- Hand-made fixtures (`tests/fixtures/*.json`: grid, daemons, buffer, expected score and length): chaining and
+  overlap, containment, one daemon unreachable, the "no route" case, full buffer, a resume from a mid-path state,
+  8x8 with B = 12.
+- The Autosolver's 44 MIT boards (see 2.1), plus real 2.x boards, including the 7x7 example in Daemon's MIT tests
+  (with attribution).
+- Property test on about 10k random boards (n 5..7, B 4..9, k 1..4): every returned path passes `path_is_valid`, and
+  its score equals the exhaustive oracle (or is marked non-optimal). The node count stays under the budget for
+  n = 7, B = 8.
+- In-game cross-check: a `debugLog` self-test runs `Solver.reds` on the same fixtures (embedded as constants) once at
+  load and logs PASS/FAIL.
+
+**Logs:** compile errors in `r6/cache/redscript.log`. Runtime `ModLog`/`FTLog` output goes to the RED4ext logs folder
+(`red4ext/logs/`, check the redscript 1.0 location). Mod Settings, Input Loader and the native plugin also log under
+`red4ext/logs/` and `red4ext/plugins/<plugin>/`. Every session logs: board size, buffer, daemons, plan, nodes used,
+picks confirmed, abort reason.
+
+**In-game checklist** (the owner plays; record the game version):
+
+1. Compiles cleanly. The settings page appears and changes apply live.
+2. Highlight: access point, computer/terminal, vending machine, camera or turret network, item breach (shard),
+   Phantom Liberty (Dogtown) access point, and a remote breach (if a mod adds one).
+3. Leave the path on purpose: re-plan within 1 tick, and the badges update.
+4. Retry after a failure (`Attempt > 1`, new board): new capture, no stale badges.
+5. Tutorial/VR breach: the mod stays out of the way.
+6. Gamepad navigation and mouse both work. 1080p, 1440p/4K and ultrawide, and UI scaling.
+7. AutoSolve (phase 2) on open and on the hotkey. Abort cases: Esc during the solve, the timer running out, the
+   setting turned off mid-solve. No double picks. Rewards match a manual solve.
+8. Coexistence: buffer or perk mods, Breaching Breached, Daemon or Hack Helper installed at the same time (no crashes,
+   no duplicate overlays).
+
+## 8. Risks and open questions
+
+### Risks
+
+- **Auto-solve depends on a native signature** that breaks on every patch. M1 Arc pins exe 3.0.88.46235 (2.5), so
+  Daemon's auto mode may already be dormant on 2.51 **[unverified]**. This is maintenance work after every patch.
+- The 2.5 dump is the reference, but the hooks still have to be checked on the current 2.51 scripts.
+- `ownerId` to program mapping, `GridCell.isActive`, and the 2.x trap effects (`VisionReset`, `BrokenVision`, any
+  trap that changes the buffer or the board) are **[unverified]**. The planner assumes traps do not change the rules,
+  and a board regeneration triggers a re-plan.
+- Phantom Liberty or an "alternative variant" layout (`m_isAlternativeVariant`) could use a different widget path.
+  Reading through the logic controller reduces this risk.
+- Mods that replace the minigame (Breach Route) or remove it (PreemChoomer) make this mod pointless. It must detect
+  that and stay passive.
+- Appending a rule to `MinigameDefaults.rules` from several mods: order and duplicates **[unverified]**.
+
+### Open questions for the owner
+
+1. Target: is 2.5x (current 2.51) OK instead of 2.3x? The frameworks have moved on.
+2. Is shipping our own C++ RED4ext plugin acceptable for auto-solve, with an update needed after every patch? Or is
+   highlight-only enough for v1, using Daemon for auto-solve in the meantime?
+3. Phase 2: reuse or port M1 Arc's GPL-3.0 selector code, or clean-room? Clean-room is preferred, so the whole
+   project stays AGPL without mixed licenses.
+4. Default for `autoTrigger` (OnHotkey is proposed, because OnOpen takes away the player's choice) and the default key.
+5. Daemon preference: are categories enough, or should it be a list of specific daemons (would need a
+   TweakDB-ID-based list in the settings)?
+6. Should highlight mode respect "Fastest" automatically when little time is left (timer below 25 %)?
+
+### Decisions (2026-12-12)
+
+1. Target the current patch line, 2.5x (2.51).
+2. **v1 = highlight mode only** (pure redscript). Auto-solve comes in **v2** through our own RED4ext plugin, gated to
+   exact game builds and failing closed after a patch.
+3. The native part is **clean-room**: our own code, based only on public docs and RTTI. No GPL code. The repo stays
+   AGPL-3.0-or-later, plus the MIT notice for the ported solver core.
+4. `autoTrigger` default **OnHotkey**, key **H** (check for collisions in the breach menu).
+5. Daemon preference by category for v1. A per-daemon list can come later if needed.
+6. "Fastest" when the timer is low: an optional setting, default off.
+
+## Sources
+
+Script dump 2.5: codeberg.org/adamsmasher/cyberpunk. RTTI: nativedb.red4ext.com (classes `gameuiHackingMinigame*`,
+`gameuiGridCell`, `gameuiCharactersChain`, `gameuiUnlockableProgram`, `gameuiMinigameData`, `HackingMinigameDef`) and
+WopsS/RED4ext.SDK headers. Mods: github.com/m1nsook/CP2077 (`Daemon/`), github.com/m1nsook/m1arc
+(`docs/BREACH_INPUT.md`), github.com/marcincichocki/breach-protocol-autosolver, Nexus 3071, 31746, 38807, 39379.
+Frameworks: github.com/jackhumbert/mod_settings, github.com/jackhumbert/cyberpunk2077-input-loader.
