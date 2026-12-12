@@ -361,3 +361,23 @@ Requested options (Mod Settings):
   plain sight, obvious effects) should still raise it strongly or reveal instantly; weight by hack type and by whether
   the effect was seen.
 - Defaults should stay close to vanilla; everything switchable.
+
+## Feature set 3: vending machine hacking (owner request 2026-12-12; to be designed)
+
+Replaces the old "Better Vending Machine Hacking" (Nexus 6258; a single redscript file from 2022, no archive or
+TweakDB changes) with our own implementation. Use `@wrapMethod`, never replace the function, so it coexists with
+"No Paper Bags" (8387) and the 4x Vending Machine Framework.
+
+Verified vanilla 2.51 (decompiled): a quickhack distraction/malfunction on `VendingMachine` calls `HackedEffect()`.
+It gives `GetHackedItemCount()` random items from the machine's junk pool (`m_vendorID.GetJunkItemIDs()`) and spawns
+them as drops with a delay. `VendingMachineControllerPS.m_hackCount` counts down to "sold out". `IceMachine` extends
+`VendingMachine`.
+
+Candidate features for the owner to pick (all in Mod Settings, default vanilla):
+1. Drop mode: vanilla junk / the machine's real stock / a weighted mix / money shards / eddies.
+2. Items per hack; hacks until sold out; restock after X in-game hours.
+3. Scaling with Intelligence/netrunning skill or the quickhack tier.
+4. Option: items go straight into the inventory (no physical drop, no paper bag).
+5. "Jackpot" bonus via breach protocol on the machine (empties it).
+6. Optional witness/suspicion reaction when hacked in sight of people or police (ties into feature set 2, trace).
+7. Covers all machine types (drink/snack, ice machines) + a short notification.
