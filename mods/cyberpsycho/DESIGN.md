@@ -2,8 +2,9 @@
 
 # cyberpsycho: design
 
-Status: v0.1.0 implemented (issue #17), compile-checked, not yet tested in the game; deviations from this design
-are listed in "Implementation notes (v0.1.0)" at the end. Research date: 2026-12, against game 2.51 +
+Status: v0.1.1 implemented (issue #17), compile-checked; v0.1.0 had a first in-game test on old saves (insta-swap and
+leftover Cyberware-EX slots failed, fixed in 0.1.1, not yet re-tested). Deviations from this design are listed in
+"Implementation notes" (v0.1.0, v0.1.1) at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
 
 ## Goal
@@ -34,7 +35,7 @@ sources. Details and more facts: the project skill reference `cyberware.md`.
 | One per type | `EquipItem` unequips every item of the same `cyberwareType` in the area (Cyberdeck/Sandevistan/Berserk; MantisBlades/NanoWires/ProjectileLauncher/StrongArms) | `EquipmentSystemPlayerData.EquipItem` |
 | OS exclusivity | All OS items share placement slot `AttachmentSlots.SystemReplacementCW`; activation uses the single active OS item | OS item records, `PlayerPuppet.ActivateIconicCyberware` |
 | Unequip | Item stays in the inventory; slot, attachment, GLPs removed; skipped for tag `UnequipBlocked` unless forced; public `UnequipRequest {areaType, slotIndex, force}` | `UnequipItem`, `UnequipRequest` |
-| Ripperdoc gate | UI-only: the hub Cyberware tab is the same `RipperDocGameController` with `m_screen = Inventory`; `OnSlotClick` returns early there. Equip itself is a plain `EquipRequest` | `RipperDocGameController.OnSlotClick`, `EquipCyberware` |
+| Ripperdoc gate | UI-only: the hub Cyberware tab is the same `RipperDocGameController` with `m_screen = Inventory`; `OnSlotClick` returns early there **and** later needs `m_isActivePanel`, which only the vendor hub sets (v0.1.1 finding). Equip itself is a plain `EquipRequest` | `RipperDocGameController.OnSlotClick`, `OnVendorHubMenuChanged`, `EquipCyberware` |
 | Berserk | Needs `BerserkCharge` pool at 100 %, applies `BerserkPlayerBuff`, drains the pool | `CyberwareAction.UseBerserk` |
 | Overclock | Needs cyberdeck, `CanUseOverclock`, perk `Intelligence_Central_Milestone_3` level 3, pool `CyberdeckOverclock` at max; `TryToCycleOverclockedState` **toggles**. While active, missing RAM is paid with HP (`OverclockedStateHealthCost` x missing RAM, never to 0) | `QuickHackableHelper` |
 | Healing pool | MaxDoc, Bounce Back and Blood Pump share **one** pool `HealingItemsCharges` (2 charges x 28 points, 28 s per charge base); items are never consumed (quantity 99899) | `player_base_stats.tweak`, `UseHealChargeAction` |
@@ -98,7 +99,8 @@ Runs on settings change, player attach (after load) and ripperdoc open; never in
 4. `ArrayResize(equipSlots, newCount)`; refresh UI blackboards (`UpdateUIBBAreaChanged`).
 5. Notify: "Cyberpsycho: N cyberware moved to the inventory (<area>)". Freed capacity follows automatically.
 
-Uninstall: set all counts to vanilla first (extra saved slots are not trimmed by vanilla).
+Uninstall: set all counts to vanilla first (extra saved slots are not trimmed by vanilla). Since v0.1.1 the slot
+repair (option "Repair cyberware slots") does this, also without Cyberware-EX; see the v0.1.1 notes.
 
 ### 3.4 Equip anywhere (feature 3)
 `@wrapMethod RipperDocGameController.OnSlotClick`: if the toggle is on, `m_screen == Inventory` and the clicked item is
@@ -360,3 +362,86 @@ Cyberware-EX only (override config), upgrade the OS to 3 slots at a ripperdoc, p
 (the loop starts at `defaultSlots + 1`) and index 3 (= `currentSlots`) is read out of bounds before `ArrayResize`, so
 the first extra item is cut off the array while still equipped.
 
+## Implementation notes (v0.1.1)
+
+Prompted by the first in-game test (issue #17): saves that had Cyberware-EX in an earlier session, Cyberware-EX not
+installed now. Symptoms: extra slots visible but unusable; equipping in the inventory still blocked; equipping through
+the mod (quickslot abilities) failing. Verified by reading the 2.51 scripts and the Cyberware-EX source; not yet
+tested in the game.
+
+**Causes.**
+
+1. **Orphan slots.** `SEquipSlot` saves only `itemID`; `slotID`, `unlockPrereq` and `visibleWhenLocked` are rebuilt
+   from the area record on load (`InitializeEquipSlotsFromRecords`), which touches only the first N entries. Entries
+   added by Cyberware-EX's override mode survive as orphans: no slot record, and their items' placement slots are the
+   vanilla ones again (Cyberware-EX's extra attachment slots, created at runtime by a `ScriptableTweak`, no longer
+   exist). `OnRestored` still applies the equip GLPs of every saved entry and puts every OS entry into the single
+   `AttachmentSlots.SystemReplacementCW` (the last one wins). The vanilla `UnequipItem` clears a cyberware slot only
+   if the item sits in its placement slot, so an orphan OS item can never be unequipped. The ripperdoc grid shows all
+   entries (`GetNumberOfSlots(area, true)`) and may even pick an orphan as the target slot (`GetSlotToEquipe`).
+   Cyberware-EX itself trims orphans on load only when it is installed without override mode (a wrap of
+   `InitializeEquipSlotsFromRecords`); its separate reset add-on does the same.
+2. **Insta-swap.** v0.1.0 switched `m_screen` to Ripperdoc around the vanilla `OnSlotClick`. That skips the first gate,
+   but the handler then returns at `!this.m_isActivePanel`: the flag is set only by `OnVendorHubMenuChanged` (ripperdoc
+   hub); in the inventory it is always false. So the click did nothing. The "ripperdoc needed" banner itself only
+   appears when the wrap did not switch the mode (option off, in combat, settings not ready); v0.1.1 logs that reason
+   with Debug log on. Also, vanilla calls `SetButtonHintsHover` only outside the inventory screen, so
+   the v0.1.0 hint wrap never showed anything there.
+3. **Quickslot abilities** looked for OS items in all saved entries and could pick an inactive orphan.
+
+**Changes.**
+
+1. **Slot pass** (`CPSlots.Run`, replaces `Apply`): `CPLogic.SlotPlan(repair, slidersOn, cwex)` = 0 nothing,
+   1 vanilla counts, 2 slider values; "Vanilla counts" wins over the sliders, "Current settings" without
+   Cyberware-EX (or with the sliders off) means vanilla. Target per area = `CPLogic.PlanTarget` (record count from
+   TweakDB; never 0). Areas: the ten slider areas plus the immune system. Raising only with plan 2 and Cyberware-EX.
+2. **Shrink** (`CyberpsychoShrinkArea`): `CPLogic.ShrinkSize` as before; from the top: vanilla `UnequipItem` (twice,
+   launcher), then `CyberpsychoDetachSlot` if the entry still holds an item that is not `UnequipBlocked`: remove it from
+   its placement slot only if it really sits there, remove slot GLPs (if the entry has a slot record) and equip GLPs,
+   clear its hotkey, empty the entry, remove parts of constructed cyberware, UI blackboard update (no second
+   `OnItemRemovedFromEquipmentSlot`: the vanilla call already sent it). Then `ArrayResize`. After a shrink
+   (`CyberpsychoAfterShrink`): clamp the saved `activeIndex`; OS: re-attach a remaining item whose placement slot is
+   empty; if anything was unequipped, re-apply the equip GLPs of the remaining items (removing a package by id also
+   removes it for an identical item that stays; same idea as Cyberware-EX's unequip wrap); OS: `TryFillCyberwareHotkey`;
+   blackboard update. Locked items stay and are counted (`CPLogic.BlockedAbove`). Results go to `CPLog` (always, one
+   line per changed area plus a summary) and a toast with the counts.
+3. **Mod Settings UX:** enum `slotRepair` {Off, Vanilla, CurrentSettings}, default Off, own category "Cyberware slot
+   repair (old saves)". A persistent, idempotent mode instead of a button: no value is ever written back (issue #20
+   lesson), and a clean save makes the pass a no-op (only a debug line). When: on player ready and after every settings
+   change, only through the 0.25 s tick when `CPLogic.SlotWorkAllowed` holds (player attached, not in combat,
+   `UI_System.IsInMenu` false, 3 s after player ready); guarded against re-entrancy. The Mod Settings callback now
+   only sets the pending flag for slots (capacity, quickslots and healing are applied as before) and has its own
+   re-entrancy guard.
+4. **Insta-swap** (`Anywhere.reds`): in the inventory screen, click/tap (equip) and `unequip_item` no longer run the
+   vanilla handler; the wrap calls the controller's private `EquipCyberware` / `UnequipCyberware` (the ripperdoc's own
+   request path, requirements and capacity checks included) with `m_hoverArea` set to the item's area. Same guards as
+   vanilla: owned item only, `m_hasEquipEventTriggered`, eyes and tutorial unequip notifications. Refused (toast) when
+   the target slot is an orphan. Hints are added in an `OnSlotHover` wrap. Refusals are logged with the reason.
+5. **Index safety:** `CPSlots.UsableCount` / `CPLogic.UsableSlots` limit reads to the record count without
+   Cyberware-EX (`CPAbilities.FindEquipped`); `CPSlots.IsOrphan` for the insta-swap target; every array access in the
+   slot code checks the area index. Without repair, nothing writes to orphan entries.
+6. The Cyberware-EX purchase block now applies whenever the slot plan is not 0.
+
+Compile: redscript 0.5.32 0 errors (mod alone; with the other project mods (SSF excluded: unrelated work in progress) + Codeware 1.22.0, ArchiveXL 1.29.0, TweakXL
+1.13.0, Mod Settings 0.2.38; and the same plus Cyberware-EX main `b40b531`). redscript 1.0.5: 0 errors in this mod
+alone (and `lint -L pedantic`: 0 warnings), with the framework set (Mod Settings via `module.reds` + its native class
+block) and with Cyberware-EX; the remaining errors are Codeware's known 25 and files of other mods/Cyberware-EX.
+
+### In-game test checklist (v0.1.1)
+
+1. **Old save, no Cyberware-EX, repair Off:** the Cyberware screen still shows the extra slots; quickslot Sandevistan /
+   Berserk use the vanilla OS item; no crash or log spam; insta-swap refuses an orphan target with a message.
+2. **Repair = Vanilla counts:** close the menu, wait 3 s out of combat: toast with removed slots and moved cyberware;
+   the log file lists each body part. Check: slot counts vanilla; the moved items are in the backpack (not lost);
+   capacity bar and stats drop accordingly (compare armor/stats before and after); the remaining OS item works
+   (hotkey, ability); arms: melee arm and launcher still work if they stayed.
+3. Save, reload: counts stay vanilla; with repair still on, a second pass reports nothing (debug line only).
+4. Repair during combat or with the pause menu open: nothing happens until both end.
+5. A quest-locked cyberware (if available) in an extra slot: kept, reported in the toast.
+6. **Insta-swap:** inventory Cyberware tab, select a body part, click an owned item: it equips (sound, grid update,
+   capacity bar); unequip key removes one; swapping into an occupied slot replaces the old item; Eyes unequip shows
+   the vanilla block notice; hints Equip/Unequip appear on hover; in combat the click is refused with a message;
+   option off restores the vanilla warning.
+7. **With Cyberware-EX (override):** repair Off or Current settings applies the sliders (raise and lower); repair
+   Vanilla counts shrinks to vanilla and blocks the ripperdoc slot purchase.
+8. Debug log on: refusals and slot passes appear in the log file.

@@ -4,6 +4,24 @@
 
 ## 0.1.1 (unreleased)
 
+Fixes from the first in-game test (issue #17, old saves that used Cyberware-EX before, Cyberware-EX not installed).
+Compile-checked; not yet tested in the game.
+
+- **Insta-swap fixed:** equipping in the inventory's Cyberware tab did nothing. The vanilla click handler also needs a
+  "vendor panel active" flag that only the ripperdoc hub sets, so switching the screen mode was not enough. Insta-swap
+  now sends the ripperdoc's own equip/unequip requests itself; Equip/Unequip hints now show in that screen; the debug
+  log says why a swap was refused (option off, in combat, system not ready).
+- **Slot repair** (new option "Repair cyberware slots": Off / Vanilla counts / Current settings), works without
+  Cyberware-EX: shrinks every body part to its vanilla count (or, with Cyberware-EX, to the slider values), moves the
+  cyberware from removed slots to the inventory with the vanilla unequip, detaches by hand what the vanilla unequip
+  cannot clear (items that lost their attachment slot), keeps quest-locked cyberware and reports it, fixes the
+  operating system's attachment and hotkey, and logs each body part. A persistent, idempotent mode: a clean save is
+  left alone. Runs only from the mod's tick: in the world, out of combat, no menu open, 3 s after loading.
+- Slot changes (sliders or repair) no longer run from the Mod Settings callback; settings changes are guarded against
+  re-entrancy.
+- Slots left over from a removed slot mod are ignored by quickslots and the automatic triggers (an old second OS item
+  is no longer picked), and insta-swap does not fill them.
+- Immune system included in the slot pass (vanilla count only).
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/cyberpsycho.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
 - Debug log is now a real file: `r6/storages/Cyberpsycho/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.1.1" line is logged at session start when Debug log is on.

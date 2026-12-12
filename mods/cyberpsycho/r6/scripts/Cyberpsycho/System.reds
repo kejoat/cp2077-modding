@@ -29,6 +29,9 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_tickRunning: Bool;
   private let m_lastTick: Float;
   private let m_slotsPending: Bool;
+  private let m_readyAt: Float;
+  private let m_inSettingsChange: Bool;
+  private let m_inSlotWork: Bool;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
     return GameInstance
@@ -79,10 +82,19 @@ public class CyberpsychoSystem extends ScriptableSystem {
     return EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
   }
 
-  // Mod Settings callback (by name), after the user applied changes.
+  // Mod Settings callback (by name), after the user applied changes. Runs
+  // inside the settings menu: capacity, quickslots and healing are applied
+  // at once (no Mod Settings writes); slot changes only set a flag for the
+  // tick, which runs them once the menu is closed. Guarded against
+  // re-entrancy.
   public func OnModSettingsChange() -> Void {
+    if this.m_inSettingsChange {
+      return;
+    }
+    this.m_inSettingsChange = true;
     CPDebug(this.m_settings, "settings changed");
     this.ApplyAll();
+    this.m_inSettingsChange = false;
   }
 
   // Called once the player is in the world (new game or loaded save).
@@ -91,6 +103,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       return;
     }
     this.m_player = player;
+    this.m_readyAt = this.Now();
     this.m_healing.Load(player, this.m_settings);
     this.ApplyAll();
     this.StartTick();
@@ -103,22 +116,31 @@ public class CyberpsychoSystem extends ScriptableSystem {
     }
     this.m_capacity.Apply(player, this.m_settings);
     this.m_slotsPending = true;
-    this.TryApplySlots();
     this.UpdateQuickslots();
     this.m_healing.OnSettingsChanged(player, this.m_settings);
   }
 
-  // Slot changes never run in combat; the tick retries until combat ends.
+  // Slot changes and the slot repair run only from the tick: player in the
+  // world, not in combat, no menu open, at least 3 s after the save loaded.
+  // The tick retries until that holds.
   private func TryApplySlots() {
     let player: ref<PlayerPuppet> = this.m_player;
-    if !this.m_slotsPending || !IsDefined(player) {
+    if !this.m_slotsPending || !IsDefined(player) || this.m_inSlotWork {
       return;
     }
-    if player.IsInCombat() {
+    if !CPLogic.SlotWorkAllowed(player.IsAttached(), player.IsInCombat(), this.IsInMenu(),
+      this.Now() - this.m_readyAt, 3.0) {
       return;
     }
     this.m_slotsPending = false;
-    CPSlots.Apply(player, this.m_settings);
+    this.m_inSlotWork = true;
+    CPSlots.Run(player, this.m_settings);
+    this.m_inSlotWork = false;
+  }
+
+  private func IsInMenu() -> Bool {
+    let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_System);
+    return IsDefined(bb) && bb.GetBool(GetAllBlackboardDefs().UI_System.IsInMenu);
   }
 
   // ------------------------------------------------------------ tick

@@ -68,7 +68,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it this page does nothing. Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
+  @runtimeProperty("ModSettings.description", "Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it these sliders do nothing (the slot repair below works without it). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
   public let slotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -161,10 +161,24 @@ public class CPSettings {
   @runtimeProperty("ModSettings.step", "1")
   public let slotsLegs: Int32 = 1;
 
+  // ---------------------------------------------------------------- Slot repair
+  // A persistent mode, not a one-shot button (Mod Settings has no buttons,
+  // and values must not be written back from settings callbacks, issue #20).
+  // Repairing a clean save changes nothing, so it can stay on.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware slot repair (old saves)")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Repair cyberware slots")
+  @runtimeProperty("ModSettings.description", "For saves that still carry extra slots from a slot mod that is no longer installed (for example Cyberware-EX): those slots show in the Cyberware screen but do not work. Vanilla counts: every body part goes back to its vanilla number of slots; cyberware in the removed slots moves to your inventory. Current settings: with Cyberware-EX the slot counts above, without it the same as Vanilla counts. Works without Cyberware-EX. Runs a few seconds after loading or after you close the menu, never in combat or in a menu. Locked quest cyberware keeps its slot and is reported. A clean save is left alone, so this can stay on. Before uninstalling a slot mod, choose Vanilla counts and load the save once.")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla counts")
+  @runtimeProperty("ModSettings.displayValues.CurrentSettings", "Current settings")
+  public let slotRepair: CPSlotRepair = CPSlotRepair.Off;
+
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
-  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Equip cyberware anywhere")
   @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the Cyberware tab of the inventory, without a ripperdoc. Blocked while you are in combat. Capacity, level and perk requirements stay. Buying, selling and upgrading still need a ripperdoc.")
   public let equipAnywhere: Bool = true;
@@ -172,7 +186,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Quickslots
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Eight extra keys (needs Input Loader). A healing slot uses that item directly (it is put into the healing hotkey first). A grenade slot picks the next grenade type you own for the grenade key (hold the key for the previous one); throw with the normal grenade key. Ability slots trigger a Sandevistan, Berserk or Overclock you have installed. The launcher slot puts your Projectile Launcher on the grenade key. Keyboard only.")
   public let quickslotsEnabled: Bool = true;
@@ -344,7 +358,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Healing
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "No mutual cancel")
   @runtimeProperty("ModSettings.description", "Vanilla: using a MaxDoc, Bounce Back or Blood Pump ends the effect of the others (a running Bounce Back regeneration stops). On: each keeps running.")
   public let healNoCancel: Bool = true;
@@ -426,7 +440,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Berserk
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Berserk")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Low health trigger")
   @runtimeProperty("ModSettings.description", "Starts an installed Berserk in combat when your health drops to the threshold and the Berserk is charged. Fires once, then waits until health is back above the re-arm value (or the fight ends). Not in vehicles or scenes.")
   public let autoBerserk: Bool = false;
@@ -459,7 +473,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Overclock
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Overclock")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Quickhack failed for lack of RAM")
   @runtimeProperty("ModSettings.description", "When you pick a quickhack that you cannot afford, Overclock starts so you can upload it again (paid with health). Needs the Overclock perk. Never starts during Berserk.")
   public let overclockOnDeniedHack: Bool = true;
@@ -543,7 +557,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;

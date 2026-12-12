@@ -159,6 +159,165 @@ class Slots(unittest.TestCase):
             self.assertIn("return s.slots" + area + ";", text)
 
 
+def simulate_repair(slots, target):
+    """Model of EquipmentSystemPlayerData.CyberpsychoShrinkArea (Slots.reds).
+
+    slots: list of dicts {item: bool, locked: bool, vanilla_clears: bool}; vanilla_clears = the vanilla
+    UnequipItem empties the slot (False for an orphan whose item is not in its placement slot).
+    Returns (new_slots, moved, forced, blocked)."""
+    occ = [s["item"] for s in slots]
+    rem = [not (s["item"] and s["locked"]) for s in slots]
+    new = R.shrink_size(occ, rem, target)
+    blocked = R.blocked_above(occ, rem, target)
+    slots = [dict(s) for s in slots]
+    moved = forced = 0
+    i = len(slots) - 1
+    while i >= new:
+        if occ[i]:
+            if slots[i]["vanilla_clears"]:
+                slots[i]["item"] = False
+            elif rem[i]:  # CyberpsychoDetachSlot
+                slots[i]["item"] = False
+                forced += 1
+            if not slots[i]["item"]:
+                moved += 1
+            else:
+                new = i + 1
+                blocked += 1
+                break
+        i -= 1
+    return slots[:new], moved, forced, blocked
+
+
+class SlotRepair(unittest.TestCase):
+    OFF, VANILLA, CURRENT = 0, 1, 2
+
+    def test_plan_matrix(self):
+        # (repair, sliders on, Cyberware-EX) -> plan
+        cases = {
+            (0, True, True): 2, (0, False, True): 0, (0, True, False): 0, (0, False, False): 0,
+            (1, True, True): 1, (1, False, True): 1, (1, True, False): 1, (1, False, False): 1,
+            (2, True, True): 2, (2, False, True): 1, (2, True, False): 1, (2, False, False): 1,
+        }
+        for (mode, enabled, backend), want in cases.items():
+            self.assertEqual(R.slot_plan(mode, enabled, backend), want, (mode, enabled, backend))
+
+    def test_without_cwex_repair_always_means_vanilla(self):
+        for mode in (self.VANILLA, self.CURRENT):
+            for enabled in (True, False):
+                self.assertEqual(R.slot_plan(mode, enabled, False), 1)
+
+    def test_plan_target(self):
+        self.assertEqual(R.plan_target(0, 1, 3, 4), -1)
+        self.assertEqual(R.plan_target(1, 1, 3, 4), 1)
+        self.assertEqual(R.plan_target(2, 1, 3, 4), 3)
+        self.assertEqual(R.plan_target(2, 2, 0, 2), 2)  # immune system: no slider, stays vanilla
+        self.assertEqual(R.plan_target(1, 0, 3, 4), -1)  # missing record: never shrink to 0
+
+    def test_usable_slots_and_orphans(self):
+        self.assertEqual(R.usable_slots(4, 1, False), 1)
+        self.assertEqual(R.usable_slots(4, 1, True), 4)
+        self.assertEqual(R.usable_slots(1, 3, False), 1)
+        self.assertEqual(R.usable_slots(3, 0, False), 3)
+        self.assertEqual(R.usable_slots(-1, 3, False), 0)
+        self.assertFalse(R.is_orphan_slot(0, 1, False))
+        self.assertTrue(R.is_orphan_slot(1, 1, False))
+        self.assertFalse(R.is_orphan_slot(1, 1, True))
+        self.assertFalse(R.is_orphan_slot(5, 0, False))
+
+    def test_blocked_above(self):
+        self.assertEqual(R.blocked_above([True, True, True], [False, False, True], 1), 1)
+        self.assertEqual(R.blocked_above([True, False, True, True], [True, True, False, False], 1), 2)
+        self.assertEqual(R.blocked_above([], [], 0), 0)
+
+    def test_work_gate(self):
+        self.assertTrue(R.slot_work_allowed(True, False, False, 3.0, 3.0))
+        self.assertFalse(R.slot_work_allowed(False, False, False, 9.0, 3.0))
+        self.assertFalse(R.slot_work_allowed(True, True, False, 9.0, 3.0))
+        self.assertFalse(R.slot_work_allowed(True, False, True, 9.0, 3.0))
+        self.assertFalse(R.slot_work_allowed(True, False, False, 1.0, 3.0))
+
+    def test_owner_case_os_orphans_without_cwex(self):
+        # Old Cyberware-EX save: OS 3 slots (deck, Sandevistan, Berserk); the orphans' items are not in
+        # the one vanilla OS attachment slot, so the vanilla unequip cannot clear them.
+        slots = [dict(item=True, locked=False, vanilla_clears=True),
+                 dict(item=True, locked=False, vanilla_clears=False),
+                 dict(item=True, locked=False, vanilla_clears=False)]
+        new, moved, forced, blocked = simulate_repair(slots, 1)
+        self.assertEqual(len(new), 1)
+        self.assertTrue(new[0]["item"])
+        self.assertEqual((moved, forced, blocked), (2, 2, 0))
+
+    def test_locked_orphan_keeps_its_slot_and_is_reported(self):
+        slots = [dict(item=True, locked=False, vanilla_clears=True),
+                 dict(item=True, locked=True, vanilla_clears=False),
+                 dict(item=True, locked=False, vanilla_clears=True),
+                 dict(item=False, locked=False, vanilla_clears=True)]
+        new, moved, forced, blocked = simulate_repair(slots, 1)
+        self.assertEqual(len(new), 2)
+        self.assertTrue(new[1]["item"] and new[1]["locked"])
+        self.assertEqual((moved, forced, blocked), (1, 0, 1))
+
+    def test_repair_is_idempotent_and_safe(self):
+        rnd = random.Random(17)
+        for _ in range(3000):
+            n = rnd.randint(0, 7)
+            target = rnd.randint(1, 4)
+            slots = [dict(item=rnd.random() < 0.6, locked=rnd.random() < 0.15,
+                          vanilla_clears=rnd.random() < 0.5) for _ in range(n)]
+            new, moved, forced, blocked = simulate_repair(slots, target)
+            # never longer than before, never below the target (unless already shorter)
+            self.assertLessEqual(len(new), n)
+            self.assertGreaterEqual(len(new), min(target, n))
+            # nothing equipped is cut off: every removed slot was emptied, locked items all survive
+            locked_before = sum(1 for s in slots if s["item"] and s["locked"])
+            locked_after = sum(1 for s in new if s["item"] and s["locked"])
+            self.assertEqual(locked_before, locked_after)
+            self.assertEqual(blocked, sum(1 for s in slots[target:] if s["item"] and s["locked"]))
+            # only locked items can keep the array above the target
+            if len(new) > target:
+                self.assertTrue(new[-1]["item"] and new[-1]["locked"])
+            # second run: nothing changes
+            again, moved2, forced2, _ = simulate_repair(new, target)
+            self.assertEqual(len(again), len(new))
+            self.assertEqual((moved2, forced2), (0, 0))
+
+    def test_setting_is_a_persistent_mode_default_off(self):
+        f = settings_fields()["slotRepair"]
+        self.assertEqual(f["default"], "CPSlotRepair.Off")
+        for value in ("Off", "Vanilla", "CurrentSettings"):
+            self.assertIn("ModSettings.displayValues." + value, f)
+        text = read_script("Slots.reds")
+        self.assertRegex(text, r"enum CPSlotRepair \{\s*Off = 0,\s*Vanilla = 1,\s*CurrentSettings = 2,\s*\}")
+
+    def test_category_orders_unique(self):
+        text = read_script("Settings.reds")
+        orders = re.findall(r'ModSettings\.category\.order", "(\d+)"', text)
+        self.assertEqual(len(orders), len(set(orders)))
+
+    def test_no_slot_work_or_settings_writes_in_callbacks(self):
+        system = read_script("System.reds")
+        cb = system[system.index("public func OnModSettingsChange"):]
+        cb = cb[:cb.index("\n  }\n")]
+        self.assertNotIn("CPSlots.Run", cb)
+        self.assertNotIn("TryApplySlots", cb)
+        self.assertIn("m_inSettingsChange", cb)  # re-entrancy guard
+        apply_all = system[system.index("public func ApplyAll"):]
+        apply_all = apply_all[:apply_all.index("\n  }\n")]
+        self.assertNotIn("TryApplySlots", apply_all)
+        self.assertIn("CPLogic.SlotWorkAllowed", system)
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            for call in ("AcceptChanges", "RejectChanges", "RestoreDefaults"):
+                self.assertNotIn(call, text, name)
+
+    def test_insta_swap_does_not_depend_on_vendor_panel(self):
+        text = read_script("Anywhere.reds")
+        self.assertIn("this.EquipCyberware(", text)
+        self.assertIn("this.UnequipCyberware(", text)
+        self.assertNotIn("m_screen = CyberwareScreenType.Ripperdoc", text)
+
+
 class Triggers(unittest.TestCase):
     def test_fires_once_until_rearmed(self):
         t = R.Trigger()

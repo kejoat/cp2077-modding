@@ -70,6 +70,71 @@ public abstract class CPLogic {
     return goal;
   }
 
+  // Number of occupied slots at index >= target whose item cannot be removed
+  // (tag UnequipBlocked): they keep the array longer than the target and
+  // are reported to the player.
+  public static func BlockedAbove(occupied: array<Bool>, removable: array<Bool>, target: Int32) -> Int32 {
+    let count: Int32 = 0;
+    let i: Int32 = Max(target, 0);
+    while i < ArraySize(occupied) {
+      if occupied[i] && !removable[i] {
+        count += 1;
+      }
+      i += 1;
+    }
+    return count;
+  }
+
+  // What the slot code does on this save (v0.1.1):
+  // 0 = nothing, 1 = shrink every area to its vanilla count,
+  // 2 = apply the slot sliders (needs Cyberware-EX to raise counts).
+  // repairMode is CPSlotRepair as Int32 (0 Off, 1 Vanilla, 2 CurrentSettings).
+  // "Vanilla" wins over the sliders; "Current settings" without
+  // Cyberware-EX (or with the sliders off) means vanilla counts.
+  public static func SlotPlan(repairMode: Int32, slotsEnabled: Bool, backend: Bool) -> Int32 {
+    if repairMode == 1 {
+      return 1;
+    }
+    if repairMode == 2 {
+      return backend && slotsEnabled ? 2 : 1;
+    }
+    return backend && slotsEnabled ? 2 : 0;
+  }
+
+  // Target slot count of an area for a plan; -1 = leave the area alone.
+  public static func PlanTarget(plan: Int32, vanillaCount: Int32, setting: Int32, maxCount: Int32) -> Int32 {
+    if vanillaCount <= 0 {
+      return -1;
+    }
+    if plan == 1 {
+      return vanillaCount;
+    }
+    if plan == 2 {
+      return CPLogic.ClampSlotTarget(setting, vanillaCount, maxCount);
+    }
+    return -1;
+  }
+
+  // Slots this mod may read or fill. Without Cyberware-EX every saved slot
+  // beyond the record count is an orphan left by a removed slot mod: its
+  // attachment slot and unlock data are gone, so it is skipped.
+  public static func UsableSlots(size: Int32, recordCount: Int32, backend: Bool) -> Int32 {
+    if backend || recordCount <= 0 {
+      return Max(size, 0);
+    }
+    return Max(Min(size, recordCount), 0);
+  }
+
+  public static func IsOrphanSlot(index: Int32, recordCount: Int32, backend: Bool) -> Bool {
+    return !backend && recordCount > 0 && index >= recordCount;
+  }
+
+  // Slot changes run only in the world: player attached, not in combat, no
+  // menu open, and a few seconds after the save finished loading.
+  public static func SlotWorkAllowed(attached: Bool, inCombat: Bool, inMenu: Bool, sinceReady: Float, settle: Float) -> Bool {
+    return attached && !inCombat && !inMenu && sinceReady >= settle;
+  }
+
   // ------------------------------------------------------------ Triggers
   // Hysteresis: Armed -> (condition, interval passed) fire -> Disarmed ->
   // (re-arm condition) Armed. Returns true when the trigger fires now.

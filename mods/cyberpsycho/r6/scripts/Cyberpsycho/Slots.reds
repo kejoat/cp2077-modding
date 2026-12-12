@@ -2,28 +2,46 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Feature 2 (and through it 4 and 5): cyberware slots per body part, on top
-// of Cyberware-EX (soft dependency, MIT, github.com/psiberx/cp2077-cyberware-ex).
-// Cyberware-EX in override mode (CyberwareEx.OverrideMode.reds in this
-// folder) keeps the slot count per save in the saved equipSlots array and
-// handles attachment slots, OS ability routing and the arms. This file only
-// moves the count to the Mod Settings value:
-// - raise: Cyberware-EX's free CyberwareEx.UpgradeSlot;
-// - lower: our own plan (CPLogic.ShrinkSize) plus the vanilla unequip, so the
-//   cyberware goes to the inventory first and the array is cut only above
-//   empty slots. Cyberware-EX's ResetSlot is not used (by reading it skips
-//   the first extra slot and reads one past the end).
-// Without Cyberware-EX everything here is a no-op.
+// of Cyberware-EX (soft dependency, MIT, github.com/psiberx/cp2077-cyberware-ex),
+// plus the slot repair for old saves (v0.1.1), which works without it.
+//
+// Saves keep EquipmentSystemPlayerData.m_equipment, including every slot a
+// slot mod added. On load vanilla re-reads the area record and refreshes only
+// the first N entries; extra entries stay as "orphans": item id kept, but no
+// slot record, unlock prereq or attachment slot. They show up in the
+// Cyberware screen and cannot be used properly. The repair shrinks every
+// area back to its target:
+// - Cyberware-EX in override mode (CyberwareEx.OverrideMode.reds in this
+//   folder) keeps the count per save; raising uses its free UpgradeSlot;
+// - lowering is our own plan (CPLogic.ShrinkSize) plus the vanilla unequip,
+//   so the cyberware goes to the inventory first and the array is cut only
+//   above empty slots. Cyberware-EX's ResetSlot is not used (by reading it
+//   skips the first extra slot and reads one past the end);
+// - an orphan the vanilla unequip cannot clear (its item is not in its
+//   placement slot any more, typical for a second OS item) is detached by
+//   hand: GLPs off, hotkey cleared, entry emptied;
+// - items tagged UnequipBlocked (quest locks) are never touched; they keep
+//   their slot and are reported.
+// What runs is CPLogic.SlotPlan: the repair option, else the sliders (with
+// Cyberware-EX), else nothing. Repairing a clean save changes nothing.
 
 module Cyberpsycho
 
 @if(ModuleExists("CyberwareEx"))
 import CyberwareEx.*
 
+enum CPSlotRepair {
+  Off = 0,
+  Vanilla = 1,
+  CurrentSettings = 2,
+}
+
 public class CPShrinkResult {
   public let oldSize: Int32;
   public let newSize: Int32;
   public let moved: Int32;
-  public let blocked: Bool;
+  public let forced: Int32;
+  public let blocked: Int32;
 }
 
 public abstract class CPSlots {
@@ -39,9 +57,11 @@ public abstract class CPSlots {
     ArrayPush(areas, gamedataEquipmentArea.MusculoskeletalSystemCW);
     ArrayPush(areas, gamedataEquipmentArea.HandsCW);
     ArrayPush(areas, gamedataEquipmentArea.LegsCW);
+    ArrayPush(areas, gamedataEquipmentArea.ImmuneSystemCW);
     return areas;
   }
 
+  // Slider value; 0 for the immune system (no slider: always vanilla).
   public static func Setting(s: ref<CPSettings>, area: gamedataEquipmentArea) -> Int32 {
     switch area {
       case gamedataEquipmentArea.SystemReplacementCW: return s.slotsOS;
@@ -70,11 +90,13 @@ public abstract class CPSlots {
       case gamedataEquipmentArea.MusculoskeletalSystemCW: return "skeleton";
       case gamedataEquipmentArea.HandsCW: return "hands";
       case gamedataEquipmentArea.LegsCW: return "legs";
+      case gamedataEquipmentArea.ImmuneSystemCW: return "immune system";
       default: return ToString(area);
     }
   }
 
-  // Slot count of the vanilla record (EquipmentArea.<Area>.equipSlots).
+  // Slot count of the area record (EquipmentArea.<Area>.equipSlots); 0 if
+  // the record is missing.
   public static func VanillaCount(area: gamedataEquipmentArea) -> Int32 {
     let record: ref<EquipmentArea_Record> = TweakDBInterface.GetEquipmentAreaRecord(TDBID.Create("EquipmentArea." + ToString(area)));
     if !IsDefined(record) {
@@ -83,12 +105,40 @@ public abstract class CPSlots {
     return record.GetEquipSlotsCount();
   }
 
-  public static func Apply(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
-    if !IsDefined(player) || !s.slotsEnabled {
+  public static func Plan(s: ref<CPSettings>) -> Int32 {
+    if !IsDefined(s) {
+      return 0;
+    }
+    return CPLogic.SlotPlan(EnumInt(s.slotRepair), s.slotsEnabled, CPSlotsBackend.IsAvailable());
+  }
+
+  // Slots of an area that this mod may read or fill (orphans excluded
+  // without Cyberware-EX). Safe for any array size.
+  public static func UsableCount(data: ref<EquipmentSystemPlayerData>, area: gamedataEquipmentArea) -> Int32 {
+    if !IsDefined(data) {
+      return 0;
+    }
+    let size: Int32 = data.CyberpsychoSlotCount(area);
+    if size <= 0 {
+      return 0;
+    }
+    return CPLogic.UsableSlots(size, CPSlots.VanillaCount(area), CPSlotsBackend.IsAvailable());
+  }
+
+  public static func IsOrphan(area: gamedataEquipmentArea, index: Int32) -> Bool {
+    return CPLogic.IsOrphanSlot(index, CPSlots.VanillaCount(area), CPSlotsBackend.IsAvailable());
+  }
+
+  // One pass over all areas. Idempotent: a save that already matches the
+  // plan is left alone (no toast, one debug line).
+  public static func Run(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    if !IsDefined(player) || !IsDefined(s) {
       return;
     }
-    if !CPSlotsBackend.IsAvailable() {
-      CPDebug(s, "slots: Cyberware-EX (override mode) not installed, nothing to do");
+    let backend: Bool = CPSlotsBackend.IsAvailable();
+    let plan: Int32 = CPSlots.Plan(s);
+    if plan == 0 {
+      CPDebug(s, "slots: nothing to do (repair off, sliders off or Cyberware-EX missing)");
       return;
     }
     let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
@@ -96,34 +146,60 @@ public abstract class CPSlots {
       return;
     }
     let moved: Int32 = 0;
+    let forced: Int32 = 0;
+    let blocked: Int32 = 0;
+    let removed: Int32 = 0;
     let blockedArea: String = "";
     for area in CPSlots.Areas() {
       let vanilla: Int32 = CPSlots.VanillaCount(area);
       let maxCount: Int32 = CPSlotsBackend.MaxCount(area, vanilla);
-      let target: Int32 = CPLogic.ClampSlotTarget(CPSlots.Setting(s, area), vanilla, maxCount);
-      let current: Int32 = data.GetNumberOfSlots(area, true);
-      if target > current {
-        CPSlotsBackend.Raise(player, area, target - current);
-        CPDebug(s, "slots: " + ToString(area) + " " + IntToString(current) + " -> "
-          + IntToString(data.GetNumberOfSlots(area, true)));
-      } else if target < current {
-        let result: ref<CPShrinkResult> = data.CyberpsychoShrinkArea(area, target);
-        moved += result.moved;
-        if result.blocked {
-          blockedArea = CPSlots.AreaName(area);
+      let target: Int32 = CPLogic.PlanTarget(plan, vanilla, CPSlots.Setting(s, area), maxCount);
+      let current: Int32 = data.CyberpsychoSlotCount(area);
+      if target >= 0 && current >= 0 {
+        if target > current {
+          if plan == 2 && backend {
+            CPSlotsBackend.Raise(player, area, target - current);
+            CPDebug(s, "slots: " + ToString(area) + " " + IntToString(current) + " -> "
+              + IntToString(data.CyberpsychoSlotCount(area)));
+          }
+        } else if target < current {
+          let result: ref<CPShrinkResult> = data.CyberpsychoShrinkArea(area, target);
+          moved += result.moved;
+          forced += result.forced;
+          blocked += result.blocked;
+          removed += result.oldSize - result.newSize;
+          if result.blocked > 0 {
+            blockedArea = CPSlots.AreaName(area);
+          }
+          CPLog("slot repair: " + ToString(area) + " (record " + IntToString(vanilla) + ", target "
+            + IntToString(target) + ") " + IntToString(result.oldSize) + " -> " + IntToString(result.newSize)
+            + " slots, moved " + IntToString(result.moved) + " (detached by hand " + IntToString(result.forced)
+            + "), locked " + IntToString(result.blocked));
         }
-        CPDebug(s, "slots: " + ToString(area) + " " + IntToString(result.oldSize) + " -> "
-          + IntToString(result.newSize) + ", moved " + IntToString(result.moved)
-          + (result.blocked ? ", stopped at a locked item" : ""));
       }
     }
-    if moved > 0 {
-      CPToast(player.GetGame(), IntToString(moved) + " cyberware moved to the inventory");
-    }
-    if NotEquals(blockedArea, "") {
-      CPToast(player.GetGame(), "a locked cyberware keeps a slot open (" + blockedArea + ")");
+    if removed > 0 || moved > 0 || blocked > 0 {
+      CPLog("slot repair done: plan " + IntToString(plan) + ", removed " + IntToString(removed) + " slots, moved "
+        + IntToString(moved) + " cyberware to the inventory, " + IntToString(blocked) + " locked");
+      let msg: String = "slots repaired: " + IntToString(removed) + " removed, "
+        + IntToString(moved) + " cyberware moved to the inventory";
+      if blocked > 0 {
+        msg += ", " + IntToString(blocked) + " locked kept (" + blockedArea + ")";
+      }
+      CPToast(player.GetGame(), msg);
+    } else {
+      CPDebug(s, "slots: plan " + IntToString(plan) + ", nothing to repair");
     }
   }
+}
+
+@addMethod(EquipmentSystemPlayerData)
+public func CyberpsychoSlotCount(areaType: gamedataEquipmentArea) -> Int32 {
+  let idx: Int32 = this.GetEquipAreaIndex(areaType);
+  if idx < 0 || idx >= ArraySize(this.m_equipment.equipAreas) {
+    return -1;
+  }
+  return ArraySize(this.m_equipment.equipAreas[idx].equipSlots);
 }
 
 // Lowering: unequip from the top down, then cut the array above the last
@@ -133,7 +209,7 @@ public abstract class CPSlots {
 public func CyberpsychoShrinkArea(areaType: gamedataEquipmentArea, target: Int32) -> ref<CPShrinkResult> {
   let result: ref<CPShrinkResult> = new CPShrinkResult();
   let idx: Int32 = this.GetEquipAreaIndex(areaType);
-  if idx < 0 {
+  if idx < 0 || idx >= ArraySize(this.m_equipment.equipAreas) {
     return result;
   }
   let size: Int32 = ArraySize(this.m_equipment.equipAreas[idx].equipSlots);
@@ -155,6 +231,7 @@ public func CyberpsychoShrinkArea(areaType: gamedataEquipmentArea, target: Int32
     i += 1;
   }
   let newSize: Int32 = CPLogic.ShrinkSize(occupied, removable, target);
+  result.blocked = CPLogic.BlockedAbove(occupied, removable, target);
   i = size - 1;
   while i >= newSize {
     if occupied[i] {
@@ -164,22 +241,109 @@ public func CyberpsychoShrinkArea(areaType: gamedataEquipmentArea, target: Int32
       if ItemID.IsValid(this.m_equipment.equipAreas[idx].equipSlots[i].itemID) {
         this.UnequipItem(idx, i, false);
       }
+      // Still there although not locked: the vanilla unequip only clears an
+      // item that sits in its placement slot, which an orphan's item often
+      // does not (Cyberware-EX's extra attachment slots are gone).
       if ItemID.IsValid(this.m_equipment.equipAreas[idx].equipSlots[i].itemID) {
+        if this.CyberpsychoDetachSlot(idx, i) {
+          result.forced += 1;
+        }
+      }
+      if !ItemID.IsValid(this.m_equipment.equipAreas[idx].equipSlots[i].itemID) {
+        result.moved += 1;
+      } else {
+        // Defensive: never cut an entry that still holds an item.
         newSize = i + 1;
-        result.blocked = true;
+        result.blocked += 1;
         break;
       }
-      result.moved += 1;
     }
     i -= 1;
   }
   if newSize < size {
     ArrayResize(this.m_equipment.equipAreas[idx].equipSlots, newSize);
-    this.UpdateUIBBAreaChanged(areaType, Max(newSize - 1, 0));
+  }
+  if result.moved > 0 || newSize < size {
+    this.CyberpsychoAfterShrink(areaType, idx, result.moved > 0);
   }
   result.newSize = newSize;
   return result;
 }
+
+// Detaches the item of one slot by hand (only called when the vanilla
+// unequip left it there and it is not UnequipBlocked). Same steps as the
+// vanilla cyberware branch of UnequipItem, without the placement-slot test:
+// attachment (only if this item really sits there), slot and equip GLPs,
+// hotkey, the slot entry, item parts of constructed cyberware. The item
+// stays in the inventory (equipped cyberware always is).
+@addMethod(EquipmentSystemPlayerData)
+public func CyberpsychoDetachSlot(idx: Int32, slotIndex: Int32) -> Bool {
+  let item: ItemID = this.m_equipment.equipAreas[idx].equipSlots[slotIndex].itemID;
+  if !ItemID.IsValid(item) {
+    return false;
+  }
+  let game: GameInstance = this.m_owner.GetGame();
+  let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(game);
+  let placement: TweakDBID = EquipmentSystem.GetPlacementSlot(item);
+  if TDBID.IsValid(placement) && ts.HasItemInSlot(this.m_owner, placement, item) {
+    ts.RemoveItemFromSlot(this.m_owner, placement);
+  }
+  let slotID: TweakDBID = this.m_equipment.equipAreas[idx].equipSlots[slotIndex].slotID;
+  if TDBID.IsValid(slotID) {
+    this.RemoveSlotGLPs(slotID);
+  }
+  this.m_equipment.equipAreas[idx].equipSlots[slotIndex].itemID = ItemID.None();
+  this.RemoveEquipGLPs(item);
+  if this.IsItemInHotkey(item) {
+    this.ClearItemFromHotkey(this.GetHotkeyTypeFromItemID(item));
+  }
+  let itemData: wref<gameItemData> = RPGManager.GetItemData(game, this.m_owner, item);
+  if IsDefined(itemData) && this.IsItemOfCategory(item, gamedataItemCategory.Cyberware) && this.IsItemConstructed(item) {
+    this.UnequipCyberwareParts(itemData);
+  }
+  // No OnItemRemovedFromEquipmentSlot here: the vanilla UnequipItem that
+  // ran just before already sent it for this item.
+  this.UpdateUIBBAreaChanged(this.m_equipment.equipAreas[idx].areaType, slotIndex);
+  return true;
+}
+
+// After a shrink: keep the active index inside the array, re-attach an OS
+// item that lost its attachment slot (on load every OS entry, orphans
+// included, is put into the one vanilla OS slot, so the last one wins),
+// re-apply the GLPs of the remaining items when something was unequipped
+// (removing an orphan's packages also removes those of an identical item
+// that stays), refill the OS hotkey and tell the UI.
+@addMethod(EquipmentSystemPlayerData)
+public func CyberpsychoAfterShrink(areaType: gamedataEquipmentArea, idx: Int32, refreshGLPs: Bool) {
+  let size: Int32 = ArraySize(this.m_equipment.equipAreas[idx].equipSlots);
+  if this.m_equipment.equipAreas[idx].activeIndex >= size || this.m_equipment.equipAreas[idx].activeIndex < 0 {
+    this.m_equipment.equipAreas[idx].activeIndex = 0;
+  }
+  let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.m_owner.GetGame());
+  let i: Int32 = 0;
+  while i < size {
+    let item: ItemID = this.m_equipment.equipAreas[idx].equipSlots[i].itemID;
+    if ItemID.IsValid(item) {
+      if Equals(areaType, gamedataEquipmentArea.SystemReplacementCW) {
+        let placement: TweakDBID = EquipmentSystem.GetPlacementSlot(item);
+        if TDBID.IsValid(placement) && !ts.HasItemInSlot(this.m_owner, placement, item)
+          && !IsDefined(ts.GetItemInSlot(this.m_owner, placement)) {
+          ts.AddItemToSlot(this.m_owner, placement, item);
+        }
+      }
+      if refreshGLPs {
+        this.RemoveEquipGLPs(item);
+        this.ApplyEquipGLPs(item);
+      }
+    }
+    i += 1;
+  }
+  if Equals(areaType, gamedataEquipmentArea.SystemReplacementCW) {
+    this.TryFillCyberwareHotkey();
+  }
+  this.UpdateUIBBAreaChanged(areaType, Max(size - 1, 0));
+}
+
 
 // ---------------------------------------------------------------- backend
 @if(ModuleExists("CyberwareEx"))
@@ -217,7 +381,8 @@ public abstract class CPSlotsBackend {
   public static func Raise(player: ref<PlayerPuppet>, area: gamedataEquipmentArea, count: Int32) {}
 }
 
-// "No buying of slots" (decision 1): while our slot sliders are on, the
+// "No buying of slots" (decision 1): while this mod sets the slot counts
+// (sliders or slot repair), the
 // paid slot upgrade and reset that Cyberware-EX adds to ripperdocs (inputs
 // drop_item / disassemble_item on a body part in the default view) must not
 // run. Redscript does not allow wrapping Cyberware-EX's own classes, and its
@@ -235,7 +400,7 @@ protected cb func OnPreviewCyberwareClick(evt: ref<inkPointerEvent>) -> Bool {
     && Equals(this.m_filterMode, RipperdocModes.Default)
     && IsDefined(this.m_player) && CPSlotsBackend.IsAvailable() {
     let s: ref<CPSettings> = CPGetSettings(this.m_player.GetGame());
-    if IsDefined(s) && s.slotsEnabled {
+    if IsDefined(s) && CPSlots.Plan(s) != 0 {
       CPToast(this.m_player.GetGame(), "slot counts are set in Mod Settings");
       this.m_screen = CyberwareScreenType.Inventory;
       this.QueueEvent(new CPRestoreRipperdocScreenEvent());

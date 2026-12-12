@@ -17,7 +17,9 @@ public abstract class CPAbilities {
     if !IsDefined(data) {
       return ItemID.None();
     }
-    let count: Int32 = data.GetNumberOfSlots(area, true);
+    // Orphan slots (left by a removed slot mod) are skipped: their items are
+    // not active, using them would fail.
+    let count: Int32 = CPSlots.UsableCount(data, area);
     let i: Int32 = 0;
     while i < count {
       let item: ItemID = data.GetItemInEquipSlot(area, i);

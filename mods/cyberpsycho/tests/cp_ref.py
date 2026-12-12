@@ -53,6 +53,42 @@ def shrink_size(occupied: list[bool], removable: list[bool], target: int) -> int
     return goal
 
 
+def blocked_above(occupied: list[bool], removable: list[bool], target: int) -> int:
+    return sum(1 for i in range(max(target, 0), len(occupied)) if occupied[i] and not removable[i])
+
+
+def slot_plan(repair_mode: int, slots_enabled: bool, backend: bool) -> int:
+    if repair_mode == 1:
+        return 1
+    if repair_mode == 2:
+        return 2 if backend and slots_enabled else 1
+    return 2 if backend and slots_enabled else 0
+
+
+def plan_target(plan: int, vanilla_count: int, setting: int, max_count: int) -> int:
+    if vanilla_count <= 0:
+        return -1
+    if plan == 1:
+        return vanilla_count
+    if plan == 2:
+        return clamp_slot_target(setting, vanilla_count, max_count)
+    return -1
+
+
+def usable_slots(size: int, record_count: int, backend: bool) -> int:
+    if backend or record_count <= 0:
+        return max(size, 0)
+    return max(min(size, record_count), 0)
+
+
+def is_orphan_slot(index: int, record_count: int, backend: bool) -> bool:
+    return (not backend) and record_count > 0 and index >= record_count
+
+
+def slot_work_allowed(attached: bool, in_combat: bool, in_menu: bool, since_ready: float, settle: float) -> bool:
+    return attached and not in_combat and not in_menu and since_ready >= settle
+
+
 # ---------------------------------------------------------------- triggers
 @dataclass
 class Trigger:

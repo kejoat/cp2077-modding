@@ -7,8 +7,9 @@ cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and
 together with a melee arm, eight extra quickslot keys, healing items that no longer block each other, and automatic
 Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
-tested in the game.**
+Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 was
+deployed for a first in-game test; 0.1.1 fixes what it found (insta-swap, slots left over from Cyberware-EX) and is
+**not yet tested in the game**.
 
 ## Features
 
@@ -18,6 +19,8 @@ tested in the game.**
 - **Slots per body part** (needs Cyberware-EX): one slider per body part. Defaults: operating system 3, arms 2, all
   others vanilla. Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until
   you are out of combat. Buying slots at ripperdocs is switched off while the sliders are on.
+- **Slot repair for old saves** (works without Cyberware-EX): removes slots that a slot mod which is no longer
+  installed left in the save; the cyberware in them goes to your inventory. See "Old saves" below.
 - **Cyberdeck + Sandevistan + Berserk** at the same time (OS slots 3 or more; one of each type).
 - **Projectile Launcher + melee arm** at the same time (arm slots 2 or more).
 - **Insta-swap:** equip, swap and unequip cyberware for free in the inventory's Cyberware tab, anywhere, but not in
@@ -50,8 +53,8 @@ tested in the game.**
 | Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk and launcher + melee arm. Needs Codeware and TweakXL |
 
-Without Cyberware-EX, capacity, insta-swap, quickslots, healing and the automatic triggers work; the slot page does
-nothing. Cyber Engine Tweaks is not needed.
+Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
+the slot sliders do nothing. Cyber Engine Tweaks is not needed.
 
 **Cyberware-EX:** install only Cyberware-EX itself. Its optional override config is not needed (this mod ships the
 same switch, `CyberwareEx.OverrideMode.reds`; having both is harmless). Do not install Cyberware-EX customization
@@ -70,11 +73,28 @@ Cyberware-AE (a fork) alongside.
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game and open Mods > Cyberpsycho in the main or pause menu.
 
+## Old saves with extra slots (slot repair)
+
+A save remembers every cyberware slot a slot mod added (for example Cyberware-EX). Vanilla never removes them: after
+uninstalling the slot mod they still show in the Cyberware screen, cannot be used properly, and the cyberware in them
+can neither be unequipped nor be relied on (a second operating system, for example, is not active).
+
+1. Mods > Cyberpsycho > **Cyberware slot repair (old saves)** > **Repair cyberware slots**:
+   - **Vanilla counts:** every body part goes back to its vanilla number of slots;
+   - **Current settings:** with Cyberware-EX the slot sliders; without it the same as Vanilla counts.
+2. Close the menu and wait a few seconds out of combat (or load the save). A message reports how many slots were
+   removed and how many cyberware moved to the inventory; the debug log file lists each body part.
+3. Re-equip what you want in the Cyberware tab (insta-swap) or at a ripperdoc, then save.
+
+The option can stay on: a save without extra slots is left alone. Cyberware that a quest locks (tag `UnequipBlocked`)
+keeps its slot; the message reports it. The repair never runs in combat, in a menu or while loading. While it is on,
+"Vanilla counts" wins over the slot sliders.
+
 ## Uninstall
 
-1. **Extra slots stay in the save.** Before removing the mod, set every slot slider to its minimum (the vanilla
-   count), load the save, wait until you are out of combat (cyberware from the removed slots goes to your inventory),
-   and save. Vanilla never trims extra slots from a save; with Cyberware-EX still installed they keep working.
+1. **Extra slots stay in the save.** Before removing this mod or Cyberware-EX, set **Repair cyberware slots** to
+   **Vanilla counts**, close the menu, wait a few seconds out of combat (cyberware from the removed slots goes to your
+   inventory), and save. Vanilla never trims extra slots from a save.
 2. Delete the three paths above.
 
 What else happens to a save:
@@ -117,11 +137,17 @@ the game was never made for such values (bars, menus): **untested**.
 The immune system has no extra slots in Cyberware-EX and has no slider. With Cyberware-EX in override mode, the
 perk-gated vanilla slots (third skeleton slot, second hand slot) are always open.
 
+### Cyberware slot repair (old saves)
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Repair cyberware slots | off | Off, Vanilla counts, Current settings (see "Old saves" above). Works without Cyberware-EX |
+
 ### Insta-swap
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Equip cyberware anywhere | **on** | Equip, swap and unequip in the inventory's Cyberware tab; not in combat |
+| Equip cyberware anywhere | **on** | Equip, swap and unequip in the inventory's Cyberware tab; not in combat. Click (or the select key) on an owned item equips it, the unequip key removes one; the hints show when it is allowed |
 
 ### Quickslots
 
@@ -177,7 +203,7 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 ## Known limits
 
 - **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles
-  with redscript 0.5.32 and 1.0.5, but none of it has been seen working in the game yet.
+  with redscript 0.5.32 and 1.0.5. 0.1.0 was tried on old saves (see the changelog); 0.1.1 is not tested yet.
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
   The vanilla pool still regenerates between the mod's updates (4 per second), so a use can come up to 0.25 s early.
@@ -189,8 +215,11 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
   Launcher on that key (the launcher slot puts it back).
 - **Buying slots at a ripperdoc** (Cyberware-EX's buy/reset hints) is blocked by switching the screen mode for one
   frame; the hints are still shown.
-- **Slot lowering** stops at cyberware that cannot be removed (tag `UnequipBlocked`); that slot stays until the item
-  can be unequipped.
+- **Slot lowering and the slot repair** stop at cyberware that cannot be removed (tag `UnequipBlocked`); that slot
+  stays until the item can be unequipped.
+- **Slots left over from a removed slot mod** are ignored by quickslots and the automatic triggers, and insta-swap
+  never fills them; run the slot repair. Cyberware-EX in its expansion mode (slot records changed in TweakDB) is
+  treated as vanilla counts by the repair.
 - **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
 - **Capacity** above 450 is untested by the game.
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/cyberpsycho.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `cyberpsycho.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Cyberpsycho/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
@@ -207,7 +236,7 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 ## For developers
 
 - `tests/cp_ref.py` mirrors the pure logic in `r6/scripts/Cyberpsycho/Logic.reds` (capacity math, slot lowering
-  plan, trigger hysteresis, quickslot cycling, per-item charges). Run the tests from the repository root:
+  plan, slot repair plan, trigger hysteresis, quickslot cycling, per-item charges). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/cyberpsycho/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
 
