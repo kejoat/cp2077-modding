@@ -1,0 +1,305 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# netwatch-bypass: design
+
+Status: research and design only, nothing implemented (issue #16). Research date: 2026-12, against game 2.51 +
+Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
+on. The perk decision list is in [PERKS.md](PERKS.md).
+
+## Goal
+
+A progression cheat/tuning mod. Every feature has an enable toggle in **Mod Settings**; values are sliders or enums.
+**Defaults are vanilla**, so installing the mod changes nothing until it is configured.
+
+1. Perk points, attribute points and cyberware capacity at the start (level 1) and per level-up.
+2. Stop cyberware capacity shards from dropping (and attribute/perk/skill shards, if they drop).
+3. Skill XP multiplier on a log scale 1/100 .. 1 .. 100, global and per skill.
+4. Disable perks, or only their harmful/annoying parts (decision list in PERKS.md).
+5. Lower the difficulty of the arcade games Roach Race and Trauma Drama (scope extension by the owner).
+
+**Coordination with #17 (Cyberpsycho), pending the owner's decision:** cyberware capacity settings may move to the
+Cyberpsycho mod. The capacity part is therefore self-contained here: its own Mod Settings category, its own script
+file (two runtime `Humanity` modifiers, optional cap raise), no shared state with the points ledger. Moving it means
+deleting that file and category; nothing else depends on it. The capacity-shard switch (F2) only edits loot tables and
+can stay or move with it.
+
+No CET and no ImGui. Code is redscript with `@wrapMethod` only; TweakDB changes go through TweakXL (its runtime
+`TweakDBManager` API where a setting must be switchable, static YAML otherwise).
+
+## 1. Verified vanilla mechanics (2.51)
+
+Method: scripts decompiled from `r6\cache\final.redscripts` (redscript-cli 1.0.5), TweakDB from CDPR's REDmod tweak
+sources in the game folder (`tools\redmod\tweaks\`), curves extracted with WolvenKit.CLI 9.1.1.
+
+| Topic | Finding | Evidence |
+| --- | --- | --- |
+| Point storage | `PlayerDevelopmentData.m_devPoints` (persistent): `type`, `spent`, `unspent`. Types: Attribute 0, Espionage (Relic) 1, Primary (perk) 2, Secondary 3 | `PlayerDevelopmentData`, enum `gamedataDevelopmentPointType` |
+| Level-up points | `ModifyProficiencyLevel` -> `ModifyDevPoints(type, level)` -> `GetDevPointsForLevel`. For `Level`: attribute 1 on even levels, otherwise curve `perk_point_award_from_level` (constant 1); perk from the same curve. Result: **1 perk + 1 attribute point per level**, levels 2..60 | `PlayerDevelopmentData`; curve set `player_leveltoxp.curveset`; level-up popup shows value and value-1; prior art 28760 says the same |
+| Decompiler caveat | The decompiled `ModifyDevPoints` loop reads as a single `if` (the same happens in `SetProficiencies`, which must loop). So the design **measures** the vanilla grant (unspent before/after) and never re-implements it | dump |
+| Skill points | Each of the 5 skills gives +1 perk point at skill level 15 and 35 (`Proficiencies.AddOnePerkPoint`), 10 in total. On load, passive effectors are re-applied except `AddDevelopmentPointEffector` (no double grant) | `proficiencies\base_values.tweak`, `RestoreProficiencyPassiveBonuses` |
+| Start | New game: `RefreshDevelopmentSystemOnNewGameStarted` applies the starting build (Level 1, all attributes 3), adds the unspent character-creation points as attribute points and applies the CC attributes. CC budget 7 is hard-coded (`SetAttributePointsAvailable(7u)`), CC range 3..6 per attribute. Unspent perk points at level 1: **[unverified, presumably 0]** | `PlayerDevelopmentData`, `CharacterCreationGenderSelectionMenu`, `UICharacterCreationGeneral.BaseValues`, `progression_builds\base_values.tweak` |
+| Caps | Attribute max 20 (`Attribute : Stat`.max); level 60; skills 60; Relic (Espionage) 16 | `stats\schema.tweak`, `proficiencies\base_values.tweak` |
+| Capacity | Stat `Humanity`: 21 + 3 x Level (24 at level 1, 201 at 60). Plus Engineer skill passive (15 total), perk `Tech_Central_Perk_2_2` (20), Edgerunner (50), capacity booster cyberware (70), shards (54 total). Stat max 450 | `player_base_stats.tweak`, `amountOfCapacityGivenForRipperdocUI` values, `cyberware_stats.tweak` |
+| Capacity shards | Learning a shard applies `CWCapacity_TierN_PermaBonus`; `PlayerPuppet`'s status-effect handler then adds a **saved** stat modifier Humanity +2/+3/+4/+6 | `skillbooks.tweak`, `status_effect\custom.tweak`, `PlayerPuppet` |
+| XP flow | All XP ends in `PlayerDevelopmentData.AddExperience(amount, type, reason, isDebug)`: from `PlayerDevelopmentSystem.OnExperienceAdded` (request `AddExperience`, sent by scripts and by native `PlayerPuppet.OnExperienceGained`) and `ProcessQueuedCombatExperience`. `SetLevel`/`AddLevels` call it with exactly the XP needed for the next level, and `SetLevel` passes the caller's reason on its last step | `PlayerDevelopmentData`, `PlayerDevelopmentSystem`, `RPGManager` |
+| XP curve | Skills: 500 XP for level 2 up to 21357 for level 60 (`proficiency_level_to_xp_new`) | `player_level_up_curve.curveset` |
+| Perk activation | `ActivateNewPerk` applies the perk level's GameplayLogicPackage; packages are rebuilt from TweakDB on every load (`OnRestored`), not saved | `PlayerDevelopmentData` |
+| Arcade | Roach Race and Trauma Drama run in **native** ink controllers; tuning and leaderboards are TweakDB; the leaderboard facts are set natively from TweakDB entries | see section 6 |
+
+Shard types in 2.51 (all "skillbooks", learned automatically on pickup):
+
+| Shard | Effect | Where it comes from |
+| --- | --- | --- |
+| Cyberware capacity `CWCapacityPermaReward_<Quality>` | +2/+3/+4/+6 capacity | **Random** non-boss NPC drops only: 14 sets in `ControlledLoot.MainTable` (tiers unlock at level 2/9/17/25; 5 % +1 %/attempt, 1 / 0.5 / 0.5 / 0.33 per level; at level 60 0.6..2 %) |
+| Same, `CWCapacityPermaReward_2_<Quality>` | same | **Fixed**: cyberpsycho reward (`cyberpsychos_reward`), PL cyberjunkies, PL quest q301 |
+| Perk point `PerkPointSkillbook` | +1 perk point | Fixed: 10 minor activities (`Loot_ma_*`), main quest q112, PL open world and q301 |
+| Perk point `IKPerkPointSkillbook` | +1 perk point | PL junk vendor at the stadium |
+| Attribute point `AttributePointSkillbook` | +1 attribute point | Not in any loot table or vendor (quest-given, [unverified]) |
+| Relic point `Espionage_Skillbook` | +1 Relic point | PL quests/devices [unverified] |
+| Skill shards (`*Skill_Skillbook*`, `*Skillbook_Strong`) | skill XP | loot and PL vendor |
+
+So only capacity shards drop randomly. Perk and attribute shards are hand-placed, finite rewards.
+
+## 2. Features and hooks
+
+All hooks live in one `ScriptableSystem` (`NetwatchBypassSystem`, module `NetwatchBypass`, like `BreachSolver`) plus `@wrapMethod`s.
+Every wrap calls `wrappedMethod()` exactly once and only adjusts before/after.
+
+### F1 Points and capacity
+
+- **Per level:** `@wrapMethod(PlayerDevelopmentData) ModifyDevPoints(type, level)`. If `type == Level` and the
+  feature is on: read unspent Primary/Attribute, call `wrappedMethod`, measure the vanilla grant, then
+  `AddDevelopmentPoints(configured - vanillaGrant, type)` (negative allowed only down to 0 unspent). The popup reads
+  totals afterwards, so it shows the right numbers; its "previous" value is hard-coded value-1 (cosmetic).
+- **Start:** `@wrapMethod(PlayerDevelopmentData) RefreshDevelopmentSystemOnNewGameStarted()`: after vanilla, add the
+  configured start bonus. Existing saves get it only through the retroactive mode below.
+- **Capacity:** no saved data. On player attach and on every settings change, remove and re-add two **non-saved**
+  modifiers on `Humanity`: constant `(S - P - 21)` and combined `Level x (P - 3)` (S = capacity at level 1, P = per
+  level; vanilla S = 24, P = 3 gives zero). Uninstalling removes them automatically. Optional: raise
+  `BaseStats.Humanity.max` (450) via TweakXL when the configured total could exceed it.
+- **Ledger:** what the mod has added or removed is kept in quest facts (`nwb_perk_added`, `nwb_perk_removed`,
+  `nwb_attr_added`, `nwb_attr_removed`, `nwb_start_done`). Facts are saved with the game and harmless after uninstall.
+
+### F2 Shards
+
+- **Capacity, random drops (default when on):** remove the 14 capacity sets from
+  `ControlledLoot.MainTable.controlledLootSets` with `TweakDBManager.SetFlat` + `UpdateRecord` at game start (before a
+  save loads). Fallback if the native loot system caches the table: set `chanceBase`/`chanceIncreasePerAttempt` of the
+  sets to 0, or ship a static YAML variant. Quest, cyberpsycho and cyberjunkie shards use the `_2_` records and other
+  tables, so they are untouched.
+- **Optional "also fixed capacity shards":** remove the `_2_` entries from those tables. Default off (they are quest
+  and open-world rewards).
+- **Perk/attribute/Relic shards:** they never drop randomly, so "stop dropping" does not apply. An option to remove
+  the fixed perk shards (minor activities, q112, PL) is possible by editing those loot tables, but not recommended.
+  Owner decides (open question).
+- A pickup hook (`OnItemAddedToInventory`) is the worse route: the shard is already in the world, and vanilla learns
+  it in the same callback.
+
+### F3 Skill XP multiplier
+
+- `@wrapMethod(PlayerDevelopmentData) AddExperience(amount, type, reason, isDebug)`: when on, `reason == Gameplay`,
+  `!isDebug`, not inside `SetLevel`/`AddLevels`, and `type` is one of the 5 skills, scale `amount` by the setting.
+  A per-skill float remainder keeps small grants from rounding to 0 at 1/100 (in memory; losing it on load is fine).
+- `@wrapMethod` on `SetLevel` and `AddLevels` sets a guard flag (`@addField`, not persistent) so forced levels
+  (builds, quests, respec tools) are never scaled.
+- Optional (open question): the same for character level XP (`Level`) and Street Cred.
+
+### F4 Perk side effects
+
+Per perk (see PERKS.md) an enum `Keep / No side effect / Disable perk`, where the data allows it:
+
+- **TweakDB route:** at game start, before the save loads, `TweakDBManager` edits the specific flats (remove
+  `CanDamageSelf` from `Attacks.CyberwareExplosion.hitFlags`; empty `BaseStatusEffect.TechAbility_60_EMP_Blast.packages`;
+  set `timeDilationStrength` to 0; ...). Because perk packages are rebuilt from TweakDB on every load, this is
+  save-safe. A change in Mod Settings applies on the next save load (shown in the setting description).
+- **Bystander filter:** `@wrapMethod(DamageSystem) CheckForQuickExit(hitEvent, cache)`: after vanilla, if the attack
+  has `hitFlag.CWExplosion` or `BreachExplosion` (or is one of the listed attack records), the instigator is the
+  player and the target is not hostile to the player, add `DealNoDamage` + `DontShowDamageFloater`.
+- **Script gates** for behaviour that is not data: `MeleeGroundSlamAttackDecisions.EnterCondition` (Quake),
+  `TriggerAttackOnNearbyEnemiesEffector.GetClosestEnemies` (Chain Lightning hostility check).
+- "Disable perk" = empty the perk level packages via TweakDB (the perk stays bought, points are not refunded; the
+  player can respec). Never change the number of `levels` entries (`currLevel` indexes into it).
+
+### F5 Arcade difficulty (section 6)
+
+## 3. Mod Settings fields
+
+Mod Settings supports bool, int/float sliders (`min`, `max`, `step`) and enums (`displayValues.<Value>`). Fields
+default to vanilla. Category names are shown in this order.
+
+| Category | Field | Type | Range / values | Default |
+| --- | --- | --- | --- | --- |
+| Points | `pointsEnabled` | bool | | false |
+| Points | `perkPerLevel` | int | 0 .. 5 | 1 |
+| Points | `attrPerLevel` | int | 0 .. 5 | 1 |
+| Points | `startPerkBonus` | int | 0 .. 30 | 0 |
+| Points | `startAttrBonus` | int | 0 .. 30 | 0 |
+| Points | `retroactive` | enum | `ForwardOnly`, `SyncWithLevel` | ForwardOnly |
+| Capacity | `capacityEnabled` | bool | | false |
+| Capacity | `capacityAtLevel1` | int | 0 .. 200, step 1 | 24 |
+| Capacity | `capacityPerLevel` | float | 0 .. 10, step 0.5 | 3 |
+| Capacity | `raiseCapacityCap` | bool | (450 -> 1000, applies on next load) | false |
+| Shards | `stopRandomCapacityShards` | bool | | false |
+| Shards | `stopFixedCapacityShards` | bool | quest-free sources only | false |
+| Skill XP | `xpEnabled` | bool | | false |
+| Skill XP | `xpGlobal` | enum `XPStep` | 13 steps below | x1 |
+| Skill XP | `xpSolo`, `xpShinobi`, `xpEngineer`, `xpNetrunner`, `xpHeadhunter` | enum `XPStepOrGlobal` | `Global` + 13 steps | Global |
+| Perks | one field per PERKS.md row | enum | `Keep`, `NoSideEffect`, `DisablePerk` (only the values that exist for that perk) | Keep |
+| Arcade | see section 6 | | | |
+
+Log-scale XP steps (enum, display values): **1/100, 1/50, 1/25, 1/10, 1/4, 1/2, 1, 2, 4, 10, 25, 50, 100**
+(multipliers 0.01, 0.02, 0.04, 0.1, 0.25, 0.5, 1, 2, 4, 10, 25, 50, 100). This reads "-100 .. 1 .. +100" as
+"100x slower .. vanilla .. 100x faster" (to be confirmed by the owner).
+
+## 4. Existing saves
+
+| Change | Effect on an existing save |
+| --- | --- |
+| Points per level, ForwardOnly | Only future level-ups. Past levels keep vanilla points |
+| Points, SyncWithLevel | On load and on every settings change: target = start bonus + (configured per level - 1) x (level - 1), per point type, compared with the ledger; the difference is added to (or removed from) **unspent** points. Spent points are never taken away: a shortfall stays in the ledger and is applied after a respec. Turning the feature off in this mode refunds nothing and removes what is still unspent (the owner may prefer "keep") |
+| Start bonus | New games only, unless SyncWithLevel is on (then once, recorded in `nwb_start_done`) |
+| Capacity | Immediate and fully retroactive (recomputed modifiers). Lowering it below the installed cyberware: vanilla behaviour for over-capacity applies [unverified: probably blocks new installs only] |
+| Shards | Forward-only: shards already learned keep their saved +capacity |
+| XP multiplier | Forward-only: past XP and levels are unchanged |
+| Perks | Next load: packages are rebuilt from TweakDB; effects active at save time (Fury, Ticking Time Bomb buff) run out |
+| Uninstall | Points granted stay (plain unspent/spent points); capacity modifiers vanish; facts remain unused |
+
+No separate "recalculate" button: Mod Settings has no buttons, and `SyncWithLevel` does the same on every change.
+
+## 5. Interactions
+
+- **Respec** (perk reset, TABULA E-RASA, attribute reset): mod points are ordinary points, so they are returned like
+  vanilla ones. SyncWithLevel re-checks the ledger after a respec.
+- **Other mods:** conflicts with mods that also change per-level points or XP (Custom Points Per Level 28760, Simple
+  XP Multiplier 3136, Level Cap Plus 36281, Progression Rewired 40297), capacity (Enhanced Cyberware Capacity 15297,
+  More Cyberware Capacity per level 10276), shard drops (Cyberware Capacity Shards RNG Removed 11399), and the EMP perk
+  (16902). All of our hooks are wraps, so they stack; the numbers then multiply or add. Document, don't detect.
+- Level cap mods: the per-level formula keeps working above 60; the capacity modifier uses the `Level` stat.
+
+## 6. Feature 5: arcade difficulty
+
+Facts (subagent research, spot-checked in TweakDB):
+
+- Only **Roach Race** and **Trauma Drama** (`Shooter`) are playable (`ArcadeMachineControllerPS.IsPlayable`). Panzer
+  has data but is blocked; Quadracer and Retros are video only. "Arasaka Tower 3D" is the quest `mws_se5_03`, not a
+  cabinet.
+- Game logic is native (`gameuiarcade*` controllers), nothing to wrap. Tuning is TweakDB: Roach Race
+  `RoachRace.<Level>.duration` 60, obstacle velocities (`Gryphon`, `Raven`), power-ups (`Apple`, `Carrot`); Trauma
+  Drama `Shooter.DefaultPlayerControllerData.maxHealth` 4, `invincibleTime` 3, enemy `health`, bullet `speed`/`damage`.
+  Roach Race world speed and spawn timing are inkwidget properties of the native controller (out of reach).
+- Leaderboards: `RoachRace.RoachRaceScoreboard` (3354 .. 128), `Shooter.ShooterScoreboard` (401210 .. 82500). The
+  native scoreboard sets `roach_race_position_1..10` / `shooter_position_1..10` from these entries; quests pay out from
+  the facts (Roach Race places 5..1: eddies, Street Cred, outfit; Trauma Drama 1st: `mws_wat_08` Trauma Team AV toy).
+  No achievements. **Lowering the targets keeps every reward reachable.** Keep entries in order (scale all).
+- Hook: on game start and on settings change, `TweakDBManager.SetFlat` on the scoreboard entry `score` flats (ids
+  read at runtime from the scoreboard record) and the tuning flats, then `UpdateRecord`. Whether the native game
+  re-reads TweakDB per session is [unverified]; if not, changes apply after a reload.
+
+| Field | Type | Range | Default |
+| --- | --- | --- | --- |
+| `roachEnabled` | bool | | false |
+| `roachTargetPercent` | int | 10 .. 100 | 100 |
+| `roachLevelDuration` | int (s) | 60 .. 180 (slows the speed ramp) [unverified effect] | 60 |
+| `roachEnemySpeedPercent` | int | 50 .. 100 | 100 |
+| `roachPowerupChancePercent` | int | 100 .. 200 | 100 |
+| `traumaEnabled` | bool | | false |
+| `traumaTargetPercent` | int | 10 .. 100 | 100 |
+| `traumaPlayerHealth` | int | 4 .. 16 | 4 |
+| `traumaInvincibleTime` | float (s) | 3 .. 10 | 3 |
+| `traumaEnemyHealthPercent` | int | 25 .. 100 (bosses included) | 100 |
+| `traumaEnemyBulletSpeedPercent` | int | 50 .. 100 | 100 |
+
+Prior art (approach only): Roach Race Difficulty Tweaks 5823 (CET, 2022: targets -30 %, more power-ups), Trauma Drama
+highscore tweak 9816 / 9829 (CET, targets only), several YAML health tweaks (20889, 27737). None offers runtime
+sliders in Mod Settings or lowering-only limits.
+
+## 7. Prior art (progression)
+
+The Nexus API has no permission fields, so all permissions are unknown. No code is reused.
+
+| Mod | What / how | Gap for us |
+| --- | --- | --- |
+| Engineer (Tech) Level 60 EMP Blast Removed 16902 (2024) | Replaces the Engineer-60 EMP with survival bonuses (TweakXL, presumably the status effect) | Static, changes the balance; ours disables the blast only, toggleable |
+| Enhanced Cyberware Capacity 15297 (2025) | Flat + per-level capacity, removes the 450 cap; Native Settings UI (CET) or redscript; reload needed | CET UI; we use Mod Settings and live modifiers |
+| Custom Points Per Level 28760 (2026) | Mod Settings: points per level, every N levels; forward-only | No capacity, no retroactive mode, no start bonus |
+| Simple XP Multiplier 3136, Set XP Multiplier 4612/38095 | XP multipliers (redscript) | Linear values; no log scale; ours guards `SetLevel` |
+| Cyberware Capacity Shards RNG Removed 11399 (2024) | Drop rate 0 and removes set-location shards (static) | Not toggleable; also removes fixed rewards |
+| Give Attribute or Perk Points 9357, Infinite Points 35944, Neu-ReSpec 2881 | CET widgets / respec tools | Out of scope |
+
+## 8. Feasibility
+
+| Feature | Verdict |
+| --- | --- |
+| F1 points per level | **High.** One wrap, measured delta. Retroactive sync: medium (ledger logic, spent-point edge cases) |
+| F1 start bonus | High for new games; existing saves via sync only |
+| F1 capacity | **High.** Two runtime modifiers; cap raise via TweakXL |
+| F2 capacity shards | **High** (TweakDB list edit). Runtime toggle depends on the native loot system reading TweakDB live [unverified] |
+| F2 perk/attribute shards | Not applicable (no random drops); fixed removal possible but discouraged |
+| F3 XP multiplier | **High.** One wrap plus guards |
+| F4 perks | High for data-only side effects (Ticking Time Bomb self-damage, Engineer-60 EMP, slow-motion values); medium for the bystander filter; low for movement behaviour (Dash, auto-leap) |
+| F5 arcade | Medium: targets and Trauma Drama values are TweakDB (easy); Roach Race speed is native |
+
+## 9. Dependencies
+
+redscript 1.0.5, RED4ext 1.31.1, Mod Settings 0.2.38 (all present); **TweakXL** (needed for `TweakDBManager`; already
+planned for another mod). ArchiveXL, Codeware and CET are not needed. No RED4ext plugin of our own.
+
+## 10. Test plan
+
+Offline: `redscript-cli compile` and `lint` against the 2.51 bundle plus Mod Settings' `module.reds` (see dev notes).
+In game (by the owner; nothing is tested by Claude):
+
+1. Defaults: new game and old save, compare points, capacity, XP gain and a level-up with the mod off and on.
+2. Per level 2/0: level up (debug XP or a gig), check popup and perk screen totals; level 60 stops grants.
+3. SyncWithLevel: load a level-30 save, raise perk/level to 2 (+29 unspent), lower back (removes unspent only), spend
+   points then lower (shortfall kept), respec (shortfall applied).
+4. Start bonus on a new game (all three lifepaths and the PL standalone start).
+5. Capacity: 24/3 = vanilla; 100/5 at level 30; lower below installed cyberware; uninstall.
+6. Shards: kill many NPCs at level 2+ with the option on (no capacity shards), cyberpsycho reward still drops.
+7. XP: each step 1/100 .. 100 on one skill; quest skill rewards and skill-book shards; `SetLevel` paths untouched.
+8. Perks: each PERKS.md option; save/load with the side effect active; companions and civilians near the blasts.
+9. Arcade: lowered targets give the place facts and rewards (phone messages, eddies, Trauma Team toy).
+
+## 11. Risks
+
+- Native code (loot rolls, arcade) may cache TweakDB at load; runtime toggles then need a reload.
+- Inline TweakDB record ids (`..._inline<N>`) change between patches: resolve ids at runtime from parent records.
+- `CheckForQuickExit` is private and its decompiled branch order looks odd; verify the filter in game.
+- Negative point adjustments must never go below 0 unspent (corrupt-looking perk screen).
+- Interplay with other progression mods (stacking).
+
+## 12. Open questions for the owner
+
+1. XP scale: is "1/100 .. 1 .. 100" the intended reading of "-100 to 1 to +100"? Also character level XP and Street
+   Cred, or skills only?
+2. Points: ForwardOnly as default for the retroactive switch? When SyncWithLevel is turned off, keep or remove the
+   unspent extra points?
+3. Shards: capacity random drops only, or also cyberpsycho/cyberjunkie/quest capacity shards? Remove the fixed perk
+   shards at all?
+4. Capacity: keep it here or move it to Cyberpsycho (#17)? If it stays, allow values above the 450 cap (TweakXL edit
+   of the stat max)?
+5. Perks: the per-perk defaults in PERKS.md (all "Keep" until decided).
+6. Arcade: are lower targets plus Trauma Drama health enough, or is Roach Race speed (native) required?
+
+## Decisions (2026-12-12)
+
+1. **XP:** three separate multipliers (skill XP, character level XP, Street Cred). Log scale 1/100 … 1 … 100, each
+   default 1×.
+2. **Points per level in existing saves: always sync automatically.** When the settings change, the points for the
+   current level are recalculated. Already spent points are never removed.
+3. **Shards: one switch per shard type** (capacity, perk/attribute, Relic, skill, carry-capacity). By default, drops are
+   disabled for **capacity** and **carry-capacity** shards; the others default to vanilla.
+4. **Cyberware capacity moves to Cyberpsycho (#17)** and may exceed the engine's 450 cap there. Netwatch Bypass keeps
+   the capacity **shards** (point 3) and no capacity sliders.
+5. **Perks:** every perk in `PERKS.md` gets its own switch. Defaults:
+   - on by default: Ticking Time Bomb "no side effect"; Engineer-60 EMP blasts off; Chain Lightning "enemies only";
+     Vulnerability Analytics "non-hostiles knocked down but not hurt"; **Focus auto-start off**
+   - available, default off: the area-attack fixes (Quake mid-air only, Jailbreak/Limiter Removal, Wrecking Ball/
+     Savage Sling, Flash and Thunderclap), the auto-action perks (Vanishing Act, Sensory Protocol, Dash snap, Road
+     Warrior), Deep Breath and High Noon slow motion
+   - **"Spared" (all "enemies only" fixes) means:** non-hostiles take **no damage**, but can still be knocked down,
+     staggered or panic (immersion)
+   - **New:** with Focus auto-start off, Focus can be **started manually with a hotkey** (to research; Input Loader
+     keybind)
+6. **Arcade:** Roach Race speed is native and out of scope; its score targets (the quest-relevant part) can be
+   lowered. Trauma Drama is fully adjustable.
