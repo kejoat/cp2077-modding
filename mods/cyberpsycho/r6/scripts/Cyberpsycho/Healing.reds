@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Feature 7: healing items that do not block each other (decision 3).
+// Vanilla 2.51 couples MaxDoc, Bounce Back and Blood Pump in three ways
+// (DESIGN.md section 1); each has its own switch here:
+// - No mutual cancel: every UseHealCharge action starts a
+//   RemoveStatusEffectsEffector for the tags InhalerBuff + InjectorBuff. We
+//   skip exactly that effector (tag pair) for the player.
+// - Regeneration survives swaps: the regen strength is the stat
+//   InjectorBaseOverTheTimeHealing, which comes from the item in the healing
+//   hotkey. At use time we snapshot it; while an InjectorBuff effect runs, a
+//   non-saved modifier tops the stat up to the snapshot.
+// - Overlapping regenerations: when a Health regeneration effector ends,
+//   vanilla resets regeneration to the base value; if another one is still
+//   active we re-apply its pool modifier instead.
+// - Per-item charges: own counters per item (saved in quest facts). The
+//   shared vanilla pool HealingItemsCharges is set to the charges of the
+//   item in the healing hotkey, so the vanilla gate and HUD follow it.
+
+module Cyberpsycho
+
+public abstract class CPHeal {
+  // CPSlotContent values map to kinds 0..2.
+  public static func KindOfItem(item: ItemID) -> Int32 {
+    if !ItemID.IsValid(item) {
+      return -1;
+    }
+    switch RPGManager.GetItemType(item) {
+      case gamedataItemType.Con_Inhaler: return 0;
+      case gamedataItemType.Con_Injector: return 1;
+      case gamedataItemType.Cyb_HealingAbility: return 2;
+      default: return -1;
+    }
+  }
+
+  public static func KindName(kind: Int32) -> String {
+    switch kind {
+      case 0: return "MaxDoc";
+      case 1: return "Bounce Back";
+      case 2: return "Blood Pump";
+      default: return "healing item";
+    }
+  }
+
+  public static func FactName(kind: Int32) -> CName {
+    switch kind {
+      case 0: return n"cyberpsycho_heal_charges_0";
+      case 1: return n"cyberpsycho_heal_charges_1";
+      default: return n"cyberpsycho_heal_charges_2";
+    }
+  }
+
+  // Best quality of a healing consumable in the inventory, or the equipped
+  // Blood Pump.
+  public static func FindItem(player: ref<PlayerPuppet>, kind: Int32) -> ItemID {
+    if kind == 2 {
+      return CPAbilities.FindEquipped(player, gamedataEquipmentArea.CardiovascularSystemCW, n"BloodPump");
+    }
+    let wanted: gamedataItemType = kind == 0 ? gamedataItemType.Con_Inhaler : gamedataItemType.Con_Injector;
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+    let items: array<wref<gameItemData>>;
+    ts.GetItemList(player, items);
+    let best: ItemID = ItemID.None();
+    let bestQuality: Int32 = -1;
+    for itemData in items {
+      if IsDefined(itemData) && Equals(itemData.GetItemType(), wanted) && itemData.GetQuantity() > 0 {
+        let q: Int32 = EnumInt(RPGManager.GetItemQuality(itemData));
+        if q > bestQuality {
+          bestQuality = q;
+          best = itemData.GetID();
+        }
+      }
+    }
+    return best;
+  }
+}
+
+public class CPHealing {
+  private let m_charges: array<Float>;
+  private let m_factValues: array<Int32>;
+  private let m_loaded: Bool;
+  // Regeneration snapshot (survives swaps).
+  private let m_regenSnapshot: Float;
+  private let m_regenSnapshotAt: Float;
+  private let m_regenMod: ref<gameStatModifierData>;
+  private let m_regenModValue: Float;
+  // Active Health regeneration effectors, newest last (overlap).
+  private let m_regenEffectors: array<wref<ModifyStatPoolModifierEffector>>;
+  // Quickslot: item to put back into the healing hotkey.
+  private let m_restoreItem: ItemID;
+  private let m_usedItem: ItemID;
+  private let m_restorePending: Bool;
+  private let m_restoreAt: Float;
+
+  // ------------------------------------------------------------ charges
+  public func Load(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(player.GetGame());
+    let initialized: Bool = qs.GetFact(n"cyberpsycho_heal_init") > 0;
+    ArrayClear(this.m_charges);
+    ArrayClear(this.m_factValues);
+    let k: Int32 = 0;
+    while k < 3 {
+      let maxCharges: Float = s.HealMaxCharges(k);
+      let charges: Float = initialized ? CPLogic.FactToCharges(qs.GetFact(CPHeal.FactName(k)), maxCharges) : maxCharges;
+      ArrayPush(this.m_charges, charges);
+      ArrayPush(this.m_factValues, -1);
+      k += 1;
+    }
+    qs.SetFact(n"cyberpsycho_heal_init", 1);
+    this.m_loaded = true;
+    this.SaveCharges(player, true);
+    this.m_restorePending = false;
+    this.RemoveRegenMod(player);
+    this.m_regenSnapshot = 0.0;
+    ArrayClear(this.m_regenEffectors);
+  }
+
+  // Facts are written on use and load, and while recharging only in steps
+  // of 0.05 charges (so not on every tick).
+  private func SaveCharges(player: ref<PlayerPuppet>, force: Bool) {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(player.GetGame());
+    let k: Int32 = 0;
+    while k < ArraySize(this.m_charges) {
+      let v: Int32 = CPLogic.ChargesToFact(this.m_charges[k]);
+      if v != this.m_factValues[k] && (force || Abs(v - this.m_factValues[k]) >= 50 || v % 1000 == 0) {
+        qs.SetFact(CPHeal.FactName(k), v);
+        this.m_factValues[k] = v;
+      }
+      k += 1;
+    }
+  }
+
+  public func GetCharges(kind: Int32) -> Float {
+    if kind < 0 || kind >= ArraySize(this.m_charges) {
+      return 0.0;
+    }
+    return this.m_charges[kind];
+  }
+
+  public func OnSettingsChanged(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    if !this.m_loaded {
+      return;
+    }
+    let k: Int32 = 0;
+    while k < ArraySize(this.m_charges) {
+      this.m_charges[k] = MinF(this.m_charges[k], s.HealMaxCharges(k));
+      k += 1;
+    }
+    if !s.healKeepRegenOnSwap {
+      this.RemoveRegenMod(player);
+    }
+    this.SyncPool(player, s);
+  }
+
+  public func Tick(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float, dt: Float) {
+    if !this.m_loaded {
+      return;
+    }
+    if s.IsPerItemCharges() {
+      let k: Int32 = 0;
+      while k < ArraySize(this.m_charges) {
+        this.m_charges[k] = CPLogic.Recharge(this.m_charges[k], s.HealMaxCharges(k), s.HealRecharge(k), dt);
+        k += 1;
+      }
+      this.SaveCharges(player, false);
+      this.SyncPool(player, s);
+    }
+    this.UpdateRegenTopUp(player, s, now);
+    if this.m_restorePending && now >= this.m_restoreAt {
+      this.RestorePrevious(player, s);
+    }
+  }
+
+  // Writes the charges of the item in the healing hotkey into the vanilla
+  // pool (per-item mode only).
+  public func SyncPool(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    if !this.m_loaded || !s.IsPerItemCharges() {
+      return;
+    }
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) {
+      return;
+    }
+    let kind: Int32 = CPHeal.KindOfItem(data.GetItemIDFromHotkey(EHotkey.DPAD_UP));
+    if kind < 0 {
+      return;
+    }
+    let id: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+    let cost: Float = GameInstance.GetStatsSystem(player.GetGame()).GetStatValue(id, gamedataStatType.HealingItemsRechargeDuration);
+    if cost <= 0.0 {
+      return;
+    }
+    let pools: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(player.GetGame());
+    let poolMaxCharges: Float = pools.GetStatPoolMaxPointValue(id, gamedataStatPoolType.HealingItemsCharges) / cost;
+    let value: Float = CPLogic.PoolValue(this.m_charges[kind], poolMaxCharges, cost);
+    let current: Float = pools.GetStatPoolValue(id, gamedataStatPoolType.HealingItemsCharges, false);
+    if AbsF(current - value) > 0.5 {
+      pools.RequestSettingStatPoolValue(id, gamedataStatPoolType.HealingItemsCharges, value, player, false);
+    }
+  }
+
+  // A healing action completed (MaxDoc/Bounce Back) or a Blood Pump started.
+  public func OnHealUsed(player: ref<PlayerPuppet>, s: ref<CPSettings>, item: ItemID, now: Float) {
+    let kind: Int32 = CPHeal.KindOfItem(item);
+    if kind < 0 {
+      return;
+    }
+    if this.m_loaded && s.IsPerItemCharges() {
+      this.m_charges[kind] = CPLogic.ConsumeCharge(this.m_charges[kind]);
+      this.SaveCharges(player, true);
+      this.SyncPool(player, s);
+    }
+    if kind >= 1 {
+      // Bounce Back and Blood Pump regenerate: remember the strength now.
+      this.m_regenSnapshot = this.CurrentRegenStat(player) - this.m_regenModValue;
+      this.m_regenSnapshotAt = now;
+    }
+    if this.m_restorePending && this.m_usedItem == item {
+      this.m_restoreAt = now + 1.0;
+    }
+    CPDebug(s, "healing: used " + CPHeal.KindName(kind) + ", charges left "
+      + FloatToString(this.GetCharges(kind)) + ", regen snapshot " + FloatToString(this.m_regenSnapshot));
+  }
+
+  public func OnHealHotkeyChanged(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
+    this.SyncPool(player, s);
+    this.UpdateRegenTopUp(player, s, now);
+  }
+
+  // ------------------------------------------------------------ quickslot use
+  public func UseKind(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, now: Float) -> Bool {
+    let game: GameInstance = player.GetGame();
+    let item: ItemID = CPHeal.FindItem(player, kind);
+    if !ItemID.IsValid(item) {
+      CPQuickslots.Message(player, s, "no " + CPHeal.KindName(kind));
+      return false;
+    }
+    if !CPHealing.CanUseHealingNow(player) {
+      return false;
+    }
+    if s.IsPerItemCharges() {
+      if !CPLogic.HasCharge(this.GetCharges(kind)) {
+        CPAbilities.PlayFailSound(player);
+        let wait: Float = CPLogic.SecondsToNextCharge(this.GetCharges(kind), s.HealRecharge(kind));
+        CPQuickslots.Message(player, s, CPHeal.KindName(kind) + " recharging (" + IntToString(CeilF(wait)) + " s)");
+        return false;
+      }
+    }
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    let previous: ItemID = data.GetItemIDFromHotkey(EHotkey.DPAD_UP);
+    if previous != item {
+      data.AssignItemToHotkey(item, EHotkey.DPAD_UP);
+      if s.healRestorePrevious && ItemID.IsValid(previous) {
+        this.m_restoreItem = previous;
+        this.m_usedItem = item;
+        this.m_restorePending = true;
+        this.m_restoreAt = now + 4.0;
+      }
+    }
+    this.SyncPool(player, s);
+    if !s.IsPerItemCharges() && player.GetHealingItemCharges() <= 0 {
+      CPAbilities.PlayFailSound(player);
+      return false;
+    }
+    let dpad: ref<DPADActionPerformed> = new DPADActionPerformed();
+    dpad.action = EHotkey.DPAD_UP;
+    dpad.successful = true;
+    GameInstance.GetUISystem(game).QueueEvent(dpad);
+    let request: ref<EquipmentSystemWeaponManipulationRequest> = new EquipmentSystemWeaponManipulationRequest();
+    request.owner = player;
+    request.requestType = EquipmentManipulationAction.RequestConsumable;
+    EquipmentSystem.GetInstance(player).QueueRequest(request);
+    CPDebug(s, "quickslot: requested " + CPHeal.KindName(kind));
+    return true;
+  }
+
+  // The checks the player state machine makes before it requests a
+  // consumable (UpperBodyTransition, 2.51), minus the input part.
+  public static func CanUseHealingNow(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) || player.IsDead() || player.IsReplacer() {
+      return false;
+    }
+    let game: GameInstance = player.GetGame();
+    if PlayerGameplayRestrictions.IsHotkeyRestricted(game, EHotkey.DPAD_UP) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if IsDefined(psm) {
+      let tier: Int32 = psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.HighLevel);
+      if tier >= 3 && tier <= 5 {
+        return false;
+      }
+      if psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Vision) == 1 {
+        return false;
+      }
+      if psm.GetBool(GetAllBlackboardDefs().PlayerStateMachine.Carrying) {
+        return false;
+      }
+    }
+    let interactions: ref<IBlackboard> = GameInstance.GetBlackboardSystem(game).Get(GetAllBlackboardDefs().UIInteractions);
+    if IsDefined(interactions) {
+      let hubs: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(interactions.GetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs));
+      if ArraySize(hubs.choiceHubs) > 0 {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private func RestorePrevious(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    this.m_restorePending = false;
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) || data.GetItemIDFromHotkey(EHotkey.DPAD_UP) != this.m_usedItem {
+      return;
+    }
+    let item: ItemID = this.m_restoreItem;
+    let stillThere: Bool = Equals(RPGManager.GetItemType(item), gamedataItemType.Cyb_HealingAbility)
+      ? data.IsEquipped(item)
+      : GameInstance.GetTransactionSystem(player.GetGame()).GetItemQuantity(player, item) > 0;
+    if stillThere {
+      data.AssignItemToHotkey(item, EHotkey.DPAD_UP);
+      this.SyncPool(player, s);
+      CPDebug(s, "quickslot: healing hotkey restored");
+    }
+  }
+
+  // ------------------------------------------------------------ regeneration
+  private func CurrentRegenStat(player: ref<PlayerPuppet>) -> Float {
+    return GameInstance
+      .GetStatsSystem(player.GetGame())
+      .GetStatValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatType.InjectorBaseOverTheTimeHealing);
+  }
+
+  private func UpdateRegenTopUp(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
+    if !s.healKeepRegenOnSwap || this.m_regenSnapshot <= 0.0 {
+      this.RemoveRegenMod(player);
+      return;
+    }
+    // The buff starts with the action's completion; give it a moment.
+    if !StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"InjectorBuff") {
+      if now - this.m_regenSnapshotAt > 1.0 {
+        this.m_regenSnapshot = 0.0;
+        this.RemoveRegenMod(player);
+      }
+      return;
+    }
+    let current: Float = this.CurrentRegenStat(player) - this.m_regenModValue;
+    let topUp: Float = CPLogic.RegenTopUp(this.m_regenSnapshot, current);
+    if AbsF(topUp - this.m_regenModValue) < 0.01 {
+      return;
+    }
+    this.RemoveRegenMod(player);
+    if topUp > 0.0 {
+      this.m_regenMod = RPGManager.CreateStatModifier(gamedataStatType.InjectorBaseOverTheTimeHealing, gameStatModifierType.Additive, topUp);
+      GameInstance.GetStatsSystem(player.GetGame()).AddModifier(Cast<StatsObjectID>(player.GetEntityID()), this.m_regenMod);
+      this.m_regenModValue = topUp;
+      CPDebug(s, "healing: regeneration kept at " + FloatToString(this.m_regenSnapshot) + " (+" + FloatToString(topUp) + ")");
+    }
+  }
+
+  private func RemoveRegenMod(player: ref<PlayerPuppet>) {
+    if IsDefined(this.m_regenMod) && IsDefined(player) {
+      GameInstance.GetStatsSystem(player.GetGame()).RemoveModifier(Cast<StatsObjectID>(player.GetEntityID()), this.m_regenMod);
+    }
+    this.m_regenMod = null;
+    this.m_regenModValue = 0.0;
+  }
+
+  public func Shutdown(player: ref<PlayerPuppet>) {
+    this.RemoveRegenMod(player);
+    ArrayClear(this.m_regenEffectors);
+  }
+
+  public func PushRegenEffector(e: ref<ModifyStatPoolModifierEffector>) {
+    this.DropRegenEffector(e);
+    ArrayPush(this.m_regenEffectors, e);
+  }
+
+  // Removes `e` (and dead entries); returns the newest effector still active.
+  public func PopRegenEffector(e: ref<ModifyStatPoolModifierEffector>) -> ref<ModifyStatPoolModifierEffector> {
+    this.DropRegenEffector(e);
+    let n: Int32 = ArraySize(this.m_regenEffectors);
+    if n == 0 {
+      return null;
+    }
+    return this.m_regenEffectors[n - 1];
+  }
+
+  private func DropRegenEffector(e: ref<ModifyStatPoolModifierEffector>) {
+    let kept: array<wref<ModifyStatPoolModifierEffector>>;
+    for x in this.m_regenEffectors {
+      if IsDefined(x) && x != e {
+        ArrayPush(kept, x);
+      }
+    }
+    this.m_regenEffectors = kept;
+  }
+}
+
+// ---------------------------------------------------------------- hooks
+public func CPHealSystemFor(owner: ref<GameObject>) -> ref<CyberpsychoSystem> {
+  if !IsDefined(owner) || !owner.IsPlayer() {
+    return null;
+  }
+  return CyberpsychoSystem.Get(owner.GetGame());
+}
+
+// No mutual cancel: skip the UseHealCharge start effect (tags InhalerBuff +
+// InjectorBuff) for the player.
+@wrapMethod(RemoveStatusEffectsEffector)
+private final func ProcessAction(owner: ref<GameObject>) {
+  if ArrayContains(this.m_effectTags, n"InhalerBuff") && ArrayContains(this.m_effectTags, n"InjectorBuff")
+    && ArraySize(this.m_effectString) == 0 && ArraySize(this.m_effectTypes) == 0 {
+    let sys: ref<CyberpsychoSystem> = CPHealSystemFor(owner);
+    if IsDefined(sys) && sys.GetSettings().healNoCancel {
+      CPDebug(sys.GetSettings(), "healing: kept the other healing effects running");
+      return;
+    }
+  }
+  wrappedMethod(owner);
+}
+
+// MaxDoc and Bounce Back use (shared vanilla charge pool is paid here).
+@wrapMethod(UseHealChargeAction)
+public func CompleteAction(gameInstance: GameInstance) {
+  wrappedMethod(gameInstance);
+  let executor: ref<GameObject> = this.GetExecutor();
+  let sys: ref<CyberpsychoSystem> = CPHealSystemFor(executor);
+  let itemData: wref<gameItemData> = this.GetItemData();
+  if IsDefined(sys) && IsDefined(itemData) {
+    sys.GetHealing().OnHealUsed(executor as PlayerPuppet, sys.GetSettings(), itemData.GetID(), sys.Now());
+  }
+}
+
+// Blood Pump use (action "Use", class UseAction; its charge cost is a
+// completion effect).
+@wrapMethod(UseAction)
+public func StartAction(gameInstance: GameInstance) {
+  wrappedMethod(gameInstance);
+  let itemData: wref<gameItemData> = this.GetItemData();
+  if !IsDefined(itemData) || !Equals(itemData.GetItemType(), gamedataItemType.Cyb_HealingAbility) {
+    return;
+  }
+  let executor: ref<GameObject> = this.GetExecutor();
+  let sys: ref<CyberpsychoSystem> = CPHealSystemFor(executor);
+  if IsDefined(sys) {
+    sys.GetHealing().OnHealUsed(executor as PlayerPuppet, sys.GetSettings(), itemData.GetID(), sys.Now());
+  }
+}
+
+@wrapMethod(EquipmentSystemPlayerData)
+public final func AssignItemToHotkey(newID: ItemID, hotkey: EHotkey) {
+  wrappedMethod(newID, hotkey);
+  if !Equals(hotkey, EHotkey.DPAD_UP) {
+    return;
+  }
+  let player: ref<PlayerPuppet> = this.m_owner as PlayerPuppet;
+  let sys: ref<CyberpsychoSystem> = CPHealSystemFor(player);
+  if IsDefined(sys) {
+    sys.GetHealing().OnHealHotkeyChanged(player, sys.GetSettings(), sys.Now());
+  }
+}
+
+// Overlapping regenerations: track the player's Health regeneration
+// effectors; when one ends while another is active, re-apply the other's
+// pool modifier instead of the base regeneration.
+@wrapMethod(ModifyStatPoolModifierEffector)
+protected func ActionOn(owner: ref<GameObject>) {
+  wrappedMethod(owner);
+  if Equals(this.m_poolType, gamedataStatPoolType.Health)
+    && Equals(this.m_modType, gameStatPoolModificationTypes.Regeneration) {
+    let sys: ref<CyberpsychoSystem> = CPHealSystemFor(owner);
+    if IsDefined(sys) {
+      sys.GetHealing().PushRegenEffector(this);
+    }
+  }
+}
+
+@wrapMethod(ModifyStatPoolModifierEffector)
+private final func RevertPoolModifier(gameInstance: GameInstance) {
+  if Equals(this.m_poolType, gamedataStatPoolType.Health)
+    && Equals(this.m_modType, gameStatPoolModificationTypes.Regeneration) {
+    let owner: ref<GameObject> = this.m_owner;
+    let sys: ref<CyberpsychoSystem> = CPHealSystemFor(owner);
+    if IsDefined(sys) {
+      let other: ref<ModifyStatPoolModifierEffector> = sys.GetHealing().PopRegenEffector(this);
+      if IsDefined(other) && sys.GetSettings().healStackRegen && owner.IsAttached() {
+        GameInstance
+          .GetStatPoolsSystem(gameInstance)
+          .RequestSettingModifierWithRecord(
+            Cast<StatsObjectID>(owner.GetEntityID()),
+            gamedataStatPoolType.Health,
+            gameStatPoolModificationTypes.Regeneration,
+            other.m_recordId
+          );
+        CPDebug(sys.GetSettings(), "healing: another regeneration continues");
+        return;
+      }
+    }
+  }
+  wrappedMethod(gameInstance);
+}

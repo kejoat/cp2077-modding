@@ -2,7 +2,8 @@
 
 # cyberpsycho: design
 
-Status: research and design only, nothing implemented (issue #17). Research date: 2026-12, against game 2.51 +
+Status: v0.1.0 implemented (issue #17), compile-checked, not yet tested in the game; deviations from this design
+are listed in "Implementation notes (v0.1.0)" at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
 
 ## Goal
@@ -286,3 +287,76 @@ switch). Contract:
 5. **Insta-swap:** free anywhere, but **blocked in combat**.
 6. Quickslots: our own implementation (Custom Quickslots has no source or license and uses a CET overlay). Keyboard
    in v1, with keys in Mod Settings.
+
+## Implementation notes (v0.1.0)
+
+Built 2026-12-12 against the 2.51 script bundle and the REDmod TweakDB sources. Compiles with redscript-cli 0.5.32
+(what the game runs) and 1.0.5 (`compile`, `--runtime-compatible`, `lint -L pedantic`: 0 warnings, 0 errors in the
+mod) against TweakXL 1.13.0 scripts, with and without Mod Settings (CI build `338315a`, `module.reds` + native class
+block). With Cyberware-EX (main branch `b40b531` = 1.7.2, source only) + Codeware 1.22.0: 0.5.32 builds the whole set;
+1.0.5 reports only the 25 known standalone errors inside Codeware's own scripts, none in Cyberware-EX or this mod. All
+TweakDB records, flats and tags the code names exist in the REDmod sources. Nothing is tested in the game.
+
+Files (`r6/scripts/Cyberpsycho/`): `Settings.reds` (Mod Settings page), `System.reds` (`CyberpsychoSystem`: settings,
+player ready, 0.25 s tick), `Logic.reds` (pure logic, mirrored by `tests/cp_ref.py`), `Capacity.reds`, `Slots.reds`,
+`Anywhere.reds`, `Abilities.reds`, `Quickslots.reds`, `Healing.reds`, `Auto.reds`, `Log.reds`,
+`CyberwareEx.OverrideMode.reds` (empty module switch); `r6/tweaks/Cyberpsycho/capacity.yaml`;
+`r6/input/cyberpsycho.xml`. No `@replaceMethod`; no code from Cyberware-EX is included (no third-party notice
+needed).
+
+Where the code deviates from the design above, and why:
+
+1. **Capacity:** cap raised to 10000 (the cap of the helper stats `AllocationStat`), not 2000, so the slider maxima
+   (2000 + 59 x 20 + 2000 + vanilla extras) fit. Vanilla reads `BaseStats.Humanity.max` only for the shard pickup
+   message (`PlayerPuppet`), so the raise has no other script effect.
+2. **Slots:** only the override-mode module is shipped (`CyberwareEx.OverrideMode`), not `CyberwareEx.Customization`
+   (the default maxima equal Cyberware-EX's; shipping `UserConfig` would clash with user add-ons). No immune-system
+   slider (Cyberware-EX has no override for it). Raise = `CyberwareEx.UpgradeSlot` (free); lower =
+   `CPLogic.ShrinkSize` + an `@addMethod` on `EquipmentSystemPlayerData` that runs the vanilla private `UnequipItem`
+   from the top down (twice per slot: a launcher in the grenade hotkey is only released from the hotkey on the first
+   call) and cuts the array only above the last slot still in use. Applied on player ready and settings change,
+   deferred by the tick while in combat (not on ripperdoc open). Disabled = no changes (uninstall: sliders to minimum).
+3. **No buying of slots (decision 1):** redscript rejects `@wrapMethod` on Cyberware-EX's classes
+   (`INVALID_ANN_USE`: "modify a user-defined symbol"), and a compiled game-layout bundle shows Cyberware-EX's wrap of
+   `RipperDocGameController.OnPreviewCyberwareClick` outside ours (it calls ours first, then checks the screen mode).
+   So for `drop_item` / `disassemble_item` in the default ripperdoc view we set `m_screen = Inventory` and restore it
+   one frame later through a queued event; Cyberware-EX's check fails and no money is taken. Its hints still show.
+4. **Insta-swap:** default on (decision 5), no "also in combat" option. `OnSlotClick` is wrapped for click/tap/
+   `unequip_item` only; `SetButtonHintsHover` adds Equip/Unequip hints.
+5. **Quickslots:** eight fixed slots (F1-F4, F6-F8, F10) in context `Combat` (included by Exploration, Aiming,
+   Vision). Contents are healing items, grenade cycle, Sandevistan, Berserk, Overclock and Projectile Launcher (the
+   OS keys make the three-OS loadout usable). The "assigned item" slot (hover in the backpack) and a HUD strip are
+   deferred. Healing slots: assign to DPAD_UP, then the same `EquipmentSystemWeaponManipulationRequest`
+   (`RequestConsumable`) the loot "use" path sends, after repeating the PSM's checks (hotkey restriction, scene tier
+   3..5, focus mode, carrying, choice hubs) and a charge check (this path bypasses `IsUsingConsumableRestricted`, and
+   MaxDoc/Bounce Back actions have no charge prereq). The previous hotkey item is restored 1 s after the use (4 s
+   timeout) if the hotkey still holds the used item.
+6. **No mutual cancel:** not a TweakDB edit but a wrap of `RemoveStatusEffectsEffector.ProcessAction` that skips the
+   effector whose tags are exactly InhalerBuff + InjectorBuff for the player. Switchable at runtime, no restart.
+7. **Regeneration survives swaps:** snapshot of `InjectorBaseOverTheTimeHealing` at use (MaxDoc/Bounce Back:
+   `UseHealChargeAction.CompleteAction`; Blood Pump: `UseAction.StartAction`, item type `Cyb_HealingAbility`); while
+   a status effect with tag InjectorBuff runs, a non-saved additive modifier tops the stat up (tick + on every
+   DPAD_UP assignment). Whether the native pool modifier reads the stat live is still unverified; if it reads once,
+   the top-up is harmless.
+8. **Overlapping regenerations:** wraps `ModifyStatPoolModifierEffector.ActionOn` / `RevertPoolModifier` and keeps a
+   list of the player's active Health/Regeneration effectors; on revert, the newest remaining one's `m_recordId` is
+   re-applied instead of the base regeneration.
+9. **Separate charges (decision 3, in v1):** own counters per item (float charges, recharge per second), saved as
+   quest facts `cyberpsycho_heal_charges_0..2` (thousandths; written on use and in 0.05 steps) plus
+   `cyberpsycho_heal_init`. The vanilla pool `HealingItemsCharges` is set to the hotkey item's charges every tick and
+   on hotkey change (`CPLogic.PoolValue`), so the vanilla gate and HUD follow the item. Default mode is Per item.
+10. **Auto triggers:** Overclock RAM triggers and Berserk run only in combat; denied-hack trigger hooks
+    `QuickhacksListGameController.ApplyQuickHack(shouldUseUI)` returning false with `m_actionState == OutOfMemory`.
+    Crowd size = `UI_Stealth.numberOfCombatants`. Auto-cancel also ends a manual Overclock. Overclock never starts on
+    its own during Berserk (decision 4, not an option).
+11. **redscript 0.5.32 compatibility:** no `continue`, no field initializers with negative constants
+    (`INVALID_CONSTANT` in 1.0.5 too), wraps of mod classes avoided.
+
+Still to verify in the game: see README "Known limits" and the test plan in section 10.
+
+Upstream report for Cyberware-EX `OverrideManager.ResetSlot` (open question 7), repro to confirm in game first:
+Cyberware-EX only (override config), upgrade the OS to 3 slots at a ripperdoc, put cyberware into slots 2 and 3
+(indices 1 and 2), then "Reset": expected both items in the inventory; by reading, the item in index 1 is skipped
+(the loop starts at `defaultSlots + 1`) and index 3 (= `currentSlots`) is read out of bounds before `ArrayResize`, so
+the first extra item is cut off the array while still equipped.
+

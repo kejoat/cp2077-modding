@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Johannes Skalla -->
+<!--
+  Cyberpsycho: quickslot keys, loaded by Input Loader (every xml file in r6/input).
+  The actions live in the Combat context, which every on-foot context
+  (Exploration, Aiming, Vision) includes. Each key is rebound in Mod Settings
+  (fields cyberpsychoQS1Key .. cyberpsychoQS8Key, matched through
+  overridableUI). Keyboard only. F5 (quicksave) and F9 (quickload) are skipped.
+-->
+<bindings>
+  <context name="Combat" append="true">
+    <action name="CyberpsychoQS1" map="CyberpsychoQS1_Button" />
+    <action name="CyberpsychoQS2" map="CyberpsychoQS2_Button" />
+    <action name="CyberpsychoQS3" map="CyberpsychoQS3_Button" />
+    <action name="CyberpsychoQS4" map="CyberpsychoQS4_Button" />
+    <action name="CyberpsychoQS5" map="CyberpsychoQS5_Button" />
+    <action name="CyberpsychoQS6" map="CyberpsychoQS6_Button" />
+    <action name="CyberpsychoQS7" map="CyberpsychoQS7_Button" />
+    <action name="CyberpsychoQS8" map="CyberpsychoQS8_Button" />
+  </context>
+  <mapping name="CyberpsychoQS1_Button" type="Button">
+    <button id="IK_F1" overridableUI="cyberpsychoQS1Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS2_Button" type="Button">
+    <button id="IK_F2" overridableUI="cyberpsychoQS2Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS3_Button" type="Button">
+    <button id="IK_F3" overridableUI="cyberpsychoQS3Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS4_Button" type="Button">
+    <button id="IK_F4" overridableUI="cyberpsychoQS4Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS5_Button" type="Button">
+    <button id="IK_F6" overridableUI="cyberpsychoQS5Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS6_Button" type="Button">
+    <button id="IK_F7" overridableUI="cyberpsychoQS6Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS7_Button" type="Button">
+    <button id="IK_F8" overridableUI="cyberpsychoQS7Key" />
+  </mapping>
+  <mapping name="CyberpsychoQS8_Button" type="Button">
+    <button id="IK_F10" overridableUI="cyberpsychoQS8Key" />
+  </mapping>
+</bindings>

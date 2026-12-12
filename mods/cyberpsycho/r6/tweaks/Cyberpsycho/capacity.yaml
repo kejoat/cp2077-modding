@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Raises the engine's cap on cyberware capacity (stat record BaseStats.Humanity,
+# vanilla max 450) to the cap of its helper stats (AllocationStat, 10000).
+# Vanilla-neutral: the vanilla game reaches about 410 at most, so this changes
+# nothing until the Mod Settings capacity values go higher.
+BaseStats.Humanity:
+  max: 10000.0
