@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+- Freeze guard (issue #20 lesson): the playlist is no longer written to Mod Settings inside the menu-close callback.
+  Closing the menu schedules a one-shot save 0.5 s later (skipped if the menu was reopened meanwhile); player detach
+  and session end still save directly as a fallback, which is a no-op unless something is unsaved.
+
 ## 0.1.1 (unreleased)
 
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/choombox.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.

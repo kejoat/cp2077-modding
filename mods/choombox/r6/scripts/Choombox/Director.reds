@@ -39,6 +39,19 @@ public class CBXVerifyCallback extends DelayCallback {
   }
 }
 
+// Saves the playlist 0.5 s after the menu closed, outside every menu callback
+// (issue #20 lesson: ModSettings.AcceptChanges rewrites user.ini, re-runs the
+// key binding pass and calls every mod's OnModSettingsChange synchronously).
+public class CBXSaveCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.SaveFromDelay();
+    }
+  }
+}
+
 public class CBXInputListener {
   public let system: wref<CBXSystem>;
 
@@ -60,6 +73,7 @@ public class CBXSystem extends ScriptableSystem {
   private let m_player: wref<PlayerPuppet>;
   private let m_listener: ref<CBXInputListener>;
   private let m_tickId: DelayID;
+  private let m_savePending: Bool;
   private let m_ticking: Bool;
   // Last observed receiver state.
   private let m_lastOn: Bool;
@@ -659,9 +673,28 @@ public class CBXSystem extends ScriptableSystem {
     this.m_menuOpen = false;
     this.m_menuShown = false;
     this.m_menu = null;
-    if IsDefined(this.m_service) {
-      this.m_service.SavePlaylist();
-    }
+    this.RequestSave();
     CBXDebug(this.Settings(), "menu closed");
+  }
+
+  // One-shot, never re-scheduled from itself. Player detach and session end
+  // still save directly as a fallback (SavePlaylist is a no-op unless dirty).
+  private func RequestSave() {
+    if this.m_savePending || !IsDefined(this.m_service) {
+      return;
+    }
+    this.m_savePending = true;
+    let cb: ref<CBXSaveCallback> = new CBXSaveCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.5, false);
+  }
+
+  public func SaveFromDelay() {
+    this.m_savePending = false;
+    // Reopened in the meantime: the next close requests a new save.
+    if this.m_menuOpen || !IsDefined(this.m_service) {
+      return;
+    }
+    this.m_service.SavePlaylist();
   }
 }
