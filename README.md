@@ -26,6 +26,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.0 built, not yet tested in game |
 | [loot-and-crafting](mods/loot-and-crafting/) | No broken loot, sell value by quality, opt-in auto-disassemble per type and quality, recipe cleanup, duplicate-item fixes, unequip weapon mods without scrapping | 0.1.0 built, not yet tested in game |
 | [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.0 built, not yet tested in game |
+| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors and stash (phase 1; more screens later) | 0.1.0 built, not yet tested in game |
 
 Each mod folder has its own README with requirements and install steps.
 

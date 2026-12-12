@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Adapter: vendor and stash (FullscreenVendorGameController, DESIGN.md §1
+// #2 and #3). One controller serves both: vendor user data = vendor screen
+// (your items | stock incl. buyback), storage user data = stash (your items |
+// stored items). Each pane gets its own query and toolbar; the sort dropdown
+// list is shared by both panes (vanilla moves it under the clicked button).
+//
+// Order in vanilla (OnSetUserData): Init -> InitializeVirtualLists -> fill
+// both lists -> SetupDropdown.
+
+module SortSearchFilter
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFIsStash() -> Bool {
+  return !IsDefined(this.m_vendorUserData) && IsDefined(this.m_storageUserData);
+}
+
+@wrapMethod(FullscreenVendorGameController)
+private final func InitializeVirtualLists() {
+  wrappedMethod();
+  let svc: ref<SSFService> = SSFService.Get();
+  if !IsDefined(svc) {
+    return;
+  }
+  let stash: Bool = this.SSFIsStash();
+  if !svc.IsViewActive(stash ? SSFViewKind.Stash : SSFViewKind.Vendor) {
+    return;
+  }
+  if IsDefined(this.m_playerItemsDataView) {
+    SSFPane.Create(stash ? SSFPaneId.StashPlayer : SSFPaneId.VendorPlayer, this.m_playerItemsDataView, this.m_playerDataSource);
+  }
+  if IsDefined(this.m_vendorItemsDataView) {
+    SSFPane.Create(stash ? SSFPaneId.StashStorage : SSFPaneId.VendorStock, this.m_vendorItemsDataView, this.m_vendorDataSource);
+  }
+}
+
+@wrapMethod(FullscreenVendorGameController)
+private final func SetupDropdown() {
+  wrappedMethod();
+  let playerPane: ref<SSFPane>;
+  let vendorPane: ref<SSFPane>;
+  if IsDefined(this.m_playerItemsDataView) {
+    playerPane = this.m_playerItemsDataView.ssf_pane;
+  }
+  if IsDefined(this.m_vendorItemsDataView) {
+    vendorPane = this.m_vendorItemsDataView.ssf_pane;
+  }
+  if !IsDefined(playerPane) && !IsDefined(vendorPane) {
+    return;
+  }
+  let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
+  let data: array<ref<DropdownItemData>> = SSFSortMenu.Install(list, this);
+  let host: wref<inkCompoundWidget> = this.GetRootCompoundWidget();
+  SSFService.Get().DetachOwner(this, true);
+  if IsDefined(playerPane) {
+    let playerButton: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_playerSortingButton) as DropdownButtonController;
+    SSFSortMenu.Restore(playerPane, data, playerButton);
+    let playerToolbar: ref<SSFToolbar> = SSFToolbar.Create(playerPane, this, false);
+    playerToolbar.Attach(this.SSFTitleRow(this.m_playerBalance), 560.0, host);
+    if playerPane.query.IsFiltering() {
+      playerPane.ApplyFilter();
+    }
+  }
+  if IsDefined(vendorPane) {
+    let vendorButton: ref<DropdownButtonController> = inkWidgetRef.GetController(this.m_vendorSortingButton) as DropdownButtonController;
+    SSFSortMenu.Restore(vendorPane, data, vendorButton);
+    let vendorToolbar: ref<SSFToolbar> = SSFToolbar.Create(vendorPane, this, true);
+    vendorToolbar.Attach(this.SSFTitleRow(this.m_vendorBalance), 560.0, host);
+    if vendorPane.query.IsFiltering() {
+      vendorPane.ApplyFilter();
+    }
+  }
+}
+
+// The pane's title row: the parent of its money display (hidden at the
+// stash, but the row is still there). [unverified placement]
+@addMethod(FullscreenVendorGameController)
+private final func SSFTitleRow(balance: inkWidgetRef) -> wref<inkCompoundWidget> {
+  let w: wref<inkWidget> = inkWidgetRef.Get(balance);
+  if !IsDefined(w) {
+    return null;
+  }
+  return w.GetParentWidget() as inkCompoundWidget;
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnDropdownItemClickedEvent(evt: ref<DropdownItemClickedEvent>) -> Bool {
+  let pane: ref<SSFPane>;
+  let isPlayer: Bool = false;
+  if IsDefined(evt.triggerButton) {
+    if evt.triggerButton.GetRootWidget() == inkWidgetRef.Get(this.m_playerSortingButton) {
+      isPlayer = true;
+      if IsDefined(this.m_playerItemsDataView) {
+        pane = this.m_playerItemsDataView.ssf_pane;
+      }
+    } else if evt.triggerButton.GetRootWidget() == inkWidgetRef.Get(this.m_vendorSortingButton) {
+      if IsDefined(this.m_vendorItemsDataView) {
+        pane = this.m_vendorItemsDataView.ssf_pane;
+      }
+    }
+  }
+  if IsDefined(pane) {
+    let id: Int32 = SSFSortMenu.IdOfVariant(evt.identifier);
+    if SSFSortIds.IsSsf(id) {
+      let list: ref<DropdownListController> = inkWidgetRef.GetController(this.m_sortingDropdown) as DropdownListController;
+      let data: array<ref<DropdownItemData>> = list.GetData();
+      let entry: ref<DropdownItemData> = SSFSortMenu.Find(data, id);
+      if IsDefined(entry) {
+        evt.triggerButton.SetData(entry);
+      }
+      pane.SetSortId(id, true);
+      pane.ApplySort();
+      SSFDebug("sort chosen for the " + (isPlayer ? "player" : "vendor") + " pane");
+      return true;
+    }
+    pane.SetSortId(0, true);
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnUninitialize() -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) {
+    svc.DetachOwner(this, false);
+  }
+  return wrappedMethod();
+}
+
+// ---------------------------------------------------------------- input guard
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnInventoryClick(evt: ref<ItemDisplayClickEvent>) -> Bool {
+  if SSFGuardItem(evt.actionName, "vendor item click") {
+    return false;
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnItemDisplayHold(evt: ref<ItemDisplayHoldEvent>) -> Bool {
+  if SSFGuardItem(evt.actionName, "vendor item hold") {
+    return false;
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnHandleGlobalPress(evt: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardPress(evt, "vendor press") {
+    return false;
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnHandleGlobalRelease(evt: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardPointer(evt, "vendor release") {
+    return false;
+  }
+  return wrappedMethod(evt);
+}

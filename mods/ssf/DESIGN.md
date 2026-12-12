@@ -2,7 +2,8 @@
 
 # SSF - Sort, Search and Filter: design
 
-Status: research and design only, nothing is implemented. Research date: 2026-12. The game scripts were checked against
+Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0, compile-checked, not yet tested in the game; see
+"Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -310,3 +311,93 @@ TweakXL, CET and Native Settings UI are not needed.
    clears it. Controller: sort/filter only, no search in v1.
 4. Search matches **names by default**; a Mod Settings toggle extends it to descriptions/body text.
 5. Sort/filter choices per view are remembered **globally**.
+
+## Implementation notes (0.1.0, phase 1, 2026-12-12)
+
+Built against the 2.51 bundle (decompiled with redscript-cli 1.0.5) and Codeware 1.22.0 / Mod Settings 0.2.38 CI
+scripts. Compiles with 0 errors in SSF on redscript 0.5.32 and 1.0.5, also together with all other mods of this
+repository. Nothing below has been seen in the game yet.
+
+### Files (`r6/scripts/SSF/`, module `SortSearchFilter`)
+
+| File | Content |
+| --- | --- |
+| `Types.reds` | Views, panes, sort keys, facet bits and group masks, quality tier map (pure) |
+| `Query.reds` | `SSFQuery` (tokenizer, text match), `SSFSortIds` (ids 100-117, vanilla mapping, labels), `SSFCompare` (pure) |
+| `Row.reds` | `SSFRow` cache on `WrappedInventoryItemData.ssf_row`, built lazily from `UIInventoryItem` |
+| `Pane.reds` | `SSFPane` per list (on `BackpackDataView.ssf_pane`); the `FilterItem` / `SortItem` wraps |
+| `SortMenu.reds` | Extends the dropdown list of SSF's screens; label wraps on `DropdownElementController.Setup` / `DropdownButtonController.SetData` |
+| `Toolbar.reds` | `SSFSearchInput` (HubTextInput subclass), `SSFToolbar` (box, Filters button, count, timers, global keys) |
+| `Flyout.reds` | Filters panel |
+| `Backpack.reds`, `Vendor.reds` | Adapters, item-action guard |
+| `Guard.reds` | Hub / vendor hub hotkey guard |
+| `Service.reds` | `SSFService` (Codeware `ScriptableService`): settings, remembered state, toolbar registry, guard state |
+| `Settings.reds`, `Compat.reds`, `Log.reds` | Mod Settings page, Clean Inventory detection, logging |
+
+`r6/input/ssf.xml` (Input Loader): `SSFFocusSearch` (F, rebindable), `SSFModifier` (Ctrl), `SSFFilterMenu` (L3), all in
+`UIMenu`.
+
+### Decisions taken while building
+
+- **One hook pair for all phase-1 lists.** `VendorDataView` inherits `FilterItem` / `SortItem` from
+  `BackpackDataView`, so wrapping the base class covers backpack, vendor and stash. A data view without `ssf_pane`
+  (switched off, or another screen) returns vanilla's result unchanged.
+- **Sort dropdown.** The shared static `GetDefaultDropdownOptions()` is not wrapped (it would also change crafting and
+  the item chooser, which have no SSF sort yet). Instead the adapters re-run `DropdownListController.Setup` with an
+  extended list after vanilla's `SetupDropdown`. To keep the list short (20 entries instead of 31), SSF's entries
+  replace vanilla's name / quality / weight / price / type / DPS (setting "Keep vanilla sort entries"); unknown
+  entries of other mods are kept. A click on an SSF entry is handled by SSF alone and never reaches vanilla, so no
+  SSF id is stored in `UIScriptableSystem`. Vanilla modes that are no longer listed are shown as their SSF
+  equivalent on open (vanilla `QualityAsc` sorts best first, so it maps to SSF quality descending).
+- **Labels** are written onto the widgets by two small wraps, so they need no localization table; vanilla keys
+  (`UI-Sorting-Name`, ...) are reused where they exist.
+- **Remembered state** is one Mod Settings text field ("b=104.2048;vs=112.0": pane, sort id, facet mask), written
+  once when a menu closes (same `ModConfigVarString` + `AcceptChanges` path as Choombox). Global, as decided.
+- **Search placement**: backpack = appended to the parent panel of the sort button (the category row); vendor / stash
+  = the parent of each pane's money display (title row), anchored right with a 560 px gap if it is a canvas. Layout
+  offsets in Mod Settings cover surprises.
+- **Filters panel** is centred on the menu's root widget rather than dropped under the button, so it does not depend
+  on the list layout and hit-testing outside a parent's bounds.
+- **Timers** (debounce, count refresh, deferred Esc) are ink animations on 0-size helper widgets: they tick in paused
+  menus and need no `GameInstance`.
+- **Esc while typing** is deferred by 0.1 s: every vanilla handler of the same release event must still see SSF as
+  capturing and stay quiet (the first one to run would otherwise end typing and the next would close the menu). Esc
+  acts on release only, so holding it cannot close the menu.
+- **Guard**: item events pass a left click (it ends typing) and block every other action; global pointer handlers
+  pass clicks, swallow the rest, and turn "back" into SSF's Esc; hub hotkeys are blocked outright. Codeware's "clear
+  on unequip_item" is disabled while the box has focus (risk R2), so typing R works.
+- **Ctrl+F**: Input Loader has no key combinations, so `SSFModifier` press / release tracks Ctrl; `SSFFocusSearch`
+  acts on press. The F release that follows is a `use_item` and is swallowed because the box has focus by then.
+- **Clean Inventory** is detected only by `@if(ModuleExists("CleanInventory"))` (name unconfirmed, nothing of the mod
+  is read). The note on the settings page is a separate settings class registered only when detected.
+- **Count** ("shown / total"): every `FilterItem` call schedules one refresh 0.05 s later (view `Size()` vs. source
+  `GetArraySize()`), so vanilla category changes and list refreshes update it too.
+- **Not done in phase 1**: localized SSF labels (Codeware `ModLocalizationProvider`), "N of M" empty-state text,
+  scroll-position handling, timing measurements (no high-resolution script clock), controller search.
+
+### redscript portability findings (0.5.32 and 1.0.5)
+
+- A negative literal (`= -1`) is not a constant for a field initializer in 0.5.32 (INVALID_CONSTANT).
+- `VariantTypeName(v)` returns `CName` in 0.5.32 and `String` in 1.0.5; `ToString(VariantTypeName(v))` compiles in
+  both.
+- Overriding Codeware's `cb func`s without a return type (`OnFocusReceived`, `OnReleaseKey`, `OnInputKey`) and calling
+  `super` works in both.
+
+### In-game test plan (phase 1)
+
+1. Backpack, vendor, stash: toolbar visible and not overlapping at 1080p / 1440p / 4K; Layout offsets move it.
+2. Typing r, x, z, v, f, 1, 3, Tab, i, m, j, p with the mouse over an item: nothing is dropped, disassembled,
+   favourited, unequipped, used, compared, and no tab or menu switch happens.
+3. Esc while typing clears and leaves the box; the next Esc closes the menu. Holding Esc does not close the menu.
+4. Search filters after the delay; `-word` and quotes work; count is right; 800+ items without stutter.
+5. Every SSF sort in both directions; vanilla Default / New items still work; sort restored after reopening and after
+   loading another save; vendor panes keep separate sorts.
+6. Filters: groups AND, entries OR, combined with the vanilla category buttons and buyback; filters restored on
+   reopen; Reset.
+7. Buy, sell, buyback, stash transfer, drop and disassemble with an active search / filter: list refreshes correctly.
+8. Ctrl+F focuses the box (vendor: the last-used pane); F alone does nothing; L3 opens the Filters panel, D-pad / A / B
+   work.
+9. Mod Settings: per-screen switches, "Keep vanilla sort entries", clearing "Remembered state" all take effect on the
+   next open.
+10. Uninstall: remove SSF, load a save, open the backpack and a vendor: vanilla sort dropdown shows a valid entry.
+11. With Clean Inventory installed: SSF steps aside and the note shows (confirms the module name).

@@ -1,0 +1,518 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+"""Tests for the pure logic of SSF - Sort, Search and Filter (reference: ssf_ref.py), plus
+consistency checks between the reference and the redscript sources, the Input Loader XML and the
+repository rules.
+
+Run from the repository root:
+    python -I -m unittest discover -s mods/ssf/tests
+"""
+
+from __future__ import annotations
+
+import functools
+import itertools
+import os
+import random
+import re
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import ssf_ref as R  # noqa: E402
+
+MOD = os.path.normpath(os.path.join(HERE, ".."))
+SCRIPTS = os.path.join(MOD, "r6", "scripts", "SSF")
+INPUT_XML = os.path.join(MOD, "r6", "input", "ssf.xml")
+REFERENCE_XML = os.path.join(MOD, "..", "loot-and-crafting", "r6", "input", "LootAndCrafting.xml")
+LAC_SCRIPTS = os.path.join(MOD, "..", "loot-and-crafting", "r6", "scripts", "LootAndCrafting")
+
+
+def read_script(name: str) -> str:
+    with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def all_scripts() -> dict[str, str]:
+    return {n: read_script(n) for n in sorted(os.listdir(SCRIPTS)) if n.endswith(".reds")}
+
+
+# ---------------------------------------------------------------- query parsing
+
+class TokenizeTests(unittest.TestCase):
+    def t(self, s):
+        return R.tokenize(R.lower(s))
+
+    def test_words_are_and_tokens(self):
+        self.assertEqual(self.t("  Mantis   Blades "), (["mantis", "blades"], []))
+
+    def test_empty_and_blank(self):
+        self.assertEqual(self.t(""), ([], []))
+        self.assertEqual(self.t("   \t "), ([], []))
+
+    def test_exclusion(self):
+        self.assertEqual(self.t("pistol -iconic"), (["pistol"], ["iconic"]))
+
+    def test_lone_dash_is_ignored_but_inner_dash_kept(self):
+        self.assertEqual(self.t("- x-ray -"), (["x-ray"], []))
+        self.assertEqual(self.t("--"), ([], ["-"]))
+
+    def test_quotes(self):
+        self.assertEqual(self.t('"kang tao" smart'), (["kang tao", "smart"], []))
+        self.assertEqual(self.t('-"power suppressor"'), ([], ["power suppressor"]))
+        self.assertEqual(self.t('"unclosed phrase'), (["unclosed phrase"], []))
+        self.assertEqual(self.t('""'), ([], []))
+        self.assertEqual(self.t('a"b'), (['a"b'], []))
+
+    def test_utf8_passes_through(self):
+        self.assertEqual(self.t("Größe -Überzug"), (["größe"], ["überzug"]))
+
+    def test_match_text(self):
+        q = R.Query()
+        q.set_text('Mantis -"black ice"')
+        self.assertTrue(q.match_text("mantis blades"))
+        self.assertFalse(q.match_text("mantis blades black ice"))
+        self.assertFalse(q.match_text("gorilla arms"))
+        self.assertTrue(q.has_search())
+
+    def test_set_text_reports_change_only(self):
+        q = R.Query()
+        self.assertTrue(q.set_text("Ab"))
+        self.assertFalse(q.set_text("aB"))
+        self.assertTrue(q.set_text(""))
+        self.assertFalse(q.has_search())
+
+    def test_fuzz_tokens_never_contain_separators(self):
+        rng = random.Random(7)
+        alphabet = 'ab -"\tä'
+        for _ in range(3000):
+            s = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 14)))
+            inc, exc = R.tokenize(s)
+            for tok in inc + exc:
+                self.assertTrue(tok, s)
+                if '"' not in s:
+                    self.assertNotIn(" ", tok, s)
+                    self.assertNotIn("\t", tok, s)
+
+
+# ---------------------------------------------------------------- facets
+
+class FacetTests(unittest.TestCase):
+    def test_masks_partition_all_bits(self):
+        masks = R.GROUPS
+        self.assertEqual(sum(masks), R.ALL_MASK)
+        for a, b in itertools.combinations(masks, 2):
+            self.assertEqual(a & b, 0)
+        self.assertEqual(R.VOLATILE_MASK & ~R.STATE_MASK, 0)
+        for i in range(R.FACET_COUNT):
+            self.assertEqual(sum(1 for m in masks if m & R.bit(i)), 1)
+
+    def test_matrix(self):
+        power, tech, rare, epic = R.bit(0), R.bit(1), R.bit(13), R.bit(14)
+        plus, equipped, quest = R.bit(16), R.bit(17), R.bit(18)
+        row = power | epic | quest  # an epic power weapon from a quest, not +
+        cases = [
+            (0, True),
+            (power, True),
+            (tech, False),
+            (power | tech, True),             # OR inside the type group
+            (power | rare, False),            # AND across groups
+            (power | epic, True),
+            (tech | epic, False),
+            (plus, False),
+            (epic | plus, False),             # plus is its own group: epic AND plus
+            (equipped, False),
+            (equipped | quest, True),         # OR inside the state group
+            (power | tech | rare | epic | equipped | quest, True),
+        ]
+        for active, expected in cases:
+            self.assertEqual(R.facet_pass(active, row), expected, bin(active))
+
+    def test_exhaustive_against_definition(self):
+        rng = random.Random(3)
+        for _ in range(5000):
+            active = rng.getrandbits(24)
+            bits = rng.getrandbits(24)
+            expected = all((active & g) == 0 or (bits & active & g) != 0 for g in R.GROUPS)
+            self.assertEqual(R.facet_pass(active, bits), expected)
+
+    def test_columns_and_labels(self):
+        self.assertEqual(len(R.FACET_LABELS), R.FACET_COUNT)
+        self.assertEqual([R.column(i) for i in (0, 10, 11, 16, 17, 23)], [0, 0, 1, 1, 2, 2])
+        self.assertEqual(R.count_bits(R.bit(3) | R.bit(20)), 2)
+
+    def test_quality(self):
+        self.assertEqual((R.tier("EpicPlus"), R.plus_level("EpicPlus")), (3, 1))
+        self.assertEqual((R.tier("LegendaryPlusPlus"), R.plus_level("LegendaryPlusPlus")), (4, 2))
+        self.assertEqual(R.tier("Iconic"), 4)
+        self.assertEqual(R.tier("Random"), 0)
+        self.assertEqual(R.tier_bit(9), R.bit(15))
+        self.assertEqual(R.tier_bit(-1), R.bit(11))
+        self.assertLess(R.quality_key(3, 2), R.quality_key(4, 0))
+        self.assertLess(R.quality_key(4, 0), R.quality_key(4, 1))
+
+    def test_value_per_weight(self):
+        self.assertAlmostEqual(R.value_per_weight(100.0, 4.0), 25.0)
+        self.assertEqual(R.value_per_weight(5.0, 0.0), 5000.0)
+
+
+# ---------------------------------------------------------------- sorting
+
+def make_rows(seed: int, n: int) -> list[R.Row]:
+    rng = random.Random(seed)
+    names = ["ajax", "ba xing chong", "carnage", "dian", "overture", "överzug", "lexington", ""]
+    rows = []
+    for i in range(n):
+        weight = rng.choice([0.0, 0.5, 1.0, 3.0])
+        value = rng.choice([0.0, 10.0, 250.0, 1000.0])
+        rows.append(R.Row(
+            name=rng.choice(names),
+            quality=R.quality_key(rng.randint(0, 4), rng.randint(0, 2)),
+            value=value, weight=weight, vpw=R.value_per_weight(value, weight),
+            stat=rng.choice([0.0, 12.5, 80.0]), type_order=rng.randint(0, 5),
+            is_new=rng.random() < 0.3, level=rng.randint(1, 60), uid=rng.getrandbits(64)))
+    return rows
+
+
+def sort_rows(rows, key, desc):
+    def cmp(a, b):
+        if R.less(a, b, key, desc):
+            return -1
+        if R.less(b, a, key, desc):
+            return 1
+        return 0
+    return sorted(rows, key=functools.cmp_to_key(cmp))
+
+
+class CompareTests(unittest.TestCase):
+    def test_strict_weak_ordering(self):
+        rows = make_rows(1, 40)
+        for key in range(R.KEY_COUNT):
+            for desc in (False, True):
+                for a in rows:
+                    self.assertFalse(R.less(a, a, key, desc))
+                for a, b in itertools.permutations(rows[:15], 2):
+                    self.assertFalse(R.less(a, b, key, desc) and R.less(b, a, key, desc))
+                for a, b, c in itertools.permutations(rows[:12], 3):
+                    if R.less(a, b, key, desc) and R.less(b, c, key, desc):
+                        self.assertTrue(R.less(a, c, key, desc))
+
+    def test_total_order_makes_result_independent_of_input_order(self):
+        rows = make_rows(2, 200)
+        for key in range(R.KEY_COUNT):
+            for desc in (False, True):
+                expected = sort_rows(rows, key, desc)
+                shuffled = rows[:]
+                random.Random(key * 2 + desc).shuffle(shuffled)
+                self.assertEqual(sort_rows(shuffled, key, desc), expected)
+
+    def test_direction_only_flips_the_primary_key(self):
+        a = R.Row(name="a", value=10.0, uid=1)
+        b = R.Row(name="b", value=10.0, uid=2)
+        c = R.Row(name="c", value=99.0, uid=3)
+        self.assertEqual([r.name for r in sort_rows([c, b, a], R.VALUE, False)], ["a", "b", "c"])
+        self.assertEqual([r.name for r in sort_rows([a, b, c], R.VALUE, True)], ["c", "a", "b"])
+
+    def test_tie_breakers(self):
+        x = R.Row(name="same", quality=40, uid=9)
+        y = R.Row(name="same", quality=31, uid=1)
+        z = R.Row(name="same", quality=31, uid=5)
+        self.assertEqual(sort_rows([z, y, x], R.WEIGHT, False), [x, y, z])
+        self.assertEqual(sort_rows([z, y, x], R.WEIGHT, True), [x, y, z])
+
+    def test_newest_and_names(self):
+        old = R.Row(name="b", is_new=False, uid=1)
+        new = R.Row(name="c", is_new=True, uid=2)
+        self.assertEqual(sort_rows([old, new], R.NEWEST, True), [new, old])
+        umlaut = R.Row(name="ä", uid=3)
+        z = R.Row(name="z", uid=4)
+        # byte order: UTF-8 multi-byte letters sort after ASCII
+        self.assertEqual(sort_rows([umlaut, z], R.NAME, False), [z, umlaut])
+
+
+class SortIdTests(unittest.TestCase):
+    def test_ids(self):
+        ids = R.ORDERED
+        self.assertEqual(len(ids), 18)
+        self.assertEqual(len(set(ids)), 18)
+        self.assertEqual(sorted(ids), list(range(100, 118)))
+        for i in ids:
+            self.assertTrue(R.is_ssf(i))
+            self.assertEqual(R.make(R.key_of(i), R.is_desc(i)), i)
+        for i in (0, 1, 12, 99, 118, -1):
+            self.assertFalse(R.is_ssf(i))
+
+    def test_vanilla_mapping(self):
+        for mode in range(0, 13):
+            self.assertEqual(R.from_vanilla(mode) != 0, R.is_replaced_vanilla(mode), mode)
+        self.assertEqual(R.from_vanilla(4), R.make(R.QUALITY, True))  # vanilla QualityAsc sorts best first
+        self.assertEqual(R.from_vanilla(12), R.make(R.STAT, True))
+
+    def test_arrows(self):
+        self.assertTrue(R.arrow_down(R.make(R.NAME, False)))
+        self.assertTrue(R.arrow_down(R.make(R.VALUE, True)))
+        self.assertFalse(R.arrow_down(R.make(R.VALUE, False)))
+        for i in R.ORDERED[::2]:
+            self.assertTrue(R.arrow_down(i), i)  # every pair starts with the "down" entry
+
+    def test_extend(self):
+        vanilla = list(range(0, 13))
+        self.assertEqual(R.extend(vanilla, False), [0, 1] + R.ORDERED)
+        self.assertEqual(R.extend(vanilla, True), vanilla + R.ORDERED)
+        once = R.extend(vanilla + [55, -1], False)
+        self.assertEqual(R.extend(once, False), once)  # idempotent, other mods' entries kept
+        self.assertIn(55, once)
+        self.assertIn(-1, once)
+
+
+# ---------------------------------------------------------------- memory and debounce
+
+class MemoryTests(unittest.TestCase):
+    def test_round_trip(self):
+        sorts = [104, 0, 117, 0, 100]
+        masks = [2048 | 1, 0, 0, R.ALL_MASK, 0]
+        s = R.encode_memory(sorts, masks)
+        self.assertEqual(s, "b=104.2049;vs=117.0;sp=0.16777215;ss=100.0")
+        self.assertEqual(R.decode_memory(s), (sorts, masks))
+
+    def test_garbage_is_ignored(self):
+        self.assertEqual(R.decode_memory(""), ([0] * 5, [0] * 5))
+        sorts, masks = R.decode_memory("x=1.2;b=5.7;vp=104;vs=abc.def;ss=104.99999999")
+        self.assertEqual(sorts, [0, 0, 0, 0, 104])
+        self.assertEqual(masks, [7, 0, 0, 0, 99999999 & R.ALL_MASK])
+
+    def test_fits_the_settings_field(self):
+        s = R.encode_memory([117] * 5, [R.ALL_MASK] * 5)
+        self.assertLessEqual(len(s), 200)
+
+
+class DebounceTests(unittest.TestCase):
+    def test_typing_burst_applies_once(self):
+        ev = [(0.00, "key", "m"), (0.08, "key", "ma"), (0.16, "key", "man")]
+        self.assertEqual(R.debounce(ev, 150), [(0.31, "man")])
+
+    def test_pause_longer_than_delay_applies_in_between(self):
+        ev = [(0.0, "key", "a"), (0.2, "key", "ab")]
+        self.assertEqual(R.debounce(ev, 150), [(0.15, "a"), (0.35, "ab")])
+
+    def test_zero_delay_applies_every_key(self):
+        ev = [(0.0, "key", "a"), (0.01, "key", "ab"), (0.02, "key", "a")]
+        self.assertEqual(R.debounce(ev, 0), [(0.0, "a"), (0.01, "ab"), (0.02, "a")])
+
+    def test_same_text_is_not_reapplied(self):
+        ev = [(0.0, "key", "Ab"), (0.5, "key", "aB")]
+        self.assertEqual(R.debounce(ev, 100), [(0.1, "Ab")])
+
+    def test_escape_cancels_pending_search_and_clears(self):
+        ev = [(0.0, "key", "ma"), (0.02, "esc", "")]
+        self.assertEqual(R.debounce(ev, 150), [])  # cancelled before it ran; "" was already applied
+        ev = [(0.0, "key", "ma"), (0.3, "key", "man"), (0.33, "esc", "")]
+        self.assertEqual(R.debounce(ev, 150), [(0.15, "ma"), (0.43, "")])  # "man" never applied
+
+    def test_double_escape_is_one(self):
+        ev = [(0.0, "key", "x"), (0.5, "esc", ""), (0.55, "esc", "")]
+        self.assertEqual(R.debounce(ev, 150), [(0.15, "x"), (0.6, "")])
+
+
+# ---------------------------------------------------------------- consistency with the scripts
+
+class RedscriptConsistencyTests(unittest.TestCase):
+    def test_facet_constants(self):
+        types = read_script("Types.reds")
+        for i, label in enumerate(R.FACET_LABELS):
+            self.assertIn(f'case {i}: return "{label}";', types)
+        masks = {"TypeMask": R.TYPE_MASK, "QualityMask": R.QUALITY_MASK, "PlusMask": R.PLUS_MASK,
+                 "StateMask": R.STATE_MASK, "VolatileMask": R.VOLATILE_MASK, "AllMask": R.ALL_MASK}
+        for name, value in masks.items():
+            self.assertIn(f"public static func {name}() -> Int32 = {value};", types)
+        bits = re.findall(r"public static func (\w+)\(\) -> Int32 = (\d+);", types)
+        singles = [int(v) for n, v in bits if not n.endswith("Mask") and n != "Count"]
+        self.assertEqual(singles, [R.bit(i) for i in range(R.FACET_COUNT)])
+
+    def test_quality_map(self):
+        types = read_script("Types.reds")
+        body = types[types.index("public static func Tier("):types.index("public static func PlusLevel(")]
+        for q, t in R.QUALITY_TIER.items():
+            if t:
+                block = re.search(r"((?:case gamedataQuality\.\w+:\s*)+)return %d;" % t, body)
+                self.assertIsNotNone(block, q)
+                self.assertIn(f"gamedataQuality.{q}:", block.group(1), q)
+
+    def test_sort_ids(self):
+        q = read_script("Query.reds")
+        self.assertIn("public static func Base() -> Int32 = 100;", q)
+        self.assertIn("public static func KeyCount() -> Int32 = 9;", q)
+        self.assertIn("return mode >= 2 && mode <= 12;", q)
+        names = ["Stat", "Quality", "Value", "ValuePerWeight", "Weight", "Name", "Type", "Newest", "Level"]
+        ordered = re.findall(r"ArrayPush\(out, SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\)\);", q)
+        self.assertEqual([R.make(names.index(n), d == "true") for n, d in ordered], R.ORDERED)
+        types = read_script("Types.reds")
+        enum = re.search(r"enum SSFSortKey \{(.*?)\}", types, re.S).group(1)
+        self.assertEqual(re.findall(r"(\w+) = (\d+)", enum), [(n, str(i)) for i, n in enumerate(names)])
+        mapping = re.findall(r"case (\d+): return SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\);", q)
+        self.assertEqual({int(m): R.make(names.index(n), d == "true") for m, n, d in mapping}, R.VANILLA_TO_SSF)
+
+    def test_comparator_shape(self):
+        q = read_script("Query.reds")
+        less = q[q.index("public static func Less(a: ref<SSFRow>"):]
+        order = ["SSFCompare.Primary(a, b, key)", "c = -c", "SSFCompare.CmpS(a.name, b.name)",
+                 "SSFCompare.CmpI(b.quality, a.quality)", "return a.uid < b.uid;"]
+        positions = [less.index(s) for s in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_row_helpers(self):
+        row = read_script("Row.reds")
+        self.assertIn("return tier * 10 + plus;", row)
+        self.assertIn("if weight > 0.001 {", row)
+        self.assertIn("return value * 1000.0;", row)
+
+    def test_memory_and_panes(self):
+        types = read_script("Types.reds")
+        for i, k in enumerate(R.PANE_KEYS):
+            self.assertIn(f'if Equals(key, "{k}") {{\n      return {i};', types)
+        svc = read_script("Service.reds")
+        self.assertIn('StrSplit(s, ";")', svc)
+        self.assertIn('StrSplit(entry, "=")', svc)
+        self.assertIn('StrSplit(kv[1], ".")', svc)
+        self.assertIn('+ "=" + IntToString(sort) + "." + IntToString(mask)', svc)
+        settings = read_script("Settings.reds")
+        self.assertIn('@runtimeProperty("ModSettings.maxLength", "200")', settings)
+        self.assertIn('n"remembered"', settings)
+        self.assertIn("public let remembered: String", settings)
+
+    def test_timers(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("Cast<Float>(delay) / 1000.0", tb)
+        self.assertIn("if delay <= 0 {", tb)
+        self.assertIn('this.StartTimer(this.m_escapeTimer, 0.1, n"OnEscapeDone")', tb)
+        settings = read_script("Settings.reds")
+        self.assertIn("public let searchDelayMs: Int32 = 150;", settings)
+
+    def test_defaults_match_decisions(self):
+        s = read_script("Settings.reds")
+        for line in ("public let enabled: Bool = true;", "public let searchDescriptions: Bool = false;",
+                     "public let rememberSort: Bool = true;", "public let rememberFilters: Bool = true;",
+                     "public let backpackEnabled: Bool = true;", "public let vendorEnabled: Bool = true;",
+                     "public let stashEnabled: Bool = true;", "public let debugLog: Bool = false;",
+                     "public let ssfFocusKey: EInputKey = EInputKey.IK_F;",
+                     "public let focusNeedsCtrl: Bool = true;",
+                     "public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;"):
+            self.assertIn(line, s)
+
+    def test_hooks_are_wraps_on_phase1_classes_only(self):
+        allowed = {"BackpackDataView", "WrappedInventoryItemData", "BackpackMainGameController",
+                   "FullscreenVendorGameController", "DropdownElementController", "DropdownButtonController",
+                   "MenuScenario_HubMenu", "MenuScenario_Vendor", "MenuScenario_Storage", "MenuHubGameController",
+                   "SubMenuPanelLogicController", "VendorHubMenuGameController"}
+        used = set()
+        for name, text in all_scripts().items():
+            used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
+        self.assertEqual(used - allowed, set())
+
+    def test_no_overlap_with_loot_and_crafting(self):
+        if not os.path.isdir(LAC_SCRIPTS):
+            self.skipTest("loot-and-crafting not present")
+        ours = set()
+        for text in all_scripts().values():
+            for cls, sig in re.findall(r"@wrapMethod\((\w+)\)\s*\n\s*[^\n]*?func (\w+)\(", text):
+                ours.add((cls, sig))
+        theirs = set()
+        for n in os.listdir(LAC_SCRIPTS):
+            if n.endswith(".reds"):
+                with open(os.path.join(LAC_SCRIPTS, n), encoding="utf-8") as f:
+                    text = f.read()
+                theirs |= set(re.findall(r"@(?:wrapMethod|replaceMethod)\((\w+)\)\s*\n\s*[^\n]*?func (\w+)\(", text))
+        self.assertTrue(ours)
+        self.assertEqual(ours & theirs, set())
+
+    def test_portable_syntax(self):
+        """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
+        for name, text in all_scripts().items():
+            code = re.sub(r"//[^\n]*", "", text)
+            self.assertNotRegex(code, r"\bcontinue\s*;", name)
+            self.assertNotRegex(code, r"\s<<\s|<<=|\s>>\s|>>=", name)
+            for m in re.finditer(r"@wrapMethod\(\w+\)\s*\n[^\n]*\(([^)]*)\)", code):
+                for param in filter(None, (p.strip() for p in m.group(1).split(","))):
+                    ptype = param.split(":", 1)[1].strip()
+                    if ptype[0].isupper() and ptype not in ("Int32", "Bool", "Float", "String", "CName"):
+                        self.assertRegex(ptype, r"^(ref|wref)<", f"{name}: {param}")
+
+
+# ---------------------------------------------------------------- input xml and repo rules
+
+class InputXmlTests(unittest.TestCase):
+    def test_structure(self):
+        ours = ET.parse(INPUT_XML).getroot()
+        self.assertEqual(ours.tag, "bindings")
+        if os.path.exists(REFERENCE_XML):
+            ref = ET.parse(REFERENCE_XML).getroot()
+            self.assertEqual({c.tag for c in ref}, {c.tag for c in ours})
+        contexts = ours.findall("context")
+        self.assertEqual(len(contexts), 1)
+        ctx = contexts[0]
+        self.assertEqual(ctx.get("name"), "UIMenu")
+        self.assertEqual(ctx.get("append"), "true")
+        actions = {a.get("name"): a.get("map") for a in ctx.findall("action")}
+        self.assertEqual(set(actions), {"SSFFocusSearch", "SSFModifier", "SSFFilterMenu"})
+        mappings = {m.get("name"): m for m in ours.findall("mapping")}
+        for action, mapping in actions.items():
+            self.assertIn(mapping, mappings)
+            self.assertEqual(mappings[mapping].get("type"), "Button")
+        accepted = {a.get("action") for a in ours.findall("acceptedEvents")}
+        self.assertEqual(accepted, set(actions))
+        focus = mappings[actions["SSFFocusSearch"]].findall("button")
+        self.assertEqual([(b.get("id"), b.get("overridableUI")) for b in focus], [("IK_F", "ssfFocusKey")])
+        settings = read_script("Settings.reds")
+        self.assertIn("public let ssfFocusKey: EInputKey = EInputKey.IK_F;", settings)
+
+    def test_actions_used_in_scripts(self):
+        tb = read_script("Toolbar.reds")
+        for a in ("SSFFocusSearch", "SSFModifier", "SSFFilterMenu"):
+            self.assertIn(f'n"{a}"', tb)
+
+
+class RepoRuleTests(unittest.TestCase):
+    def test_headers(self):
+        files = [os.path.join(SCRIPTS, n) for n in os.listdir(SCRIPTS)]
+        files += [INPUT_XML, os.path.join(HERE, "ssf_ref.py"), os.path.abspath(__file__)]
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                head = f.read(400)
+            self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", head, path)
+            self.assertIn("Copyright (C) 2026 Johannes Skalla", head, path)
+        for doc in ("README.md", "CHANGELOG.md", "DESIGN.md"):
+            with open(os.path.join(MOD, doc), encoding="utf-8") as f:
+                self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", f.read(200), doc)
+
+    def test_wrap_only_module_and_no_cet(self):
+        for name, text in all_scripts().items():
+            self.assertNotIn("@replaceMethod", text, name)
+            self.assertNotIn("ImGui", text, name)
+            self.assertRegex(text, r"(?m)^module SortSearchFilter$", name)
+        self.assertFalse(os.path.exists(os.path.join(MOD, "bin")), "no CET part")
+
+    def test_added_names_are_prefixed(self):
+        for name, text in all_scripts().items():
+            for m in re.finditer(r"@(addField|addMethod)\(\w+\)\s*\n[^\n]*?(?:let|func) (\w+)", text):
+                self.assertRegex(m.group(2), r"^(ssf_|SSF)", f"{name}: {m.group(2)}")
+
+    def test_no_machine_paths(self):
+        # Built from parts so this file does not match itself.
+        pattern = re.compile("|".join([r"[A-Za-z]:\\\\?" + "Users", "App" + "Data", r"\\\\" + r"Games\\\\",
+                                       "/c/" + "Users"]))
+        for root, _, names in os.walk(MOD):
+            if "__pycache__" in root:
+                continue
+            for n in names:
+                if n.endswith((".reds", ".xml", ".md", ".py")):
+                    with open(os.path.join(root, n), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertIsNone(pattern.search(text), os.path.join(root, n))
+
+
+if __name__ == "__main__":
+    unittest.main()

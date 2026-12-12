@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Settings page (Mods > Sort, Search and Filter) through Mod Settings
+// (DESIGN.md §4, decisions 2026-12-12). Values are global (Mod Settings'
+// user.ini), so the remembered sort and filters per list are global too.
+// Most changes apply the next time a menu opens. Without Mod Settings the
+// defaults apply and remembered choices last until the game is closed.
+
+module SortSearchFilter
+
+public class SSFSettings {
+  // ---------------------------------------------------------------- General
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Enabled")
+  @runtimeProperty("ModSettings.description", "Off: no search box, no extra sorts or filters anywhere; the menus are vanilla.")
+  public let enabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Search delay (ms)")
+  @runtimeProperty("ModSettings.description", "The list filters this long after the last key press. 0 = on every key.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "500")
+  @runtimeProperty("ModSettings.step", "50")
+  public let searchDelayMs: Int32 = 150;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Search descriptions too")
+  @runtimeProperty("ModSettings.description", "Also match the item description text, not only the name. Slower with very large stashes.")
+  public let searchDescriptions: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Show item count")
+  @runtimeProperty("ModSettings.description", "Shows 'shown / total' next to the search box.")
+  public let showCount: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Remember sort")
+  @runtimeProperty("ModSettings.description", "Restore the last SSF sort of each list (backpack, vendor and stash panes) when the menu opens. Global for all saves.")
+  public let rememberSort: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Remember filters")
+  @runtimeProperty("ModSettings.description", "Restore the last filters of each list when the menu opens. The search text is never kept.")
+  public let rememberFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Keep vanilla sort entries")
+  @runtimeProperty("ModSettings.description", "Off: SSF's entries replace the vanilla name, quality, weight, price, type and DPS entries (same keys, stable order, + / ++ counted), so the list stays short. On: both are listed; SSF entries are marked with *.")
+  public let keepVanillaSorts: Bool = false;
+
+  // ---------------------------------------------------------------- Screens
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Backpack")
+  @runtimeProperty("ModSettings.description", "Search, sort and filters in the inventory backpack. Turn off to keep another mod there.")
+  public let backpackEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Vendors")
+  @runtimeProperty("ModSettings.description", "Both panes of the vendor screen (your items and the stock, incl. buyback).")
+  public let vendorEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Stash")
+  @runtimeProperty("ModSettings.description", "Both panes of the stash (your items and the stored items).")
+  public let stashEnabled: Bool = true;
+
+  // ---------------------------------------------------------------- Layout
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Layout")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Search box width")
+  @runtimeProperty("ModSettings.min", "250")
+  @runtimeProperty("ModSettings.max", "900")
+  @runtimeProperty("ModSettings.step", "25")
+  public let boxWidth: Int32 = 450;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Layout")
+  @runtimeProperty("ModSettings.displayName", "Toolbar offset X")
+  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button sideways, in 4K layout pixels, if they overlap something at your resolution or UI scale.")
+  @runtimeProperty("ModSettings.min", "-2000")
+  @runtimeProperty("ModSettings.max", "2000")
+  @runtimeProperty("ModSettings.step", "10")
+  public let offsetX: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Layout")
+  @runtimeProperty("ModSettings.displayName", "Toolbar offset Y")
+  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button up (negative) or down.")
+  @runtimeProperty("ModSettings.min", "-1000")
+  @runtimeProperty("ModSettings.max", "1000")
+  @runtimeProperty("ModSettings.step", "10")
+  public let offsetY: Int32 = 0;
+
+  // ---------------------------------------------------------------- Hotkeys
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Focus search key")
+  @runtimeProperty("ModSettings.description", "Puts the cursor into the search box (default Ctrl+F). Needs Input Loader. Clicking the box always works.")
+  public let ssfFocusKey: EInputKey = EInputKey.IK_F;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Focus key needs Ctrl")
+  @runtimeProperty("ModSettings.description", "On: Ctrl + the key above. Off: the key alone (then it can no longer be used for anything else in these menus).")
+  public let focusNeedsCtrl: Bool = true;
+
+  // ---------------------------------------------------------------- Compatibility
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Compatibility")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
+  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
+  @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
+  @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
+  public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
+
+  // ---------------------------------------------------------------- Memory
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Remembered state (written by SSF)")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Sort and filters per list")
+  @runtimeProperty("ModSettings.description", "Written by SSF when a menu closes. Clear it to forget all remembered sorts and filters.")
+  @runtimeProperty("ModSettings.maxLength", "200")
+  public let remembered: String = "";
+
+  // ---------------------------------------------------------------- Debug
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Debug log")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports and the first in-game tests: attach and detach per screen, queries, sorts, filter timings, blocked hotkeys.")
+  public let debugLog: Bool = false;
+
+  public func ViewEnabled(kind: SSFViewKind) -> Bool {
+    switch kind {
+      case SSFViewKind.Vendor:
+        return this.vendorEnabled;
+      case SSFViewKind.Stash:
+        return this.stashEnabled;
+      default:
+        return this.backpackEnabled;
+    }
+    return this.backpackEnabled;
+  }
+
+  public static func Create() -> ref<SSFSettings> {
+    let s: ref<SSFSettings> = new SSFSettings();
+    SSFRegisterSettings(s);
+    return s;
+  }
+
+  public func Release() {
+    SSFUnregisterSettings(this);
+  }
+}
+
+// Shown on the settings page only when a conflicting mod was detected at
+// compile time (Compat.reds). The value itself does nothing.
+public class SSFConflictNote {
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Compatibility")
+  @runtimeProperty("ModSettings.displayName", "Clean Inventory detected")
+  @runtimeProperty("ModSettings.description", "Clean Inventory changes the backpack, vendor and stash screens too. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
+  public let detected: Bool = true;
+}
+
+// Mod Settings is optional at compile time: these compile to no-ops without it.
+@if(ModuleExists("ModSettingsModule"))
+public func SSFRegisterSettings(s: ref<IScriptable>) {
+  ModSettings.RegisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func SSFRegisterSettings(s: ref<IScriptable>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func SSFUnregisterSettings(s: ref<IScriptable>) {
+  ModSettings.UnregisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func SSFUnregisterSettings(s: ref<IScriptable>) {}
+
+// Writes the remembered-state string back to Mod Settings (saved to its
+// user.ini by AcceptChanges) [unverified in game, same path as Choombox].
+@if(ModuleExists("ModSettingsModule"))
+public func SSFStoreRemembered(value: String) -> Bool {
+  let found: Bool = false;
+  let changed: Bool = false;
+  for mod in ModSettings.GetMods() {
+    if Equals(NameToString(mod), "Sort, Search and Filter") {
+      for category in ModSettings.GetCategories(mod) {
+        for v in ModSettings.GetVars(mod, category) {
+          if Equals(v.GetName(), n"remembered") {
+            let sv: ref<ModConfigVarString> = v as ModConfigVarString;
+            if IsDefined(sv) {
+              found = true;
+              if NotEquals(sv.GetValue(), value) {
+                sv.SetValue(value);
+                changed = true;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  if changed {
+    ModSettings.AcceptChanges();
+  }
+  return found;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func SSFStoreRemembered(value: String) -> Bool {
+  return false;
+}

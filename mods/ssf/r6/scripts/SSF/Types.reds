@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Shared constants: views, panes, sort keys and filter facets (DESIGN.md §2).
+// Everything here is pure logic; tests/ssf_ref.py mirrors it 1:1.
+
+module SortSearchFilter
+
+// A screen with its own enable toggle in Mod Settings.
+public enum SSFViewKind {
+  Backpack = 0,
+  Vendor = 1,
+  Stash = 2
+}
+
+// One list with its own query and its own remembered sort and filters.
+public enum SSFPaneId {
+  Backpack = 0,
+  VendorPlayer = 1,
+  VendorStock = 2,
+  StashPlayer = 3,
+  StashStorage = 4
+}
+
+public enum SSFSortKey {
+  Stat = 0,
+  Quality = 1,
+  Value = 2,
+  ValuePerWeight = 3,
+  Weight = 4,
+  Name = 5,
+  Type = 6,
+  Newest = 7,
+  Level = 8
+}
+
+public enum SSFConflictMode {
+  StepAside = 0,
+  RunAnyway = 1
+}
+
+public abstract class SSFPanes {
+  public static func Count() -> Int32 = 5;
+
+  public static func Kind(pane: SSFPaneId) -> SSFViewKind {
+    switch pane {
+      case SSFPaneId.VendorPlayer:
+      case SSFPaneId.VendorStock:
+        return SSFViewKind.Vendor;
+      case SSFPaneId.StashPlayer:
+      case SSFPaneId.StashStorage:
+        return SSFViewKind.Stash;
+      default:
+        return SSFViewKind.Backpack;
+    }
+    return SSFViewKind.Backpack;
+  }
+
+  // Short key used in the remembered-state string.
+  public static func Key(pane: SSFPaneId) -> String {
+    switch pane {
+      case SSFPaneId.VendorPlayer:
+        return "vp";
+      case SSFPaneId.VendorStock:
+        return "vs";
+      case SSFPaneId.StashPlayer:
+        return "sp";
+      case SSFPaneId.StashStorage:
+        return "ss";
+      default:
+        return "b";
+    }
+    return "b";
+  }
+
+  public static func FromKey(key: String) -> Int32 {
+    if Equals(key, "b") {
+      return 0;
+    }
+    if Equals(key, "vp") {
+      return 1;
+    }
+    if Equals(key, "vs") {
+      return 2;
+    }
+    if Equals(key, "sp") {
+      return 3;
+    }
+    if Equals(key, "ss") {
+      return 4;
+    }
+    return -1;
+  }
+
+  public static func Label(pane: SSFPaneId) -> String {
+    switch pane {
+      case SSFPaneId.VendorPlayer:
+        return "vendor (your items)";
+      case SSFPaneId.VendorStock:
+        return "vendor (stock)";
+      case SSFPaneId.StashPlayer:
+        return "stash (your items)";
+      case SSFPaneId.StashStorage:
+        return "stash (stored)";
+      default:
+        return "backpack";
+    }
+    return "backpack";
+  }
+}
+
+// Filter facets: one bit each. Groups combine with AND, values inside a group
+// with OR (DESIGN.md §3.2). No shift operator in redscript, so the masks are
+// written out.
+public abstract class SSFFacet {
+  // Type group (bits 0-10)
+  public static func Power() -> Int32 = 1;
+  public static func Tech() -> Int32 = 2;
+  public static func Smart() -> Int32 = 4;
+  public static func Blade() -> Int32 = 8;
+  public static func Blunt() -> Int32 = 16;
+  public static func Clothing() -> Int32 = 32;
+  public static func Cyberware() -> Int32 = 64;
+  public static func Mods() -> Int32 = 128;
+  public static func Consumables() -> Int32 = 256;
+  public static func Programs() -> Int32 = 512;
+  public static func OtherType() -> Int32 = 1024;
+  // Quality group (bits 11-15)
+  public static func Common() -> Int32 = 2048;
+  public static func Uncommon() -> Int32 = 4096;
+  public static func Rare() -> Int32 = 8192;
+  public static func Epic() -> Int32 = 16384;
+  public static func Legendary() -> Int32 = 32768;
+  // Plus group (bit 16): + or ++ items
+  public static func Plus() -> Int32 = 65536;
+  // State group (bits 17-23)
+  public static func Equipped() -> Int32 = 131072;
+  public static func Quest() -> Int32 = 262144;
+  public static func Favourite() -> Int32 = 524288;
+  public static func Sellable() -> Int32 = 1048576;
+  public static func Iconic() -> Int32 = 2097152;
+  public static func New() -> Int32 = 4194304;
+  public static func Affordable() -> Int32 = 8388608;
+
+  public static func TypeMask() -> Int32 = 2047;
+  public static func QualityMask() -> Int32 = 63488;
+  public static func PlusMask() -> Int32 = 65536;
+  public static func StateMask() -> Int32 = 16646144;
+  // Bits that can change while a menu is open; read live, never cached.
+  public static func VolatileMask() -> Int32 = 13238272;
+  public static func AllMask() -> Int32 = 16777215;
+
+  public static func Count() -> Int32 = 24;
+
+  public static func Bit(index: Int32) -> Int32 {
+    let v: Int32 = 1;
+    let i: Int32 = 0;
+    while i < index {
+      v = v * 2;
+      i += 1;
+    }
+    return v;
+  }
+
+  public static func Label(index: Int32) -> String {
+    switch index {
+      case 0: return "Power";
+      case 1: return "Tech";
+      case 2: return "Smart";
+      case 3: return "Blade";
+      case 4: return "Blunt";
+      case 5: return "Clothing";
+      case 6: return "Cyberware";
+      case 7: return "Mods";
+      case 8: return "Consumables";
+      case 9: return "Quickhacks";
+      case 10: return "Other";
+      case 11: return "Common";
+      case 12: return "Uncommon";
+      case 13: return "Rare";
+      case 14: return "Epic";
+      case 15: return "Legendary";
+      case 16: return "+ / ++ only";
+      case 17: return "Equipped";
+      case 18: return "Quest";
+      case 19: return "Favourite";
+      case 20: return "Sellable";
+      case 21: return "Iconic";
+      case 22: return "New";
+      case 23: return "Affordable";
+      default: return "";
+    }
+    return "";
+  }
+
+  // Column in the flyout: 0 type, 1 quality (incl. plus), 2 state.
+  public static func Column(index: Int32) -> Int32 {
+    if index <= 10 {
+      return 0;
+    }
+    if index <= 16 {
+      return 1;
+    }
+    return 2;
+  }
+
+  // AND over groups, OR inside a group. An empty group does not filter.
+  public static func Pass(active: Int32, bits: Int32) -> Bool {
+    if active == 0 {
+      return true;
+    }
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.TypeMask()) {
+      return false;
+    }
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.QualityMask()) {
+      return false;
+    }
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.PlusMask()) {
+      return false;
+    }
+    return SSFFacet.GroupPass(active, bits, SSFFacet.StateMask());
+  }
+
+  public static func GroupPass(active: Int32, bits: Int32, group: Int32) -> Bool {
+    let wanted: Int32 = active & group;
+    if wanted == 0 {
+      return true;
+    }
+    return (bits & wanted) != 0;
+  }
+
+  public static func CountBits(mask: Int32) -> Int32 {
+    let n: Int32 = 0;
+    let i: Int32 = 0;
+    while i < SSFFacet.Count() {
+      if (mask & SSFFacet.Bit(i)) != 0 {
+        n += 1;
+      }
+      i += 1;
+    }
+    return n;
+  }
+}
+
+// Quality tier (0 common .. 4 legendary) and plus level (0, 1 = +, 2 = ++)
+// from the game's quality enum.
+public abstract class SSFQualityMap {
+  public static func Tier(q: gamedataQuality) -> Int32 {
+    switch q {
+      case gamedataQuality.Uncommon:
+      case gamedataQuality.UncommonPlus:
+        return 1;
+      case gamedataQuality.Rare:
+      case gamedataQuality.RarePlus:
+        return 2;
+      case gamedataQuality.Epic:
+      case gamedataQuality.EpicPlus:
+        return 3;
+      case gamedataQuality.Legendary:
+      case gamedataQuality.LegendaryPlus:
+      case gamedataQuality.LegendaryPlusPlus:
+      case gamedataQuality.Iconic:
+        return 4;
+      default:
+        return 0;
+    }
+    return 0;
+  }
+
+  public static func PlusLevel(q: gamedataQuality) -> Int32 {
+    switch q {
+      case gamedataQuality.CommonPlus:
+      case gamedataQuality.UncommonPlus:
+      case gamedataQuality.RarePlus:
+      case gamedataQuality.EpicPlus:
+      case gamedataQuality.LegendaryPlus:
+        return 1;
+      case gamedataQuality.LegendaryPlusPlus:
+        return 2;
+      default:
+        return 0;
+    }
+    return 0;
+  }
+
+  public static func TierBit(tier: Int32) -> Int32 {
+    return SSFFacet.Bit(11 + Max(0, Min(tier, 4)));
+  }
+}
