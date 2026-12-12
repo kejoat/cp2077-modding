@@ -60,6 +60,7 @@ public class LACSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_settings = LACSettings.Create();
+    LACDebug(this.m_settings, "loaded v0.2.1 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();

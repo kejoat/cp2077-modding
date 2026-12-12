@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+- Debug log is now a real file: `r6/storages/BreachSolver/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
+- A "loaded v0.1.2" line is logged at session start when Debug log is on.
+
 ## 0.1.1 (unreleased)
 
 - Display options: number size (default 52, was 32), frame thickness (default 4; the next cell twice as thick) and

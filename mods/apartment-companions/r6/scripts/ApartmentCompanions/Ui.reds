@@ -22,18 +22,6 @@ public func ApcoShowMessage(game: GameInstance, text: String, duration: Float) {
     .SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(msg), true);
 }
 
-// Logging through the vanilla FTLog native. Where its output lands depends on
-// the installed redscript/RED4ext runtime [unverified for redscript 1.0.5].
-public func ApcoLog(msg: String) {
-  FTLog("[ApartmentCompanions] " + msg);
-}
-
-public func ApcoDebug(s: ref<ApcoSettings>, msg: String) {
-  if IsDefined(s) && s.debugLog {
-    ApcoLog(msg);
-  }
-}
-
 // Rewrites the status rows and switches "Hatch now" off. Mod Settings has no
 // read-only row, so the rows are String settings: the new values are set on
 // the config vars and accepted like a change made on the page (this also

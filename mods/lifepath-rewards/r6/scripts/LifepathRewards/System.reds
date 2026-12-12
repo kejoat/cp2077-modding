@@ -49,6 +49,7 @@ public class RewardSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_settings = Settings.Create();
+    LPRDebug(this.m_settings, "loaded v0.1.1 (session start)");
   }
 
   public func OnDetach() {

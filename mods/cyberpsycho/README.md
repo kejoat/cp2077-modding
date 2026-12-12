@@ -193,8 +193,7 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
   can be unequipped.
 - **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
 - **Capacity** above 450 is untested by the game.
-- Where the debug output (`FTLog`) is written depends on the installed tools; look in `r6/logs/` and
-  `red4ext/logs/`.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/Cyberpsycho/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
 
 ## Credits
 

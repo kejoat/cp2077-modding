@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- Debug log is now a real file: `r6/storages/NetwatchBypass/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
+- A "loaded v0.2.1" line is logged at session start when Debug log is on.
+
 ## 0.2.0 (unreleased)
 
 Compile-checked against the 2.51 scripts; not yet tested in the game. New page "Survival and carrying" in Mod Settings:

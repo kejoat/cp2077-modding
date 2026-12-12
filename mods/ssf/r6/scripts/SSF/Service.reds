@@ -75,7 +75,7 @@ public class SSFService extends ScriptableService {
   }
 
   private cb func OnLoad() {
-    SSFLog("service loaded" + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : ""));
+    // Nothing to log here: settings (and so the debug switch) are not ready yet.
   }
 
   private cb func OnUninitialize() {
@@ -95,7 +95,8 @@ public class SSFService extends ScriptableService {
         this.m_note = new SSFConflictNote();
         SSFRegisterSettings(this.m_note);
       }
-      SSFLog("settings ready: enabled " + BoolToString(this.m_settings.enabled));
+      SSFDebug("loaded v0.1.1, settings ready: enabled " + BoolToString(this.m_settings.enabled)
+        + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : ""));
     }
     return this.m_settings;
   }

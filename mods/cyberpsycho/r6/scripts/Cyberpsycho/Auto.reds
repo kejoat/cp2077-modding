@@ -118,6 +118,7 @@ public class CPAuto {
   // A quickhack upload was refused for lack of RAM.
   public func OnHackDenied(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
     this.Init();
+    CPDebug(s, "OnHackDenied: quickhack refused for lack of RAM");
     if !s.overclockOnDeniedHack || !CPAbilities.CanAct(player) || CPAbilities.IsBerserkActive(player) {
       return;
     }
@@ -144,6 +145,16 @@ public class CPAuto {
 // of RAM (EActionInactivityReson.OutOfMemory).
 @wrapMethod(QuickhacksListGameController)
 private final func ApplyQuickHack(shouldUseUI: Bool) -> Bool {
+  // Logged before the vanilla upload runs, so a crash inside it leaves this
+  // line as the last one: the hack, its target's class and entity id.
+  let hacker: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(hacker) && IsDefined(this.m_selectedData) {
+    let targetEntity: ref<Entity> = GameInstance.FindEntityByID(hacker.GetGame(), this.m_selectedData.m_actionOwner);
+    CPTrace(hacker.GetGame(), "ApplyQuickHack: \"" + this.m_selectedData.m_title + "\" on "
+      + (IsDefined(targetEntity) ? NameToString(targetEntity.GetClassName()) : "<unresolved>")
+      + " " + EntityID.ToDebugString(this.m_selectedData.m_actionOwner)
+      + (this.m_selectedData.m_isLocked ? " (locked)" : ""));
+  }
   let result: Bool = wrappedMethod(shouldUseUI);
   if !result && IsDefined(this.m_selectedData) && this.m_selectedData.m_isLocked
     && Equals(this.m_selectedData.m_actionState, EActionInactivityReson.OutOfMemory) {

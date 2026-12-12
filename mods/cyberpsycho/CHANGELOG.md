@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Debug log is now a real file: `r6/storages/Cyberpsycho/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
+- A "loaded v0.1.1" line is logged at session start when Debug log is on.
+- Debug lines at the entry of every quickhack and Overclock hook (target class and entity id), written before the vanilla method runs, so the last line before a crash shows the last action.
+
 ## 0.1.0 (unreleased)
 
 First version. Compile-checked against the 2.51 scripts with redscript 0.5.32 and 1.0.5; not yet tested in the game.

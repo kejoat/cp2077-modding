@@ -61,6 +61,7 @@ public class ApcoSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_settings = ApcoSettings.Create();
     ApcoRegisterChangeListener(this);
+    ApcoDebug(this.m_settings, "loaded v0.1.1 (session start)");
   }
 
   public func OnDetach() {

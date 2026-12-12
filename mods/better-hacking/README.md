@@ -113,8 +113,7 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- Debug output uses the game's `FTLog` native. Where its lines are written depends on the installed tools (not verified
-  yet); look in `r6/logs/` and `red4ext/logs/`.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/BetterHacking/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
 - A bug report should include the debug log of one Ping (turn on Debug log first) and the game version.
 
 ## Credits

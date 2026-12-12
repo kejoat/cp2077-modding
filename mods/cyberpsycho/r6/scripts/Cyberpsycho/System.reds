@@ -42,7 +42,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "system attached");
+    CPDebug(this.m_settings, "loaded v0.1.1 (session start)");
   }
 
   public func OnDetach() {

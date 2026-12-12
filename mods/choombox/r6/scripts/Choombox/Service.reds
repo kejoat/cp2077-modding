@@ -42,7 +42,6 @@ public class CBXService extends ScriptableService {
       .AddTarget(ResourceTarget.Path(CBXService.QuestphasePath()));
     cs.RegisterCallback(n"Session/Ready", this, n"OnSessionReady");
     cs.RegisterCallback(n"Session/End", this, n"OnSessionEnd");
-    CBXLog("service loaded");
   }
 
   private cb func OnUninitialize() {
@@ -59,7 +58,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXLog("settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.1.1, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;

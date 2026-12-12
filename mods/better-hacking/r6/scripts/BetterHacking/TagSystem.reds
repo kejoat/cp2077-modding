@@ -98,6 +98,7 @@ public class TagSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_settings = Settings.Create();
+    BHDebug(this.m_settings, "loaded v0.1.1 (session start)");
   }
 
   public func OnDetach() {

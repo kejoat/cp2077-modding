@@ -105,6 +105,7 @@ public abstract class CPAbilities {
     if QuickHackableHelper.IsOverclockedStateActive(player) || !CPAbilities.IsOverclockReady(player) {
       return false;
     }
+    CPTrace(player.GetGame(), "Overclock start: TryToCycleOverclockedState, player " + EntityID.ToDebugString(player.GetEntityID()));
     let activated: Bool = QuickHackableHelper.TryToCycleOverclockedState(player);
     if activated {
       player.IconicCyberwareActivated();
@@ -116,6 +117,7 @@ public abstract class CPAbilities {
     if !QuickHackableHelper.IsOverclockedStateActive(player) {
       return false;
     }
+    CPTrace(player.GetGame(), "Overclock stop: TryToCycleOverclockedState, player " + EntityID.ToDebugString(player.GetEntityID()));
     QuickHackableHelper.TryToCycleOverclockedState(player);
     return true;
   }

@@ -146,7 +146,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with
   `redscript`).
 - No Ctrl+F: check that Input Loader is installed (`red4ext/logs/input_loader.log`).
-- Debug output uses the game's `FTLog` native; look in `r6/logs/` and `red4ext/logs/`. All lines start with `[SSF]`.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/SSF/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
 
 ## Credits
 
