@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+"""Reference implementation of the pure logic in r6/scripts/NetwatchBypass/Math.reds.
+
+Every function mirrors the redscript function of the same name (snake_case here).
+redscript uses 32-bit floats; the tests avoid values where that matters.
+"""
+
+from __future__ import annotations
+
+import math
+
+# XP steps 0..12 (NWBXPStep): 1/100 .. 1 .. 100, step 6 is vanilla.
+XP_STEPS = [0.01, 0.02, 0.04, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 10.0, 25.0, 50.0, 100.0]
+XP_VANILLA_STEP = 6
+
+# Damage steps 0..9 (NWBDamageStep), step 4 is vanilla.
+DAMAGE_STEPS = [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0]
+DAMAGE_VANILLA_STEP = 4
+
+
+def xp_multiplier(step: int) -> float:
+    if 0 <= step < len(XP_STEPS):
+        return XP_STEPS[step]
+    return 1.0
+
+
+def scale_xp(amount: int, mult: float, remainder: float) -> tuple[int, float]:
+    """Returns (scaled amount, new remainder)."""
+    if amount <= 0 or mult == 1.0:
+        return amount, remainder
+    exact = amount * mult + remainder
+    whole = math.floor(exact)
+    rest = exact - whole
+    if rest < 0.0:
+        rest = 0.0
+    return whole, rest
+
+
+def damage_multiplier(step: int) -> float:
+    if 0 <= step < len(DAMAGE_STEPS):
+        return DAMAGE_STEPS[step]
+    return 1.0
+
+
+def boss_damage_multiplier(boss_step: int, normal: float) -> float:
+    if boss_step <= 0:
+        return normal
+    return damage_multiplier(boss_step - 1)
+
+
+def damage_factor(
+    enabled: bool,
+    instigator_is_player: bool,
+    target_is_player: bool,
+    target_is_npc: bool,
+    boss_involved: bool,
+    dealt_step: int,
+    taken_step: int,
+    dealt_boss_step: int,
+    taken_boss_step: int,
+) -> float:
+    if not enabled:
+        return 1.0
+    if target_is_player:
+        taken = damage_multiplier(taken_step)
+        if boss_involved and not instigator_is_player:
+            return boss_damage_multiplier(taken_boss_step, taken)
+        return taken
+    if instigator_is_player and target_is_npc:
+        dealt = damage_multiplier(dealt_step)
+        if boss_involved:
+            return boss_damage_multiplier(dealt_boss_step, dealt)
+        return dealt
+    return 1.0
+
+
+def points_target(enabled: bool, start_bonus: int, per_level: int, level: int) -> int:
+    if not enabled:
+        return 0
+    levels_gained = max(level - 1, 0)
+    return max(start_bonus, 0) + (per_level - 1) * levels_gained
+
+
+def points_delta(target: int, given: int, taken: int, unspent: int) -> int:
+    diff = target - (given - taken)
+    if diff >= 0:
+        return diff
+    return -min(-diff, max(unspent, 0))
+
+
+def scale_score(vanilla: float, percent: int) -> float:
+    p = min(max(percent, 1), 100)
+    # RoundF in redscript rounds half away from zero.
+    x = vanilla * p / 100.0
+    v = float(math.floor(x + 0.5)) if x >= 0 else float(math.ceil(x - 0.5))
+    return max(v, 1.0)
+
+
+def scale_percent(vanilla: float, percent: int, min_value: float) -> float:
+    return max(vanilla * percent / 100.0, min_value)
+
+
+class Ledger:
+    """Simulates the point sync in Points.reds: quest facts given/taken plus the
+    game's unspent/spent counters for one point type."""
+
+    def __init__(self, unspent: int = 0, spent: int = 0):
+        self.given = 0
+        self.taken = 0
+        self.unspent = unspent
+        self.spent = spent
+
+    def sync(self, target: int) -> int:
+        delta = points_delta(target, self.given, self.taken, self.unspent)
+        if delta == 0:
+            return 0
+        self.unspent += delta
+        if delta > 0:
+            self.given += delta
+        else:
+            self.taken -= delta
+        return delta
+
+    def spend(self, n: int) -> None:
+        assert n <= self.unspent
+        self.unspent -= n
+        self.spent += n
+
+    def respec(self) -> None:
+        self.unspent += self.spent
+        self.spent = 0
+
+    @property
+    def applied(self) -> int:
+        return self.given - self.taken

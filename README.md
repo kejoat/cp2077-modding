@@ -20,6 +20,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 |---|---|---|
 | [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | 0.1.0 built (highlight mode), not yet tested in game |
 | [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.1.0 built (tagging), not yet tested in game |
+| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games | 0.1.0 built, not yet tested in game |
 
 Each mod folder has its own README with requirements and install steps.
 

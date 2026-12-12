@@ -1,0 +1,209 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Netwatch Bypass
+
+A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed, shard drops, damage scaling,
+switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
+the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
+
+Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
+tested in the game.**
+
+## Features
+
+- **Perk and attribute points:** points per level (0 to 5 each, vanilla 1) and extra points at the start (0 to 30).
+  Existing saves are synced automatically: on load and after every change, the mod's share is recalculated for the
+  current level. Points you already spent are never taken away.
+- **XP multipliers** for skill XP, character level XP and Street Cred, each on a log scale from 1/100 through 1 to
+  100. Forced level-ups (quests, starting builds, respec tools) are never scaled.
+- **Shard drops**, one switch per type: cyberware capacity, carry capacity, perk and attribute points, Relic points,
+  skill XP.
+- **Perk switches** for every perk in [PERKS.md](PERKS.md): turn off a side effect (self-damage, hurting bystanders,
+  forced slow motion, automatic camo or Focus) or the whole perk.
+- **Focus hotkey:** with Focus auto-start off, start Focus yourself while aiming.
+- **Damage scaling:** damage you deal and damage you take, 0.1x to 10x, optionally separate for bosses and elites.
+  Applied once per hit, including damage over time and quickhacks.
+- **Arcade:** lower the Roach Race and Trauma Drama score targets (the leaderboard places and their rewards), and
+  make Trauma Drama easier (more health, longer invincibility, weaker enemies, slower enemy bullets).
+
+## Requirements
+
+| What | Minimum | Notes |
+| --- | --- | --- |
+| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
+| RED4ext | 1.31.1 | Needed by TweakXL, Mod Settings and Input Loader |
+| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| TweakXL | 1.12.2 | **Required.** Runtime TweakDB changes (shards, perks, arcade) |
+| Mod Settings | 0.2.38 | Settings page. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
+| Input Loader | 0.2.6 | **Optional.** Only for the Focus hotkey |
+
+Codeware and Cyber Engine Tweaks are not needed.
+
+## Install
+
+1. Install RED4ext, redscript, TweakXL and Mod Settings (with ArchiveXL), and Input Loader if you want the Focus
+   hotkey.
+2. Copy the mod's `r6` folder into the game folder, so the files end up in:
+   - `<game folder>/r6/scripts/NetwatchBypass/` (scripts)
+   - `<game folder>/r6/tweaks/NetwatchBypass/` (TweakXL data)
+   - `<game folder>/r6/input/netwatch-bypass.xml` (hotkey, used by Input Loader)
+
+   With Vortex, use "install from file" on a release zip instead.
+3. Start the game and open Mods > Netwatch Bypass in the main or pause menu.
+
+## Uninstall
+
+Delete the three paths above. What happens to a save:
+
+- **Perk and attribute points the mod granted stay** as normal points (spent or unspent). To remove them first, turn
+  "Perk and attribute points" off and load the save once (unspent extra points are removed; spent ones stay until
+  you respec), then uninstall.
+- Points the mod took away (fewer than vanilla per level) are not given back on uninstall.
+- XP already gained, shards already learned and leaderboard places already reached stay.
+- Perk switches, damage scaling, the Focus hotkey and the arcade values end with the mod; perks work as in vanilla
+  again after the next load.
+- The mod's quest facts (`nwb_*`) stay in the save and do nothing.
+
+Settings live in Mod Settings' own file.
+
+## Settings
+
+In the main or pause menu: Mods > Netwatch Bypass. Defaults that differ from vanilla are in **bold**.
+
+### Perk and attribute points
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Enabled | off | Off: the mod's points are removed again (unspent ones only) |
+| Perk points per level | 1 | Points for every level after level 1 (0 to 5) |
+| Attribute points per level | 1 | Same for attribute points. Attributes stay capped at 20 |
+| Extra perk points at start | 0 | Added once, also to existing saves (0 to 30) |
+| Extra attribute points at start | 0 | Same for attribute points |
+
+How the sync works: the mod's share is `start bonus + (points per level - 1) x (level - 1)`. When the share goes down
+and you have already spent the points, only unspent points are removed; the rest is taken from unspent points later
+(for example after a respec or the next level-up).
+
+### Experience
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Skill XP | 1x | Solo, Shinobi, Engineer, Netrunner, Headhunter. 1/100, 1/50, 1/25, 1/10, 1/4, 1/2, 1x, 2x, 4x, 10x, 25x, 50x, 100x |
+| Character level XP | 1x | Same steps |
+| Street Cred XP | 1x | Same steps |
+
+### Shard drops
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Cyberware capacity shards | **No random drops** | Vanilla / No random drops (enemies) / No drops (also cyberpsycho, cyberjunkie and quest shards) |
+| Carry capacity shards | **No drops** | Phantom Liberty airdrops |
+| Perk and attribute point shards | Vanilla | Fixed rewards from minor activities and quests |
+| Relic point shards | Vanilla | |
+| Skill XP shards | Vanilla | Vendor stock is never affected |
+
+### Perks
+
+| Setting | Default | Options |
+| --- | --- | --- |
+| Ticking Time Bomb | **No side effect** | Keep / No side effect (no self-damage, non-hostiles not hurt) / Disable perk |
+| Engineer level 60 EMP | **Blasts off** | Keep / Blasts off (Fury stays) |
+| Edgerunner health cost | Keep | Keep / No health cost |
+| Quake | Keep | Keep / Mid-air only |
+| Vanishing Act | Keep | Keep / Disable perk |
+| Vulnerability Analytics | **Spare non-hostiles** | Keep / Spare non-hostiles |
+| Chain Lightning | **Enemies only** | Keep / Enemies only |
+| Overclock health cost | Keep | Keep / No health cost (a cheat) |
+| Jailbreak / Limiter Removal | Keep | Keep / Spare non-hostiles (charged Projectile Launcher shots) |
+| Wrecking Ball / Savage Sling | Keep | Keep / Spare non-hostiles |
+| Focus auto-start | **Off (hotkey)** | Keep / Off. Off: start Focus with the hotkey |
+| Focus hotkey | Mouse 4 | Any key. Needs Input Loader; works only while aiming |
+| Deep Breath slow motion | Keep | Keep / Off |
+| High Noon slow motion | Keep | Keep / Off |
+| Sensory Protocol | Keep | Keep / Disable perk |
+| Dash snap to enemies | Keep | Keep / Off |
+| Flash and Thunderclap | Keep | Keep / Enemies only |
+| Road Warrior slow motion | Keep | Keep / Off |
+
+"Spare" and "enemies only" mean: people who are not hostile to you take **no damage**, but they can still be knocked
+down, staggered or panic. "Disable perk" keeps the perk bought; respec to get the point back.
+
+The Focus hotkey follows the vanilla rules: Focus perk at level 2, aiming a pistol, revolver, sniper or precision
+rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
+
+### Damage
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Enabled | off | Master switch |
+| Damage you deal | 1x | To NPCs. 0.1x, 0.25x, 0.5x, 0.75x, 1x, 1.5x, 2x, 3x, 5x, 10x |
+| Damage you take | 1x | Includes damage from your own explosions. Fall and wall-impact damage stay vanilla |
+| Damage you deal to bosses and elites | Same as normal | Bosses, MaxTac and elite NPCs, or one of the steps |
+| Damage you take from bosses and elites | Same as normal | Same |
+
+### Arcade
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Roach Race score targets | 100 % | 10 to 100 % of the vanilla leaderboard scores. The game speed is native and stays |
+| Trauma Drama score targets | 100 % | 10 to 100 % |
+| Trauma Drama player health | 4 | 4 to 16 hits |
+| Trauma Drama invincibility after a hit | 3 s | 3 to 10 s |
+| Trauma Drama enemy health | 100 % | 25 to 100 %, bosses included |
+| Trauma Drama enemy bullet speed | 100 % | 50 to 100 % |
+
+Lowered targets are scaled together, so the leaderboard order and the quest rewards for each place keep working.
+
+### Debug
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Debug log | off | Logs point syncs, XP scaling, removed shards, TweakDB changes, spared hits and damage scaling |
+
+## Known limits
+
+- **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles,
+  but none of it has been seen working in the game yet.
+- **When changes apply:** points, XP, damage, the perk gates (Quake, Chain Lightning, Sensory Protocol, Road Warrior,
+  Flash and Thunderclap), stat-based options (Edgerunner, Overclock), the Focus threshold and slow-motion values
+  apply right away. Changes that live in game data the engine may cache (capacity shard loot table, Engineer EMP,
+  Dash snap, arcade values) are written immediately but may only take effect after loading a save or restarting the
+  game.
+- **Shards:** blocked shards are removed from loot containers, loot bags and dead or defeated NPCs. A shard that the
+  game hands out directly (quest reward into your inventory) or that lies in the world as a single item is not
+  removed. Shards you already learned keep their effect.
+- **Jailbreak / Limiter Removal:** only the charged Projectile Launcher shots are covered; the Gorilla Arms and Mantis
+  Blades variants could not be identified in the game data yet.
+- **Flash and Thunderclap "enemies only"** also stops Mantis Blades leaps at non-hostile targets (same leap state).
+- **Focus hotkey:** keyboard and mouse only; without Input Loader the key does nothing (auto-start stays off).
+- **Points** assume the vanilla grant of 1 perk and 1 attribute point per level. Mods that change the vanilla grant
+  stack with this one.
+- **Arcade values** are written whenever a game session starts; they overwrite other mods that change the same
+  arcade data.
+- Other progression mods that change points, XP or damage stack with this one (the numbers multiply or add).
+
+## Troubleshooting
+
+- Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
+- TweakXL messages: `red4ext/logs/` and the TweakXL log.
+- Debug output uses the game's `FTLog` native. Where its lines are written depends on the installed tools (not
+  verified yet); look in `r6/logs/` and `red4ext/logs/`.
+
+## Credits
+
+- Prior art (approach only, no code or assets used; see DESIGN.md): Custom Points Per Level, Simple XP Multiplier,
+  Cyberware Capacity Shards RNG Removed, Engineer (Tech) Level 60 EMP Blast Removed, Roach Race Difficulty Tweaks,
+  Trauma Drama highscore tweak. Damage Scaling and Balance was named as prior art for the damage sliders but not
+  consulted; the damage scaling was designed from the game's scripts.
+- redscript by jac3km4; TweakXL by psiberx; Mod Settings and Input Loader by jackhumbert.
+
+## For developers
+
+- `tests/nwb_ref.py` mirrors the pure logic in `r6/scripts/NetwatchBypass/Math.reds` (XP and damage steps, the point
+  sync, score scaling). Run the tests from the repository root:
+  `python -I -m unittest discover -s mods/netwatch-bypass/tests`.
+- Design, decisions and implementation notes: [DESIGN.md](DESIGN.md); perk list: [PERKS.md](PERKS.md).
+
+## License
+
+AGPL-3.0-or-later (see the repository's `LICENSE`).

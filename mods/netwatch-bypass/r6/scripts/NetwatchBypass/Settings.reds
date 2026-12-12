@@ -1,0 +1,554 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Settings page (Mods > Netwatch Bypass) through Mod Settings. Every default is
+// vanilla except the ones decided for v0.1.0 (see DESIGN.md, "Decisions"):
+// capacity and carry-capacity shard drops off, Ticking Time Bomb without side
+// effect, Engineer-60 EMP blasts off, Chain Lightning and Vulnerability
+// Analytics spare non-hostiles, Focus does not start on its own.
+// Without Mod Settings installed these defaults apply.
+
+module NetwatchBypass
+
+// Log scale 1/100 .. 1 .. 100 (see NWBMath.XPMultiplier).
+enum NWBXPStep {
+  Div100 = 0,
+  Div50 = 1,
+  Div25 = 2,
+  Div10 = 3,
+  Div4 = 4,
+  Div2 = 5,
+  X1 = 6,
+  X2 = 7,
+  X4 = 8,
+  X10 = 9,
+  X25 = 10,
+  X50 = 11,
+  X100 = 12,
+}
+
+// Log-like damage steps 0.1 .. 10 (see NWBMath.DamageMultiplier).
+enum NWBDamageStep {
+  X0_1 = 0,
+  X0_25 = 1,
+  X0_5 = 2,
+  X0_75 = 3,
+  X1 = 4,
+  X1_5 = 5,
+  X2 = 6,
+  X3 = 7,
+  X5 = 8,
+  X10 = 9,
+}
+
+// Same steps, shifted by one, plus "same as normal enemies".
+enum NWBBossDamageStep {
+  SameAsNormal = 0,
+  X0_1 = 1,
+  X0_25 = 2,
+  X0_5 = 3,
+  X0_75 = 4,
+  X1 = 5,
+  X1_5 = 6,
+  X2 = 7,
+  X3 = 8,
+  X5 = 9,
+  X10 = 10,
+}
+
+enum NWBCapacityShards {
+  Vanilla = 0,
+  NoRandomDrops = 1,
+  NoDrops = 2,
+}
+
+enum NWBShardDrops {
+  Vanilla = 0,
+  NoDrops = 1,
+}
+
+// Per-perk switch. "Fix" is named per field through displayValues.
+enum NWBPerkOption {
+  Keep = 0,
+  Fix = 1,
+}
+
+enum NWBPerkOption3 {
+  Keep = 0,
+  Fix = 1,
+  Disable = 2,
+}
+
+public class NWBSettings {
+  // ---------------------------------------------------------------- Points
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perk and attribute points")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Enabled")
+  @runtimeProperty("ModSettings.description", "Extra (or fewer) perk and attribute points. Existing saves are synced automatically on load and on every change: points for the current level are recalculated. Points you already spent are never taken away; a shortfall is collected from unspent points later, for example after a respec. Off: the mod's points are removed again (unspent ones only).")
+  public let pointsEnabled: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perk and attribute points")
+  @runtimeProperty("ModSettings.displayName", "Perk points per level")
+  @runtimeProperty("ModSettings.description", "Perk points for every character level after level 1. Vanilla: 1.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "5")
+  @runtimeProperty("ModSettings.step", "1")
+  public let perkPerLevel: Int32 = 1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perk and attribute points")
+  @runtimeProperty("ModSettings.displayName", "Attribute points per level")
+  @runtimeProperty("ModSettings.description", "Attribute points for every character level after level 1. Vanilla: 1.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "5")
+  @runtimeProperty("ModSettings.step", "1")
+  public let attrPerLevel: Int32 = 1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perk and attribute points")
+  @runtimeProperty("ModSettings.displayName", "Extra perk points at start")
+  @runtimeProperty("ModSettings.description", "Added once (also to existing saves). Vanilla: 0.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.step", "1")
+  public let startPerkBonus: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perk and attribute points")
+  @runtimeProperty("ModSettings.displayName", "Extra attribute points at start")
+  @runtimeProperty("ModSettings.description", "Added once (also to existing saves). Vanilla: 0. Attributes stay capped at 20.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.step", "1")
+  public let startAttrBonus: Int32 = 0;
+
+  // ---------------------------------------------------------------- Experience
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Experience")
+  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Skill XP")
+  @runtimeProperty("ModSettings.description", "Multiplier for skill XP (Solo, Shinobi, Engineer, Netrunner, Headhunter). 1/100 is a hundred times slower, 100 a hundred times faster. Forced level-ups (quests, builds) are never scaled. Applies to future XP only.")
+  @runtimeProperty("ModSettings.displayValues.Div100", "1/100")
+  @runtimeProperty("ModSettings.displayValues.Div50", "1/50")
+  @runtimeProperty("ModSettings.displayValues.Div25", "1/25")
+  @runtimeProperty("ModSettings.displayValues.Div10", "1/10")
+  @runtimeProperty("ModSettings.displayValues.Div4", "1/4")
+  @runtimeProperty("ModSettings.displayValues.Div2", "1/2")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X4", "4x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  @runtimeProperty("ModSettings.displayValues.X25", "25x")
+  @runtimeProperty("ModSettings.displayValues.X50", "50x")
+  @runtimeProperty("ModSettings.displayValues.X100", "100x")
+  public let xpSkill: NWBXPStep = NWBXPStep.X1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Experience")
+  @runtimeProperty("ModSettings.displayName", "Character level XP")
+  @runtimeProperty("ModSettings.description", "Multiplier for character level XP. Forced level-ups are never scaled. Applies to future XP only.")
+  @runtimeProperty("ModSettings.displayValues.Div100", "1/100")
+  @runtimeProperty("ModSettings.displayValues.Div50", "1/50")
+  @runtimeProperty("ModSettings.displayValues.Div25", "1/25")
+  @runtimeProperty("ModSettings.displayValues.Div10", "1/10")
+  @runtimeProperty("ModSettings.displayValues.Div4", "1/4")
+  @runtimeProperty("ModSettings.displayValues.Div2", "1/2")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X4", "4x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  @runtimeProperty("ModSettings.displayValues.X25", "25x")
+  @runtimeProperty("ModSettings.displayValues.X50", "50x")
+  @runtimeProperty("ModSettings.displayValues.X100", "100x")
+  public let xpLevel: NWBXPStep = NWBXPStep.X1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Experience")
+  @runtimeProperty("ModSettings.displayName", "Street Cred XP")
+  @runtimeProperty("ModSettings.description", "Multiplier for Street Cred XP. Forced level-ups are never scaled. Applies to future XP only.")
+  @runtimeProperty("ModSettings.displayValues.Div100", "1/100")
+  @runtimeProperty("ModSettings.displayValues.Div50", "1/50")
+  @runtimeProperty("ModSettings.displayValues.Div25", "1/25")
+  @runtimeProperty("ModSettings.displayValues.Div10", "1/10")
+  @runtimeProperty("ModSettings.displayValues.Div4", "1/4")
+  @runtimeProperty("ModSettings.displayValues.Div2", "1/2")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X4", "4x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  @runtimeProperty("ModSettings.displayValues.X25", "25x")
+  @runtimeProperty("ModSettings.displayValues.X50", "50x")
+  @runtimeProperty("ModSettings.displayValues.X100", "100x")
+  public let xpStreetCred: NWBXPStep = NWBXPStep.X1;
+
+  // ---------------------------------------------------------------- Shards
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Shard drops")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Cyberware capacity shards")
+  @runtimeProperty("ModSettings.description", "No random drops: enemies stop dropping capacity shards; cyberpsycho, cyberjunkie and quest shards stay. No drops: also those. Shards you already learned keep their capacity.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.NoRandomDrops", "No random drops")
+  @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
+  public let shardCapacity: NWBCapacityShards = NWBCapacityShards.NoRandomDrops;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Shard drops")
+  @runtimeProperty("ModSettings.displayName", "Carry capacity shards")
+  @runtimeProperty("ModSettings.description", "Carry capacity shards from Phantom Liberty airdrops.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
+  public let shardCarry: NWBShardDrops = NWBShardDrops.NoDrops;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Shard drops")
+  @runtimeProperty("ModSettings.displayName", "Perk and attribute point shards")
+  @runtimeProperty("ModSettings.description", "Fixed rewards from minor activities and quests. No drops removes them from loot containers and bodies; vendor stock is not affected.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
+  public let shardPerkAttr: NWBShardDrops = NWBShardDrops.Vanilla;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Shard drops")
+  @runtimeProperty("ModSettings.displayName", "Relic point shards")
+  @runtimeProperty("ModSettings.description", "Relic point shards in loot.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
+  public let shardRelic: NWBShardDrops = NWBShardDrops.Vanilla;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Shard drops")
+  @runtimeProperty("ModSettings.displayName", "Skill XP shards")
+  @runtimeProperty("ModSettings.description", "Skill XP shards in loot (vendors are not affected).")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
+  public let shardSkill: NWBShardDrops = NWBShardDrops.Vanilla;
+
+  // ---------------------------------------------------------------- Perks
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Ticking Time Bomb")
+  @runtimeProperty("ModSettings.description", "No side effect: the EMP no longer hurts you or non-hostile people (they can still be knocked down or panic); enemies and the damage reduction stay. Disable perk: the perk does nothing (it stays bought).")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "No side effect")
+  @runtimeProperty("ModSettings.displayValues.Disable", "Disable perk")
+  public let perkTickingTimeBomb: NWBPerkOption3 = NWBPerkOption3.Fix;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Engineer level 60 EMP")
+  @runtimeProperty("ModSettings.description", "The EMP blasts during Edgerunner's Fury. Blasts off: Fury itself stays.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Blasts off")
+  public let perkEngineerEmp: NWBPerkOption = NWBPerkOption.Fix;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Edgerunner health cost")
+  @runtimeProperty("ModSettings.description", "No health cost: going over capacity no longer lowers max health. The capacity and Fury stay.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "No health cost")
+  public let perkEdgerunner: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Quake")
+  @runtimeProperty("ModSettings.description", "Mid-air only: quick melee with a blunt weapon on the ground is a normal attack again; the slam from the air stays.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Mid-air only")
+  public let perkQuake: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Vanishing Act")
+  @runtimeProperty("ModSettings.description", "Disable perk: optical camo no longer turns on by itself while crouch-sprinting or sliding.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Disable perk")
+  public let perkVanishingAct: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Vulnerability Analytics")
+  @runtimeProperty("ModSettings.description", "Spare non-hostiles: the weak-spot explosion still knocks people down but only hurts enemies.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Spare non-hostiles")
+  public let perkVulnerabilityAnalytics: NWBPerkOption = NWBPerkOption.Fix;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Chain Lightning")
+  @runtimeProperty("ModSettings.description", "Enemies only: the arcs jump only to hostile targets.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Enemies only")
+  public let perkChainLightning: NWBPerkOption = NWBPerkOption.Fix;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Overclock health cost")
+  @runtimeProperty("ModSettings.description", "No health cost: quickhacks you cannot afford cost no health while Overclock runs. This is a cheat.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "No health cost")
+  public let perkOverclock: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Jailbreak / Limiter Removal")
+  @runtimeProperty("ModSettings.description", "Spare non-hostiles: charged Projectile Launcher shots only hurt enemies (Gorilla Arms and Mantis Blades are not covered yet).")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Spare non-hostiles")
+  public let perkJailbreak: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Wrecking Ball / Savage Sling")
+  @runtimeProperty("ModSettings.description", "Spare non-hostiles: body slams and thrown bodies only hurt enemies.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Spare non-hostiles")
+  public let perkWreckingBall: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Focus auto-start")
+  @runtimeProperty("ModSettings.description", "Off: aiming no longer forces Focus mode. Start it with the Focus hotkey below instead (needs Input Loader).")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Off (hotkey)")
+  public let perkFocusAuto: NWBPerkOption = NWBPerkOption.Fix;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Focus hotkey")
+  @runtimeProperty("ModSettings.description", "Starts Focus while aiming a pistol, revolver, sniper or precision rifle, with the same rules as the automatic start (Focus perk level 2, stamina above 90 %). Works only when Focus auto-start is off and Input Loader is installed.")
+  public let nwbFocusKey: EInputKey = EInputKey.IK_Mouse4;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Deep Breath slow motion")
+  @runtimeProperty("ModSettings.description", "Off: Focus mode without slow motion.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Off")
+  public let perkDeepBreath: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "High Noon slow motion")
+  @runtimeProperty("ModSettings.description", "Off: the reload after a Deadeye headshot kill no longer slows time.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Off")
+  public let perkHighNoon: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Sensory Protocol")
+  @runtimeProperty("ModSettings.description", "Disable perk: being spotted while crouched no longer triggers slow motion.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Disable perk")
+  public let perkSensoryProtocol: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Dash snap to enemies")
+  @runtimeProperty("ModSettings.description", "Off: a forward Dash (and Mad Dash) no longer snaps you to the enemy under the crosshair.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Off")
+  public let perkDashSnap: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Flash and Thunderclap")
+  @runtimeProperty("ModSettings.description", "Enemies only: a strong attack no longer leaps you to a non-hostile target.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Enemies only")
+  public let perkFlashThunderclap: NWBPerkOption = NWBPerkOption.Keep;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Perks")
+  @runtimeProperty("ModSettings.displayName", "Road Warrior slow motion")
+  @runtimeProperty("ModSettings.description", "Off: no slow motion while in a vehicle.")
+  @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
+  @runtimeProperty("ModSettings.displayValues.Fix", "Off")
+  public let perkRoadWarrior: NWBPerkOption = NWBPerkOption.Keep;
+
+  // ---------------------------------------------------------------- Damage
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Damage")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Enabled")
+  @runtimeProperty("ModSettings.description", "Scale the damage you deal to NPCs and the damage you take. Applied once per hit, including damage over time and quickhacks. Fall damage stays vanilla.")
+  public let damageEnabled: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Damage")
+  @runtimeProperty("ModSettings.displayName", "Damage you deal")
+  @runtimeProperty("ModSettings.description", "Multiplier for your damage to NPCs.")
+  @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
+  @runtimeProperty("ModSettings.displayValues.X0_25", "0.25x")
+  @runtimeProperty("ModSettings.displayValues.X0_5", "0.5x")
+  @runtimeProperty("ModSettings.displayValues.X0_75", "0.75x")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X1_5", "1.5x")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X3", "3x")
+  @runtimeProperty("ModSettings.displayValues.X5", "5x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  public let damageDealt: NWBDamageStep = NWBDamageStep.X1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Damage")
+  @runtimeProperty("ModSettings.displayName", "Damage you take")
+  @runtimeProperty("ModSettings.description", "Multiplier for damage you receive, including damage from your own explosions.")
+  @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
+  @runtimeProperty("ModSettings.displayValues.X0_25", "0.25x")
+  @runtimeProperty("ModSettings.displayValues.X0_5", "0.5x")
+  @runtimeProperty("ModSettings.displayValues.X0_75", "0.75x")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X1_5", "1.5x")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X3", "3x")
+  @runtimeProperty("ModSettings.displayValues.X5", "5x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  public let damageTaken: NWBDamageStep = NWBDamageStep.X1;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Damage")
+  @runtimeProperty("ModSettings.displayName", "Damage you deal to bosses and elites")
+  @runtimeProperty("ModSettings.description", "Bosses, MaxTac and elite enemies. Same as normal: use the value above.")
+  @runtimeProperty("ModSettings.displayValues.SameAsNormal", "Same as normal")
+  @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
+  @runtimeProperty("ModSettings.displayValues.X0_25", "0.25x")
+  @runtimeProperty("ModSettings.displayValues.X0_5", "0.5x")
+  @runtimeProperty("ModSettings.displayValues.X0_75", "0.75x")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X1_5", "1.5x")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X3", "3x")
+  @runtimeProperty("ModSettings.displayValues.X5", "5x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  public let damageDealtBoss: NWBBossDamageStep = NWBBossDamageStep.SameAsNormal;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Damage")
+  @runtimeProperty("ModSettings.displayName", "Damage you take from bosses and elites")
+  @runtimeProperty("ModSettings.description", "Bosses, MaxTac and elite enemies. Same as normal: use the value above.")
+  @runtimeProperty("ModSettings.displayValues.SameAsNormal", "Same as normal")
+  @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
+  @runtimeProperty("ModSettings.displayValues.X0_25", "0.25x")
+  @runtimeProperty("ModSettings.displayValues.X0_5", "0.5x")
+  @runtimeProperty("ModSettings.displayValues.X0_75", "0.75x")
+  @runtimeProperty("ModSettings.displayValues.X1", "1x (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.X1_5", "1.5x")
+  @runtimeProperty("ModSettings.displayValues.X2", "2x")
+  @runtimeProperty("ModSettings.displayValues.X3", "3x")
+  @runtimeProperty("ModSettings.displayValues.X5", "5x")
+  @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  public let damageTakenBoss: NWBBossDamageStep = NWBBossDamageStep.SameAsNormal;
+
+  // ---------------------------------------------------------------- Arcade
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Roach Race score targets")
+  @runtimeProperty("ModSettings.description", "Leaderboard scores in percent of vanilla. Lower values make the places (and their rewards) easier to reach. The game speed is native and cannot be changed.")
+  @runtimeProperty("ModSettings.min", "10")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let roachTargetPercent: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama score targets")
+  @runtimeProperty("ModSettings.description", "Leaderboard scores in percent of vanilla.")
+  @runtimeProperty("ModSettings.min", "10")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let traumaTargetPercent: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama player health")
+  @runtimeProperty("ModSettings.description", "Hits you can take. Vanilla: 4.")
+  @runtimeProperty("ModSettings.min", "4")
+  @runtimeProperty("ModSettings.max", "16")
+  @runtimeProperty("ModSettings.step", "1")
+  public let traumaPlayerHealth: Int32 = 4;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama invincibility after a hit")
+  @runtimeProperty("ModSettings.description", "Seconds. Vanilla: 3.")
+  @runtimeProperty("ModSettings.min", "3.0")
+  @runtimeProperty("ModSettings.max", "10.0")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let traumaInvincibleTime: Float = 3.0;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama enemy health")
+  @runtimeProperty("ModSettings.description", "Percent of vanilla, bosses included.")
+  @runtimeProperty("ModSettings.min", "25")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let traumaEnemyHealthPercent: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Arcade")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama enemy bullet speed")
+  @runtimeProperty("ModSettings.description", "Percent of vanilla.")
+  @runtimeProperty("ModSettings.min", "50")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let traumaBulletSpeedPercent: Int32 = 100;
+
+  // ---------------------------------------------------------------- Debug
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Debug log")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: point sync, XP scaling, removed shards, TweakDB changes, damage scaling.")
+  public let debugLog: Bool = false;
+
+  public static func Create() -> ref<NWBSettings> {
+    let s: ref<NWBSettings> = new NWBSettings();
+    NWBRegisterSettings(s);
+    return s;
+  }
+
+  public func Release() {
+    NWBUnregisterSettings(this);
+  }
+}
+
+// Mod Settings is optional: these compile to no-ops without it.
+@if(ModuleExists("ModSettingsModule"))
+public func NWBRegisterSettings(s: ref<NWBSettings>) {
+  ModSettings.RegisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func NWBRegisterSettings(s: ref<NWBSettings>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func NWBUnregisterSettings(s: ref<NWBSettings>) {
+  ModSettings.UnregisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func NWBUnregisterSettings(s: ref<NWBSettings>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func NWBRegisterChangeListener(listener: ref<IScriptable>) {
+  ModSettings.RegisterListenerToModifications(listener);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func NWBRegisterChangeListener(listener: ref<IScriptable>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func NWBUnregisterChangeListener(listener: ref<IScriptable>) {
+  ModSettings.UnregisterListenerToModifications(listener);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func NWBUnregisterChangeListener(listener: ref<IScriptable>) {}

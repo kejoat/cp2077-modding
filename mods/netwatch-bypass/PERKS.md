@@ -3,8 +3,10 @@
 # netwatch-bypass: perk side effects (decision list)
 
 Game 2.51 + Phantom Liberty. Every perk below has a side effect that hurts you, hurts people you did not target,
-fires on its own, or annoys many players. **The owner decides per perk.** In Mod Settings every perk starts at
-**Keep** (vanilla); the "Suggested" column is the setting we recommend a player to pick.
+fires on its own, or annoys many players. **The owner decides per perk.** The "Suggested" column is the setting we
+recommend a player to pick. The defaults decided on 2026-12-12 (shipped in v0.1.0) are in DESIGN.md, "Decisions"
+item 5: Ticking Time Bomb no side effect, Engineer-60 EMP off, Chain Lightning and Vulnerability Analytics spare
+non-hostiles, Focus auto-start off; everything else Keep.
 
 Options per perk (only where the data allows them):
 

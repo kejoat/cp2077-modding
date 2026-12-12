@@ -2,7 +2,8 @@
 
 # netwatch-bypass: design
 
-Status: research and design only, nothing implemented (issue #16). Research date: 2026-12, against game 2.51 +
+Status: v0.1.0 implemented (issue #16), compile-checked, not yet tested in the game. Where the code deviates from
+this design is listed in "Implementation notes (v0.1.0)" at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The perk decision list is in [PERKS.md](PERKS.md).
 
@@ -303,3 +304,109 @@ In game (by the owner; nothing is tested by Claude):
      keybind)
 6. **Arcade:** Roach Race speed is native and out of scope; its score targets (the quest-relevant part) can be
    lowered. Trauma Drama is fully adjustable.
+
+### Addendum (2026-12-12): feature 6, damage scaling
+
+Scope extension by the owner for v0.1.0:
+
+- Two sliders, **damage V deals** (to NPCs) and **damage V receives**, each on a log-like step scale 0.1, 0.25, 0.5,
+  0.75, 1, 1.5, 2, 3, 5, 10 (default 1 = vanilla), plus a master toggle (default off).
+- Optional separate factors for **bosses and elite enemies** (default "same as normal").
+- Applied once per hit through the damage pipeline (`@wrapMethod`), including damage over time and quickhack damage.
+  Self-damage from V's own effects counts as received. Fall damage stays vanilla.
+- Prior art named by the owner: Damage Scaling and Balance (Nexus 1712), study only.
+
+## Implementation notes (v0.1.0)
+
+Built 2026-12-12 against the 2.51 script bundle and the REDmod TweakDB sources. Compiles with redscript-cli 1.0.5
+(`compile`, `--runtime-compatible`, `lint -L pedantic`: 0 warnings, 0 errors) against Mod Settings 0.2.38
+(`module.reds` + native class block) and TweakXL 1.12.2 scripts, with and without Mod Settings. All 92 TweakDB
+records/flats the code names exist in the REDmod sources. Nothing is tested in the game.
+
+Files (`r6/scripts/NetwatchBypass/`): `Settings.reds` (Mod Settings page), `System.reds` (`NetwatchBypassSystem`:
+session state, settings-change listener, player-ready hook), `Math.reds` (pure logic, mirrored by
+`tests/nwb_ref.py`), `Points.reds`, `Experience.reds`, `Shards.reds`, `Perks.reds`, `Damage.reds`, `Focus.reds`,
+`Tweaks.reds`, `Log.reds`; `r6/tweaks/NetwatchBypass/snapshots.yaml`; `r6/input/netwatch-bypass.xml`.
+
+Where the code deviates from the design above, and why:
+
+1. **Points (F1), decision 2.** No `ForwardOnly`/`SyncWithLevel` switch: the ledger always syncs, on player ready
+   (`PlayerPuppet.OnMakePlayerVisibleAfterSpawn`), after every settings change, inside `ModifyDevPoints` (level-up,
+   so the popup shows the totals), after `RefreshDevelopmentSystemOnNewGameStarted`, `ResetDevelopmentPoints` and
+   `ResetAttributes` (respec). The design's "measure the vanilla grant" step is not needed: the target is computed
+   against the verified vanilla grant (1 perk + 1 attribute point per level) for any level, which also covers old
+   saves. Ledger facts are `nwb_perk_given`, `nwb_perk_taken`, `nwb_attr_given`, `nwb_attr_taken` (two non-negative
+   facts per type instead of a signed one); `nwb_start_done` is not needed because the start bonus is part of the
+   target. The ledger is reset when the game overwrites or clears the points (`SetDevelopmentsPoint`,
+   `ClearAllDevPoints`). Turning the feature off syncs to 0 (removes the unspent extra points), which answers open
+   question 2.
+2. **Capacity (F1) removed** (decision 4, moved to #17): no capacity sliders, no `Humanity` modifiers, no cap raise.
+3. **XP (F3), decision 1.** Three multipliers (skill, level, Street Cred), no per-skill fields. The guard counter and
+   the per-type remainders live in the session system instead of `@addField` on `PlayerDevelopmentData`, so the
+   const vanilla methods are not written to.
+4. **Shards (F2), decision 3.** One switch per type. Random capacity shards: the 14 sets are removed from
+   `ControlledLoot.MainTable.controlledLootSets` at TweakDB load (TweakXL `ScriptableTweak`), at session start and on
+   change (the design's primary route). Because native caching is unverified, a second layer removes blocked shard
+   items wherever loot shows up in script: `gameLootContainerBase` (item added, container filled), `gameLootBag`
+   (NPC drops), and dead or defeated NPCs (`NPCPuppet.OnDeath`, `ScriptedPuppet.OnDefeated`, item added while
+   dead). Living NPCs are never touched, so vendor stock is safe. A pickup hook on the player is still not used.
+   Capacity has three values (Vanilla / No random drops / No drops), which covers the design's "also fixed capacity
+   shards" option.
+5. **Perks (F4), decision 5.** Runtime mechanisms instead of TweakDB package edits where possible, so most switches
+   are live and save-safe:
+   - "Disable perk" (Ticking Time Bomb, Vanishing Act): an `ActivateNewPerk` wrap removes the level's gameplay
+     package right after vanilla applies it (also on load); a live switch removes or re-applies the packages of
+     every bought level. No empty-package record, no change to `levels`.
+   - Ticking Time Bomb "no side effect": the `CheckForQuickExit` filter instead of removing `CanDamageSelf` from
+     `Attacks.CyberwareExplosion`. The filter matches the record id, so `CWMalfunctionEMPExplosion` (which inherits
+     `CWExplosion`) is not affected.
+   - Spare filter: `DealNoDamage` + `DontShowDamageFloater` after vanilla `CheckForQuickExit` for puppets whose
+     attitude to the player is not `AIA_Hostile`; the pipeline continues, so hit reactions (knockdown, stagger,
+     panic) stay. Attacks: `Attacks.CyberwareExplosion` (Ticking Time Bomb), `hitFlag.BreachExplosion` and
+     `Attacks.BreachEMPExplosion` (Vulnerability Analytics), `Attacks.ChainLightning` and `ChainLightningTech55`,
+     the five Projectile Launcher `GigaChadRelicCharged` attacks (Jailbreak; Gorilla Arms and Mantis Blades
+     variants not identified), melee subtype `BodySlamAttack` and `Attacks.ThrownNPCImpact` (Wrecking Ball / Savage
+     Sling). Note: the vanilla Tranquilizer fragment names `Attacks.TranquilizerProjectileRelicCharged`, which does
+     not exist in the 2.51 sources; the existing `TranquilizerProjectileGigaChadRelicCharged` is used.
+   - Engineer-60 EMP: `BaseStatusEffect.TechAbility_60_EMP_Blast.packages` is emptied through `TweakDBManager`; the
+     vanilla list is read back from a YAML snapshot clone (`$base`) when switched on again.
+   - Gates: Quake `MeleeGroundSlamAttackDecisions.EnterCondition` (false on the ground), Chain Lightning
+     `TriggerAttackOnNearbyEnemiesEffector.GetClosestEnemies` (non-hostiles dropped from the candidates before the
+     closest are picked), Sensory Protocol `PlayerPuppet.CanAvoidCombatWithDodge`, Road Warrior
+     `TimeDilationHelper.CanUseTimeDilation` (false in a vehicle), Flash and Thunderclap
+     `MeleeLeapDecisions.EnterCondition` (refuses a leap at a non-hostile target; also affects Mantis Blades leaps).
+   - Values: Focus `focusedStaminaThreshold` 90 to 1000 (the pool value is a percentage), Deep Breath and High Noon
+     `timeDilationStrength` to 0, Dash `playerStateMachineLocomotion.dodge` `maxDistToTarget`/`minDistToTarget` to
+     0. Each is restored only when it still holds the mod's value.
+   - Edgerunner and Overclock "no health cost": a non-saved `Multiplier 0` stat modifier on
+     `EdgerunnerHealthReduction` / `OverclockedStateHealthCost`.
+   - Defaults follow decision 5; everything else is Keep.
+6. **Focus hotkey** (decision 5, "to research"): implemented. Input Loader action `NWBFocusManual` appended to the
+   `Aiming` context with a mapping `overridableUI="nwbFocusKey"`, rebound through the Mod Settings `EInputKey` field
+   of the same name, received with `RegisterInputListener`. The start repeats the 2.51 `AimingStateEvents.OnEnter`
+   block (status effect, UI event, full-screen effect, sound, Deep Breath dilation) with the vanilla rules (perk
+   level 2, weapon types, stamina above 90 %); vanilla ends it on aim exit. Keyboard and mouse only.
+7. **Arcade (F5), decision 6.** Roach Race: score targets only (the duration, obstacle speed and power-up fields of
+   section 6 are dropped with the speed). Trauma Drama: targets, player health, invincibility, enemy health (the 9
+   enemy records, props excluded, floor 0.5) and enemy bullet speed (the 10 `E` bullet records). Scoreboard entry
+   ids are read from the scoreboard at runtime; the vanilla scores are constants. No separate enable toggles: 100 %
+   and the vanilla values are vanilla.
+8. **Damage (feature 6).** Hook: `DamageSystem.ProcessQuickHackModifiers` (wrapped, multiply after vanilla). It runs
+   exactly once per hit in `Process`, after every other modifier and before `ProcessOneShotProtection` and
+   `DealDamages`; hits marked `DealNoDamage` never reach it. Dealt = player instigator on an `NPCPuppet` target;
+   received = player target (self-damage included). Boss/elite = `gamedataNPCRarity` Boss, MaxTac or Elite (target
+   for dealt, instigator for received). Fall damage is a pressure-wave hit (`Attacks.HardLanding`,
+   `VeryHardLanding`, `DeathLanding`); all pressure-wave hits on the player are excluded. Vehicles and devices as
+   targets are not scaled.
+9. **TweakDB application** (the design's prototype/unverified runtime switch): values are written at TweakDB load
+   (`ScriptableTweak.OnApply`, before any save loads), at session start and after every change. This is the
+   design's fallback: if a native system caches the data, the change still applies on the next load. Whether Mod
+   Settings has loaded the user's values when `OnApply` runs is unverified; the session-start pass corrects it.
+10. **No YAML for switchable data** (a static YAML variant cannot follow Mod Settings); the only YAML is the EMP
+    snapshot.
+11. **Dependencies:** TweakXL required (`Tweaks.reds`); Mod Settings optional as in breach-solver (defaults apply
+    without it); Input Loader optional (hotkey only).
+
+In-game checks still open (owner): the test plan in section 10 without capacity, plus the hotkey (Input Loader merge
+into `Aiming`, Mod Settings rebinding), the Engineer EMP snapshot restore, the Dash values, the loot-bag filter, and
+the damage factor on DoT ticks and quickhacks.

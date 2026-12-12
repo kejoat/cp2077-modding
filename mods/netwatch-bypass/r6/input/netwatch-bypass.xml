@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Johannes Skalla -->
+<!--
+  Netwatch Bypass: Focus hotkey, loaded by Input Loader (r6/input/*.xml).
+  The action exists only in the Aiming context, so the key does nothing
+  unless you aim. The key is rebound in Mod Settings (field nwbFocusKey,
+  matched through overridableUI). Keyboard and mouse only.
+-->
+<bindings>
+  <context name="Aiming" append="true">
+    <action name="NWBFocusManual" map="NWBFocusManual_Button" />
+  </context>
+  <mapping name="NWBFocusManual_Button" type="Button">
+    <button id="IK_Mouse4" overridableUI="nwbFocusKey" />
+  </mapping>
+</bindings>

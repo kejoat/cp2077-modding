@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Read-only copies of vanilla records, cloned by TweakXL when TweakDB loads.
+# The scripts switch the live record at runtime and read the vanilla values
+# back from here when a setting is turned off again. Nothing references these
+# records, so they change nothing in the game by themselves.
+
+# Engineer level 60 EMP (Fury): the scripts empty the live record's
+# `packages` for "Blasts off" and restore them from this copy.
+NetwatchBypass.Vanilla_TechAbility_60_EMP_Blast:
+  $base: BaseStatusEffect.TechAbility_60_EMP_Blast
