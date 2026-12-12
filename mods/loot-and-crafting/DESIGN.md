@@ -462,3 +462,17 @@ vanilla's automatic disassembly.
    Loader) the same.
 8. F9: option on, disassemble a weapon with a scope and a mod: both come back.
 9. C5 (only after confirming the table): option on with License to Chrome 3; installed skeleton cyberware unchanged.
+
+## Decisions on the License to Chrome variants (owner, 2026-12-12)
+
+The "2" records turned out to be the License to Chrome (level 3) perk boost, swapped in while equipped (DUPLICATES.md
+C5), not duplicates. So scope item 7 changes from "normalize" to the following four switches:
+
+1. **Clean up stray boosted copies**, **default on**: loose "2" copies (after an interrupted swap, a respec or other
+   mods) are turned back into the base item. This protects against vanilla deleting an orphaned "2" copy on unequip.
+   Installed cyberware and the perk are never touched.
+2. **Fix missing boosts**, **default on**: Feen-X (all tiers), Kinetic Frame Rare and Universal Booster Uncommon get
+   their License to Chrome boost like the other items (TweakXL).
+3. **Kinetic Frame Legendary**: remove the extra +40 Armor of its "2" record so it matches the other tiers.
+   **Default on** (owner chose the fix; a toggle restores vanilla).
+4. **Rara Avis Uncommon tooltip**: show the real +19 % instead of 12 % (text fix). Default on.
