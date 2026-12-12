@@ -1,0 +1,153 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Choombox
+
+A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
+stations by weight, skip songs with a key, and mute news, ads and DJ talk. It works with the car radio and the
+Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
+update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
+
+Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+(with Phantom Liberty). **Not yet tested in the game.**
+
+## Features
+
+- **Pure vanilla by default.** Until you pick a shuffle mode, the game chooses every song; Choombox only acts on
+  tracks you set to OFF or VIP, and on the skip key and the menu.
+- **Three modes** (Mod Settings or the menu):
+  - *Vanilla:* the game picks. An OFF track it starts is replaced at once by another track of the station. VIP tracks
+    are played more often (the same share as in station shuffle, with the game's own order for the rest).
+  - *Station shuffle:* Choombox picks every song of the current station by weight (ON 1, VIP = VIP weight, OFF 0).
+  - *Cross-station shuffle:* Choombox picks from all stations, weight = station weight (0 to 10) x track weight, and
+    switches the station when the pick is on another one. Station weight 0 keeps a station out of the shuffle.
+- **No repeats:** the last N tracks (default 5) are never picked again by Choombox.
+- **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
+- **Skip key** (default **F8**): next track by the current mode. It also cuts a running news or DJ segment.
+- **Menu** (default **F7**), medium-sized and centred. The game pauses while it is open; the radio keeps playing.
+  One row per station (expand to see its tracks, station weight - / +, TUNE to switch to it), one row per track
+  (click the title to play it now, ON / VIP / OFF switch), now-playing line, mode switch and a NEXT TRACK button.
+  Mouse, mouse wheel, keyboard and controller.
+- **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
+  it in memory; turning it back on restores it without a restart. Nothing is written to game files.
+- **Runtime catalog:** stations come from the game's radio dial list, tracks from the game's audio metadata. Quest
+  songs that a quest unlocks (Kerry's songs on Body Heat Radio) are only used after the game has played them itself.
+- Respects **streamer mode** (tracks the game marks as not streaming-friendly are never picked) and, optionally,
+  **scenes** (no automatic song changes during scenes and quest locks).
+
+## Requirements
+
+| What | Minimum | Notes |
+| --- | --- | --- |
+| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
+| RED4ext | 1.31.1 | Needed by Codeware, Mod Settings and Input Loader |
+| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
+| Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
+| Input Loader | 0.2.6 | Hotkeys (menu, skip). Without it there are no keys |
+
+Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
+until the game is closed.
+
+## Install
+
+1. Install RED4ext, redscript, Codeware, ArchiveXL, Mod Settings and Input Loader.
+2. Copy the mod's `r6` folder into the game folder, so the files end up in:
+   - `<game folder>/r6/scripts/Choombox/` (scripts)
+   - `<game folder>/r6/input/choombox.xml` (hotkeys, used by Input Loader)
+
+   With Vortex, use "install from file" on a release zip instead.
+3. Remove other mods that change radio songs: Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued),
+   RadioXL. Archive mods that replace the radio news (`radio_content.questphase`) still work, but Choombox's news
+   switches then act on their version.
+4. Start the game, open Mods > Choombox in the main or pause menu, then press F7 in the game.
+
+## Uninstall
+
+Delete the two paths above. Choombox writes nothing into saves and changes no game files: the radio is vanilla on
+the next start. Your playlist stays in Mod Settings' own file (`red4ext/plugins/mod_settings/user.ini`, section of
+Choombox) until you remove it there.
+
+## Settings
+
+In the main or pause menu: Mods > Choombox.
+
+| Category | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| General | Enabled | on | Off: Choombox does nothing; muted segments come back |
+| General | Mode | Vanilla | Vanilla / Station shuffle / Cross-station shuffle (see Features) |
+| General | VIP weight | 4 | 2 to 10: how much more often a VIP track is picked |
+| General | No-repeat window | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
+| General | Respect scenes | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
+| General | Show song on skip | on | Short message with station and title after a skip or a menu pick |
+| Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
+| Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
+| Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM), Kurtz |
+| Hotkeys | Open menu | F7 | Any key |
+| Hotkeys | Next track | F8 | Any key |
+| Experimental | Hide OFF tracks from the game | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
+| Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |
+| Debug | Debug log | off | Verbose log for bug reports and the first in-game tests |
+
+**The playlist code.** Track states and station weights are edited in the menu and stored in the three "Track
+states" text fields, so they are global (all saves, new games). Only changes from the defaults are stored, for
+example `52818v,52817o,s3=8`: track 52818 is VIP, 52817 is OFF, station 3 has weight 8. Copy the fields to back up a
+playlist; clear all three to reset. Entries for tracks a patch removed are kept, so they come back with the track.
+
+## Hotkeys and menu
+
+| Key | Where | Action |
+| --- | --- | --- |
+| F7 | on foot, in vehicles | Open the menu (also with the radio off: TUNE or a track starts it) |
+| F8 | on foot, in vehicles | Next track (cuts a running announcement) |
+| Esc / B | menu | Close (the playlist is saved on close) |
+| Up / Down, mouse wheel | menu | Move the selection / scroll |
+| Left / Right | menu | Track: ON / VIP / OFF. Station: weight - / + |
+| Enter / A, click | menu | Station: expand or collapse. Track: play now |
+
+## Known limits
+
+- **Not yet tested in the game.** Everything is built against the 2.51 scripts and radio data and compiles, but none
+  of it has been seen working in the game yet. The debug log is written so the first test shows what happens.
+- **Song forcing** uses the game's `RequestSongOnRadioStation`, which vanilla scripts never call. Its behaviour is
+  known only from another mod's author. If a forced song does not start, the debug log says so ("verify: NOT
+  playing").
+- **Replacements are audible for a moment:** when the game starts a song Choombox replaces (OFF track, shuffle
+  modes), up to a quarter of a second of it can be heard. The experimental "Hide OFF tracks" option is meant to avoid
+  this for OFF tracks.
+- **Ads:** the 2.51 radio data has no separate ad segments (all 672 announcement events are news, host talk or one
+  quest bit). The "Ads and jingles" switch therefore mutes the stations' short between-song spots; ad segments a
+  later patch adds by name are covered too.
+- **Segments and edits in memory:** whether the game picks up muted segments and jingles at once or only for the
+  next segment is not known yet. Quest scenes on the radio are never muted.
+- **Cross-station shuffle** visibly changes the station on the dial.
+- **Hotkeys** are keyboard keys (Input Loader). The menu closes with Esc / B; whether F7 also closes it depends on
+  the game passing the key while a popup is open.
+- **Quest-unlocked songs** (Kerry's songs) are used only after the game has played one of them itself since the game
+  was started.
+- **Other radio mods** that force songs (RadioXL, Skip Radio Song, Improved Radio, Better Vehicle Radio) conflict.
+  Only RadioXL can be detected (a line in the log).
+
+## Troubleshooting
+
+- Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
+- No keys: check that Input Loader is installed (`red4ext/logs/input_loader.log`) and the keys in Mods > Choombox.
+- Debug output uses the game's `FTLog` native. Where its lines are written depends on the installed tools (not
+  verified yet); look in `r6/logs/` and `red4ext/logs/`. All lines start with `[Choombox]`.
+
+## Credits
+
+- Prior art (approach only, no code or assets used; see DESIGN.md): Skip Radio Song, Better Vehicle Radio, Improved
+  Radio (Continued), RadioXL (MIT; read for mechanics only), Radio Hosts (DJs) Fix.
+- redscript by jac3km4; RED4ext by WopsS; Codeware and ArchiveXL by psiberx; Mod Settings and Input Loader by
+  jackhumbert.
+
+## For developers
+
+- `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`, the
+  segment classification in `Segments.reds`). Run the tests from the repository root:
+  `python -I -m unittest discover -s mods/choombox/tests`.
+- Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
+
+## License
+
+AGPL-3.0-or-later (see the repository's `LICENSE`).

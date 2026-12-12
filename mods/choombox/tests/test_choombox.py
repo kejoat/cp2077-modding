@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+"""Tests for the pure logic of Choombox (reference: choombox_ref.py), plus
+consistency checks between the reference and the redscript sources, the Input
+Loader XML and the repository rules.
+
+Run from the repository root:
+    python -I -m unittest discover -s mods/choombox/tests
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import choombox_ref as R  # noqa: E402
+
+MOD = os.path.normpath(os.path.join(HERE, ".."))
+SCRIPTS = os.path.join(MOD, "r6", "scripts", "Choombox")
+INPUT_XML = os.path.join(MOD, "r6", "input", "choombox.xml")
+REFERENCE_XML = os.path.join(MOD, "..", "netwatch-bypass", "r6", "input", "netwatch-bypass.xml")
+
+DRAWS = 100_000
+
+
+def read_script(name: str) -> str:
+    with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def all_scripts() -> dict[str, str]:
+    return {n: read_script(n) for n in sorted(os.listdir(SCRIPTS)) if n.endswith(".reds")}
+
+
+def histogram(weights: list[int], seed: int = 1, draws: int = DRAWS) -> list[int]:
+    rng = random.Random(seed)
+    counts = [0] * len(weights)
+    for _ in range(draws):
+        i = R.pick(weights, rng.random())
+        counts[i] += 1
+    return counts
+
+
+class PickTests(unittest.TestCase):
+    def test_empty_or_zero_weights(self):
+        self.assertEqual(R.pick([], 0.5), -1)
+        self.assertEqual(R.pick([0, 0, 0], 0.5), -1)
+        self.assertEqual(R.pick([-3, 0], 0.1), -1)
+
+    def test_boundaries(self):
+        w = [1, 0, 3]
+        self.assertEqual(R.pick(w, 0.0), 0)
+        self.assertEqual(R.pick(w, 0.2499), 0)
+        self.assertEqual(R.pick(w, 0.25), 2)
+        self.assertEqual(R.pick(w, 0.999999), 2)
+        # r = 1.0 (out of contract) still lands on a valid index.
+        self.assertEqual(R.pick(w, 1.0), 2)
+
+    def test_zero_weight_never_drawn(self):
+        counts = histogram([2, 0, 5, 0, 1])
+        self.assertEqual(counts[1], 0)
+        self.assertEqual(counts[3], 0)
+
+    def test_distribution_matches_weights(self):
+        w = [1, 4, 1, 2]
+        counts = histogram(w)
+        tot = sum(w)
+        for c, wi in zip(counts, w):
+            self.assertAlmostEqual(c / DRAWS, wi / tot, delta=0.01)
+
+
+class WeightTests(unittest.TestCase):
+    def test_state_weight_and_vip_clamp(self):
+        self.assertEqual(R.state_weight(R.STATE_ON, 4), 1)
+        self.assertEqual(R.state_weight(R.STATE_OFF, 4), 0)
+        self.assertEqual(R.state_weight(R.STATE_VIP, 4), 4)
+        self.assertEqual(R.state_weight(R.STATE_VIP, 1), 2)
+        self.assertEqual(R.state_weight(R.STATE_VIP, 99), 10)
+
+    def test_station_weights_exclusions(self):
+        states = [R.STATE_ON, R.STATE_VIP, R.STATE_OFF, R.STATE_ON]
+        usable = [True, True, True, False]  # last one gated or streamer-filtered
+        self.assertEqual(R.station_weights(states, usable, 4), [1, 4, 0, 0])
+
+    def test_all_off_station_is_no_filter(self):
+        states = [R.STATE_OFF, R.STATE_OFF, R.STATE_OFF]
+        self.assertEqual(R.station_weights(states, [True, True, False], 4), [1, 1, 0])
+
+    def test_vip_share_in_station_shuffle(self):
+        # 2 VIP, 8 normal, multiplier 4: VIP share = 8 / (8 + 8) = 0.5.
+        states = [R.STATE_VIP] * 2 + [R.STATE_ON] * 8
+        w = R.station_weights(states, [True] * 10, 4)
+        counts = histogram(w, seed=7)
+        self.assertAlmostEqual(sum(counts[:2]) / DRAWS, 0.5, delta=0.01)
+
+    def test_cross_weights(self):
+        states = [R.STATE_ON, R.STATE_VIP, R.STATE_ON, R.STATE_ON, R.STATE_OFF]
+        usable = [True] * 5
+        station_of = [0, 0, 1, 2, 2]
+        station_wts = [5, 0, 10]  # station 1 excluded (weight 0)
+        self.assertEqual(R.cross_weights(states, usable, station_of, station_wts, 3), [5, 15, 0, 10, 0])
+
+    def test_cross_station_share(self):
+        # Two stations with one track each, weights 1 and 9.
+        w = R.cross_weights([0, 0], [True, True], [0, 1], [1, 9], 4)
+        counts = histogram(w, seed=3)
+        self.assertAlmostEqual(counts[1] / DRAWS, 0.9, delta=0.01)
+
+    def test_cross_unknown_station_index(self):
+        self.assertEqual(R.cross_weights([0], [True], [5], [5], 4), [0])
+
+
+class NoRepeatTests(unittest.TestCase):
+    def test_window_cap(self):
+        self.assertEqual(R.effective_window(5, 10), 5)
+        self.assertEqual(R.effective_window(5, 3), 2)
+        self.assertEqual(R.effective_window(5, 1), 0)
+        self.assertEqual(R.effective_window(0, 10), 0)
+        self.assertEqual(R.effective_window(5, 0), 0)
+
+    def test_last_k_excluded(self):
+        ids = [10, 11, 12, 13, 14, 15]
+        w = [1] * 6
+        recent = [15, 10, 11, 12]  # most recent last
+        self.assertEqual(R.exclude_recent(ids, w, recent, 2), [1, 0, 0, 1, 1, 1])
+        self.assertEqual(R.exclude_recent(ids, w, recent, 0), w)
+
+    def test_at_least_one_candidate_left(self):
+        ids = [1, 2, 3]
+        w = [1, 1, 1]
+        # Window 5 is capped at 2: one track always remains.
+        out = R.exclude_recent(ids, w, [1, 2, 3], 5)
+        self.assertEqual(R.count_positive(out), 1)
+        self.assertEqual(out, [1, 0, 0])
+
+    def test_recent_ids_not_in_candidates(self):
+        self.assertEqual(R.exclude_recent([1, 2], [1, 1], [7, 8, 9], 3), [1, 1])
+
+    def test_no_repeat_over_a_sequence(self):
+        rng = random.Random(11)
+        ids = list(range(12))
+        w = [1] * 12
+        recent: list[int] = []
+        window = 5
+        for _ in range(2000):
+            weights = R.exclude_recent(ids, w, recent, window)
+            i = ids[R.pick(weights, rng.random())]
+            self.assertNotIn(i, recent[-window:])
+            if i in recent:
+                recent.remove(i)
+            recent.append(i)
+
+
+class VipChanceTests(unittest.TestCase):
+    def test_edge_cases(self):
+        self.assertEqual(R.vip_replace_chance(0, 10, 4), 0.0)
+        self.assertEqual(R.vip_replace_chance(3, 0, 4), 0.0)
+        for v, n, m in [(1, 1, 2), (1, 20, 10), (10, 1, 10), (5, 5, 4)]:
+            p = R.vip_replace_chance(v, n, m)
+            self.assertGreaterEqual(p, 0.0)
+            self.assertLessEqual(p, 1.0)
+
+    def test_vanilla_mode_reaches_station_shuffle_share(self):
+        # The engine picks uniformly; after a normal pick Choombox swaps in a
+        # VIP track with probability p. The VIP share must equal V*M/(V*M+N).
+        for v, n, m in [(1, 9, 4), (2, 8, 4), (3, 12, 10), (1, 1, 2)]:
+            target = v * m / (v * m + n)
+            p = R.vip_replace_chance(v, n, m)
+            rng = random.Random(v * 100 + n * 10 + m)
+            vip_plays = 0
+            for _ in range(DRAWS):
+                natural_vip = rng.random() < v / (v + n)
+                if natural_vip or rng.random() < p:
+                    vip_plays += 1
+            self.assertAlmostEqual(vip_plays / DRAWS, target, delta=0.01, msg=(v, n, m))
+
+
+class CodecTests(unittest.TestCase):
+    def test_roundtrip(self):
+        p = R.Playlist()
+        p.set_track_state("52818", 1)
+        p.set_track_state("52817", 2)
+        p.set_station_weight(3, 8)
+        p.set_station_weight(14, 0)
+        fields, dropped = R.encode(p, 1000, 3)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(fields, ["52818v,52817o,s3=8,s14=0", "", ""])
+        q = R.decode(fields)
+        self.assertEqual(q.get_track_state("52818"), 1)
+        self.assertEqual(q.get_track_state("52817"), 2)
+        self.assertEqual(q.get_track_state("1"), 0)
+        self.assertEqual(q.get_station_weight(3), 8)
+        self.assertEqual(q.get_station_weight(14), 0)
+        self.assertEqual(q.get_station_weight(5), R.DEFAULT_STATION_WEIGHT)
+        self.assertEqual(R.entries(q), R.entries(p))
+
+    def test_defaults_are_not_stored(self):
+        p = R.Playlist()
+        p.set_track_state("1", 1)
+        p.set_track_state("1", 0)
+        p.set_station_weight(2, 9)
+        p.set_station_weight(2, R.DEFAULT_STATION_WEIGHT)
+        self.assertEqual(R.entries(p), [])
+
+    def test_weight_clamped(self):
+        p = R.Playlist()
+        p.set_station_weight(1, 42)
+        p.set_station_weight(2, -4)
+        self.assertEqual(R.entries(p), ["s1=10", "s2=0"])
+
+    def test_unknown_entries_kept_in_order(self):
+        q = R.decode(["52818v,hello,s3=x,,99", "s1=7,hello,mus_radio_x"])
+        self.assertEqual(q.unknown, ["hello", "s3=x", "99", "mus_radio_x"])
+        fields, _ = R.encode(q, 1000, 3)
+        self.assertEqual(fields[0], "52818v,s1=7,hello,s3=x,99,mus_radio_x")
+
+    def test_first_entry_wins(self):
+        q = R.decode(["5v,5o", "s2=1,s2=9"])
+        self.assertEqual(q.get_track_state("5"), 1)
+        self.assertEqual(q.get_station_weight(2), 1)
+
+    def test_split_between_entries(self):
+        p = R.Playlist()
+        for k in range(300):
+            p.set_track_state(str(52000 + k), 1 + k % 2)
+        fields, dropped = R.encode(p, 1000, 3)
+        self.assertEqual(dropped, 0)
+        for f in fields:
+            self.assertLessEqual(len(f), 1000)
+            self.assertFalse(f.startswith(",") or f.endswith(","))
+        q = R.decode(fields)
+        self.assertEqual(R.entries(q), R.entries(p))
+
+    def test_overflow_drops_and_counts(self):
+        p = R.Playlist()
+        for k in range(1000):
+            p.set_track_state(str(100000 + k), 2)
+        fields, dropped = R.encode(p, 1000, 3)
+        kept = sum(len([e for e in f.split(",") if e]) for f in fields)
+        self.assertEqual(kept + dropped, 1000)
+        self.assertGreater(dropped, 0)
+
+    def test_entry_longer_than_field(self):
+        p = R.Playlist()
+        p.unknown.append("x" * 20)
+        p.set_track_state("7", 1)
+        fields, dropped = R.encode(p, 10, 2)
+        self.assertEqual(dropped, 1)
+        self.assertEqual(fields, ["7v", ""])
+
+    def test_full_catalog_fits(self):
+        # 197 tracks with 5-digit keys, every one non-default, plus 15 station
+        # weights: must fit the three 1000-character fields.
+        p = R.Playlist()
+        for k in range(197):
+            p.set_track_state(str(52700 + k), 2)
+        for s in range(15):
+            p.set_station_weight(s, 10)
+        _, dropped = R.encode(p, 1000, 3)
+        self.assertEqual(dropped, 0)
+
+
+class ClassifyTests(unittest.TestCase):
+    # Samples from the 2.51 radio_content.questphase (scene, input, speaker).
+    CASES = [
+        ("base\\media\\radio\\scenes\\radio_00_news.scene", "in_time_01_morning", 0, R.KIND_NEWS),
+        ("base\\media\\radio\\scenes\\radio_00_news.scene", "in_weather_01_rain", 0, R.KIND_NEWS),
+        ("base\\media\\radio\\scenes\\radio_00_news.scene", "in_sts_wat_kab_01_hook", 0, R.KIND_NEWS),
+        ("base\\media\\radio\\scenes\\radio_00_news.scene", "in_fluff_04", 0, R.KIND_DJ),
+        ("base\\media\\fluff\\scenes\\n54_news\\n54_news_1_radio.scene", "in", 0, R.KIND_NEWS),
+        ("base\\media\\fluff\\scenes\\ybimb\\ybimb_3.scene", "in", 0, R.KIND_NEWS),
+        ("ep1\\media\\radio\\scenes\\ep1_radio_05_news.scene", "q_dogtown", 0, R.KIND_NEWS),
+        ("base\\media\\radio\\scenes\\radio_01_conspiracy.scene", "story_vampires", 1, R.KIND_DJ),
+        ("base\\media\\radio\\scenes\\radio_growl.scene", "fluff_01_fate", 4, R.KIND_DJ),
+        ("ep1\\media\\radio\\scenes\\ep1_radio_03_kurt.scene", "q_yellow_alert_1", 3, R.KIND_DJ),
+        ("ep1\\quest\\main_quests\\q306\\scenes\\q306_tv_bit.scene", "Start 0", 0, R.KIND_OTHER),
+        # Path unknown to the engine (empty): the "Start" entry still protects it.
+        ("", "Start 0", 0, R.KIND_OTHER),
+        ("", "in_time_02_afternoon", 0, R.KIND_NEWS),
+        ("", "something", 2, R.KIND_OTHER),
+        ("", "something", 5, R.KIND_OTHER),
+        # Name-based ad detection for later patches.
+        ("base\\media\\radio\\ads\\x.scene", "in", 0, R.KIND_ADS),
+        ("", "ad_kiroshi_01", 0, R.KIND_ADS),
+        ("", "in_commercial_02", 1, R.KIND_ADS),
+    ]
+
+    def test_cases(self):
+        for path, inp, speaker, kind in self.CASES:
+            self.assertEqual(R.classify(path, inp, speaker), kind, msg=(path, inp, speaker))
+
+
+class RedscriptConsistencyTests(unittest.TestCase):
+    """The reference must describe what the scripts do."""
+
+    def test_codec_constants(self):
+        codec = read_script("Codec.reds")
+        self.assertRegex(codec, r"DefaultStationWeight\(\) -> Int32 \{\s*return 5;")
+        self.assertIn("Min(Max(w, 0), 10)", codec)
+        self.assertIn('return "v";', codec)
+        self.assertIn('return "o";', codec)
+        self.assertIn("StrLen(right) <= 2 && StrLen(left) <= 4", codec)
+
+    def test_selector_constants(self):
+        sel = read_script("Selector.reds")
+        self.assertIn("Min(Max(vipMult, 2), 10)", sel)
+        self.assertIn("Max(0, Min(window, candidates - 1))", sel)
+        self.assertIn("(target - v / (v + n)) * (v + n) / n", sel)
+
+    def test_encode_call_matches_settings_fields(self):
+        service = read_script("Service.reds")
+        self.assertIn("CBXCodec.Encode(this.m_playlist, 1000, 3, dropped)", service)
+        settings = read_script("Settings.reds")
+        self.assertEqual(settings.count('@runtimeProperty("ModSettings.maxLength", "1000")'), 3)
+        for f in ("states1", "states2", "states3"):
+            self.assertIn(f"public let {f}: String", settings)
+            self.assertIn(f'n"{f}"', settings)
+
+    def test_classify_strings(self):
+        seg = read_script("Segments.reds")
+        for needle in ('StrBeginsWith(s, "start")', 'StrBeginsWith(s, "in_fluff")', 'StrBeginsWith(s, "ad_")',
+                       'StrContains(s, "_ad_")', "speaker == 1 || speaker == 3 || speaker == 4"):
+            self.assertIn(needle, seg)
+
+    def test_defaults_match_decisions(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let mode: CBXMode = CBXMode.Vanilla;", s)
+        self.assertIn("public let newsOn: Bool = true;", s)
+        self.assertIn("public let adsOn: Bool = true;", s)
+        self.assertIn("public let djTalkOn: Bool = true;", s)
+        self.assertIn("public let choomboxMenuKey: EInputKey = EInputKey.IK_F7;", s)
+        self.assertIn("public let choomboxSkipKey: EInputKey = EInputKey.IK_F8;", s)
+        self.assertIn("public let vipMultiplier: Int32 = 4;", s)
+        self.assertIn("public let noRepeatWindow: Int32 = 5;", s)
+        self.assertIn("public let debugLog: Bool = false;", s)
+
+
+class InputXmlTests(unittest.TestCase):
+    def test_structure_like_reference(self):
+        ours = ET.parse(INPUT_XML).getroot()
+        self.assertEqual(ours.tag, "bindings")
+        if os.path.exists(REFERENCE_XML):
+            ref = ET.parse(REFERENCE_XML).getroot()
+            self.assertEqual(ref.tag, ours.tag)
+            self.assertEqual({c.tag for c in ref}, {c.tag for c in ours})
+        contexts = ours.findall("context")
+        mappings = {m.get("name"): m for m in ours.findall("mapping")}
+        self.assertEqual(len(contexts), 1)
+        ctx = contexts[0]
+        self.assertEqual(ctx.get("name"), "UIExploration")
+        self.assertEqual(ctx.get("append"), "true")
+        actions = {a.get("name"): a.get("map") for a in ctx.findall("action")}
+        self.assertEqual(set(actions), {"ChoomboxMenu", "ChoomboxNext"})
+        settings = read_script("Settings.reds")
+        defaults = {"ChoomboxMenu": "IK_F7", "ChoomboxNext": "IK_F8"}
+        for action, mapping in actions.items():
+            self.assertIn(mapping, mappings)
+            m = mappings[mapping]
+            self.assertEqual(m.get("type"), "Button")
+            buttons = m.findall("button")
+            self.assertEqual(len(buttons), 1)
+            self.assertEqual(buttons[0].get("id"), defaults[action])
+            field = buttons[0].get("overridableUI")
+            self.assertRegex(settings, rf"public let {field}: EInputKey = EInputKey\.{defaults[action]};")
+
+    def test_actions_used_in_scripts(self):
+        director = read_script("Director.reds")
+        self.assertIn('n"ChoomboxNext"', director)
+        self.assertIn('n"ChoomboxMenu"', director)
+
+
+class RepoRuleTests(unittest.TestCase):
+    def test_headers(self):
+        files = [os.path.join(SCRIPTS, n) for n in os.listdir(SCRIPTS)]
+        files += [INPUT_XML, os.path.join(HERE, "choombox_ref.py"), os.path.abspath(__file__)]
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                head = f.read(400)
+            self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", head, path)
+            self.assertIn("Copyright (C) 2026 Johannes Skalla", head, path)
+
+    def test_hooks_are_wrap_only_and_no_cet(self):
+        for name, text in all_scripts().items():
+            self.assertNotIn("@replaceMethod", text, name)
+            self.assertNotIn("ImGui", text, name)
+            self.assertRegex(text, r"(?m)^module Choombox$", name)
+        self.assertFalse(os.path.exists(os.path.join(MOD, "bin")), "no CET part")
+
+    def test_no_machine_paths(self):
+        # Built from parts so this file does not match itself.
+        pattern = re.compile("|".join([r"[A-Za-z]:\\\\?" + "Users", "App" + "Data", r"\\\\" + r"Games\\\\",
+                                       "/c/" + "Users"]))
+        for root, _, names in os.walk(MOD):
+            if "__pycache__" in root:
+                continue
+            for n in names:
+                if n.endswith((".reds", ".xml", ".md", ".py")):
+                    with open(os.path.join(root, n), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertIsNone(pattern.search(text), os.path.join(root, n))
+
+
+if __name__ == "__main__":
+    unittest.main()

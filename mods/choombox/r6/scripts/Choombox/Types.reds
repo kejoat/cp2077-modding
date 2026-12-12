@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Shared types: modes, track states and the catalog entries built at runtime
+// from the game's radio data (Catalog.reds). Nothing here is hard-coded per
+// station or track.
+
+module Choombox
+
+enum CBXMode {
+  Vanilla = 0,
+  StationShuffle = 1,
+  CrossStation = 2,
+}
+
+// Stored per track (Codec.reds). On is the default and is not stored.
+enum CBXTrackState {
+  On = 0,
+  Vip = 1,
+  Off = 2,
+}
+
+enum CBXReceiverKind {
+  None = 0,
+  Vehicle = 1,
+  Radioport = 2,
+}
+
+// Announcement categories for the three "between songs" switches.
+enum CBXSegmentKind {
+  Other = 0,
+  News = 1,
+  Ads = 2,
+  DjTalk = 3,
+}
+
+public class CBXTrack {
+  // Index in CBXCatalog.tracks.
+  public let index: Int32;
+  // Index of the owning station in CBXCatalog.stations.
+  public let station: Int32;
+  // Wwise event, the name RequestSongOnRadioStation takes.
+  public let eventName: CName;
+  public let locKeyName: CName;
+  public let primaryLocKey: Uint64;
+  // primaryLocKey as decimal text: the id in the stored state code.
+  public let key: String;
+  public let title: String;
+  public let streamingFriendly: Bool;
+  // From a "<station>_completed_<quest>" variant: only drawn once the game has
+  // played it itself in this session (then the quest has unlocked it).
+  public let gated: Bool;
+  public let seenNatural: Bool;
+  public let state: CBXTrackState;
+}
+
+public class CBXStation {
+  public let index: Int32;
+  // Dial position (RadioStation_Record.Index()).
+  public let uiIndex: Int32;
+  // ERadioStationList value as Int32: what receivers report and what the
+  // stored station weights are keyed by (stable when CDPR inserts a station).
+  public let enumIndex: Int32;
+  public let audioName: CName;
+  public let displayName: String;
+  public let tracks: array<Int32>;
+  // 0 = excluded from cross-station shuffle; 1..10.
+  public let weight: Int32;
+}

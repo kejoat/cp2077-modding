@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Global part (lives for the whole game run, across sessions and saves):
+// settings, the runtime catalog, the playlist code and the in-memory segment
+// edits. Codeware's Resource/Load callback hands over the engine's own copies
+// of the cooked audio metadata and the radio questphase as they load; the
+// catalog is (re)built at Session/Ready, when localized titles are available.
+
+module Choombox
+
+public class CBXService extends ScriptableService {
+  private let m_settings: ref<CBXSettings>;
+  private let m_catalog: ref<CBXCatalog>;
+  private let m_segments: ref<CBXSegments>;
+  private let m_playlist: ref<CBXPlaylist>;
+  private let m_metadata: ref<audioCookedMetadataResource>;
+  private let m_metadataToken: ref<ResourceToken>;
+  private let m_system: wref<CBXSystem>;
+  // The fields last written or read, to ignore our own Mod Settings echo.
+  private let m_lastFields: array<String>;
+  private let m_dirty: Bool;
+  // Set after a failed build: no retry (and no log spam) until the next session.
+  private let m_catalogFailed: Bool;
+
+  public static func Get() -> ref<CBXService> {
+    return GameInstance.GetScriptableServiceContainer().GetService(n"Choombox.CBXService") as CBXService;
+  }
+
+  public static func QuestphasePath() -> ResRef {
+    return r"base\\media\\radio\\radio_content.questphase";
+  }
+
+  private cb func OnLoad() {
+    this.m_catalog = new CBXCatalog();
+    this.m_segments = new CBXSegments();
+    this.m_playlist = new CBXPlaylist();
+    let cs: ref<CallbackSystem> = GameInstance.GetCallbackSystem();
+    cs.RegisterCallback(n"Resource/Load", this, n"OnMetadataLoad")
+      .AddTarget(ResourceTarget.Path(CBXCatalog.MetadataPath()));
+    cs.RegisterCallback(n"Resource/Load", this, n"OnQuestphaseLoad")
+      .AddTarget(ResourceTarget.Path(CBXService.QuestphasePath()));
+    cs.RegisterCallback(n"Session/Ready", this, n"OnSessionReady");
+    cs.RegisterCallback(n"Session/End", this, n"OnSessionEnd");
+    CBXLog("service loaded");
+  }
+
+  private cb func OnUninitialize() {
+    this.m_segments.RestoreAll();
+    if IsDefined(this.m_settings) {
+      CBXUnregisterChangeListener(this);
+      this.m_settings.Release();
+    }
+  }
+
+  // Created on first use: Mod Settings is ready by then.
+  public func GetSettings() -> ref<CBXSettings> {
+    if !IsDefined(this.m_settings) {
+      this.m_settings = CBXSettings.Create();
+      CBXRegisterChangeListener(this);
+      this.ReadPlaylist(true);
+      CBXLog("settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+        + ToString(this.m_settings.mode));
+    }
+    return this.m_settings;
+  }
+
+  public func GetCatalog() -> ref<CBXCatalog> {
+    return this.m_catalog;
+  }
+
+  public func GetSegments() -> ref<CBXSegments> {
+    return this.m_segments;
+  }
+
+  public func IsActive() -> Bool {
+    return this.GetSettings().enabled && this.m_catalog.ready;
+  }
+
+  public func AttachSystem(system: ref<CBXSystem>) {
+    this.m_system = system;
+  }
+
+  // ------------------------------------------------------------ resources
+
+  private cb func OnMetadataLoad(evt: ref<ResourceEvent>) {
+    let res: ref<audioCookedMetadataResource> = evt.GetResource() as audioCookedMetadataResource;
+    if !IsDefined(res) {
+      return;
+    }
+    this.m_metadata = res;
+    this.m_segments.CaptureMetadata(res);
+    CBXLog("audio metadata captured at load (" + IntToString(ArraySize(res.entries)) + " entries)");
+    this.ApplySegmentsIfReady();
+  }
+
+  private cb func OnQuestphaseLoad(evt: ref<ResourceEvent>) {
+    let res: ref<questQuestPhaseResource> = evt.GetResource() as questQuestPhaseResource;
+    if !IsDefined(res) {
+      return;
+    }
+    this.m_segments.CaptureQuestphase(res);
+    this.ApplySegmentsIfReady();
+  }
+
+  // Resources can load before Mod Settings has read its values (engine start);
+  // then the edits wait for the session (OnSessionReady).
+  private func ApplySegmentsIfReady() {
+    if IsDefined(this.m_settings) {
+      this.ApplySegments();
+    }
+  }
+
+  private cb func OnSessionReady(evt: ref<GameSessionEvent>) {
+    if evt.IsPreGame() {
+      return;
+    }
+    // Settings are certainly loaded now: pick up the stored playlist (unless
+    // the menu has unsaved edits) and apply the segment switches.
+    this.GetSettings();
+    if !this.m_dirty {
+      this.ReadPlaylist(false);
+    }
+    this.m_catalogFailed = false;
+    this.EnsureCatalog();
+    this.ApplySegments();
+    if IsDefined(this.m_system) {
+      this.m_system.EnsurePlayer();
+    }
+  }
+
+  private cb func OnSessionEnd(evt: ref<GameSessionEvent>) {
+    this.SavePlaylist();
+  }
+
+  // Builds the catalog once the metadata is there. When the load callback came
+  // too late (or never), the resource is requested from the depot; the tick
+  // calls this again until the token has finished.
+  public func EnsureCatalog() -> Bool {
+    if this.m_catalog.ready {
+      return true;
+    }
+    if this.m_catalogFailed {
+      return false;
+    }
+    if !IsDefined(this.m_metadata) {
+      if !IsDefined(this.m_metadataToken) {
+        this.m_metadataToken = GameInstance.GetResourceDepot().LoadResource(CBXCatalog.MetadataPath());
+        CBXLog("audio metadata requested from the resource depot");
+      }
+      if !this.m_metadataToken.IsFinished() {
+        return false;
+      }
+      this.m_metadata = this.m_metadataToken.GetResource() as audioCookedMetadataResource;
+      if !IsDefined(this.m_metadata) {
+        CBXLog("audio metadata could not be loaded; Choombox stays passive");
+        this.m_catalogFailed = true;
+        this.m_metadataToken = null;
+        return false;
+      }
+      this.m_segments.CaptureMetadata(this.m_metadata);
+      CBXLog("audio metadata loaded from the resource depot");
+    }
+    let s: ref<CBXSettings> = this.GetSettings();
+    if this.m_catalog.Build(this.m_metadata, null, s) {
+      this.ApplyPlaylistToCatalog();
+      this.ApplySegments();
+    } else {
+      this.m_catalogFailed = true;
+    }
+    return this.m_catalog.ready;
+  }
+
+  // ------------------------------------------------------------ playlist
+
+  public func GetPlaylist() -> ref<CBXPlaylist> {
+    return this.m_playlist;
+  }
+
+  private func CurrentFields() -> array<String> {
+    let s: ref<CBXSettings> = this.GetSettings();
+    return [s.states1, s.states2, s.states3];
+  }
+
+  // Reads the code from the settings fields unless they are what we wrote.
+  private func ReadPlaylist(force: Bool) {
+    let fields: array<String> = this.CurrentFields();
+    if !force && CBXService.SameFields(fields, this.m_lastFields) {
+      return;
+    }
+    this.m_playlist = CBXCodec.Decode(fields);
+    this.m_lastFields = fields;
+    this.m_dirty = false;
+    CBXDebug(this.m_settings, "playlist read: " + IntToString(ArraySize(this.m_playlist.trackKeys)) + " track states, "
+      + IntToString(ArraySize(this.m_playlist.stationKeys)) + " station weights, "
+      + IntToString(ArraySize(this.m_playlist.unknown)) + " unknown entries kept");
+    this.ApplyPlaylistToCatalog();
+  }
+
+  private static func SameFields(a: array<String>, b: array<String>) -> Bool {
+    if ArraySize(a) != ArraySize(b) {
+      return false;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(a) {
+      if NotEquals(a[i], b[i]) {
+        return false;
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  public func ApplyPlaylistToCatalog() {
+    if !this.m_catalog.ready {
+      return;
+    }
+    for t in this.m_catalog.tracks {
+      t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));
+    }
+    for st in this.m_catalog.stations {
+      st.weight = this.m_playlist.GetStationWeight(st.enumIndex);
+    }
+    this.ApplyHiddenTracks();
+  }
+
+  public func SetTrackState(t: ref<CBXTrack>, state: CBXTrackState) {
+    if !IsDefined(t) || Equals(t.state, state) {
+      return;
+    }
+    t.state = state;
+    this.m_playlist.SetTrackState(t.key, EnumInt(state));
+    this.m_dirty = true;
+    CBXDebug(this.m_settings, "menu: \"" + t.title + "\" -> " + ToString(state));
+    if Equals(state, CBXTrackState.Off) || this.GetSettings().hideOffTracks {
+      this.ApplyHiddenTracks();
+    }
+  }
+
+  public func SetStationWeight(st: ref<CBXStation>, weight: Int32) {
+    let w: Int32 = CBXCodec.ClampWeight(weight);
+    if !IsDefined(st) || st.weight == w {
+      return;
+    }
+    st.weight = w;
+    this.m_playlist.SetStationWeight(st.enumIndex, w);
+    this.m_dirty = true;
+    CBXDebug(this.m_settings, "menu: station " + st.displayName + " weight " + IntToString(w));
+  }
+
+  public func SetMode(mode: CBXMode) {
+    let s: ref<CBXSettings> = this.GetSettings();
+    if Equals(s.mode, mode) {
+      return;
+    }
+    s.mode = mode;
+    this.m_dirty = true;
+    CBXDebug(s, "menu: mode " + ToString(mode));
+  }
+
+  // Writes the playlist code (and a mode picked in the menu) to Mod Settings.
+  public func SavePlaylist() {
+    if !this.m_dirty {
+      return;
+    }
+    let dropped: Int32;
+    let fields: array<String> = CBXCodec.Encode(this.m_playlist, 1000, 3, dropped);
+    if dropped > 0 {
+      CBXLog("playlist: " + IntToString(dropped) + " entries did not fit into the three fields and were not saved");
+    }
+    this.m_lastFields = fields;
+    this.m_dirty = false;
+    let s: ref<CBXSettings> = this.GetSettings();
+    s.states1 = fields[0];
+    s.states2 = fields[1];
+    s.states3 = fields[2];
+    CBXStoreSettings(s, fields, s.mode);
+  }
+
+  // ------------------------------------------------------------ segments
+
+  public func ApplySegments() {
+    let s: ref<CBXSettings> = this.GetSettings();
+    this.m_segments.Apply(s, s.enabled);
+    this.ApplyHiddenTracks();
+  }
+
+  public func ApplyHiddenTracks() {
+    let s: ref<CBXSettings> = this.GetSettings();
+    let off: array<CName>;
+    if this.m_catalog.ready {
+      for t in this.m_catalog.tracks {
+        if Equals(t.state, CBXTrackState.Off) {
+          ArrayPush(off, t.eventName);
+        }
+      }
+    }
+    this.m_segments.ApplyHiddenTracks(s, off);
+  }
+
+  // Mod Settings callback (by name) after the player applied changes.
+  public func OnModSettingsChange() -> Void {
+    CBXDebug(this.m_settings, "settings changed");
+    this.ReadPlaylist(false);
+    this.ApplySegments();
+    if IsDefined(this.m_system) {
+      this.m_system.OnSettingsChanged();
+    }
+  }
+}

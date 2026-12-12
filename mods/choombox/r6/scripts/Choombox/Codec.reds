@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// The playlist code stored in Mod Settings' text fields (global for all saves).
+// Only non-default entries are stored, comma-separated:
+//   <primaryLocKey>v   VIP track       e.g. 52818v
+//   <primaryLocKey>o   OFF track       e.g. 52817o
+//   s<enum>=<weight>   station weight  e.g. s3=8 (ERadioStationList value, 0..10)
+// Unknown entries (a track a patch removed, a future format) are kept as they
+// are, so a later patch that brings a track back finds its state again.
+// Pure logic, mirrored by tests/choombox_ref.py.
+
+module Choombox
+
+public class CBXPlaylist {
+  public let trackKeys: array<String>;
+  public let trackStates: array<Int32>;
+  public let stationKeys: array<Int32>;
+  public let stationWeights: array<Int32>;
+  public let unknown: array<String>;
+
+  public func GetTrackState(key: String) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.trackKeys) {
+      if Equals(this.trackKeys[i], key) {
+        return this.trackStates[i];
+      }
+      i += 1;
+    }
+    return 0;
+  }
+
+  // State 0 (on) removes the entry.
+  public func SetTrackState(key: String, state: Int32) {
+    let i: Int32 = 0;
+    while i < ArraySize(this.trackKeys) {
+      if Equals(this.trackKeys[i], key) {
+        if state == 0 {
+          ArrayErase(this.trackKeys, i);
+          ArrayErase(this.trackStates, i);
+        } else {
+          this.trackStates[i] = state;
+        }
+        return;
+      }
+      i += 1;
+    }
+    if state != 0 {
+      ArrayPush(this.trackKeys, key);
+      ArrayPush(this.trackStates, state);
+    }
+  }
+
+  public func GetStationWeight(enumIndex: Int32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.stationKeys) {
+      if this.stationKeys[i] == enumIndex {
+        return this.stationWeights[i];
+      }
+      i += 1;
+    }
+    return CBXCodec.DefaultStationWeight();
+  }
+
+  // The default weight removes the entry.
+  public func SetStationWeight(enumIndex: Int32, weight: Int32) {
+    let w: Int32 = CBXCodec.ClampWeight(weight);
+    let i: Int32 = 0;
+    while i < ArraySize(this.stationKeys) {
+      if this.stationKeys[i] == enumIndex {
+        if w == CBXCodec.DefaultStationWeight() {
+          ArrayErase(this.stationKeys, i);
+          ArrayErase(this.stationWeights, i);
+        } else {
+          this.stationWeights[i] = w;
+        }
+        return;
+      }
+      i += 1;
+    }
+    if w != CBXCodec.DefaultStationWeight() {
+      ArrayPush(this.stationKeys, enumIndex);
+      ArrayPush(this.stationWeights, w);
+    }
+  }
+}
+
+public abstract class CBXCodec {
+  public static func DefaultStationWeight() -> Int32 {
+    return 5;
+  }
+
+  public static func ClampWeight(w: Int32) -> Int32 {
+    return Min(Max(w, 0), 10);
+  }
+
+  public static func IsDigits(s: String) -> Bool {
+    let n: Int32 = StrLen(s);
+    if n == 0 {
+      return false;
+    }
+    let i: Int32 = 0;
+    while i < n {
+      if !StrContains("0123456789", StrMid(s, i, 1)) {
+        return false;
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  public static func StateFlag(state: Int32) -> String {
+    if state == 1 {
+      return "v";
+    }
+    if state == 2 {
+      return "o";
+    }
+    return "";
+  }
+
+  public static func Decode(fields: array<String>) -> ref<CBXPlaylist> {
+    let p: ref<CBXPlaylist> = new CBXPlaylist();
+    for field in fields {
+      let entries: array<String> = StrSplit(field, ",");
+      for e in entries {
+        CBXCodec.DecodeEntry(p, e);
+      }
+    }
+    return p;
+  }
+
+  private static func DecodeEntry(p: ref<CBXPlaylist>, e: String) {
+    let n: Int32 = StrLen(e);
+    if n == 0 {
+      return;
+    }
+    // Station weight: s<digits>=<digits>
+    if StrBeginsWith(e, "s") && StrContains(e, "=") {
+      let left: String = StrMid(StrBeforeFirst(e, "="), 1);
+      let right: String = StrAfterFirst(e, "=");
+      if CBXCodec.IsDigits(left) && CBXCodec.IsDigits(right) && StrLen(right) <= 2 && StrLen(left) <= 4 {
+        let key: Int32 = StringToInt(left);
+        if p.GetStationWeight(key) == CBXCodec.DefaultStationWeight() {
+          p.SetStationWeight(key, StringToInt(right));
+        }
+        return;
+      }
+    }
+    // Track: <digits><v|o>
+    if n >= 2 {
+      let flag: String = StrRight(e, 1);
+      let key: String = StrLeft(e, n - 1);
+      if CBXCodec.IsDigits(key) && (Equals(flag, "v") || Equals(flag, "o")) {
+        if p.GetTrackState(key) == 0 {
+          p.SetTrackState(key, Equals(flag, "v") ? 1 : 2);
+        }
+        return;
+      }
+    }
+    if !ArrayContains(p.unknown, e) {
+      ArrayPush(p.unknown, e);
+    }
+  }
+
+  // All entries in order: tracks, stations, unknown.
+  public static func Entries(p: ref<CBXPlaylist>) -> array<String> {
+    let out: array<String>;
+    let i: Int32 = 0;
+    while i < ArraySize(p.trackKeys) {
+      ArrayPush(out, p.trackKeys[i] + CBXCodec.StateFlag(p.trackStates[i]));
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(p.stationKeys) {
+      ArrayPush(out, "s" + IntToString(p.stationKeys[i]) + "=" + IntToString(p.stationWeights[i]));
+      i += 1;
+    }
+    for u in p.unknown {
+      ArrayPush(out, u);
+    }
+    return out;
+  }
+
+  // Packs the entries into `count` fields of at most `maxLen` characters,
+  // splitting only between entries. Returns the number of entries that did not
+  // fit (dropped) in `dropped`.
+  public static func Encode(p: ref<CBXPlaylist>, maxLen: Int32, count: Int32, out dropped: Int32) -> array<String> {
+    let fields: array<String>;
+    let f: Int32 = 0;
+    while f < count {
+      ArrayPush(fields, "");
+      f += 1;
+    }
+    dropped = 0;
+    f = 0;
+    for e in CBXCodec.Entries(p) {
+      let placed: Bool = false;
+      if StrLen(e) > maxLen {
+        dropped += 1;
+        continue;
+      }
+      while !placed && f < count {
+        let cur: String = fields[f];
+        let next: String = StrLen(cur) == 0 ? e : cur + "," + e;
+        if StrLen(next) <= maxLen {
+          fields[f] = next;
+          placed = true;
+        } else {
+          f += 1;
+        }
+      }
+      if !placed {
+        dropped += 1;
+      }
+    }
+    return fields;
+  }
+}

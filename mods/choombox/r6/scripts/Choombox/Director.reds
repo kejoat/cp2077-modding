@@ -1,0 +1,649 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Per-session part (DESIGN.md §4): the director polls the active receiver
+// (4 Hz while a radio plays, 1 Hz otherwise; not slowed by time dilation, so it
+// also runs while the menu pauses the game), detects track transitions and
+// classifies them:
+//   ours     the track Choombox requested in the last 3 s
+//   natural  a known track of the station that the game picked itself
+//   segment  anything else: announcement, ident, tuning noise
+// Only natural transitions are replaced, so queued announcements have already
+// played when Choombox acts. Song forcing uses AudioSystem.
+// RequestSongOnRadioStation (DESIGN.md risk 1); one second after every forced
+// song the debug log says whether the receiver really reports it.
+
+module Choombox
+
+import Codeware.UI.*
+
+public class CBXTickCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.OnTick();
+    }
+  }
+}
+
+public class CBXVerifyCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+  public let track: Int32;
+  public let reason: String;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.VerifyForced(this.track, this.reason);
+    }
+  }
+}
+
+public class CBXInputListener {
+  public let system: wref<CBXSystem>;
+
+  protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
+    if !IsDefined(this.system) || !ListenerAction.IsButtonJustPressed(action) {
+      return false;
+    }
+    if ListenerAction.IsAction(action, n"ChoomboxNext") {
+      this.system.Skip();
+    } else if ListenerAction.IsAction(action, n"ChoomboxMenu") {
+      this.system.ToggleMenu();
+    }
+    return false;
+  }
+}
+
+public class CBXSystem extends ScriptableSystem {
+  private let m_service: wref<CBXService>;
+  private let m_player: wref<PlayerPuppet>;
+  private let m_listener: ref<CBXInputListener>;
+  private let m_tickId: DelayID;
+  private let m_ticking: Bool;
+  // Last observed receiver state.
+  private let m_lastOn: Bool;
+  private let m_lastStation: Int32;
+  private let m_lastHash: Uint64;
+  private let m_lastTrack: Int32;
+  private let m_segmentActive: Bool;
+  // Most recent last; track indices.
+  private let m_recent: array<Int32>;
+  // Song requested by Choombox.
+  private let m_requestedTrack: Int32;
+  private let m_requestTime: Float;
+  // Cross-station hop in progress.
+  private let m_pendingTrack: Int32;
+  private let m_pendingStation: Int32;
+  private let m_pendingTime: Float;
+  private let m_pendingReason: String;
+  private let m_menu: wref<CBXMenu>;
+  private let m_menuOpen: Bool;
+  private let m_menuShown: Bool;
+  private let m_menuRequestTime: Float;
+
+  public static func Get(game: GameInstance) -> ref<CBXSystem> {
+    return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
+  }
+
+  public func OnAttach() {
+    this.m_service = CBXService.Get();
+    this.m_lastStation = -1;
+    this.m_lastTrack = -1;
+    this.m_requestedTrack = -1;
+    this.m_pendingTrack = -1;
+    if IsDefined(this.m_service) {
+      this.m_service.AttachSystem(this);
+    }
+  }
+
+  public func OnDetach() {
+    this.StopTick();
+    this.UnregisterInput();
+    if IsDefined(this.m_service) {
+      this.m_service.SavePlaylist();
+    }
+  }
+
+  private final func OnPlayerAttach(request: ref<PlayerAttachRequest>) {
+    let player: ref<PlayerPuppet> = request.owner as PlayerPuppet;
+    if !IsDefined(player) || player.IsReplacer() {
+      return;
+    }
+    this.m_player = player;
+    this.RegisterInput();
+    this.StartTick();
+    CBXDebug(this.Settings(), "player attached");
+    let warning: String = CBXConflictWarning();
+    if StrLen(warning) > 0 {
+      CBXLog(warning);
+    }
+  }
+
+  // Fallback from the service's Session/Ready, in case the attach request was
+  // not delivered to this system.
+  public func EnsurePlayer() {
+    if IsDefined(this.m_player) {
+      return;
+    }
+    let player: ref<PlayerPuppet> = GameInstance
+      .GetPlayerSystem(this.GetGameInstance())
+      .GetLocalPlayerMainGameObject() as PlayerPuppet;
+    if IsDefined(player) {
+      this.m_player = player;
+      this.RegisterInput();
+      this.StartTick();
+      CBXDebug(this.Settings(), "player found at session ready");
+    }
+  }
+
+  private final func OnPlayerDetach(request: ref<PlayerDetachRequest>) {
+    this.StopTick();
+    this.UnregisterInput();
+  }
+
+  public func GetPlayer() -> ref<PlayerPuppet> {
+    return this.m_player;
+  }
+
+  public func Settings() -> ref<CBXSettings> {
+    if !IsDefined(this.m_service) {
+      return null;
+    }
+    return this.m_service.GetSettings();
+  }
+
+  public func Service() -> ref<CBXService> {
+    return this.m_service;
+  }
+
+  private func Now() -> Float {
+    return EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance()));
+  }
+
+  // ------------------------------------------------------------ input
+
+  private func RegisterInput() {
+    if IsDefined(this.m_listener) || !IsDefined(this.m_player) {
+      return;
+    }
+    this.m_listener = new CBXInputListener();
+    this.m_listener.system = this;
+    this.m_player.RegisterInputListener(this.m_listener, n"ChoomboxNext");
+    this.m_player.RegisterInputListener(this.m_listener, n"ChoomboxMenu");
+  }
+
+  private func UnregisterInput() {
+    if IsDefined(this.m_listener) && IsDefined(this.m_player) {
+      this.m_player.UnregisterInputListener(this.m_listener);
+    }
+    this.m_listener = null;
+  }
+
+  // ------------------------------------------------------------ tick
+
+  private func StartTick() {
+    if this.m_ticking {
+      return;
+    }
+    this.m_ticking = true;
+    this.Schedule(1.0);
+  }
+
+  private func StopTick() {
+    if this.m_ticking {
+      GameInstance.GetDelaySystem(this.GetGameInstance()).CancelCallback(this.m_tickId);
+    }
+    this.m_ticking = false;
+  }
+
+  private func Schedule(delay: Float) {
+    let cb: ref<CBXTickCallback> = new CBXTickCallback();
+    cb.system = this;
+    this.m_tickId = GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, delay, false);
+  }
+
+  public func OnSettingsChanged() {
+    if this.m_menuOpen && IsDefined(this.m_menu) {
+      this.m_menu.Refresh();
+    }
+  }
+
+  public func OnTick() {
+    if !this.m_ticking {
+      return;
+    }
+    let delay: Float = 1.0;
+    let service: ref<CBXService> = this.m_service;
+    if IsDefined(service) && IsDefined(this.m_player) && service.GetSettings().enabled && service.EnsureCatalog() {
+      if this.Observe() {
+        delay = 0.25;
+      }
+      if this.m_menuOpen && IsDefined(this.m_menu) {
+        this.m_menu.Refresh();
+      }
+    }
+    this.Schedule(delay);
+  }
+
+  // Instant check after a station change (hook in Hooks.reds).
+  public func Poke() {
+    if this.m_ticking && IsDefined(this.m_service) && this.m_service.IsActive() {
+      this.Observe();
+    }
+  }
+
+  // One observation. Returns true while a receiver is on.
+  private func Observe() -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    let now: Float = this.Now();
+    if !st.IsOn() {
+      if this.m_lastOn {
+        CBXDebug(s, "radio off");
+      }
+      this.m_lastOn = false;
+      this.m_lastStation = -1;
+      this.m_lastHash = 0ul;
+      if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
+        CBXDebug(s, "hop: radio did not come on, request dropped");
+        this.m_pendingTrack = -1;
+      }
+      return false;
+    }
+    if !this.m_lastOn {
+      CBXDebug(s, "radio on: " + st.Describe());
+    }
+    this.m_lastOn = true;
+    // A station hop waits for the receiver to arrive, then requests the track.
+    if this.m_pendingTrack >= 0 {
+      if st.stationEnum == this.m_pendingStation {
+        let idx: Int32 = this.m_pendingTrack;
+        this.m_pendingTrack = -1;
+        this.m_lastStation = st.stationEnum;
+        this.m_lastHash = NameToHash(st.trackName);
+        CBXDebug(s, "hop: arrived on " + NameToString(st.audioName) + " after "
+          + FloatToStringPrec(now - this.m_pendingTime, 2) + " s");
+        this.RequestSong(idx, this.m_pendingReason);
+        return true;
+      }
+      if now - this.m_pendingTime > 3.0 {
+        CBXDebug(s, "hop: station did not change within 3 s, request dropped");
+        this.m_pendingTrack = -1;
+      } else {
+        return true;
+      }
+    }
+    let hash: Uint64 = NameToHash(st.trackName);
+    if st.stationEnum != this.m_lastStation {
+      // Tuning lands mid-song: not a transition.
+      let t: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
+      CBXDebug(s, "station: " + st.Describe() + (IsDefined(t) ? " = " + t.title : ""));
+      this.m_lastStation = st.stationEnum;
+      this.m_lastHash = hash;
+      this.m_lastTrack = IsDefined(t) ? t.index : -1;
+      this.m_segmentActive = !IsDefined(t);
+      // An OFF track found playing on a station just tuned in is replaced too.
+      if IsDefined(t) && Equals(t.state, CBXTrackState.Off)
+        && !(s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
+        let station: ref<CBXStation> = catalog.stations[t.station];
+        let pick: Int32 = this.DrawStation(station, t.index, false);
+        if pick >= 0 && pick != t.index {
+          CBXDebug(s, "  OFF track playing after tuning in: replaced");
+          this.Play(pick, "auto");
+        }
+      }
+      return true;
+    }
+    if hash == this.m_lastHash {
+      return true;
+    }
+    this.m_lastHash = hash;
+    let track: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
+    if !IsDefined(track) {
+      this.m_segmentActive = true;
+      this.m_lastTrack = -1;
+      CBXDebug(s, "segment/none: \"" + NameToString(st.trackName) + "\" on " + NameToString(st.audioName));
+      return true;
+    }
+    let afterSegment: Bool = this.m_segmentActive;
+    this.m_segmentActive = false;
+    this.m_lastTrack = track.index;
+    if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
+      CBXDebug(s, "ours: " + track.title);
+      this.m_requestedTrack = -1;
+      return true;
+    }
+    if track.gated && !track.seenNatural {
+      track.seenNatural = true;
+      CBXDebug(s, "gated track unlocked by the game: " + track.title);
+    }
+    CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + (afterSegment ? " after a segment" : ""));
+    if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+      CBXDebug(s, "  scene or quest lock active: left alone");
+      this.PushRecent(track.index);
+      return true;
+    }
+    let replacement: Int32 = this.DecideReplacement(track, st);
+    if replacement >= 0 && replacement != track.index {
+      this.Play(replacement, "auto");
+    } else {
+      this.PushRecent(track.index);
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------ selection
+
+  private func IsUsable(t: ref<CBXTrack>, streamer: Bool) -> Bool {
+    if t.gated && !t.seenNatural {
+      return false;
+    }
+    if streamer && !t.streamingFriendly {
+      return false;
+    }
+    return true;
+  }
+
+  private func DecideReplacement(track: ref<CBXTrack>, st: ref<CBXReceiverState>) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let station: ref<CBXStation> = catalog.stations[track.station];
+    switch s.mode {
+      // The natural pick stays a candidate: when the draw lands on it, nothing
+      // is forced (no audible switch).
+      case CBXMode.StationShuffle:
+        return this.DrawStation(station, -1, false);
+      case CBXMode.CrossStation:
+        return this.DrawCross(-1);
+      default:
+        break;
+    }
+    // Vanilla mode: replace OFF picks; give VIP tracks their share.
+    if Equals(track.state, CBXTrackState.Off) {
+      CBXDebug(s, "  OFF track picked by the game: replaced");
+      return this.DrawStation(station, -1, false);
+    }
+    if Equals(track.state, CBXTrackState.On) {
+      let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
+      let vip: Int32 = 0;
+      let normal: Int32 = 0;
+      for idx in station.tracks {
+        let t: ref<CBXTrack> = catalog.tracks[idx];
+        if this.IsUsable(t, streamer) {
+          if Equals(t.state, CBXTrackState.Vip) {
+            vip += 1;
+          } else if Equals(t.state, CBXTrackState.On) {
+            normal += 1;
+          }
+        }
+      }
+      let p: Float = CBXSelector.VipReplaceChance(vip, normal, s.vipMultiplier);
+      if p > 0.0 && RandF() < p {
+        CBXDebug(s, "  VIP boost (p = " + FloatToStringPrec(p, 3) + ")");
+        return this.DrawStation(station, -1, true);
+      }
+    }
+    return -1;
+  }
+
+  // Draw within one station. `exclude` (the current track) is never drawn
+  // unless it is the only candidate; vipOnly limits the draw to VIP tracks.
+  public func DrawStation(station: ref<CBXStation>, exclude: Int32, vipOnly: Bool) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
+    let ids: array<Int32>;
+    let states: array<Int32>;
+    let usable: array<Bool>;
+    for idx in station.tracks {
+      let t: ref<CBXTrack> = catalog.tracks[idx];
+      ArrayPush(ids, idx);
+      ArrayPush(states, EnumInt(t.state));
+      ArrayPush(usable, this.IsUsable(t, streamer) && (!vipOnly || Equals(t.state, CBXTrackState.Vip)));
+    }
+    let weights: array<Int32> = CBXSelector.StationWeights(states, usable, s.vipMultiplier);
+    return this.FinishDraw(ids, weights, exclude, station.displayName);
+  }
+
+  public func DrawCross(exclude: Int32) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
+    let ids: array<Int32>;
+    let states: array<Int32>;
+    let usable: array<Bool>;
+    let stationOf: array<Int32>;
+    let stationWeights: array<Int32>;
+    for st in catalog.stations {
+      ArrayPush(stationWeights, st.weight);
+    }
+    for t in catalog.tracks {
+      ArrayPush(ids, t.index);
+      ArrayPush(states, EnumInt(t.state));
+      ArrayPush(usable, this.IsUsable(t, streamer));
+      ArrayPush(stationOf, t.station);
+    }
+    let weights: array<Int32> = CBXSelector.CrossWeights(states, usable, stationOf, stationWeights, s.vipMultiplier);
+    return this.FinishDraw(ids, weights, exclude, "all stations");
+  }
+
+  private func FinishDraw(ids: array<Int32>, weights: array<Int32>, exclude: Int32, scope: String) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    let w: array<Int32> = weights;
+    if exclude >= 0 {
+      let i: Int32 = 0;
+      let others: Int32 = 0;
+      while i < ArraySize(ids) {
+        if ids[i] != exclude && w[i] > 0 {
+          others += 1;
+        }
+        i += 1;
+      }
+      if others > 0 {
+        i = 0;
+        while i < ArraySize(ids) {
+          if ids[i] == exclude {
+            w[i] = 0;
+          }
+          i += 1;
+        }
+      }
+    }
+    w = CBXSelector.ExcludeRecent(ids, w, this.m_recent, s.noRepeatWindow);
+    let pick: Int32 = CBXSelector.Pick(w, RandF());
+    CBXDebug(s, "  draw over " + scope + ": " + IntToString(CBXSelector.CountPositive(w)) + " candidates, total weight "
+      + IntToString(CBXSelector.Total(w)) + (pick >= 0 ? "" : ", nothing to pick"));
+    return pick >= 0 ? ids[pick] : -1;
+  }
+
+  private func PushRecent(idx: Int32) {
+    if idx < 0 {
+      return;
+    }
+    ArrayRemove(this.m_recent, idx);
+    ArrayPush(this.m_recent, idx);
+    while ArraySize(this.m_recent) > 32 {
+      ArrayErase(this.m_recent, 0);
+    }
+  }
+
+  // ------------------------------------------------------------ playing
+
+  // Plays a track now: on the current station, or after hopping there.
+  public func Play(idx: Int32, reason: String) {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if idx < 0 || idx >= ArraySize(catalog.tracks) || !IsDefined(this.m_player) {
+      return;
+    }
+    let t: ref<CBXTrack> = catalog.tracks[idx];
+    let station: ref<CBXStation> = catalog.stations[t.station];
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    if !st.IsOn() || st.stationEnum != station.enumIndex {
+      this.m_pendingTrack = idx;
+      this.m_pendingStation = station.enumIndex;
+      this.m_pendingTime = this.Now();
+      this.m_pendingReason = reason;
+      CBXDebug(s, "hop (" + reason + "): to " + station.displayName + " (ui " + IntToString(station.uiIndex) + ") for "
+        + t.title);
+      CBXReceiver.Tune(this.m_player, station.uiIndex);
+      return;
+    }
+    this.RequestSong(idx, reason);
+  }
+
+  private func RequestSong(idx: Int32, reason: String) {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let t: ref<CBXTrack> = catalog.tracks[idx];
+    let station: ref<CBXStation> = catalog.stations[t.station];
+    GameInstance.GetAudioSystem(this.GetGameInstance()).RequestSongOnRadioStation(station.audioName, t.eventName);
+    this.m_requestedTrack = idx;
+    this.m_requestTime = this.Now();
+    this.PushRecent(idx);
+    CBXDebug(s, "force (" + reason + "): " + NameToString(station.audioName) + " / " + NameToString(t.eventName) + " = "
+      + t.title + (this.m_segmentActive ? " (cuts a running segment)" : ""));
+    if s.skipToast && NotEquals(reason, "auto") {
+      this.Toast(station.displayName + "  -  " + t.title);
+    }
+    if CBXIsDebug(s) {
+      let cb: ref<CBXVerifyCallback> = new CBXVerifyCallback();
+      cb.system = this;
+      cb.track = idx;
+      cb.reason = reason;
+      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 1.0, false);
+    }
+  }
+
+  // Debug only: did the forced song really start? (DESIGN.md risk 1, E2/E3)
+  public func VerifyForced(idx: Int32, reason: String) {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    let t: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
+    let wanted: ref<CBXTrack> = catalog.tracks[idx];
+    if IsDefined(t) && t.index == idx {
+      CBXDebug(s, "verify (" + reason + "): playing " + wanted.title);
+    } else {
+      CBXDebug(s, "verify (" + reason + "): NOT playing " + wanted.title + ", receiver reports " + st.Describe());
+    }
+  }
+
+  // Skip key (decision 3: also cuts a running announcement).
+  public func Skip() {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
+      return;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    if !st.IsOn() {
+      this.Toast("Choombox: radio is off");
+      return;
+    }
+    let current: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
+    let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
+    if !IsDefined(current) {
+      CBXDebug(s, "skip during a segment/ident (\"" + NameToString(st.trackName) + "\"): cutting it");
+    }
+    let pick: Int32;
+    if Equals(s.mode, CBXMode.CrossStation) {
+      pick = this.DrawCross(currentIdx);
+    } else {
+      let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
+      if !IsDefined(station) {
+        this.Toast("Choombox: unknown station");
+        return;
+      }
+      pick = this.DrawStation(station, currentIdx, false);
+    }
+    if pick < 0 || pick == currentIdx {
+      this.Toast("Choombox: nothing to skip to on this station");
+      return;
+    }
+    this.Play(pick, "skip");
+  }
+
+  public func Toast(text: String) {
+    if !IsDefined(this.m_player) {
+      return;
+    }
+    let msg: SimpleScreenMessage;
+    msg.isShown = true;
+    msg.duration = 3.0;
+    msg.message = text;
+    msg.type = SimpleMessageType.Neutral;
+    GameInstance
+      .GetBlackboardSystem(this.GetGameInstance())
+      .Get(GetAllBlackboardDefs().UI_Notifications)
+      .SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(msg), true);
+  }
+
+  // Station switch from the menu (radio on or off).
+  public func TuneStation(station: ref<CBXStation>) {
+    if !IsDefined(station) || !IsDefined(this.m_player) {
+      return;
+    }
+    CBXDebug(this.Settings(), "menu: tune to " + station.displayName);
+    CBXReceiver.Tune(this.m_player, station.uiIndex);
+  }
+
+  public func CurrentState() -> ref<CBXReceiverState> {
+    return CBXReceiver.Read(this.m_player);
+  }
+
+  // ------------------------------------------------------------ menu
+
+  public func ToggleMenu() {
+    let s: ref<CBXSettings> = this.Settings();
+    if this.m_menuOpen && !this.m_menuShown && this.Now() - this.m_menuRequestTime > 2.0 {
+      // The popup never attached (Codeware's popup manager not ready?).
+      CBXLog("menu did not open within 2 s; request reset");
+      this.m_menuOpen = false;
+      this.m_menu = null;
+    }
+    if this.m_menuOpen {
+      if IsDefined(this.m_menu) {
+        this.m_menu.Close();
+      }
+      return;
+    }
+    if !IsDefined(this.m_service) || !s.enabled || !IsDefined(this.m_player) {
+      return;
+    }
+    if !this.m_service.EnsureCatalog() {
+      this.Toast("Choombox: radio data not loaded");
+      return;
+    }
+    if !CBXReceiver.CanOpenMenu(this.m_player) {
+      CBXDebug(s, "menu blocked (scene, braindance or photo mode)");
+      return;
+    }
+    let menu: ref<CBXMenu> = CBXMenu.Create(this);
+    this.m_menu = menu;
+    this.m_menuOpen = true;
+    this.m_menuShown = false;
+    this.m_menuRequestTime = this.Now();
+    GameInstance.GetUISystem(this.GetGameInstance()).QueueEvent(ShowCustomPopupEvent.Create(menu));
+    CBXDebug(s, "menu opened");
+  }
+
+  public func OnMenuShown() {
+    this.m_menuShown = true;
+  }
+
+  public func OnMenuClosed() {
+    // The menu resets its pause itself; this is the safety net for a popup
+    // that was torn down without its hide animation.
+    GameInstance.GetTimeSystem(this.GetGameInstance()).UnsetTimeDilation(n"ChoomboxMenu");
+    this.m_menuOpen = false;
+    this.m_menuShown = false;
+    this.m_menu = null;
+    if IsDefined(this.m_service) {
+      this.m_service.SavePlaylist();
+    }
+    CBXDebug(this.Settings(), "menu closed");
+  }
+}

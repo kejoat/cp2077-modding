@@ -2,7 +2,8 @@
 
 # choombox: design
 
-Status: research and design only, nothing is implemented. Research date: 2026-12. Scripts were checked against the
+Status: v0.1.0 implemented (compile-checked against 2.51, not yet tested in the game); see "Implementation notes"
+at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
 from the REDmod tweak sources shipped with the game. **[unverified]** = not confirmed in game or data;
@@ -292,3 +293,69 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.1.0, 2026-12-12)
+
+Built in `r6/scripts/Choombox/` (module `Choombox`, class prefix `CBX`) and `r6/input/choombox.xml`. Checked offline
+with redscript-cli 1.0.5 against the 2.51 `final.redscripts`, the Codeware 1.21.6 scripts and the Mod Settings
+0.2.38 `module.reds` + native class block: `compile`, `compile --runtime-compatible`, a compile without Mod Settings
+and `lint -L pedantic` with every `-W` check report 0 errors and 0 warnings in Choombox. Codeware's own scripts give
+19 errors when compiled standalone against the vanilla bundle (duplicate `@addMethod`s, two override mismatches, two
+visibility errors; the same without Choombox), so the final check used a scratch copy with those declarations
+removed. 38 Python tests (`tests/`) cover the selector, the playlist code, the segment classification, the input XML
+and the repository rules.
+
+Files: `Types` (enums, catalog entries), `Settings` (Mod Settings page, playlist store), `Codec` (playlist code),
+`Selector` (pure draw logic), `Catalog` (runtime stations and tracks), `Segments` (classification, in-memory edits),
+`Service` (global `ScriptableService`), `Receiver` (vehicle and Radioport reading, tuning, scene checks), `Director`
+(per-session `ScriptableSystem`: tick, transitions, skip, play, hotkeys), `Menu` (popup), `Hooks`, `Compat`, `Log`.
+
+What differs from the design above, and why:
+
+- **Global and session parts.** A Codeware `ScriptableService` holds settings, catalog, playlist and segment edits for
+  the whole game run (`Resource/Load` fires before any session); a `ScriptableSystem` per session runs the director
+  and the menu. Settings are created on first use in a session, because resources load before Mod Settings has read
+  its values; segment edits captured earlier are applied at `Session/Ready`.
+- **Station weights are edited in the menu only** and stored in the playlist code as `s<ERadioStationList value>=<w>`
+  (default 5, range 0..10). The 15 static Mod Settings rows of §6 were dropped: they need a hard-coded station list
+  and cannot follow a patch that adds a station. Keys use the enum value, not the dial index, because CDPR inserted
+  HKGN at dial index 10 but appended it to the enum.
+- **Playlist storage:** three String fields of 1000 characters (design: two). All 197 tracks plus 15 station weights
+  fit in the worst case (tested). Written with `ModConfigVarString.SetValue` + `ModSettings.AcceptChanges()` when the
+  menu closes and at session end; a mode picked in the menu is written the same way (`ModConfigVarEnum.SetIndex`).
+- **Pause (decision 4):** the menu sets time dilation 0 under its own reason (`ChoomboxMenu`), as the vanilla tutorial
+  popups do, instead of Codeware's `radialMenu` slow motion. The director tick is not affected by time dilation, so
+  station hops and the now-playing line keep working while paused. The director also unsets the dilation whenever the
+  menu closes (safety net).
+- **Hotkeys** are appended to the `UIExploration` input context, which `Exploration` (and through `Aiming` and
+  `Combat` every on-foot state) and every vehicle context include: one context instead of three, no double firing.
+- **Three segment switches (decision 3).** The 672 announcement events of 2.51 (one per node) classify as News 528
+  (Stanley except his `in_fluff_*` chatter, N54, WNS, Your Business Is My Business), DJ talk 143 (Max Mike, Ash,
+  Kurtz, Stanley's 10 `in_fluff_*` bits) and untouched 1 (`q306_tv_bit`, a quest scene, recognised by its quest path
+  or its `Start` entry). **2.51 has no ad segments** (checked against the English subtitles of the scenes), so the
+  "Ads and jingles" switch empties the stations' `blips` (idents and jingles) and also catches announcements whose
+  path or input names an ad (`advert`, `commercial`, an `ads` folder, `ad_`, `_ad_`) in later patches. Muting blanks
+  `announcementScene` (§4.3); the originals are restored from a copy.
+- **Track matching:** the receivers report a CName; the catalog indexes every track under the hash of its event
+  name, its `localizationKey`, `LocKey#<primaryLocKey>` and the raw `primaryLocKey` (Codeware `NameToHash`). The debug
+  log names the form that matched the first time.
+- **Gated tracks** (`<station>_completed_<quest>` variants) are drawn only after the game itself played one of them
+  in this game run; no quest fact is hard-coded. The menu shows them as "(locked)" and does not play them.
+- **Replacement details:** in shuffle modes the natural pick stays a candidate (no forced switch when the draw lands
+  on it). An OFF track found playing right after tuning in is replaced too. The skip key excludes the current track
+  unless it is the only candidate (single-track stations: "nothing to skip").
+- **Experiment E1** is the Mod Settings option "Hide OFF tracks from the game" (off by default).
+- **Compat:** `@if(ModuleExists("RadioXL"))` writes a warning to the log; the module name is unverified.
+
+Debug log lines for the in-game test (Mods > Choombox > Debug log): `catalog:` station and track counts plus one line
+per station (T1); `catalog: receivers report tracks as ...` (which name form the engine uses); `natural:`, `ours:`,
+`segment/none:` per transition (T6, T7, T9); `force (...)` and one second later `verify (...): playing` or
+`NOT playing` (risk 1, E2, E3); `hop:` for station switches (T8); `segments applied:` with muted event and jingle
+counts (T10); `E1:` hidden track count; `store:` whether the three playlist fields were found (risk 4, T12);
+`Radioport restriction ...` (T3, T5); `menu ...` actions (T11).
+
+Not verifiable offline: whether `Resource/Load` hands over the engine's own instances early enough, and whether the
+audio engine reads `blips`, `tracks` and the questphase events again after loading; the behaviour of
+`RequestSongOnRadioStation` (immediate switch, effect on announcement pacing); the reported track-name form; Mod
+Settings writes from gameplay; the popup's look, size and input handling, and whether the radio keeps playing at
+time dilation 0; the delivery of `PlayerAttachRequest` to the system (a `Session/Ready` fallback exists).
