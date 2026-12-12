@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Settings page (Mods > Breach Solver) through Mod Settings. Without Mod
+// Settings installed the defaults below apply. Auto-solve options are not part
+// of v1 (see AutoInput.reds).
+
+module BreachSolver
+
+enum BSPriority {
+  MostDaemons = 0,
+  PreferCategory = 1,
+  Fastest = 2,
+}
+
+enum BSCategory {
+  None = 0,
+  Datamine = 1,
+  Cameras = 2,
+  Turrets = 3,
+  Combat = 4,
+}
+
+public class Settings {
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Enabled")
+  @runtimeProperty("ModSettings.description", "Master switch. Off means the breach minigame is fully vanilla. Applies to the next breach.")
+  public let enabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Priority")
+  @runtimeProperty("ModSettings.description", "Most daemons: upload as many daemons as possible, then the fewest picks. Prefer category: daemons of the chosen category count ten times. Fastest: the fewest picks that upload at least one daemon.")
+  @runtimeProperty("ModSettings.displayValues.MostDaemons", "Most daemons")
+  @runtimeProperty("ModSettings.displayValues.PreferCategory", "Prefer category")
+  @runtimeProperty("ModSettings.displayValues.Fastest", "Fastest")
+  public let priority: BSPriority = BSPriority.MostDaemons;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Preferred category")
+  @runtimeProperty("ModSettings.description", "Used by Prefer category, and to break ties in Fastest. Combat means weapon, neural and cyberware daemons.")
+  @runtimeProperty("ModSettings.displayValues.None", "None")
+  @runtimeProperty("ModSettings.displayValues.Datamine", "Datamine")
+  @runtimeProperty("ModSettings.displayValues.Cameras", "Cameras")
+  @runtimeProperty("ModSettings.displayValues.Turrets", "Turrets")
+  @runtimeProperty("ModSettings.displayValues.Combat", "Combat")
+  public let preferredCategory: BSCategory = BSCategory.None;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Fastest when time is low")
+  @runtimeProperty("ModSettings.description", "When the breach timer is below 25 % at a re-plan, plan for the fewest picks instead.")
+  public let fastestWhenTimerLow: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Show order numbers")
+  @runtimeProperty("ModSettings.description", "Numbers on every cell of the route. When off, only the next cell is marked.")
+  public let showNumbers: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Show summary")
+  @runtimeProperty("ModSettings.description", "One line such as \"5 picks, 3/3 daemons\".")
+  public let showSummary: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.displayName", "Debug log")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports, plus a solver self-test at the start of each breach.")
+  public let debugLog: Bool = false;
+
+  public static func Create() -> ref<Settings> {
+    let s: ref<Settings> = new Settings();
+    BSRegisterSettings(s);
+    return s;
+  }
+
+  public func Release() {
+    BSUnregisterSettings(this);
+  }
+}
+
+// Mod Settings is optional: these compile to no-ops without it.
+@if(ModuleExists("ModSettingsModule"))
+public func BSRegisterSettings(s: ref<Settings>) {
+  ModSettings.RegisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func BSRegisterSettings(s: ref<Settings>) {}
+
+@if(ModuleExists("ModSettingsModule"))
+public func BSUnregisterSettings(s: ref<Settings>) {
+  ModSettings.UnregisterListenerToClass(s);
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func BSUnregisterSettings(s: ref<Settings>) {}
+
+// Category mapping for "Preferred category" [unverified against 2.51 TweakDB data].
+public func BSCategoryMatches(pref: BSCategory, cat: gamedataMinigameCategory) -> Bool {
+  switch pref {
+    case BSCategory.Datamine:
+      return Equals(cat, gamedataMinigameCategory.DataAccess);
+    case BSCategory.Cameras:
+      return Equals(cat, gamedataMinigameCategory.CameraAccess);
+    case BSCategory.Turrets:
+      return Equals(cat, gamedataMinigameCategory.TurretAccess);
+    case BSCategory.Combat:
+      return Equals(cat, gamedataMinigameCategory.WeaponAccess)
+        || Equals(cat, gamedataMinigameCategory.NeuralAccess)
+        || Equals(cat, gamedataMinigameCategory.CyberwareAccess);
+    default:
+      return false;
+  }
+}

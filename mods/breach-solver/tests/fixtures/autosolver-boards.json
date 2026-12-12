@@ -1,0 +1,658 @@
+{
+  "_notice": "Derived from breach-protocol-autosolver (src/core/bp-registry), Copyright (c) 2021 Marcin Cichocki, MIT License. See THIRD_PARTY_NOTICES.md.",
+  "boards": [
+    {
+        "name": "test-data-1",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "1C"], ["E9", "1C"], ["1C", "55", "E9"]],
+        "grid": [
+          "E9", "55", "1C", "55", "E9",
+          "1C", "55", "1C", "1C", "1C",
+          "55", "55", "E9", "1C", "1C",
+          "E9", "1C", "1C", "55", "1C",
+          "55", "1C", "E9", "55", "1C"
+        ]
+    },
+    {
+        "name": "test-data-2",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 4,
+        "daemons": [["55", "1C"], ["1C", "BD", "BD"], ["BD", "1C", "55"]],
+        "grid": [
+          "1C", "BD", "55", "55", "BD",
+          "55", "1C", "E9", "1C", "BD",
+          "1C", "BD", "BD", "55", "BD",
+          "BD", "55", "1C", "E9", "E9",
+          "55", "1C", "BD", "55", "55"
+        ]
+    },
+    {
+        "name": "test-data-3",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["E9", "1C"], ["1C", "BD", "55"]],
+        "grid": [
+          "1C", "BD", "1C", "1C", "BD",
+          "1C", "BD", "55", "1C", "1C",
+          "BD", "E9", "55", "1C", "55",
+          "1C", "1C", "1C", "BD", "E9",
+          "1C", "1C", "1C", "55", "E9"
+        ]
+    },
+    {
+        "name": "test-data-4",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["1C", "FF", "1C", "1C"], ["BD", "E9", "1C", "E9"], ["FF", "FF", "55", "1C"]],
+        "grid": [
+          "7A", "55", "E9", "FF", "1C", "1C", "1C",
+          "FF", "55", "55", "1C", "7A", "FF", "55",
+          "1C", "FF", "FF", "55", "E9", "BD", "55",
+          "1C", "1C", "BD", "7A", "E9", "E9", "BD",
+          "FF", "55", "1C", "1C", "55", "7A", "E9",
+          "7A", "1C", "1C", "7A", "1C", "BD", "E9",
+          "1C", "55", "BD", "1C", "1C", "1C", "1C"
+        ]
+    },
+    {
+        "name": "test-data-5",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 4,
+        "bufferSize": 5,
+        "daemons": [["1C", "55"]],
+        "grid": [
+          "E9", "BD", "55", "1C",
+          "E9", "1C", "BD", "BD",
+          "1C", "BD", "55", "E9",
+          "55", "E9", "1C", "BD"
+        ]
+    },
+    {
+        "name": "test-data-6",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 6,
+        "bufferSize": 6,
+        "daemons": [["55", "1C", "E9"], ["BD", "BD", "FF", "55"]],
+        "grid": [
+          "55", "1C", "BD", "55", "BD", "E9",
+          "55", "BD", "E9", "1C", "1C", "1C",
+          "E9", "FF", "55", "E9", "55", "55",
+          "1C", "1C", "BD", "55", "E9", "FF",
+          "55", "FF", "55", "BD", "1C", "E9",
+          "E9", "E9", "1C", "FF", "BD", "BD"
+        ]
+    },
+    {
+        "name": "test-data-7",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 4,
+        "daemons": [["55", "55"], ["BD", "BD"]],
+        "grid": [
+          "1C", "1C", "BD", "BD", "BD",
+          "55", "BD", "E9", "E9", "E9",
+          "BD", "55", "1C", "55", "1C",
+          "1C", "55", "BD", "55", "1C",
+          "55", "1C", "BD", "55", "1C"
+        ]
+    },
+    {
+        "name": "test-data-8",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "E9", "1C"], ["E9", "55", "1C"], ["55", "BD", "55"], ["1C", "1C", "BD"]],
+        "grid": [
+          "1C", "BD", "BD", "1C", "E9",
+          "E9", "55", "1C", "1C", "E9",
+          "E9", "BD", "BD", "55", "1C",
+          "1C", "55", "1C", "1C", "55",
+          "1C", "E9", "1C", "1C", "1C"
+        ]
+    },
+    {
+        "name": "test-data-9",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 6,
+        "bufferSize": 8,
+        "daemons": [["55", "7A"], ["7A", "1C"], ["1C", "7A", "55"]],
+        "grid": [
+          "55", "1C", "E9", "BD", "BD", "7A",
+          "1C", "BD", "1C", "55", "55", "1C",
+          "1C", "1C", "1C", "7A", "1C", "55",
+          "55", "1C", "E9", "55", "55", "BD",
+          "7A", "1C", "55", "1C", "E9", "1C",
+          "55", "7A", "7A", "7A", "1C", "E9"
+        ]
+    },
+    {
+        "name": "test-data-10",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 8,
+        "daemons": [["55", "E9", "1C"]],
+        "grid": [
+          "E9", "55", "E9", "E9", "1C",
+          "1C", "BD", "1C", "1C", "E9",
+          "BD", "BD", "1C", "1C", "1C",
+          "BD", "1C", "BD", "BD", "55",
+          "55", "BD", "E9", "1C", "E9"
+        ]
+    },
+    {
+        "name": "test-data-11",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 6,
+        "bufferSize": 8,
+        "daemons": [["1C", "BD"], ["55", "1C"]],
+        "grid": [
+          "55", "7A", "7A", "7A", "7A", "1C",
+          "1C", "1C", "55", "1C", "1C", "BD",
+          "7A", "E9", "1C", "7A", "1C", "7A",
+          "1C", "BD", "55", "55", "55", "1C",
+          "E9", "55", "E9", "E9", "7A", "1C",
+          "BD", "55", "BD", "BD", "55", "E9"
+        ]
+    },
+    {
+        "name": "test-data-12",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 6,
+        "bufferSize": 8,
+        "daemons": [["55", "E9"], ["1C", "55", "55"]],
+        "grid": [
+          "55", "1C", "55", "1C", "1C", "55",
+          "BD", "55", "55", "E9", "1C", "55",
+          "55", "55", "1C", "55", "55", "55",
+          "55", "55", "7A", "E9", "7A", "55",
+          "BD", "1C", "55", "E9", "55", "7A",
+          "55", "BD", "55", "BD", "1C", "E9"
+        ]
+    },
+    {
+        "name": "test-data-13",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["BD", "1C"], ["BD", "1C", "1C"], ["1C", "1C", "BD"]],
+        "grid": [
+          "1C", "55", "1C", "BD", "1C",
+          "BD", "1C", "BD", "1C", "1C",
+          "1C", "E9", "BD", "1C", "1C",
+          "BD", "BD", "1C", "55", "E9",
+          "55", "BD", "BD", "1C", "1C"
+        ]
+    },
+    {
+        "name": "test-data-14",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "1C", "E9"], ["BD", "1C", "1C"], ["1C", "BD", "55", "BD"]],
+        "grid": [
+          "E9", "BD", "1C", "E9", "BD",
+          "1C", "1C", "E9", "BD", "BD",
+          "BD", "55", "BD", "BD", "55",
+          "E9", "1C", "BD", "1C", "55",
+          "55", "BD", "1C", "1C", "55"
+        ]
+    },
+    {
+        "name": "test-data-15",
+        "source": "src/core/bp-registry/test-data.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["BD", "1C", "BD"], ["BD", "BD", "BD"], ["BD", "BD"]],
+        "grid": [
+          "BD", "BD", "E9", "1C", "E9",
+          "1C", "E9", "BD", "1C", "55",
+          "55", "55", "BD", "1C", "BD",
+          "1C", "BD", "1C", "1C", "BD",
+          "1C", "55", "55", "1C", "55"
+        ]
+    },
+    {
+        "name": "registry-custom/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["55", "1C", "1C"], ["1C", "1C"], ["1C", "E9", "1C", "E9"]],
+        "grid": [
+          "E9", "1C", "55", "1C", "55",
+          "1C", "1C", "55", "E9", "55",
+          "1C", "1C", "55", "E9", "1C",
+          "BD", "1C", "1C", "1C", "55",
+          "1C", "55", "1C", "55", "BD"
+        ]
+    },
+    {
+        "name": "registry-custom/2",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 13,
+        "daemons": [["55", "FF", "BD"], ["BD", "BD", "1C"], ["1C", "1C", "55"]],
+        "grid": [
+          "BD", "1C", "FF", "1C", "1C", "BD", "55",
+          "FF", "BD", "1C", "7A", "E9", "FF", "BD",
+          "7A", "BD", "1C", "1C", "1C", "E9", "E9",
+          "55", "E9", "1C", "55", "BD", "7A", "BD",
+          "7A", "7A", "FF", "1C", "55", "1C", "E9",
+          "7A", "BD", "1C", "1C", "1C", "55", "55",
+          "1C", "7A", "55", "55", "E9", "BD", "BD"
+        ]
+    },
+    {
+        "name": "registry-1024x768/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 9,
+        "daemons": [["7A", "55", "7A"], ["7A", "1C"]],
+        "grid": [
+          "7A", "55", "1C", "E9", "E9", "7A", "7A",
+          "FF", "1C", "7A", "1C", "7A", "E9", "7A",
+          "7A", "FF", "7A", "7A", "55", "1C", "1C",
+          "E9", "1C", "55", "55", "55", "BD", "7A",
+          "1C", "55", "E9", "55", "55", "E9", "1C",
+          "55", "FF", "1C", "7A", "55", "BD", "1C",
+          "1C", "7A", "55", "7A", "7A", "FF", "55"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["55", "1C", "BD", "55"], ["1C", "FF", "55"], ["55", "55", "E9", "55"]],
+        "grid": [
+          "1C", "7A", "FF", "E9", "FF", "1C", "7A",
+          "1C", "55", "FF", "1C", "55", "1C", "55",
+          "1C", "7A", "7A", "1C", "55", "E9", "55",
+          "FF", "55", "E9", "55", "BD", "FF", "7A",
+          "55", "55", "55", "55", "E9", "55", "BD",
+          "55", "E9", "FF", "1C", "1C", "BD", "BD",
+          "1C", "7A", "BD", "7A", "1C", "55", "55"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/2",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["E9", "1C", "55"], ["7A", "1C", "E9"], ["E9", "1C", "E9", "E9"]],
+        "grid": [
+          "E9", "1C", "BD", "55", "E9", "BD", "1C",
+          "55", "E9", "E9", "1C", "E9", "1C", "55",
+          "FF", "E9", "1C", "FF", "55", "BD", "7A",
+          "7A", "E9", "BD", "55", "1C", "E9", "FF",
+          "1C", "1C", "E9", "1C", "FF", "7A", "7A",
+          "1C", "E9", "1C", "7A", "BD", "7A", "1C",
+          "7A", "FF", "E9", "7A", "1C", "1C", "55"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/3",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["E9", "55"], ["E9", "1C", "E9"], ["BD", "1C", "E9"]],
+        "grid": [
+          "55", "BD", "1C", "55", "1C",
+          "1C", "E9", "1C", "55", "BD",
+          "BD", "1C", "E9", "E9", "55",
+          "BD", "BD", "1C", "E9", "55",
+          "E9", "BD", "BD", "55", "1C"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/4",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "E9", "55", "1C"], ["BD", "1C", "1C"]],
+        "grid": [
+          "55", "1C", "55", "E9", "1C",
+          "E9", "1C", "BD", "55", "BD",
+          "55", "55", "E9", "55", "55",
+          "E9", "1C", "55", "BD", "BD",
+          "1C", "E9", "1C", "1C", "E9"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/5",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["BD", "BD"], ["1C", "1C", "E9"], ["1C", "BD", "E9"]],
+        "grid": [
+          "55", "55", "1C", "BD", "BD",
+          "55", "1C", "E9", "1C", "1C",
+          "E9", "1C", "BD", "55", "E9",
+          "1C", "1C", "1C", "E9", "BD",
+          "BD", "55", "BD", "BD", "1C"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/ar",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "1C", "E9"], ["E9", "1C"], ["1C", "1C", "55"]],
+        "grid": [
+          "1C", "1C", "55", "1C", "BD",
+          "55", "1C", "BD", "1C", "1C",
+          "E9", "55", "55", "1C", "1C",
+          "1C", "E9", "1C", "1C", "BD",
+          "1C", "1C", "BD", "E9", "BD"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/th",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["E9", "BD", "1C"], ["BD", "FF", "BD", "E9"], ["1C", "E9", "BD", "BD"]],
+        "grid": [
+          "FF", "1C", "E9", "BD", "FF", "1C", "E9",
+          "E9", "BD", "BD", "BD", "FF", "55", "FF",
+          "55", "7A", "E9", "7A", "55", "1C", "7A",
+          "55", "E9", "BD", "1C", "1C", "E9", "E9",
+          "FF", "1C", "BD", "E9", "FF", "1C", "1C",
+          "BD", "1C", "BD", "1C", "BD", "7A", "BD",
+          "55", "1C", "E9", "E9", "55", "1C", "BD"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/ja",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "E9"], ["55", "BD", "E9"], ["E9", "BD", "55"]],
+        "grid": [
+          "BD", "E9", "1C", "BD", "55",
+          "55", "1C", "1C", "BD", "E9",
+          "E9", "55", "1C", "1C", "BD",
+          "E9", "1C", "BD", "55", "55",
+          "55", "1C", "1C", "E9", "55"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/ko",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "55", "BD"], ["55", "E9", "55"], ["E9", "55", "55"]],
+        "grid": [
+          "55", "E9", "E9", "BD", "1C",
+          "BD", "BD", "55", "55", "55",
+          "55", "55", "BD", "55", "55",
+          "1C", "55", "1C", "E9", "55",
+          "E9", "55", "BD", "BD", "E9"
+        ]
+    },
+    {
+        "name": "registry-1920x1080/zh-CN",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["1C", "55"], ["1C", "1C"], ["55", "55", "1C", "BD"]],
+        "grid": [
+          "1C", "BD", "55", "1C", "1C",
+          "55", "55", "1C", "55", "55",
+          "1C", "1C", "1C", "55", "BD",
+          "BD", "E9", "1C", "E9", "1C",
+          "E9", "55", "BD", "55", "E9"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 4,
+        "bufferSize": 5,
+        "daemons": [["1C", "55"]],
+        "grid": [
+          "E9", "BD", "55", "1C",
+          "E9", "1C", "BD", "BD",
+          "1C", "BD", "55", "E9",
+          "55", "E9", "1C", "BD"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/2",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 6,
+        "bufferSize": 7,
+        "daemons": [["1C", "E9", "1C", "1C", "1C", "BD"]],
+        "grid": [
+          "E9", "1C", "55", "1C", "1C", "7A",
+          "1C", "55", "7A", "1C", "7A", "7A",
+          "1C", "55", "55", "E9", "55", "55",
+          "55", "E9", "7A", "1C", "BD", "1C",
+          "7A", "1C", "E9", "1C", "7A", "55",
+          "55", "E9", "55", "7A", "55", "1C"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/3",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 9,
+        "daemons": [["55", "FF"], ["1C", "FF"], ["BD", "1C"], ["55", "1C", "BD"]],
+        "grid": [
+          "7A", "BD", "FF", "7A", "E9", "1C", "55",
+          "7A", "7A", "1C", "FF", "55", "55", "55",
+          "FF", "BD", "FF", "FF", "1C", "55", "BD",
+          "E9", "FF", "55", "BD", "FF", "1C", "1C",
+          "7A", "7A", "FF", "55", "1C", "55", "E9",
+          "E9", "1C", "55", "BD", "FF", "BD", "BD",
+          "7A", "BD", "BD", "7A", "BD", "FF", "1C"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/4",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 9,
+        "daemons": [["7A", "1C", "1C"], ["E9", "55"], ["1C", "1C"], ["7A", "7A"], ["1C", "1C", "55"], ["55", "E9", "7A"], ["1C", "55", "FF"]],
+        "grid": [
+          "7A", "BD", "E9", "55", "7A", "55", "55",
+          "FF", "BD", "7A", "1C", "1C", "1C", "BD",
+          "7A", "1C", "7A", "55", "1C", "1C", "FF",
+          "1C", "1C", "55", "FF", "E9", "55", "7A",
+          "1C", "55", "55", "1C", "7A", "7A", "55",
+          "7A", "55", "55", "E9", "1C", "55", "FF",
+          "55", "55", "55", "BD", "E9", "1C", "55"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/ar",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["1C", "55", "1C"], ["55", "1C", "55"], ["7A", "7A", "55", "BD", "55"]],
+        "grid": [
+          "1C", "55", "1C", "FF", "FF", "BD", "7A",
+          "55", "55", "55", "7A", "BD", "7A", "1C",
+          "7A", "BD", "BD", "FF", "FF", "FF", "55",
+          "1C", "55", "55", "1C", "55", "1C", "55",
+          "55", "1C", "7A", "55", "1C", "7A", "55",
+          "E9", "E9", "55", "7A", "BD", "BD", "7A",
+          "55", "55", "1C", "BD", "1C", "55", "E9"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/ja",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["7A", "7A", "1C"], ["7A", "1C", "E9", "1C"], ["1C", "FF", "FF", "7A"]],
+        "grid": [
+          "E9", "FF", "FF", "55", "55", "FF", "7A",
+          "7A", "7A", "1C", "E9", "7A", "7A", "1C",
+          "7A", "7A", "7A", "FF", "E9", "E9", "55",
+          "55", "BD", "7A", "1C", "1C", "FF", "BD",
+          "E9", "BD", "1C", "1C", "FF", "FF", "7A",
+          "1C", "1C", "55", "FF", "7A", "1C", "7A",
+          "7A", "1C", "1C", "7A", "55", "1C", "7A"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/ko",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["FF", "55", "55"], ["7A", "7A", "BD"], ["7A", "1C", "1C", "55"]],
+        "grid": [
+          "55", "FF", "1C", "55", "7A", "7A", "FF",
+          "BD", "7A", "BD", "55", "55", "7A", "55",
+          "E9", "7A", "FF", "BD", "E9", "1C", "55",
+          "7A", "55", "1C", "55", "1C", "1C", "55",
+          "1C", "FF", "1C", "BD", "BD", "1C", "BD",
+          "55", "7A", "BD", "55", "E9", "1C", "BD",
+          "FF", "FF", "7A", "FF", "7A", "7A", "55"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/th",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["1C", "1C", "55"], ["1C", "E9", "1C", "1C"], ["7A", "E9", "FF", "1C"]],
+        "grid": [
+          "FF", "1C", "55", "55", "FF", "7A", "FF",
+          "1C", "1C", "1C", "1C", "FF", "E9", "1C",
+          "55", "1C", "55", "BD", "BD", "1C", "E9",
+          "7A", "7A", "BD", "7A", "7A", "E9", "E9",
+          "1C", "1C", "7A", "1C", "E9", "E9", "7A",
+          "7A", "1C", "FF", "55", "E9", "1C", "E9",
+          "7A", "BD", "1C", "1C", "1C", "55", "FF"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/zh-CN",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["1C", "FF", "7A", "7A"], ["7A", "E9", "55"], ["55", "BD", "FF", "BD", "7A"]],
+        "grid": [
+          "7A", "1C", "7A", "BD", "55", "1C", "BD",
+          "1C", "FF", "7A", "1C", "55", "7A", "1C",
+          "7A", "E9", "55", "7A", "E9", "7A", "55",
+          "BD", "55", "55", "55", "55", "E9", "55",
+          "55", "55", "1C", "1C", "55", "7A", "BD",
+          "BD", "E9", "7A", "BD", "BD", "55", "FF",
+          "1C", "1C", "E9", "1C", "7A", "E9", "1C"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/g050",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["BD", "BD"], ["E9", "BD"], ["55", "1C", "E9"]],
+        "grid": [
+          "55", "55", "1C", "E9", "BD",
+          "1C", "E9", "55", "55", "1C",
+          "E9", "E9", "BD", "1C", "1C",
+          "BD", "1C", "BD", "BD", "55",
+          "BD", "1C", "E9", "BD", "BD"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/g150",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 7,
+        "daemons": [["55", "55", "1C"], ["1C", "55", "E9"], ["E9", "1C", "1C", "1C"]],
+        "grid": [
+          "55", "E9", "55", "1C", "1C",
+          "BD", "1C", "1C", "55", "55",
+          "1C", "55", "E9", "1C", "1C",
+          "BD", "55", "1C", "55", "1C",
+          "BD", "1C", "1C", "1C", "55"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/patch-2.1g-default",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["BD", "7A"], ["7A", "BD"], ["55", "7A", "7A"]],
+        "grid": [
+          "1C", "7A", "55", "7A", "1C", "55", "BD",
+          "55", "BD", "E9", "55", "E9", "BD", "1C",
+          "55", "FF", "E9", "7A", "E9", "BD", "FF",
+          "55", "BD", "7A", "FF", "7A", "E9", "BD",
+          "E9", "7A", "E9", "55", "1C", "7A", "7A",
+          "E9", "1C", "55", "BD", "E9", "7A", "BD",
+          "7A", "7A", "7A", "7A", "1C", "55", "1C"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/patch-2.1g-max",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["FF", "7A"], ["1C", "E9"], ["1C", "55", "1C"]],
+        "grid": [
+          "7A", "1C", "7A", "1C", "1C", "55", "7A",
+          "1C", "55", "E9", "55", "55", "FF", "1C",
+          "FF", "7A", "7A", "55", "E9", "BD", "55",
+          "55", "1C", "7A", "FF", "55", "7A", "55",
+          "BD", "1C", "BD", "7A", "1C", "BD", "7A",
+          "FF", "55", "FF", "1C", "FF", "1C", "E9",
+          "FF", "1C", "55", "1C", "7A", "1C", "55"
+        ]
+    },
+    {
+        "name": "registry-2560x1440/patch-2.1g-min",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["1C", "7A"], ["E9", "7A"], ["7A", "E9", "E9"]],
+        "grid": [
+          "BD", "1C", "55", "7A", "FF", "BD", "E9",
+          "1C", "E9", "E9", "E9", "1C", "1C", "7A",
+          "E9", "BD", "FF", "BD", "1C", "1C", "55",
+          "1C", "1C", "1C", "1C", "7A", "E9", "FF",
+          "1C", "55", "BD", "55", "7A", "7A", "7A",
+          "FF", "E9", "55", "1C", "7A", "E9", "E9",
+          "E9", "7A", "E9", "E9", "1C", "BD", "7A"
+        ]
+    },
+    {
+        "name": "registry-3440x1440/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 7,
+        "bufferSize": 8,
+        "daemons": [["BD", "BD"], ["1C", "1C"], ["1C", "FF"], ["FF", "1C"]],
+        "grid": [
+          "FF", "7A", "55", "FF", "55", "7A", "FF",
+          "7A", "1C", "1C", "E9", "1C", "BD", "1C",
+          "7A", "55", "1C", "1C", "E9", "1C", "7A",
+          "7A", "55", "7A", "E9", "BD", "BD", "BD",
+          "55", "1C", "FF", "E9", "1C", "1C", "FF",
+          "7A", "1C", "1C", "7A", "E9", "1C", "1C",
+          "FF", "7A", "E9", "1C", "55", "1C", "1C"
+        ]
+    },
+    {
+        "name": "registry-3840x2160/1",
+        "source": "src/core/bp-registry/registry.json",
+        "size": 5,
+        "bufferSize": 4,
+        "daemons": [["55", "1C"], ["1C", "1C"]],
+        "grid": [
+          "1C", "55", "BD", "1C", "1C",
+          "55", "BD", "1C", "1C", "55",
+          "1C", "BD", "BD", "55", "55",
+          "1C", "BD", "BD", "1C", "55",
+          "1C", "55", "55", "BD", "1C"
+        ]
+    }
+  ]
+}

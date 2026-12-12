@@ -1,0 +1,271 @@
+{
+  "_notice": "Hand-made edge cases for breach-solver. Symbols use the Autosolver hex codes. 'expected' is the optimal score (checked against the exhaustive oracle where feasible); null means no route. 'picks' are [row, column] cells already entered.",
+  "boards": [
+    {
+        "name": "overlap-chain",
+        "description": "Two daemons fit in a buffer of 3 only when they overlap (1C 55 + 55 BD).",
+        "size": 5,
+        "bufferSize": 3,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55"], ["55", "BD"]],
+        "expected": {"weight": 2, "picks": 3}
+    },
+    {
+        "name": "overlap-three",
+        "description": "Three daemons chain through overlaps into one 4-symbol string (1C 55 BD 7A).",
+        "size": 5,
+        "bufferSize": 4,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "FF", "FF", "FF", "E9",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "FF", "FF", "FF", "E9",
+          "E9", "E9", "FF", "7A", "E9"
+        ],
+        "daemons": [["1C", "55"], ["55", "BD"], ["BD", "7A"]],
+        "expected": {"weight": 3, "picks": 4}
+    },
+    {
+        "name": "containment-and-duplicate",
+        "description": "55 BD is inside 1C 55 BD; 1C 55 appears twice. All four upload with 3 picks.",
+        "size": 5,
+        "bufferSize": 5,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55", "BD"], ["55", "BD"], ["1C", "55"], ["1C", "55"]],
+        "expected": {"weight": 4, "picks": 3}
+    },
+    {
+        "name": "impossible-symbol",
+        "description": "FF is not on the grid, so the first daemon can never be uploaded.",
+        "size": 5,
+        "bufferSize": 6,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["FF", "1C"], ["1C", "55"]],
+        "expected": {"weight": 1, "picks": 2}
+    },
+    {
+        "name": "buffer-too-small",
+        "description": "The only daemon is longer than the buffer: no route.",
+        "size": 5,
+        "bufferSize": 3,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55", "BD", "E9"]],
+        "expected": null
+    },
+    {
+        "name": "buffer-forces-choice",
+        "description": "1C 55 and BD 7A share nothing; a buffer of 3 fits only one of them.",
+        "size": 5,
+        "bufferSize": 3,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "7A",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55"], ["BD", "7A"]],
+        "expected": {"weight": 1, "picks": 2}
+    },
+    {
+        "name": "start-row-filler",
+        "description": "55 is not in row 0, so the plan needs one filler pick in row 0 first.",
+        "size": 5,
+        "bufferSize": 4,
+        "grid": [
+          "E9", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "55", "E9", "E9", "BD",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["55", "BD"]],
+        "expected": {"weight": 1, "picks": 3}
+    },
+    {
+        "name": "start-row-no-room",
+        "description": "Same board, buffer 2: the filler leaves no room, so no route.",
+        "size": 5,
+        "bufferSize": 2,
+        "grid": [
+          "E9", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "55", "E9", "E9", "BD",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["55", "BD"]],
+        "expected": null
+    },
+    {
+        "name": "naive-matcher",
+        "description": "1C 1C 55: the plan must not rely on a repeated first symbol (naive matcher), see solver_ref.daemon_done.",
+        "size": 5,
+        "bufferSize": 4,
+        "grid": [
+          "1C", "E9", "7A", "7A", "7A",
+          "7A", "7A", "55", "7A", "7A",
+          "1C", "7A", "7A", "1C", "7A",
+          "7A", "1C", "1C", "7A", "7A",
+          "7A", "7A", "7A", "55", "7A"
+        ],
+        "daemons": [["1C", "1C", "55"]],
+        "expected": {"weight": 1, "picks": 4}
+    },
+    {
+        "name": "resume-on-path",
+        "description": "Resume after two picks (0,0) (2,0) that already match 1C 55: one more pick finishes 1C 55 BD.",
+        "size": 5,
+        "bufferSize": 5,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55", "BD"]],
+        "picks": [[0, 0], [2, 0]],
+        "expected": {"weight": 1, "picks": 1}
+    },
+    {
+        "name": "resume-off-path",
+        "description": "Resume after an off-path pick (0,1): the plan starts again from column 1.",
+        "size": 5,
+        "bufferSize": 6,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "BD",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "1C", "7A", "7A", "55",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55", "BD"]],
+        "picks": [[0, 1]],
+        "expected": {"weight": 1, "picks": 3}
+    },
+    {
+        "name": "resume-uses-buffer-suffix",
+        "description": "The codes so far end in 1C; the plan continues the daemon 1C 55 from there.",
+        "size": 5,
+        "bufferSize": 3,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55"]],
+        "picks": [[0, 0]],
+        "expected": {"weight": 1, "picks": 1}
+    },
+    {
+        "name": "inactive-daemons",
+        "description": "The game reports daemon 0 as uploaded (perk) and daemon 1 as impossible: only daemon 2 counts.",
+        "size": 5,
+        "bufferSize": 6,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55"], ["55", "BD"], ["1C", "55", "BD"]],
+        "active": [false, false, true],
+        "expected": {"weight": 1, "picks": 3}
+    },
+    {
+        "name": "seven-by-seven",
+        "description": "7x7 grid, four daemons, buffer 7.",
+        "size": 7,
+        "bufferSize": 7,
+        "grid": [
+          "1C", "BD", "E9", "55", "7A", "FF", "1C",
+          "55", "1C", "7A", "BD", "E9", "FF", "BD",
+          "BD", "FF", "55", "1C", "E9", "7A", "55",
+          "7A", "E9", "1C", "FF", "BD", "55", "1C",
+          "FF", "55", "BD", "7A", "1C", "E9", "1C",
+          "E9", "55", "1C", "FF", "BD", "7A", "55",
+          "1C", "7A", "BD", "55", "E9", "FF", "E9"
+        ],
+        "daemons": [["1C", "BD", "55"], ["55", "FF", "7A"], ["7A", "E9"], ["BD", "55", "1C"]],
+        "expected": {"weight": 3, "picks": 6}
+    },
+    {
+        "name": "prefer-category",
+        "description": "Weights 10/1/1: the heavy daemon wins over the two light ones that cannot share the buffer with it.",
+        "size": 5,
+        "bufferSize": 4,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "FF",
+          "E9", "7A", "7A", "7A", "7A",
+          "7A", "E9", "E9", "E9", "E9"
+        ],
+        "daemons": [["1C", "55"], ["BD", "7A"], ["1C", "55", "FF"]],
+        "weights": [1, 1, 10],
+        "expected": {"weight": 11, "picks": 3}
+    },
+    {
+        "name": "fastest",
+        "description": "Fastest objective: the 2-pick daemon beats the 3-daemon plan.",
+        "size": 5,
+        "bufferSize": 6,
+        "grid": [
+          "1C", "E9", "E9", "E9", "E9",
+          "E9", "7A", "7A", "7A", "7A",
+          "55", "E9", "E9", "BD", "55",
+          "E9", "7A", "7A", "7A", "7A",
+          "E9", "7A", "7A", "7A", "7A"
+        ],
+        "daemons": [["1C", "55"], ["1C", "55", "BD"], ["55", "BD", "E9"]],
+        "objective": "fastest",
+        "expected": {"weight": 1, "picks": 2}
+    },
+    {
+        "name": "eight-by-eight-b12",
+        "description": "8x8 grid with buffer 12 (modded sizes): checks the solver stays within its node budget.",
+        "size": 8,
+        "bufferSize": 12,
+        "grid": [
+          "1C", "BD", "E9", "55", "7A", "FF", "1C", "55",
+          "55", "1C", "7A", "BD", "E9", "FF", "BD", "7A",
+          "BD", "FF", "55", "1C", "E9", "7A", "55", "FF",
+          "7A", "E9", "1C", "FF", "BD", "55", "1C", "E9",
+          "FF", "55", "BD", "7A", "1C", "E9", "1C", "BD",
+          "E9", "55", "1C", "FF", "BD", "7A", "55", "1C",
+          "1C", "7A", "BD", "55", "E9", "FF", "E9", "7A",
+          "BD", "55", "E9", "7A", "1C", "FF", "55", "BD"
+        ],
+        "daemons": [["1C", "BD", "55", "E9"], ["55", "FF", "7A", "1C"], ["7A", "E9", "1C", "BD"], ["BD", "55", "1C", "FF"]],
+        "expected": {"weight": 3, "picks": 10}
+    }
+  ]
+}

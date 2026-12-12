@@ -2,8 +2,9 @@
 
 # breach-solver: design
 
-Status: design only, nothing is implemented yet. Research date: 2026-12. Items marked **[unverified]** must be
-checked in the game or in the script dump before they are built on.
+Status: v1 (highlight) implemented, not yet tested in the game; see "Implementation notes" at the end for where the
+code deviates from this design. Research date: 2026-12. Items marked **[unverified]** must be checked in the game or in
+the script dump before they are built on.
 
 ## 1. Goal, scope, modes, settings
 
@@ -367,3 +368,62 @@ Script dump 2.5: codeberg.org/adamsmasher/cyberpunk. RTTI: nativedb.red4ext.com 
 WopsS/RED4ext.SDK headers. Mods: github.com/m1nsook/CP2077 (`Daemon/`), github.com/m1nsook/m1arc
 (`docs/BREACH_INPUT.md`), github.com/marcincichocki/breach-protocol-autosolver, Nexus 3071, 31746, 38807, 39379.
 Frameworks: github.com/jackhumbert/mod_settings, github.com/jackhumbert/cyberpunk2077-input-loader.
+
+## Implementation notes (v1, 2026-12-12)
+
+Only the points where the code differs from the design above, or where the design had open details.
+
+**Verified against the 2.51 script bundle** (decompiled with redscript-cli 1.0.5, and the mod compiles against it):
+`HackingMinigameGameController` `OnInitialize`, `OnPositionSelected(position: Vector2)`, `OnGameStateChanged(value:
+Int32)`, `OnUninitialize`, `GetProgramsChains()`, `GetUnlockablePrograms()`, `IsWhitelistEnabled()`;
+`MinigameGenerationRule.minigameController` and `OnProcessRule(size: Uint32, out grid: [[GridCell]])`; `MinigameData`
+(`gridSize`, `bufferSize`, `rules`, ...); `CharactersChain` (`rarities: [Uint32]`, `matchedValues`, `ownerId`,
+`isFulfilled`, `isPossible`); `UnlockableProgram` (`hidden`, `isFulfilled`, `programTweakID`); `HackingMinigameDef`
+(`MinigameDefaults`, `State`, `TimerLeftPercent`); `HackingMinigameState` 0..3. The member names of the controller
+and of `MinigameGenerationRule` are identical to the 2.5 dump. Differences found: script code sees only
+`GridCell.rarityValue` and `currentTrap` (no `isActive`), and redscript 1.0.5 requires the `OnProcessRule` override
+to be `public` (it rejects `protected` with LESS_VISIBLE_OVERRIDE, although decompilers print `protected`).
+
+**Structure (section 6):**
+
+- `Session` is a plain class held by `@addField(HackingMinigameGameController) bsSession`, not a ScriptableSystem.
+  It lives exactly as long as the minigame UI, so there is no system attach timing to handle.
+- Ticks: an ink animation (`inkAnimTransparency`, 0.01 s) on our own 1x1 `BreachSolver_Ticker` canvas under the
+  controller root; the `OnFinish` callback goes to `Session.OnTick`. No `@addMethod` on the controller, no DelaySystem.
+- No Codeware. The grid is found by Daemon's 2.5 widget path first, then by a bounded breadth-first search for an
+  `inkUniformGrid` with `GetWrappingWidgetCount() == n` and at least n*n children. Widgets are created with `new` and
+  attached with `Reparent` (vanilla natives). The sibling-grid fallback for cells that are not compound widgets is not
+  implemented; such cells are skipped and logged.
+- Logging uses the vanilla `FTLog` native; `ModLog` is not in the vanilla bundle and does not compile with the CLI.
+  Where `FTLog` output lands in 2.51 with redscript 1.0.5 is **[unverified]**.
+- Settings: the AutoSolve fields (`mode`, `autoTrigger`, `autoHotkey`, `autoStepDelayMs`) and `r6/input/BreachSolver.xml`
+  are absent in v1. Added `fastestWhenTimerLow` (decision 6, default off). Mod Settings is optional: registration is
+  behind `@if(ModuleExists("ModSettingsModule"))`, so the mod compiles and runs with defaults without it.
+- Daemons are read from `GetProgramsChains()` at plan time (after the capture and after every off-path pick), not
+  inside `OnProcessRule`; the rule copies only the grid. Weights of 10 for the preferred category apply when the
+  priority is Prefer category or Fastest.
+- `AutoInput.reds` is a documented stub (`BSAutoSolveAvailable()` returns false).
+
+**Solver (section 4):**
+
+- Daemon matching uses a conservative "naive" matcher: on a wrong symbol the progress resets, and the symbol counts as
+  a new start if it equals the daemon's first symbol. It is never more permissive than substring matching. Which rule
+  the game uses is **[unverified]**; with Debug log on, each pick compares our progress with `matchedValues`.
+- Wildcards (filler picks) are allowed only at breaks: before the first daemon and where a daemon follows without
+  overlap. When resuming, a target may overlap the suffix of the codes entered so far (then no filler before it).
+- Ranking: each subset gets a bound = weight already uploaded + every remaining daemon contained in a member (children
+  and duplicates included). Variants are sorted by bound (descending), length (ascending), generation order. The
+  search is branch and bound: every complete plan is re-scored with the matcher and updates the best result; a DFS
+  stops early only when a plan reaches its variant's bound. Weighted objectives go class by class (equal bound),
+  shortest length first; Fastest goes length by length. This replaced a first draft that ranked by the weight of the
+  merged string, which missed plans when a filler broke an accidental daemon.
+- Targets are not de-duplicated (only correctness matters, duplicates cost a few nodes).
+- Limits: 8 distinct daemons (highest weight first), buffer 30, 4000 nodes per UI tick, 1.5 M nodes in total (then
+  the best plan so far, marked "not proven optimal").
+- Measured node counts (Python reference, random boards): n = 7, B = 8, 4 daemons: median about 100, maximum about
+  1 200; n = 8, B = 12, 4 daemons: maximum about 6 200. All 44 Autosolver boards need fewer than 3 000.
+
+**Tests (section 7):** `unittest` instead of pytest (stdlib only). The suite checks 240 random boards against the
+exhaustive oracle (plus a one-off run of 3 000 boards with no mismatch), all 44 Autosolver boards (oracle on the 24
+small ones), 17 hand-made edge cases and sliced-versus-one-shot equality. The in-game self-test runs 3 embedded edge
+cases when Debug log is on.
