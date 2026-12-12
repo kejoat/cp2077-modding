@@ -1,0 +1,294 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# choombox: design
+
+Status: research and design only, nothing is implemented. Research date: 2026-12. Scripts were checked against the
+2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
+(`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
+from the REDmod tweak sources shipped with the game. **[unverified]** = not confirmed in game or data;
+**[RadioXL]** = measured by the RadioXL author (MIT, github spuddeh/cp2077-radio-xl), not by us.
+
+Goal (issue #14): one radio manager that replaces Better Vehicle Radio, Skip Radio Song and similar mods. It works in
+vehicles and on foot (Radioport), has settings in Mod Settings, a native-looking in-game menu (on / VIP / off per
+track), weighted shuffle modes and a skip key, and reads every station and track from game data at runtime.
+
+## 1. Verified vanilla mechanics
+
+### 1.1 Stations
+
+- The dial (15 stations + "No station") is the `RadioStation` TweakDB package: `index` (UI order 0-14), `displayName`
+  (LocKey), `icon`. Script: `RadioStation_Record.DisplayName()/Icon()/Index()`. No track data in TweakDB.
+- The vanilla popup builds its list with `VehiclesManagerDataHelper.GetRadioStations(player)` (a list CDPR maintains
+  per patch; 2.51 includes `RadioStation.HKGN`). UI index ↔ engine enum: `RadioStationDataProvider`
+  (`GetRadioStationByUIIndex`, `GetStationNameByIndex(i, isUI)`, `GetStationName(ERadioStationList)`).
+- `ERadioStationList` has 15 values (0 AGGRO_INDUSTRIAL ... 14 EDGE_RUNNERS). In 2.51 UI index 10 is HKGN and maps
+  to enum 14, audio station `radio_station_15_edgerunners`.
+- The audio identity of a station is a CName such as `radio_station_01_att_rock`; every receiver and `AudioSystem`
+  uses it.
+
+### 1.2 Tracks (audio metadata, not TweakDB)
+
+- `base\sound\metadata\cooked_metadata.audio_metadata` (`audioCookedMetadataResource.entries`) holds:
+  - 18 `audioRadioStationMetadata` (`name`, `tracks: [CName]` = track events, `blips` = station idents,
+    `speaker` = Stanley / MaximumMike / Ash / Kurtz / PoliceDispatch);
+  - one `audioRadioTracksMetadata` with 201 `audioRadioTrack` (`trackEventName`, `localizationKey`,
+    `primaryLocKey: Uint64`, `isStreamingFriendly`; 52 tracks are flagged not streaming-friendly);
+  - one `audioRadioStationMetadataMap` (the station roster incl. `radio_station_police`, `radio_station_kurtz`).
+- `ep1\...\cooked_metadata.audio_metadata` (Phantom Liberty) adds no stations or tracks: PL-era songs live in the base
+  file since 2.0. It only adds 8 venue playlists (`audioPlaylistMetadata`, e.g. stadium, clubs).
+- The engine reports the playing track as a CName built from `primaryLocKey`: `GetLocalizedTextByKey(name)` gives the
+  title (`VehicleSummonWidgetGameController.TryShowVehicleRadioNotification`). Matching back to a track uses that key.
+- Quest variant: `radio_station_05_pop_completed_sq017` = Body Heat + 2 Kerry/Us Cracks songs
+  (`mus_radio_05_pop_user_friendly`, `..._off_the_leash`). The unlock fact `sq017_enable_kerry_usc_radio_songs` comes
+  from RadioXL **[unverified]**.
+
+### 1.3 Playback and receivers
+
+- **Vehicle radio:** `VehicleObject.ToggleRadioReceiver`, `SetRadioReceiverStation(enumIndex)`,
+  `NextRadioReceiverStation`, `IsRadioReceiverActive`, `GetCurrentRadioIndex`, `GetRadioReceiverStationName`,
+  `GetRadioReceiverTrackName`. `VehicleComponent.OnVehicleRadioEvent` handles toggle/station events. A native
+  `VehicleRadioSongChanged` UI event drives the song notification.
+- **Radioport** (`PocketRadio`, owned by `PlayerPuppet`; it came with patch 2.1 per prior-art changelogs, not 2.0): it
+  plays through the audio switch `radio_port_station` = station name on `pocket_radio_emitter`.
+  `GetTrackName()` = `GetRadioStationCurrentTrackName(stationName)`. Restrictions (clubs, phone calls, fast travel
+  blocks, quest content lock, metro, `VehicleScene`) turn it off. Settings `/gameplay/radioport`: `sync_to_car`,
+  `enable_cycling`, `save_station`. In a vehicle it ignores events unless synced. On the metro the train's vehicle
+  receiver plays.
+- **Station switch** for either receiver: `QuickSlotsManager.SendRadioEvent(toggle, setStation, uiIndex)`, the path
+  the vanilla popup uses.
+- **Forcing a track:** `AudioSystem.RequestSongOnRadioStation(stationName, trackEvent)` (native, unused by vanilla
+  scripts). It switches immediately **[RadioXL]**. Quests do the same via `questRadioSongNodeType`: 7 nodes in
+  `radio_content.questphase` force Att Rock songs, one of them `mus_radio_01_attrock_whos_ready`, which is in no
+  station's list.
+- **How the next track is chosen:** natively. No script hook exists. The engine keeps a remaining list per station,
+  draws from it at random and refills it when it is empty (shuffle bag, no repeats until all played) **[RadioXL]**. So
+  vanilla already shuffles within a station (issue item d). Stations run on a clock: tuning in lands mid-song.
+- **Streamer mode:** setting `StreamerMode` (`/audio/misc`). Choombox filters the 52 flagged tracks the same way.
+
+### 1.4 Ads, news, DJ talk, idents
+
+- **Idents/jingles** ("blips"): per station `audioRadioStationMetadata.blips` (0-5 per station). Played natively
+  between songs.
+- **News, ads, DJ talk** are a quest graph, `base\media\radio\radio_content.questphase`: 672
+  `questRadioAnnouncementNodeType` nodes, each with `radioStationEvents` (`announcementScene`, `sceneInput`,
+  `speaker`, `queueAnnouncement`, `blockSignal`). Targets: `stanleys_radio_station_closest_to_the_player` (539),
+  Max Mike (54), Kurtz (44), `radio_station_12_growl_fm` (35). Scenes: `radio_00_news` (474), `radio_01_conspiracy`,
+  `radio_growl`, PL `ep1_radio_03_kurt`/`05_news`/`06_n54`/`07_wns`, N54/WNS/YBIMB fluff. Gated by game time, facts and
+  `questRadio_ConditionType` (speaker active). 611 of 672 queue the segment for the next song boundary **[inferred]**.
+- Consequence: segments are **not tracks**. A mod that only forces songs at song boundaries leaves them alone. A mod
+  that replaces this questphase or the scenes in an archive (BVR "Disable news", Radio Hosts Fix) changes them for
+  everyone. Codeware also exposes `questRadioTrack_ConditionType`: quests can test the current track.
+
+## 2. Inventory (2.51, from the data above)
+
+| UI | Station (`radio_station_…`) | Tracks | Idents |
+|---|---|---|---|
+| 0 | `09_downtempo` | 17 | 3 |
+| 1 | `02_aggro_ind` | 15 | 4 |
+| 2 | `12_growl_fm` | 13 | 0 |
+| 3 | `08_jazz` | 9 | 5 |
+| 4 | `03_elec_ind` | 14 | 5 |
+| 5 | `06_minim_techno` | 5 | 3 |
+| 6 | `11_metal` | 14 | 4 |
+| 7 | `05_pop` | 13 (+2 quest) | 3 |
+| 8 | `14_impulse_fm` | 1 (DJ set) | 0 |
+| 9 | `04_hiphop` | 23 | 3 |
+| 10 | `15_edgerunners` (HKGN) | 16 | 0 |
+| 11 | `07_aggro_techno` | 16 | 3 |
+| 12 | `10_latino` | 11 | 3 |
+| 13 | `01_att_rock` | 15 | 0 |
+| 14 | `13_dark_star` | 13 | 4 |
+
+Total: 15 dial stations, 195 tracks (197 with the Kerry songs), no track on two stations. Police/Kurtz entries hold
+only noise loops and are not on the dial. **Runtime enumeration:** dial = `VehiclesManagerDataHelper.GetRadioStations`
+(skip index -1); per record, audio name = `GetStationNameByIndex(record.Index(), true)`. Tracks = that station's entry
+in the loaded cooked metadata (Codeware `ResourceDepot.LoadResource` + `Resource/Load` callback). Titles come from
+`audioRadioTracksMetadata` via `primaryLocKey`. Variant entries named `<station>_completed_*` are merged as gated
+tracks. Nothing is hard-coded. A future patch's new tracks or stations appear as long as CDPR keeps this format. The
+catalog logs station and track counts at session start, so a format change is visible at once.
+
+## 3. Prior art and gaps
+
+| Mod (Nexus) | Tech | How | Gaps |
+|---|---|---|---|
+| Skip Radio Song (6170, 2.6.0) | CET (+Codeware, Native Settings) | random song of current station, hard-coded track metadata | list maintained by hand (changelog: PL stations, Us Cracks songs added later); CET |
+| Better Vehicle Radio (8864, 2.3, 2024-05) | redscript + Codeware | skip, disable songs, in-game config; optional **archives** "Disable blips/news" | last update 2024 (no HKGN); news-off is an archive replacement |
+| Improved Radio (2292) / Continued (10006, 2.5) | CET ImGui | skip, track remover, cross-station playlists, shuffle | ImGui overlay; hand-kept database ("added HKGN and 15 songs" for 2.5) |
+| RadioXL (33983, 2026-12, **MIT**) | RED4ext + Codeware + TweakXL + AudioXL | runtime catalog from cooked metadata; `RequestSongOnRadioStation`; in-memory mute of idents/announcements; tabs in the vanilla radio popup | heavy framework for custom stations; states "game 2.5"; no weights/VIP/cross-station shuffle |
+| Radio Hosts (DJs) Fix (16643) | archive + CET + reds | edits `radio_content.questphase` + scenes | conflicts with anything replacing those files |
+
+Why lists went stale: Skip Radio Song and Improved Radio ship their own track tables. Why segments broke: archive
+replacements of the questphase, and forced songs at moments the queue does not expect **[inferred]**. Permissions:
+only RadioXL (MIT), Codeware (MIT) and Mod Settings (MIT) publish source licenses. Nothing is copied. RadioXL was read
+for mechanics only. Nexus permission texts were not readable via the API.
+
+## 4. Architecture (redscript + Codeware, no CET, no own RED4ext plugin)
+
+Module `Choombox`. Components:
+
+- **`Catalog`** (ScriptableService): builds stations/tracks as in §2 at `Session/Ready` and refreshes on
+  `Resource/Load` of the cooked metadata. Track id = `primaryLocKey` (stable across patches; the event name is the
+  fallback).
+- **`Receiver`**: resolves what the player hears. Mounted vehicle with an active receiver → vehicle. Else an active
+  `PocketRadio` (not restricted) → Radioport. Else none. Same logic as `VehicleRadioPopupGameController`.
+- **`Director`** (ScriptableSystem): tick via `DelaySystem` at 4 Hz while a receiver is on, stopped otherwise. It
+  reads station + track key and detects transitions. A transition is classified as *ours* (key requested in the last
+  2 s), *natural* (known track of that station), or *segment/none* (key not a track: announcement, ident, tuning).
+- **`Selector`** (pure functions, unit-testable offline): the weighted draw (§4.2).
+- **`Skip`**: hotkey → `Selector` → play. Single-track stations (Impulse) → notification "nothing to skip".
+- **Play** = `RequestSongOnRadioStation(station, event)`. Cross-station = `SendRadioEvent(true, true, uiIndex)`.
+  Once the next tick sees the new station, request the track (no race with the station change).
+
+### 4.1 Hooks used
+
+`@wrapMethod` only, where needed: `PocketRadio.HandleRestriction` / `IsActive` (pause the director while
+restricted), `VehicleComponent.OnVehicleRadioEvent` (instant tick on station change). Reading uses vanilla public
+natives. No `@replaceMethod`. Forcing a single song needs no hook.
+
+### 4.2 Next-track selection
+
+States per track: **on** (weight 1), **VIP** (weight M, setting 2-10, default 4), **off** (0, never played by
+Choombox and replaced when the engine picks it). Gated, streamer-filtered and quest-locked tracks are never drawn.
+
+| Mode | Who picks | Rule |
+|---|---|---|
+| Vanilla (default) | engine | Off picks are replaced by a draw within the station. VIP: after a natural non-VIP pick, replace it with a random VIP track with p = (T − V/(V+N))·(V+N)/N, T = V·M/(V·M+N) (V VIP, N on tracks). VIP share then matches station shuffle and the engine's bag still orders the rest. |
+| Station shuffle | Choombox | every natural transition is replaced by a draw within the station, weight = state weight |
+| Cross-station shuffle | Choombox | draw over all dial stations, weight = station weight (1-10) × state weight. A track on another station hops the receiver there, then requests the track. |
+
+Draws exclude the last K played (setting, default 5, capped at candidates − 1). A station with every track off counts
+as "no filter" in the first two modes (warning toast) and is skipped in cross-station mode. Skip uses the active mode.
+In Vanilla mode skip draws within the station.
+
+**Glitch budget:** a replaced pick is audible for up to one tick (≤ 250 ms) plus engine latency. Experiment E1 (§7):
+remove off tracks from the in-memory `audioRadioStationMetadata.tracks` at `Resource/Load` so the engine never draws
+them (RadioXL edits `blips` this way; the effect on the bag is **[unverified]**). If that works it becomes the primary
+off mechanism and reactive replacement the fallback.
+
+### 4.3 Ads, news, DJ talk
+
+- **Default: untouched.** No archive, no edits. The director acts only on *natural track → track* transitions, so a
+  queued segment has already played when Choombox sees the next song. It never calls `RequestSongOnRadioStation` while
+  the receiver reports a non-track (segment playing). A skip press during a segment is ignored unless "Skip may cut
+  announcements" is on.
+- Off (optional, two toggles, both reversible at runtime, nothing written to disk):
+  - *Idents*: clear each station's `blips` array in the loaded cooked metadata, keep a copy, restore it on re-enable.
+  - *News, ads, DJ talk*: blank the `announcementScene` refs of the `questRadioAnnouncementNodeType` nodes in the
+    loaded `radio_content.questphase` (keep originals, restore on re-enable). The graph keeps its shape. In-memory edits
+    also apply on top of an archive that replaces the file (Radio Hosts Fix), so no file conflict.
+- Suspend all forcing during scenes and quest locks (`QuestContentLock`, `VehicleScene`, PSM `SceneTier` > 1) so
+  quest-forced songs and `questRadioTrack_ConditionType` checks are not disturbed.
+
+## 5. In-game menu
+
+- **Tech:** Codeware `InGamePopup` (`CustomPopupManager`, `inkCustomController`, `SimpleButton`, `ButtonHintsEx`): a
+  custom ink widget tree built in script, game styles (`main_colors.inkstyle`, Rajdhani font), vignette and fade like
+  vanilla popups, game cursor. Rejected: extending `VehicleRadioPopupGameController` (`vehicles_radio.inkwidget`, a
+  virtual list of station items). It is hard to nest tracks in, and RadioXL already adds tabs there (conflict).
+- **Layout** (medium, centred, about 45 % × 70 % of the screen): header "CHOOMBOX", now playing (station icon,
+  station, title), mode selector. Body: scroll list of station rows (icon, name, weight − / +, summary "12 on · 2 VIP
+  · 1 off"), each expandable to its track rows (title, playing marker, 3-segment switch ON | VIP | OFF). Footer:
+  button hints.
+- **Input:** mouse (hover, click title = play now and switch station if needed, click a segment = set state).
+  Keyboard/gamepad: up/down move, left/right change the state or weight, confirm = play, expand/collapse, back =
+  close. The popup registers its own input listener. Menu edits and Mod Settings share one state object (§6).
+- **Open:** hotkey (§6) in the on-foot and vehicle contexts, also when the radio is off (it can then start a station).
+  Blocked in scenes, braindance, menus, photo mode.
+- **Time:** default slow motion like the vanilla radio popup (`TimeDilationHelper`, profile `vehicleRadioMenu`). Option:
+  full pause. While driving the car coasts, as with the vanilla popup.
+
+## 6. Settings and persistence
+
+Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
+
+| Category | Field | Type, default |
+|---|---|---|
+| General | Enabled; Mode (Vanilla / Station shuffle / Cross-station) | Bool true; enum Vanilla |
+| General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
+| Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
+| Menu | Pause instead of slow motion | Bool false |
+| Hotkeys | Next track; open menu | `EInputKey` (defaults to be chosen in testing), via Input Loader `overridableUI` |
+| Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
+| Playlist | track states (code) | String ×2, maxLength 1000 |
+
+- **Hotkeys:** an Input Loader XML adds actions `ChoomboxNext`, `ChoomboxMenu` to the contexts `Exploration`,
+  `VehicleDriveBase`, `VehiclePassenger` with `overridableUI`. Mod Settings rebinds them (documented Mod Settings path).
+- **Per-track states:** Mod Settings rows cannot be created at runtime from script (only Mod Settings' C++
+  `AddVariable` can). Proposal: the menu edits track states, and they persist as a compact code in two Mod Settings
+  String fields. Only non-default entries are stored, `<primaryLocKey><v|o>` comma-separated (about 7 chars each, so
+  250+ entries fit). The menu writes them with `ModConfigVarString.SetValue` + `ModSettings.AcceptChanges()`
+  **[unverified from gameplay]**. Global, survives saves and new games, copy-pasteable. Unknown keys are kept, so
+  states survive a patch that removes and re-adds a track. Alternatives: per save (`persistent` fields on the
+  ScriptableSystem), or a RED4ext helper that registers one Mod Settings row per track (§9 Q1).
+- **Station weight rows:** 15 static fields for today's dial are a convenience only. A station without a field (a
+  future patch) gets weight 5 and is edited in the menu (stored in the same code as `s<uiIndex>=<w>`).
+
+## 7. Feasibility per requirement
+
+| Requirement | Verdict |
+|---|---|
+| a) per-track on/off | yes in the menu. In Mod Settings only as a code field or via a C++ helper (Q1) |
+| b) station weight 1-10 | yes (Mod Settings rows for the current dial + menu for all) |
+| c) cross-station weighted shuffle | yes via station hop. Requesting another station's track on the current one is E2 |
+| d) shuffle within station | vanilla already shuffles (bag) **[RadioXL]**. The weighted option is the "Station shuffle" mode |
+| e) news / ads / DJ / idents off | yes (in-memory, reversible). Default stays vanilla |
+| f) hotkeys skip + menu | yes (Input Loader + Mod Settings keybinds) |
+| Menu: dropdowns, click-to-play, on/VIP/off, shared state | yes (Codeware popup) |
+| Vehicle and on foot | yes (vehicle receiver / Radioport / metro via vehicle receiver) |
+| All stations/tracks at runtime incl. PL | yes (dial list + cooked metadata + variants) |
+| Segments intact | yes by design (only song→song transitions). Interaction of forced songs with the queue is E3 |
+
+Experiments for the first build (owner runs the game, logs decide): **E1** removing off tracks from the in-memory
+station list. **E2** `RequestSongOnRadioStation(stationA, trackOfB)`: plays, silent or refused. **E3** with a forced
+song (skip), are queued announcements and idents still played (log the segment/none phases)? **E4**
+`VehicleRadioSongChanged` fires for the Radioport too (then the 4 Hz poll can slow to 1 Hz).
+
+## 8. Dependencies, files, tests, risks
+
+- **Requires:** RED4ext 1.31.1, redscript 1.0.5, Codeware 1.21.6 (ResourceDepot, Resource/Load and Session callbacks,
+  audio/quest type imports, InGamePopup), Mod Settings 0.2.38 (String fields, keybinds; needs ArchiveXL 1.28.x),
+  Input Loader 0.2.6. Not needed: CET, TweakXL, own `.archive`. Game 2.51 (+PL optional).
+- **Files:** `r6/scripts/Choombox/*.reds` (Catalog, Receiver, Director, Selector, Segments, Menu, Settings,
+  Compat), `r6/input/choombox.xml`, `README.md`, `tests/` (selector cases).
+- **Compat:** `@if(ModuleExists("RadioXL"))` etc. detect other song-forcing mods (RadioXL; CET mods can't be detected
+  from script) and show one warning. README: uninstall Skip Radio Song, BVR, Improved Radio.
+- **Offline tests:** compile with redscript-cli against `final.redscripts` + Codeware/Mod Settings stubs. Selector
+  tests: distribution over 10^5 draws (VIP share, off = 0, station weights, no-repeat window, all-off station).
+- **In-game tests (owner):** T1 log shows 15 stations / 195 (+2) tracks. T2 skip in car, T3 on Radioport, T4 sync
+  to car on/off, T5 metro. T6 off track never heard in 1 h (log). T7 VIP share from the log histogram. T8
+  cross-station hop in car and on foot. T9 segment count per 30 min, with and without Choombox (defaults). T10
+  idents/news off and back on without a restart. T11 menu in car, on foot, in combat (allowed), in scene (blocked),
+  with a controller. T12 states survive restart and loading another save. T13 Kerry songs only after the quest. T14
+  streamer mode.
+- **Risks:** (1) `RequestSongOnRadioStation` semantics are known only from RadioXL; whether forced songs count toward
+  ident/announcement pacing is unknown (E3). (2) Reactive replacement is audible briefly (E1 mitigates). (3) Quests
+  that force or test songs: suspended during scenes only, a quest-forced off track outside a scene can be replaced.
+  (4) Writing Mod Settings values from gameplay is unverified. Fallback: per-save storage. (5) Codeware or the audio
+  data format changes in a patch → the catalog logs 0 stations and Choombox disables itself (fail closed). (6)
+  Coexistence with other radio mods that force songs.
+
+## 9. Open questions for the owner
+
+1. Requirement a) in Mod Settings: accept per-track editing only in the menu (state stored as a code field), or add a
+   small RED4ext helper that creates one Mod Settings row per track at runtime (C++, Mod Settings API only, no game
+   hooks)?
+2. Track states global (Mod Settings) or per save?
+3. Default mode Vanilla? Is the VIP formula in Vanilla mode right, or should VIP switch to Station shuffle?
+4. Cross-station shuffle visibly changes the station on the dial: OK?
+5. One "news, ads and DJ talk" toggle, or per speaker (Stanley news/ads, Max Mike, Ash, Kurtz) plus idents?
+6. Menu: slow motion (vanilla-like) or full pause by default? Default hotkeys?
+7. Weight 1-10, or 0-10 with 0 = excluded from cross-station shuffle? VIP multiplier default 4?
+8. May skip cut a running announcement (default no)?
+
+## Decisions (2026-12-12)
+
+1. Track states (on/VIP/off) and station weights are **global**, valid for all saves and new games.
+2. **Default mode: pure vanilla.** The mod stays passive (only the menu and hotkeys are active) until the player picks
+   station shuffle or cross-station shuffle.
+3. Between songs: **three separate toggles** (news, ads, DJ talk), all on by default. **The skip key also cuts a
+   running announcement.**
+4. The menu **pauses the game** while open (the radio keeps playing). Default keys **F7 = menu, F8 = skip**, both
+   rebindable.
+5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
+   in v1.
+6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
