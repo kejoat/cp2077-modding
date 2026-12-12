@@ -2,7 +2,8 @@
 
 # apartment-companions: design
 
-Status: research and design only, nothing implemented. Research date: 2026-12, game 2.51 + Phantom Liberty.
+Status: v0.1.0 implemented without cat petting (see "Implementation notes (v0.1.0)" at the end); not yet tested in
+the game. Research date: 2026-12, game 2.51 + Phantom Liberty.
 Items marked **[unverified]** must be checked in the game or in the game files before they are built on.
 
 Goal: small quality-of-life features for V's pets in the Megabuilding H10 apartment, all configured through
@@ -292,3 +293,68 @@ mods/apartment-companions/
    existing petting animations, no assets from other mods. This makes v1 depend on ArchiveXL (and possibly Codeware)
    and needs WolvenKit work. Highest-risk part of v1; keep it separable so the iguana features can ship first if
    petting stalls. Stays compatible with "Pet Your Cat".
+
+## Implementation notes (v0.1.0)
+
+Built 2026-12-12 against the 2.51 script bundle. Compiles with redscript-cli 1.0.5 (`compile`, also
+`--runtime-compatible`, and `lint -L pedantic`: 0 warnings, 0 errors), both against Mod Settings 0.2.38
+(`module.reds` + native class block from `packed.reds`) and without it. 38 Python unit tests (`tests/`) cover the
+pure logic and check the texts, enums, slider range and fact names against the `.reds` sources. Nothing is tested in
+the game. Cat petting (decision 6) is not part of this version; `Petting.reds` is a documented placeholder.
+
+Files (`r6/scripts/ApartmentCompanions/`): `Settings.reds` (Mod Settings page), `System.reds` (`ApcoSystem`: state
+snapshot, egg clock, hatching, restore, Heist hint, visits, message queue, player-ready and pause-menu hooks),
+`Heist.reds` (loot container hooks, highlight), `Logic.reds` and `Texts.reds` (pure, mirrored by
+`tests/apco_ref.py`), `Ui.reds` (on-screen message, status-row writer, log), `Petting.reds` (placeholder).
+
+Verified offline for this version:
+
+| What | Finding | Evidence |
+| --- | --- | --- |
+| Loot slot class | `gameLootSlotSingleItem` → `gameLootSlot` → `gameLootContainerBase`, so the script hooks on `gameLootContainerBase` (`OnGameAttached`, `OnInventoryFilledEvent`) see the egg slot. The slot's own `itemTDBID` is not script-visible; the egg is found through the container's inventory | WolvenKit 9.1.1 RTTI types (`WolvenKit.RED4.dll` reflection) |
+| Egg record | `Items.q005_iguana_egg : Junk`, tag `Quest`, quality Epic. Containers with `Quest`-tagged items already get `m_hasQuestItems` and the quest outline in vanilla (`EvaluateLootQuality`) | REDmod `quest_items.tweak`; `gameLootContainerBase` |
+| Cat food | `Items.LowQualityFood11` (appearance `LowQualityFood11_Cat_Food`), sold by many food vendors | REDmod `foodshops.tweak` |
+| Stash | the vendor default `customerFilterTags` contains `Quest`, so quest items are filtered from vendor transfers (the stash's own record was not identified) | REDmod `vendors\schema.tweak` |
+| Heist facts | `q005_active` appears in `q005_01_plan` and `q005_09_no_tell_motel`, `q005_done` in `q005_09_no_tell_motel` | raw strings in the extracted q005 `.questphase` files |
+| Game time | `GameTime.GetSeconds(t)` is the total in seconds (`MakeGameTime(0, 0, n, 0)` gives `n * 60` in the N-cart timer; absolute times go to ink `AddTime`). `Hours`/`Minutes`/`Seconds` are clock fields | decompiled scripts |
+| V's room | trigger `#mws_wat_02_tr_interior_v_room`: origin (-1381.8, 1270.8, 123.1), outline of 13 points rotated 175°, centroid **(-1383.3, 1270.9)**, max radius 5.8 m, height 2.9 m | sector `quest_5ddff41379e367b4.streamingsector` |
+| Egg bowl | `#mws_wat_02_bowl`, `_bowl_flipped`, `_egg` and `#mws_wat_02_iguana` are in sector `quest_b705140105a75f58`, which WolvenKit.CLI 9.1.1 cannot convert (unknown node type) and whose node data is not readable raw. **Position unknown** | |
+| APIs | `QuestsSystem.RegisterListener` callback `(value: Int32)`; `SimpleMessageType.Neutral`; `TransactionSystem.GetItemListByTag`; `Vector4.Distance2D`; `PauseMenuGameController.OnInitialize`; `ModConfigVarString`/`ModConfigVarBool.SetValue`, `ModSettings.GetCategories/GetVars/AcceptChanges`, `ModSettings.changesRequested` | decompiled scripts, Mod Settings 0.2.38 `packed.reds` |
+
+Where the code deviates from the design above, and why:
+
+1. **Hatch duration (3.1), decision 1.** One slider `hatchDays` 0..90 instead of `hatchUnit` + `hatchValue`. 0 means
+   "instant", which still waits 5 game minutes so the vanilla placement scene can finish before the hatch fact is
+   set. "Hatch now" skips that wait. Default 90 = vanilla.
+2. **Egg clock facts.** `apco_egg_start` stores game minute + 1 (0 = not tracked). `apco_egg_exact` is 1 when the mod
+   had seen the bowl empty before (`apco_seen_unplaced`), so the placement was observed. The poll plus a fact
+   listener on `mws_wat_02_egg_placed` record the start. Further facts: `apco_hatched_by_mod`, `apco_egg_restored`,
+   `apco_heist_hint_done`, `apco_egg_taken_hint_done`. The clock runs even while the iguana features are off, so
+   switching them on later still knows the placement time.
+3. **Status rows (3.2), decision 2.** Rewritten on player ready, when the pause menu opens
+   (`PauseMenuGameController.OnInitialize`) and after "Hatch now": `SetValue` on the `ModConfigVarString` rows plus
+   `ModSettings.AcceptChanges()`, skipped while `changesRequested` is set. The same call switches "Hatch now" off.
+   The settings-change listener ignores the changes the mod accepts itself.
+4. **"At the incubator" (3.2).** The bowl position is unknown (see table), so the on-screen status is shown once per
+   visit of V's room: enter within 6 m (2D) of the room centroid and within 2.5 m height, leave beyond 8.5 m. The
+   design's bowl-distance re-show is dropped. The cat spot uses (-1397.0, 1252.8), enter 3.5 m, leave 6 m.
+5. **Heist hint (3.4), decision 4.** Two Bool settings instead of the enum. The container is kept as a weak ref when
+   it attaches or gets its items while `q005_active` = 1 and it holds the egg. Highlight: `MarkAsQuest(true)` +
+   `ToggleLootHighlight` + HUD refresh (an `@addMethod`); switched off again only while the egg is still there. The
+   "near" message fires once per save within 12 m (3D); "Egg taken" fires once when the egg moves to the player
+   while the Heist runs.
+6. **Inventory checks.** The egg is looked up in the player's `Quest`-tagged items by record (seed-independent);
+   cat food through `GetItemQuantity(CreateQuery(...))`.
+7. **Messages.** One on-screen slot (`UI_Notifications.WarningMessage`, type Neutral, 7 s), so messages are queued
+   and shown about 6 s apart.
+8. **Hooks.** `@wrapMethod` on `PlayerPuppet.OnMakePlayerVisibleAfterSpawn`, `PauseMenuGameController.OnInitialize`,
+   `gameLootContainerBase.OnGameAttached` and `.OnInventoryFilledEvent`; one `@addMethod`. No `@replaceMethod`.
+9. **Cat (3.5).** Hints only; whether V carries cat food is part of the text. Petting is a separate step.
+
+Unverified, to check in the game: that setting `mws_wat_02_iguana_hatched` spawns the iguana live; that `SetValue` +
+`AcceptChanges` refreshes the String rows (and is safe while the pause menu initialises); that the egg slot reports
+its item through `GetItemList` from `OnGameAttached`/`OnInventoryFilledEvent`; that the delay system pauses in menus
+(the poll assumes it); where `FTLog` output lands; the room and cat-spot radii.
+
+In-game test plan: the nine scenarios in section 5, plus "Hatch now" with no egg placed (message, switch resets),
+the status rows after hatching, and the Heist highlight switched off and on while near the egg.

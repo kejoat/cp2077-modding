@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+"""Tests for the pure logic of Apartment Companions (reference: apco_ref.py).
+
+Run from the repository root:
+    python -I -m unittest discover -s mods/apartment-companions/tests
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import apco_ref as R  # noqa: E402
+
+SCRIPTS = os.path.join(HERE, "..", "r6", "scripts", "ApartmentCompanions")
+DAY = R.MINUTES_PER_DAY
+
+
+def read_script(name: str) -> str:
+    with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def reds_literals(name: str) -> set[str]:
+    """All string literals of a .reds file, with \\" unescaped."""
+    raw = re.findall(r'"((?:[^"\\]|\\.)*)"', read_script(name))
+    return {s.replace('\\"', '"') for s in raw}
+
+
+def enum_values(name: str, enum: str) -> dict[str, int]:
+    text = read_script(name)
+    body = text[text.index(f"enum {enum} {{"):]
+    body = body[: body.index("}")]
+    return {k: int(v) for k, v in re.findall(r"(\w+) = (\d+),", body)}
+
+
+def static_int(name: str, func: str) -> int:
+    text = read_script(name)
+    m = re.search(rf"static func {func}\(\) -> Int32 \{{\s*return (\d+);", text)
+    assert m, func
+    return int(m.group(1))
+
+
+class Constants(unittest.TestCase):
+    def test_logic_constants_match_reference(self):
+        self.assertEqual(static_int("Logic.reds", "MaxDays"), R.MAX_DAYS)
+        self.assertEqual(static_int("Logic.reds", "MinutesPerDay"), R.MINUTES_PER_DAY)
+        self.assertEqual(static_int("Logic.reds", "InstantDelayMinutes"), R.INSTANT_DELAY_MINUTES)
+
+    def test_enums_match_reference(self):
+        self.assertEqual(enum_values("Logic.reds", "ApcoIguanaStage"), R.IGUANA_STAGES)
+        self.assertEqual(enum_values("Logic.reds", "ApcoCatStage"), R.CAT_STAGES)
+
+    def test_slider_range_is_instant_to_vanilla(self):
+        text = read_script("Settings.reds")
+        block = text[: text.index("public let hatchDays")]
+        block = block[block.rindex("@runtimeProperty(\"ModSettings.mod\""):]
+        self.assertIn('"ModSettings.min", "0"', block)
+        self.assertIn(f'"ModSettings.max", "{R.MAX_DAYS}"', block)
+        self.assertIn("public let hatchDays: Int32 = 90;", text)
+
+    def test_defaults(self):
+        text = read_script("Settings.reds")
+        for field, value in [("iguanaEnabled", "true"), ("hatchNow", "false"), ("iguanaHints", "true"),
+                             ("heistMessage", "true"), ("heistHighlight", "true"), ("restoreEgg", "false"),
+                             ("catHints", "true"), ("debugLog", "false")]:
+            self.assertIn(f"public let {field}: Bool = {value};", text, field)
+
+    def test_status_rows_fit(self):
+        text = read_script("Settings.reds")
+        self.assertEqual(text.count('"ModSettings.maxLength", "200"'), 2)
+        longest = max(
+            [R.iguana_status(s, 90 * DAY - 1, 90 * DAY - 1, e, b)
+             for s in range(7) for e in (True, False) for b in (True, False)]
+            + [R.cat_status(s, f) for s in range(4) for f in (True, False)],
+            key=len,
+        )
+        self.assertLessEqual(len(longest), 200, longest)
+
+
+class Duration(unittest.TestCase):
+    def test_slider_values(self):
+        self.assertEqual(R.duration_minutes(0), R.INSTANT_DELAY_MINUTES)
+        self.assertEqual(R.duration_minutes(1), DAY)
+        self.assertEqual(R.duration_minutes(30), 30 * DAY)
+        self.assertEqual(R.duration_minutes(90), 90 * DAY)
+
+    def test_clamped_to_vanilla_maximum(self):
+        self.assertEqual(R.duration_minutes(91), 90 * DAY)
+        self.assertEqual(R.duration_minutes(10_000), 90 * DAY)
+        self.assertEqual(R.duration_minutes(-3), R.INSTANT_DELAY_MINUTES)
+
+    def test_monotonic(self):
+        values = [R.duration_minutes(d) for d in range(0, 91)]
+        self.assertEqual(values, sorted(values))
+        self.assertEqual(len(set(values)), 91)
+
+    def test_fits_int32(self):
+        self.assertLess(R.duration_minutes(90), 2**31 - 1)
+
+
+class Clock(unittest.TestCase):
+    def test_start_encoding_keeps_zero_free(self):
+        self.assertEqual(R.encode_start(0), 1)
+        self.assertEqual(R.encode_start(-5), 1)
+        self.assertEqual(R.elapsed_minutes(R.encode_start(0), 0), 0)
+        self.assertEqual(R.elapsed_minutes(0, 12345), -1)
+
+    def test_elapsed_and_remaining(self):
+        start = R.encode_start(1000)
+        self.assertEqual(R.elapsed_minutes(start, 1000 + 3 * DAY), 3 * DAY)
+        self.assertEqual(R.remaining_minutes(3 * DAY, 10 * DAY), 7 * DAY)
+        self.assertEqual(R.remaining_minutes(11 * DAY, 10 * DAY), 0)
+        self.assertEqual(R.remaining_minutes(-1, 10 * DAY), 10 * DAY)
+
+    def test_clock_never_runs_backwards(self):
+        # A save loaded from earlier in time must not produce negative elapsed time.
+        start = R.encode_start(5000)
+        self.assertEqual(R.elapsed_minutes(start, 4000), 0)
+
+    def test_realistic_game_minutes_fit_int32(self):
+        now = 400 * DAY  # far beyond any real playthrough
+        self.assertLess(R.encode_start(now) + 90 * DAY, 2**31 - 1)
+
+
+class Hatch(unittest.TestCase):
+    def test_hatches_exactly_at_duration(self):
+        start = R.encode_start(100)
+        self.assertFalse(R.should_hatch(True, True, False, start, 100 + 10 * DAY - 1, 10, False))
+        self.assertTrue(R.should_hatch(True, True, False, start, 100 + 10 * DAY, 10, False))
+
+    def test_instant_waits_for_the_placement_scene(self):
+        start = R.encode_start(100)
+        self.assertFalse(R.should_hatch(True, True, False, start, 100, 0, False))
+        self.assertFalse(R.should_hatch(True, True, False, start, 104, 0, False))
+        self.assertTrue(R.should_hatch(True, True, False, start, 105, 0, False))
+
+    def test_duration_changed_mid_hatch(self):
+        start = R.encode_start(0)
+        now = 20 * DAY
+        self.assertFalse(R.should_hatch(True, True, False, start, now, 30, False))
+        # shorter and already exceeded: hatches on the next tick
+        self.assertTrue(R.should_hatch(True, True, False, start, now, 15, False))
+        # longer again: keeps waiting
+        self.assertFalse(R.should_hatch(True, True, False, start, now, 90, False))
+
+    def test_hatch_now(self):
+        self.assertTrue(R.should_hatch(True, True, False, 0, 0, 90, True))
+        self.assertFalse(R.should_hatch(True, False, False, 0, 0, 90, True))  # no egg in the bowl
+        self.assertFalse(R.should_hatch(True, True, True, 0, 0, 90, True))  # already hatched
+        self.assertFalse(R.should_hatch(False, True, False, 0, 0, 90, True))  # mod switched off
+
+    def test_never_without_tracking_or_placement(self):
+        for days in (0, 1, 90):
+            self.assertFalse(R.should_hatch(True, True, False, 0, 10**6, days, False))
+            self.assertFalse(R.should_hatch(True, False, False, R.encode_start(0), 10**6, days, False))
+
+    def test_never_when_off_or_hatched(self):
+        start = R.encode_start(0)
+        self.assertFalse(R.should_hatch(False, True, False, start, 10**6, 0, False))
+        self.assertFalse(R.should_hatch(True, True, True, start, 10**6, 0, False))
+
+
+class Stages(unittest.TestCase):
+    def test_table(self):
+        S = R.iguana_stage
+        self.assertEqual(S(False, True, True, True, True, True), R.OFF)
+        self.assertEqual(S(True, True, True, True, True, False), R.HATCHED)
+        self.assertEqual(S(True, True, False, True, True, False), R.INCUBATING)
+        self.assertEqual(S(True, False, False, False, False, True), R.EGG_WAIT_PFT)
+        self.assertEqual(S(True, False, False, True, False, True), R.EGG_WAIT_PFT)
+        self.assertEqual(S(True, False, False, True, True, True), R.EGG_READY)
+        self.assertEqual(S(True, False, False, True, True, False), R.EGG_MISSED)
+        self.assertEqual(S(True, False, False, False, False, False), R.NO_EGG_YET)
+
+    def test_every_combination_has_a_text(self):
+        for combo in itertools.product((False, True), repeat=6):
+            stage = R.iguana_stage(*combo)
+            self.assertTrue(R.iguana_status(stage, 0, DAY, True, False), combo)
+
+    def test_heist_hint(self):
+        self.assertTrue(R.heist_hint_applies(True, True, False, False, False))
+        self.assertFalse(R.heist_hint_applies(False, True, False, False, False))
+        self.assertFalse(R.heist_hint_applies(True, False, False, False, False))
+        self.assertFalse(R.heist_hint_applies(True, True, True, False, False))
+        self.assertFalse(R.heist_hint_applies(True, True, False, True, False))
+        self.assertFalse(R.heist_hint_applies(True, True, False, False, True))
+
+    def test_restore_only_for_a_missed_egg(self):
+        for stage in range(7):
+            self.assertEqual(R.should_restore_egg(True, False, stage), stage == R.EGG_MISSED)
+            self.assertFalse(R.should_restore_egg(False, False, stage))
+            self.assertFalse(R.should_restore_egg(True, True, stage))
+
+    def test_cat(self):
+        self.assertEqual(R.cat_stage(False, False, False), R.CAT_OFF)
+        self.assertEqual(R.cat_stage(True, True, False), R.CAT_ADOPTED)
+        self.assertEqual(R.cat_stage(True, True, True), R.CAT_ADOPTED)
+        self.assertEqual(R.cat_stage(True, False, False), R.CAT_BEFORE_PFT)
+        self.assertEqual(R.cat_stage(True, False, True), R.CAT_READY)
+
+
+class Format(unittest.TestCase):
+    def test_cases(self):
+        cases = {
+            -5: "0 min", 0: "0 min", 1: "1 min", 59: "59 min", 60: "1 h", 61: "1 h 1 min", 125: "2 h 5 min",
+            DAY - 1: "23 h 59 min", DAY: "1 d", DAY + 59: "1 d", DAY + 60: "1 d 1 h", 12 * DAY + 5 * 60: "12 d 5 h",
+            90 * DAY: "90 d",
+        }
+        for minutes, text in cases.items():
+            self.assertEqual(R.format_duration(minutes), text, minutes)
+
+    def test_reds_uses_same_units(self):
+        lits = reds_literals("Logic.reds")
+        for unit in (" d ", " d", " h ", " h", " min"):
+            self.assertIn(unit, lits)
+
+
+class Visits(unittest.TestCase):
+    def test_hysteresis(self):
+        f = R.next_inside
+        self.assertTrue(f(False, 5.0, 0.0, 6.0, 8.5, 2.5))
+        self.assertFalse(f(False, 7.0, 0.0, 6.0, 8.5, 2.5))
+        self.assertTrue(f(True, 7.0, 0.0, 6.0, 8.5, 2.5))  # stays inside between enter and leave
+        self.assertFalse(f(True, 9.0, 0.0, 6.0, 8.5, 2.5))
+
+    def test_other_floors_do_not_count(self):
+        f = R.next_inside
+        self.assertFalse(f(False, 1.0, 4.0, 6.0, 8.5, 2.5))
+        self.assertFalse(f(False, 1.0, -4.0, 6.0, 8.5, 2.5))
+        self.assertTrue(f(True, 1.0, 3.5, 6.0, 8.5, 2.5))
+        self.assertFalse(f(True, 1.0, 4.5, 6.0, 8.5, 2.5))
+
+
+class Texts(unittest.TestCase):
+    def setUp(self):
+        self.lits = reds_literals("Texts.reds")
+
+    def test_fixed_texts_match_reds(self):
+        fixed = list(R.IGUANA_TEXTS.values()) + list(R.CAT_TEXTS.values()) + list(R.MESSAGES.values()) + [
+            R.HATCHED_TEXT, R.HATCHED_BY_MOD_TEXT, R.TRACKING_SOON_TEXT, R.HATCHING_NOW_TEXT,
+            R.CAT_READY_FOOD, R.CAT_READY_NO_FOOD,
+        ]
+        for text in fixed:
+            self.assertIn(text, self.lits)
+
+    def test_incubating_fragments_match_reds(self):
+        for fragment in ("Iguana egg placed ", " ago. Hatches in about ", ".",
+                         "Iguana egg placed before the mod was installed, at least ", " ago. Hatches in at most "):
+            self.assertIn(fragment, self.lits)
+
+    def test_settings_placeholder_matches(self):
+        text = read_script("Settings.reds")
+        self.assertEqual(text.count(f'String = "{R.MESSAGES["StatusPlaceholder"]}";'), 2)
+
+    def test_status_examples(self):
+        start = R.encode_start(1000)
+        now = 1000 + 12 * DAY + 5 * 60
+        self.assertEqual(
+            R.status_texts_for(True, True, False, True, True, False, start, now, 30, True, False),
+            "Iguana egg placed 12 d 5 h ago. Hatches in about 17 d 19 h.",
+        )
+        self.assertEqual(
+            R.status_texts_for(True, True, False, True, True, False, start, 1000 + 3 * DAY + 2 * 60, 90, False, False),
+            "Iguana egg placed before the mod was installed, at least 3 d 2 h ago. Hatches in at most 86 d 22 h.",
+        )
+        self.assertEqual(
+            R.status_texts_for(True, True, False, True, True, False, start, now, 10, True, False),
+            "The iguana egg is hatching now.",
+        )
+        self.assertEqual(
+            R.status_texts_for(True, True, True, True, True, False, start, now, 10, True, True),
+            "The iguana has hatched (sped up by Apartment Companions).",
+        )
+        self.assertEqual(
+            R.status_texts_for(True, True, False, True, True, False, 0, now, 10, True, False),
+            "Iguana egg placed. Tracking starts with the next update.",
+        )
+
+    def test_cat_texts(self):
+        self.assertEqual(R.cat_status(R.CAT_READY, True), R.CAT_READY_FOOD)
+        self.assertEqual(R.cat_status(R.CAT_READY, False), R.CAT_READY_NO_FOOD)
+        self.assertIn("Playing for Time", R.cat_status(R.CAT_BEFORE_PFT, False))
+
+
+class Facts(unittest.TestCase):
+    """The scripts touch only the verified vanilla facts and their own apco_* facts."""
+
+    VANILLA = {
+        "mws_wat_02_egg_placed", "mws_wat_02_iguana_hatched", "q005_active", "q005_done", "q101_done",
+        "nibbles_unlocked",
+    }
+
+    def test_fact_names(self):
+        text = read_script("System.reds")
+        used = set(re.findall(r'(?:GetFact|SetFact|RegisterListener|UnregisterListener)\(n"(\w+)"', text))
+        self.assertTrue(self.VANILLA <= used, used)
+        for name in used - self.VANILLA:
+            self.assertTrue(name.startswith("apco_"), name)
+
+    def test_only_hatch_fact_is_written_among_vanilla(self):
+        text = read_script("System.reds")
+        written = set(re.findall(r'SetFact\(n"(\w+)"', text))
+        self.assertEqual(written & self.VANILLA, {"mws_wat_02_iguana_hatched"})
+
+    def test_items(self):
+        text = read_script("System.reds")
+        self.assertEqual(set(re.findall(r't"(Items\.\w+)"', text)), {"Items.q005_iguana_egg", "Items.LowQualityFood11"})
+
+
+class Headers(unittest.TestCase):
+    def test_spdx_and_copyright(self):
+        for name in sorted(os.listdir(SCRIPTS)):
+            text = read_script(name)
+            self.assertTrue(text.startswith("// SPDX-License-Identifier: AGPL-3.0-or-later\n"
+                                            "// Copyright (C) 2026 Johannes Skalla\n"), name)
+            self.assertIn("module ApartmentCompanions", text, name)
+
+    def test_wrap_method_only(self):
+        for name in sorted(os.listdir(SCRIPTS)):
+            self.assertNotIn("@replaceMethod", read_script(name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()
