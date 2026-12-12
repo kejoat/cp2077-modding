@@ -101,6 +101,18 @@ def scale_percent(vanilla: float, percent: int, min_value: float) -> float:
     return max(vanilla * percent / 100.0, min_value)
 
 
+def carry_bonus(kg: int) -> float:
+    return float(min(max(kg, 0), 5000))
+
+
+def carry_multiplier(mult: float) -> float:
+    return min(max(mult, 1.0), 20.0)
+
+
+def carry_total(vanilla: float, kg: int, mult: float) -> float:
+    return (vanilla + carry_bonus(kg)) * carry_multiplier(mult)
+
+
 class Ledger:
     """Simulates the point sync in Points.reds: quest facts given/taken plus the
     game's unspent/spent counters for one point type."""

@@ -156,4 +156,18 @@ public abstract class NWBMath {
   public static func ScalePercent(vanilla: Float, percent: Int32, minValue: Float) -> Float {
     return MaxF(vanilla * Cast<Float>(percent) / 100.0, minValue);
   }
+
+  // Carry capacity: extra kg (settings range 0..5000) and multiplier (1..20).
+  public static func CarryBonus(kg: Int32) -> Float {
+    return Cast<Float>(Clamp(kg, 0, 5000));
+  }
+
+  public static func CarryMultiplier(mult: Float) -> Float {
+    return ClampF(mult, 1.0, 20.0);
+  }
+
+  // Expected total, assuming the stat is (vanilla + bonus) x multiplier.
+  public static func CarryTotal(vanilla: Float, kg: Int32, mult: Float) -> Float {
+    return (vanilla + NWBMath.CarryBonus(kg)) * NWBMath.CarryMultiplier(mult);
+  }
 }

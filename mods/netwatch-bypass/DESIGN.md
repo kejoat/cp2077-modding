@@ -2,7 +2,7 @@
 
 # netwatch-bypass: design
 
-Status: v0.1.0 implemented (issue #16), compile-checked, not yet tested in the game. Where the code deviates from
+Status: v0.2.0 (features 7 to 9 added) implemented; v0.1.0 implemented (issue #16), compile-checked, not yet tested in the game. Where the code deviates from
 this design is listed in "Implementation notes (v0.1.0)" at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The perk decision list is in [PERKS.md](PERKS.md).
@@ -316,6 +316,15 @@ Scope extension by the owner for v0.1.0:
   Self-damage from V's own effects counts as received. Fall damage stays vanilla.
 - Prior art named by the owner: Damage Scaling and Balance (Nexus 1712), study only.
 
+### Addendum (2026-12-12): features 7 to 9, cheats (v0.2.0)
+
+Scope extension by the owner (issue #16), all in Mod Settings, defaults = vanilla/off:
+
+7. **Infinite health:** Off / Immortal (takes damage, never dies, health >= 1) / Invulnerable (no damage).
+8. **Infinite stamina:** toggle.
+9. **Carry capacity:** extra kg (0..5000, step 50, default 0) and a multiplier (1..20, default 1) on the total
+   (base + perks, shards, cyberware).
+
 ## Implementation notes (v0.1.0)
 
 Built 2026-12-12 against the 2.51 script bundle and the REDmod TweakDB sources. Compiles with redscript-cli 1.0.5
@@ -410,3 +419,28 @@ Where the code deviates from the design above, and why:
 In-game checks still open (owner): the test plan in section 10 without capacity, plus the hotkey (Input Loader merge
 into `Aiming`, Mod Settings rebinding), the Engineer EMP snapshot restore, the Dash values, the loot-bag filter, and
 the damage factor on DoT ticks and quickhacks.
+
+## Implementation notes (v0.2.0)
+
+Compiles with redscript-cli 1.0.5 (`--runtime-compatible`, `lint -L pedantic`: 0 warnings, 0 errors), with Mod
+Settings 0.2.38 and TweakXL 1.12.2, and without Mod Settings. 30 unit tests (carry capacity math added). Not tested
+in the game. New file `Cheats.reds`; hooks in `System.reds` (`ApplyAll`), settings in `Settings.reds`.
+
+- **Health (7):** `GodModeSystem` (`GameInstance.GetGodModeSystem`), `AddGodMode(id, Immortal|Invulnerable, source)`
+  with the source `n"NetwatchBypass"`. Every apply starts with `ClearGodMode(id, source)`, which only drops this
+  mod's entries, so quest scripts (`JohnnyReplacerSequence`, `GracePeriodAfterSpawn`, `Default`) keep their own.
+  Applied on player ready and on every settings change, cleared on system detach. The damage pipeline reads
+  `HasGodMode(Invulnerable / Immortal)` (`GetImmortality`), so no damage hook is needed. Whether the god mode state is
+  saved with the game is unverified; the mod re-applies it on every load either way.
+- **Stamina (8):** a `ScriptStatPoolsListener` subclass registered on `gamedataStatPoolType.Stamina`. When the pool
+  (a percentage, as in the vanilla `StaminaListener`) drops below 100 it requests 100 % again
+  (`RequestSettingStatPoolValue(..., 100.0, player, true)`). Event driven, no polling and no change to costs, so
+  regeneration and the vanilla stamina state machine keep working. Costs from any source (sprint, dodge, jump, melee,
+  blocking) are covered. Unverified: whether a one-tick dip shows in the bar or triggers the exhausted state.
+- **Carry capacity (9):** `StatsSystem.AddModifier` (not saved; re-applied on load and on change, removed first) with
+  `RPGManager.CreateStatModifier(CarryCapacity, Additive, kg)` and `(CarryCapacity, Multiplier, mult)`, followed by
+  `PlayerPuppet.EvaluateEncumbrance()` to refresh the overweight state. Vanilla uses `Additive` (base 200, skill
+  passive) and `AdditiveMultiplier` (cyberware). The engine order is assumed to be additive sum, then additive
+  multipliers, then multipliers, so the multiplier covers the total; the additive percentage bonuses also scale the
+  extra kg (small difference). Pure math: `NWBMath.CarryBonus/CarryMultiplier/CarryTotal`, mirrored in
+  `tests/nwb_ref.py`.

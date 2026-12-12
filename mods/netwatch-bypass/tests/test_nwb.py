@@ -286,5 +286,22 @@ class Arcade(unittest.TestCase):
         self.assertEqual(R.scale_percent(2.0, 25, 0.5), 0.5)
 
 
+class Carry(unittest.TestCase):
+    def test_vanilla_is_identity(self):
+        for v in (0.0, 200.0, 612.5):
+            self.assertEqual(R.carry_total(v, 0, 1.0), v)
+
+    def test_bonus_then_multiplier(self):
+        self.assertEqual(R.carry_total(200.0, 100, 1.0), 300.0)
+        self.assertEqual(R.carry_total(200.0, 0, 2.0), 400.0)
+        self.assertEqual(R.carry_total(200.0, 100, 2.0), 600.0)
+
+    def test_clamps(self):
+        self.assertEqual(R.carry_bonus(-50), 0.0)
+        self.assertEqual(R.carry_bonus(9999), 5000.0)
+        self.assertEqual(R.carry_multiplier(0.2), 1.0)
+        self.assertEqual(R.carry_multiplier(50.0), 20.0)
+
+
 if __name__ == "__main__":
     unittest.main()

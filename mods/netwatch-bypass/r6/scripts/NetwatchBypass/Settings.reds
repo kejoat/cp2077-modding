@@ -79,6 +79,12 @@ enum NWBPerkOption3 {
   Disable = 2,
 }
 
+enum NWBHealthMode {
+  Off = 0,
+  Immortal = 1,
+  Invulnerable = 2,
+}
+
 public class NWBSettings {
   // ---------------------------------------------------------------- Points
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -501,12 +507,47 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.step", "5")
   public let traumaBulletSpeedPercent: Int32 = 100;
 
+  // ---------------------------------------------------------------- Cheats
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Survival and carrying")
+  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Infinite health")
+  @runtimeProperty("ModSettings.description", "Uses the game's own god mode with a tag of this mod, so story scenes that set god mode themselves are not affected. Immortal: you take damage but health never drops below 1. Invulnerable: no damage at all.")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.Immortal", "Immortal (never dies)")
+  @runtimeProperty("ModSettings.displayValues.Invulnerable", "Invulnerable (no damage)")
+  public let healthMode: NWBHealthMode = NWBHealthMode.Off;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Survival and carrying")
+  @runtimeProperty("ModSettings.displayName", "Infinite stamina")
+  @runtimeProperty("ModSettings.description", "Stamina refills the moment it drops. Off: vanilla.")
+  public let infiniteStamina: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Survival and carrying")
+  @runtimeProperty("ModSettings.displayName", "Extra carry capacity (kg)")
+  @runtimeProperty("ModSettings.description", "Added to your carry capacity. Vanilla: 0.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "5000")
+  @runtimeProperty("ModSettings.step", "50")
+  public let carryBonus: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Survival and carrying")
+  @runtimeProperty("ModSettings.displayName", "Carry capacity multiplier")
+  @runtimeProperty("ModSettings.description", "Multiplies your total carry capacity (base, perks, cyberware and the extra kg above). Vanilla: 1.")
+  @runtimeProperty("ModSettings.min", "1.0")
+  @runtimeProperty("ModSettings.max", "20.0")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let carryMultiplier: Float = 1.0;
+
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: point sync, XP scaling, removed shards, TweakDB changes, damage scaling.")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: point sync, XP scaling, removed shards, TweakDB changes, damage scaling, god mode, stamina, carry capacity.")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<NWBSettings> {

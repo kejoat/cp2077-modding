@@ -14,6 +14,9 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   private let m_focusListener: ref<NWBFocusListener>;
   private let m_edgerunnerMod: ref<gameStatModifierData>;
   private let m_overclockMod: ref<gameStatModifierData>;
+  private let m_carryAddMod: ref<gameStatModifierData>;
+  private let m_carryMultMod: ref<gameStatModifierData>;
+  private let m_staminaListener: ref<NWBStaminaListener>;
   // Session state for the hooks (not saved).
   private let m_forcedLevelDepth: Int32;
   private let m_xpRemainder: array<Float>;
@@ -35,6 +38,10 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   public func OnDetach() {
     this.RemoveStatModifiers();
     this.UnregisterFocusListener();
+    this.UnregisterStaminaListener();
+    if IsDefined(this.m_player) {
+      NWBCheats.ClearGodMode(this.m_player);
+    }
     NWBUnregisterChangeListener(this);
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
@@ -112,6 +119,58 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     }
     this.ApplyStatModifiers();
     this.UpdateFocusListener();
+    NWBCheats.ApplyGodMode(player, this.m_settings.healthMode);
+    this.UpdateStaminaListener();
+    NWBDebug(this.m_settings, "god mode " + ToString(this.m_settings.healthMode) + ", infinite stamina "
+      + BoolToString(this.m_settings.infiniteStamina) + ", carry capacity "
+      + FloatToString(NWBMath.CarryBonus(this.m_settings.carryBonus)) + " kg x "
+      + FloatToString(NWBMath.CarryMultiplier(this.m_settings.carryMultiplier)));
+  }
+
+  // The stamina listener exists only while infinite stamina is on.
+  private func UpdateStaminaListener() {
+    if this.m_settings.infiniteStamina {
+      if !IsDefined(this.m_staminaListener) && IsDefined(this.m_player) {
+        this.m_staminaListener = new NWBStaminaListener();
+        this.m_staminaListener.player = this.m_player;
+        GameInstance
+          .GetStatPoolsSystem(this.m_player.GetGame())
+          .RequestRegisteringListener(
+            Cast<StatsObjectID>(this.m_player.GetEntityID()),
+            gamedataStatPoolType.Stamina,
+            this.m_staminaListener
+          );
+      }
+      if IsDefined(this.m_player) {
+        GameInstance
+          .GetStatPoolsSystem(this.m_player.GetGame())
+          .RequestSettingStatPoolValue(
+            Cast<StatsObjectID>(this.m_player.GetEntityID()),
+            gamedataStatPoolType.Stamina,
+            100.0,
+            this.m_player,
+            true
+          );
+      }
+    } else {
+      this.UnregisterStaminaListener();
+    }
+  }
+
+  private func UnregisterStaminaListener() {
+    if IsDefined(this.m_staminaListener) {
+      let player: ref<PlayerPuppet> = this.m_staminaListener.player;
+      if IsDefined(player) {
+        GameInstance
+          .GetStatPoolsSystem(player.GetGame())
+          .RequestUnregisteringListener(
+            Cast<StatsObjectID>(player.GetEntityID()),
+            gamedataStatPoolType.Stamina,
+            this.m_staminaListener
+          );
+      }
+    }
+    this.m_staminaListener = null;
   }
 
   // Edgerunner and Overclock "no health cost": a non-saved Multiplier 0 on
@@ -134,6 +193,20 @@ public class NetwatchBypassSystem extends ScriptableSystem {
         .CreateStatModifier(gamedataStatType.OverclockedStateHealthCost, gameStatModifierType.Multiplier, 0.0);
       stats.AddModifier(id, this.m_overclockMod);
     }
+    // Carry capacity: (vanilla total + extra kg) x multiplier.
+    let carryBonus: Float = NWBMath.CarryBonus(this.m_settings.carryBonus);
+    let carryMult: Float = NWBMath.CarryMultiplier(this.m_settings.carryMultiplier);
+    if carryBonus > 0.0 {
+      this.m_carryAddMod = RPGManager
+        .CreateStatModifier(gamedataStatType.CarryCapacity, gameStatModifierType.Additive, carryBonus);
+      stats.AddModifier(id, this.m_carryAddMod);
+    }
+    if carryMult > 1.0 {
+      this.m_carryMultMod = RPGManager
+        .CreateStatModifier(gamedataStatType.CarryCapacity, gameStatModifierType.Multiplier, carryMult);
+      stats.AddModifier(id, this.m_carryMultMod);
+    }
+    player.EvaluateEncumbrance();
   }
 
   private func RemoveStatModifiers() {
@@ -147,9 +220,17 @@ public class NetwatchBypassSystem extends ScriptableSystem {
       if IsDefined(this.m_overclockMod) {
         stats.RemoveModifier(id, this.m_overclockMod);
       }
+      if IsDefined(this.m_carryAddMod) {
+        stats.RemoveModifier(id, this.m_carryAddMod);
+      }
+      if IsDefined(this.m_carryMultMod) {
+        stats.RemoveModifier(id, this.m_carryMultMod);
+      }
     }
     this.m_edgerunnerMod = null;
     this.m_overclockMod = null;
+    this.m_carryAddMod = null;
+    this.m_carryMultMod = null;
   }
 
   // The hotkey listener exists only while Focus auto-start is off.

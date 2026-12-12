@@ -6,7 +6,7 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
+Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
 tested in the game.**
 
 ## Features
@@ -23,6 +23,10 @@ tested in the game.**
 - **Focus hotkey:** with Focus auto-start off, start Focus yourself while aiming.
 - **Damage scaling:** damage you deal and damage you take, 0.1x to 10x, optionally separate for bosses and elites.
   Applied once per hit, including damage over time and quickhacks.
+- **Infinite health:** off, Immortal (you take damage but never die) or Invulnerable (no damage), through the game's
+  god mode with a tag of this mod.
+- **Infinite stamina:** a switch.
+- **Carry capacity:** extra kg and a multiplier on the total.
 - **Arcade:** lower the Roach Race and Trauma Drama score targets (the leaderboard places and their rewards), and
   make Trauma Drama easier (more health, longer invincibility, weaker enemies, slower enemy bullets).
 
@@ -154,6 +158,18 @@ rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
 
 Lowered targets are scaled together, so the leaderboard order and the quest rewards for each place keep working.
 
+### Survival and carrying
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Infinite health | Off | Off / Immortal (health never below 1) / Invulnerable (no damage). Uses the game's god mode under the tag `NetwatchBypass`; story scenes that set god mode themselves are not affected |
+| Infinite stamina | off | Stamina refills the moment it drops |
+| Extra carry capacity (kg) | 0 | 0 to 5000, step 50 |
+| Carry capacity multiplier | 1 | 1 to 20, step 0.5. Applies to the total: (base, perks, shards, cyberware + extra kg) x multiplier |
+
+All three are applied on load and right after a change, and removed again when switched off. They are not saved in
+the save game, so uninstalling the mod ends them.
+
 ### Debug
 
 | Setting | Default | Meaning |
@@ -169,6 +185,10 @@ Lowered targets are scaled together, so the leaderboard order and the quest rewa
   apply right away. Changes that live in game data the engine may cache (capacity shard loot table, Engineer EMP,
   Dash snap, arcade values) are written immediately but may only take effect after loading a save or restarting the
   game.
+- **Carry capacity:** the extra kg are an additive stat modifier, the multiplier a multiplier modifier. The game
+  also has additive-percentage bonuses (some cyberware); those scale the extra kg too, so the total can be slightly
+  higher than (vanilla + extra) x multiplier.
+- **Infinite stamina** sets the pool back to full on every change, so a single frame of lower stamina can happen.
 - **Shards:** blocked shards are removed from loot containers, loot bags and dead or defeated NPCs. A shard that the
   game hands out directly (quest reward into your inventory) or that lies in the world as a single item is not
   removed. Shards you already learned keep their effect.

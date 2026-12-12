@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Compile-checked against the 2.51 scripts; not yet tested in the game. New page "Survival and carrying" in Mod Settings:
+
+- Infinite health: Off / Immortal / Invulnerable through the game's GodModeSystem with the mod's own source tag.
+- Infinite stamina: a stat pool listener on the Stamina pool refills it (event driven, no polling).
+- Carry capacity: extra kg (0..5000, step 50) and a multiplier (1..20) as stat modifiers on CarryCapacity.
+
 ## 0.1.0 (unreleased)
 
 First version. Compile-checked against the 2.51 scripts; not yet tested in the game.
