@@ -2,8 +2,10 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Where Ping (and optics) reveals are picked up. Only @wrapMethod (always
-// calling the original) and @addField. Nothing is tagged inside these events:
-// they only feed the tag system's queue. Names checked against the 2.51 bundle.
+// calling the original) and @addField. Nothing is tagged inside these events,
+// and no object reference is kept: the hooks hand the entity ID to the tag
+// system, which looks the object up again one frame later, outside the vanilla
+// callback (crash hardening, 0.1.1). Names checked against the 2.51 bundle.
 
 module BetterHacking
 
@@ -30,7 +32,8 @@ protected cb func OnStatusEffectApplied(evt: ref<ApplyStatusEffectEvent>) -> Boo
     if ArrayContains(tags, n"AutoTag") {
       if this.bhAutoTagStack <= 0 {
         this.bhAutoTagStack = 0;
-        this.bhTaggedBeforeAutoTag = this.IsTaggedinFocusMode();
+        // Only asked when "Re-tag after EMP" needs it (no game call otherwise).
+        this.bhTaggedBeforeAutoTag = BHWantsAutoTagState(this.GetGame()) && this.IsTaggedinFocusMode();
       }
       this.bhAutoTagStack += 1;
     }
@@ -65,27 +68,32 @@ protected cb func OnStatusEffectRemoved(evt: ref<RemoveStatusEffect>) -> Bool {
   return result;
 }
 
+public func BHWantsAutoTagState(game: GameInstance) -> Bool {
+  let system: ref<TagSystem> = TagSystem.Get(game);
+  return IsDefined(system) && system.WantsAutoTagState();
+}
+
 public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark: Bool) {
   let game: GameInstance = npc.GetGame();
+  let system: ref<TagSystem> = TagSystem.Get(game);
+  if !IsDefined(system) || !system.IsEnabled() {
+    return;
+  }
   let player: ref<PlayerPuppet> = GetPlayer(game);
   if !IsDefined(player) || !(instigator == player.GetEntityID()) {
     return;
   }
-  let system: ref<TagSystem> = TagSystem.Get(game);
-  if !IsDefined(system) {
-    return;
-  }
-  if isMark {
-    system.OfferPingMark(npc);
-  } else {
-    system.OnPingSource(npc, false);
-  }
+  let none: EntityID;
+  system.Offer(isMark ? BHIntakeKind.PingMark : BHIntakeKind.NpcPing, npc.GetEntityID(), none);
 }
 
-// Device Ping by the player. The action can be forwarded to the access point
-// of the network, so the pinged device is taken from the action's own
-// persistent ID, not from `this`. NPC Pings also send PingDevice actions to
-// the access points, but without an executor; those are ignored here.
+// Device Ping by the player. The PS can forward the action to another device
+// (the backdoor access point, or an attached slave when the pinged device's PS
+// is not attached to the game), so the pinged device is taken from the
+// action's own persistent ID, with the receiving device as the fallback. Only
+// IDs are passed on; the tag system checks both entities next frame. NPC Pings
+// also send PingDevice actions to the access points, but without an executor;
+// those are ignored here.
 @wrapMethod(Device)
 protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   let executor: wref<GameObject> = evt.GetExecutor();
@@ -95,15 +103,9 @@ protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   }
   let result: Bool = wrappedMethod(evt);
   if byPlayer {
-    BHTrace(this.GetGame(), "Device.OnActionPing wrapped done", this);
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
-    if IsDefined(system) {
-      let pinged: ref<GameObject> = GameInstance.FindEntityByID(this.GetGame(),
-        PersistentID.ExtractEntityID(evt.GetPersistentID())) as GameObject;
-      if !IsDefined(pinged) {
-        pinged = this;
-      }
-      system.OnPingSource(pinged, true);
+    if IsDefined(system) && system.IsEnabled() {
+      system.Offer(BHIntakeKind.DevicePing, PersistentID.ExtractEntityID(evt.GetPersistentID()), this.GetEntityID());
     }
   }
   return result;
@@ -113,14 +115,16 @@ protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
 // system accepts it only inside the Ping window.
 @wrapMethod(Device)
 protected cb func OnRevealDeviceRequest(evt: ref<RevealDeviceRequest>) -> Bool {
-  if evt.shouldReveal && evt.linkData.isPing {
+  let isPingReveal: Bool = evt.shouldReveal && evt.linkData.isPing && Equals(evt.linkData.linkType, ELinkType.NETWORK);
+  if isPingReveal {
     BHTrace(this.GetGame(), "Device.OnRevealDeviceRequest Ping link, before wrapped", this);
   }
   let result: Bool = wrappedMethod(evt);
-  if evt.shouldReveal && evt.linkData.isPing && Equals(evt.linkData.linkType, ELinkType.NETWORK) {
+  if isPingReveal {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
-    if IsDefined(system) {
-      system.OfferNetworkDevice(this);
+    if IsDefined(system) && system.IsEnabled() {
+      let none: EntityID;
+      system.Offer(BHIntakeKind.NetworkDevice, this.GetEntityID(), none);
     }
   }
   return result;
@@ -146,22 +150,23 @@ public final static func SendOnBeingNoticed(player: wref<PlayerPuppet>, objectTh
   if !IsDefined(player) || !IsDefined(objectThatNoticed as NPCPuppet) {
     return;
   }
+  let system: ref<TagSystem> = TagSystem.Get(player.GetGame());
+  if !IsDefined(system) || !system.WantsOptics() {
+    return;
+  }
   let value: Float = GameInstance.GetStatsSystem(player.GetGame())
     .GetStatValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatType.HasAutomaticTagging);
   if value > 0.0 {
-    let system: ref<TagSystem> = TagSystem.Get(player.GetGame());
-    if IsDefined(system) {
-      system.OfferOptics(objectThatNoticed);
-    }
+    system.OfferOptics(objectThatNoticed);
   }
 }
 
 // Debug line for the entry of a Ping hook (target class and entity id), written
 // before the vanilla method runs so a crash inside it leaves this as the last
-// line of the log. Costs nothing with the debug log off.
+// line of the log. With the debug log off no string is built.
 public func BHTrace(game: GameInstance, hook: String, obj: wref<GameObject>) {
   let system: ref<TagSystem> = TagSystem.Get(game);
-  if IsDefined(system) {
-    BHDebug(system.GetSettings(), hook + ": " + BHObjectName(obj));
+  if IsDefined(system) && system.IsDebug() {
+    BHLog(hook + ": " + BHObjectName(obj));
   }
 }

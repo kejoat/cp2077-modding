@@ -7,6 +7,28 @@
 - Debug log is now a real file: `r6/storages/BetterHacking/debug.log` (moved to `debug.old.log` at about 1 MB) when Red File System and Codeware are installed; without them it falls back to `FTLog`, which lands in no file on 2.51 (issue #18). Compiles with and without Red File System.
 - A "loaded v0.1.1" line is logged at session start when Debug log is on.
 - Debug lines at the entry of every Ping hook (target class and entity id), written before the vanilla method runs, so the last line before a crash shows the last action.
+- **Crash hardening (issue #19, game crash after Ping, null read in the game exe).** The exact faulting call is not
+  known yet; every path that could hand the game an object in a bad state was closed:
+  - Hooks no longer keep or use object references. They pass the entity ID on, and the tag system looks the object up
+    again one frame later, outside the vanilla callback (Ping status effects, device Ping, network reveal, optics,
+    death, defeat, device off).
+  - Right before every tag request the object must exist, be attached, have the scanning and vision components, pass
+    the same HUD registration check that vanilla uses before it re-tags, not be dead or defeated, have its device
+    state attached to the game (devices) and pass `CanBeTagged`. Before every untag it must exist, be attached and be
+    tagged. Detached objects are never untagged by the mod (their records are dropped).
+  - Records, candidates and the re-tag timer store entity IDs, not objects; budget eviction, lifetime, distance and
+    death cleanup look the object up again.
+  - Device Ping: the pinged device is resolved by ID only if it is an attached device with an attached device state;
+    otherwise the device that received the forwarded action is used, or nothing.
+  - Untags (budget) and the new tags of one flush now go out in different frames.
+  - Hold to untag no longer cancels its own timer while it is running.
+  - With Debug log off, the hooks build no log text and make no extra game calls (the AutoTag mirror asks the tag
+    state only when "Re-tag after EMP" is on).
+- **Safe mode** setting (General, default off) for finding the crash in the game: only Pings on NPCs tag (into free
+  budget slots) and death or defeat untags; device Pings, optics, re-tag after EMP, budget replacement and the
+  lifetime and distance cleanup are off.
+- Debug log: a line before every game call the mod makes (lookups, checks, tag/untag requests, timers, blackboard
+  writes), so the last line before a crash names the call.
 
 ## 0.1.0 (unreleased)
 

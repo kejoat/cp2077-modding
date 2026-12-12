@@ -104,6 +104,46 @@ def evict_count(tagged, budget, wanted, evictable):
     return min(need, evictable)
 
 
+def evict_count_mode(tagged, budget, wanted, evictable, safe_mode):
+    """BHEvictCountMode: safe mode never removes a tag to make room."""
+    if safe_mode:
+        return 0
+    return evict_count(tagged, budget, wanted, evictable)
+
+
+# BHIntakeKind
+K_NPC_PING, K_PING_MARK, K_DEVICE_PING, K_NETWORK_DEVICE, K_OPTICS, K_DOWN = range(6)
+
+
+def kind_allowed(kind, safe_mode):
+    """BHKindAllowed: safe mode keeps only NPC Pings and the death/defeat cleanup."""
+    if not safe_mode:
+        return True
+    return kind in (K_NPC_PING, K_PING_MARK, K_DOWN)
+
+
+def pick_ping_target(primary_ok, alt_ok):
+    """BHPickPingTarget: 1 the action's own device, 2 the receiving device, 0 none."""
+    if primary_ok:
+        return 1
+    if alt_ok:
+        return 2
+    return 0
+
+
+# BHSweepDecision results
+SWEEP_KEEP, SWEEP_FORGET, SWEEP_UNTAG = 0, 1, 2
+
+
+def sweep_decision(found, tagged, expired, out_of_range, safe_mode):
+    """BHSweepDecision: detached or untagged objects are only forgotten; safe mode never untags."""
+    if not found or not tagged:
+        return SWEEP_FORGET
+    if expired or out_of_range:
+        return SWEEP_FORGET if safe_mode else SWEEP_UNTAG
+    return SWEEP_KEEP
+
+
 def tag_count(tagged, budget, wanted, evicted):
     """BHTagCount."""
     room = max(budget - (tagged - evicted), 0)
@@ -196,13 +236,17 @@ def evictable_records(records, now):
     return out
 
 
-def flush(tagged_total, budget, records, ping, optics, now):
-    """The budget part of TagSystem.Flush (candidates already accepted)."""
+def flush(tagged_total, budget, records, ping, optics, now, safe_mode=False):
+    """The budget part of TagSystem.Flush (candidates already accepted).
+
+    In the game the evictions are untagged in the flush and the new tags are
+    requested one frame later; the decision is the same.
+    """
     res = FlushResult()
     ping = sort_candidates(ping)
     optics = sort_candidates(optics)
-    ev = evictable_records(records, now)
-    evict = evict_count(tagged_total, budget, len(ping), len(ev))
+    ev = [] if safe_mode else evictable_records(records, now)
+    evict = evict_count_mode(tagged_total, budget, len(ping), len(ev), safe_mode)
     res.evicted = [r.id for r in ev[:evict]]
     n = tag_count(tagged_total, budget, len(ping), evict)
     res.tagged = [c.id for c in ping[:n]]

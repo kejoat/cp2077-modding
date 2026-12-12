@@ -2,7 +2,8 @@
 
 # better-hacking: design
 
-Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked, not yet tested in the game); see
+Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked); the first game test crashed after some
+Pings (issue #19), and v0.1.1 is hardened against it (see "Crash analysis (v0.1.1)"), not yet confirmed in the game. See
 "Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 (trace) is designed, not
 implemented.
 Research date: 2026-12. Scripts were checked against the
@@ -348,6 +349,68 @@ In-game test list (owner), in addition to section 5:
 - Optics on with Kiroshi highlights: enemies tagged up to the budget, no flicker when full.
 - EMP an enemy tagged by hand, with "Re-tag after EMP" on: the tag comes back when the EMP ends.
 - Where `FTLog` output lands (debug log).
+
+## Crash analysis (v0.1.1, issue #19)
+
+**Report.** Game 2.51, redscript 0.5.32, Codeware 1.22.0 beta, RED4ext CI build. After Ping, intermittently (about
+every second or third Ping; once on a satellite dish, then on normal Pings) the game crashed; with the master switch
+off it did not. Two dumps, identical: `EXCEPTION_ACCESS_VIOLATION`, read of address 0x0 at `Cyberpunk2077.exe+0x288E36`.
+No mod log existed for these runs.
+
+**The faulting code** (disassembled from the 2.51 exe; `.pdata` gives the function bounds). The instruction is in a
+tiny function at RVA `0x288DE0` with about 71,000 direct call sites: the release of a strong handle. It decrements the
+strong count in the handle's ref-count block (`[handle+8]`); when that reaches zero it decrements the weak count and
+then loads the object pointer from `[handle+0]` to call a virtual method on it. The crash is that object pointer being
+null while the ref-count block is still alive, i.e. a handle in a broken or already freed state (an object lifetime
+problem), released somewhere in the engine. The function is generic, so the dump alone cannot name the caller; the
+script-side trace has to find it. Nothing in the mod's own scripts holds strong references across frames, so the
+suspicion is on what the mod makes the engine do with objects that are in transition.
+
+**Vanilla preconditions** (2.51 dump), compared with what v0.1.0 did:
+
+| Call | Vanilla | v0.1.0 |
+| --- | --- | --- |
+| `GameObject.TagObject` | The tag key only tags the scanner target or a look-at object (the second look-at only if `IsObjectRevealed()`); `GameObject.OnPostInitialize` re-tags only if `ShouldRegisterToHUD()`; cameras tag only `IsActive()` aggressive targets they see. The request holds a `wref`, `FocusModeTaggingSystem.TagObject` checks only `CanTag()` and `CanBeTagged()`, then calls native `ScanningController.TagObject` | Tagged objects collected during a Ping burst 0.25 s later, through walls, up to 50 m, including squadmates and network devices the player never scanned, with only `CanBeTagged` and a dead check |
+| `GameObject.UntagObject` | Untags `this` in its own callbacks (death of turrets, device deactivation, teleport, emptied loot). `FocusModeTaggingSystem.UntagObject` has **no** null or state check: native `ScanningController.UntagObject`, then `QueueEvent` on the target | Untagged objects from timers: budget eviction (from the 2nd or 3rd Ping on, when the budget of 16 fills), lifetime, distance (up to 100 m, i.e. near the streaming edge), death, without checking that the object is still attached |
+| Device Ping | `ScriptableDeviceComponentPS.OnActionPing` hands the action to the backdoor access point's attached slave, or to an attached slave **when the pinged device's PS is not attached to the game** | Took the entity of the action's persistent ID by `FindEntityByID` and used it as a Ping source and candidate without checking that it is attached; network reveals queued any device, also ones without a scanning component or gameplay role (`Device.ShouldRegisterToHUD` false), which the tag key can never reach |
+| Callbacks | `NPCPuppet.OnStatusEffectApplied` runs while the status effect system applies Ping and PingMark to a whole squad; vanilla only queues requests and events there (AutoTag: `GameObject.TagObject` is a queued request). Some effects (bleeding, burning, EMP, poison; not Ping) are processed 0.1 to 0.4 s later through `DelayedStatusEffectApplicationEvent` | Classified objects (stat query), read the tag state (`ScanningController.IsTagged`) and, since the logging change, built log text with `GetClassName` inside these callbacks even with the log off |
+| `DelaySystem.CancelCallback` | Cancels pending callbacks by their stored ID | The hold timer cancelled its own ID while that callback was running (focus mode left during a hold) |
+
+**Ranked culprits** (none proven; the next debug log decides):
+
+1. **Timed tag and untag requests on objects in transition** (flush, budget eviction, sweep, death). They are the
+   main thing vanilla never does: act on objects the player is not looking at, long after the event, near the
+   streaming edge. The crash rhythm (every second or third Ping) matches the point where the budget fills and the
+   flush starts untagging old auto-tags in the same frame as it tags new ones.
+2. **Device Ping resolution and network reveals** (the satellite dish case): an entity looked up by a persistent ID
+   whose PS the game itself treats as "not attached", and devices that are not HUD tag targets.
+3. **Game calls inside vanilla callbacks** (Ping status effects on every squadmate, device Ping, network reveal,
+   death). Vanilla makes comparable calls there, so this is the least likely of the three, but it is free to avoid.
+4. **Hold timer self-cancel.** Not tied to Ping; fixed anyway.
+
+**Hardening in v0.1.1** (behaviour otherwise unchanged):
+
+- Hooks only record entity IDs (`TagSystem.Offer`, kinds in `BHIntakeKind`) and schedule
+  `DelayCallbackNextFrame`; the intake runs next frame, outside the vanilla callback.
+- `Resolve(id)`: `FindEntityByID` and `IsAttached()` right before each use. Records, candidates and the re-tag timer
+  store IDs; a record's object is only cached for one flush.
+- Before each tag (`TagChecked`): attached, `BHIsHudTagTarget` (scanning and vision component plus
+  `ShouldRegisterToHUD`, the vanilla re-tag precondition), not dead/defeated/incapacitated (puppets), device PS present
+  and `IsAttachedToGame()` (devices), `CanBeTagged()`, not tagged yet. Before each untag (`UntagChecked`): attached and
+  tagged. Detached objects are never untagged; their records are dropped (`BHSweepDecision`).
+- Device Ping: the persistent-ID entity only if it is an attached device with an attached PS, else the receiving
+  device, else nothing (`BHPickPingTarget`).
+- The flush untags (budget) in its own frame and requests the new tags next frame, re-checking each object.
+- The hold timer cancels only a callback that has not fired.
+- With the debug log off the hooks build no text and make no extra calls; the AutoTag mirror reads the tag state only
+  when "Re-tag after EMP" is on.
+- Debug log: a line before every game call (`  > why: call object`), so the last line before a crash names it.
+- **Safe mode** (setting, default off): only NPC Ping intake (`BHKindAllowed`) and death cleanup; no device Ping, network
+  reveal, optics or re-tag; no budget eviction (`BHEvictCountMode`), no lifetime or distance untag. For bisecting in
+  the game: if the crash goes away with safe mode, culprit 2 or the background untags (part of 1) are left; if not, NPC
+  tagging itself.
+
+Not done: the exact engine caller of the broken handle is unknown without a stack with symbols or the new debug log.
 
 ## Feature set 2: trace and detection while hacking (design 2026-12-12, not implemented)
 

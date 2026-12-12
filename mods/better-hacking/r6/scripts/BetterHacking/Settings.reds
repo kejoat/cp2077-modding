@@ -23,6 +23,12 @@ public class Settings {
   @runtimeProperty("ModSettings.description", "Master switch for the tagging features. Off: Ping, tags and the tag key behave as in vanilla. Auto-tags already placed still expire.")
   public let enabled: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Safe mode")
+  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots) and death or defeat untags. Device Pings, optics, re-tag after EMP, budget replacement and the lifetime and distance cleanup are off.")
+  public let safeMode: Bool = false;
+
   // Ping auto-tag
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -158,7 +164,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Debug")
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: Ping sources, candidates, budget decisions, cleanup and hold stages.")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: Ping sources, candidates, budget decisions, cleanup, hold stages, and a line before every game call the mod makes (to find the last action before a crash).")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<Settings> {

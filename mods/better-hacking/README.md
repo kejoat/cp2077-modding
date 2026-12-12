@@ -6,8 +6,9 @@ Hacking quality-of-life for Cyberpunk 2077. The first feature set is **tagging**
 reveals, by type, within a tag budget that keeps the game's tag markers working. Holding the tag key removes tags in
 bulk. Pure redscript; all options are in Mod Settings.
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. **Not yet tested in the
-game.**
+Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51 scripts. In the first game test
+0.1.0 crashed the game after some Pings (issue #19); 0.1.1 is hardened against it but not yet confirmed in the game
+(see Known issues).
 
 ## Features
 
@@ -72,6 +73,7 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Ping, tags and the tag key behave as in vanilla. Auto-tags already placed still expire |
+| General | Safe mode | off | For crash hunting: only Pings on NPCs tag (into free budget slots), death or defeat untags; everything else that tags or untags in the background is off (see Known issues) |
 | Ping auto-tag | Enemies | on | Pinging an enemy tags the enemies the Ping reveals |
 | Ping auto-tag | Netrunners | on | Pinging a netrunner tags the netrunners the Ping reveals |
 | Ping auto-tag | Cameras | on | Pinging a camera tags the cameras of its network |
@@ -93,10 +95,25 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 
 "Devices" in the hold stage means access points and other devices together.
 
+## Known issues
+
+- **Game crash after Ping (issue #19, 0.1.0).** With 0.1.0 the game crashed after some Pings (about every second or
+  third, once on a satellite dish): an access violation (null read) inside the game exe, gone with the mod switched
+  off. 0.1.1 removes every path found that could hand the game an object in a bad state (details in DESIGN.md,
+  "Crash analysis"), but the exact call is not confirmed yet. If it still crashes:
+  1. Turn on **Debug log** (needs Red File System and Codeware for the file), reproduce the crash and attach
+     `<game folder>/r6/storages/BetterHacking/debug.log`. Its last lines name the last game call the mod made.
+  2. Turn on **Safe mode** and Ping again. If the crash is gone, it is in the device, optics, re-tag or background
+     untag paths; if it stays, it is in NPC Ping tagging itself.
+- In safe mode a Ping on a device tags nothing, but the guards that the device's Ping reaches can be tagged as if they
+  had been pinged themselves, and auto-tags stay until death, defeat or the tag key removes them.
+
 ## Known limits
 
-- **Not yet tested in the game.** Every hook follows the game's 2.51 scripts, but timings and some engine behaviour
+- **Barely tested in the game.** Every hook follows the game's 2.51 scripts, but timings and some engine behaviour
   can only be checked in the game (see DESIGN.md, "Implementation notes").
+- Objects that are not attached to the world (streamed out) are never tagged or untagged by the mod. Their tag, if
+  any, stays with the game and returns when they stream in again; the mod forgets them.
 - A Ping on a squad that is already pinged does not reveal the squad again (vanilla), so only the target is tagged.
 - Enemies, cameras and other devices beyond the game's own Ping range (about 35 m for networks) are not revealed and
   so not tagged; in crowded areas the game may skip some reveals.

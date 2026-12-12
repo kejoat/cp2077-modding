@@ -223,5 +223,51 @@ class Lifetime(unittest.TestCase):
         self.assertTrue(R.is_out_of_range(100.1, 50.0))
 
 
+class SafeMode(unittest.TestCase):
+    """Crash hardening of 0.1.1: safe mode and the sweep's handling of detached objects."""
+
+    def test_kinds(self):
+        for k in range(6):
+            self.assertTrue(R.kind_allowed(k, False))
+        self.assertTrue(R.kind_allowed(R.K_NPC_PING, True))
+        self.assertTrue(R.kind_allowed(R.K_PING_MARK, True))
+        self.assertTrue(R.kind_allowed(R.K_DOWN, True))
+        self.assertFalse(R.kind_allowed(R.K_DEVICE_PING, True))
+        self.assertFalse(R.kind_allowed(R.K_NETWORK_DEVICE, True))
+        self.assertFalse(R.kind_allowed(R.K_OPTICS, True))
+
+    def test_never_evicts(self):
+        self.assertEqual(R.evict_count_mode(16, 16, 5, 10, True), 0)
+        self.assertEqual(R.evict_count_mode(16, 16, 5, 10, False), R.evict_count(16, 16, 5, 10))
+        records = [R.Record(i, float(i)) for i in range(16)]
+        ping = [R.Candidate(100 + i, R.ENEMY, 10.0) for i in range(4)]
+        res = R.flush(16, 16, records, ping, [], now=50.0, safe_mode=True)
+        self.assertEqual(res.evicted, [])
+        self.assertEqual(res.tagged, [])
+        res = R.flush(12, 16, records[:12], ping + [R.Candidate(200, R.ENEMY, 5.0)], [], now=50.0, safe_mode=True)
+        self.assertEqual(res.evicted, [])
+        self.assertEqual(len(res.tagged), 4)  # free slots only
+
+    def test_sweep_detached_is_only_forgotten(self):
+        for expired in (False, True):
+            for far in (False, True):
+                for safe in (False, True):
+                    self.assertEqual(R.sweep_decision(False, False, expired, far, safe), R.SWEEP_FORGET)
+                    self.assertEqual(R.sweep_decision(True, False, expired, far, safe), R.SWEEP_FORGET)
+
+    def test_sweep_untag(self):
+        self.assertEqual(R.sweep_decision(True, True, False, False, False), R.SWEEP_KEEP)
+        self.assertEqual(R.sweep_decision(True, True, True, False, False), R.SWEEP_UNTAG)
+        self.assertEqual(R.sweep_decision(True, True, False, True, False), R.SWEEP_UNTAG)
+        self.assertEqual(R.sweep_decision(True, True, True, True, True), R.SWEEP_FORGET)
+        self.assertEqual(R.sweep_decision(True, True, False, False, True), R.SWEEP_KEEP)
+
+    def test_ping_target(self):
+        self.assertEqual(R.pick_ping_target(True, True), 1)
+        self.assertEqual(R.pick_ping_target(True, False), 1)
+        self.assertEqual(R.pick_ping_target(False, True), 2)
+        self.assertEqual(R.pick_ping_target(False, False), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

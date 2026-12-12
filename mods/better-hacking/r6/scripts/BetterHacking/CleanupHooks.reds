@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Death and defeat handling ("On death or defeat" setting). Vanilla keeps dead
-// NPCs tagged; it already untags destroyed devices and dead turrets.
+// NPCs tagged; it already untags destroyed devices and dead turrets. The hooks
+// only pass the entity ID; the untag runs next frame, outside these callbacks.
 
 module BetterHacking
 

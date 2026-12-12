@@ -26,6 +26,9 @@ protected cb func OnActionWithOwner(action: ListenerAction, consumer: ListenerAc
     return wrappedMethod(action, consumer, owner);
   }
   // Same target lookup as vanilla, done before vanilla toggles the tag.
+  if system.IsDebug() {
+    BHLog("tag key pressed: scanner target / look-at lookup, before wrapped");
+  }
   let target: ref<GameObject> = GameInstance.FindEntityByID(this.GetGameInstance(), this.GetScannerTargetID())
     as GameObject;
   if !IsDefined(target) {

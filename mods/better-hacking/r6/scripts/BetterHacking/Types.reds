@@ -225,7 +225,102 @@ public func BHIsOutOfRange(distance: Float, maxDistance: Float) -> Bool {
   return distance > 2.0 * maxDistance;
 }
 
+// Same as BHEvictCount, but safe mode never removes a tag to make room.
+public func BHEvictCountMode(tagged: Int32, budget: Int32, wanted: Int32, evictable: Int32, safeMode: Bool) -> Int32 {
+  if safeMode {
+    return 0;
+  }
+  return BHEvictCount(tagged, budget, wanted, evictable);
+}
+
+// What hooks hand to the tag system. Hooks only record the entity ID; the
+// object is resolved and checked one frame later, outside the vanilla callback.
+enum BHIntakeKind {
+  NpcPing = 0,
+  PingMark = 1,
+  DevicePing = 2,
+  NetworkDevice = 3,
+  Optics = 4,
+  Down = 5,
+}
+
+// Safe mode keeps only the NPC Ping path and the death/defeat cleanup.
+public func BHKindAllowed(kind: BHIntakeKind, safeMode: Bool) -> Bool {
+  if !safeMode {
+    return true;
+  }
+  switch kind {
+    case BHIntakeKind.NpcPing:
+      return true;
+    case BHIntakeKind.PingMark:
+      return true;
+    case BHIntakeKind.Down:
+      return true;
+    default:
+      return false;
+  }
+}
+
+public func BHKindLabel(kind: BHIntakeKind) -> String {
+  switch kind {
+    case BHIntakeKind.NpcPing:
+      return "npc ping";
+    case BHIntakeKind.PingMark:
+      return "ping mark";
+    case BHIntakeKind.DevicePing:
+      return "device ping";
+    case BHIntakeKind.NetworkDevice:
+      return "network device";
+    case BHIntakeKind.Optics:
+      return "optics";
+    case BHIntakeKind.Down:
+      return "down";
+    default:
+      return "?";
+  }
+}
+
+// The pinged device: the entity of the action's own persistent ID if it is a
+// device that is attached (1), else the entity that received the action (2),
+// else nothing (0).
+public func BHPickPingTarget(primaryOk: Bool, altOk: Bool) -> Int32 {
+  if primaryOk {
+    return 1;
+  }
+  if altOk {
+    return 2;
+  }
+  return 0;
+}
+
+// Sweep decision for one record: 0 keep, 1 forget the record, 2 untag and
+// forget. `found` = the entity exists and is attached. Detached objects are
+// only forgotten (no native call on them); safe mode never untags here.
+public func BHSweepDecision(found: Bool, tagged: Bool, expired: Bool, outOfRange: Bool, safeMode: Bool) -> Int32 {
+  if !found || !tagged {
+    return 1;
+  }
+  if expired || outOfRange {
+    if safeMode {
+      return 1;
+    }
+    return 2;
+  }
+  return 0;
+}
+
 // ---- classification of game objects ----
+
+// Vanilla preconditions of a tag target: the scanning and vision components
+// (the tag key only reaches scannable, revealable objects) and the same HUD
+// registration that GameObject.OnPostInitialize requires before it re-tags.
+@addMethod(GameObject)
+public final const func BHIsHudTagTarget() -> Bool {
+  if !IsDefined(this.m_scanningComponent) || !IsDefined(this.m_visionComponent) {
+    return false;
+  }
+  return this.ShouldRegisterToHUD();
+}
 
 public func BHIsNetrunnerPuppet(puppet: wref<ScriptedPuppet>) -> Bool {
   if !IsDefined(puppet) {
