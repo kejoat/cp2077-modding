@@ -8,7 +8,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(BreachSolverNative VERSION 0.2.0 LANGUAGES CXX)
+project(BreachSolverNative VERSION 0.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,9 +31,14 @@ FetchContent_Declare(
 )
 set(RED4EXT_HEADER_ONLY ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(RED4EXT_SDK)
+# For check-addresses.py (run by build.ps1): the SDK headers actually compiled.
+file(WRITE "${CMAKE_BINARY_DIR}/red4ext_sdk_dir.txt" "${red4ext_sdk_SOURCE_DIR}")
 
 add_library(BreachSolverNative SHARED
   src/Main.cpp
+  src/AddressResolver.hpp
+  src/Addresses.cpp
+  src/Addresses.hpp
   src/BreachInput.cpp
   src/BreachInput.hpp
   src/ModLog.cpp
@@ -54,6 +59,10 @@ target_compile_definitions(BreachSolverNative PRIVATE
 if(MSVC)
   target_compile_options(BreachSolverNative PRIVATE /W4 /permissive- /utf-8 /EHsc)
 endif()
+# Our address resolver must be declared before any RED4ext.SDK header in every
+# translation unit (see src/AddressResolver.hpp), hence a forced include.
+target_compile_options(BreachSolverNative PRIVATE
+  "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/AddressResolver.hpp")
 
 # Output: <mod>/red4ext/plugins/BreachSolverNative/BreachSolverNative.dll (git-ignored).
 set(BSN_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../red4ext/plugins/BreachSolverNative" CACHE PATH "Plugin output folder")

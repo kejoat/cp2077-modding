@@ -47,6 +47,13 @@ constexpr std::size_t kGameGridDimension = 0x1C4;      // uint32 grid size n (n 
 constexpr std::uint32_t kLogicMinSize = 0x470;
 constexpr std::uint32_t kGameMinSize = 0x1C8;
 
+// Layout of RED4ext::WeakHandle<T> / Handle<T>.
+struct RawWeakHandle
+{
+    RED4ext::IScriptable* instance;
+    RED4ext::RefCnt* refCount;
+};
+
 struct Vec2
 {
     float x; // row
@@ -203,17 +210,21 @@ bool SelectCell(RED4ext::IScriptable* aLogic, std::int32_t aRow, std::int32_t aC
             aWhy = "object is not a gameuiHackingMinigameLogicController";
             return false;
         }
+        // Peek at the weak handle without taking a reference (no RED4ext::Handle
+        // here: its destructor can reach a game function whose SDK hash 2.51's
+        // address database lacks). We are on the main thread inside a script
+        // call, and Validate/Select below lock the handle themselves.
         auto base = reinterpret_cast<std::uint8_t*>(aLogic);
-        auto& weakGame =
-            *reinterpret_cast<RED4ext::WeakHandle<RED4ext::IScriptable>*>(base + kLogicGameControllerWeak);
-        RED4ext::Handle<RED4ext::IScriptable> game = weakGame.Lock();
-        if (!game || !IsA(game.instance, gGameClass))
+        const auto& weakGame = *reinterpret_cast<const RawWeakHandle*>(base + kLogicGameControllerWeak);
+        RED4ext::IScriptable* game =
+            weakGame.refCount && weakGame.refCount->strongRefs > 0 ? weakGame.instance : nullptr;
+        if (!game || !IsA(game, gGameClass))
         {
             aWhy = "game controller gone or of an unexpected type";
             return false;
         }
-        const auto dim = *reinterpret_cast<const std::uint32_t*>(reinterpret_cast<std::uint8_t*>(game.instance) +
-                                                                  kGameGridDimension);
+        const auto dim =
+            *reinterpret_cast<const std::uint32_t*>(reinterpret_cast<std::uint8_t*>(game) + kGameGridDimension);
         if (dim < 1 || dim > 16)
         {
             aWhy = "unexpected grid size " + std::to_string(dim);

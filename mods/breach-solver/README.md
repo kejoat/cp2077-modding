@@ -6,8 +6,9 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.0, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
-compile-checked, but not yet tested in the game.
+Status: **0.2.1, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
+compile-checked, but not yet tested in the game. 0.2.1 fixes the plugin's startup failure on 2.51 (see
+Troubleshooting).
 
 ## Features
 
@@ -35,7 +36,7 @@ compile-checked, but not yet tested in the game.
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
+| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.1 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 
 Codeware and Cyber Engine Tweaks are not needed.
@@ -128,8 +129,18 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
   else the game's `FTLog` native, which is not written to any file on 2.51. Each line also carries `[t=seconds]`, the
   engine time since the game started. Auto-solve always logs its steps (start, each pick, stop reason), even with
   Debug log off. Attach the file to bug reports.
-- The native plugin itself logs to RED4ext's log folder (`red4ext/logs/`, file names start with `BreachSolverNative`),
-  including why auto-solve is unavailable ("not the supported build", "signature hits ...").
+- The native plugin itself logs to RED4ext's log folder (`red4ext/logs/`, file names start with `BreachSolverNative`)
+  and to `red4ext/logs/cp2077-modding/BreachSolverNative.log`, including why auto-solve is unavailable ("not the
+  supported build", "signature hits ...") or why the plugin disabled itself.
+- **Dialog "BreachSolverNative: Address Resolver - Failed to find the address for the hash (...)", then the game
+  exits:** that was plugin 0.2.0 on 2.51 (it used a RED4ext.SDK function whose address is not in the 2.51 address
+  list). Install 0.2.1 or later. If the dialog names another plugin, that plugin has the same kind of problem (for
+  example Red File System 0.16.1 on 2.51); update or remove it. To check any plugin DLL against your game, see
+  "Building the native plugin" (`check-addresses.py --report-only`).
+- **The plugin "disabled itself":** from 0.2.1 the plugin checks at startup that RED4ext can resolve every game address
+  it needs. If not (typically right after a game patch, before RED4ext or the plugin is updated), it unloads itself
+  and logs which addresses are missing; the game starts normally, breach-solver keeps highlight mode and the logs fall
+  back to their previous route. Update RED4ext and the plugin.
 - A bug report should include the debug log of one breach (turn on Debug log first) and the game version.
 
 ## Credits
@@ -158,13 +169,25 @@ Build Tools, with the "Desktop development with C++" workload (MSVC x64, Windows
 From PowerShell:
 
 ```powershell
-mods/breach-solver/native/build.ps1            # Release build
-mods/breach-solver/native/build.ps1 -SdkDir <RED4ext.SDK checkout> -BuildDir <temp folder>
+mods/breach-solver/native/build.ps1 -GameDir <game folder>   # Release build (or set CP2077_GAME_DIR)
+mods/breach-solver/native/build.ps1 -GameDir <game folder> -SdkDir <RED4ext.SDK checkout> -BuildDir <temp folder>
 ```
 
 The script finds Visual Studio with `vswhere`, uses its bundled CMake and Ninja, downloads RED4ext.SDK (MIT) at a pinned
 commit (checked by SHA-256) unless `-SdkDir` is given, and writes
 `red4ext/plugins/BreachSolverNative/BreachSolverNative.dll`. Build output goes to `native/build/` (git-ignored).
+
+It then runs the **address check** (`native/check-addresses.py`, needs Python 3): every RED4ext.SDK address hash the
+DLL can request must be served, and each one the plugin asks RED4ext for must exist in the game's address list
+(`<game folder>/bin/x64/cyberpunk2077_addresses.json`, installed by RED4ext). On failure the build fails and the DLL is
+deleted, because a hash RED4ext cannot resolve makes the game exit with an "Address Resolver" dialog. `-AddressesJson
+<file>` points to the list directly; `-SkipAddressCheck` skips the check (not for release builds). To vet any other
+SDK-built plugin:
+
+```powershell
+python -I mods/breach-solver/native/check-addresses.py --report-only --dll <plugin.dll> `
+  --sdk-include <RED4ext.SDK>/include --game-dir <game folder>
+```
 
 ### CPModLog (log files for other mods)
 

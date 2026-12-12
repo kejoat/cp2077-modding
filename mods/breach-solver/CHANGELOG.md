@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+Fixes the startup failure of the native plugin on 2.51 (issue #2): RED4ext's dialog "BreachSolverNative: Address
+Resolver - Failed to find the address for the hash (2920426135)" and the forced game exit.
+
+- Cause: RED4ext.SDK 1.1.0 (pinned commit `73092ea`, still the newest) asks RED4ext for game addresses by hash, and
+  several of its hashes are not in the 2.51 address database that RED4ext ships. 2920426135 is the constructor of
+  `CClassStaticFunction`, used for every static native; 2.51 no longer has that class. The old DLL also contained six
+  more hashes missing in 2.51 (CClass `sub_80`/`sub_88`, `Handle_DecWeakRef`, `ISerializable_Unregister`, allocator
+  `Free` and out-of-memory handler) and one that points to data instead of code (CClass `Unserialize`).
+- Static natives are now created as the game's own native functions with the static flag (as 2.51 does itself).
+- The plugin resolves every SDK address itself: it asks RED4ext only for hashes on a checked list, takes the CClass
+  virtual functions from the game's own class vtable, and uses fail-soft stubs for the two allocator error paths. The
+  SDK's terminate-on-missing-hash code is no longer in the DLL.
+- **Fail-soft load:** before it registers anything, the plugin checks every hash it will ask for. If one is missing
+  (for example after a game patch), it unloads itself and logs why; the game starts normally, breach-solver falls back
+  to highlight and the other mods' logging falls back to their previous route.
+- No more `RED4ext::Handle` in the plugin (a handle's destructor can reach a missing hash); no C++ script-object types.
+- **Build-time address check:** `native/check-addresses.py` finds every SDK hash in the built DLL and checks it
+  against the game's `cyberpunk2077_addresses.json`; `native/build.ps1` runs it and fails (and removes the DLL) on any
+  missing or unserved hash. New `build.ps1` parameters: `-GameDir` (or `CP2077_GAME_DIR`), `-AddressesJson`,
+  `-SkipAddressCheck`. It also vets other plugins: `--report-only --dll <plugin.dll>`.
+- The plugin writes its own diagnostics to `red4ext/logs/cp2077-modding/BreachSolverNative.log` (plain file I/O, also
+  when it disables itself), besides RED4ext's log.
+
 ## 0.2.0 (unreleased)
 
 - **Auto-solve** (issue #2) through the new, optional RED4ext plugin `BreachSolverNative` (clean-room C++, sources in

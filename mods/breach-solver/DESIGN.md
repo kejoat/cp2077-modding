@@ -520,3 +520,97 @@ the decompiled 2.51 scripts. M1 Arc and Daemon's native parts were not read.
 4. Arrows sit on the cell centres and the heads are chevrons, at several resolutions.
 5. `red4ext/logs/cp2077-modding/breach-solver.log` is written.
 6. Without the plugin: no Auto-solve settings, highlight unchanged.
+
+## Implementation notes (v0.2.1, 2026-12-12)
+
+### The startup failure (issue #2)
+
+On 2.51 with the RED4ext CI build `f4e4ea7`, the game showed "BreachSolverNative: Address Resolver - Failed to find the
+address for the hash (2920426135)" and exited. RED4ext.SDK resolves game functions lazily: `UniversalRelocFunc<T>
+f(hash)` asks RED4ext (`RED4ext_ResolveAddress`), which looks the 32-bit hash up in
+`bin/x64/cyberpunk2077_addresses.json`; if the hash is missing, the SDK itself shows that dialog and calls
+`TerminateProcess`, at the first call of the code path (here: the first `CClassStaticFunction::Create` in the
+post-register callback).
+
+- 2920426135 is `Detail::AddressHashes::CClassStaticFunction_ctor` (SDK 1.1.0, commit `73092ea`, the newest on
+  2026-12-12; no SDK commit has 2.51-matching hashes, so pinning another commit does not help).
+- 2.51 has no separate static-function class. The exe has exactly four RTTI function vtables (scripted member,
+  global native, native member, and one rare type with an embedded invoker); the native-member constructor
+  (`rtti::NativeMemberFunction`, SDK `CClassFunction_ctor`, present in the database) is inlined about 13,500 times,
+  for member and static natives alike. Codeware 1.22, ArchiveXL 1.29, TweakXL 1.13 and Mod Settings 0.2.38 (all
+  2.51 builds) do not contain the static constructor hash. So a static native is a `CClassFunction` with
+  `flags.isStatic`.
+- The SDK is out of step with the 2.51 database in 25 of its 131 hashes. Our old DLL contained seven of them plus one
+  wrong one: CClass `sub_80`/`sub_88` (the ClassType vtable slots 0x80/0x88 now have other hashes), `Handle_DecWeakRef`
+  (handle destructor), `ISerializable_Unregister` (destructor of our C++ script-object types),
+  `Memory_Vault_Free` and `Memory_PoolStorage_OOM` (in every SDK allocator vtable), and `CClass_Unserialize`, which
+  the database maps into `.rdata`, not code. Found with `native/check-addresses.py --report-only` and by reading the
+  ClassType vtable in the exe (slots 0x68, 0x90-0xD0 equal the SDK hashes' targets; 0x80/0x88 do not).
+
+### What RED4ext treats as fatal, and how the plugin avoids it
+
+| Fatal path | Where | Avoided by |
+| --- | --- | --- |
+| SDK hash missing from the address DB: "Address Resolver" dialog + `TerminateProcess` | SDK code compiled into the plugin, lazily at first use | Own resolver (below); preflight at load; build-time check |
+| RED4ext.dll or `RED4ext_ResolveAddress` not found: same dialog | SDK | Our resolver never shows it; the preflight fails soft instead |
+| Script validation error, e.g. a `.reds` declaration whose native is not registered: RED4ext dialog + exit | loader hook `ScriptValidator_Validate` | `.reds` added only after the preflight passed; every declared native then registered unconditionally |
+| Missing or broken `cyberpunk2077_addresses.json` | loader at startup (not plugin-specific) | n/a |
+
+Not fatal: `Main` returning false (RED4ext unloads the plugin and logs it), `Supports`/`Query` mismatches (plugin
+skipped).
+
+### Resolver and load sequence
+
+- `src/AddressResolver.hpp` is force-included (`/FI`) into every translation unit and specializes the SDK's
+  `Detail::AddressResolverOverride<uint32_t>`. With it, `UniversalRelocBase::Resolve` calls our function and the SDK's
+  dialog-and-terminate branch is not even compiled. Our resolver (`src/Addresses.cpp`) serves three lists in
+  `src/Addresses.hpp`:
+  - LOADER (15 hashes): asked from RED4ext.
+  - VTABLE (11 CClass virtual forwarders): read from the vtable of the game's own `IScriptable` class object (captured
+    in the register callbacks; only accepted if it lies in the game image, the target in `.text`). Correct on any
+    version where the SDK's CClass slot layout holds; fixes `sub_80`/`sub_88`/`Unserialize`. In the 2.51 exe all 8,185
+    class vtables share these slots (one class differs at 0xC0), and the eight slots whose SDK hash is in the database
+    point exactly there; the post-register log line "vtable routes agree with the address DB: 8/8" re-checks this at
+    run time. Before capture: RED4ext's entry if it points into `.text`, else a stub returning 0/false.
+  - STUB (2): `Memory_Vault_Free` leaks the block, `Memory_PoolStorage_OOM` returns an empty result (the SDK callers
+    then return nullptr, handled). Both are only reachable through SDK allocator vtables (our class containers,
+    function and property allocation), which normally only allocate.
+  - Anything else: logged as "not on the checked list", then asked from RED4ext; only if that fails too does the
+    plugin show its own error and exit (unreachable when the build check passed).
+- `Main(Load)`: `Preflight()` resolves all LOADER hashes through `RED4ext_ResolveAddress` (returns 0, no dialog) and
+  checks the section (functions in `.text`). On any problem: log (RED4ext log and
+  `red4ext/logs/cp2077-modding/BreachSolverNative.log`), return false; nothing registered, no `.reds` added, so
+  `BreachSolver.Native` and `CPModLog` do not exist and all scripts compile their fallbacks. Only then: register
+  callbacks, add both `.reds`.
+- Classes: `AbstractNativeClass` (a `CClass` with no-op construct/destruct hooks) instead of `TTypedClass<T>`, built
+  by placement new inside the register callback (not by a global constructor at DLL load). No C++ `IScriptable` type
+  exists any more, so none of its/`ISerializable`'s forwarders are compiled.
+- Static natives: `CClassFunction::Create` with `{isNative, isStatic}`. The post-register callback samples the native
+  static functions of a few game classes; if they used a vtable other than the member one with the same layout
+  (parent 0xF0, index 0xF8), ours would get it too. Expected on 2.51 and logged: "native static functions use the
+  member-function vtable".
+- No `RED4ext::Handle` objects: `SelectCell`'s `logic` parameter is read into a raw (instance, ref count) pair and the
+  extra reference is dropped with a compare-exchange only while another one exists (the script caller passes a
+  variable, so it always does; otherwise the object is kept alive and a warning logged). The game controller's weak
+  handle is peeked (strong count > 0) instead of locked; Validate/Select lock it themselves.
+- Auto-solve needs no address beyond the LOADER set; its own resolutions (exact build, RTTI classes, three code
+  signatures) still fail closed to status 1-3 while CPModLog keeps working. `CPLog.Write` is plain Win32 file I/O; its
+  registration as a script native needs the RTTI basics (LOADER set) like every native.
+
+### Build-time address check
+
+`native/check-addresses.py` (stdlib Python, run by `build.ps1` after linking): parses the SDK's `AddressHashes.hpp`
+(name -> hash) and its `UniversalReloc{Func,Ptr,Vtbl}` uses (kind), searches the DLL's `.text` for each hash as a
+4-byte immediate (how MSVC passes the constant to the resolver), reads the game's address database (hash -> segment)
+and fails when the code references a hash that is not on one of the three lists, when a LOADER hash is missing from
+the database, or when a function hash points outside segment 1. `build.ps1` deletes the DLL on failure. 0.2.1 result:
+28 SDK hashes referenced; 15 LOADER hashes, all present; 11 VTABLE routes (2 missing, 1 wrong in the DB); 2 STUB
+routes (both missing in the DB). `--report-only --dll <x.dll>` vets any SDK-built plugin.
+
+### To verify in game (0.2.1)
+
+1. The game starts with the plugin; RED4ext log and `red4ext/logs/cp2077-modding/BreachSolverNative.log` show
+   "loaded (address preflight passed)", "vtable routes agree with the address DB: 8/8 ..." and "native static
+   functions use the member-function vtable".
+2. `CPLog.Write` works (other mods' log files appear) and auto-solve status is "ready (game 3.0.88.65183)".
+3. Then the v0.2.0 list above.
