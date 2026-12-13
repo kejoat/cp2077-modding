@@ -74,18 +74,10 @@ public func BSAutoSolveAvailable() -> Bool {
 public class AutoSettings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
-  @runtimeProperty("ModSettings.displayName", "Mode")
-  @runtimeProperty("ModSettings.description", "Highlight: you make every pick. Auto-solve: the mod enters the route for you, one confirmed pick at a time. Needs a supported game version; otherwise highlight stays active.")
-  @runtimeProperty("ModSettings.displayValues.Highlight", "Highlight")
-  @runtimeProperty("ModSettings.displayValues.AutoSolve", "Auto-solve")
-  public let mode: BSMode = BSMode.Highlight;
-
-  @runtimeProperty("ModSettings.mod", "Breach Solver")
-  @runtimeProperty("ModSettings.category", "Auto-solve")
   @runtimeProperty("ModSettings.displayName", "Start")
-  @runtimeProperty("ModSettings.description", "On hotkey: press the hotkey in the breach screen. On open: starts by itself when the breach begins (and after a retry).")
-  @runtimeProperty("ModSettings.displayValues.OnHotkey", "On hotkey")
-  @runtimeProperty("ModSettings.displayValues.OnOpen", "On open")
+  @runtimeProperty("ModSettings.description", "The hotkey always enters the highlighted route for you, one confirmed pick at a time. On open: also start by itself when the breach begins (and after a retry). Needs a supported game version; otherwise the highlight stays.")
+  @runtimeProperty("ModSettings.displayValues.OnHotkey", "Only with the hotkey")
+  @runtimeProperty("ModSettings.displayValues.OnOpen", "Also on open")
   public let trigger: BSTrigger = BSTrigger.OnHotkey;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
@@ -117,7 +109,6 @@ public class AutoSettings {
 // Without the plugin: same fields, not registered (not shown), defaults only.
 @if(!ModuleExists("BreachSolver.Native"))
 public class AutoSettings {
-  public let mode: BSMode = BSMode.Highlight;
   public let trigger: BSTrigger = BSTrigger.OnHotkey;
   public let bsAutoHotkey: EInputKey = EInputKey.IK_H;
   public let stepDelayMs: Int32 = 120;
@@ -300,11 +291,6 @@ public class AutoSolver {
     this.m_phase = 0;
   }
 
-  private func AutoMode() -> Bool {
-    let s: wref<Settings> = this.m_settings;
-    return IsDefined(s) && IsDefined(s.auto) && Equals(s.auto.mode, BSMode.AutoSolve);
-  }
-
   private func OnOpenTrigger() -> Bool {
     let s: wref<Settings> = this.m_settings;
     return IsDefined(s) && IsDefined(s.auto) && Equals(s.auto.trigger, BSTrigger.OnOpen);
@@ -316,11 +302,9 @@ public class AutoSolver {
 
   // ---- triggers ----
 
+  // The hotkey always means "solve this board" (0.2.2: no separate mode
+  // switch any more; before, the key was silently ignored in Highlight mode).
   public func OnHotkey() {
-    if !this.AutoMode() {
-      BSDebug(this.m_settings, "auto: hotkey ignored (mode is Highlight)");
-      return;
-    }
     this.Arm("hotkey");
   }
 
@@ -332,7 +316,7 @@ public class AutoSolver {
     this.m_blocked = false;
     this.m_phase = 0;
     this.m_serialStart = serial;
-    if this.AutoMode() && this.OnOpenTrigger() {
+    if this.OnOpenTrigger() {
       this.Arm("breach opened");
     }
   }
@@ -402,7 +386,7 @@ public class AutoSolver {
       state = session.GetGameState();
       serial = session.GetCaptureSerial();
     }
-    let stop: Int32 = BSAutoGuard(enabled, this.AutoMode(), alive, whitelist, state, this.m_serialStart, serial);
+    let stop: Int32 = BSAutoGuard(enabled, true, alive, whitelist, state, this.m_serialStart, serial);
     if stop != 0 {
       this.Stop(stop);
       return;

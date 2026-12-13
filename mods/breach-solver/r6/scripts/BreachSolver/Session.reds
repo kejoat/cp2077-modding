@@ -249,7 +249,7 @@ public class Session {
   // Hotkey (Input Loader action BreachSolverAuto in the UIHackingMinigame context).
   protected cb func OnBreachSolverInput(evt: ref<inkPointerEvent>) -> Bool {
     if !this.m_ended && evt.IsAction(n"BreachSolverAuto") {
-      BSDebug(this.m_settings, "hotkey");
+      BSLog("auto: hotkey pressed");
       this.m_auto.OnHotkey();
     }
     return false;

@@ -52,7 +52,7 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
     ctrl.bsSession = null;
   }
   let settings: ref<Settings> = Settings.Create();
-  BSDebug(settings, "loaded v0.2.0 (breach start)");
+  BSDebug(settings, "loaded v0.2.2 (breach start)");
   if !settings.enabled {
     settings.Release();
     return;
@@ -73,4 +73,17 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
   rule.minigameController = ctrl;
   ArrayPush(data.rules, rule);
   bb.SetVariant(GetAllBlackboardDefs().HackingMinigame.MinigameDefaults, ToVariant(data), true);
+  BSShowAutoHint(ctrl, settings);
 }
+
+// The bottom-row hint for the auto-solve hotkey, only when auto-solve exists.
+@if(ModuleExists("BreachSolver.Native"))
+public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: ref<Settings>) {
+  if !IsDefined(settings.auto) {
+    return;
+  }
+  ctrl.BSAddAutoHint(settings.auto.bsAutoHotkey, "Auto-solve");
+}
+
+@if(!ModuleExists("BreachSolver.Native"))
+public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: ref<Settings>) {}

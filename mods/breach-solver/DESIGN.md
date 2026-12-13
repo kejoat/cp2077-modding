@@ -27,7 +27,7 @@ Settings use Mod Settings (`@runtimeProperty("ModSettings.mod", "Breach Solver")
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | Bool | true | Master switch. Off means fully vanilla |
-| `mode` | enum `BSMode` { Highlight, AutoSolve } | Highlight | AutoSolve is shown only when the native backend is installed |
+| `mode` | (removed in 0.2.2) | - | The hotkey always starts auto-solve; `trigger` OnHotkey / OnOpen decides only about the automatic start |
 | `autoTrigger` | enum { OnOpen, OnHotkey } | OnHotkey | When AutoSolve starts |
 | `autoHotkey` | `EInputKey` | `IK_H` | Hotkey for AutoSolve (Mod Settings keybind, needs Input Loader). Check it does not collide with vanilla keys in the breach menu |
 | `autoStepDelayMs` | Int 0..500 | 120 | Pause between auto picks, so the player can see them |

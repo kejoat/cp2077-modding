@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- **The hotkey always starts auto-solve.** Before, H was silently ignored unless the separate "Mode" setting was
+  switched to Auto-solve (default Highlight), so the key seemed to do nothing. The "Mode" setting is gone; "Start" is
+  now "Only with the hotkey" (default) or "Also on open". Pressing the hotkey is always logged.
+- **Hint in the breach screen:** "<key> Auto-solve" in the bottom hint row, before HELP, using the game's standard
+  button-hint widget and the configured key. Only with the native plugin installed. If the row is not found, nothing
+  is added (logged).
+
 ## 0.2.1 (unreleased)
 
 Fixes the startup failure of the native plugin on 2.51 (issue #2): RED4ext's dialog "BreachSolverNative: Address
