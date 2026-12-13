@@ -658,3 +658,111 @@ class CraftingScreen(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CraftingFirst030(unittest.TestCase):
+    """0.3.0, owner design "crafting-first economy" (issue #12): loot gate, vendor stock, removal rules (parts fixed
+    once installed), learning installed parts."""
+
+    def test_loot_gate(self):
+        for cls in (R.LOOT_GRENADE, R.LOOT_HEALTH, R.LOOT_QHCOMP):
+            self.assertFalse(R.loot_gate_open(cls, True, False))
+            self.assertTrue(R.loot_gate_open(cls, False, True))
+        self.assertFalse(R.loot_gate_open(R.LOOT_MOD, False, True))
+        self.assertTrue(R.loot_gate_open(R.LOOT_MOD, True, False))
+        for cls in (0, 5, -1):
+            self.assertTrue(R.loot_gate_open(cls, True, True), cls)
+
+    def test_vendor_items(self):
+        self.assertTrue(R.vendor_drops_item(1, True, False, False))
+        self.assertTrue(R.vendor_drops_item(2, False, True, False))
+        self.assertTrue(R.vendor_drops_item(3, False, False, True))
+        self.assertFalse(R.vendor_drops_item(4, True, True, True))  # weapon mods stay on sale
+        self.assertFalse(R.vendor_drops_item(0, True, True, True))
+        for cls in (1, 2, 3):
+            self.assertFalse(R.vendor_drops_item(cls, False, False, False))
+
+    def test_removal_rules(self):
+        # owner decision 2026-12-13: rules on, regular weapon: no weapon part can be removed, whoever made it
+        for vanilla, legacy, weapon_mod in itertools.product([False, True], repeat=3):
+            self.assertFalse(R.can_remove_part(True, legacy, True, False, weapon_mod, vanilla, False))
+            # iconic and quest weapons: every part stays removable
+            self.assertTrue(R.can_remove_part(True, legacy, True, False, weapon_mod, vanilla, True))
+        # vanilla's scope/muzzle removal is blocked on regular weapons
+        self.assertFalse(R.can_remove_part(True, False, True, False, False, True, False))
+        # iconic parts and non-weapon parts (quickhacks, cyberware mods): vanilla decides
+        self.assertTrue(R.can_remove_part(True, False, True, True, True, True, False))
+        self.assertFalse(R.can_remove_part(True, False, False, False, False, False, True))
+        self.assertTrue(R.can_remove_part(True, False, False, False, False, True, False))
+        # rules off: vanilla, plus the legacy option (default off) for weapon mods
+        self.assertFalse(R.can_remove_part(False, False, True, False, True, False, False))
+        self.assertTrue(R.can_remove_part(False, True, True, False, True, False, False))
+        self.assertFalse(R.can_remove_part(False, True, True, False, False, False, False))
+        self.assertTrue(R.can_remove_part(False, False, True, False, False, True, False))
+
+    def test_replace_rules(self):
+        self.assertTrue(R.blocks_replace(True, True, True, False, False))
+        for args in ((False, True, True, False, False), (True, False, True, False, False),
+                     (True, True, False, False, False), (True, True, True, True, False),
+                     (True, True, True, False, True)):
+            self.assertFalse(R.blocks_replace(*args), args)
+        # replace is blocked exactly when removal is not allowed (rules on, occupied weapon part)
+        for free in (False, True):
+            self.assertEqual(R.blocks_replace(True, True, True, False, free),
+                             not R.can_remove_part(True, False, True, False, True, False, free))
+
+    def test_installed_parts_switch(self):
+        self.assertTrue(R.learns_installed_parts(True, True, True))
+        for args in itertools.product([False, True], repeat=3):
+            if not all(args):
+                self.assertFalse(R.learns_installed_parts(*args), args)
+
+    def test_reds_mirror(self):
+        logic = read_script("Logic.reds")
+        self.assertIn('on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF"', logic)
+        for state in ("Default", "Hover", "Toggled", "ToggledHover"):
+            self.assertIn(f'n"{state}"', logic)
+        enum = logic[logic.index("enum LACPersistStep"):logic.index("public func LACPersistStepFor")]
+        self.assertEqual(re.findall(r"(\w+) = (\d+),", enum), [("Nothing", "0"), ("Later", "1"), ("Write", "2")])
+
+    def test_no_settings_write_in_callbacks(self):
+        ui = read_script("CraftingUI.reds")
+        system = read_script("System.reds")
+        settings = read_script("Settings.reds")
+        code = "\n".join(line for line in ui.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("ModSettings", code)
+        self.assertNotIn("LACStoreHideLower", code)
+        self.assertNotIn("SetFlat", code)
+        self.assertIn("sys.FlipHideLower();", code)
+        self.assertIn("sys.OnCraftingMenuClosed();", code)
+        self.assertIn("this.RefreshListViewContent();", code)
+        # the only writer is the one-shot delay; compare before AcceptChanges
+        self.assertIn("private let m_persistDelay: Float = 0.5;", system)
+        self.assertIn("delays.DelayCallback(cb, this.m_persistDelay, false);", system)
+        self.assertEqual(system.count("LACStoreHideLower("), 1)
+        body = system[system.index("public func PersistHideLower()"):]
+        self.assertIn("LACStoreHideLower(this.m_hideWanted)", body)
+        store = settings[settings.index("public func LACStoreHideLower(value: Bool) -> Int32 {"):]
+        self.assertLess(store.index("NotEquals(bv.GetValue(), value)"), store.index("ModSettings.AcceptChanges()"))
+        self.assertIn('n"hideLowerRecipes"', store)
+        self.assertIn('Equals(NameToString(mod), "Loot & Crafting")', store)
+
+    def test_settings_defaults(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let showHideButton: Bool = true;", settings)
+        self.assertIn("public let neutralRecipeIcons: Bool = true;", settings)
+        self.assertIn("public let hideLowerRecipes: Bool = true;", settings)
+        self.assertIn('"ModSettings.mod", "Loot & Crafting"', settings)
+
+    def test_only_crafting_recipe_tiles(self):
+        ui = read_script("CraftingUI.reds")
+        body = ui[ui.index("private final func LACNeutralRecipeIcon()"):]
+        self.assertIn("ItemDisplayContext.Crafting", body)
+        self.assertIn("IsDefined(this.m_recipeData)", body)
+        self.assertNotIn("m_itemRarity", body)  # the quality bar keeps its colour
+        # the toggle is spawned outside the radio group (never AddToggle)
+        self.assertNotIn("AddToggle", ui)
+
+
+if __name__ == "__main__":
+    unittest.main()

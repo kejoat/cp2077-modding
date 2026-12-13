@@ -27,11 +27,44 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "Enemies no longer drop broken weapons. Off: the vanilla chance returns (if the game picks up the change without a restart). Weapons already lying around stay as they are.")
   public let noBrokenLoot: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Loot")
+  @runtimeProperty("ModSettings.displayName", "No consumables in loot")
+  @runtimeProperty("ModSettings.description", "Grenades, health items (MaxDoc, Bounce Back) and quickhack components no longer drop from containers, enemies or world loot, so you craft them (their recipes are sold at vendors). Starting items, quest loot and quest rewards stay. Quickhack components still come from disassembling quickhacks and from breaching. Applies to loot created from now on.")
+  public let noConsumableLoot: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Loot")
+  @runtimeProperty("ModSettings.displayName", "No weapon mods in loot")
+  @runtimeProperty("ModSettings.description", "Loose weapon mods, scopes, muzzles and silencers no longer drop from containers, enemies or world loot. Weapons still drop with what is installed on them; scrap them to learn those recipes. Quest loot stays, and so do the few attachments that only loot hands out. Applies to loot created from now on.")
+  public let noModLoot: Bool = true;
+
+  // Vendors
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "No grenades for sale")
+  @runtimeProperty("ModSettings.description", "Vendors stop selling grenades; craft them. Grenade recipes stay on sale. Applies when a vendor restocks or is loaded again.")
+  public let vendorNoGrenades: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "No health items for sale")
+  @runtimeProperty("ModSettings.description", "Vendors stop selling MaxDoc and Bounce Back; craft them. Their recipes stay on sale. Applies when a vendor restocks or is loaded again.")
+  public let vendorNoHealthItems: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "No quickhack components for sale")
+  @runtimeProperty("ModSettings.description", "Vendors stop selling quickhack components (vanilla vendors sell none; this covers vendor mods). The component upgrade recipes stay on sale.")
+  public let vendorNoQuickhackComponents: Bool = true;
+
   // Sell prices
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
-  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Scale sell prices by quality")
   @runtimeProperty("ModSettings.description", "What vendors pay you depends on the item's quality, in percent of the vanilla price. Buying stays vanilla.")
   public let priceScaling: Bool = true;
@@ -115,7 +148,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
-  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Ranged weapons up to")
   @runtimeProperty("ModSettings.description", "Picked-up ranged weapons up to this quality are disassembled at once. Never: quest items, iconics, equipped items, favourites. Turns itself off when Smarter Scrapper is installed.")
   @runtimeProperty("ModSettings.displayValues.None", "Off")
@@ -192,17 +225,23 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Spare installed mods")
-  @runtimeProperty("ModSettings.description", "Before a weapon is disassembled (by hand or automatically), its installed mods, scopes and muzzles go back to the inventory instead of being destroyed.")
+  @runtimeProperty("ModSettings.description", "Before a weapon is disassembled (by hand or automatically), its installed mods, scopes and muzzles go back to the inventory instead of being destroyed. With Mods are fixed once installed on, nothing comes back from regular weapons: the parts are destroyed and teach their recipes.")
   public let spareMods: Bool = false;
 
   // Weapon mods
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
-  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Mods are fixed once installed")
+  @runtimeProperty("ModSettings.description", "On regular weapons, installed weapon mods, scopes, muzzles and silencers stay where they are: they cannot be removed or swapped out, whoever made them (this also blocks the game's own scope and muzzle removal). Scrap the weapon to learn their recipes. Iconic and quest weapons keep every part removable, because they can often not be crafted again. Overrides Unequip weapon mods below.")
+  public let modRemovalRules: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.displayName", "Unequip weapon mods")
-  @runtimeProperty("ModSettings.description", "In a weapon's mod view, the key below removes an installed weapon mod and puts it back in the inventory. Vanilla only lets you remove scopes and muzzles.")
-  public let unequipMods: Bool = true;
+  @runtimeProperty("ModSettings.description", "Only when Mods are fixed once installed is off: in a weapon's mod view, the key below removes any installed weapon mod and puts it back in the inventory. Vanilla only lets you remove scopes and muzzles.")
+  public let unequipMods: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
@@ -214,7 +253,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Hide lower-quality recipes")
   @runtimeProperty("ModSettings.description", "A recipe is hidden only when you know a recipe of the same item at a higher quality. Component upgrades, iconics without a fixed quality, ammo, consumables and grenades are never hidden. Display only: nothing is forgotten, and turning this off shows all again. Can also be switched with the extra button in the crafting screen's filter row.")
   public let hideLowerRecipes: Bool = true;
@@ -240,8 +279,14 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fill tier gaps by scrapping")
-  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game, although other qualities of it do, teaches its own quality too: Tier 1 quickhacks, Common Metel and Warden, Swiss Cheese Uncommon, Zero-G Rare, Better Half, Headhopper and Barbarian Epic, the Legendary Strigoi, Dybbuk and Handyman attachments. Only the scrapped quality, never the next one.")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game teaches its own quality too. Every quality of every weapon mod and attachment that exists in the game becomes craftable this way (Common mods, the Epic and Legendary scopes, muzzles and silencers, the tiered sniper scopes), plus Tier 1 quickhacks and Common Metel and Warden. Only the scrapped quality, never the next one.")
   public let fillTierGaps: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Learn installed mods by scrapping")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: scrapping a weapon also teaches the recipes of the mods, scopes, muzzles and silencers installed on it, each at its own quality. Parts that Spare installed mods returns teach nothing (scrap them later).")
+  public let learnInstalledParts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
@@ -265,7 +310,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Replace the tutorial Ping")
   @runtimeProperty("ModSettings.description", "After the prologue, a loose copy of the tutorial Ping (a quest item) becomes the normal Ping, or is removed if you already own a Ping. An installed copy is left alone until you remove it.")
   public let swapQuestPing: Bool = true;
@@ -292,7 +337,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "License to Chrome")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Clean up stray boosted copies")
   @runtimeProperty("ModSettings.description", "Loose (not installed) boosted copies of skeleton cyberware, left over from the License to Chrome perk, are turned back into the normal item. Installed cyberware and the perk itself are never touched.")
   public let cleanStrayBoosted: Bool = true;
@@ -319,7 +364,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: pickup decisions, price and loot values, swaps and recipe filtering.")
   public let debugLog: Bool = false;

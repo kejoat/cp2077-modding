@@ -605,6 +605,8 @@ def lac_learn_source(d: Data, name, learnable, gaps=()):
         return "own"
     if d.item_type(name).startswith("Wea_"):
         return "family"
+    if d.category(name) == "attachment":
+        return "family"  # 0.3.0: attachments without their own recipe, by their (rolled) quality
     return ""
 
 
@@ -614,6 +616,8 @@ def lac_learn_target(d: Data, name, tier, learnable, gaps=()):
     src = lac_learn_source(d, name, learnable, gaps)
     if src == "own":
         return name
+    if src == "family" and d.category(name) == "attachment" and d.qvalue(name) >= 0:
+        tier = d.qvalue(name) // 2  # fixed-quality attachment: its record's tier
     if src == "family" and 0 <= tier <= 4:
         key = (d.r(name).get("displayName"), d.item_type(name), tier * 2)
         for t in list(learnable) + list(gaps):
@@ -653,14 +657,52 @@ def _component(tier_rank):
     return f"Items.{TIER_OF_RANK[tier_rank]}Material1"
 
 
+def preset_on_obtainable_weapon(d: Data, name):
+    """True if the part is installed by preset (`slotPartListPreset`) on a weapon a new game can get: a weapon item
+    from loot, vendors or the start, or a craftable weapon record whose recipe is obtainable (e.g. the tiered sniper
+    scopes on `Craftable_<Tier>_Grad`). Iconic weapons count too (their parts exist in the game)."""
+    cache = d.__dict__.setdefault("_preset_ok", {})
+    if name not in cache:
+        ok = False
+        for ref, field in d.refs.get(name, []):
+            if field != "slotPartListPreset" or not ref.startswith("Items."):
+                continue
+            if item_obtainable(d, ref) or ref in d.__dict__.get("_learnable_set", ()):
+                ok = True
+                break
+        cache[name] = ok
+    return cache[name]
+
+
+def part_exists(d: Data, name):
+    """0.3.0 (item 2, "only for qualities where the item itself exists"): a weapon mod or attachment record a new
+    game can hold: obtainable as an item, or installed by preset on an obtainable weapon."""
+    return item_obtainable(d, name) or preset_on_obtainable_weapon(d, name)
+
+
+# 0.3.0 (owner, 2026-12-13, item 2): every quality of a weapon mod or attachment that exists in the game is
+# craftable. Weapon mods and attachments are filled even when vanilla has no recipe at any tier of the family.
+ALL_TIER_CATEGORIES = ("weapon mod", "attachment")
+# A Common weapon mod: the component value one lower-tier mod stands for in the chain rule (GAP_MOD_COMPONENTS / 2).
+GAP_COMMON_MOD_COMPONENTS = 10
+# Every vanilla attachment recipe costs 10 components (the seven `_Craftable` records); attachments without a
+# craftable neighbour use that amount with components of their own tier.
+GAP_ATTACHMENT_COMPONENTS = 10
+
+
 def scrap_gaps(d: Data, learnable):
-    """P3 (owner, 2026-12-13): recipes scrapping teaches only with "Fill tier gaps by scrapping". An item whose
-    family (display name + item type) has learnable recipes, but none at the item's own tier. Each entry:
-    {target, category, rank, kind: 'existing' (the record already has crafting data) | 'new' (crafting data from
-    gap_recipes.yaml), ingredients: [(record, amount)], rule}. Not gaps: Common weapon mods (no mod has a Common
-    recipe; they are the base material of every chain), families without any learnable recipe, Random-quality loot
-    attachments (no fixed-tier record to teach)."""
+    """Recipes scrapping teaches only with "Fill tier gaps by scrapping" (P3, 0.2.5; extended in 0.3.0, item 2).
+
+    An item whose family (display name + item type) has no learnable recipe at the item's own tier:
+    - quickhacks and weapons (0.2.5): only if the family has learnable recipes at other tiers;
+    - weapon mods and attachments (0.3.0): every fixed-quality record that exists in the game (`part_exists`), also
+      Common weapon mods and families without any vanilla recipe (BladeMod2, ShotgunMod2, the Epic/Legendary
+      scopes, muzzles and silencers, the tiered sniper scopes).
+    Each entry: {target, category, rank, kind: 'existing' (the record already has crafting data) | 'new' (crafting
+    data from gap_recipes.yaml), ingredients: [(record, amount)], rule}. Not gaps: Random-quality loot attachments
+    (no fixed-tier record exists; a new record would be a new item), records no new game can hold."""
     ls = set(learnable)
+    d._learnable_set = ls
     fam_learn = collections.defaultdict(dict)
     for t in learnable:
         fam_learn[(d.r(t).get("displayName"), d.item_type(t))][d.rank(t)] = t
@@ -686,12 +728,15 @@ def scrap_gaps(d: Data, learnable):
         if n in ls or d.category(n) not in GAP_CATEGORIES or not _gap_candidate(d, n):
             continue
         key = (d.r(n).get("displayName"), d.item_type(n))
-        learn_ranks = fam_learn.get(key)
+        learn_ranks = fam_learn.get(key) or {}
         rank = d.rank(n)
-        if not learn_ranks or rank in learn_ranks:
-            continue
         cat = d.category(n)
-        if cat == "weapon mod" and rank == 0:
+        all_tiers = cat in ALL_TIER_CATEGORIES
+        if rank in learn_ranks:
+            continue
+        if not learn_ranks and not all_tiers:
+            continue
+        if all_tiers and not part_exists(d, n):
             continue
         ing = d.ingredients(n)
         if ing:
@@ -700,18 +745,42 @@ def scrap_gaps(d: Data, learnable):
             continue
         if rank % 2 or rank > 8:
             continue
-        neighbour = learn_ranks[min(learn_ranks, key=lambda r: abs(r - rank))]
-        n_ing = d.ingredients(neighbour)
-        if all(re.fullmatch(r"Items\.(Common|Uncommon|Rare|Epic|Legendary)Material1", i) for i, _a in n_ing):
+        neighbour = learn_ranks[min(learn_ranks, key=lambda r: abs(r - rank))] if learn_ranks else None
+        n_ing = d.ingredients(neighbour) if neighbour else None
+        if n_ing and all(re.fullmatch(r"Items\.(Common|Uncommon|Rare|Epic|Legendary)Material1", i)
+                         for i, _a in n_ing):
             ing = [(_component(rank), a) for _i, a in n_ing]
             rule = f"as {neighbour.split('.', 1)[1]}, components of its own tier"
-        elif cat == "weapon mod" and rank >= 2:
+        elif cat == "weapon mod" and rank == 0:
+            ing = [(_component(0), GAP_COMMON_MOD_COMPONENTS)]
+            rule = "Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)"
+        elif cat == "weapon mod" and rank >= 2 and not _has_lower_mod(d, key, rank):
             ing = [(_component(rank - 2), GAP_MOD_COMPONENTS)]
             rule = "bottom of the mod chain: 2 x 10 components of the tier below"
+        elif cat == "weapon mod" and rank >= 2:
+            lower = _has_lower_mod(d, key, rank)
+            ing = [(lower, 2)]
+            rule = f"as vanilla mod recipes: 2 x {lower.split('.', 1)[1]}"
+        elif cat == "attachment":
+            ing = [(_component(rank), GAP_ATTACHMENT_COMPONENTS)]
+            rule = "attachment: 10 components of its own tier (as every vanilla attachment recipe)"
         else:
             continue
         out.append({"target": n, "category": cat, "rank": rank, "kind": "new", "ingredients": ing, "rule": rule})
     return out
+
+
+def _has_lower_mod(d: Data, key, rank):
+    """The weapon mod record of the same family one tier below (fixed quality, exists in the game), or None."""
+    cache = d.__dict__.setdefault("_mod_by_key", None)
+    if cache is None:
+        cache = collections.defaultdict(dict)
+        for n in d.db.raw:
+            if n.startswith("Items.") and d.category(n) == "weapon mod" and d.root_type(n) != "ItemRecipe" \
+                    and d.r(n).get("displayName") and d.rank(n) >= 0 and _gap_candidate(d, n) and part_exists(d, n):
+                cache[(d.r(n).get("displayName"), d.item_type(n))].setdefault(d.rank(n), n)
+        d._mod_by_key = cache
+    return cache.get(key, {}).get(rank - 2)
 
 
 def scrap_source_obtainable(d: Data, target):
@@ -761,6 +830,222 @@ def vendor_recipe_plan(d: Data, rows, table, learnable):
                          "action": "remove" if scrap_ok else "keep", "learnable": learn, "scrap_ok": scrap_ok,
                          "other_source": other, "unobtainable": not scrap_ok and not other})
     return plan
+
+
+# -- 0.3.0: crafting-first economy (owner, 2026-12-13, issue #12) ----------------------------------------------------
+
+# Loot-gate classes; the numbers are the script's LACLootClass values (LootGate.reds).
+LOOT_CLASSES = {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4}
+QH_COMPONENTS = ("Items.QuickHackUncommonMaterial1", "Items.QuickHackRareMaterial1", "Items.QuickHackEpicMaterial1",
+                 "Items.QuickHackLegendaryMaterial1")
+# Kinds of a source that survive the loot gate (generic loot tables lose the gated classes).
+KEEP_KINDS = ("vendor", "vendor-query", "start-item", "start", "start-pl", "reward", "script")
+
+
+def loot_item_class(d: Data, name):
+    """The loot-gate class of an item record: grenade (Gad_Grenade), health (MaxDoc and Bounce Back: Con_Inhaler,
+    Con_Injector), qhcomp (the four quickhack components), mod (weapon mods and attachments), or None."""
+    if not name or name not in d.db.raw:
+        return None
+    t = d.item_type(name)
+    if t == "Gad_Grenade":
+        return "grenade"
+    if t in ("Con_Inhaler", "Con_Injector"):
+        return "health"
+    if name in QH_COMPONENTS:
+        return "qhcomp"
+    if d.category(name) in ("weapon mod", "attachment"):
+        return "mod"
+    return None
+
+
+def _query_body(d: Data, q):
+    return q if isinstance(q, dict) else d.r(q)
+
+
+def query_matches_items(d: Data, qname):
+    """Item records an ItemQuery returns (queryable descendants of recordType with all tags, none excluded)."""
+    cache = d.__dict__.setdefault("_qitems", {})
+    if qname in cache:
+        return cache[qname]
+    body = _query_body(d, qname)
+    rt = body.get("recordType") or ""
+    tags, excl = set(body.get("tags") or []), set(body.get("tagsToExclude") or [])
+    kids = d.__dict__.setdefault("_kids", None)
+    if kids is None:
+        kids = collections.defaultdict(list)
+        for n in d.db.raw:
+            if n.startswith(("Items.", "Ammo.")):
+                kids[n].append(n)
+                for a in d.ancestors(n):
+                    kids[a].append(n)
+        d._kids = kids
+    out = [n for n in kids.get(rt, []) if query_matches(d, n, rt, tags, excl)]
+    if isinstance(qname, str):
+        cache[qname] = out
+    return out
+
+
+def query_class(d: Data, qname):
+    """The loot-gate class of a query: the class of every record it can return, or None (mixed or no class)."""
+    classes = {loot_item_class(d, n) for n in query_matches_items(d, qname)}
+    return classes.pop() if len(classes) == 1 else None
+
+
+def other_item_sources(d: Data, name):
+    """Sources of an item that the loot gate leaves alone: vendors, starting items, rewards, scripts, quest loot
+    tables, and (weapon parts) presets of obtainable weapons."""
+    cache = d.__dict__.setdefault("_other_src", {})
+    if name not in cache:
+        out = set()
+        for s in recipe_item_sources(d, name, d.queries):
+            if s.context == "debug":
+                continue
+            if s.kind in KEEP_KINDS or (s.kind in ("loot", "loot-query") and s.context == "quest"):
+                out.add(s.kind if s.context != "quest" else f"{s.kind} (quest)")
+        if loot_item_class(d, name) == "mod" and preset_on_obtainable_weapon(d, name):
+            out.add("weapon preset")
+        cache[name] = out
+    return cache[name]
+
+
+def loot_tables(d: Data):
+    """Every loot table record (LootTable and derived types), by name."""
+    return sorted(n for n in d.db.raw if d.root_type(n) in ("LootTable", "PersistentLootTable"))
+
+
+def loot_gate_plan(d: Data):
+    """Items 1 and 3 (0.3.0): which loot-table elements the loot gate wraps.
+
+    Generic loot pools = loot tables whose context is general or activity (containers, NPC drops, world and gig loot);
+    quest loot tables (in quest folders or named after a quest) and debug tables are never touched. An element is
+    gated when its item (LootItem) or every record its query can return (ItemQueryElement) has a gate class.
+    Consumables (grenade, health, qhcomp) are always gated. Weapon mods and attachments (class mod) are gated only
+    when every item the element can drop has another source (`other_item_sources`); elements that are the only
+    source of an item stay (`kept`), so nothing that was obtainable becomes unobtainable.
+    Returns {tables, items: {item: class}, queries: {query: class}, kept: {element key: [items]}, quest_users}."""
+    items, queries, tables, kept = {}, {}, set(), {}
+    for t in loot_tables(d):
+        ctx = d.loot_context(t)
+        if ctx not in ("general", "activity"):
+            continue
+        r = d.r(t)
+        for el in r.get("lootItems") or []:
+            e = el if isinstance(el, dict) else d.r(el)
+            it = e.get("itemID")
+            c = loot_item_class(d, it)
+            if not c:
+                continue
+            if c == "mod" and not other_item_sources(d, it):
+                kept[f"{t}: {it}"] = [it]
+                continue
+            items[it] = c
+            tables.add(t)
+        for el in r.get("queries") or []:
+            e = el if isinstance(el, dict) else d.r(el)
+            q = e.get("query")
+            if not isinstance(q, str) or not q:
+                continue
+            c = query_class(d, q)
+            if not c:
+                continue
+            only = [n for n in query_matches_items(d, q) if not other_item_sources(d, n)]
+            if c == "mod" and only:
+                kept[f"{t}: {q}"] = only
+                continue
+            queries[q] = c
+            tables.add(t)
+    # a gated item or query that some other generic element keeps ungated is still gated there (per element): the
+    # runtime matches by item and query ID, so drop IDs that also appear as kept elements
+    kept_ids = {k.split(": ", 1)[1] for k in kept}
+    for k in list(items):
+        if k in kept_ids:
+            del items[k]
+    for k in list(queries):
+        if k in kept_ids:
+            del queries[k]
+    tables = sorted(t for t in tables if _table_has_gated(d, t, items, queries))
+    quest_users = sorted({ref for t in tables for ref, f in d.refs.get(t, [])
+                          if f == "lootTableInclusions" and d.loot_context(ref) == "quest"})
+    return {"tables": tables, "items": items, "queries": queries, "kept": kept, "quest_users": quest_users}
+
+
+def _table_has_gated(d: Data, t, items, queries):
+    r = d.r(t)
+    for el in r.get("lootItems") or []:
+        e = el if isinstance(el, dict) else d.r(el)
+        if e.get("itemID") in items:
+            return True
+    for el in r.get("queries") or []:
+        e = el if isinstance(el, dict) else d.r(el)
+        if e.get("query") in queries:
+            return True
+    return False
+
+
+def gated_item_records(d: Data, plan):
+    """Item records whose generic loot is gated: listed items plus everything gated queries can return."""
+    out = dict(plan["items"])
+    for q, c in plan["queries"].items():
+        for n in query_matches_items(d, q):
+            out.setdefault(n, c)
+    return out
+
+
+def vendor_item_plan(d: Data):
+    """0.3.0 (owner, item 1): vendor stock entries (items, not recipes) of the classes grenade, health and qhcomp,
+    one switch each. Weapon mods and attachments stay on sale (see RECIPES.md: vendors are their main source once the
+    loot gate is on). Returns [{item, class, vendors}]."""
+    out = []
+    for n in sorted(d.db.raw):
+        c = loot_item_class(d, n)
+        if c not in ("grenade", "health", "qhcomp") or d.root_type(n) == "ItemRecipe":
+            continue
+        vend = sorted({s.detail for s in recipe_item_sources(d, n, d.queries) if s.kind in VENDOR_KINDS})
+        if vend:
+            out.append({"item": n, "class": c, "vendors": vend})
+    return out
+
+
+def economy_check(d: Data, rows, table, learnable, gaps, plan):
+    """Item 6 (0.3.0): with every new switch on, what stays obtainable.
+
+    Per item (gated or sold): the sources left. Per recipe target of the gated classes: still learnable?
+    - grenade / health recipes: their recipe items stay at vendors and in recipe loot tables (not gated);
+    - weapon mod / attachment recipes: learnable by scrapping an item of that tier that a new game can still get
+      (other sources than generic loot, or the weapon preset it comes installed on), with "Fill tier gaps" on.
+    Returns {lost_items: [...], lost_recipes: [...], shifted: [...]} where `shifted` are items whose only sources were
+    generic loot or vendors and that are now crafted (the intentional shift)."""
+    gated = gated_item_records(d, plan)
+    learn = set(learnable) | {g["target"] for g in gaps}
+    byt = {r["target"]: r for r in table}
+    lost_items, shifted, lost_recipes = [], [], []
+    for n, c in sorted(gated.items()):
+        if not item_obtainable(d, n) and not preset_on_obtainable_weapon(d, n):
+            continue
+        other = {k for k in other_item_sources(d, n) if not k.startswith("vendor")} if c != "mod" \
+            else other_item_sources(d, n)
+        if other:
+            continue
+        craftable = byt.get(n, {}).get("obtainable") == "new-game" or n in learn
+        (shifted if craftable or c in ("grenade", "health", "qhcomp") else lost_items).append((n, c))
+    for r in table:
+        t = r["target"]
+        if r.get("obtainable") != "new-game" or r.get("category") not in ("weapon mod", "attachment"):
+            continue
+        if t in learn and obtainable_after_gate(d, t, gated):
+            continue  # scrap one of that tier
+        if any(s for s in (r.get("sources") or "").split(" | ") if s.startswith(("vendor", "start", "breach"))):
+            continue  # the recipe itself is still handed out
+        lost_recipes.append(t)
+    return {"lost_items": lost_items, "lost_recipes": lost_recipes, "shifted": shifted}
+
+
+def obtainable_after_gate(d: Data, n, gated):
+    """A new game can still hold the item with the loot gate on (sources other than generic loot, the weapon preset
+    it comes installed on, or generic loot that the gate keeps because it is the only source)."""
+    return bool(other_item_sources(d, n)) or preset_on_obtainable_weapon(d, n) or \
+        (item_obtainable(d, n) and n not in gated)
 
 
 GAP_YAML_HEADER = """# SPDX-License-Identifier: AGPL-3.0-or-later
@@ -851,6 +1136,61 @@ def write_targets_reds(targets, gaps=(), path=None):
         f.write("  return a;\n}\n")
 
 
+LOOT_GATE_HEADER = """// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Loot gate targets (0.3.0, owner design items 1 and 3, issue #12) for game
+// 2.51 + Phantom Liberty. GENERATED by tools/recipe_review.py --write-targets
+// from the REDmod tweak sources; tests/test_data.py recomputes it and fails on
+// drift. LACLootGateTweak (LootGateTweak.reds) gates, in the listed generic loot
+// tables only, the elements whose item or query is listed here. Classes: 1
+// grenade, 2 health item, 3 quickhack component, 4 weapon mod or attachment.
+// Weapon mods and attachments whose only source is generic loot are not listed
+// (they stay in loot). See RECIPES.md, "Crafting-first economy".
+
+module LootAndCrafting
+"""
+
+
+def write_loot_gate_reds(plan, path=None):
+    path = path or os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "LootGateTargets.reds")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(LOOT_GATE_HEADER)
+        f.write("\npublic func LACLootGateTables() -> array<TweakDBID> {\n  let a: array<TweakDBID>;\n")
+        for t in plan["tables"]:
+            f.write(f'  ArrayPush(a, t"{t}");\n')
+        f.write("  return a;\n}\n")
+        for kind, entries in (("Item", plan["items"]), ("Query", plan["queries"])):
+            names = sorted(entries)
+            f.write(f"\npublic func LACLootGate{kind}IDs() -> array<TweakDBID> {{\n  let a: array<TweakDBID>;\n")
+            for n in names:
+                f.write(f'  ArrayPush(a, t"{n}");\n')
+            f.write("  return a;\n}\n")
+            f.write(f"\npublic func LACLootGate{kind}Classes() -> array<Int32> {{\n  let a: array<Int32>;\n")
+            for n in names:
+                f.write(f"  ArrayPush(a, {LOOT_CLASSES[entries[n]]}); // {n.split('.', 1)[1]}\n")
+            f.write("  return a;\n}\n")
+
+
+def loot_gate_from_script():
+    """(tables, {item: class number}, {query: class number}) from LootGateTargets.reds."""
+    path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "LootGateTargets.reds")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+
+    def body(fn):
+        start = text.index(f"func {fn}(")
+        return text[start:text.index("\n}\n", start)]
+
+    tables = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', body("LACLootGateTables"))
+    out = []
+    for kind in ("Item", "Query"):
+        ids = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', body(f"LACLootGate{kind}IDs"))
+        cls = [int(x) for x in re.findall(r"ArrayPush\(a, (\d+)\);", body(f"LACLootGate{kind}Classes"))]
+        out.append(dict(zip(ids, cls)) if len(ids) == len(cls) else None)
+    return tables, out[0], out[1]
+
+
 def gaps_from_script():
     """The gap list in RecipeTargets.reds, in file order."""
     path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "RecipeTargets.reds")
@@ -899,7 +1239,7 @@ def targets_from_script():
 
 COLUMNS = ["target", "name", "category", "item_type", "quality", "rank", "plus_plus", "iconic", "obtainable",
            "sources", "recipe_items", "hidden_by_vanilla", "ingredients", "package", "family_key", "lac_filtered",
-           "learn_by_scrap", "scrap_gap", "vendor_scrap_only", "notes"]
+           "learn_by_scrap", "scrap_gap", "vendor_scrap_only", "loot_gate", "obtainable_030", "notes"]
 
 
 def tier_label(rank):
@@ -957,11 +1297,32 @@ def annotate(d: Data, rows, table):
     for p in plan:
         vendor[p["target"]] = "remove" if p["action"] == "remove" else ("keep (only source)" if p["unobtainable"]
                                                                         else "keep")
+    gate = loot_gate_plan(d)
+    gated = gated_item_records(d, gate)
+    kept = {i for v in gate["kept"].values() for i in v}
     for r in table:
-        r["learn_by_scrap"] = "yes" if r["target"] in learn_set else ""
-        r["scrap_gap"] = "yes" if r["target"] in gap_set else ""
-        r["vendor_scrap_only"] = vendor.get(r["target"], "")
+        t = r["target"]
+        r["learn_by_scrap"] = "yes" if t in learn_set else ""
+        r["scrap_gap"] = "yes" if t in gap_set else ""
+        r["vendor_scrap_only"] = vendor.get(t, "")
+        r["loot_gate"] = "gated" if t in gated else ("kept (only source)" if t in kept else "")
+        r["obtainable_030"] = obtainable_030(d, r, learn_set | gap_set, gated)
     return learnable, gaps, plan
+
+
+def obtainable_030(d: Data, row, learn, gated):
+    """Item 6: the recipe's obtainability with every 0.3.0 switch on. Recipe items are never gated, so only weapon
+    mod and attachment recipes (learned by scrapping, item 3 removes their loot) and the new tier gaps can change:
+    `new-game`, `new-game (scrap)` (learned by scrapping an item a new game can still get), or `lost`."""
+    t = row["target"]
+    ob = row.get("obtainable") or ""
+    if row.get("category") not in ("weapon mod", "attachment"):
+        return ob
+    if t in learn and obtainable_after_gate(d, t, gated):
+        return "new-game (scrap)" if ob != "new-game" or "onloot" in (row.get("sources") or "") else ob
+    if ob == "new-game" and any(s.startswith(("vendor", "start")) for s in (row.get("sources") or "").split(" | ")):
+        return ob
+    return "lost" if ob == "new-game" else ob
 
 
 def keep_names(table, path):
@@ -1000,8 +1361,10 @@ def main(argv=None):
     if args.write_targets:
         write_targets_reds(learnable, gaps)
         write_gap_yaml(gaps)
+        plan = loot_gate_plan(d)
+        write_loot_gate_reds(plan)
         print(f"{len(learnable)} learnable recipe targets, {len(gaps)} tier gaps -> RecipeTargets.reds, "
-              "gap_recipes.yaml")
+              f"gap_recipes.yaml; loot gate: {len(plan['tables'])} tables -> LootGateTargets.reds")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")

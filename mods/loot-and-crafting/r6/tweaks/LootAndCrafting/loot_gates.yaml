@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Loot gates (0.3.0, owner design items 1 and 3, issue #12). Scripted prereqs
+# (LootGate.reds) that the game evaluates like vanilla's own loot prereqs; each
+# is fulfilled unless its Mod Settings switch removes the class from loot.
+# LACLootGateTweak (LootGateTweak.reds) puts them on the gated elements of the
+# generic loot tables when TweakDB is built.
+
+LootAndCrafting.LootGate_Grenades:
+  $type: IPrereq
+  prereqClassName: LACLootGateGrenades
+
+LootAndCrafting.LootGate_Health:
+  $type: IPrereq
+  prereqClassName: LACLootGateHealth
+
+LootAndCrafting.LootGate_QuickhackComponents:
+  $type: IPrereq
+  prereqClassName: LACLootGateQuickhackComponents
+
+LootAndCrafting.LootGate_Mods:
+  $type: IPrereq
+  prereqClassName: LACLootGateMods

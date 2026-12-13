@@ -8,9 +8,24 @@
 # taught it. Ingredients are derived from the neighbouring tiers (rule per
 # record in the comment; see RECIPES.md).
 
+LootAndCrafting.GapIngredient_CommonMaterial1_x10:
+  $type: RecipeElement
+  ingredient: Items.CommonMaterial1
+  amount: 10
+
 LootAndCrafting.GapIngredient_CommonMaterial1_x20:
   $type: RecipeElement
   ingredient: Items.CommonMaterial1
+  amount: 20
+
+LootAndCrafting.GapIngredient_EpicMaterial1_x10:
+  $type: RecipeElement
+  ingredient: Items.EpicMaterial1
+  amount: 10
+
+LootAndCrafting.GapIngredient_EpicMaterial1_x20:
+  $type: RecipeElement
+  ingredient: Items.EpicMaterial1
   amount: 20
 
 LootAndCrafting.GapIngredient_LegendaryMaterial1_x10:
@@ -18,15 +33,97 @@ LootAndCrafting.GapIngredient_LegendaryMaterial1_x10:
   ingredient: Items.LegendaryMaterial1
   amount: 10
 
+LootAndCrafting.GapIngredient_RareMaterial1_x10:
+  $type: RecipeElement
+  ingredient: Items.RareMaterial1
+  amount: 10
+
 LootAndCrafting.GapIngredient_RareMaterial1_x20:
   $type: RecipeElement
   ingredient: Items.RareMaterial1
   amount: 20
 
+LootAndCrafting.GapIngredient_UncommonMaterial1_x10:
+  $type: RecipeElement
+  ingredient: Items.UncommonMaterial1
+  amount: 10
+
 LootAndCrafting.GapIngredient_UncommonMaterial1_x20:
   $type: RecipeElement
   ingredient: Items.UncommonMaterial1
   amount: 20
+
+# ARSMGLMGMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ARSMGLMGMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ARSMGLMGMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_ARSMGLMGMod1_Common
+
+# ARSMGLMGMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ARSMGLMGMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ARSMGLMGMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_ARSMGLMGMod2_Common
+
+# ARSMGLMGMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ARSMGLMGMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ARSMGLMGMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_ARSMGLMGMod3_Common
+
+# BladeMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_BladeMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.BladeMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_BladeMod1_Common
+
+# BladeMod2_Legendary: bottom of the mod chain: 2 x 10 components of the tier below
+LootAndCrafting.GapCraft_BladeMod2_Legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x20
+
+Items.BladeMod2_Legendary:
+  CraftingData: LootAndCrafting.GapCraft_BladeMod2_Legendary
+
+# BladeMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_BladeMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.BladeMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_BladeMod3_Common
+
+# BluntMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_BluntMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.BluntMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_BluntMod1_Common
+
+# BluntMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_BluntMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.BluntMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_BluntMod2_Common
 
 # BluntMod3_Epic: bottom of the mod chain: 2 x 10 components of the tier below
 LootAndCrafting.GapCraft_BluntMod3_Epic:
@@ -37,6 +134,105 @@ LootAndCrafting.GapCraft_BluntMod3_Epic:
 Items.BluntMod3_Epic:
   CraftingData: LootAndCrafting.GapCraft_BluntMod3_Epic
 
+# GenericMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_GenericMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.GenericMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_GenericMod1_Common
+
+# HGMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_HGMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.HGMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_HGMod1_Common
+
+# HGMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_HGMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.HGMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_HGMod2_Common
+
+# HGMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_HGMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.HGMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_HGMod3_Common
+
+# MeleeMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_MeleeMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.MeleeMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_MeleeMod1_Common
+
+# MeleeMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_MeleeMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.MeleeMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_MeleeMod2_Common
+
+# MeleeMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_MeleeMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.MeleeMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_MeleeMod3_Common
+
+# PRSRMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_PRSRMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.PRSRMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_PRSRMod1_Common
+
+# PRSRMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_PRSRMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.PRSRMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_PRSRMod2_Common
+
+# PRSRMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_PRSRMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.PRSRMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_PRSRMod3_Common
+
+# PowerMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_PowerMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.PowerMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_PowerMod1_Common
+
 # PowerMod2_Uncommon: bottom of the mod chain: 2 x 10 components of the tier below
 LootAndCrafting.GapCraft_PowerMod2_Uncommon:
   $type: CraftingPackage
@@ -45,6 +241,15 @@ LootAndCrafting.GapCraft_PowerMod2_Uncommon:
 
 Items.PowerMod2_Uncommon:
   CraftingData: LootAndCrafting.GapCraft_PowerMod2_Uncommon
+
+# PowerMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_PowerMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.PowerMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_PowerMod3_Common
 
 # RangedMod1_Epic: bottom of the mod chain: 2 x 10 components of the tier below
 LootAndCrafting.GapCraft_RangedMod1_Epic:
@@ -55,6 +260,51 @@ LootAndCrafting.GapCraft_RangedMod1_Epic:
 Items.RangedMod1_Epic:
   CraftingData: LootAndCrafting.GapCraft_RangedMod1_Epic
 
+# RangedMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_RangedMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.RangedMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_RangedMod2_Common
+
+# RangedMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_RangedMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.RangedMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_RangedMod3_Common
+
+# ShotgunMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ShotgunMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ShotgunMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_ShotgunMod1_Common
+
+# ShotgunMod2_Legendary: bottom of the mod chain: 2 x 10 components of the tier below
+LootAndCrafting.GapCraft_ShotgunMod2_Legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x20
+
+Items.ShotgunMod2_Legendary:
+  CraftingData: LootAndCrafting.GapCraft_ShotgunMod2_Legendary
+
+# ShotgunMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ShotgunMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ShotgunMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_ShotgunMod3_Common
+
 # SmartMod1_Epic: bottom of the mod chain: 2 x 10 components of the tier below
 LootAndCrafting.GapCraft_SmartMod1_Epic:
   $type: CraftingPackage
@@ -63,6 +313,60 @@ LootAndCrafting.GapCraft_SmartMod1_Epic:
 
 Items.SmartMod1_Epic:
   CraftingData: LootAndCrafting.GapCraft_SmartMod1_Epic
+
+# SmartMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_SmartMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.SmartMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_SmartMod2_Common
+
+# SmartMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_SmartMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.SmartMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_SmartMod3_Common
+
+# TechMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_TechMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.TechMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_TechMod1_Common
+
+# TechMod2_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_TechMod2_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.TechMod2_Common:
+  CraftingData: LootAndCrafting.GapCraft_TechMod2_Common
+
+# TechMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_TechMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.TechMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_TechMod3_Common
+
+# ThrowMod1_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ThrowMod1_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ThrowMod1_Common:
+  CraftingData: LootAndCrafting.GapCraft_ThrowMod1_Common
 
 # ThrowMod2_Rare: bottom of the mod chain: 2 x 10 components of the tier below
 LootAndCrafting.GapCraft_ThrowMod2_Rare:
@@ -73,6 +377,60 @@ LootAndCrafting.GapCraft_ThrowMod2_Rare:
 Items.ThrowMod2_Rare:
   CraftingData: LootAndCrafting.GapCraft_ThrowMod2_Rare
 
+# ThrowMod3_Common: Common mod: 10 Tier 1 components (the value of one lower-tier mod in the chain rule)
+LootAndCrafting.GapCraft_ThrowMod3_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.ThrowMod3_Common:
+  CraftingData: LootAndCrafting.GapCraft_ThrowMod3_Common
+
+# w_att_scope_long_04: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_long_04:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_long_04:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_long_04
+
+# w_att_scope_long_04_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_long_04_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_att_scope_long_04_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_long_04_legendary
+
+# w_att_scope_long_05: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_long_05:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_long_05:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_long_05
+
+# w_att_scope_long_05_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_long_05_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_att_scope_long_05_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_long_05_legendary
+
+# w_att_scope_short_05: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_short_05:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_short_05:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_short_05
+
 # w_att_scope_short_06_legendary: as w_att_scope_short_06_Craftable, components of its own tier
 LootAndCrafting.GapCraft_w_att_scope_short_06_legendary:
   $type: CraftingPackage
@@ -81,6 +439,123 @@ LootAndCrafting.GapCraft_w_att_scope_short_06_legendary:
 
 Items.w_att_scope_short_06_legendary:
   CraftingData: LootAndCrafting.GapCraft_w_att_scope_short_06_legendary
+
+# w_att_scope_short_07: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_short_07:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_short_07:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_short_07
+
+# w_att_scope_short_07_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_short_07_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_att_scope_short_07_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_short_07_legendary
+
+# w_att_scope_sniper_01_Common: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_01_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.w_att_scope_sniper_01_Common:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_01_Common
+
+# w_att_scope_sniper_01_Epic: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_01_Epic:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_sniper_01_Epic:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_01_Epic
+
+# w_att_scope_sniper_01_Rare: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_01_Rare:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_RareMaterial1_x10
+
+Items.w_att_scope_sniper_01_Rare:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_01_Rare
+
+# w_att_scope_sniper_01_Uncommon: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_01_Uncommon:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_UncommonMaterial1_x10
+
+Items.w_att_scope_sniper_01_Uncommon:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_01_Uncommon
+
+# w_att_scope_sniper_01_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_01_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_att_scope_sniper_01_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_01_legendary
+
+# w_att_scope_sniper_02_Common: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_02_Common:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_CommonMaterial1_x10
+
+Items.w_att_scope_sniper_02_Common:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_02_Common
+
+# w_att_scope_sniper_02_Epic: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_02_Epic:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_sniper_02_Epic:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_02_Epic
+
+# w_att_scope_sniper_02_Rare: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_02_Rare:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_RareMaterial1_x10
+
+Items.w_att_scope_sniper_02_Rare:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_02_Rare
+
+# w_att_scope_sniper_02_Uncommon: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_02_Uncommon:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_UncommonMaterial1_x10
+
+Items.w_att_scope_sniper_02_Uncommon:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_02_Uncommon
+
+# w_att_scope_sniper_03: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_03:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_att_scope_sniper_03:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_03
+
+# w_att_scope_sniper_03_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_att_scope_sniper_03_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_att_scope_sniper_03_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_att_scope_sniper_03_legendary
 
 # w_muzzle_brake_01_legendary: as w_muzzle_brake_01_Craftable, components of its own tier
 LootAndCrafting.GapCraft_w_muzzle_brake_01_legendary:
@@ -91,6 +566,24 @@ LootAndCrafting.GapCraft_w_muzzle_brake_01_legendary:
 Items.w_muzzle_brake_01_legendary:
   CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_01_legendary
 
+# w_muzzle_brake_03_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_muzzle_brake_03_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_muzzle_brake_03_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_03_legendary
+
+# w_muzzle_brake_05: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_muzzle_brake_05:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_muzzle_brake_05:
+  CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_05
+
 # w_muzzle_brake_09_legendary: as w_muzzle_brake_09_Craftable, components of its own tier
 LootAndCrafting.GapCraft_w_muzzle_brake_09_legendary:
   $type: CraftingPackage
@@ -99,3 +592,39 @@ LootAndCrafting.GapCraft_w_muzzle_brake_09_legendary:
 
 Items.w_muzzle_brake_09_legendary:
   CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_09_legendary
+
+# w_muzzle_brake_10_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_muzzle_brake_10_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_muzzle_brake_10_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_10_legendary
+
+# w_muzzle_brake_11: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_muzzle_brake_11:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_muzzle_brake_11:
+  CraftingData: LootAndCrafting.GapCraft_w_muzzle_brake_11
+
+# w_silencer_03: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_silencer_03:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_EpicMaterial1_x10
+
+Items.w_silencer_03:
+  CraftingData: LootAndCrafting.GapCraft_w_silencer_03
+
+# w_silencer_03_legendary: attachment: 10 components of its own tier (as every vanilla attachment recipe)
+LootAndCrafting.GapCraft_w_silencer_03_legendary:
+  $type: CraftingPackage
+  craftingRecipe:
+    - LootAndCrafting.GapIngredient_LegendaryMaterial1_x10
+
+Items.w_silencer_03_legendary:
+  CraftingData: LootAndCrafting.GapCraft_w_silencer_03_legendary

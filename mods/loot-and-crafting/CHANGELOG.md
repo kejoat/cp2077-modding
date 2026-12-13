@@ -2,6 +2,44 @@
 
 # Changelog
 
+## 0.3.0 (unreleased)
+
+Crafting-first economy (owner design, issue #12; analysis in RECIPES.md, "Crafting-first economy (0.3.0)"). Every new
+behaviour has its own Mod Settings switch.
+
+- New: "No consumables in loot" (Loot, default on). Grenades, health items (MaxDoc, Bounce Back) and quickhack
+  components no longer drop from generic loot (containers, NPC drops, world and gig loot): 271 loot tables, 58 item
+  records. Quest loot tables, starting items and quest rewards are not touched. Quickhack components still come from
+  disassembling quickhacks (quickhacks keep dropping) and from breach rewards; both are script code that does not use
+  loot tables. Mechanism: scripted loot prereqs (`LootGate.reds`, records in `loot_gates.yaml`) wired into the
+  generic tables once when TweakDB is built (`LACLootGateTweak`, gated copies of the elements, so quest and debug
+  tables keep the originals); the switch is read when loot is generated.
+- New: "No weapon mods in loot" (Loot, default on). Loose weapon mods, scopes, muzzles and silencers leave the same
+  generic pools (200 item records). Kept in loot: the 13 attachments whose only source is generic loot (the Legendary
+  `*_legendary` scopes, muzzles and silencers, Scene Ajax scope, Disjunctor), so nothing becomes unobtainable.
+  Weapon mods and attachments stay on sale at vendors (their main source now; scrapping one teaches its recipe).
+- New: Vendors category, one switch each, all default on: "No grenades for sale", "No health items for sale", "No
+  quickhack components for sale" (2.51 vendors sell none; covers vendor mods). Recipes stay on sale. Same stock filter
+  as "Recipes only by scrapping".
+- New (item 2): every quality of every weapon mod and attachment that exists in the game is craftable. "Fill tier gaps
+  by scrapping" now also teaches 56 more recipes (crafting data from `gap_recipes.yaml`, 64 records in all): the 30
+  Common weapon mods (10 Tier 1 components), the single-tier Legendary BladeMod2 and ShotgunMod2 (20 Tier 4
+  components), 24 Epic and Legendary scopes, muzzles and silencers and the tiered sniper scopes (10 components of
+  their own tier). Random-quality attachments get no new records (that would invent items); they teach the existing
+  record of their rolled quality, if there is one.
+- New (item 4): "Learn installed mods by scrapping" (Recipes, default on). Scrapping a weapon teaches the recipes of
+  its installed mods, scopes, muzzles and silencers at their own quality (same message batch).
+- Changed (item 5, owner decision): "Mods are fixed once installed" (Weapon mods, default on). On regular weapons
+  installed parts can no longer be removed or swapped out (also vanilla's scope and muzzle removal); iconic and quest
+  weapons keep every part removable. Hooks: `ItemModificationSystem` remove/install/swap requests and
+  `RPGManager.CanPartBeUnequipped`. "Unequip weapon mods" is now **off** by default and only applies while the rules
+  are off. "Spare installed mods" returns nothing from regular weapons while the rules are on.
+- Review tool: loot-gate plan (`loot_gate_plan`, `LootGateTargets.reds` generated), vendor item plan, the item 6 check
+  (`economy_check`: nothing lost with every switch on), new CSV columns `loot_gate` and `obtainable_030`. Fixed-quality
+  attachments without their own recipe now use the family lookup (e.g. Rook's silencer teaches the Common silencer).
+- Tests: loot gate (scope, classes, kept items, quickhack component sources), all tiers craftable, nothing lost, vendor
+  plan, removal rules, no `continue` in scripts (redscript 0.5.32).
+
 ## 0.2.5 (unreleased)
 
 Owner decisions on the recipe review (issue #12, RECIPES.md "Proposals and owner decisions"):

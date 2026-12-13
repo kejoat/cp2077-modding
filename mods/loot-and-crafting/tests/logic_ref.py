@@ -442,3 +442,42 @@ def learnable_allowed(listed: bool, gap: bool, fill_gaps: bool) -> bool:
 def vendor_drops_recipe(only_by_scrapping: bool, learn_on: bool, is_recipe: bool, target_learnable: bool) -> bool:
     """LACVendorDropsRecipe (P4)."""
     return only_by_scrapping and learn_on and is_recipe and target_learnable
+
+
+# -- 0.3.0: crafting-first economy (owner, 2026-12-13) --------------------------------------------------------------
+
+LOOT_GRENADE, LOOT_HEALTH, LOOT_QHCOMP, LOOT_MOD = 1, 2, 3, 4
+
+
+def loot_gate_open(cls: int, no_consumable_loot: bool, no_mod_loot: bool) -> bool:
+    """LACLootGateOpenFor (items 1 and 3)."""
+    if 1 <= cls <= 3:
+        return not no_consumable_loot
+    if cls == 4:
+        return not no_mod_loot
+    return True
+
+
+def vendor_drops_item(cls: int, no_grenades: bool, no_health: bool, no_components: bool) -> bool:
+    """LACVendorDropsItem (item 1, vendor stock)."""
+    return {1: no_grenades, 2: no_health, 3: no_components}.get(cls, False)
+
+
+def can_remove_part(rules_on: bool, legacy_unequip: bool, weapon_part: bool, part_iconic: bool, weapon_mod: bool,
+                    vanilla_allows: bool, weapon_free: bool) -> bool:
+    """LACCanRemovePart (item 5, owner decision: parts are fixed once installed, except on iconic/quest weapons)."""
+    if rules_on and weapon_part and not part_iconic:
+        return weapon_free
+    if vanilla_allows:
+        return True
+    return legacy_unequip and weapon_mod
+
+
+def blocks_replace(rules_on: bool, occupied: bool, weapon_part: bool, part_iconic: bool, weapon_free: bool) -> bool:
+    """LACBlocksReplace (item 5)."""
+    return rules_on and occupied and weapon_part and not part_iconic and not weapon_free
+
+
+def learns_installed_parts(learn_on: bool, parts_on: bool, weapon: bool) -> bool:
+    """LACLearnsInstalledParts (item 4)."""
+    return learn_on and parts_on and weapon

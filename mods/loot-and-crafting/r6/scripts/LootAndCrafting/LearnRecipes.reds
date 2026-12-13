@@ -33,7 +33,7 @@
 module LootAndCrafting
 
 // Learnable recipe targets keyed by ID, and for weapons by display name, item
-// type and rank; built once per session on the first scrap (536 + 15 record
+// type and rank; built once per session on the first scrap (536 + 71 record
 // lookups). Gap entries (LACGapRecipeTargets) are flagged and only match when
 // the caller allows them.
 public class LACLearnableRecipeIndex {
@@ -123,8 +123,13 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
   }
   let gaps: Bool = s.fillTierGaps;
   let index: ref<LACLearnableRecipeIndex> = sys.LearnableRecipes();
+  // Family lookup: looted weapons and (0.3.0) attachments without their own
+  // recipe (scopes, muzzles, silencers; not weapon mods), by display name, item
+  // type and the item's quality (rolled for Random-quality records).
+  let family: Bool = Equals(category, gamedataItemCategory.Weapon)
+    || (Equals(LACClassify(rec.ItemType().Type()), LACClass.WeaponMod) && !RPGManager.IsWeaponMod(rec.ItemType().Type()));
   let source: LACLearnSource = LACLearnSourceFor(guarded, exempt, Equals(category, gamedataItemCategory.Cyberware),
-    index.Contains(rec.GetID(), gaps), Equals(category, gamedataItemCategory.Weapon));
+    index.Contains(rec.GetID(), gaps), family);
   let target: TweakDBID;
   if Equals(source, LACLearnSource.Own) {
     target = rec.GetID();
@@ -145,6 +150,12 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     LACDebug(s, "scrap " + LACItemName(itemID) + ": no recipe");
     return;
   }
+  LACTeachRecipe(crafting, sys, target, LACItemName(itemID), s);
+}
+
+// Teaches one recipe target (P2 action rules) and notes it for the batch
+// message. `from` names the scrapped item in the debug log.
+public func LACTeachRecipe(crafting: ref<CraftingSystem>, sys: ref<LACSystem>, target: TweakDBID, from: String, s: ref<LACSettings>) {
   let book: ref<CraftBook> = crafting.GetPlayerCraftBook();
   let targetRec: wref<Item_Record> = TweakDBInterface.GetItemRecord(target);
   if !IsDefined(book) || !IsDefined(targetRec) || !IsDefined(targetRec.CraftingData()) {
@@ -160,21 +171,95 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
   let label: String = GetLocalizedItemNameByCName(targetRec.DisplayName()) + " (" + LACTierLabel(rank) + ")";
   if Equals(action, LACLearnAction.Add) {
     book.AddRecipe(target);
-    LACDebug(s, "scrap " + LACItemName(itemID) + ": learned recipe " + TDBID.ToStringDEBUG(target));
+    LACDebug(s, "scrap " + from + ": learned recipe " + TDBID.ToStringDEBUG(target));
   } else if Equals(action, LACLearnAction.Unhide) {
     book.HideRecipe(target, false);
     if !ArrayContains(book.m_newRecipes, target) {
       ArrayPush(book.m_newRecipes, target);
     }
-    LACDebug(s, "scrap " + LACItemName(itemID) + ": hidden recipe shown again " + TDBID.ToStringDEBUG(target));
+    LACDebug(s, "scrap " + from + ": hidden recipe shown again " + TDBID.ToStringDEBUG(target));
   } else {
     if hidden {
-      LACDebug(s, "scrap " + LACItemName(itemID) + ": hidden recipe stays hidden (higher quality known) "
+      LACDebug(s, "scrap " + from + ": hidden recipe stays hidden (higher quality known) "
         + TDBID.ToStringDEBUG(target));
     }
     return;
   }
   sys.NoteLearnedRecipe(label);
+}
+
+// 0.3.0, item 4: scrapping a weapon also teaches the recipes of its installed
+// weapon mods, scopes, muzzles and silencers, each at its own quality (P7):
+// - a part whose record is on the learnable or gap list teaches that record;
+// - any other attachment (e.g. Random quality, rolled on the weapon) teaches
+//   the listed record of the same attachment at its quality, if one exists
+//   (e.g. a Common silencer teaches w_silencer_01_Craftable; there is no fixed
+//   Rare silencer record, so a Rare one teaches nothing).
+// Never: iconic parts (intrinsic mods), parts tagged Quest, Retrievable parts
+// (vanilla returns them), and parts that "Spare installed mods" returns first
+// (LACPartSpared; called before LACSpareParts, so it reads every part).
+// Bounded: the weapon's
+// attachment and mod slots (about 10).
+public func LACLearnFromParts(crafting: ref<CraftingSystem>, owner: wref<GameObject>, itemID: ItemID, s: ref<LACSettings>) {
+  if !IsDefined(owner) || !owner.IsPlayer() || !ItemID.IsValid(itemID) {
+    return;
+  }
+  let game: GameInstance = owner.GetGame();
+  if !LACLearnsInstalledParts(s.learnRecipesByScrapping, s.learnInstalledParts,
+      Equals(RPGManager.GetItemCategory(itemID), gamedataItemCategory.Weapon)) {
+    return;
+  }
+  if !crafting.CanItemBeDisassembled(GetPlayer(game), itemID) {
+    return;
+  }
+  let sys: ref<LACSystem> = LACSystem.Get(game);
+  let data: wref<gameItemData> = GameInstance.GetTransactionSystem(game).GetItemData(owner, itemID);
+  if !IsDefined(sys) || !IsDefined(data) {
+    return;
+  }
+  let index: ref<LACLearnableRecipeIndex> = sys.LearnableRecipes();
+  let slots: array<TweakDBID> = RPGManager.GetAttachmentSlotIDs();
+  for m in RPGManager.GetModsSlotIDs(data.GetItemType()) {
+    ArrayPush(slots, m);
+  }
+  let from: String = LACItemName(itemID);
+  for slot in slots {
+    if data.HasPartInSlot(slot) {
+      let part: InnerItemData;
+      data.GetItemPart(part, slot);
+      LACLearnFromPart(crafting, sys, index, owner, itemID, data, part, from, s);
+    }
+  }
+}
+
+// One installed part of a weapon being scrapped (see LACLearnFromParts).
+public func LACLearnFromPart(crafting: ref<CraftingSystem>, sys: ref<LACSystem>, index: ref<LACLearnableRecipeIndex>, owner: wref<GameObject>, itemID: ItemID, data: wref<gameItemData>, part: InnerItemData, from: String, s: ref<LACSettings>) {
+  let partRec: wref<Item_Record> = InnerItemData.GetStaticData(part);
+  if !IsDefined(partRec) || !IsDefined(partRec.ItemType()) || !IsDefined(partRec.Quality())
+      || NotEquals(LACClassify(partRec.ItemType().Type()), LACClass.WeaponMod)
+      || partRec.TagsContains(n"Quest") || partRec.TagsContains(n"Retrievable")
+      || RPGManager.IsItemIconic(part) {
+    return;
+  }
+  if LACPartSpared(owner, itemID, data, part, s) {
+    return; // comes back to the inventory; scrapping it later teaches it
+  }
+  let target: TweakDBID;
+  if index.Contains(partRec.GetID(), s.fillTierGaps) {
+    target = partRec.GetID();
+  } else if !RPGManager.IsWeaponMod(partRec.ItemType().Type()) {
+    // attachments without their own recipe: the listed record of the same
+    // attachment at the part's quality (rolled for Random-quality records)
+    let rank: Int32 = LACLearnRank(LACTierFromStat(InnerItemData.GetStatValueByType(part, gamedataStatType.Quality)));
+    if rank >= 0 {
+      target = index.Find(partRec, rank, s.fillTierGaps);
+    }
+  }
+  if TDBID.IsValid(target) {
+    LACTeachRecipe(crafting, sys, target, from, s);
+  } else {
+    LACDebug(s, "scrap " + from + ": installed part " + TDBID.ToStringDEBUG(partRec.GetID()) + " has no recipe");
+  }
 }
 
 // True if a known, listed recipe is a copy of the target: same display name,

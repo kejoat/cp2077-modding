@@ -565,18 +565,74 @@ public func LACGapRecipeTargets() -> array<TweakDBID> {
   let a: array<TweakDBID>;
   ArrayPush(a, t"Items.Craftable_Common_Warden");
   ArrayPush(a, t"Items.Craftable_Common_Metel");
+  ArrayPush(a, t"Items.ARSMGLMGMod1_Common"); // new
+  ArrayPush(a, t"Items.ARSMGLMGMod2_Common"); // new
+  ArrayPush(a, t"Items.ARSMGLMGMod3_Common"); // new
+  ArrayPush(a, t"Items.BladeMod1_Common"); // new
+  ArrayPush(a, t"Items.BladeMod2_Legendary"); // new
+  ArrayPush(a, t"Items.BladeMod3_Common"); // new
   ArrayPush(a, t"Items.BlindProgram");
+  ArrayPush(a, t"Items.BluntMod1_Common"); // new
+  ArrayPush(a, t"Items.BluntMod2_Common"); // new
   ArrayPush(a, t"Items.BluntMod3_Epic"); // new
   ArrayPush(a, t"Items.EMPOverloadProgram");
+  ArrayPush(a, t"Items.GenericMod1_Common"); // new
+  ArrayPush(a, t"Items.HGMod1_Common"); // new
+  ArrayPush(a, t"Items.HGMod2_Common"); // new
+  ArrayPush(a, t"Items.HGMod3_Common"); // new
+  ArrayPush(a, t"Items.MeleeMod1_Common"); // new
+  ArrayPush(a, t"Items.MeleeMod2_Common"); // new
+  ArrayPush(a, t"Items.MeleeMod3_Common"); // new
   ArrayPush(a, t"Items.OverheatProgram");
+  ArrayPush(a, t"Items.PRSRMod1_Common"); // new
+  ArrayPush(a, t"Items.PRSRMod2_Common"); // new
+  ArrayPush(a, t"Items.PRSRMod3_Common"); // new
   ArrayPush(a, t"Items.PingProgram");
+  ArrayPush(a, t"Items.PowerMod1_Common"); // new
   ArrayPush(a, t"Items.PowerMod2_Uncommon"); // new
+  ArrayPush(a, t"Items.PowerMod3_Common"); // new
   ArrayPush(a, t"Items.RangedMod1_Epic"); // new
+  ArrayPush(a, t"Items.RangedMod2_Common"); // new
+  ArrayPush(a, t"Items.RangedMod3_Common"); // new
+  ArrayPush(a, t"Items.ShotgunMod1_Common"); // new
+  ArrayPush(a, t"Items.ShotgunMod2_Legendary"); // new
+  ArrayPush(a, t"Items.ShotgunMod3_Common"); // new
   ArrayPush(a, t"Items.SmartMod1_Epic"); // new
+  ArrayPush(a, t"Items.SmartMod2_Common"); // new
+  ArrayPush(a, t"Items.SmartMod3_Common"); // new
+  ArrayPush(a, t"Items.TechMod1_Common"); // new
+  ArrayPush(a, t"Items.TechMod2_Common"); // new
+  ArrayPush(a, t"Items.TechMod3_Common"); // new
+  ArrayPush(a, t"Items.ThrowMod1_Common"); // new
   ArrayPush(a, t"Items.ThrowMod2_Rare"); // new
+  ArrayPush(a, t"Items.ThrowMod3_Common"); // new
   ArrayPush(a, t"Items.WhistleLvl0Program");
+  ArrayPush(a, t"Items.w_att_scope_long_04"); // new
+  ArrayPush(a, t"Items.w_att_scope_long_04_legendary"); // new
+  ArrayPush(a, t"Items.w_att_scope_long_05"); // new
+  ArrayPush(a, t"Items.w_att_scope_long_05_legendary"); // new
+  ArrayPush(a, t"Items.w_att_scope_short_05"); // new
   ArrayPush(a, t"Items.w_att_scope_short_06_legendary"); // new
+  ArrayPush(a, t"Items.w_att_scope_short_07"); // new
+  ArrayPush(a, t"Items.w_att_scope_short_07_legendary"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_01_Common"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_01_Epic"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_01_Rare"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_01_Uncommon"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_01_legendary"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_02_Common"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_02_Epic"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_02_Rare"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_02_Uncommon"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_03"); // new
+  ArrayPush(a, t"Items.w_att_scope_sniper_03_legendary"); // new
   ArrayPush(a, t"Items.w_muzzle_brake_01_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_03_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_05"); // new
   ArrayPush(a, t"Items.w_muzzle_brake_09_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_10_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_11"); // new
+  ArrayPush(a, t"Items.w_silencer_03"); // new
+  ArrayPush(a, t"Items.w_silencer_03_legendary"); // new
   return a;
 }

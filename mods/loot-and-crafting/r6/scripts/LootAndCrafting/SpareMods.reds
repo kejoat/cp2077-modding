@@ -7,7 +7,9 @@
 // crafting screen, this mod's auto-disassembly, vanilla junk/broken handling)
 // ends in CraftingSystem.OnDisassembleItemRequest, so the parts are moved to
 // the inventory there, just before vanilla disassembles the weapon. The same
-// wrapper runs "Learn recipes by scrapping" (LearnRecipes.reds).
+// wrapper runs "Learn recipes by scrapping" (LearnRecipes.reds): first the
+// scrapped item, then (0.3.0) the parts installed on it, both before the parts
+// are spared and before vanilla removes the item.
 
 module LootAndCrafting
 
@@ -16,6 +18,7 @@ private final func OnDisassembleItemRequest(request: ref<DisassembleItemRequest>
   let s: ref<LACSettings> = LACSettingsNow();
   if IsDefined(s) && s.learnRecipesByScrapping && IsDefined(request) {
     LACLearnFromScrap(this, request.target, request.itemID, s);
+    LACLearnFromParts(this, request.target, request.itemID, s);
   }
   if IsDefined(s) && s.spareMods && IsDefined(request) {
     LACSpareParts(this, request.target, request.itemID, s);
@@ -49,9 +52,12 @@ public func LACSpareParts(crafting: ref<CraftingSystem>, owner: wref<GameObject>
       data.GetItemPart(part, slot);
       let partID: ItemID = InnerItemData.GetItemID(part);
       let partRec: ref<Item_Record> = InnerItemData.GetStaticData(part);
+      // 0.3.0: with "Mods are fixed once installed" only parts the player
+      // could remove come back (none on a regular weapon); the others are
+      // destroyed with the weapon and taught by LACLearnFromParts.
       if ItemID.IsValid(partID) && IsDefined(partRec)
         && Equals(LACClassify(partRec.ItemType().Type()), LACClass.WeaponMod)
-        && !partRec.TagsContains(n"Retrievable") {
+        && !partRec.TagsContains(n"Retrievable") && LACPartSpared(owner, itemID, data, part, s) {
         ts.RemovePart(owner, itemID, slot);
         moved += 1;
       }

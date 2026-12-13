@@ -128,7 +128,7 @@ def script_texts() -> dict[str, str]:
 class Syntax(unittest.TestCase):
     def test_yaml_parses(self):
         files = load_yaml_files()
-        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml"})
+        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml"})
         for fn, data in files.items():
             for key, rec in data.items():
                 self.assertIn(".", key, (fn, key))
@@ -187,7 +187,7 @@ class Syntax(unittest.TestCase):
                                 {"brokenChance": 0.0, "brokenOverrideChance": 0.0}})
 
     def test_scripts_reference_only_defined_mod_records(self):
-        defined = set(load_yaml_files()["prices.yaml"])
+        defined = set(load_yaml_files()["prices.yaml"]) | set(load_yaml_files()["loot_gates.yaml"])
         used = set()
         for text in script_texts().values():
             used |= set(re.findall(r't"(LootAndCrafting\.[A-Za-z0-9_]+)"', text))
@@ -678,13 +678,28 @@ class GameData(unittest.TestCase):
 
     # -- 0.2.5: owner decisions P2-P4 on the recipe review ------------------------------------------------------
 
-    GAPS = {"Craftable_Common_Metel", "Craftable_Common_Warden", "PingProgram", "WhistleLvl0Program", "BlindProgram",
-            "EMPOverloadProgram", "OverheatProgram", "PowerMod2_Uncommon", "ThrowMod2_Rare", "RangedMod1_Epic",
-            "SmartMod1_Epic", "BluntMod3_Epic", "w_muzzle_brake_01_legendary", "w_muzzle_brake_09_legendary",
-            "w_att_scope_short_06_legendary"}
-    NEW_CRAFT_DATA = {"PowerMod2_Uncommon", "ThrowMod2_Rare", "RangedMod1_Epic", "SmartMod1_Epic", "BluntMod3_Epic",
-                      "w_muzzle_brake_01_legendary", "w_muzzle_brake_09_legendary",
-                      "w_att_scope_short_06_legendary"}
+    GAPS_025 = {"Craftable_Common_Metel", "Craftable_Common_Warden", "PingProgram", "WhistleLvl0Program",
+                "BlindProgram", "EMPOverloadProgram", "OverheatProgram", "PowerMod2_Uncommon", "ThrowMod2_Rare",
+                "RangedMod1_Epic", "SmartMod1_Epic", "BluntMod3_Epic", "w_muzzle_brake_01_legendary",
+                "w_muzzle_brake_09_legendary", "w_att_scope_short_06_legendary"}
+    # 0.3.0 (item 2): every existing quality of every weapon mod and attachment
+    COMMON_MODS = {f"{m}_Common" for m in (
+        "ARSMGLMGMod1", "ARSMGLMGMod2", "ARSMGLMGMod3", "BladeMod1", "BladeMod3", "BluntMod1", "BluntMod2",
+        "GenericMod1", "HGMod1", "HGMod2", "HGMod3", "MeleeMod1", "MeleeMod2", "MeleeMod3", "PRSRMod1", "PRSRMod2",
+        "PRSRMod3", "PowerMod1", "PowerMod3", "RangedMod2", "RangedMod3", "ShotgunMod1", "ShotgunMod3", "SmartMod2",
+        "SmartMod3", "TechMod1", "TechMod2", "TechMod3", "ThrowMod1", "ThrowMod3")}
+    ATTACHMENTS_030 = {
+        "w_att_scope_long_04", "w_att_scope_long_04_legendary", "w_att_scope_long_05", "w_att_scope_long_05_legendary",
+        "w_att_scope_short_05", "w_att_scope_short_07", "w_att_scope_short_07_legendary",
+        "w_att_scope_sniper_01_Common", "w_att_scope_sniper_01_Uncommon", "w_att_scope_sniper_01_Rare",
+        "w_att_scope_sniper_01_Epic", "w_att_scope_sniper_01_legendary", "w_att_scope_sniper_02_Common",
+        "w_att_scope_sniper_02_Uncommon", "w_att_scope_sniper_02_Rare", "w_att_scope_sniper_02_Epic",
+        "w_att_scope_sniper_03", "w_att_scope_sniper_03_legendary", "w_muzzle_brake_03_legendary",
+        "w_muzzle_brake_05", "w_muzzle_brake_10_legendary", "w_muzzle_brake_11", "w_silencer_03",
+        "w_silencer_03_legendary"}
+    GAPS = GAPS_025 | COMMON_MODS | ATTACHMENTS_030 | {"BladeMod2_Legendary", "ShotgunMod2_Legendary"}
+    NEW_CRAFT_DATA = GAPS - {"Craftable_Common_Metel", "Craftable_Common_Warden", "PingProgram", "WhistleLvl0Program",
+                             "BlindProgram", "EMPOverloadProgram", "OverheatProgram"}
 
     def test_weapon_mods_can_be_disassembled(self):
         # Item.objectActions defaults to Drop + Disassemble (items/schema.tweak); weapon mods never set it.
@@ -716,7 +731,7 @@ class GameData(unittest.TestCase):
                 self.assertGreater(a, 0, t)
             if g["kind"] == "new":
                 self.assertIsNone(d.ingredients(t), t)  # no vanilla crafting data: ours from gap_recipes.yaml
-                self.assertTrue(RR.item_obtainable(d, t), t)
+                self.assertTrue(RR.part_exists(d, t), t)  # 0.3.0: only items a new game can hold
             else:
                 self.assertTrue(d.ingredients(t), t)
                 self.assertNotEqual(byt[t]["obtainable"], "new-game", t)
@@ -728,6 +743,14 @@ class GameData(unittest.TestCase):
         self.assertEqual(ing["Items.w_muzzle_brake_01_legendary"], [("Items.LegendaryMaterial1", 10)])
         self.assertEqual(d.ingredients("Items.w_muzzle_brake_01_Craftable"), [("Items.CommonMaterial1", 10)])
         self.assertEqual(d.ingredients("Items.PowerMod2_Rare"), [("Items.PowerMod2_Uncommon", 2)])
+        # 0.3.0: a Common mod = 10 Tier 1 components (half the bottom-of-chain gap); single-tier Legendary mods are the
+        # bottom of their chain; attachments without a craftable neighbour cost 10 components of their own tier
+        self.assertEqual(ing["Items.GenericMod1_Common"], [("Items.CommonMaterial1", 10)])
+        self.assertEqual(ing["Items.BladeMod2_Legendary"], [("Items.EpicMaterial1", 20)])
+        self.assertEqual(ing["Items.w_silencer_03"], [("Items.EpicMaterial1", 10)])
+        self.assertEqual(ing["Items.w_att_scope_sniper_01_Rare"], [("Items.RareMaterial1", 10)])
+        # the vanilla Uncommon recipe now has a craftable input: 2 x the Common mod
+        self.assertEqual(d.ingredients("Items.GenericMod1_Uncommon"), [("Items.GenericMod1_Common", 2)])
 
     def test_gap_learning(self):
         # off: as 0.2.4
@@ -741,10 +764,20 @@ class GameData(unittest.TestCase):
         self.assertEqual(self._learn("PowerMod2_Uncommon", 1, True), "PowerMod2_Uncommon")
         self.assertEqual(self._learn("PowerMod2_Rare", 2, True), "PowerMod2_Rare")
         self.assertEqual(self._learn("RangedMod1_Epic", 3, True), "RangedMod1_Epic")
-        # still never: Common weapon mods, the deprecated Epic Ping, single-tier mods, knuckles
-        for name in ("GenericMod1_Common", "PowerMod1_Common", "PingLvl3Program", "BladeMod2_Legendary",
-                     "ShotgunMod2_Legendary", "Preset_Knuckles_Default"):
+        # 0.3.0 (item 2): Common weapon mods and single-tier mods, at their own tier
+        for name in ("GenericMod1_Common", "PowerMod1_Common", "BladeMod2_Legendary", "ShotgunMod2_Legendary",
+                     "w_silencer_03", "w_att_scope_sniper_01_Rare"):
+            self.assertEqual(self._learn(name, 0, True), name)
+            self.assertIsNone(self._learn(name, 0), name)  # only with "Fill tier gaps"
+        # Random-quality attachments: the listed record of their rolled tier, if one exists
+        self.assertEqual(self._learn("w_silencer_01", 0, True), "w_silencer_01_Craftable")
+        self.assertIsNone(self._learn("w_silencer_01", 2, True))  # no fixed Rare silencer record exists
+        # still never: the deprecated Epic Ping, knuckles
+        for name in ("PingLvl3Program", "Preset_Knuckles_Default"):
             self.assertIsNone(self._learn(name, 0, True), name)
+        # an unused duplicate record (no new game can hold it) gets no recipe of its own; it would teach the real one
+        self.assertNotIn("Items.w_att_scope_sniper_01_Legendary", {g["target"] for g in GameData._extra_cache[0]})
+        self.assertEqual(self._learn("w_att_scope_sniper_01_Legendary", 0, True), "w_att_scope_sniper_01_legendary")
 
     def test_ping_epic_cannot_be_filled(self):
         # PingLvl3Program: deprecated, objectActions = [], referenced by nothing: no Epic Ping to scrap
@@ -771,6 +804,140 @@ class GameData(unittest.TestCase):
         # no tier-gap recipe is sold (the vendor filter only looks at the learnable list)
         gaps = {g["target"] for g in GameData._extra_cache[0]}
         self.assertEqual({p["target"] for p in plan} & gaps, set())
+
+    # -- 0.3.0: crafting-first economy (owner design, issue #12) ---------------------------------------------------
+
+    def gate(self):
+        if not hasattr(GameData, "_gate"):
+            RR, d, *_ = self.review()
+            GameData._gate = RR.loot_gate_plan(d)
+        return GameData._gate
+
+    def test_all_tiers_craftable(self):
+        # item 2: every fixed-quality weapon mod and attachment record a new game can hold has a recipe that
+        # scrapping can teach (vanilla list or tier gap), except quest, iconic and not-disassemblable parts
+        RR, d, _rows, _bt, _table, learnable = self.review()
+        teach = set(learnable) | {g["target"] for g in GameData._extra_cache[0]}
+        keys = {(d.r(t).get("displayName"), d.item_type(t), d.rank(t)) for t in teach}
+        missing = []
+        for n in d.db.raw:
+            if not n.startswith("Items.") or d.root_type(n) == "ItemRecipe" or d.rank(n) < 0:
+                continue
+            if d.category(n) not in ("weapon mod", "attachment") or not RR._gap_candidate(d, n):
+                continue
+            if RR.part_exists(d, n) and (d.r(n).get("displayName"), d.item_type(n), d.rank(n)) not in keys:
+                missing.append(n)
+        # a fixed-quality attachment without its own recipe teaches the family's record of its tier
+        self.assertEqual(self._learn("Rook_Silencer", 0, True), "w_silencer_01_Craftable")
+        self.assertEqual(missing, [])
+
+    def test_loot_gate_matches_game_data(self):
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        tables, items, queries = RR.loot_gate_from_script()  # regenerate: --write-targets
+        self.assertEqual(tables, plan["tables"])
+        self.assertEqual(items, {k: RR.LOOT_CLASSES[v] for k, v in plan["items"].items()})
+        self.assertEqual(queries, {k: RR.LOOT_CLASSES[v] for k, v in plan["queries"].items()})
+        self.assertEqual(RR.LOOT_CLASSES, {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4})
+        logic = script_texts()["Logic.reds"]
+        for name, n in (("Grenade", 1), ("Health", 2), ("QuickhackComponent", 3), ("Mod", 4)):
+            self.assertIn(f"public func LACLootClass{name}() -> Int32 {{\n  return {n};", logic)
+
+    def test_loot_gate_scope(self):
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        # only generic loot tables (containers, NPCs, world, gigs); never quest or debug tables
+        for t in plan["tables"]:
+            self.assertIn(d.loot_context(t), ("general", "activity"), t)
+            self.assertIn(d.root_type(t), ("LootTable", "PersistentLootTable"), t)
+        for leaf in ("GrenadePlusRarityItemsTable", "HealingItemsTable", "QuickhackMaterialsTable"):
+            self.assertIn("LootTables." + leaf, plan["tables"])
+        counts = collections.Counter(plan["items"].values())
+        self.assertEqual(set(counts), {"grenade", "health", "qhcomp", "mod"})
+        self.assertEqual(set(plan["queries"].values()), {"mod"})
+        # every gated item really has the class; no gated item is a quest item
+        gated = RR.gated_item_records(d, plan)
+        for n, c in gated.items():
+            self.assertEqual(RR.loot_item_class(d, n), c, n)
+            self.assertNotIn("Quest", d.tags(n), n)
+        # the gate records and classes exist
+        gates = load_yaml_files()["loot_gates.yaml"]
+        self.assertEqual({v["prereqClassName"] for v in gates.values()},
+                         {"LACLootGateGrenades", "LACLootGateHealth", "LACLootGateQuickhackComponents",
+                          "LACLootGateMods"})
+        gate_src = script_texts()["LootGate.reds"]
+        for v in gates.values():
+            self.assertIn(f"public class {v['prereqClassName']} extends LACLootGate", gate_src)
+            self.assertIn(f"public class {v['prereqClassName']}State extends PrereqState", gate_src)
+        self.assertRecord("Prereqs.ANDPrereq")
+
+    def test_loot_gate_keeps_only_sources(self):
+        # item 3 exception: weapon mods and attachments whose only source is generic loot stay in loot
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        kept = {i.split(".", 1)[1] for v in plan["kept"].values() for i in v}
+        self.assertEqual(kept, {"Scene_Ajax_Scope", "ClampdownTechMod", "w_silencer_03_legendary",
+                                "w_muzzle_brake_01_legendary", "w_muzzle_brake_03_legendary",
+                                "w_muzzle_brake_09_legendary", "w_muzzle_brake_10_legendary",
+                                "w_att_scope_short_06_legendary", "w_att_scope_short_07_legendary",
+                                "w_att_scope_long_04_legendary", "w_att_scope_long_05_legendary",
+                                "w_att_scope_sniper_01_legendary", "w_att_scope_sniper_03_legendary"})
+        for k in plan["kept"]:
+            self.assertNotIn(k.split(": ", 1)[1], plan["items"])
+            self.assertNotIn(k.split(": ", 1)[1], plan["queries"])
+
+    def test_quickhack_component_sources_survive(self):
+        # owner clarification: components leave the generic loot pools only. (a) disassembling quickhacks gives
+        # components (CraftingSystem.GetDisassemblyResultItems, script code with GetCraftingMaterialRecord(q, true));
+        # quickhacks themselves keep dropping: no Prt_Program item or quickhack query is gated.
+        # (b) breach rewards use the queries Query.QuickHack<Tier>Material / Query.QuickHackMaterial (script
+        # GiveItemByItemQuery / AddReward), not loot tables: those query records exist and are not gated.
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        gated = RR.gated_item_records(d, plan)
+        self.assertFalse([n for n in gated if d.item_type(n) == "Prt_Program"])
+        for q in ("Query.QuickHackMaterial", "Query.QuickHackUncommonMaterial", "Query.QuickHackRareMaterial",
+                  "Query.QuickHackEpicMaterial", "Query.QuickHackLegendaryMaterial"):
+            self.assertRecord(q)
+            self.assertNotIn(q, plan["queries"])
+        self.assertEqual(RR.query_matches_items(d, "Query.QuickHackUncommonMaterial"),
+                         ["Items.QuickHackUncommonMaterial1"])
+        # the components themselves still exist with their upgrade recipes (vendors; recipes are never gated)
+        for comp in RR.QH_COMPONENTS:
+            self.assertEqual(gated.get(comp), "qhcomp", comp)
+        # LootTables.MinigameLootTable (includes QuickhackMaterialsTable) is referenced by nothing: no breach path
+        self.assertEqual(d.refs.get("LootTables.MinigameLootTable", []), [])
+
+    def test_crafting_first_nothing_lost(self):
+        # item 6: with every 0.3.0 switch on nothing obtainable becomes unobtainable except the intentional shift
+        RR, d, rows, _bt, table, learnable = self.review()
+        eco = RR.economy_check(d, rows, table, learnable, GameData._extra_cache[0], self.gate())
+        self.assertEqual(eco["lost_items"], [])
+        self.assertEqual(eco["lost_recipes"], [])
+        # the shift: grenades, health items and quickhack components now come from crafting (and the start, quest
+        # loot, disassembly, breach); their recipes stay on sale
+        self.assertEqual({c for _n, c in eco["shifted"]}, {"grenade", "health", "qhcomp"})
+        for r in table:
+            self.assertNotEqual(r["obtainable_030"], "lost", r["target"])
+            if r["category"] in ("grenade", "consumable", "component"):
+                self.assertEqual(r["obtainable_030"], r["obtainable"], r["target"])
+        ob = collections.Counter(r["category"] for r in table if r["obtainable_030"].startswith("new-game")
+                                 and r["category"] in ("grenade", "consumable"))
+        self.assertEqual(ob, {"grenade": 28, "consumable": 8})
+
+    def test_vendor_item_plan(self):
+        # item 1, vendor stock: one switch per class; the runtime rule (LACVendorItemClass) matches the tool
+        RR, d, *_ = self.review()
+        plan = RR.vendor_item_plan(d)
+        counts = collections.Counter(p["class"] for p in plan)
+        self.assertEqual(counts, {"grenade": 31, "health": 8})  # vanilla vendors sell no quickhack components
+        src = script_texts()["VendorRecipes.reds"]
+        for comp in RR.QH_COMPONENTS:
+            self.assertIn(f't"{comp}"', src)
+        for t in ("Gad_Grenade", "Con_Inhaler", "Con_Injector"):
+            self.assertIn(f"gamedataItemType.{t}", src)
+        for p in plan:
+            self.assertIn(d.item_type(p["item"]), ("Gad_Grenade", "Con_Inhaler", "Con_Injector"), p["item"])
 
 
 TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]

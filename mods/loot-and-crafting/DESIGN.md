@@ -2,8 +2,9 @@
 
 # loot-and-crafting: design
 
-Status: v0.2.4 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix, the 0.2.3
-crafting-screen toggle and neutral icons and the 0.2.4 scrapping list are **not yet tested in the game** (issue #12).
+Status: v0.3.0 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix, the 0.2.3
+crafting-screen toggle and neutral icons, the 0.2.4 scrapping list, the 0.2.5 recipe options and the 0.3.0
+crafting-first economy are **not yet tested in the game** (issue #12).
 The recipe review is in [RECIPES.md](RECIPES.md). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
 differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
@@ -840,3 +841,130 @@ Owner's in-game checklist additions (0.2.5; debug log on):
     the quickhack component recipes are still there. A medic or a vendor with grenade recipes: those are still there.
     Known recipes stay in the crafting list. Turn it off and re-enter: the recipes are back.
 28. The debug log line "learnable recipe index: 551 records" appears on the first scrap or vendor visit of a session.
+
+## Decisions: crafting-first economy (owner, 2026-12-13)
+
+Issue #12 (design and data check in the issue). Every new behaviour behind a Mod Settings switch.
+
+1. **No consumables in loot** (default on): grenades, health items (MaxDoc, Bounce Back) and quickhack components leave
+   the generic loot pools, so their recipes are bought and the items crafted. Starting items and quest rewards stay.
+   A second set of switches (default on), **one per type** (grenades, health items, quickhack components), removes the
+   items (not the recipes) from vendor stock. Clarification: quickhack components must stay obtainable from
+   disassembling quickhacks, from breach rewards and from vendors when that switch is off.
+2. **All tiers craftable** for weapon mods and attachments, only for qualities where the item exists (no invented
+   items); missing recipes created with TweakXL in the style of `gap_recipes.yaml`.
+3. **No weapon mods in loot** (default on): loose weapon mods and attachments leave the generic pools; weapons keep
+   their installed parts. Scrapping must cover every tier.
+4. **Scrapping a weapon teaches its installed mods and attachments** at their own tier (P7); one message per batch.
+5. **Mods are fixed once installed** (revised the same day, replacing "crafted parts removable"): on regular weapons no
+   removal of mods and attachments, whoever made them, including vanilla's attachment unequip; own switch, default on.
+   Iconic and quest weapons/armor keep every part removable (they can often not be crafted again). The old "remove mods
+   with middle mouse" stays, default off. No crafted-item tracking.
+6. The review tooling and `data/recipes.csv` show the result: with everything on, nothing obtainable becomes
+   unobtainable except the intentional shift to crafting (RECIPES.md, "Crafting-first economy (0.3.0)").
+
+Later economy features (weapon upgrade restrictions, loot tier caps, quickhack economy, component scarcity, crafting
+fees) are a separate follow-up; 0.3.0 keeps one switch per rule, one loot filter point (the gate prereqs, class read
+in `LACLootGateOpenFor`) and one vendor stock filter point (`LACDropScrapRecipes`, class read in `LACVendorDropsItem`).
+
+### Implementation notes (0.3.0)
+
+**Judgement calls** (for the owner to confirm):
+
+- Generic loot = loot tables of context general or activity (containers, NPC loot, world, gig and activity loot,
+  airdrops). Quest tables are not changed, but 43 quest tables include generic tables that are gated (quest-area
+  "gadgets"/"consumables" fills, prologue NPC loot); those lose the items too. Nothing quest-tagged is gated.
+- Weapon mods and attachments stay on sale at vendors (no vendor switch for them): generic loot weapons carry no weapon
+  mods in 2.51 (presets hold only receiver, barrel, magazine; mods are preset only on iconic and quest weapons), so with
+  item 3 the vendors are the main source of mod items, and a mod recipe is learned by scrapping one. Taking them off
+  sale would make weapon-mod recipes unobtainable (item 6).
+- 13 attachments whose only source is generic loot (the `*_legendary` scopes, muzzles and silencers, Scene Ajax scope,
+  Disjunctor) stay in loot (item 6).
+- The Plus-quality grenades and health items are loot-only items; they vanish with the switch (the craftable
+  qualities replace them).
+- Random-quality attachments get no new per-quality records (item 2: no invented items); they teach the existing
+  record of their quality if one exists. Common weapon mods cost 10 Tier 1 components, single-tier Legendary mods 20
+  Tier 4, new attachment recipes 10 components of their own tier (RECIPES.md).
+- "Mods are fixed once installed" also blocks installing over an occupied slot (vanilla would return the old
+  attachment: a bypass). Installing into an empty slot is allowed. "Spare installed mods" returns nothing from regular
+  weapons while the rule is on (iconic and quest weapons cannot be scrapped).
+
+**Loot gate** (`LootGate.reds`, `LootGateTweak.reds`, generated `LootGateTargets.reds`, `loot_gates.yaml`). Loot elements
+(`LootItem`, `ItemQueryElement`) carry a `playerPrereqID`; vanilla nests the scripted
+`RarityOfEquippedConsumableItemPrereq` (an `IScriptablePrereq` with only `IsFulfilled`) in an `ANDPrereq` there, so the
+game evaluates scripted prereqs during loot generation. Four gate classes `LACLootGate<Class>` (global namespace: the
+engine creates a prereq from `prereqClassName`; a module prefix in the RTTI name is avoided) return
+`LACLootGateOpenFor(class, noConsumableLoot, noModLoot)`; each has a `...State` class like vanilla prereqs. The
+records `LootAndCrafting.LootGate_<Class>` (`$type: IPrereq`) name them. `LACLootGateTweak` (TweakXL ScriptableTweak,
+TweakDB build, no Mod Settings access) walks the 271 listed tables once and replaces every element whose item or query
+is listed by a clone (`LootAndCrafting.LootGateElement_<n>`) whose prereq is the gate or a new `ANDPrereq`
+(`LootAndCrafting.LootGateAnd_<n>`, nested [gate, own prereq]); one clone per element, shared by the listed tables;
+the table's `lootItems` / `queries` array is rewritten (one batch). Only listed tables point to clones, so quest and
+debug tables that name the same element keep it. A TweakXL hot reload skips elements whose prereq already is or
+contains a gate. Switching needs no TweakDB write: the gate reads the setting when loot is generated
+(`LACLootGateOpen` -> `LACSettingsNow`). Whether the engine resolves the global class name and evaluates the gate like
+vanilla's prereq is **[unverified in game]**; the log line "loot gate: N loot tables, M gated elements" confirms the
+wiring. `ControlledLoot.NPCWeaponModsLimiterLootSet` is a drop limiter (`maxDropsPerLevel`), not a source; it is left
+alone. Loot already generated (persistent containers, dropped items) keeps its contents.
+
+**Vendor stock** (`VendorRecipes.reds`). The existing pass over `Vendor.m_stock` (InitializeStock, RegenerateStock,
+FillVendorInventory) also erases non-recipe entries whose class (`LACVendorItemClass`: `Gad_Grenade`; `Con_Inhaler`,
+`Con_Injector`; the four `QuickHack*Material1` records) has its switch on (`LACVendorDropsItem`). Recipes stay.
+
+**All tiers** (`tools/recipe_review.py` `scrap_gaps`, `part_exists`, generated `RecipeTargets.reds` and
+`gap_recipes.yaml`). Weapon mods and attachments: every fixed-quality record a new game can hold (item source or a
+preset on an obtainable or craftable weapon) without a learnable recipe at its tier is a gap, also in families without
+any vanilla recipe. 71 gaps (15 from 0.2.5, 56 new), 64 with crafting data. The learnable index now holds 536 + 71
+records.
+
+**Installed parts** (`LearnRecipes.reds` `LACLearnFromParts`, called from the `OnDisassembleItemRequest` wrapper after
+`LACLearnFromScrap` and before `LACSpareParts`). Slots: `RPGManager.GetAttachmentSlotIDs()` plus
+`GetModsSlotIDs(type)`. Per part: own record on the list (gaps with the switch), else for attachments the family
+lookup (`LACLearnableRecipeIndex.Find`, display name, item type, quality from the part's stat). Skipped: iconic,
+`Quest`, `Retrievable`, and parts that `LACPartSpared` returns. The teach step is shared (`LACTeachRecipe`, P2 rules,
+batch message). The scrapped item's own lookup also uses the family lookup for attachments without their own recipe.
+
+**Removal rules** (`ModRules.reds`, `UnequipMods.reds`). `LACCanRemovePart(rulesOn, legacy, weaponPart, partIconic,
+weaponMod, vanilla, weaponFree)`: with the rule on, a non-iconic weapon part is removable only on an iconic or quest
+weapon (`LACWeaponFree`: `IsItemIconic`, tags `IconicWeapon`, `Quest`, `UnequipBlocked`); otherwise vanilla, plus the
+legacy option for weapon mods. Authoritative: wraps of `ItemModificationSystem.OnRemoveItemPart`, `OnInstallItemPart`
+and `OnSwapItemPart` skip vanilla when the slot holds a fixed part (`LACPartLocked`, weapon re-resolved by ID each
+time; install slot resolved like vanilla). UI: the `RPGManager.CanPartBeUnequipped` wrap finds the weapon among the
+three equipped weapon slots (`LACWeaponHoldingPart`) to decide the hint and vanilla's own pre-check; a part whose
+weapon is not equipped counts as fixed. The custom unequip key (Input Loader) uses the same decision.
+
+**Freeze rules.** No Mod Settings call in any new file; the gate wiring runs once at TweakDB build; the gate reads one
+setting per evaluation; the vendor pass is per stock build; part learning and the rules touch one weapon (at most
+about 10 slots, 3 equipped weapons) per request. No `continue` (redscript 0.5.32). Compiles with 0 errors on 0.5.32
+and 1.0.5 (1.0.5: only the dependencies' baseline errors).
+
+**Data findings.** Quickhack components: disassembly (`GetDisassemblyResultItems`, script) and breach rewards
+(`Query.QuickHack*Material`, script) do not use loot tables; `LootTables.MinigameLootTable` is unreferenced. 2.51
+vendors sell no quickhack components. Weapon presets' `slotPartList` lists (`*PossibleScopesList`,
+`*PossibleMuzzleList`) are the compatible parts, `slotPartListPreset` what is installed; generic presets install no
+weapon mods. The crafted Grad and Nekomata records install the tiered sniper scopes.
+
+### Owner's in-game checklist (0.3.0; debug log on)
+
+29. Start: the redscript log (or debug log) has "loot gate: 271 loot tables, ... gated elements"; the TweakXL log loads
+    `loot_gates.yaml` and `gap_recipes.yaml` without errors.
+30. No consumables in loot: loot 20 fresh containers and bodies (new area): no grenades, MaxDoc, Bounce Back or
+    quickhack components; other loot (ammo, food, components, quickhacks) as usual. Switch off, fresh area: they drop
+    again (without a restart).
+31. Quickhack components: disassemble a quickhack (components come back), breach an access point (components in the
+    reward). With "No quickhack components for sale" off nothing changes at netrunners (they sell none).
+32. No weapon mods in loot: fresh bodies and containers drop no loose weapon mods, scopes, muzzles or silencers; weapons
+    on the floor still have their scopes or muzzles. A gunsmith still sells mods.
+33. Vendors: gunsmith (no grenades, grenade recipes still there), medic or ripperdoc (no MaxDoc / Bounce Back, recipes
+    still there). Leave and re-enter (or wait for a restock) after toggling.
+34. All tiers: scrap a Common weapon mod (e.g. bought at a gunsmith): "(Tier 1)" learned, costs 10 Tier 1 components;
+    craft two and craft the Uncommon one from them. Scrap an Epic scope bought at a vendor: learned at Tier 4.
+35. Installed parts: scrap a looted weapon with a scope: the scope's recipe is learned with the weapon's (one message);
+    a Rare rolled silencer teaches nothing (no Rare silencer record), a Common one teaches the Common silencer.
+36. Fixed mods: on an equipped regular weapon, middle mouse on its scope: "action blocked", no "Unequip" hint; install a
+    mod into an empty slot: works; try to replace a scope: blocked. On an iconic weapon: every part comes out. Switch
+    off: vanilla (scopes and muzzles come out, mods do not unless "Unequip weapon mods" is on).
+37. Spare installed mods on, rule on: scrapping a regular weapon returns nothing (parts are learned instead).
+38. Quest check: play the prologue's first fights (or a quest area with containers): no quest step waits for a grenade or
+    health pickup (starting items cover the tutorials).
+

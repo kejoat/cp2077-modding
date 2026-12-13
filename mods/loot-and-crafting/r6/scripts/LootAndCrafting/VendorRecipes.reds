@@ -17,6 +17,12 @@
 // grenade have no other source, see RECIPES.md), and recipes added by other
 // mods. The player's craft book is never touched, so known recipes stay.
 //
+// 0.3.0 (owner design item 1): the same pass also takes grenades, health items
+// (MaxDoc, Bounce Back) and quickhack components off sale, one switch each
+// (Vendors category, all on by default). Their recipes stay on sale. Weapon
+// mods and attachments stay on sale: with "No weapon mods in loot" vendors are
+// their main source, and scrapping them teaches their recipes.
+//
 // Cost: one pass over the stock (tens of entries, at most 1000) per build, a
 // record lookup per entry and a linear scan of the learnable index for recipe
 // entries only. Nothing per frame; vendors exist only in a loaded game.
@@ -52,25 +58,60 @@ private final func LACDropScrapRecipes() {
     return;
   }
   let s: ref<LACSettings> = sys.GetSettings();
-  if !LACVendorDropsRecipe(s.recipesOnlyByScrapping, s.learnRecipesByScrapping, true, true) {
+  let recipes: Bool = LACVendorDropsRecipe(s.recipesOnlyByScrapping, s.learnRecipesByScrapping, true, true);
+  let items: Bool = s.vendorNoGrenades || s.vendorNoHealthItems || s.vendorNoQuickhackComponents;
+  if !recipes && !items {
     return;
   }
-  let index: ref<LACLearnableRecipeIndex> = sys.LearnableRecipes();
+  let index: ref<LACLearnableRecipeIndex>;
+  if recipes {
+    index = sys.LearnableRecipes();
+  }
   let dropped: Int32 = 0;
+  let droppedItems: Int32 = 0;
   let i: Int32 = ArraySize(this.m_stock) - 1;
   while i >= 0 {
-    let target: TweakDBID = LACRecipeItemTarget(ItemID.GetTDBID(this.m_stock[i].itemID));
+    let id: TweakDBID = ItemID.GetTDBID(this.m_stock[i].itemID);
+    let target: TweakDBID = LACRecipeItemTarget(id);
     let isRecipe: Bool = TDBID.IsValid(target);
-    if LACVendorDropsRecipe(true, true, isRecipe, isRecipe && index.Contains(target, false)) {
+    if recipes && LACVendorDropsRecipe(true, true, isRecipe, isRecipe && index.Contains(target, false)) {
       ArrayErase(this.m_stock, i);
       dropped += 1;
+    } else if items && !isRecipe && LACVendorDropsItem(LACVendorItemClass(id), s.vendorNoGrenades,
+        s.vendorNoHealthItems, s.vendorNoQuickhackComponents) {
+      ArrayErase(this.m_stock, i);
+      droppedItems += 1;
     }
     i -= 1;
   }
-  if dropped > 0 {
+  if dropped > 0 || droppedItems > 0 {
     LACDebug(s, "vendor " + TDBID.ToStringDEBUG(this.m_tweakID) + ": " + IntToString(dropped)
-      + " recipes taken off sale (recipes only by scrapping)");
+      + " recipes taken off sale (recipes only by scrapping), " + IntToString(droppedItems)
+      + " grenades, health items or quickhack components taken off sale");
   }
+}
+
+// 0.3.0, item 1: the vendor-stock class of an item record (LACLootClass*
+// numbers): grenades (Gad_Grenade), health items (Con_Inhaler, Con_Injector:
+// MaxDoc, Bounce Back), the four quickhack components; else 0. Weapon mods and
+// attachments are never taken off sale (RECIPES.md).
+public func LACVendorItemClass(id: TweakDBID) -> Int32 {
+  if id == t"Items.QuickHackUncommonMaterial1" || id == t"Items.QuickHackRareMaterial1"
+      || id == t"Items.QuickHackEpicMaterial1" || id == t"Items.QuickHackLegendaryMaterial1" {
+    return LACLootClassQuickhackComponent();
+  }
+  let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(id);
+  if !IsDefined(rec) || !IsDefined(rec.ItemType()) {
+    return 0;
+  }
+  let t: gamedataItemType = rec.ItemType().Type();
+  if Equals(t, gamedataItemType.Gad_Grenade) {
+    return LACLootClassGrenade();
+  }
+  if Equals(t, gamedataItemType.Con_Inhaler) || Equals(t, gamedataItemType.Con_Injector) {
+    return LACLootClassHealth();
+  }
+  return 0;
 }
 
 // The item a recipe item teaches, or an invalid ID if the record is not a

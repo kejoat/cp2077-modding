@@ -567,3 +567,82 @@ public func LACLearnableAllowed(listed: Bool, gap: Bool, fillGaps: Bool) -> Bool
 public func LACVendorDropsRecipe(onlyByScrapping: Bool, learnOn: Bool, isRecipe: Bool, targetLearnable: Bool) -> Bool {
   return onlyByScrapping && learnOn && isRecipe && targetLearnable;
 }
+
+// ----- 0.3.0: crafting-first economy (owner, 2026-12-13, issue #12) -----
+
+// Loot-gate classes (LootGate.reds, LootGateTargets.reds). The numbers match
+// tools/recipe_review.py LOOT_CLASSES.
+public func LACLootClassGrenade() -> Int32 {
+  return 1;
+}
+
+public func LACLootClassHealth() -> Int32 {
+  return 2;
+}
+
+public func LACLootClassQuickhackComponent() -> Int32 {
+  return 3;
+}
+
+public func LACLootClassMod() -> Int32 {
+  return 4;
+}
+
+// Item 1 and 3: is a gated loot element allowed to drop? Grenades, health
+// items and quickhack components follow "No consumables in loot", weapon mods
+// and attachments "No weapon mods in loot". Unknown classes always drop.
+public func LACLootGateOpenFor(cls: Int32, noConsumableLoot: Bool, noModLoot: Bool) -> Bool {
+  if cls >= 1 && cls <= 3 {
+    return !noConsumableLoot;
+  }
+  if cls == 4 {
+    return !noModLoot;
+  }
+  return true;
+}
+
+// Item 1 (vendor stock): a vendor stock entry of a class is dropped when its
+// switch is on. Weapon mods and attachments are never dropped (vendors are
+// their main source once the loot gate is on, see RECIPES.md).
+public func LACVendorDropsItem(cls: Int32, noGrenades: Bool, noHealth: Bool, noComponents: Bool) -> Bool {
+  if cls == 1 {
+    return noGrenades;
+  }
+  if cls == 2 {
+    return noHealth;
+  }
+  if cls == 3 {
+    return noComponents;
+  }
+  return false;
+}
+
+// Item 5 (owner decision 2026-12-13): may the player remove a part from a
+// weapon? rulesOn: "Mods are fixed once installed"; legacyUnequip: the old
+// "Unequip weapon mods" option; weaponPart: a weapon mod, scope, muzzle or
+// silencer; partIconic: the part itself is iconic (vanilla decides);
+// weaponMod: a weapon mod (not an attachment); vanillaAllows: what vanilla
+// RPGManager.CanPartBeUnequipped says; weaponFree: the weapon is iconic or a
+// quest item (these can often not be crafted again, so their parts stay
+// removable).
+public func LACCanRemovePart(rulesOn: Bool, legacyUnequip: Bool, weaponPart: Bool, partIconic: Bool, weaponMod: Bool, vanillaAllows: Bool, weaponFree: Bool) -> Bool {
+  if rulesOn && weaponPart && !partIconic {
+    return weaponFree;
+  }
+  if vanillaAllows {
+    return true;
+  }
+  return legacyUnequip && weaponMod;
+}
+
+// Item 5: installing or swapping into a slot replaces its part. Blocked when
+// the current part is fixed (the rules are on and the player could not remove
+// it), so a swap never returns a fixed part to the inventory.
+public func LACBlocksReplace(rulesOn: Bool, occupied: Bool, weaponPart: Bool, partIconic: Bool, weaponFree: Bool) -> Bool {
+  return rulesOn && occupied && weaponPart && !partIconic && !weaponFree;
+}
+
+// Item 4: scrapping a weapon teaches the recipes of its installed parts.
+public func LACLearnsInstalledParts(learnOn: Bool, partsOn: Bool, weapon: Bool) -> Bool {
+  return learnOn && partsOn && weapon;
+}
