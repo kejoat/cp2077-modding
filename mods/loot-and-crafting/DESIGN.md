@@ -2,8 +2,9 @@
 
 # loot-and-crafting: design
 
-Status: v0.1.0 implemented, unreleased and **not yet tested in the game** (issue #12). See "Implementation notes
-(v0.1.0)" at the end for where the code differs from this design. Research date: 2026-12, against game 2.51 +
+Status: v0.2.2 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix is **not yet
+tested in the game** (issue #12). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
+differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The duplicate-item decision list is in [DUPLICATES.md](DUPLICATES.md).
 
@@ -322,6 +323,8 @@ r6/scripts/LootAndCrafting/
   Cyberware.reds  C5 table (single data source) and cleanup of stray boosted copies
   Boosts.reds     License to Chrome data fixes (runtime TweakXL writes)
   Recipes.reds    F5 view filter
+  LearnRecipes.reds  learn recipes by scrapping (0.2.2)
+  RecipeTargets.reds generated list of weapon recipe records (0.2.2)
   UnequipMods.reds F8
   SpareMods.reds  F9
   Compat.reds     Smarter Scrapper detection
@@ -395,10 +398,9 @@ Dropped (vanilla has it).
 ### F5 recipe cleanup
 
 Wraps `CraftingLogicController.GetRecipesList()` instead of `CraftBook.GetCraftableItems()`, so only the crafting
-screen's list is filtered and other callers (other mods, the legacy armor screen) still see every recipe. Family =
-display name + item type + iconic flag; rank = quality record value (Plus above base). Ammo, consumables, grenades and
-random/iconic-quality targets are never filtered. "Merge same-quality duplicates" works only together with "Hide
-lower recipes".
+screen's list is filtered and other callers (other mods, the legacy armor screen) still see every recipe. **Rewritten
+in 0.2.2**, see "Implementation notes (0.2.2): recipe cleanup" below; the 0.1.0 family key (display name string + item
+type + iconic flag) was wrong.
 
 ### F6 duplicate fixes
 
@@ -458,7 +460,7 @@ vanilla's automatic disassembly.
    x the factor; change a percentage and re-check without restart.
 4. F3: set Ranged to Uncommon, loot bodies, containers and floor items; buy and craft a Common weapon (must stay);
    check favourites, equipped and iconic items stay. Tune the 1 s loot window if loot is missed.
-5. F5: know a Common and a Rare recipe of one weapon: only Rare shows; option off: both show.
+5. F5: see the 0.2.2 recipe checklist at the end.
 6. F6: after the prologue, the loose quest Ping turns into Ping; Dying Night can be sold.
 7. F8: in a weapon's mod view, middle mouse on a weapon mod puts it in the backpack; with another key bound (Input
    Loader) the same.
@@ -505,3 +507,130 @@ C5), not duplicates. So scope item 7 changes from "normalize" to the following f
 Owner's in-game test list additions: with License to Chrome 3 and all four switches on, Feen-X/Kinetic Rare/Booster
 Uncommon show higher values than their base item; Kinetic Legendary Armor equals the other tiers; Rara Avis Uncommon
 tooltip says 19 %; switching each off restores the vanilla numbers; installed cyberware unchanged by the cleanup.
+
+### Implementation notes (0.2.2): recipe cleanup
+
+Owner report on 0.2.1 (issue #12): the cleanup hid the component upgrade recipes, and with "Hide lower recipes" on
+almost only orange Tier 5 recipes stayed: Tier 5 quickhacks and weapon mods were hidden, and low-tier recipes were
+hidden with no higher tier known.
+
+**Root cause.** The 0.2.1 family key was `NameToString(rec.DisplayName()) + "|" + item type + iconic flag`. In 2.51
+`displayName` is a LocKey. The CName that `Item_Record.DisplayName()` returns works as a CName (vanilla passes it to
+`GetLocalizedItemNameByCName`), but its string form is not unique per item, so the key fell back to the item type
+alone: all quickhacks, all weapon mods of one type, all crafting components, all knives were one family, and only the
+best quality of the whole type survived. "Merge same-quality duplicates" then kept only the first entry per type and
+quality, which is why Tier 5 recipes of other items disappeared too. The data proves it: the Uncommon/Rare/Epic/
+Legendary components have four different LocKeys (`LocKey#4934` to `4937`), so a working name key could never have
+grouped them. (The exact string `NameToString` returns in game is **[unverified]**; the fix does not depend on it.)
+
+A second, smaller fault: Tier 5 (`*Lvl4Program`) and Tier 5++ (`*Lvl4PlusPlusProgram`) quickhacks both have
+`quality = Quality.Legendary` (value 8). The ++ is only the `Quality.IconicItem` stat modifier (`IsItemIconic` = 1)
+and the tag `Tier6Shard`. They ranked equal, so "merge duplicates" hid one of the two at random.
+
+**Rule (0.2.2).** A recipe is hidden only when the crafting list, i.e. the **known, not hidden** recipes (never all
+records), also holds a recipe of the **same base item at a higher quality**. Everything comes from the target record:
+
+- **Family** (same base item): `DisplayName()` compared as CName (`Equals`, never via a string) **and** the shown
+  label (`RecipeData.label`) **and** the item type **and** the `IconicWeapon` tag. Iconic weapons are their own family,
+  so an iconic recipe never hides a normal one and the other way round.
+- **Rank**: the `Quality` record's `value` (Common 0, CommonPlus 1, up to Legendary 8, LegendaryPlus 9,
+  LegendaryPlusPlus 10). A Legendary record with the ++ marker (tag `Tier6Shard` or an `IsItemIconic` stat modifier)
+  ranks 10. `Quality.Random` and `Quality.Iconic` (value -1) are never filtered and never hide anything.
+- **Never filtered**: tag `CraftingPart` or item type `Gen_CraftingMaterial` (the crafting and quickhack component
+  upgrade recipes `Items.<Tier>Material1` and `Items.QuickHack<Tier>Material1`), ammo, consumables, skill shards and
+  grenades (vanilla hides their lower tiers itself), and records without a display name.
+- **Merge same-quality duplicates** now merges only true copies: same family, same rank **and** the same
+  `CraftingData` package record. These are records with an empty body that copy another one, e.g.
+  `Proficiency_Craftable_*`, `Craftable_*_Katana_Military`, `KiroshiOpticsFragment3`. Items with the same name and
+  tier but their own package stay.
+- Cost: one pass per list refresh (menu open, after a craft): linear scans over the list (a few hundred entries at
+  most) and at most 32 stat modifiers per record. No settings writes, nothing per frame, nothing outside the crafting
+  menu. Debug log: one line per hidden recipe (record ID, family, rank), at most 60 per refresh.
+
+Answers from the same analysis (2.51 REDmod sources):
+
+- **White iconic recipes** (Butcher's Cleaver, Black Unicorn, Blue Fang, Headhunter) are vanilla data, not this mod.
+  Their recipe targets are pre-2.0 iconic presets with `quality = Quality.Random` and no `CraftingData`:
+  `Preset_Butchers_Knife_Iconic_Epic` / `_Legendary`, `Preset_Punk_Knife_Iconic_Epic` / `_Legendary`,
+  `Preset_Neurotoxin_Knife_Iconic_Epic` / `_Legendary` (tag `DeprecatedIconic`), and `Preset_Katana_GoG_Crafted`
+  (the GOG reward recipe that `CraftingSystem.AddDLCBaseRecipes` adds when the old `Preset_Katana_GoG_Epic` recipe is
+  known). The crafting list colours an entry by `itemRecord.Quality()`; Random is no tier, so it shows white/Common.
+  The crafted item is the iconic weapon (`IconicWeapon`); its quality is rolled at creation like any Random-quality
+  weapon (level based) and then folded into the iconic upgrade tier by `PlayerPuppet.SetIconicWeaponsTier`
+  **[in-game result unverified]**. These four have no fixed-tier `<Quality>_<Iconic>` records in 2.51 (only the
+  `CraftableIconic` weapons have them). The filter never touches them (rank -1).
+- **Weapon attachments** (silencers, muzzle brakes, scopes): only seven craftable records exist, all `Quality.Common`:
+  `w_silencer_01_Craftable`, `w_muzzle_brake_01_Craftable`, `w_muzzle_brake_09_Craftable`,
+  `w_att_scope_short_01_Craftable`, `w_att_scope_short_03_Craftable`, `w_att_scope_short_06_Craftable` and
+  `w_att_scope_long_02_Craftable` (shared package `Items.Craftable_Attachment`). No higher-quality attachment recipe
+  exists. Looted attachments are `Quality.Random` (rolled) or fixed Epic/Legendary (`*_legendary`) without recipes.
+  Weapon **mods** (`Prt_Mod`, `Prt_PowerMod` and so on) do have per-tier recipes, `<Mod>_<Quality>`, each crafted from
+  two of the tier below.
+
+Tests: `tests/test_logic.py` (`RecipeFilter`, reference model `filter_recipe_list`) and, with game data,
+`tests/test_data.py` (`GameData.test_component_*`, `test_quickhack_tiers`, `test_weapon_mods`,
+`test_attachment_recipes_exist_only_as_common`, `test_low_tier_only_item_stays`, `test_iconics`,
+`test_collapse_merges_only_copies`), which run the filter on the real records. Compiles with redscript 0.5.32 and 1.0.5.
+
+Owner's in-game checklist (0.2.2; turn the debug log on):
+
+1. Crafting menu, "Hide lower recipes" on: the component upgrade recipes (Uncommon/Rare/Epic/Legendary components and
+   the quickhack components) are listed and can be crafted.
+2. Quickhacks: each known quickhack shows its best known tier; the Tier 5 recipes of different quickhacks all show. If
+   Tier 5 and Tier 5++ of the same quickhack are known, only Tier 5++ shows.
+3. Weapon mods: each mod shows its best known tier; a mod known only at a low tier still shows. Scopes and muzzles show
+   (Common only; vanilla has no higher recipes).
+4. A weapon known only as Common or Uncommon still shows next to many Legendary recipes of other weapons.
+5. Iconic recipes (including the white ones) all still show; a fixed-tier iconic does not hide the normal weapon.
+6. "Merge same-quality duplicates" on: a weapon known twice at the same tier (e.g. from a proficiency reward) shows
+   once; off: twice.
+7. "Hide lower recipes" off: the full vanilla list is back. The debug log has one "recipe hidden:" line per hidden
+   entry; send it if something is hidden that should not be.
+
+### Implementation notes (0.2.2): learn recipes by scrapping
+
+Owner request (issue #12): a Mod Settings switch "Learn recipes by scrapping", default on. Designed from the game
+scripts and data only; the prior-art mod Disassemble Weapons for Recipes was not consulted for this.
+
+- **Hook:** the existing `@wrapMethod(CraftingSystem) OnDisassembleItemRequest` (SpareMods.reds). Every disassembly
+  route ends there (backpack single item and stacks, "disassemble all junk", the crafting screen, this mod's
+  auto-disassembly via `ItemActionsHelper.DisassembleItem`); vanilla `DisassembleItem` itself is private and only
+  called from it. The learn step runs before `wrappedMethod`, so the item still exists, and only if vanilla's
+  `CanItemBeDisassembled` accepts the item (that already rejects `IconicWeapon`, `Quest`, `UnequipBlocked`, items
+  without a disassemble action, and equipped items).
+- **Recipe target**, from record data (`LACLearnSourceFor`, pure logic):
+  - *Own:* the item's record has `CraftingData` with ingredients and a fixed quality (value >= 0): weapon mods
+    (`<Mod>_<Quality>`), the seven craftable attachments, quickhacks (`<Hack>Lvl<n>Program`, Tier 5++ included),
+    cyberware mods (`Prt_Fragment`), crafted weapons (`Craftable_*`). The recipe is that record, so its quality is
+    the item's quality.
+  - *Family:* a looted weapon (`Quality.Random`, no `CraftingData`). The recipe is the craftable record with the same
+    display-name key (CName, plus the localized name as a guard), item type and quality value = scrapped tier x 2
+    (tier from the item's `Quality` stat, 0..4). Plus is ignored: 2.51 has weapon recipes only for the five base tiers.
+    Candidates: `RecipeTargets.reds`, 334 records generated from the REDmod sources with the rule "CraftingData, fixed
+    quality, weapon item type, no `IconicWeapon`, no pure copy, no progression-build preset";
+    `tests/test_data.py` recomputes it. 507 of 546 non-iconic loot weapon presets find their recipe; the rest
+    (HMG, Hercules, Osprey, Borg4a, Arasaka 2020 presets ...) have no craftable records in vanilla.
+  - *Never:* tags `Quest`, `UnequipBlocked`, `IconicWeapon`, `DeprecatedIconic`, `CraftingPart`; item category
+    Cyberware (e.g. the Haunted Cyberdeck); ammo, consumables and grenades (`LACRecipeExempt`; vanilla manages those
+    recipe tiers itself); items without a recipe (loot attachments with `Quality.Random`, clothing, junk).
+- **Known check:** `CraftBook.KnowsRecipe(target)` (hidden recipes included, so nothing vanilla hid comes back), plus
+  a scan of the listed recipes for a copy (same name key, rank and crafting package, e.g. `Proficiency_Craftable_*`).
+  Then `CraftBook.AddRecipe(target)`, the same call vanilla uses for bought or looted recipes; the recipe gets the
+  "new" marker in the crafting list.
+- **Batch and message:** learned names are collected in the system; the first one starts a 0.5 s `DelayCallback`,
+  then one `UI_Notifications.WarningMessage` lists up to four names ("Recipes learned: A, B, C, D and 3 more").
+  While a menu pauses the game the delay may only run out after the menu closes **[unverified]**; the message then
+  appears on return to the game.
+- **Freeze rules:** no settings writes; work only inside a disassembly request; the weapon index is built once per
+  session on the first weapon scrap (334 record lookups); per scrap one linear scan of the index and, only when the
+  target is unknown, one scan of the known recipes.
+
+Owner's in-game checklist additions (0.2.2):
+
+8. Scrap a looted Rare weapon whose recipe you do not know: message "Recipe learned: <name> (Tier 3)", the recipe is
+   in the crafting list (marked new). Scrap a second one: no message.
+9. Scrap a weapon mod and a quickhack you have no recipe for: both learned at their own tier.
+10. "Disassemble all junk" and a loot burst with auto-disassembly on: one message for the batch, not one per item.
+11. Iconic weapons and quest items cannot be scrapped (vanilla) and teach nothing; scrapping a looted scope teaches
+    nothing (no recipe exists).
+12. Switch off: scrapping teaches nothing.

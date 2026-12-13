@@ -344,5 +344,233 @@ class GameData(unittest.TestCase):
         self.assertIn("OnEquip", self._own_fields("Items.IconicAdvancedT1000Uncommon2"))
 
 
+    # -- recipe cleanup (issue #12, 0.2.2): the filter on real 2.51 records -----------------
+
+    def _package(self, name):
+        """CraftingData identity: a named record, or the record that defines the inline package."""
+        r = self.db.resolve(name)
+        pkg = r.get("CraftingData")
+        if pkg is None:
+            return None
+        if isinstance(pkg, str):
+            return pkg
+        cur = name
+        while cur and "CraftingData" not in self._own_fields(cur):
+            cur = self.db.base_of(cur)
+        return (cur or name) + ".CraftingData"
+
+    def _plus_plus(self, r):
+        if "Tier6Shard" in (r.get("tags") or []):
+            return True
+        for m in r.get("statModifiers") or []:
+            st = self.db.resolve(m).get("statType") if isinstance(m, str) else m.get("statType")
+            if st == "BaseStats.IsItemIconic":
+                return True
+        return False
+
+    def _entry(self, name):
+        import logic_ref as R  # noqa: F401
+        full = name if name.startswith("Items.") else "Items." + name
+        self.assertRecord(full)
+        r = self.db.resolve(full)
+        q = self.db.resolve(r["quality"]).get("value", -1) if r.get("quality") else -1
+        tags = r.get("tags") or []
+        return {"id": full.split(".", 1)[1], "name": r.get("displayName") or None,
+                "type": (r.get("itemType") or "").replace("ItemType.", "") or None, "quality": q,
+                "plus_plus": self._plus_plus(r), "iconic": "IconicWeapon" in tags,
+                "crafting_part": "CraftingPart" in tags, "package": self._package(full)}
+
+    def _kept(self, names, collapse=True):
+        import logic_ref as R
+        entries = [self._entry(n) for n in names]
+        return [e["id"] for e, k in zip(entries, R.filter_recipe_list(entries, collapse)) if k]
+
+    def test_quality_record_values(self):
+        expect = {"Common": 0, "CommonPlus": 1, "Uncommon": 2, "UncommonPlus": 3, "Rare": 4, "RarePlus": 5,
+                  "Epic": 6, "EpicPlus": 7, "Legendary": 8, "LegendaryPlus": 9, "LegendaryPlusPlus": 10,
+                  "Iconic": -1, "Random": -1}
+        for q, v in expect.items():
+            self.assertEqual(self.db.resolve(f"Quality.{q}")["value"], v, q)
+
+    def test_component_upgrade_recipes_are_exempt(self):
+        import logic_ref as R
+        found = set()
+        for name in self.db.raw:
+            if not name.startswith("Items."):
+                continue
+            r = self.db.resolve(name)
+            if "CraftingPart" in (r.get("tags") or []) and r.get("CraftingData"):
+                found.add(name)
+                self.assertEqual(r.get("itemType"), "ItemType.Gen_CraftingMaterial", name)
+                e = self._entry(name)
+                self.assertTrue(R.recipe_exempt(e["type"], e["crafting_part"]), name)
+        for tier in ("Uncommon", "Rare", "Epic", "Legendary"):
+            self.assertIn(f"Items.{tier}Material1", found)
+        for tier in ("Rare", "Epic", "Legendary"):
+            self.assertIn(f"Items.QuickHack{tier}Material1", found)
+
+    def test_component_upgrades_survive_with_everything_known(self):
+        names = ["UncommonMaterial1", "RareMaterial1", "EpicMaterial1", "LegendaryMaterial1",
+                 "QuickHackUncommonMaterial1", "QuickHackRareMaterial1", "QuickHackEpicMaterial1",
+                 "QuickHackLegendaryMaterial1", "Craftable_Legendary_Nova", "EMPOverloadLvl4PlusPlusProgram"]
+        self.assertEqual(self._kept(names), names)
+
+    def test_quickhack_tiers(self):
+        programs = [n for n in self.db.raw if n.startswith("Items.") and n.endswith("Lvl4PlusPlusProgram")
+                    and self.db.resolve(n).get("CraftingData")]
+        self.assertGreater(len(programs), 5)
+        import logic_ref as R
+        for pp in programs:
+            t5 = pp.replace("Lvl4PlusPlusProgram", "Lvl4Program")
+            e5, epp = self._entry(t5), self._entry(pp)
+            self.assertEqual(e5["name"], epp["name"], pp)
+            self.assertEqual((e5["quality"], epp["quality"]), (8, 8), pp)
+            self.assertEqual(R.recipe_rank(e5["quality"], e5["plus_plus"]), 8, t5)
+            self.assertEqual(R.recipe_rank(epp["quality"], epp["plus_plus"]), 10, pp)
+        # Tier 5 of different quickhacks never hide each other; Tier 5++ hides only its own Tier 5.
+        kept = self._kept(["EMPOverloadLvl4Program", "OverheatLvl4Program", "WeaponMalfunctionLvl4Program",
+                           "PingLvl4PlusPlusProgram", "PingLvl3Program", "OverheatLvl2Program",
+                           "EMPOverloadLvl4PlusPlusProgram", "CommsNoiseProgram"])
+        self.assertEqual(kept, ["OverheatLvl4Program", "WeaponMalfunctionLvl4Program", "PingLvl4PlusPlusProgram",
+                                "EMPOverloadLvl4PlusPlusProgram", "CommsNoiseProgram"])
+
+    def test_weapon_mods(self):
+        kept = self._kept(["GenericMod1_Uncommon", "GenericMod1_Rare", "PowerMod1_Epic", "PowerMod1_Legendary",
+                           "BluntMod3_Legendary", "w_silencer_01_Craftable", "w_att_scope_short_01_Craftable",
+                           "w_att_scope_short_03_Craftable", "w_att_scope_long_02_Craftable",
+                           "w_muzzle_brake_01_Craftable", "w_muzzle_brake_09_Craftable"])
+        self.assertEqual(kept, ["GenericMod1_Rare", "PowerMod1_Legendary", "BluntMod3_Legendary",
+                                "w_silencer_01_Craftable", "w_att_scope_short_01_Craftable",
+                                "w_att_scope_short_03_Craftable", "w_att_scope_long_02_Craftable",
+                                "w_muzzle_brake_01_Craftable", "w_muzzle_brake_09_Craftable"])
+
+    def test_attachment_recipes_exist_only_as_common(self):
+        # Scopes, muzzle brakes and silencers: the only craftable records are *_Craftable, all Common.
+        types = {"ItemType.Prt_Muzzle", "ItemType.Prt_HandgunMuzzle", "ItemType.Prt_RifleMuzzle",
+                 "ItemType.Prt_Scope", "ItemType.Prt_ShortScope", "ItemType.Prt_LongScope",
+                 "ItemType.Prt_PowerSniperScope", "ItemType.Prt_TechSniperScope"}
+        craftable = {}
+        for name in self.db.raw:
+            if name.startswith("Items."):
+                r = self.db.resolve(name)
+                if r.get("itemType") in types and r.get("CraftingData"):
+                    craftable[name] = r.get("quality")
+        self.assertEqual(set(craftable.values()), {"Quality.Common"})
+        self.assertEqual(len(craftable), 7)
+
+    def test_low_tier_only_item_stays(self):
+        kept = self._kept(["Craftable_Common_Knife", "Craftable_Legendary_Katana", "Craftable_Legendary_Tanto",
+                           "Craftable_Legendary_Machete", "Craftable_Uncommon_Copperhead", "Craftable_Legendary_Nova"])
+        self.assertEqual(kept, ["Craftable_Common_Knife", "Craftable_Legendary_Katana", "Craftable_Legendary_Tanto",
+                                "Craftable_Legendary_Machete", "Craftable_Uncommon_Copperhead",
+                                "Craftable_Legendary_Nova"])
+
+    def test_iconics(self):
+        # The owner's white iconic recipes: old presets with Quality.Random, never filtered.
+        white = ["Preset_Katana_GoG_Crafted", "Preset_Butchers_Knife_Iconic_Epic",
+                 "Preset_Butchers_Knife_Iconic_Legendary", "Preset_Punk_Knife_Iconic_Epic",
+                 "Preset_Neurotoxin_Knife_Iconic_Legendary"]
+        for n in white:
+            self.assertEqual(self.db.resolve("Items." + n)["quality"], "Quality.Random", n)
+        kept = self._kept(white + ["Common_Nekomata_Breakthrough", "Rare_Nekomata_Breakthrough",
+                                   "Craftable_Legendary_Nekomata", "Legendary_Dian_Yinglong",
+                                   "Craftable_Epic_Dian"])
+        self.assertEqual(kept, white + ["Rare_Nekomata_Breakthrough", "Craftable_Legendary_Nekomata",
+                                        "Legendary_Dian_Yinglong", "Craftable_Epic_Dian"])
+
+    def test_collapse_merges_only_copies(self):
+        self.assertEqual(self._kept(["Craftable_Epic_Yukimura", "Proficiency_Craftable_Epic_Yukimura"]),
+                         ["Craftable_Epic_Yukimura"])
+        self.assertEqual(self._kept(["Craftable_Epic_Yukimura", "Proficiency_Craftable_Epic_Yukimura"], False),
+                         ["Craftable_Epic_Yukimura", "Proficiency_Craftable_Epic_Yukimura"])
+        frags = ["ArmsCyberwareSharedFragment1", "ArmsCyberwareSharedFragment2"]
+        self.assertEqual(self._kept(frags), frags)
+
+
+    # -- learn recipes by scrapping (0.2.2) -----------------------------------------------
+
+    def _quality_value(self, r):
+        return self.db.resolve(r["quality"]).get("value", -1) if r.get("quality") else -1
+
+    def _weapon_recipe_targets(self):
+        """The rule of RecipeTargets.reds: craftable, fixed quality, weapon type, not iconic, no pure copy,
+        no progression-build preset."""
+        out = []
+        for name in sorted(self.db.raw):
+            if not name.startswith("Items.") or "progression_builds" in self.db.raw[name][2]:
+                continue
+            r = self.db.resolve(name)
+            if not r.get("CraftingData") or not (r.get("itemType") or "").startswith("ItemType.Wea_"):
+                continue
+            if "IconicWeapon" in (r.get("tags") or []) or self._quality_value(r) < 0:
+                continue
+            base = self.db.base_of(name)
+            if base and not self._own_fields(name):
+                rb = self.db.resolve(base)
+                if (rb.get("CraftingData") and rb.get("displayName") == r.get("displayName")
+                        and self._quality_value(rb) == self._quality_value(r)):
+                    continue  # a pure copy
+            out.append(name)
+        return out
+
+    def test_weapon_recipe_targets_match_game_data(self):
+        text = script_texts()["RecipeTargets.reds"]
+        listed = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text)
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sorted(listed), self._weapon_recipe_targets())
+
+    def _learn(self, name, tier=None):
+        """Mirror of LACLearnFromScrap's target choice (without the craft book)."""
+        import logic_ref as R
+        full = "Items." + name
+        r = self.db.resolve(full)
+        tags = r.get("tags") or []
+        guarded = any(t in tags for t in ("Quest", "UnequipBlocked", "IconicWeapon", "DeprecatedIconic",
+                                          "CraftingPart"))
+        itype = (r.get("itemType") or "").replace("ItemType.", "")
+        pkg = r.get("CraftingData")
+        own = bool(pkg) and bool((pkg if isinstance(pkg, dict) else self.db.resolve(pkg)).get("craftingRecipe"))
+        src = R.learn_source(guarded, R.recipe_exempt(itype, False), r.get("itemCategory") == "ItemCategory.Cyberware",
+                             own, self._quality_value(r), itype.startswith("Wea_"))
+        if src == R.LEARN_OWN:
+            return name
+        if src == R.LEARN_FAMILY:
+            rank = R.learn_rank(tier)
+            text = script_texts()["RecipeTargets.reds"]
+            for t in re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text):
+                rt = self.db.resolve(t)
+                if (rt.get("displayName"), rt.get("itemType"), self._quality_value(rt)) == \
+                        (r.get("displayName"), r.get("itemType"), rank):
+                    return t.split(".", 1)[1]
+        return None
+
+    def test_learn_targets(self):
+        self.assertEqual(self._learn("Preset_Copperhead_Default", 2), "Craftable_Rare_Copperhead")
+        self.assertEqual(self._learn("Preset_Copperhead_Default", 0), "Craftable_Common_Copperhead")
+        self.assertEqual(self._learn("Preset_Katana_Default", 4), "Craftable_Legendary_Katana")
+        self.assertEqual(self._learn("GenericMod1_Rare"), "GenericMod1_Rare")
+        self.assertEqual(self._learn("EMPOverloadLvl2Program"), "EMPOverloadLvl2Program")
+        self.assertEqual(self._learn("EMPOverloadLvl4PlusPlusProgram"), "EMPOverloadLvl4PlusPlusProgram")
+        self.assertEqual(self._learn("w_silencer_01_Craftable"), "w_silencer_01_Craftable")
+        # nothing for: loot attachments without a recipe, components, iconics, the quest Ping,
+        # cyberware, grenades, a weapon without craftable records
+        for name in ("w_silencer_01", "UncommonMaterial1", "QuickHackRareMaterial1", "Preset_Overture_Kerry",
+                     "Preset_Katana_GoG", "q001_netrunner_software_shard", "HauntedCyberdeck_Rare",
+                     "GrenadeFragRegular", "Preset_HMG_Default"):
+            self.assertIsNone(self._learn(name, 2), name)
+
+    def test_most_loot_weapons_have_recipes(self):
+        found = total = 0
+        for name in self.db.raw:
+            if not name.startswith("Items.Preset_"):
+                continue
+            r = self.db.resolve(name)
+            if (r.get("itemType") or "").startswith("ItemType.Wea_") and r.get("quality") == "Quality.Random" \
+                    and "IconicWeapon" not in (r.get("tags") or []):
+                total += 1
+                found += self._learn(name.split(".", 1)[1], 2) is not None
+        self.assertGreater(found / total, 0.9)
+
+
 if __name__ == "__main__":
     unittest.main()

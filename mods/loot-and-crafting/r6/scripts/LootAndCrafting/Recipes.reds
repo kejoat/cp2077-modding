@@ -5,8 +5,72 @@
 // CraftingLogicController.GetRecipesList(); this filters the returned list.
 // The craft book (known recipes, the persistent isHidden flags) is never
 // changed, so turning the option off or uninstalling shows every recipe again.
+//
+// Rule: a recipe is hidden only when the list (= the known, not hidden
+// recipes) also holds a recipe of the same base item at a higher quality.
+// Everything is read from the target record, never from name strings:
+// - family = display-name key (compared as CName, never via NameToString) +
+//   shown label + item type + iconic-weapon tag;
+// - rank = quality record value, Legendary with the ++ marker = Legendary++;
+// - never filtered: crafting/quickhack components (tag CraftingPart, type
+//   Gen_CraftingMaterial), ammo, consumables, grenades, Random/Iconic quality.
+// Cost: one pass per list refresh (menu open, after crafting), linear scans
+// over at most a few hundred entries; nothing runs per frame.
 
 module LootAndCrafting
+
+// Family and twin tables of one list refresh.
+public class LACRecipeTable {
+  private let m_names: array<CName>;
+  private let m_labels: array<String>;
+  private let m_types: array<Int32>;
+  private let m_iconic: array<Bool>;
+  private let m_twinFamily: array<Int32>;
+  private let m_twinRank: array<Int32>;
+  private let m_twinPackage: array<TweakDBID>;
+
+  public func FamilyOf(rec: wref<Item_Record>, label: String) -> Int32 {
+    let name: CName = rec.DisplayName();
+    let t: Int32 = EnumInt(rec.ItemType().Type());
+    let iconic: Bool = rec.TagsContains(n"IconicWeapon");
+    let i: Int32 = 0;
+    let n: Int32 = ArraySize(this.m_names);
+    while i < n {
+      if Equals(this.m_names[i], name) && this.m_types[i] == t && Equals(this.m_iconic[i], iconic)
+          && Equals(this.m_labels[i], label) {
+        return i;
+      }
+      i += 1;
+    }
+    ArrayPush(this.m_names, name);
+    ArrayPush(this.m_labels, label);
+    ArrayPush(this.m_types, t);
+    ArrayPush(this.m_iconic, iconic);
+    return n;
+  }
+
+  // Identical recipes: same family, same rank and the same crafting package
+  // record (records that only copy another one, e.g. Proficiency_Craftable_*).
+  public func TwinOf(family: Int32, rank: Int32, rec: wref<Item_Record>) -> Int32 {
+    let pkg: wref<CraftingPackage_Record> = rec.CraftingData();
+    if !IsDefined(pkg) {
+      return -1;
+    }
+    let id: TweakDBID = pkg.GetID();
+    let i: Int32 = 0;
+    let n: Int32 = ArraySize(this.m_twinFamily);
+    while i < n {
+      if this.m_twinFamily[i] == family && this.m_twinRank[i] == rank && this.m_twinPackage[i] == id {
+        return i;
+      }
+      i += 1;
+    }
+    ArrayPush(this.m_twinFamily, family);
+    ArrayPush(this.m_twinRank, rank);
+    ArrayPush(this.m_twinPackage, id);
+    return n;
+  }
+}
 
 @wrapMethod(CraftingLogicController)
 private final func GetRecipesList() -> array<ref<IScriptable>> {
@@ -15,27 +79,38 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
   if !IsDefined(s) || !s.hideLowerRecipes {
     return list;
   }
-  let keys: array<CName>;
+  let table: ref<LACRecipeTable> = new LACRecipeTable();
+  let families: array<Int32>;
   let ranks: array<Int32>;
+  let twins: array<Int32>;
   for entry in list {
     let data: ref<RecipeData> = entry as RecipeData;
+    let family: Int32 = -1;
     let rank: Int32 = -1;
-    let key: CName = n"None";
-    if IsDefined(data) && IsDefined(data.id) {
-      key = LACRecipeFamily(data.id);
-      if NotEquals(key, n"None") {
-        rank = data.id.Quality().Value();
+    let twin: Int32 = -1;
+    if IsDefined(data) && IsDefined(data.id) && LACRecipeFilterable(data.id) {
+      rank = LACRecipeRankOf(data.id);
+      if rank >= 0 {
+        family = table.FamilyOf(data.id, data.label);
+        twin = table.TwinOf(family, rank, data.id);
       }
     }
-    ArrayPush(keys, key);
+    ArrayPush(families, family);
     ArrayPush(ranks, rank);
+    ArrayPush(twins, twin);
   }
-  let keep: array<Bool> = LACFilterRecipes(keys, ranks, s.collapseSameTier);
+  let keep: array<Bool> = LACFilterRecipes(families, ranks, twins, s.collapseSameTier);
   let out: array<ref<IScriptable>>;
+  let logged: Int32 = 0;
   let i: Int32 = 0;
   while i < ArraySize(list) {
     if keep[i] {
       ArrayPush(out, list[i]);
+    } else if s.debugLog && logged < 60 {
+      let hidden: ref<RecipeData> = list[i] as RecipeData;
+      LACLog("recipe hidden: " + TDBID.ToStringDEBUG(hidden.id.GetID()) + " family " + IntToString(families[i])
+        + " rank " + IntToString(ranks[i]));
+      logged += 1;
     }
     i += 1;
   }
@@ -43,31 +118,41 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
   return out;
 }
 
-// Family of a recipe target: display name + item type + iconic flag. None for
-// targets that are never filtered (ammo, consumables, grenades, random or
-// iconic-quality records, records without a name).
-public func LACRecipeFamily(rec: wref<Item_Record>) -> CName {
-  let t: gamedataItemType = rec.ItemType().Type();
-  switch t {
-    case gamedataItemType.Con_Ammo:
-    case gamedataItemType.Con_Edible:
-    case gamedataItemType.Con_Inhaler:
-    case gamedataItemType.Con_Injector:
-    case gamedataItemType.Con_LongLasting:
-    case gamedataItemType.Con_Skillbook:
-    case gamedataItemType.Gad_Grenade:
-      return n"None";
-    default:
-      break;
+// False for targets the filter never touches (see LACRecipeExempt) and for
+// records without a display name.
+public func LACRecipeFilterable(rec: wref<Item_Record>) -> Bool {
+  let typeRec: wref<ItemType_Record> = rec.ItemType();
+  if !IsDefined(typeRec) {
+    return false;
   }
+  if LACRecipeExempt(typeRec.Type(), rec.TagsContains(n"CraftingPart")) {
+    return false;
+  }
+  return IsNameValid(rec.DisplayName());
+}
+
+public func LACRecipeRankOf(rec: wref<Item_Record>) -> Int32 {
   let q: wref<Quality_Record> = rec.Quality();
-  if !IsDefined(q) || q.Value() < 0 {
-    return n"None";
+  if !IsDefined(q) {
+    return -1;
   }
-  let name: CName = rec.DisplayName();
-  if !IsNameValid(name) {
-    return n"None";
+  return LACRecipeRank(q.Value(), LACRecordIsPlusPlus(rec));
+}
+
+// The ++ marker of a record: vanilla's Tier6Shard tag (quickhacks) or an
+// IsItemIconic stat modifier on the record (Quality.IconicItem).
+public func LACRecordIsPlusPlus(rec: wref<Item_Record>) -> Bool {
+  if rec.TagsContains(n"Tier6Shard") {
+    return true;
   }
-  let iconic: String = rec.TagsContains(n"IconicWeapon") ? "|i" : "";
-  return StringToName(NameToString(name) + "|" + IntToString(EnumInt(t)) + iconic);
+  let n: Int32 = rec.GetStatModifiersCount();
+  let i: Int32 = 0;
+  while i < n && i < 32 {
+    let m: wref<StatModifier_Record> = rec.GetStatModifiersItem(i);
+    if IsDefined(m) && IsDefined(m.StatType()) && Equals(m.StatType().StatType(), gamedataStatType.IsItemIconic) {
+      return true;
+    }
+    i += 1;
+  }
+  return false;
 }

@@ -6,8 +6,8 @@ Loot, selling and crafting quality-of-life for Cyberpunk 2077: no broken weapons
 optional auto-disassembly per item type, a tidier recipe list, fixes for a few duplicate quest items, and weapon mods
 that can be taken out again. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.1.0, unreleased.** Built and checked against the game's 2.51 scripts and data. **Not yet tested in the
-game.**
+Status: **0.2.2, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+game; the 0.2.2 recipe changes are **not yet tested in the game**.
 
 ## Features
 
@@ -30,8 +30,21 @@ game.**
 - **Unequip weapon mods** (default on): in a weapon's mod view, the unequip key (middle mouse; R and the pad's Y work
   too) takes an installed weapon mod out and puts it in the inventory. Vanilla allows this only for scopes, muzzles and
   iconic mods. The key can be changed in Mod Settings (another key needs Input Loader).
-- **Hide lower recipes:** the crafting list shows only the best known quality of each item, and one entry for
-  same-quality duplicates. Display only: no recipe is forgotten.
+- **Hide lower recipes** (default on): a recipe is hidden from the crafting list **only if you know a recipe of the
+  same item at a higher quality**. "Same item" is read from the recipe's item record (its name entry, item type and
+  iconic tag), "quality" from its quality record (Tier 1 to Tier 5, Plus tiers in between, Tier 5++ quickhacks above
+  Tier 5). Iconic weapons are compared only with the same iconic. Never hidden: the component upgrade recipes
+  (crafting and quickhack components), ammo, consumables, grenades, and old iconic recipes without a fixed quality.
+  Display only: no recipe is forgotten, and turning the option off shows the full list again.
+  - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
+    ingredients, e.g. from a proficiency reward) is listed once.
+- **Learn recipes by scrapping** (default on): disassembling an item whose recipe you do not know yet teaches it.
+  Looted weapons teach the weapon's recipe at the quality of the scrapped weapon (Plus counts as the base tier;
+  weapon recipes exist only for the five tiers). Weapon mods, scopes and muzzles that are craftable, quickhacks and
+  cyberware mods teach their own recipe at their own quality. Never: quest items, iconics (vanilla does not
+  disassemble them), components, cyberware, ammo, consumables and grenades, and items without a recipe (e.g. looted
+  scopes, clothing). Works for single items, "disassemble all" and the auto-disassembly; one short message per batch
+  lists what was learned.
 - **Duplicate items** (each a toggle, all on):
   - the prologue's tutorial Ping (a quest item that cannot be sold or disassembled) becomes the normal Ping after the
     prologue, or is removed if you already own a Ping;
@@ -110,8 +123,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly |
 | Weapon mods | Unequip weapon mods | on | The key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
-| Recipes | Hide lower recipes | on | Only the best known quality per item is listed |
-| Recipes | Merge same-quality duplicates | on | Only with the option above |
+| Recipes | Hide lower recipes | on | Hidden only if a higher quality of the same item is known |
+| Recipes | Merge same-quality duplicates | on | Exact copies listed once; only with the option above |
+| Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes; one message per batch |
 | Duplicate items | Replace the tutorial Ping | on | After the prologue |
 | Duplicate items | Replace the quest Coronation | on | After its quest |
 | Duplicate items | Dying Night: drop quest tag | on | After the prologue |
@@ -124,8 +138,13 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Known limits
 
-- **Not yet tested in the game.** All hooks follow the game's 2.51 scripts and data; what only the game can confirm is
-  listed in DESIGN.md, "Implementation notes".
+- The 0.2.2 recipe changes are **not yet tested in the game.** All hooks follow the game's 2.51 scripts and data; what
+  only the game can confirm is listed in DESIGN.md, "Implementation notes".
+- Some iconic recipes show white (Common) in the crafting list, e.g. Butcher's Cleaver, Black Unicorn, Blue Fang and
+  Headhunter. That is vanilla: their recipe records are pre-2.0 iconic presets without a fixed quality. This mod
+  leaves them alone.
+- Learn recipes by scrapping covers the weapons of the base game and Phantom Liberty (a list made from the 2.51
+  data); weapons added by other mods teach nothing unless their record is itself craftable.
 - Price and loot changes are written to the game's data when it starts and again when you change a setting. If the
   game turns out to read those values only at startup, a changed setting takes effect after a restart.
 - Weapons and clothing use a straight price line between the Common and Legendary values, not the three middle

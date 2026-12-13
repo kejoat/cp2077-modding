@@ -201,36 +201,239 @@ class Decision(unittest.TestCase):
         self.assertEqual(R.decide(R.Facts(max_quality=5, can_disassemble=False)), R.NOT_DISASSEMBLABLE)
 
 
-class Recipes(unittest.TestCase):
+def rec(rid, name, rtype, quality, **kw):
+    """A recipe target as the wrapper sees it (record data only). `name` stands for the
+    display-name key; quality is the Quality record value (Common 0 .. Legendary 8)."""
+    e = {"id": rid, "name": name, "type": rtype, "quality": quality, "package": rid + ".pkg"}
+    e.update(kw)
+    return e
+
+
+def kept(entries, collapse=True):
+    return [e["id"] for e, k in zip(entries, R.filter_recipe_list(entries, collapse)) if k]
+
+
+# Real 2.51 record IDs; package = the CraftingData record (copies share it).
+COMPONENTS = [
+    rec("UncommonMaterial1", "LocKey#4934", "Gen_CraftingMaterial", 2, crafting_part=True),
+    rec("RareMaterial1", "LocKey#4935", "Gen_CraftingMaterial", 4, crafting_part=True),
+    rec("EpicMaterial1", "LocKey#4936", "Gen_CraftingMaterial", 6, crafting_part=True),
+    rec("LegendaryMaterial1", "LocKey#4937", "Gen_CraftingMaterial", 8, crafting_part=True),
+    rec("QuickHackRareMaterial1", "LocKey#54086", "Gen_CraftingMaterial", 4, crafting_part=True),
+    rec("QuickHackEpicMaterial1", "LocKey#34882", "Gen_CraftingMaterial", 6, crafting_part=True),
+    rec("QuickHackLegendaryMaterial1", "LocKey#54087", "Gen_CraftingMaterial", 8, crafting_part=True),
+]
+
+
+class RecipeFilter(unittest.TestCase):
     def test_keeps_best_tier_per_family(self):
-        keys = ["gun", "gun", "gun", "mod", "mod"]
-        ranks = [0, 4, 2, 6, 8]
-        self.assertEqual(R.filter_recipes(keys, ranks, False), [False, True, False, False, True])
+        fams, ranks, twins = [0, 0, 0, 1, 1], [0, 8, 2, 6, 8], [-1] * 5
+        self.assertEqual(R.filter_recipes(fams, ranks, twins, False), [False, True, False, False, True])
 
     def test_plus_tiers_rank_above_base(self):
         # Record values: Rare 4 < RarePlus 5.
-        self.assertEqual(R.filter_recipes(["x", "x"], [5, 4], False), [True, False])
-
-    def test_collapse_same_tier(self):
-        keys = ["gun", "gun", "gun"]
-        ranks = [4, 4, 2]
-        self.assertEqual(R.filter_recipes(keys, ranks, False), [True, True, False])
-        self.assertEqual(R.filter_recipes(keys, ranks, True), [True, False, False])
+        self.assertEqual(R.filter_recipes([0, 0], [5, 4], [-1, -1], False), [True, False])
 
     def test_unfiltered_entries_stay(self):
-        keys = [None, "gun", None, "gun"]
-        ranks = [0, 2, -1, -1]
-        self.assertEqual(R.filter_recipes(keys, ranks, True), [True, True, True, True])
+        fams, ranks = [-1, 0, -1, 0], [0, 2, -1, -1]
+        self.assertEqual(R.filter_recipes(fams, ranks, [-1] * 4, True), [True, True, True, True])
 
-    def test_order_preserved_and_families_independent(self):
-        keys = ["a", "b", "a", "c", "b"]
-        ranks = [8, 0, 8, 3, 1]
-        self.assertEqual(R.filter_recipes(keys, ranks, True), [True, False, False, True, True])
+    def test_collapse_only_merges_twins(self):
+        fams, ranks, twins = [0, 0, 0], [6, 6, 6], [0, 0, 1]
+        self.assertEqual(R.filter_recipes(fams, ranks, twins, False), [True, True, True])
+        self.assertEqual(R.filter_recipes(fams, ranks, twins, True), [True, False, True])
 
-    def test_iconic_is_own_family(self):
-        # The key includes the iconic flag, so an iconic ++ recipe never hides the normal one.
-        keys = ["Overture|92", "Overture|92|i"]
-        self.assertEqual(R.filter_recipes(keys, [4, 10], True), [True, True])
+    def test_rank(self):
+        self.assertEqual(R.recipe_rank(8, False), 8)
+        self.assertEqual(R.recipe_rank(8, True), 10)   # Tier 5++ quickhack
+        self.assertEqual(R.recipe_rank(6, True), 6)    # ++ marker only lifts Legendary
+        self.assertEqual(R.recipe_rank(-1, False), -1)  # Random / Iconic quality
+
+    # Regressions for the 0.2.1 in-game report (issue #12).
+
+    def test_component_upgrade_recipes_always_stay(self):
+        entries = COMPONENTS + [rec("Craftable_Legendary_Nova", "LocKey#n", "Wea_Revolver", 8)]
+        self.assertEqual(kept(entries), [e["id"] for e in entries])
+        # also when type and tag disagree: either one exempts
+        self.assertTrue(R.recipe_exempt("Gen_CraftingMaterial", False))
+        self.assertTrue(R.recipe_exempt("Gen_Misc", True))
+
+    def test_old_bug_shared_name_key_is_gone(self):
+        # 0.2.1 keyed on NameToString(DisplayName()), which collapsed every item of a type into one
+        # family. Different names must stay separate even when every other field matches.
+        entries = [rec("ShortCircuitLvl1", "LocKey#27968", "Prt_Program", 2),
+                   rec("OverheatLvl1", "LocKey#overheat", "Prt_Program", 2),
+                   rec("PingLvl4", "LocKey#ping", "Prt_Program", 8)]
+        self.assertEqual(kept(entries), ["ShortCircuitLvl1", "OverheatLvl1", "PingLvl4"])
+
+    def test_quickhack_tier5_vs_other_quickhacks(self):
+        entries = [
+            rec("EMPOverloadLvl4Program", "LocKey#27968", "Prt_Program", 8),
+            rec("OverheatLvl4Program", "LocKey#oh", "Prt_Program", 8),
+            rec("OverheatLvl2Program", "LocKey#oh", "Prt_Program", 4),
+            rec("PingProgram", "LocKey#ping", "Prt_Program", 0),
+            rec("BrainMeltLvl3Program", "LocKey#bm", "Prt_Program", 6),
+        ]
+        self.assertEqual(kept(entries), ["EMPOverloadLvl4Program", "OverheatLvl4Program", "PingProgram",
+                                         "BrainMeltLvl3Program"])
+
+    def test_quickhack_tier5_and_tier5plusplus(self):
+        # Same quality record (Legendary); the ++ marker ranks Lvl4PlusPlus higher, so they never
+        # count as same-tier twins (0.2.1 merged them and hid one at random).
+        t5 = rec("EMPOverloadLvl4Program", "LocKey#27968", "Prt_Program", 8)
+        t5pp = rec("EMPOverloadLvl4PlusPlusProgram", "LocKey#27968", "Prt_Program", 8, plus_plus=True)
+        self.assertEqual(kept([t5, t5pp]), ["EMPOverloadLvl4PlusPlusProgram"])
+        self.assertEqual(kept([t5]), ["EMPOverloadLvl4Program"])
+
+    def test_weapon_mods(self):
+        entries = [
+            rec("GenericMod1_Uncommon", "LocKey#49319", "Prt_Mod", 2),
+            rec("GenericMod1_Rare", "LocKey#49319", "Prt_Mod", 4),
+            rec("GenericMod1_Epic", "LocKey#49319", "Prt_Mod", 6),
+            rec("PowerMod1_Legendary", "LocKey#40236", "Prt_PowerMod", 8),
+            rec("BluntMod3_Legendary", "LocKey#barb", "Prt_BluntMod", 8),
+            rec("w_silencer_01_Craftable", "LocKey#1344", "Prt_Muzzle", 0, package="Craftable_Attachment"),
+            rec("w_att_scope_short_01_Craftable", "LocKey#3793", "Prt_ShortScope", 0, package="Craftable_Attachment"),
+            rec("w_att_scope_short_03_Craftable", "LocKey#3795", "Prt_ShortScope", 0, package="Craftable_Attachment"),
+        ]
+        self.assertEqual(kept(entries), ["GenericMod1_Epic", "PowerMod1_Legendary", "BluntMod3_Legendary",
+                                         "w_silencer_01_Craftable", "w_att_scope_short_01_Craftable",
+                                         "w_att_scope_short_03_Craftable"])
+
+    def test_low_tier_only_item_stays(self):
+        entries = [rec("Craftable_Common_Knife", "LocKey#832", "Wea_Knife", 0)]
+        for i in range(30):
+            entries.append(rec(f"Craftable_Legendary_W{i}", f"LocKey#w{i}", "Wea_Knife", 8))
+        self.assertIn("Craftable_Common_Knife", kept(entries))
+        self.assertEqual(len(kept(entries)), 31)
+
+    def test_iconics(self):
+        entries = [
+            # old iconic presets: Quality.Random, shown white by vanilla, never filtered
+            rec("Preset_Katana_GoG_Crafted", "LocKey#76935", "Wea_Katana", -1, iconic=True, package=None),
+            rec("Preset_Punk_Knife_Iconic_Epic", "LocKey#81565", "Wea_Knife", -1, iconic=True, package=None),
+            rec("Preset_Punk_Knife_Iconic_Legendary", "LocKey#81565", "Wea_Knife", -1, iconic=True,
+                package=None),
+            # fixed-tier iconic recipes: their own family, never mixed with the normal weapon
+            rec("Rare_Nekomata_Breakthrough", "LocKey#brk", "Wea_SniperRifle", 4, iconic=True),
+            rec("Craftable_Legendary_Nekomata", "LocKey#neko", "Wea_SniperRifle", 8),
+            rec("Common_Nekomata_Breakthrough", "LocKey#brk", "Wea_SniperRifle", 0, iconic=True),
+            # a Legendary iconic carries the iconic stat; it must not hide the normal Legendary
+            rec("Legendary_Dian_Yinglong", "LocKey#40613", "Wea_SubmachineGun", 8, iconic=True,
+                plus_plus=True),
+            rec("Craftable_Legendary_Dian", "LocKey#dian", "Wea_SubmachineGun", 8),
+        ]
+        self.assertEqual(kept(entries), ["Preset_Katana_GoG_Crafted", "Preset_Punk_Knife_Iconic_Epic",
+                                         "Preset_Punk_Knife_Iconic_Legendary", "Rare_Nekomata_Breakthrough",
+                                         "Craftable_Legendary_Nekomata", "Legendary_Dian_Yinglong",
+                                         "Craftable_Legendary_Dian"])
+
+    def test_iconic_flag_separates_same_name(self):
+        normal = rec("Craftable_Epic_X", "LocKey#x", "Wea_Handgun", 6)
+        iconic = rec("Legendary_X_Iconic", "LocKey#x", "Wea_Handgun", 8, iconic=True)
+        self.assertEqual(kept([normal, iconic]), ["Craftable_Epic_X", "Legendary_X_Iconic"])
+
+    def test_collapse_same_tier_copies(self):
+        # Proficiency_Craftable_* records copy the Craftable_* record (same crafting package).
+        a = rec("Craftable_Epic_Yukimura", "LocKey#yuk", "Wea_Handgun", 6, package="Big_Epic_Weapon")
+        b = rec("Proficiency_Craftable_Epic_Yukimura", "LocKey#yuk", "Wea_Handgun", 6, package="Big_Epic_Weapon")
+        self.assertEqual(kept([a, b], collapse=True), ["Craftable_Epic_Yukimura"])
+        self.assertEqual(kept([a, b], collapse=False), ["Craftable_Epic_Yukimura", "Proficiency_Craftable_Epic_Yukimura"])
+        # same name and tier but their own crafting package: different items, both stay
+        c = rec("ArmsCyberwareSharedFragment1", "LocKey#51201", "Prt_Fragment", 4)
+        d = rec("ArmsCyberwareSharedFragment2", "LocKey#51201", "Prt_Fragment", 4)
+        self.assertEqual(kept([c, d]), ["ArmsCyberwareSharedFragment1", "ArmsCyberwareSharedFragment2"])
+
+    def test_exempt_types_stay(self):
+        entries = [rec("GrenadeFragRegular", "LocKey#g", "Gad_Grenade", 2),
+                   rec("GrenadeFragLegendary", "LocKey#g", "Gad_Grenade", 8),
+                   rec("FirstAidWhiffV1", "LocKey#h", "Con_Inhaler", 2),
+                   rec("FirstAidWhiffVEpic", "LocKey#h", "Con_Inhaler", 6)]
+        self.assertEqual(len(kept(entries)), 4)
+
+    def test_reds_exempt_list_matches(self):
+        src = read_script("Logic.reds")
+        body = src[src.index("public func LACRecipeExempt"):src.index("public func LACFilterRecipes")]
+        self.assertEqual(re.findall(r"case gamedataItemType\.(\w+):", body), R.RECIPE_EXEMPT_TYPES)
+
+    def test_recipes_reds_uses_no_name_strings(self):
+        # The 0.2.1 bug: NameToString on a display-name key is not unique in 2.51.
+        src = read_script("Recipes.reds")
+        code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("NameToString", code)
+        self.assertNotIn("StringToName", code)
+        self.assertIn('TagsContains(n"CraftingPart")', code)
+
+
+class LearnByScrapping(unittest.TestCase):
+    def test_source(self):
+        # weapon mod / quickhack / cyberware mod: its own record (fixed quality, crafting data)
+        self.assertEqual(R.learn_source(False, False, False, True, 4, False), R.LEARN_OWN)
+        # looted weapon: Quality.Random, no crafting data -> craftable record of the same weapon
+        self.assertEqual(R.learn_source(False, False, False, False, -1, True), R.LEARN_FAMILY)
+        # a crafted weapon (Craftable_Rare_X) is its own recipe
+        self.assertEqual(R.learn_source(False, False, False, True, 4, True), R.LEARN_OWN)
+        # quest / iconic / component, consumables and grenades, cyberware: never
+        for args in ((True, False, False, True, 4, True), (False, True, False, True, 2, False),
+                     (False, False, True, True, 6, False)):
+            self.assertEqual(R.learn_source(*args), R.LEARN_NONE, args)
+        # no recipe at all: clothing, junk
+        self.assertEqual(R.learn_source(False, False, False, False, -1, False), R.LEARN_NONE)
+        # crafting data but Random quality (not a recipe tier) and not a weapon
+        self.assertEqual(R.learn_source(False, False, False, True, -1, False), R.LEARN_NONE)
+
+    def test_rank_from_scrapped_tier(self):
+        self.assertEqual([R.learn_rank(t) for t in range(5)], [0, 2, 4, 6, 8])
+        self.assertEqual(R.learn_rank(-1), -1)
+        self.assertEqual(R.learn_rank(5), -1)
+        # tier comes from the Quality stat; Plus weapons (stat 2.0 + IsItemPlus) learn the base tier
+        self.assertEqual(R.learn_rank(R.tier_from_stat(2.0)), 4)
+
+    def test_tier_label(self):
+        self.assertEqual([R.tier_label(r) for r in (0, 2, 4, 6, 8)], ["Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5"])
+        self.assertEqual(R.tier_label(5), "Tier 3+")
+        self.assertEqual(R.tier_label(10), "Tier 5++")
+        self.assertEqual(R.tier_label(-1), "")
+
+    def test_message(self):
+        self.assertEqual(R.learn_message([], 0), "")
+        self.assertEqual(R.learn_message(["Pax (Tier 3)"], 0), "Recipe learned: Pax (Tier 3)")
+        self.assertEqual(R.learn_message(["A", "B"], 0), "Recipes learned: A, B")
+        self.assertEqual(R.learn_message(["A", "B", "C", "D"], 3), "Recipes learned: A, B, C, D and 3 more")
+
+    def test_batch_is_one_message(self):
+        b = R.LearnBatch()
+        for i in range(25):  # e.g. "disassemble all" or a loot burst through auto-disassembly
+            b.note(f"R{i}")
+        self.assertEqual(b.scheduled, 1)
+        self.assertEqual(b.flush(), "Recipes learned: R0, R1, R2, R3 and 21 more")
+        self.assertEqual(len(b.names), R.LEARN_MESSAGE_NAMES - 4)
+        self.assertEqual(b.flush(), "")
+        b.note("X")
+        self.assertEqual(b.scheduled, 2)
+        self.assertEqual(b.flush(), "Recipe learned: X")
+
+    def test_reds_constants_match(self):
+        src = read_script("Logic.reds")
+        body = src[src.index("public func LACLearnMessageNames"):src.index("public func LACLearnMessage(")]
+        self.assertIn(f"return {R.LEARN_MESSAGE_NAMES};", body)
+        enum = src[src.index("enum LACLearnSource"):src.index("public func LACLearnSourceFor")]
+        self.assertEqual(re.findall(r"(\w+) = (\d+),", enum), [("None", "0"), ("Own", "1"), ("Family", "2")])
+
+    def test_hook_and_freeze_rules(self):
+        learn = read_script("LearnRecipes.reds")
+        spare = read_script("SpareMods.reds")
+        system = read_script("System.reds")
+        self.assertIn("LACLearnFromScrap(this, request.target, request.itemID, s)", spare)
+        self.assertIn("s.learnRecipesByScrapping", spare)
+        code = "\n".join(line for line in learn.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("NameToString", code)
+        self.assertNotIn("ModSettings", code)  # no settings writes from the disassembly callback
+        self.assertNotIn("SetFlat", code)
+        self.assertIn("CanItemBeDisassembled", code)  # vanilla rules decide what can be scrapped
+        self.assertIn("DelayCallback(cb, this.m_learnDelay, false)", system)
+        settings = read_script("Settings.reds")
+        self.assertIn("public let learnRecipesByScrapping: Bool = true;", settings)
 
 
 if __name__ == "__main__":

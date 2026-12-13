@@ -216,14 +216,20 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Hide lower recipes")
-  @runtimeProperty("ModSettings.description", "The crafting list shows only the best known quality of each item. Display only: nothing is forgotten, and turning this off shows all again.")
+  @runtimeProperty("ModSettings.description", "A recipe is hidden only when you know a recipe of the same item at a higher quality. Component upgrades, iconics without a fixed quality, ammo, consumables and grenades are never hidden. Display only: nothing is forgotten, and turning this off shows all again.")
   public let hideLowerRecipes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Merge same-quality duplicates")
-  @runtimeProperty("ModSettings.description", "With Hide lower recipes: also show only one recipe when the same item is known twice at the same quality.")
+  @runtimeProperty("ModSettings.description", "With Hide lower recipes: a recipe known twice as an exact copy (same item, quality and ingredients) is listed once.")
   public let collapseSameTier: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Learn recipes by scrapping")
+  @runtimeProperty("ModSettings.description", "Disassembling an item whose recipe you do not know yet teaches it: weapons at the quality of the scrapped weapon, weapon mods, quickhacks and cyberware mods at their own quality. Never quest items, iconics, components, consumables or grenades. One short message per batch.")
+  public let learnRecipesByScrapping: Bool = true;
 
   // Duplicates
 

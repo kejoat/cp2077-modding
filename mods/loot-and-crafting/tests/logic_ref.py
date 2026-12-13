@@ -144,24 +144,156 @@ def game_price_factor(m: float, am_terms: list[float]) -> float:
     return m * (1.0 + sum(am_terms))
 
 
-def filter_recipes(keys: list[str | None], ranks: list[int], collapse: bool) -> list[bool]:
-    """LACFilterRecipes. keys[i] None = never filtered; ranks[i] < 0 = never filtered."""
-    best: dict[str, int] = {}
-    for k, r in zip(keys, ranks):
-        if k is not None and r >= 0:
-            if k not in best or r > best[k]:
-                best[k] = r
-    taken: set[str] = set()
+RECIPE_EXEMPT_TYPES = ["Gen_CraftingMaterial", "Con_Ammo", "Con_Edible", "Con_Inhaler", "Con_Injector",
+                       "Con_LongLasting", "Con_Skillbook", "Gad_Grenade"]
+
+
+def recipe_rank(quality_value: int, plus_plus: bool) -> int:
+    """LACRecipeRank: quality record value; Legendary with the ++ marker counts as Legendary++ (10)."""
+    if quality_value < 0:
+        return -1
+    if plus_plus and 8 <= quality_value < 10:
+        return 10
+    return quality_value
+
+
+def recipe_exempt(item_type: str | None, crafting_part: bool) -> bool:
+    """LACRecipeExempt: components (tag CraftingPart / Gen_CraftingMaterial), ammo, consumables, grenades."""
+    if crafting_part:
+        return True
+    return item_type in RECIPE_EXEMPT_TYPES
+
+
+def filter_recipes(families: list[int], ranks: list[int], twins: list[int], collapse: bool) -> list[bool]:
+    """LACFilterRecipes. families[i] / ranks[i] < 0 = never filtered; twins[i] < 0 = unique.
+
+    A recipe is hidden only when the list holds a recipe of the same family with a higher rank.
+    With collapse, only the first recipe of a twin group (identical records) stays.
+    """
+    best: dict[int, int] = {}
+    for f, r in zip(families, ranks):
+        if f >= 0 and r >= 0:
+            best[f] = max(best.get(f, -1), r)
+    taken: set[int] = set()
     keep = []
-    for k, r in zip(keys, ranks):
+    for f, r, t in zip(families, ranks, twins):
         ok = True
-        if k is not None and r >= 0:
-            if r < best[k]:
+        if f >= 0 and r >= 0:
+            if r < best[f]:
                 ok = False
-            elif collapse:
-                if k in taken:
+            elif collapse and t >= 0:
+                if t in taken:
                     ok = False
                 else:
-                    taken.add(k)
+                    taken.add(t)
         keep.append(ok)
     return keep
+
+
+class RecipeTable:
+    """LACRecipeTable: dense family and twin indices (keys are tuples here, CName/label/type/iconic in game)."""
+
+    def __init__(self):
+        self.families: list[tuple] = []
+        self.twins: list[tuple] = []
+
+    def family_of(self, key: tuple) -> int:
+        if key not in self.families:
+            self.families.append(key)
+        return self.families.index(key)
+
+    def twin_of(self, family: int, rank: int, package) -> int:
+        if package is None:
+            return -1
+        key = (family, rank, package)
+        if key not in self.twins:
+            self.twins.append(key)
+        return self.twins.index(key)
+
+
+def filter_recipe_list(entries: list[dict], collapse: bool) -> list[bool]:
+    """The GetRecipesList wrapper: entries are dicts with name, label, type, iconic, crafting_part,
+    quality, plus_plus, package (record data of each target)."""
+    table = RecipeTable()
+    families, ranks, twins = [], [], []
+    for e in entries:
+        f = r = t = -1
+        if not recipe_exempt(e.get("type"), e.get("crafting_part", False)) and e.get("name"):
+            r = recipe_rank(e["quality"], e.get("plus_plus", False))
+            if r >= 0:
+                f = table.family_of((e["name"], e.get("label", e["name"]), e.get("type"), e.get("iconic", False)))
+                t = table.twin_of(f, r, e.get("package"))
+        families.append(f)
+        ranks.append(r)
+        twins.append(t)
+    return filter_recipes(families, ranks, twins, collapse)
+
+
+# Learn recipes by scrapping (LACLearnSource)
+LEARN_NONE, LEARN_OWN, LEARN_FAMILY = range(3)
+
+
+def learn_source(guarded: bool, exempt: bool, cyberware: bool, own_craftable: bool, own_quality: int,
+                 weapon: bool) -> int:
+    """LACLearnSourceFor."""
+    if guarded or exempt or cyberware:
+        return LEARN_NONE
+    if own_craftable and own_quality >= 0:
+        return LEARN_OWN
+    if weapon:
+        return LEARN_FAMILY
+    return LEARN_NONE
+
+
+def learn_rank(tier: int) -> int:
+    """LACLearnRank: weapon tier 0..4 to the recipe's quality record value (Plus ignored)."""
+    if tier < 0 or tier > 4:
+        return -1
+    return tier * 2
+
+
+def tier_label(rank: int) -> str:
+    """LACTierLabel."""
+    if rank < 0:
+        return ""
+    if rank >= 10:
+        return "Tier 5++"
+    return f"Tier {rank // 2 + 1}" + ("+" if rank % 2 == 1 else "")
+
+
+LEARN_MESSAGE_NAMES = 4  # LACLearnMessageNames
+
+
+def learn_message(names: list[str], more: int) -> str:
+    """LACLearnMessage."""
+    if not names and more <= 0:
+        return ""
+    msg = ("Recipe learned: " if len(names) + more == 1 else "Recipes learned: ") + ", ".join(names)
+    if more > 0:
+        msg += f" and {more} more"
+    return msg
+
+
+class LearnBatch:
+    """LACSystem.NoteLearnedRecipe / FlushLearnedRecipes: names of one batch, one message."""
+
+    def __init__(self):
+        self.names: list[str] = []
+        self.more = 0
+        self.pending = False
+        self.scheduled = 0
+
+    def note(self, label: str):
+        if len(self.names) < LEARN_MESSAGE_NAMES:
+            self.names.append(label)
+        else:
+            self.more += 1
+        if not self.pending:
+            self.pending = True
+            self.scheduled += 1
+
+    def flush(self) -> str:
+        self.pending = False
+        msg = learn_message(self.names, self.more)
+        self.names, self.more = [], 0
+        return msg

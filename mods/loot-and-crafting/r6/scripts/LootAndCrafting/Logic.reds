@@ -240,25 +240,65 @@ public func LACLinearFactor(kC: Float, kL: Float, tier: Int32) -> Float {
   return LACLinearM(kC, kL) * (1.0 + LACLinearA(kC, kL) + LACLinearB(kC, kL) * q);
 }
 
-// Recipe filter. keys[i] = family of recipe i (None = never filtered),
-// ranks[i] = quality record value (-1 = never filtered). Returns keep flags:
-// only the best rank of each family stays; with collapse, only its first entry.
-public func LACFilterRecipes(keys: array<CName>, ranks: array<Int32>, collapse: Bool) -> array<Bool> {
-  let famKeys: array<CName>;
-  let famBest: array<Int32>;
-  let famTaken: array<Bool>;
+// Recipe rank: the quality record value (0 Common .. 10 Legendary++). A
+// Legendary record that carries the ++ marker (an IsItemIconic stat modifier,
+// e.g. the Tier 5++ "Lvl4PlusPlus" quickhacks) counts as Legendary++, so it
+// ranks above the plain Tier 5 of the same quickhack. -1 = never filtered
+// (Random or Iconic quality: old iconic presets, deprecated recipes).
+public func LACRecipeRank(qualityValue: Int32, plusPlus: Bool) -> Int32 {
+  if qualityValue < 0 {
+    return -1;
+  }
+  if plusPlus && qualityValue >= 8 && qualityValue < 10 {
+    return 10;
+  }
+  return qualityValue;
+}
+
+// Recipe targets the filter never touches: crafting and quickhack components
+// (the component upgrade recipes; record tag CraftingPart or item type
+// Gen_CraftingMaterial), ammo, consumables and grenades (vanilla hides their
+// lower tiers itself).
+public func LACRecipeExempt(t: gamedataItemType, craftingPart: Bool) -> Bool {
+  if craftingPart {
+    return true;
+  }
+  switch t {
+    case gamedataItemType.Gen_CraftingMaterial:
+    case gamedataItemType.Con_Ammo:
+    case gamedataItemType.Con_Edible:
+    case gamedataItemType.Con_Inhaler:
+    case gamedataItemType.Con_Injector:
+    case gamedataItemType.Con_LongLasting:
+    case gamedataItemType.Con_Skillbook:
+    case gamedataItemType.Gad_Grenade:
+      return true;
+    default:
+      break;
+  }
+  return false;
+}
+
+// Recipe filter over the known (listed) recipes.
+// families[i]: family index of recipe i, dense from 0 (-1 = never filtered).
+// ranks[i]: LACRecipeRank (-1 = never filtered).
+// twins[i]: index of a group of identical recipes, dense from 0 (-1 = unique).
+// A recipe is hidden only when the list holds a recipe of the same family with
+// a higher rank. With collapse, only the first recipe of a twin group stays.
+public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins: array<Int32>, collapse: Bool) -> array<Bool> {
   let keep: array<Bool>;
-  let n: Int32 = ArraySize(keys);
+  let best: array<Int32>;
+  let taken: array<Bool>;
+  let n: Int32 = ArraySize(families);
   let i: Int32 = 0;
   while i < n {
-    if NotEquals(keys[i], n"None") && ranks[i] >= 0 {
-      let j: Int32 = LACIndexOfName(famKeys, keys[i]);
-      if j < 0 {
-        ArrayPush(famKeys, keys[i]);
-        ArrayPush(famBest, ranks[i]);
-        ArrayPush(famTaken, false);
-      } else if ranks[i] > famBest[j] {
-        famBest[j] = ranks[i];
+    let f: Int32 = families[i];
+    if f >= 0 && ranks[i] >= 0 {
+      while ArraySize(best) <= f {
+        ArrayPush(best, -1);
+      }
+      if ranks[i] > best[f] {
+        best[f] = ranks[i];
       }
     }
     i += 1;
@@ -266,15 +306,19 @@ public func LACFilterRecipes(keys: array<CName>, ranks: array<Int32>, collapse: 
   i = 0;
   while i < n {
     let k: Bool = true;
-    if NotEquals(keys[i], n"None") && ranks[i] >= 0 {
-      let j: Int32 = LACIndexOfName(famKeys, keys[i]);
-      if ranks[i] < famBest[j] {
+    let f: Int32 = families[i];
+    if f >= 0 && ranks[i] >= 0 {
+      if ranks[i] < best[f] {
         k = false;
-      } else if collapse {
-        if famTaken[j] {
+      } else if collapse && twins[i] >= 0 {
+        let t: Int32 = twins[i];
+        while ArraySize(taken) <= t {
+          ArrayPush(taken, false);
+        }
+        if taken[t] {
           k = false;
         } else {
-          famTaken[j] = true;
+          taken[t] = true;
         }
       }
     }
@@ -284,16 +328,75 @@ public func LACFilterRecipes(keys: array<CName>, ranks: array<Int32>, collapse: 
   return keep;
 }
 
-public func LACIndexOfName(arr: array<CName>, key: CName) -> Int32 {
+// Learn recipes by scrapping: where the recipe of a scrapped item comes from.
+enum LACLearnSource {
+  None = 0,
+  Own = 1,     // the item's own record is a recipe target (fixed quality + crafting data)
+  Family = 2,  // a looted weapon: the craftable record of the same weapon at its tier
+}
+
+// guarded: quest, iconic or component item; exempt: LACRecipeExempt (ammo,
+// consumables, grenades, components); cyberware: item category Cyberware.
+public func LACLearnSourceFor(guarded: Bool, exempt: Bool, cyberware: Bool, ownCraftable: Bool, ownQualityValue: Int32, weapon: Bool) -> LACLearnSource {
+  if guarded || exempt || cyberware {
+    return LACLearnSource.None;
+  }
+  if ownCraftable && ownQualityValue >= 0 {
+    return LACLearnSource.Own;
+  }
+  if weapon {
+    return LACLearnSource.Family;
+  }
+  return LACLearnSource.None;
+}
+
+// Recipe rank for a scrapped weapon's tier (0 Common .. 4 Legendary, Plus
+// ignored: weapon recipes exist only for the five base tiers). -1 = none.
+public func LACLearnRank(tier: Int32) -> Int32 {
+  if tier < 0 || tier > 4 {
+    return -1;
+  }
+  return tier * 2;
+}
+
+// "Tier 1" .. "Tier 5", "Tier 3+" for Plus ranks, "Tier 5++" for rank 10.
+public func LACTierLabel(rank: Int32) -> String {
+  if rank < 0 {
+    return "";
+  }
+  if rank >= 10 {
+    return "Tier 5++";
+  }
+  let label: String = "Tier " + IntToString(rank / 2 + 1);
+  if rank % 2 == 1 {
+    label += "+";
+  }
+  return label;
+}
+
+// One message per batch: up to LACLearnMessageNames() names, then "and N more".
+public func LACLearnMessageNames() -> Int32 {
+  return 4;
+}
+
+public func LACLearnMessage(names: array<String>, more: Int32) -> String {
+  let n: Int32 = ArraySize(names);
+  if n == 0 && more <= 0 {
+    return "";
+  }
+  let msg: String = n + more == 1 ? "Recipe learned: " : "Recipes learned: ";
   let i: Int32 = 0;
-  let n: Int32 = ArraySize(arr);
   while i < n {
-    if Equals(arr[i], key) {
-      return i;
+    if i > 0 {
+      msg += ", ";
     }
+    msg += names[i];
     i += 1;
   }
-  return -1;
+  if more > 0 {
+    msg += " and " + IntToString(more) + " more";
+  }
+  return msg;
 }
 
 public func LACVerdictName(v: LACVerdict) -> String {

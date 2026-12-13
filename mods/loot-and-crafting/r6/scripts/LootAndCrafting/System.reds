@@ -30,6 +30,16 @@ public class LACFlushCallback extends DelayCallback {
   }
 }
 
+public class LACLearnCallback extends DelayCallback {
+  public let system: wref<LACSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.FlushLearnedRecipes();
+    }
+  }
+}
+
 public class LACScanCallback extends DelayCallback {
   public let system: wref<LACSystem>;
 
@@ -56,11 +66,17 @@ public class LACSystem extends ScriptableSystem {
   private let m_otherScrapper: Bool;
   private let m_c5: ref<LACC5Map>;
   private let m_boosts: ref<LACBoostFixes>;
+  // Learn recipes by scrapping: names of one batch, shown once.
+  private let m_learnDelay: Float = 0.5;
+  private let m_learned: array<String>;
+  private let m_learnedMore: Int32;
+  private let m_learnPending: Bool;
+  private let m_weaponRecipes: ref<LACWeaponRecipeIndex>;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.2.1 (session start)");
+    LACDebug(this.m_settings, "loaded v0.2.2 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -123,6 +139,8 @@ public class LACSystem extends ScriptableSystem {
   public func OnPlayerAttached(player: ref<PlayerPuppet>) {
     this.m_lastLootTime = -1.0;
     ArrayClear(this.m_queue);
+    ArrayClear(this.m_learned);
+    this.m_learnedMore = 0;
     LACApplyQuestTags(this, player);
     this.ScheduleScan(this.m_scanDelay);
   }
@@ -305,6 +323,50 @@ public class LACSystem extends ScriptableSystem {
     }
     this.Debug("session scan: " + IntToString(ArraySize(ids)) + " items, " + IntToString(swapped) + " swapped, "
       + IntToString(normalized) + " normalized");
+  }
+
+  // ----- learn recipes by scrapping -----
+
+  public func WeaponRecipes() -> ref<LACWeaponRecipeIndex> {
+    if !IsDefined(this.m_weaponRecipes) {
+      this.m_weaponRecipes = LACWeaponRecipeIndex.Build();
+      this.Debug("weapon recipe index: " + IntToString(this.m_weaponRecipes.Size()) + " records");
+    }
+    return this.m_weaponRecipes;
+  }
+
+  // Collects the names of one batch: the first learn starts a short window,
+  // later learns join it, and one message lists them when it ends.
+  public func NoteLearnedRecipe(label: String) {
+    if ArraySize(this.m_learned) < LACLearnMessageNames() {
+      ArrayPush(this.m_learned, label);
+    } else {
+      this.m_learnedMore += 1;
+    }
+    if !this.m_learnPending {
+      this.m_learnPending = true;
+      let cb: ref<LACLearnCallback> = new LACLearnCallback();
+      cb.system = this;
+      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_learnDelay, false);
+    }
+  }
+
+  public func FlushLearnedRecipes() {
+    this.m_learnPending = false;
+    let msg: String = LACLearnMessage(this.m_learned, this.m_learnedMore);
+    ArrayClear(this.m_learned);
+    this.m_learnedMore = 0;
+    if StrLen(msg) == 0 {
+      return;
+    }
+    let note: SimpleScreenMessage;
+    note.isShown = true;
+    note.duration = 5.0;
+    note.message = msg;
+    note.type = SimpleMessageType.Neutral;
+    GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications)
+      .SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(note), true);
+    this.Debug(msg);
   }
 
   public func Boosts() -> ref<LACBoostFixes> {

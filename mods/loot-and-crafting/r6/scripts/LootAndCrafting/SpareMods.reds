@@ -6,13 +6,17 @@
 // and muzzle is destroyed with the weapon. Every disassembly route (backpack,
 // crafting screen, this mod's auto-disassembly, vanilla junk/broken handling)
 // ends in CraftingSystem.OnDisassembleItemRequest, so the parts are moved to
-// the inventory there, just before vanilla disassembles the weapon.
+// the inventory there, just before vanilla disassembles the weapon. The same
+// wrapper runs "Learn recipes by scrapping" (LearnRecipes.reds).
 
 module LootAndCrafting
 
 @wrapMethod(CraftingSystem)
 private final func OnDisassembleItemRequest(request: ref<DisassembleItemRequest>) {
   let s: ref<LACSettings> = LACSettingsNow();
+  if IsDefined(s) && s.learnRecipesByScrapping && IsDefined(request) {
+    LACLearnFromScrap(this, request.target, request.itemID, s);
+  }
   if IsDefined(s) && s.spareMods && IsDefined(request) {
     LACSpareParts(this, request.target, request.itemID, s);
   }

@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- Fix (issue #12): "Hide lower recipes" hid far too much. The family key used the display name as a string, which is
+  not unique in 2.51, so every item of one type (all quickhacks, all knives, all components) counted as one item and
+  only the best quality of the whole type stayed. Now a recipe is hidden only if a known recipe of the **same item**
+  (name entry compared as a key, item type, iconic tag) has a **higher quality** (quality record; Tier 5++ quickhacks
+  rank above Tier 5).
+- Fix: the component upgrade recipes (crafting and quickhack components) are never hidden (tag `CraftingPart` /
+  type `Gen_CraftingMaterial`).
+- Fix: "Merge same-quality duplicates" merges only exact copies (same item, quality and crafting ingredients), so
+  Tier 5 and Tier 5++ of a quickhack, or different items with one name, are no longer merged.
+- New: "Learn recipes by scrapping" (default on). Disassembling an item whose recipe you do not know teaches it:
+  looted weapons at the scrapped weapon's tier, craftable weapon mods, attachments, quickhacks and cyberware mods at
+  their own quality. Never quest items, iconics, components, cyberware, ammo, consumables or grenades. One message per
+  batch.
+- Iconic recipes shown white are vanilla data (Random-quality presets); documented, untouched.
+- Debug log: one line per hidden recipe and per learned recipe.
+
 ## 0.2.1 (unreleased)
 
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/loot-and-crafting.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
