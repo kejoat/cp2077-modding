@@ -66,4 +66,9 @@ public class CBXStation {
   public let tracks: array<Int32>;
   // 0 = excluded from cross-station shuffle; 1..10.
   public let weight: Int32;
+  // 0.3.4: the station's jingles and idents (audioRadioStationMetadata.blips,
+  // the original list even while "Ads and jingles" mutes them) and its host
+  // (audioRadioSpeakerType: 0 Stanley, 1 MaximumMike, 3 Kurtz, 4 Ash, 5 none).
+  public let blips: array<CName>;
+  public let speaker: Int32 = 5;
 }

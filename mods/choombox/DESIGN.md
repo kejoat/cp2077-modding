@@ -2,8 +2,8 @@
 
 # choombox: design
 
-Status: v0.2.0 implemented (compile-checked against 2.51; 0.1.x tested in the game, the 0.2.0 additions not yet); see
-"Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
+Status: v0.3.4 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
 from the REDmod tweak sources shipped with the game. **[unverified]** = not confirmed in game or data;
@@ -68,8 +68,11 @@ track), weighted shuffle modes and a skip key, and reads every station and track
 
 ### 1.4 Ads, news, DJ talk, idents
 
-- **Idents/jingles** ("blips"): per station `audioRadioStationMetadata.blips` (0-5 per station). Played natively
-  between songs.
+- **Idents/jingles** ("blips"): per station `audioRadioStationMetadata.blips` (0-5 per station), each one Wwise event
+  (`audioRadioBlip.blipEventName`, e.g. `mus_radio_09_downtempo_blips_01`, `mus_radio_08_jazz_blips_01_JP`). Att Rock,
+  Growl FM, Impulse and HKGN have none. Played natively between songs. How often is decided in the engine: the
+  metadata has only the names (no chance, interval or timer field), and the executable has no blip-related config
+  strings (2.51, string scan). See §1.5.
 - **News, ads, DJ talk** are a quest graph, `base\media\radio\radio_content.questphase`: 672
   `questRadioAnnouncementNodeType` nodes, each with `radioStationEvents` (`announcementScene`, `sceneInput`,
   `speaker`, `queueAnnouncement`, `blockSignal`). Targets: `stanleys_radio_station_closest_to_the_player` (539),
@@ -79,6 +82,35 @@ track), weighted shuffle modes and a skip key, and reads every station and track
 - Consequence: segments are **not tracks**. A mod that only forces songs at song boundaries leaves them alone. A mod
   that replaces this questphase or the scenes in an archive (BVR "Disable news", Radio Hosts Fix) changes them for
   everyone. Codeware also exposes `questRadioTrack_ConditionType`: quests can test the current track.
+
+### 1.5 How often segments play (2.51 questphase graph, 0.3.4)
+
+Read from the serialized `radio_content.questphase` (node graph with its connections). Real-time pauses are
+`questRealtimeDelay_ConditionType`, "station on" is `questRadio_ConditionType` (speaker, limited to that speaker's
+stations). **[inferred]** = from the graph, not measured in the game.
+
+- **Master switch:** the whole radio content runs while the fact `radio_on` is set (set at the start; a quest that
+  sets it to 0 stops everything until it is set again).
+- **Stanley** (host of every dial station except Att Rock and Growl FM; 539 events): waits once until a Stanley
+  station is on, then loops: pick a block, **pause 12 minutes of real time**, pick the next. Block weights 3 : 1 : 1 :
+  1 = Stanley's news block / N54 news / WNS news / "Your Business Is My Business". Stanley's block is one of his
+  district news (by the player's district and the time of day: 4:30-11, 11-17, 17-22), quest-progress news or his
+  `in_fluff` chatter (random, not the last one), usually followed by a weather report (by the current weather; clear
+  weather at night skips it). After the first block the loop does not check that a radio is on **[inferred: blocks
+  are queued on the closest Stanley station whether or not the player listens]**.
+- **Maximum Mike** (Att Rock, 54): waits until Att Rock is on, plays a station ID (`station_id_morro_rock`), then
+  (after the prologue) a story segment, in 1 of 6 cases another one, then pauses 12 minutes and waits for Att Rock
+  again. So about one ID + story per 12 minutes of listening to Att Rock.
+- **Ash** (Growl FM, 35): waits until Growl FM is on, one of 15 bits (random, not the last), pauses 10 minutes, waits
+  for Growl FM again.
+- **Kurtz** (Phantom Liberty, 44): 6-minute real-time loops while a Kurtz station is on (`radio_station_kurtz` is not
+  on the dial), plus quest-triggered alerts (55 s, 2 min pauses). Not queued (`queueAnnouncement` false): they start
+  at once **[inferred]**.
+- **Queueing:** 611 of 672 events have `queueAnnouncement` true: they wait for the end of the current song
+  **[inferred from the name]**. So a listener hears news-type content roughly every 12-15 minutes at most, and only
+  at a song boundary. Forced songs (skip, shuffle) may skip a queued segment (experiment E3).
+- **Jingles / idents:** no rule in the data (see §1.4). The engine plays them; the 0.3.4 status line measures how
+  often.
 
 ## 2. Inventory (2.51, from the data above)
 
@@ -293,6 +325,72 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.4, issue #14)
+
+Owner request (2026-12-13): verify that jingles, idents, news and DJ talk really play; they seemed rare.
+
+**What the log showed.** The 2026-12-13 log had two `segment/none` lines and one "natural ... after a segment". All
+three are **not segments**: the receiver reported `Gameplay-Devices-Radio-NoneTrack` for about 0.5 s right after a
+forced song (skip) and after tuning to a station. In that session almost every song change was a skip (5 natural
+transitions in the whole log), so the station hardly ever reached a song boundary where a queued segment or a jingle
+could play. So the log says nothing yet about how often segments play; 0.3.4 makes that visible.
+
+**1. Jingle first on NEXT** (Mod Settings "Next track: play a station jingle first", default off). Searched for a way
+to start a blip on demand: the 2.51 scripts have no blip API (`AudioSystem`: `Play`, `PlayOnEmitter`, `Stop`,
+`Switch`, `RequestSongOnRadioStation`, `RequestSongOnPlaylist`; no receiver method). `AudioSystem.Play` on the player
+would play the jingle *over* the running song. The pure-script route is `RequestSongOnRadioStation(station,
+blipEventName)`: the same call that forces songs, given the jingle's Wwise event. Whether the engine accepts a
+non-song event there is **unverified**; a hint that it might: quest node `questRadioSongNodeType` forces
+`mus_radio_01_attrock_whos_ready`, which is in no station's list. No native was added: posting the event through
+Wwise directly (CPRadio) would also overlay it on the song, and stopping the station's song from native code would
+need more engine internals. Flow (`CBXSystem.StartJingle` / `UpdateJingle`):
+
+- NEXT draws the next song as before (kept as the fallback), then, if `WantsJingle` (option on, "Ads and jingles" on,
+  the station has blips, a song is playing), requests a random blip of the current station (original list, also when
+  muted in memory) and waits.
+- Stage 1 (up to 2.5 s): with the plugin, the jingle must be seen live; without it, the receiver must stop reporting
+  the song. Otherwise the fallback song plays at once (`jingle-first: ... playing the next song directly`).
+- Stage 2: the station starts its next song by itself when the jingle ends; the director then handles it as any
+  natural transition (Vanilla keeps the game's pick, shuffle modes replace it). Fallbacks: plugin, no song 3 s after
+  the jingle ended; any case, no song within 25 s.
+- NEXT again during the jingle cuts it (no second jingle). Station change or radio off drops the state.
+
+**2. Status line** (bottom of the menu, `CBXSegmentStats` per session): counts jingles, news, DJ talk (and other)
+with "N min ago" (engine time, which keeps running while the menu pauses the game; there is no wall clock in script).
+Classification (`CBXSegmentLogic.ClassifyPhase`, mirrored in `tests/choombox_ref.py`): a *phase* starts when the
+receiver reports a name that is no catalog track and ends when the next song starts.
+
+- Shorter than 2 s: a gap (song change, tuning), not counted.
+- With the plugin (BreachSolverNative's CPRadio): all blip events of the dial stations are registered
+  (`CBXSeek.WatchBlips`); every tick asks whether one of the *current* station's blips is live (`IsLive` = length
+  reported or position known). A jingle is counted when it starts, even if the receiver kept reporting the song. A
+  phase with a jingle counts only if it lasted 30 s or more (an announcement followed).
+- Without the plugin: a phase under 20 s on a station with jingles is a jingle **[inferred]**.
+- Otherwise the kind follows the station's host (`audioRadioStationMetadata.speaker`): Maximum Mike, Ash, Kurtz = DJ
+  talk; Stanley = news (his rare `in_fluff` chatter is counted as news here). Phases cut by tuning or radio off are
+  not counted.
+- Debug log: `between songs: <kind> (<length>, <how>) [counts: ...]` and `between songs: jingle <event> on <station>
+  (played by the game | requested by NEXT), length <ms>`.
+
+**3. Frequency answer:** §1.5.
+
+**Unverified in game:** that the receivers report a non-track name during jingles and announcements (or keep the
+song's name); that `RequestSongOnRadioStation` plays a blip event and the station continues with a song afterwards;
+the blip lengths (the 20 s threshold is a guess); that in-game radio blips go through the hooked `PostEvent` path
+(tracks do, verified 2026-12-13).
+
+**In-game test checklist (0.3.4, Debug log on, plugin deployed):**
+
+1. Log after loading: `jingles: 11 dial stations have jingles; 40 jingle events registered with the plugin` (2.51: 11
+   stations, 3-5 jingles each).
+2. Let a jingle station (e.g. Pacific Dreams) play 30 minutes without skipping. Open the menu: the bottom line counts
+   jingles / news; the log has `between songs:` lines with lengths.
+3. Turn the option on, press NEXT on Pacific Dreams: toast "station jingle", a jingle, then a song. Log
+   `jingle-first: requested ...`, `playing after ...`, `done (the station started its next song: ...)`. If the log
+   says `the jingle did not start` / `the receiver still reports the song`, the engine refuses blips this way.
+4. NEXT on Att Rock (no jingles): plain skip. "Ads and jingles" off: plain skip.
+5. Press NEXT twice quickly: the second press cuts the jingle and plays a song.
 
 ## Implementation notes (v0.3.0, issues #21 and #14)
 

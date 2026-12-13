@@ -79,6 +79,12 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.description", "Host talk: Stanley's chatter, Maximum Mike, Ash on Growl FM, Kurtz.")
   public let djTalkOn: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Between songs")
+  @runtimeProperty("ModSettings.displayName", "Next track: play a station jingle first")
+  @runtimeProperty("ModSettings.description", "Next track (key or menu button) first plays one of the current station's jingles or idents, then the next song. Only on stations that have jingles and while Ads and jingles is on. Experimental: if the game does not play the jingle, the next song starts at once.")
+  public let jingleOnNext: Bool = false;
+
   // ---------------------------------------------------------------- Hotkeys
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Hotkeys")

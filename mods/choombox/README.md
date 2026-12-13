@@ -7,7 +7,7 @@ stations by weight, skip songs with a key, and mute news, ads and DJ talk. It wo
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.4, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test).
@@ -41,6 +41,17 @@ are **not yet tested in the game** (the native seek itself passed a main-menu se
   nothing. Mouse, mouse wheel, keyboard and controller.
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
   it in memory; turning it back on restores it without a restart. Nothing is written to game files.
+- **What played between songs** (0.3.4): a line at the bottom of the menu counts the jingles, news and DJ talk heard
+  in this session, with how long ago the last one was, for example `This session:  Jingles 3 (2 min ago, 1 on NEXT)
+  |  News 1 (14 min ago)  |  DJ talk 0`. With the optional native plugin, jingles are seen directly in the sound
+  engine; otherwise a short pause between songs on a station with jingles counts as a jingle and a longer one as news
+  or DJ talk (by the station's host). The debug log writes one line per segment with its length.
+- **Next track: play a station jingle first** (0.3.4, off by default): NEXT plays one of the station's jingles or
+  idents, then the station's next song. Experimental, see Known limits.
+- **How often the game plays segments** (from the 2.51 radio data, see DESIGN.md): news-type blocks about every 12
+  minutes of real time on stations with Stanley as host, Maximum Mike (Att Rock) and Ash (Growl FM) about every 12 and
+  10 minutes while their station plays, each waiting for the current song to end. How often jingles play is decided
+  inside the game's engine and is not in the data; the status line measures it.
 - **Runtime catalog:** stations come from the game's radio dial list, tracks from the game's audio metadata. Quest
   songs that a quest unlocks (Kerry's songs on Body Heat Radio) are only used after the game has played them itself.
 - Respects **streamer mode** (tracks the game marks as not streaming-friendly are never picked) and, optionally,
@@ -56,7 +67,7 @@ are **not yet tested in the game** (the native seek itself passed a main-menu se
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | Hotkeys (menu, skip). Without it there are no keys |
-| BreachSolverNative | 0.2.4 | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek) and the log file. Without it the track bar is hidden |
+| BreachSolverNative | 0.2.4 | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. Without it the track bar is hidden |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
@@ -95,6 +106,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM), Kurtz |
+| Between songs | Next track: play a station jingle first | off | NEXT first plays one of the station's jingles, then the next song (only with Ads and jingles on, on stations that have jingles) |
 | Hotkeys | Open menu | F7 | Any key |
 | Hotkeys | Next track | F8 | Any key |
 | Hotkeys | Replace the game's radio menu | on | Holding the game's radio key opens the Choombox menu instead of the game's station list. Off: the game's own radio menu |
@@ -122,7 +134,7 @@ confirmation in the settings menu.
 | F7 | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
 | Radio key, hold | in vehicles (car radio), on foot (Radioport) | Open the menu instead of the game's radio menu (setting on) |
 | Radio key, tap | in vehicles, on foot | Unchanged: radio on/off (or next station with the game's cycling option) |
-| F8 | on foot, in vehicles | Next track (cuts a running announcement) |
+| F8 | on foot, in vehicles | Next track (cuts a running announcement; with the option, a station jingle first) |
 | Click PLAY / STOP | menu | Radio on (last station) / off |
 | Click News / Ads & jingles / DJ talk | menu header | Switch that segment type on or off at once (saved to Mod Settings after the menu closes) |
 | Click or drag the volume slider, < / > | menu | Radio volume (car radio or Radioport, the game's own setting) |
@@ -150,6 +162,14 @@ confirmation in the settings menu.
 - **Ads:** the 2.51 radio data has no separate ad segments (all 672 announcement events are news, host talk or one
   quest bit). The "Ads and jingles" switch therefore mutes the stations' short between-song spots; ad segments a
   later patch adds by name are covered too.
+- **Jingle first (0.3.4) is untested in the game.** It asks the station to play the jingle event with the same call
+  that forces songs; whether the game accepts a non-song event there is not known. If the jingle does not start
+  within 2.5 seconds (or nothing follows it within 25 seconds), the next song plays directly, so NEXT always works.
+  Stations without jingles (Att Rock, Growl FM, Impulse, HKGN) skip straight to the song. The debug log says what
+  happened (`jingle-first: ...`).
+- **Segment counts are inferred.** The receivers report "no track" between songs; which segment played is inferred
+  from its length and the station's host, except jingles, which the native plugin sees directly. Whether news and DJ
+  talk show up as such a pause at all (or play over a song) is not yet confirmed in the game.
 - **Segments and edits in memory:** whether the game picks up muted segments and jingles at once or only for the
   next segment is not known yet. Quest scenes on the radio are never muted.
 - **Track bar only with the native plugin.** The game's scripts cannot read or set a song's position; the optional
@@ -182,7 +202,7 @@ confirmation in the settings menu.
 ## For developers
 
 - `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`, the
-  segment classification in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
+  segment classification and the between-songs status in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
 

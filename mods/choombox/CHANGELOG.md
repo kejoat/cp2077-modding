@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.4 (unreleased)
+
+Owner request (issue #14): make it possible to check that jingles, idents, news and DJ talk really play.
+Compile-checked (redscript 0.5.32 and 1.0.5, with and without the native plugin) and unit-tested, not yet tested in
+the game. No plugin rebuild needed.
+
+- **Status line** at the bottom of the menu: jingles, news and DJ talk heard in this session, each with how long ago
+  the last one was (`This session:  Jingles 3 (2 min ago, 1 on NEXT)  |  News 1 (14 min ago)  |  DJ talk 0`).
+  With the optional native plugin the stations' jingle events are watched in the sound engine, so jingles are seen
+  directly; otherwise a short pause between songs on a station with jingles counts as a jingle and a longer one as
+  news or DJ talk, by the station's host. Debug log: one `between songs:` line per segment with its length.
+- **New option "Next track: play a station jingle first"** (Between songs, off by default): NEXT plays one of the
+  current station's jingles or idents, then the station's next song. Only while "Ads and jingles" is on and on
+  stations that have jingles. Experimental (the game's song request is given the jingle event); if the jingle does
+  not start within 2.5 s, the next song plays at once.
+- **Finding:** the `segment/none` lines in the earlier log were the half-second "no track" the receiver reports after
+  a skip or a station change, not segments. Phases under 2 s are no longer treated as segments.
+- **How often the game plays segments** is now documented (DESIGN.md §1.5, from the 2.51 radio quest graph): a news
+  block about every 12 minutes on Stanley's stations, Maximum Mike and Ash every 12 / 10 minutes while their station
+  plays, each at the end of a song. Jingle frequency is decided in the engine (not in the data).
+
 ## 0.3.3 (unreleased)
 
 Owner report (issue #14): dragging the volume works, but only with the mouse well left of the slider (near the

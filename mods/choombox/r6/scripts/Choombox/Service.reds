@@ -48,6 +48,8 @@ public class CBXService extends ScriptableService {
   private let m_catalogFailed: Bool;
   // 0.3.1: true between Session/Ready and Session/End (game thread only).
   private let m_sessionActive: Bool;
+  // 0.3.4: jingle events the native plugin watches (0 without the plugin).
+  private let m_blipsWatched: Int32;
 
   public static func Get() -> ref<CBXService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"Choombox.CBXService") as CBXService;
@@ -84,7 +86,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.3, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.4, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -102,6 +104,11 @@ public class CBXService extends ScriptableService {
 
   public func GetSegments() -> ref<CBXSegments> {
     return this.m_segments;
+  }
+
+  // 0.3.4: the plugin sees the stations' jingles start and end.
+  public func BlipsWatched() -> Bool {
+    return this.m_blipsWatched > 0 && CBXSeek.Available();
   }
 
   public func IsActive() -> Bool {
@@ -236,6 +243,11 @@ public class CBXService extends ScriptableService {
       // Track bar (0.3.0): the native plugin tracks only registered events.
       let watched: Int32 = CBXSeek.WatchCatalog(this.m_catalog);
       CBXLog("track bar: " + CBXSeek.StatusText() + "; " + IntToString(watched) + " track events registered");
+      // 0.3.4: jingle lists for jingle-first and the status line.
+      let withBlips: Int32 = this.m_segments.FillStationInfo(this.m_catalog);
+      this.m_blipsWatched = CBXSeek.WatchBlips(this.m_catalog);
+      CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles; " + IntToString(this.m_blipsWatched)
+        + " jingle events registered with the plugin");
     } else {
       this.m_catalogFailed = true;
     }

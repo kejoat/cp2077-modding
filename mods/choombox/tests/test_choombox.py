@@ -670,3 +670,120 @@ class SliderMapping(unittest.TestCase):
                        'settings.GetVar(n"/video/display", n"Resolution") as ConfigVarListString'):
             self.assertIn(needle, text)
 
+
+
+class BetweenSongsTests(unittest.TestCase):
+    """0.3.4: segment status line, phase classification, jingle-first on NEXT."""
+
+    STANLEY, MIKE, KURTZ, ASH, NONE = 0, 1, 3, 4, 5
+
+    def test_short_phases_are_gaps(self):
+        # The 2.51 log: ~0.5 s of "NoneTrack" after a forced song or on tuning.
+        for secs in (0.0, 0.5, 1.99):
+            for blip in (False, True):
+                self.assertEqual(R.classify_phase(secs, blip, False, True, self.STANLEY), -1)
+
+    def test_without_plugin_short_phase_on_jingle_station_is_a_jingle(self):
+        self.assertEqual(R.classify_phase(8.0, False, False, True, self.STANLEY), R.KIND_ADS)
+        self.assertEqual(R.classify_phase(19.9, False, False, True, self.STANLEY), R.KIND_ADS)
+        # Long: an announcement, kind by the station's host.
+        self.assertEqual(R.classify_phase(45.0, False, False, True, self.STANLEY), R.KIND_NEWS)
+        # Stations without jingles (Att Rock, Growl FM): never a jingle.
+        self.assertEqual(R.classify_phase(8.0, False, False, False, self.MIKE), R.KIND_DJ)
+        self.assertEqual(R.classify_phase(8.0, False, False, False, self.ASH), R.KIND_DJ)
+        self.assertEqual(R.classify_phase(8.0, False, False, False, self.STANLEY), R.KIND_NEWS)
+
+    def test_with_plugin_length_never_makes_a_jingle(self):
+        self.assertEqual(R.classify_phase(8.0, False, True, True, self.STANLEY), R.KIND_NEWS)
+        # A jingle the plugin saw was counted when it started.
+        self.assertEqual(R.classify_phase(8.0, True, True, True, self.STANLEY), -1)
+        # ... unless the phase was long enough to also hold an announcement.
+        self.assertEqual(R.classify_phase(30.0, True, True, True, self.STANLEY), R.KIND_NEWS)
+        self.assertEqual(R.classify_phase(29.9, True, True, True, self.KURTZ), -1)
+        self.assertEqual(R.classify_phase(40.0, True, True, True, self.KURTZ), R.KIND_DJ)
+
+    def test_speaker_kind(self):
+        self.assertEqual(R.speaker_kind(self.STANLEY), R.KIND_NEWS)
+        for sp in (self.MIKE, self.KURTZ, self.ASH):
+            self.assertEqual(R.speaker_kind(sp), R.KIND_DJ)
+        for sp in (2, self.NONE, 9):
+            self.assertEqual(R.speaker_kind(sp), R.KIND_OTHER)
+
+    def test_wants_jingle(self):
+        self.assertTrue(R.wants_jingle(True, True, 3, True))
+        self.assertFalse(R.wants_jingle(False, True, 3, True))   # option off (default)
+        self.assertFalse(R.wants_jingle(True, False, 3, True))   # "Ads and jingles" muted
+        self.assertFalse(R.wants_jingle(True, True, 0, True))    # station without jingles
+        self.assertFalse(R.wants_jingle(True, True, 3, False))   # a segment is playing: NEXT cuts it
+
+    def test_pick_index(self):
+        self.assertEqual(R.pick_index(0, 0.5), -1)
+        self.assertEqual(R.pick_index(4, 0.0), 0)
+        self.assertEqual(R.pick_index(4, 0.999999), 3)
+        self.assertEqual(R.pick_index(4, 1.0), 3)
+        self.assertEqual(R.pick_index(5, 0.5), 2)
+        rng = random.Random(7)
+        hits = [0] * 5
+        for _ in range(DRAWS):
+            hits[R.pick_index(5, rng.random())] += 1
+        for h in hits:
+            self.assertAlmostEqual(h / DRAWS, 0.2, delta=0.01)
+
+    def test_ago_text(self):
+        self.assertEqual(R.ago_text(-3.0), "just now")
+        self.assertEqual(R.ago_text(59.9), "just now")
+        self.assertEqual(R.ago_text(60.0), "1 min ago")
+        self.assertEqual(R.ago_text(14 * 60 + 59), "14 min ago")
+        self.assertEqual(R.ago_text(3600.0), "1 h 0 min ago")
+        self.assertEqual(R.ago_text(2 * 3600 + 5 * 60 + 1), "2 h 5 min ago")
+
+    def test_status_line(self):
+        now = 10_000.0
+        self.assertEqual(R.status_line([0, 0, 0, 0], [0.0] * 4, 0, now),
+                         "This session:  Jingles 0  |  News 0  |  DJ talk 0")
+        self.assertEqual(R.status_line([0, 1, 3, 0], [0.0, now - 840.0, now - 130.0, 0.0], 1, now),
+                         "This session:  Jingles 3 (2 min ago, 1 on NEXT)  |  News 1 (14 min ago)  |  DJ talk 0")
+        self.assertTrue(R.status_line([2, 0, 0, 1], [now - 10.0, 0.0, 0.0, now - 61.0], 0, now)
+                        .endswith("DJ talk 1 (1 min ago)  |  Other 2 (just now)"))
+        self.assertEqual(R.status_line([1, 2], [0.0], 0, now), "")
+
+    def test_script_matches_reference(self):
+        seg = read_script("Segments.reds")
+        for needle in ("public static func GapSeconds() -> Float {\n    return 2.0;",
+                       "public static func JingleMaxSeconds() -> Float {\n    return 20.0;",
+                       "public static func JingleConfirmSeconds() -> Float {\n    return 2.5;",
+                       "public static func JingleTimeoutSeconds() -> Float {\n    return 25.0;",
+                       "if secs >= CBXSegmentLogic.JingleMaxSeconds() + 10.0 {",
+                       "if hasBlips && !pluginWatches && secs < CBXSegmentLogic.JingleMaxSeconds() {",
+                       "return optionOn && adsOn && blipCount > 0 && songPlaying;",
+                       "return Min(Max(FloorF(r * Cast<Float>(count)), 0), count - 1);",
+                       'return "just now";',
+                       'let extra: String = requested > 0 ? ", " + IntToString(requested) + " on NEXT" : "";',
+                       'let line: String = "This session:  "'):
+            self.assertIn(needle, seg)
+
+    def test_wiring(self):
+        director = read_script("Director.reds")
+        # Jingle-first respects the option, the "Ads and jingles" switch and keeps a fallback song.
+        self.assertIn("CBXSegmentLogic.WantsJingle(s.jingleOnNext, s.adsOn, ArraySize(station.blips), IsDefined(current))",
+                      director)
+        self.assertIn("RequestSongOnRadioStation(station.audioName, blip);", director)
+        self.assertIn("if !jinglePending && this.StartJingle(st, current, pick) {", director)
+        self.assertIn('this.Play(pick, "skip");', director)
+        # Status line and phases.
+        self.assertIn("this.EndPhase(station, now);", director)
+        self.assertIn("this.PollBlips(station, now);", director)
+        self.assertIn("this.m_stats = CBXSegmentStats.Create();", director)
+        menu = read_script("Menu.reds")
+        self.assertIn("let text: String = this.m_system.SegmentStatus();", menu)
+        # Jingle lists come from the original metadata copy (muting empties the live arrays).
+        self.assertIn("for blip in b.blips {", read_script("Segments.reds"))
+        self.assertIn("this.m_segments.FillStationInfo(this.m_catalog);", read_script("Service.reds"))
+        seek = read_script("Seek.reds")
+        self.assertEqual(seek.count("public static func WatchBlips(catalog: ref<CBXCatalog>) -> Int32 {"), 2)
+        self.assertEqual(seek.count("public static func IsLive(eventName: CName) -> Bool {"), 2)
+
+    def test_option_default_off(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let jingleOnNext: Bool = false;", s)
+        self.assertIn('@runtimeProperty("ModSettings.displayName", "Next track: play a station jingle first")', s)

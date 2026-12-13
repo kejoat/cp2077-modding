@@ -149,6 +149,30 @@ public class CBXSegments {
     this.m_applied = false;
   }
 
+  // 0.3.4: copies each dial station's original jingle list and host into the
+  // catalog (the live arrays may be muted by "Ads and jingles").
+  public func FillStationInfo(catalog: ref<CBXCatalog>) -> Int32 {
+    let withBlips: Int32 = 0;
+    if !IsDefined(catalog) {
+      return 0;
+    }
+    for st in catalog.stations {
+      ArrayClear(st.blips);
+      for b in this.m_stations {
+        if IsDefined(b.meta) && Equals(b.meta.name, st.audioName) {
+          st.speaker = EnumInt(b.meta.speaker);
+          for blip in b.blips {
+            ArrayPush(st.blips, blip.blipEventName);
+          }
+        }
+      }
+      if ArraySize(st.blips) > 0 {
+        withBlips += 1;
+      }
+    }
+    return withBlips;
+  }
+
   public func HasQuestphase() -> Bool {
     return IsDefined(this.m_questphase);
   }
@@ -254,5 +278,163 @@ public class CBXSegments {
     }
     this.m_applied = false;
     this.m_hiddenCount = 0;
+  }
+}
+
+// ----------------------------------------------------------------- 0.3.4
+// What played between songs, as far as the receivers show it (pure helpers,
+// mirrored by tests/choombox_ref.py). The receivers report a song's key while
+// a song plays and something else ("Gameplay-Devices-Radio-NoneTrack", seen in
+// the 2.51 log) in between. Such a "phase" is classified when the next song
+// starts. With the native plugin (CPRadio) the stations' jingle events are
+// watched as well, so a jingle is seen directly, even if the receiver kept
+// reporting the song [which of the two the game does is unverified].
+public abstract class CBXSegmentLogic {
+  // Shorter non-song phases are song changes or tuning (the log shows about
+  // 0.5 s after a forced song), not segments.
+  public static func GapSeconds() -> Float {
+    return 2.0;
+  }
+
+  // Without the plugin: a phase shorter than this on a station that has
+  // jingles is counted as a jingle [inferred; announcements run longer].
+  public static func JingleMaxSeconds() -> Float {
+    return 20.0;
+  }
+
+  // Jingle-first: how long the receiver may keep reporting the song before
+  // the request counts as refused, and the longest jingle phase.
+  public static func JingleConfirmSeconds() -> Float {
+    return 2.5;
+  }
+
+  public static func JingleTimeoutSeconds() -> Float {
+    return 25.0;
+  }
+
+  // CBXSegmentKind of an announcement on a station with this host.
+  public static func SpeakerKind(speaker: Int32) -> Int32 {
+    if speaker == 1 || speaker == 3 || speaker == 4 {
+      return 3;
+    }
+    if speaker == 0 {
+      return 1;
+    }
+    return 0;
+  }
+
+  // What to count for a finished phase (CBXSegmentKind value), -1 = nothing.
+  // blipSeen: the plugin saw one of the station's jingles during the phase
+  // (already counted then; a long phase also held an announcement).
+  // pluginWatches: the plugin watches the jingles, so length alone never
+  // makes a jingle.
+  public static func ClassifyPhase(secs: Float, blipSeen: Bool, pluginWatches: Bool, hasBlips: Bool,
+    speaker: Int32) -> Int32 {
+    if secs < CBXSegmentLogic.GapSeconds() {
+      return -1;
+    }
+    if blipSeen {
+      if secs >= CBXSegmentLogic.JingleMaxSeconds() + 10.0 {
+        return CBXSegmentLogic.SpeakerKind(speaker);
+      }
+      return -1;
+    }
+    if hasBlips && !pluginWatches && secs < CBXSegmentLogic.JingleMaxSeconds() {
+      return 2;
+    }
+    return CBXSegmentLogic.SpeakerKind(speaker);
+  }
+
+  // Jingle-first on NEXT: option on, jingles not muted, the station has some,
+  // and a song is playing (during a segment NEXT just cuts it).
+  public static func WantsJingle(optionOn: Bool, adsOn: Bool, blipCount: Int32, songPlaying: Bool) -> Bool {
+    return optionOn && adsOn && blipCount > 0 && songPlaying;
+  }
+
+  // Uniform index for r in [0, 1); -1 for an empty list.
+  public static func PickIndex(count: Int32, r: Float) -> Int32 {
+    if count <= 0 {
+      return -1;
+    }
+    return Min(Max(FloorF(r * Cast<Float>(count)), 0), count - 1);
+  }
+
+  public static func KindName(kind: Int32) -> String {
+    switch kind {
+      case 1:
+        return "news";
+      case 2:
+        return "jingle";
+      case 3:
+        return "DJ talk";
+      default:
+        break;
+    }
+    return "other";
+  }
+
+  public static func AgoText(secs: Float) -> String {
+    let s: Int32 = Max(FloorF(secs), 0);
+    if s < 60 {
+      return "just now";
+    }
+    let minutes: Int32 = s / 60;
+    if minutes < 60 {
+      return IntToString(minutes) + " min ago";
+    }
+    return IntToString(minutes / 60) + " h " + IntToString(minutes % 60) + " min ago";
+  }
+
+  // One part of the status line: "News 2 (14 min ago)" or "News 0".
+  public static func Part(name: String, count: Int32, last: Float, now: Float, extra: String) -> String {
+    if count <= 0 {
+      return name + " 0";
+    }
+    return name + " " + IntToString(count) + " (" + CBXSegmentLogic.AgoText(now - last) + extra + ")";
+  }
+
+  // counts / last indexed by CBXSegmentKind (0 other, 1 news, 2 jingle,
+  // 3 DJ talk); requested = jingles started by NEXT.
+  public static func StatusLine(counts: array<Int32>, last: array<Float>, requested: Int32, now: Float) -> String {
+    if ArraySize(counts) < 4 || ArraySize(last) < 4 {
+      return "";
+    }
+    let extra: String = requested > 0 ? ", " + IntToString(requested) + " on NEXT" : "";
+    let line: String = "This session:  " +CBXSegmentLogic.Part("Jingles", counts[2], last[2], now, extra)
+      + "  |  " + CBXSegmentLogic.Part("News", counts[1], last[1], now, "") + "  |  "
+      + CBXSegmentLogic.Part("DJ talk", counts[3], last[3], now, "");
+    if counts[0] > 0 {
+      line = line + "  |  " + CBXSegmentLogic.Part("Other", counts[0], last[0], now, "");
+    }
+    return line;
+  }
+}
+
+// Counters for the menu's status line (one per game session).
+public class CBXSegmentStats {
+  public let counts: array<Int32>;
+  public let last: array<Float>;
+  public let requested: Int32;
+
+  public static func Create() -> ref<CBXSegmentStats> {
+    let s: ref<CBXSegmentStats> = new CBXSegmentStats();
+    s.counts = [0, 0, 0, 0];
+    s.last = [0.0, 0.0, 0.0, 0.0];
+    return s;
+  }
+
+  public func Count(kind: Int32, now: Float, requested: Bool) {
+    if kind < 0 || kind >= ArraySize(this.counts) {
+      return;
+    }
+    this.counts[kind] += 1;
+    this.last[kind] = now;
+    if requested {
+      this.requested += 1;
+    }
+  }
+
+  public func Line(now: Float) -> String {
+    return CBXSegmentLogic.StatusLine(this.counts, this.last, this.requested, now);
   }
 }

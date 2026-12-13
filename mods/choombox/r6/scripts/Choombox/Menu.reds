@@ -497,6 +497,8 @@ public class CBXMenu extends InGamePopup {
   private let m_scrollPressY: Float;
   private let m_description: wref<inkText>;
   private let m_descriptionText: String;
+  private let m_segStatus: wref<inkText>;
+  private let m_segStatusText: String;
   private let m_receiverText: String;
   private let m_stationText: String;
   private let m_titleText: String;
@@ -620,6 +622,10 @@ public class CBXMenu extends InGamePopup {
     this.MakeScrollbar(body);
     this.m_description = CBXUI.Text(body, "", 28, n"Medium", 0.0, 1084.0, CBXUI.Grey(), CBXUI.ColorStyle(),
       n"MainColors.Grey");
+    // 0.3.4: what played between songs in this session.
+    this.m_segStatus = CBXUI.Text(body, "", 24, n"Medium", 0.0, 1130.0, CBXUI.MildBlue(), CBXUI.ColorStyle(),
+      n"");
+    this.m_segStatus.SetOpacity(0.9);
     this.m_playEnum = -1;
     this.m_playTrack = -1;
     this.m_trackShown = -1;
@@ -1020,6 +1026,20 @@ public class CBXMenu extends InGamePopup {
     this.m_scroll.SetRange(this.m_offset, CBXMenu.VisibleRows(), total);
     this.DrawRows();
     this.DescribeCursor();
+    this.UpdateSegmentStatus();
+  }
+
+  // 0.3.4: status line (cached; the text changes at most once a minute or on
+  // a new segment).
+  private func UpdateSegmentStatus() {
+    if !IsDefined(this.m_segStatus) || !IsDefined(this.m_system) {
+      return;
+    }
+    let text: String = this.m_system.SegmentStatus();
+    if NotEquals(text, this.m_segStatusText) {
+      this.m_segStatusText = text;
+      this.m_segStatus.SetText(text);
+    }
   }
 
   // Called by the director tick while the menu is open (every 0.5 s): one
@@ -1035,6 +1055,7 @@ public class CBXMenu extends InGamePopup {
       this.DrawRows();
     }
     this.UpdateTrackBar();
+    this.UpdateSegmentStatus();
   }
 
   // STOP while a radio plays, PLAY while it is off (cached look and text).
@@ -1525,7 +1546,7 @@ public class CBXMenu extends InGamePopup {
       case 32:
         return "DJ talk: host chatter between songs (Stanley, Maximum Mike, Ash, Kurtz). Click to switch on or off.";
       case 21:
-        return "Skip to the next song (the selected mode decides which).";
+        return "Skip to the next song (the selected mode decides which; optionally a station jingle first).";
       case 24:
       case 25:
       case 50:

@@ -40,6 +40,28 @@ public abstract class CBXSeek {
     return n;
   }
 
+  // 0.3.4: the stations' jingle events, so the status line sees them start.
+  public static func WatchBlips(catalog: ref<CBXCatalog>) -> Int32 {
+    if !IsDefined(catalog) || !CBXSeek.Available() {
+      return 0;
+    }
+    let n: Int32 = 0;
+    for st in catalog.stations {
+      for b in st.blips {
+        if CPRadioNative.Watch(NameToString(b)) {
+          n += 1;
+        }
+      }
+    }
+    return n;
+  }
+
+  // A watched event has a live instance (length reported or position known).
+  public static func IsLive(eventName: CName) -> Bool {
+    let name: String = NameToString(eventName);
+    return CPRadioNative.Duration(name) > 0 || CPRadioNative.Position(name) >= 0;
+  }
+
   public static func Position(eventName: CName) -> Int32 {
     return CPRadioNative.Position(NameToString(eventName));
   }
@@ -65,6 +87,14 @@ public abstract class CBXSeek {
 
   public static func WatchCatalog(catalog: ref<CBXCatalog>) -> Int32 {
     return 0;
+  }
+
+  public static func WatchBlips(catalog: ref<CBXCatalog>) -> Int32 {
+    return 0;
+  }
+
+  public static func IsLive(eventName: CName) -> Bool {
+    return false;
   }
 
   public static func Position(eventName: CName) -> Int32 {

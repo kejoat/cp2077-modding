@@ -140,6 +140,26 @@ public class CBXSystem extends ScriptableSystem {
   private let m_volumeChanged: Bool;
   private let m_menuRefreshPending: Bool;
   private let m_requests: wref<inkISystemRequestsHandler>;
+  // 0.3.4: what played between songs in this session (menu status line).
+  private let m_stats: ref<CBXSegmentStats>;
+  // A phase in which the receiver reports no known track.
+  private let m_phaseActive: Bool;
+  private let m_phaseStart: Float;
+  private let m_phaseBlip: Bool;
+  private let m_phaseRequested: Bool;
+  // One of the current station's jingles is live (plugin only).
+  private let m_blipLive: Bool;
+  // 0.3.4 jingle-first on NEXT: 0 idle, 1 requested (waiting for it to
+  // start), 2 playing (until the station starts its next song).
+  private let m_jingleStage: Int32;
+  private let m_jingleName: CName;
+  private let m_jingleStation: Int32;
+  private let m_jingleTime: Float;
+  private let m_jingleOldHash: Uint64;
+  private let m_jinglePick: Int32;
+  private let m_jingleSeen: Bool;
+  private let m_jingleEnded: Bool;
+  private let m_jingleEndTime: Float;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -152,6 +172,9 @@ public class CBXSystem extends ScriptableSystem {
     this.m_requestedTrack = -1;
     this.m_pendingTrack = -1;
     this.m_lastOnEnum = -1;
+    this.m_jingleStation = -1;
+    this.m_jinglePick = -1;
+    this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
       this.m_service.AttachSystem(this);
     }
@@ -321,6 +344,9 @@ public class CBXSystem extends ScriptableSystem {
       this.m_lastOn = false;
       this.m_lastStation = -1;
       this.m_lastHash = 0ul;
+      this.m_phaseActive = false;
+      this.m_blipLive = false;
+      this.EndJingle("radio off");
       if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
         CBXDebug(s, "hop: radio did not come on, request dropped");
         this.m_pendingTrack = -1;
@@ -360,6 +386,15 @@ public class CBXSystem extends ScriptableSystem {
       this.m_lastHash = hash;
       this.m_lastTrack = IsDefined(t) ? t.index : -1;
       this.m_segmentActive = !IsDefined(t);
+      // 0.3.4: a phase cut by tuning is not classified; one tuned into starts now.
+      this.m_phaseActive = false;
+      this.m_blipLive = false;
+      if st.stationEnum != this.m_jingleStation {
+        this.EndJingle("station changed");
+      }
+      if !IsDefined(t) {
+        this.BeginPhase(now);
+      }
       // An OFF track found playing on a station just tuned in is replaced too.
       if IsDefined(t) && Equals(t.state, CBXTrackState.Off)
         && !(s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
@@ -372,6 +407,11 @@ public class CBXSystem extends ScriptableSystem {
       }
       return true;
     }
+    let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
+    this.PollBlips(station, now);
+    if this.m_jingleStage > 0 {
+      this.UpdateJingle(hash, now);
+    }
     if hash == this.m_lastHash {
       return true;
     }
@@ -381,11 +421,16 @@ public class CBXSystem extends ScriptableSystem {
       this.m_segmentActive = true;
       this.m_lastTrack = -1;
       CBXDebug(s, "segment/none: \"" + NameToString(st.trackName) + "\" on " + NameToString(st.audioName));
+      if !this.m_phaseActive {
+        this.BeginPhase(now);
+      }
       return true;
     }
     let afterSegment: Bool = this.m_segmentActive;
     this.m_segmentActive = false;
     this.m_lastTrack = track.index;
+    this.EndPhase(station, now);
+    this.EndJingle("the station started its next song: " + track.title);
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
       CBXDebug(s, "ours: " + track.title);
       this.m_requestedTrack = -1;
@@ -545,6 +590,170 @@ public class CBXSystem extends ScriptableSystem {
     }
   }
 
+  // ------------------------------------------------------------ between songs (0.3.4)
+
+  private func BeginPhase(now: Float) {
+    this.m_phaseActive = true;
+    this.m_phaseStart = now;
+    this.m_phaseBlip = this.m_blipLive;
+    this.m_phaseRequested = this.m_jingleStage > 0;
+  }
+
+  // The next song started: count what played in between.
+  private func EndPhase(station: ref<CBXStation>, now: Float) {
+    if !this.m_phaseActive {
+      return;
+    }
+    this.m_phaseActive = false;
+    let s: ref<CBXSettings> = this.Settings();
+    let secs: Float = now - this.m_phaseStart;
+    let hasBlips: Bool = IsDefined(station) && ArraySize(station.blips) > 0;
+    let speaker: Int32 = IsDefined(station) ? station.speaker : 5;
+    let plugin: Bool = this.m_service.BlipsWatched();
+    let kind: Int32 = CBXSegmentLogic.ClassifyPhase(secs, this.m_phaseBlip, plugin, hasBlips, speaker);
+    let length: String = FloatToStringPrec(secs, 1) + " s";
+    if kind < 0 {
+      if secs >= CBXSegmentLogic.GapSeconds() {
+        CBXDebug(s, "between songs: " + length + ", the jingle seen by the plugin (counted when it started)");
+      }
+      return;
+    }
+    let requested: Bool = kind == 2 && this.m_phaseRequested;
+    this.m_stats.Count(kind, now, requested);
+    let how: String;
+    if kind == 2 {
+      how = "short phase on a station with jingles" + (requested ? ", requested by NEXT" : "");
+    } else {
+      how = "from the station's host (speaker " + IntToString(speaker) + ")" + (this.m_phaseBlip ? " after a jingle" : "");
+    }
+    CBXDebug(s, "between songs: " + CBXSegmentLogic.KindName(kind) + " (" + length + ", " + how + ") [counts: "
+      + this.m_stats.Line(now) + "]");
+  }
+
+  // Plugin only: is one of the station's jingles playing? Counted when it starts.
+  private func PollBlips(station: ref<CBXStation>, now: Float) {
+    if !IsDefined(station) || ArraySize(station.blips) == 0 || !this.m_service.BlipsWatched() {
+      this.m_blipLive = false;
+      return;
+    }
+    let live: Bool = false;
+    let name: CName;
+    for b in station.blips {
+      if !live && CBXSeek.IsLive(b) {
+        live = true;
+        name = b;
+      }
+    }
+    if live && this.m_phaseActive {
+      this.m_phaseBlip = true;
+    }
+    if live && this.m_jingleStage > 0 && Equals(name, this.m_jingleName) {
+      this.m_jingleSeen = true;
+    }
+    if live && !this.m_blipLive {
+      let requested: Bool = this.m_jingleStage > 0 && Equals(name, this.m_jingleName);
+      this.m_stats.Count(2, now, requested);
+      CBXDebug(this.Settings(), "between songs: jingle " + NameToString(name) + " on " + NameToString(station.audioName)
+        + (requested ? " (requested by NEXT)" : " (played by the game)") + ", length "
+        + IntToString(CBXSeek.Duration(name)) + " ms [counts: " + this.m_stats.Line(now) + "]");
+    }
+    this.m_blipLive = live;
+  }
+
+  // For the menu.
+  public func SegmentStatus() -> String {
+    if !IsDefined(this.m_stats) {
+      return "";
+    }
+    return this.m_stats.Line(this.Now());
+  }
+
+  // NEXT with "play a station jingle first": asks the station to play one of
+  // its jingles now (RequestSongOnRadioStation with the jingle event); the
+  // station then starts its next song by itself, which the usual natural
+  // transition handles. The skip draw is kept as the fallback. [Unverified
+  // whether the game plays a non-song event this way; the log tells.]
+  private func StartJingle(st: ref<CBXReceiverState>, current: ref<CBXTrack>, pick: Int32) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
+    if !IsDefined(station) || pick < 0 || pick >= ArraySize(catalog.tracks) {
+      return false;
+    }
+    let fallback: ref<CBXTrack> = catalog.tracks[pick];
+    if !CBXSegmentLogic.WantsJingle(s.jingleOnNext, s.adsOn, ArraySize(station.blips), IsDefined(current)) {
+      return false;
+    }
+    let i: Int32 = CBXSegmentLogic.PickIndex(ArraySize(station.blips), RandF());
+    if i < 0 {
+      return false;
+    }
+    let blip: CName = station.blips[i];
+    this.m_jingleStage = 1;
+    this.m_jingleName = blip;
+    this.m_jingleStation = st.stationEnum;
+    this.m_jingleTime = this.Now();
+    this.m_jingleOldHash = NameToHash(st.trackName);
+    this.m_jinglePick = pick;
+    this.m_jingleSeen = false;
+    this.m_jingleEnded = false;
+    GameInstance.GetAudioSystem(this.GetGameInstance()).RequestSongOnRadioStation(station.audioName, blip);
+    CBXDebug(s, "jingle-first: requested " + NameToString(blip) + " on " + NameToString(station.audioName)
+      + " (fallback song: " + fallback.title + ")");
+    if s.skipToast {
+      this.Toast(station.displayName + "  -  station jingle");
+    }
+    return true;
+  }
+
+  private func UpdateJingle(hash: Uint64, now: Float) {
+    let s: ref<CBXSettings> = this.Settings();
+    let age: Float = now - this.m_jingleTime;
+    let plugin: Bool = this.m_service.BlipsWatched();
+    if this.m_jingleStage == 1 {
+      if this.m_jingleSeen || (!plugin && hash != this.m_jingleOldHash) {
+        this.m_jingleStage = 2;
+        CBXDebug(s, "jingle-first: playing after " + FloatToStringPrec(age, 2) + " s ("
+          + (plugin ? "seen by the plugin" : "the receiver no longer reports the song") + ")");
+        return;
+      }
+      if age > CBXSegmentLogic.JingleConfirmSeconds() {
+        this.JingleFallback(plugin ? "the jingle did not start" : "the receiver still reports the song");
+      }
+      return;
+    }
+    if plugin && this.m_jingleSeen && !this.m_blipLive {
+      if !this.m_jingleEnded {
+        this.m_jingleEnded = true;
+        this.m_jingleEndTime = now;
+        CBXDebug(s, "jingle-first: jingle ended after " + FloatToStringPrec(age, 1) + " s");
+      } else {
+        if now - this.m_jingleEndTime > 3.0 {
+          this.JingleFallback("no song 3 s after the jingle");
+        }
+      }
+      return;
+    }
+    if age > CBXSegmentLogic.JingleTimeoutSeconds() {
+      this.JingleFallback("no song within " + FloatToStringPrec(CBXSegmentLogic.JingleTimeoutSeconds(), 0) + " s");
+    }
+  }
+
+  private func JingleFallback(reason: String) {
+    let pick: Int32 = this.m_jinglePick;
+    this.m_jingleStage = 0;
+    CBXDebug(this.Settings(), "jingle-first: " + reason + "; playing the next song directly");
+    this.Play(pick, "skip");
+  }
+
+  private func EndJingle(reason: String) {
+    if this.m_jingleStage == 0 {
+      return;
+    }
+    this.m_jingleStage = 0;
+    CBXDebug(this.Settings(), "jingle-first: done (" + reason + ")");
+  }
+
   // ------------------------------------------------------------ playing
 
   // Plays a track now: on the current station, or after hopping there.
@@ -619,6 +828,9 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: radio is off");
       return;
     }
+    // 0.3.4: NEXT during a requested jingle cuts it (no second jingle).
+    let jinglePending: Bool = this.m_jingleStage > 0;
+    this.EndJingle("NEXT pressed again");
     let current: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
     if !IsDefined(current) {
@@ -637,6 +849,9 @@ public class CBXSystem extends ScriptableSystem {
     }
     if pick < 0 || pick == currentIdx {
       this.Toast("Choombox: nothing to skip to on this station");
+      return;
+    }
+    if !jinglePending && this.StartJingle(st, current, pick) {
       return;
     }
     this.Play(pick, "skip");

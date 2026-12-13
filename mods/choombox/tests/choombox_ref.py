@@ -5,7 +5,7 @@
 Mirrors, function by function (snake_case here):
   - r6/scripts/Choombox/Selector.reds  (CBXSelector)
   - r6/scripts/Choombox/Codec.reds     (CBXCodec, CBXPlaylist)
-  - r6/scripts/Choombox/Segments.reds  (CBXSegments.Classify)
+  - r6/scripts/Choombox/Segments.reds  (CBXSegments.Classify, CBXSegmentLogic)
   - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic)
 redscript uses 32-bit floats; the tests avoid values where that matters.
 """
@@ -358,3 +358,72 @@ def segments_to_save(stored: list[bool], wanted: list[bool]) -> list[int]:
     """Indices (news, ads, DJ talk) whose Mod Settings value must be rewritten
     (CBXStoreLogic.BoolDiffers per value: compare before write)."""
     return [i for i, (a, b) in enumerate(zip(stored, wanted)) if a != b]
+
+
+# -------------------------------------------------- between songs (0.3.4)
+# Mirrors CBXSegmentLogic in Segments.reds.
+
+GAP_SECONDS = 2.0
+JINGLE_MAX_SECONDS = 20.0
+JINGLE_CONFIRM_SECONDS = 2.5
+JINGLE_TIMEOUT_SECONDS = 25.0
+
+
+def speaker_kind(speaker: int) -> int:
+    if speaker in (1, 3, 4):
+        return KIND_DJ
+    if speaker == 0:
+        return KIND_NEWS
+    return KIND_OTHER
+
+
+def classify_phase(secs: float, blip_seen: bool, plugin_watches: bool, has_blips: bool, speaker: int) -> int:
+    """Kind to count for a finished non-song phase, -1 = nothing."""
+    if secs < GAP_SECONDS:
+        return -1
+    if blip_seen:
+        return speaker_kind(speaker) if secs >= JINGLE_MAX_SECONDS + 10.0 else -1
+    if has_blips and not plugin_watches and secs < JINGLE_MAX_SECONDS:
+        return KIND_ADS
+    return speaker_kind(speaker)
+
+
+def wants_jingle(option_on: bool, ads_on: bool, blip_count: int, song_playing: bool) -> bool:
+    return option_on and ads_on and blip_count > 0 and song_playing
+
+
+def pick_index(count: int, r: float) -> int:
+    if count <= 0:
+        return -1
+    return min(max(math.floor(r * count), 0), count - 1)
+
+
+def kind_name(kind: int) -> str:
+    return {KIND_NEWS: "news", KIND_ADS: "jingle", KIND_DJ: "DJ talk"}.get(kind, "other")
+
+
+def ago_text(secs: float) -> str:
+    s = max(math.floor(secs), 0)
+    if s < 60:
+        return "just now"
+    minutes = s // 60
+    if minutes < 60:
+        return f"{minutes} min ago"
+    return f"{minutes // 60} h {minutes % 60} min ago"
+
+
+def part(name: str, count: int, last: float, now: float, extra: str) -> str:
+    if count <= 0:
+        return f"{name} 0"
+    return f"{name} {count} ({ago_text(now - last)}{extra})"
+
+
+def status_line(counts: list[int], last: list[float], requested: int, now: float) -> str:
+    if len(counts) < 4 or len(last) < 4:
+        return ""
+    extra = f", {requested} on NEXT" if requested > 0 else ""
+    line = ("This session:  " + part("Jingles", counts[2], last[2], now, extra) + "  |  "
+            + part("News", counts[1], last[1], now, "") + "  |  " + part("DJ talk", counts[3], last[3], now, ""))
+    if counts[0] > 0:
+        line += "  |  " + part("Other", counts[0], last[0], now, "")
+    return line
