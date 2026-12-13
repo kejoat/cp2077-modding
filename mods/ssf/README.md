@@ -6,7 +6,7 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.1, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.2, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0
 changes (toolbar order, sort list position, filters panel look, four new screens), the 0.3.0 cyberware chooser, the
 0.4.0 screens (item chooser, wardrobe, messages) and the 0.4.1 toolbar positions (on top of every list) are **not yet
@@ -39,7 +39,9 @@ gameplay without a mouse cursor, so a search box there needs a different input a
   each pane's filter buttons; crafting (both tabs): a row between the filter buttons and the list (Search > Sort);
   journal: between the quest type buttons and the list; shards and messages: at the top of the list.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
-  - Matches item **names**; a setting extends it to **descriptions**.
+  - Matches item **names and the item type** as the tile shows it ("sniper rifle", "power", clothing slot,
+    "cyberware"); journal quests: title and the objective line of the list entry. A setting extends it to
+    **descriptions** (quests: journal description and all objectives).
   - Not case-sensitive. Several words must all match (`kang tao smart`).
   - `-word` excludes a word (`pistol -iconic`), quotes keep a phrase together (`"power suppressor"`).
   - Click the box or press **Ctrl+F** to type; **Enter** or a click elsewhere leaves the box and keeps the text;
@@ -60,7 +62,7 @@ gameplay without a mouse cursor, so a search box there needs a different input a
   - The button shows the number of active filters; a count "shown / total" sits next to it.
 - **Cyberware chooser** (pick a body slot in the inventory's Cyberware tab or at a ripperdoc): the toolbar sits above
   the list and shows while the list is open.
-  - Search by name; with "Search descriptions too" also the description and the effect lines of the tooltip.
+  - Search by name and item type; with "Search descriptions too" also the description and the effect lines of the tooltip.
   - Sort button with its own list: default order (your items, then the ripperdoc's stock), name, quality, capacity
     cost, armor, price, each both ways.
   - Filters: Quality (+ "+ / ++ only"); State: Iconic, Upgradable (a higher quality of it exists; the game upgrades

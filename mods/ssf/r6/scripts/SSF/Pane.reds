@@ -57,6 +57,8 @@ public class SSFPane {
   public let kind: SSFViewKind;
   public let query: ref<SSFQuery>;
   public let searchDescriptions: Bool;
+  // Nested lists (database, shards): the virtual list, reset after a search change
+  public let nestedList: wref<VirtualNestedListController>;
   // Set by FilterItem (the visible count may have changed); the toolbar's
   // count poll reads and clears it. FilterItem itself starts nothing.
   public let countDirty: Bool;
@@ -136,7 +138,7 @@ public class SSFPane {
     p.m_gridView = view;
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) && svc.GetSettings().rememberFilters {
-      p.query.facets = svc.RememberedMask(SSFPaneId.ItemChooser);
+      p.query.facets = svc.RememberedMask(SSFPaneId.ItemChooser) & (SSFFacet.AllMask() - SSFFacet.Equipped());
     }
     view.ssf_pane = p;
     SSFDebug("attached to the item chooser list");
@@ -389,9 +391,28 @@ public class SSFPane {
     if this.query.SetText(text) {
       this.m_levelsValid = false;
       this.ApplyFilter();
+      this.ResetNestedList();
       SSFDebug(SSFPanes.Label(this.id) + ": search '" + this.query.text + "', "
         + IntToString(ArraySize(this.query.includes)) + " words, " + IntToString(ArraySize(this.query.excludes))
         + " excluded, " + IntToString(this.Visible()) + " of " + IntToString(this.Total()) + " shown");
+    }
+  }
+
+  // The filter changes how many rows the nested list has, and with it which
+  // row a selection or toggle index points at; the virtual list then keeps
+  // stale row widgets (blank frames, labels at the wrong place, 0.4.2). After
+  // a search change the selection and toggle are dropped and the list goes to
+  // the top, as after a category change. The expanded groups are not touched
+  // (vanilla's toggled levels), so clearing the search restores them.
+  public func ResetNestedList() {
+    let list: wref<VirtualNestedListController> = this.nestedList;
+    if !IsDefined(list) || !this.IsNested() {
+      return;
+    }
+    list.UnSelectCurrentItem();
+    list.UnToggleCurrentItem();
+    if list.GetDataSize() > 0 {
+      list.ScrollToIndex(0u);
     }
   }
 

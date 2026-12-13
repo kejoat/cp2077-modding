@@ -600,7 +600,8 @@ class DropdownPlacementTests(unittest.TestCase):
 class ToolbarWidthTests(unittest.TestCase):
     def test_vendor_pane_fits(self):
         w = R.box_width(1378.0, 450.0, 432.0, True)
-        self.assertEqual(w, 450.0)
+        # 0.4.2: the fixed 180 px count leaves 434 px for the box (was 450 with the 150 px reserve)
+        self.assertEqual(w, 434.0)
         total = w + R.GAP + 432.0 + R.GAP + R.FILTER_W + R.GAP + R.COUNT_RESERVE
         self.assertLessEqual(total, 1378.0)
 
@@ -615,8 +616,8 @@ class ToolbarWidthTests(unittest.TestCase):
     def test_script_constants(self):
         tb = read_script("Toolbar.reds")
         for line in ("public static func Gap() -> Float = 24.0;", "public static func FilterWidth() -> Float = 260.0;",
-                     "public static func CountReserve() -> Float = 150.0;",
-                     "public static func MinBoxWidth() -> Float = 250.0;",
+                     "public static func CountReserve() -> Float = 180.0;",
+                     "public static func MinBoxWidth() -> Float = 220.0;",
                      "this.m_input.SetWidth(MinF(wanted, room));"):
             self.assertIn(line, tb)
 
@@ -783,13 +784,8 @@ class ToolbarOnTopTests(unittest.TestCase):
             self.assertIn(line, v)
 
     def test_lists_keep_their_bottom_edge(self):
-        # quests: inserted with a 20 px top margin; shards and messages: canvas top, list pushed down
+        # quests (0.4.2) draw over the tab row and need no shrink; shards and messages: canvas top, list pushed down
         for shift, script, lines in (
-                (R.row_shift(R.QUEST_TOP, 0.0), "Journal.reds",
-                 ("place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(place.topMargin, 0.0), 0.0);",
-                  'place.AddShrink(SSFLayout.FindAncestor(virtualList, n"questLisScrollArea", 2));',
-                  'place.AddShrink(row.GetWidgetByPathName(n"gradMask"));',
-                  'place.AddShrink(row.GetWidgetByPathName(n"questsSlider"));')),
                 (R.row_shift(0.0, R.SHARDS_GAP), "Journal.reds",
                  ("let shift: Float = SSFRowMath.Shift(0.0, 30.0);", "place.AddPush(list, listMargin.top + shift);",
                   'place.AddShrink(SSFLayout.FindAncestor(virtualList, n"scrollarea", 2));',
@@ -895,7 +891,26 @@ class CyberwareTests(unittest.TestCase):
                 self.assertLessEqual(186 + rows * 62, 1060 - 120, col)  # fits above Reset / Close
         self.assertEqual([i for i, _ in R.facet_layout("backpack", False)], list(range(23)))
         self.assertEqual([i for i, _ in R.facet_layout("vendor_stock", True)], list(range(24)))
+        # the item chooser never lists equipped items (0.4.2)
+        self.assertEqual([i for i, _ in R.facet_layout("item_chooser", False)], [i for i in range(23) if i != 17])
+        types = read_script("Types.reds")
+        self.assertIn("let showEquipped: Bool = NotEquals(pane, SSFPaneId.ItemChooser);", types)
+        self.assertIn("(k != 17 || showEquipped)", types)
+        pane = read_script("Pane.reds")
+        self.assertIn("RememberedMask(SSFPaneId.ItemChooser) & (SSFFacet.AllMask() - SSFFacet.Equipped())", pane)
         self.assertEqual(R.facet_headers("cyberware"), ["QUALITY", "STATE", "AVAILABILITY"])
+
+    def test_item_data_names_are_localized(self):
+        # InventoryItemData holds names and descriptions as loc keys
+        # (LocKeyToString); upgrades, item chooser and wardrobe found nothing (0.4.2)
+        row = read_script("Row.reds")
+        text = read_script("TextRows.reds")
+        self.assertIn("UTF8StrLower(SSFTextRows.Loc(InventoryItemData.GetName(w.ItemData)))", row)
+        self.assertIn("SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData))", row)
+        self.assertIn("SSFTextRows.Loc(InventoryItemData.GetName(upgrade.inventoryItem))", text)
+        self.assertIn("SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem))", text)
+        for src in (row, text):
+            self.assertNotRegex(src, r"(?<!Loc\()InventoryItemData\.Get(Name|Description)\(")
 
     def test_panel_layout_matches_the_script(self):
         types = read_script("Types.reds")
@@ -1170,3 +1185,124 @@ class Version040Tests(unittest.TestCase):
         none = none[:none.index("return 0;")]
         self.assertIn("case SSFViewKind.Wardrobe:", none)
         self.assertIn("case SSFViewKind.Messages:", none)
+
+
+# ---------------------------------------------------------------- 0.4.2: toolbar row, type search, quest text
+
+class ToolbarStableTests(unittest.TestCase):
+    def test_count_has_fixed_width_so_nothing_shifts(self):
+        tb = read_script("Toolbar.reds")
+        create = tb[tb.index("protected cb func OnCreate()"):tb.index("private func MakeTimerWidget(")]
+        self.assertIn("count.SetFitToContent(false);", create)
+        self.assertIn("count.SetSize(Vector2(SSFToolbar.CountWidth(), 48.0));", create)
+        self.assertIn("public static func CountWidth() -> Float = 180.0;", tb)
+        self.assertEqual(R.COUNT_RESERVE, 180.0)
+        # "9999 / 9999" at 34 px (about 19 px a glyph) fits
+        self.assertLessEqual(8 * 18.0 + 2 * 8.0 + 12.0, 180.0)
+
+    def test_quest_toolbar_overlays_the_tab_row(self):
+        j = read_script("Journal.reds")
+        self.assertIn("SSFPlace.Overlay", j)
+        self.assertNotIn("AddShrink", j[j.index("questLogGameController)\nprotected cb func OnInitialize"):j.index("OnUninitialize")])
+        # list keeps its position: top + height + bottom of the toolbar = 0
+        for row in (60.0, 74.0, 80.0, 100.0):
+            top = -(row + 74.0) * 0.5
+            bottom = (row - 74.0) * 0.5
+            self.assertEqual(top + 74.0 + bottom, 0.0)
+        tb = read_script("Toolbar.reds")
+        self.assertIn("return inkMargin(0.0, -(rowHeight + h) * 0.5, right, (rowHeight - h) * 0.5);", tb)
+
+
+def item_search_text(name: str, type_label: str, evolution: str = "", description: str = "",
+                     with_description: bool = False) -> str:
+    """Model of SSFRowBuilder.WithType + the description part of Build."""
+    t = (evolution + " " + type_label).strip().lower() if (evolution or type_label) else ""
+    text = name.lower() + ("\n" + t if t else "")
+    if with_description and description:
+        text += "\n" + description.lower()
+    return text
+
+
+class TypeSearchTests(unittest.TestCase):
+    def test_sniper_finds_weapon_whose_name_has_no_type_word(self):
+        q = R.Query()
+        text = item_search_text("SPT32 Grad", "Sniper Rifle", "Power")
+        for word in ("sniper", "power", "rifle", "grad", "power sniper"):
+            q.set_text(word)
+            self.assertTrue(q.match_text(text), word)
+        q.set_text("tech")
+        self.assertFalse(q.match_text(text))
+        q.set_text("-sniper")
+        self.assertFalse(q.match_text(text))
+
+    def test_description_stays_behind_the_setting(self):
+        q = R.Query()
+        q.set_text("shiny")
+        self.assertFalse(q.match_text(item_search_text("Ashura", "Shotgun", "Tech", "A shiny gun")))
+        self.assertTrue(q.match_text(item_search_text("Ashura", "Shotgun", "Tech", "A shiny gun", True)))
+
+    def test_scripts_use_the_record_type_and_evolution(self):
+        row = read_script("Row.reds")
+        self.assertIn("GetLocalizedText(LocKeyToString(itemType.LocalizedType()))", row)
+        self.assertIn("UIItemsHelper.WeaponEvolutionText(weapon.Evolution().Type())", row)
+        self.assertEqual(row.count("SSFRowBuilder.WithType("), 2)
+        self.assertIn("SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()))", read_script("Cyberware.reds"))
+        tr = read_script("TextRows.reds")
+        self.assertIn("SSFRowBuilder.WithType(recipe.label, recipe.id)", tr)
+        self.assertIn("SSFRowBuilder.WithType(name, record)", tr)
+
+
+def quest_search_text(title: str, current_objective: str, journal_description: str = "",
+                      objectives: tuple[str, ...] = (), with_description: bool = False) -> str:
+    """Model of SSFTextRows.Quest."""
+    text = title + "\n" + current_objective
+    if with_description:
+        for t in (journal_description, *objectives):
+            if t:
+                text += "\n" + t
+    return text.lower()
+
+
+class QuestSearchTests(unittest.TestCase):
+    def test_objective_line_is_searched_by_default(self):
+        q = R.Query()
+        q.set_text("panam")
+        text = quest_search_text("Ghost Town", "Talk to Panam.", "Get out of the city.", ("Reach the Aldecaldos",))
+        self.assertTrue(q.match_text(text))
+        q.set_text("aldecaldos")
+        self.assertFalse(q.match_text(text))  # a later objective: only with the setting
+        self.assertTrue(q.match_text(quest_search_text("Ghost Town", "Talk to Panam.", "", ("Reach the Aldecaldos",), True)))
+        q.set_text("city")
+        self.assertFalse(q.match_text(text))
+
+    def test_script(self):
+        tr = read_script("TextRows.reds")
+        body = tr[tr.index("public static func Quest("):tr.index("// Database entry or shard")]
+        self.assertIn("quest.GetFirstObjective()", body)
+        self.assertIn("if IsDefined(pane) && pane.searchDescriptions {", body)
+        self.assertIn("JournalQuestDescription", body)
+        self.assertIn("while i < n {", body)
+        self.assertIn("SSFTextRows.Quest(data, pane)", read_script("Journal.reds"))
+
+
+class NestedListAndFocusTests(unittest.TestCase):
+    def test_search_change_resets_the_nested_list(self):
+        pane = read_script("Pane.reds")
+        body = pane[pane.index("public func SetSearch("):pane.index("public func SetFacets(")]
+        self.assertLess(body.index("this.ApplyFilter();"), body.index("this.ResetNestedList();"))
+        reset = pane[pane.index("public func ResetNestedList()"):pane.index("public func SetFacets(")]
+        for line in ("list.UnSelectCurrentItem();", "list.UnToggleCurrentItem();", "list.ScrollToIndex(0u);"):
+            self.assertIn(line, reset)
+        # the expanded groups (vanilla's toggled levels) are not touched, so clearing restores them
+        self.assertNotIn("ToggleLevel", reset)
+        self.assertNotIn("SetData", reset)
+        j = read_script("Journal.reds")
+        self.assertEqual(j.count("pane.nestedList = this.m_listController;"), 2)  # database and shards
+
+    def test_one_press_focuses_the_box(self):
+        tb = read_script("Toolbar.reds")
+        focus = tb[tb.index("public func Focus()"):tb.index("public func EndTyping()")]
+        self.assertIn("this.m_input.RequestSetFocus();", focus)
+        self.assertIn("this.StartTimer(this.m_focusTimer", focus)
+        self.assertIn("this.m_focusTries <= SSFToolbar.FocusTries()", focus)
+        self.assertIn("this.StopTimer(this.m_focusProxy, n\"OnFocusCheck\");", tb[tb.index("public func Detach("):])

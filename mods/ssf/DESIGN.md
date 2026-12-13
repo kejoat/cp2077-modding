@@ -312,7 +312,9 @@ TweakXL, CET and Native Settings UI are not needed.
    better-hacking, loot-and-crafting, Choombox, Netwatch Bypass, Cyberpsycho) as a design constraint.
 3. Input: **mouse + keyboard** in v1. Click the search box or press a focus key (default Ctrl+F, Input Loader); Esc
    clears it. Controller: sort/filter only, no search in v1.
-4. Search matches **names by default**; a Mod Settings toggle extends it to descriptions/body text.
+4. Search matches **names and the localized item type by default** (type label and, for weapons, the evolution, as
+   tile and tooltip show them; journal quests: title and the objective line of the list entry); a Mod Settings toggle
+   extends it to descriptions/body text (quests: journal description and all objectives). (0.4.2; was names only.)
 5. Sort/filter choices per view are remembered **globally**.
 
 ## Implementation notes (0.1.0, phase 1, 2026-12-12)
@@ -832,7 +834,7 @@ together with all other mods of this repository and Cyberware-EX 1.7.2; not seen
 | Backpack, database | in the category row | unchanged |
 | Vendor / stash panes | own row **above** the filter row, inside its 117 px top gap | own row **under** the filter row; the filter row's top margin drops from 117 to 21 (`SSFRowMath.RowTopInGap`), so the header keeps its height and the list does not move |
 | Crafting, upgrades | under the list (top margin -70, in the list's 75 px bottom gap) | row between `filtersRoot` and `slider_holder` (so the scroll bar stays aligned with the list); the list moves down 100 (80 + the column's 20 child margin) and uses the vacated 75 px gap: `list_holder`, `cache`, `scroll_area` and the scroll bar's `slider` get 25 px shorter (ends where the 0.4.0 toolbar ended) |
-| Journal quests | between the type buttons and the list (list moved down 100) | same place; `questLisScrollArea`, `gradMask`, `questsSlider` (1470 high, fixed) get 100 shorter, so the list keeps its bottom edge |
+| Journal quests (0.4.2: see the 0.4.2 section) | between the type buttons and the list (list moved down 100) | same place; `questLisScrollArea`, `gradMask`, `questsSlider` (1470 high, fixed) get 100 shorter, so the list keeps its bottom edge |
 | Shards | top of `list_wrapper`, list pushed down 110 | same; `scrollarea` and `scrollbar` (1600, fixed) get 110 shorter |
 | Messages | top of `container`, scroll area pushed down 90 | same; the scroll area gets 90 shorter, the scroll bar moves down 90 and gets 90 shorter |
 | Wardrobe | row above the slot name, grid 90 shorter | unchanged (now through `SSFRowMath`) |
@@ -869,3 +871,44 @@ Debug log on; check at the usual resolution and, if possible, at 16:9.
 7. Mod Settings > Screens: switch crafting off while the game runs, reopen: vanilla layout (list full height, sort
    button hidden on the crafting tab).
 8. No freeze opening or closing any screen; no new errors in the redscript log.
+
+## Implementation notes (0.4.2)
+
+- **Layout shift:** `count` was fit-to-content; the toolbar panel is fit-to-content too and right-anchored in some
+  places, so a shorter count text moved every element left of it. The count is a fixed 180 px box now
+  (`CountWidth`, `CountReserve`), minimum search box 220.
+- **Type text:** `SSFRowBuilder.TypeText(record)` = lower-cased `GetLocalizedText(LocKeyToString(ItemType().LocalizedType()))`
+  (what the tile's type label shows) plus, for `WeaponItem_Record`, the evolution text (`UIItemsHelper.WeaponEvolutionText`).
+  Appended to the row's search text after a newline; built once with the row.
+- **Quest text:** `SSFTextRows.Quest` = title + `GetFirstObjective().GetDescription()` (the line the list entry shows);
+  with the setting, `QuestLogUtils.UnpackRecursive` adds the quest description and every objective (bounded by 64
+  entries). Cached on `QuestListItemData`.
+- **Journal toolbar row (`SSFPlace.Overlay`):** the toolbar is still inserted into `holder` before `quest_list`, but its
+  margins are top = -(row + 74)/2, bottom = (row - 74)/2, so it takes no height and is drawn over the tab row (right
+  aligned, right margin = holder width - scroll bar right edge, measured; 0 if the layout is not arranged yet). The
+  tab row height is measured (80 fallback). The count is the first element. No shrink of the list parts.
+
+- **Focus:** `SSFToolbar.Focus` requests the focus and re-checks after 60 ms (`OnFocusCheck`, timer `ssf_t4`, at most 3
+  retries; stopped by `EndTyping` and `Detach`).
+- **Nested list reset:** `SSFPane.ResetNestedList` (after `ApplyFilter` in `SetSearch`, database and shards only):
+  `UnSelectCurrentItem`, `UnToggleCurrentItem`, `ScrollToIndex(0)`. Vanilla's own category change (`SetFilter`) is
+  `Filter`, `EnableSorting`, `Sort`, `DisableSorting` and nothing else; the stale selection / toggle index is the
+  suspected cause of the broken rows (unverified).
+
+### In-game test plan (0.4.2)
+
+1. Backpack, vendor, quests: type in the search box; the sort button, Filters button, count and box never move or
+   change width (also on focus and when the count goes from 3 digits to 1).
+2. Search "sniper" in the backpack: sniper rifles show (also "power", "tech", "smart"); "SPT32 Grad" is found by
+   "sniper". Repeat in vendor, stash, item chooser, cyberware chooser ("cyberware"), crafting.
+3. "Search descriptions too" off: description words do not match; on: they do.
+4. Journal quests: search box and counter in the tab row, right of the last tab, right edge on the scroll bar; no
+   extra row; the list is at its vanilla position and height. If the row overlaps the tabs or misses the scroll
+   bar, report the measured values (log lines).
+5. Quests: "panam" finds "Ghost Town" (objective "Talk to Panam."); a word only in a later objective needs the setting.
+6. Database, shards, messages: unchanged placement; no shift while typing.
+7. Database and shards: Ctrl+F focuses the box with a single press, repeated ten times (also right after opening the
+   screen and after clicking an entry).
+8. Database: expand "Vehicles", search a word, delete the text (backspace key by key and select-all + delete): the list
+   is intact (no blank frames, no stray labels), starts at the top, and the groups are expanded / collapsed as before
+   the search. Same in shards.

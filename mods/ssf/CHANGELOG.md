@@ -2,6 +2,42 @@
 
 # Changelog
 
+## 0.4.2 (unreleased)
+
+Owner feedback (issue #15). Compile-checked with redscript 0.5.32 and 1.0.5 (our files, 0 errors); not yet tested in
+the game.
+
+- **No more shifting while typing:** the counter ("571 / 571" -> "0 / 571") was fit-to-content, so the toolbar's
+  width changed with the text and everything right of the search box moved (the toolbar is right-anchored in some
+  views). The counter now has a fixed 180 px box (fits "9999 / 9999") with left-aligned text; the row's widths no
+  longer depend on content or focus. The minimum search box width is 220 px (was 250) so the cyberware chooser still
+  fits.
+- **Search matches the item type:** by default search covers the name plus the localized item type as the tile shows
+  it ("Sniper Rifle", clothing slot, "Cyberware", quickhack, ...) and, for weapons, the evolution ("Power", "Tech",
+  "Smart", "Blade", "Blunt"), so "sniper" finds "SPT32 Grad". Read once per item row from the item record. Applies to
+  backpack, vendor, stash, item chooser, cyberware chooser, crafting recipes and upgrades. Descriptions stay behind
+  "Search descriptions too".
+- **Journal quests:** the toolbar sits in the filter tab row, right of the last tab, right-aligned to the list's scroll
+  bar, with the counter left of the search box. The extra row is gone: the list is back at its vanilla position and
+  height (the 0.4.1 shrink is undone for this view). Position uses measured widgets with fallbacks; unverified in the
+  game. Database already sits in its category row; shards and messages have no tab row and are unchanged.
+- **Quest search** matches the title and the objective line shown in the list entry ("Talk to Panam."); with
+  "Search descriptions too" also the quest's journal description and all its objectives.
+- **Ctrl+F focuses with one press:** the focus request is checked after 60 ms and repeated (up to 3 times) if the vanilla
+  list or the key's own release took the focus back. Cause not seen in the game; this guards every view.
+- **Database and shards redraw:** after every search change (including clearing) the nested list drops its selection
+  and toggle (their indices pointed at other rows once the row count changed, leaving blank frames and stray labels)
+  and scrolls to the top, as vanilla's category change effectively does (vanilla: `Filter`, `Sort`; SSF did the same
+  and now also resets the virtual list). The expanded groups are vanilla's toggled levels, untouched by the search,
+  so clearing restores them.
+- **Upgrades, item chooser and wardrobe search found nothing:** the game keeps the name and description in
+  `InventoryItemData` as loc keys (`LocKeyToString`: "LocKey#123"), not as text, so not even one letter matched. They
+  are now localized before matching (and before sorting by name).
+- **Item chooser: no "Equipped" filter.** Vanilla never lists equipped items there (it asks for the slot's items with
+  "skip equipped"), so the filter could only show an empty list; a remembered Equipped bit is dropped too.
+- Tests: type and evolution search model, quest text model, fixed counter width, overlay margins cancel the toolbar's
+  height, localized item-data names, item chooser filter list.
+
 ## 0.4.1 (unreleased)
 
 Owner feedback (issue #15): the toolbar belongs on top of the list in every view, as in the backpack. Compile-checked

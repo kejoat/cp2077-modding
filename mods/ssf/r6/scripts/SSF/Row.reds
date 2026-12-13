@@ -56,6 +56,37 @@ public class SSFRow {
 }
 
 public abstract class SSFRowBuilder {
+  // The text a tile and tooltip show next to the name, lower case, read once
+  // per row: the localized item type ("Sniper Rifle", clothing slot,
+  // "Cyberware", ...) and, for weapons, the evolution ("Power", "Tech", ...).
+  // Searched by default together with the name (issue #15).
+  public static func TypeText(record: wref<Item_Record>) -> String {
+    if !IsDefined(record) {
+      return "";
+    }
+    let out: String = "";
+    let itemType: wref<ItemType_Record> = record.ItemType();
+    if IsDefined(itemType) {
+      out = GetLocalizedText(LocKeyToString(itemType.LocalizedType()));
+    }
+    let weapon: wref<WeaponItem_Record> = record as WeaponItem_Record;
+    if IsDefined(weapon) && IsDefined(weapon.Evolution()) {
+      let evo: String = UIItemsHelper.WeaponEvolutionText(weapon.Evolution().Type());
+      if StrLen(evo) > 0 {
+        out = GetLocalizedText(evo) + " " + out;
+      }
+    }
+    return UTF8StrLower(out);
+  }
+
+  public static func WithType(name: String, record: wref<Item_Record>) -> String {
+    let t: String = SSFRowBuilder.TypeText(record);
+    if StrLen(t) > 0 {
+      return name + "\n" + t;
+    }
+    return name;
+  }
+
   public static func Get(w: ref<WrappedInventoryItemData>, pane: ref<SSFPane>) -> ref<SSFRow> {
     if !IsDefined(w) {
       return null;
@@ -75,7 +106,7 @@ public abstract class SSFRowBuilder {
     }
     let row: ref<SSFRow> = new SSFRow();
     row.name = UTF8StrLower(item.GetName());
-    row.search = row.name;
+    row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()));
     if IsDefined(pane) && pane.searchDescriptions {
       let desc: String = item.GetDescription();
       if StrLen(desc) > 0 {
@@ -123,10 +154,12 @@ public abstract class SSFRowBuilder {
     }
     let id: ItemID = InventoryItemData.GetID(w.ItemData);
     let gid: ref<gameItemData> = InventoryItemData.GetGameItemData(w.ItemData);
-    row.name = UTF8StrLower(InventoryItemData.GetName(w.ItemData));
-    row.search = row.name;
+    // InventoryItemData keeps the name and description as loc keys
+    // ("LocKey#123", LocKeyToString in InventoryDataManagerV2), not as text.
+    row.name = UTF8StrLower(SSFTextRows.Loc(InventoryItemData.GetName(w.ItemData)));
+    row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(id));
     if IsDefined(pane) && pane.searchDescriptions {
-      let desc: String = InventoryItemData.GetDescription(w.ItemData);
+      let desc: String = SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData));
       if StrLen(desc) > 0 {
         row.search = row.search + "\n" + UTF8StrLower(StrLeft(desc, SSFTextRows.MaxDescription()));
       }

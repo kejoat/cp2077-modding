@@ -39,7 +39,7 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   pane.countDirty = true;
   let result: Bool = pass;
   if pass && pane.query.HasSearch() {
-    result = pane.query.MatchText(SSFTextRows.Quest(data));
+    result = pane.query.MatchText(SSFTextRows.Quest(data, pane));
   }
   pane.LeaveHook();
   return result;
@@ -133,22 +133,32 @@ protected cb func OnInitialize() -> Bool {
   if !svc.BeginSetup() {
     return result;
   }
-  // holder = [type buttons] [quest_list]: the toolbar goes in between. The
-  // list's parts (scroll area, mask, scroll bar: 1470 high, fixed) get
-  // shorter by the row, so the list's bottom edge stays (0.4.1).
+  // holder = [type buttons row] [quest_list]. The toolbar is inserted before
+  // the list but drawn over the type buttons row (negative margins cancel its
+  // height, so the list keeps its vanilla position and height, 0.4.2), right
+  // of the last tab and right-aligned to the list's scroll bar.
   let virtualList: wref<inkWidget> = inkWidgetRef.Get(this.m_virtualList);
   let holder: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"holder", 4);
   let row: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"quest_list", 3);
   let index: Int32 = SSFLayout.ChildIndex(holder, row);
   if index >= 0 {
-    let place: ref<SSFPlacement> = SSFPlacement.Make(holder, SSFPlace.Insert, this.GetRootCompoundWidget());
+    let place: ref<SSFPlacement> = SSFPlacement.Make(holder, SSFPlace.Overlay, this.GetRootCompoundWidget());
     place.index = index;
-    place.topMargin = 20.0;
-    place.maxWidth = 1500.0;
-    place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(place.topMargin, 0.0), 0.0);
-    place.AddShrink(SSFLayout.FindAncestor(virtualList, n"questLisScrollArea", 2));
-    place.AddShrink(row.GetWidgetByPathName(n"gradMask"));
-    place.AddShrink(row.GetWidgetByPathName(n"questsSlider"));
+    place.maxWidth = 760.0;
+    place.countLeft = true;
+    let tabs: wref<inkWidget> = inkWidgetRef.Get(this.m_filtersList);
+    let climbs: Int32 = 0;
+    while climbs < SSFLayout.MaxDepth() && IsDefined(tabs) && IsDefined(tabs.GetParentWidget()) && tabs.GetParentWidget() != holder {
+      tabs = tabs.GetParentWidget();
+      climbs += 1;
+    }
+    place.rowHeight = SSFToolbar.OverlayRowHeight(IsDefined(tabs) ? tabs.GetHeight() : 0.0);
+    let slider: wref<inkWidget> = row.GetWidgetByPathName(n"questsSlider");
+    let found: Bool;
+    let at: Vector2 = SSFLayout.Offset(slider, holder, found);
+    if found {
+      place.rightMargin = SSFToolbar.OverlayRightMargin(holder.GetWidth(), at.X + slider.GetWidth());
+    }
     let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
     toolbar.Attach(place);
   } else {
@@ -208,6 +218,7 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
     if IsDefined(view) && !IsDefined(view.ssf_pane) && svc.BeginSetup() {
       let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Codex, view, this.m_listController.SSFGetSource());
       view.ssf_pane = pane;
+      pane.nestedList = this.m_listController;
       let row: wref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filtersContainer) as inkCompoundWidget;
       let place: ref<SSFPlacement> = SSFPlacement.Make(row, SSFPlace.Append, this.GetRootCompoundWidget());
       place.maxWidth = 700.0;
@@ -240,6 +251,7 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
     if IsDefined(view) && !IsDefined(view.ssf_pane) && svc.BeginSetup() {
       let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Shards, view, this.m_listController.SSFGetSource());
       view.ssf_pane = pane;
+      pane.nestedList = this.m_listController;
       let virtualList: wref<inkWidget> = inkWidgetRef.Get(this.m_virtualList);
       let list: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"list", 3);
       let wrapper: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"list_wrapper", 4);

@@ -92,7 +92,7 @@ public abstract class SSFCyberwareRows {
     }
     let forSale: Bool = IsDefined(w.DisplayContext) && w.DisplayContext.IsVendorItem();
     row.name = UTF8StrLower(item.GetName());
-    row.search = row.name;
+    row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()));
     if IsDefined(pane) && pane.searchDescriptions {
       let text: String = SSFCyberwareRows.Texts(item);
       if StrLen(text) > 0 {

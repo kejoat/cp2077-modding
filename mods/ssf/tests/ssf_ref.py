@@ -74,7 +74,8 @@ def facet_layout(pane: str, vendor: bool) -> list[tuple[int, int]]:
         return out
     if pane == "messages":
         return [(25, 0), (18, 0)]  # Unread (a group of its own), Quest
-    return [(i, column(i)) for i in range(24) if i != 23 or pane == "vendor_stock"]
+    return [(i, column(i)) for i in range(24)
+            if (i != 23 or pane == "vendor_stock") and (i != 17 or pane != "item_chooser")]
 
 
 def facet_label(pane: str, index: int) -> str:
@@ -583,8 +584,8 @@ def place_under(pos: tuple[float, float], abs_y: float | None, button_h: float, 
 
 GAP = 24.0
 FILTER_W = 260.0
-COUNT_RESERVE = 150.0
-MIN_BOX_W = 250.0
+COUNT_RESERVE = 180.0
+MIN_BOX_W = 220.0
 
 
 def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: bool) -> float:

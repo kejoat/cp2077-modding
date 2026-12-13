@@ -411,9 +411,12 @@ public abstract class SSFFacetLayout {
       return;
     }
     let showAffordable: Bool = Equals(pane, SSFPaneId.VendorStock);
+    // The item chooser never lists equipped items (vanilla asks
+    // GetPlayerInventoryDataRef with skipEquipped), so no Equipped there.
+    let showEquipped: Bool = NotEquals(pane, SSFPaneId.ItemChooser);
     let k: Int32 = 0;
     while k < 24 {
-      if k != 23 || showAffordable {
+      if (k != 23 || showAffordable) && (k != 17 || showEquipped) {
         ArrayPush(indices, k);
         ArrayPush(columns, SSFFacet.Column(k));
       }

@@ -50,7 +50,7 @@ public abstract class SSFTextRows {
     let recipe: ref<RecipeData> = item as RecipeData;
     if IsDefined(recipe) {
       if !recipe.ssf_ready {
-        recipe.ssf_search = SSFTextRows.Join(recipe.label, SSFTextRows.Loc(recipe.description), withDescription);
+        recipe.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(recipe.label, recipe.id), SSFTextRows.Loc(recipe.description), withDescription);
         recipe.ssf_ready = true;
       }
       return recipe.ssf_search;
@@ -58,9 +58,10 @@ public abstract class SSFTextRows {
     let upgrade: ref<ItemCraftingData> = item as ItemCraftingData;
     if IsDefined(upgrade) {
       if !upgrade.ssf_ready {
-        let name: String = InventoryItemData.GetName(upgrade.inventoryItem);
-        let description: String = withDescription ? InventoryItemData.GetDescription(upgrade.inventoryItem) : "";
-        upgrade.ssf_search = SSFTextRows.Join(name, description, withDescription);
+        let name: String = SSFTextRows.Loc(InventoryItemData.GetName(upgrade.inventoryItem));
+        let description: String = withDescription ? SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)) : "";
+        let record: wref<Item_Record> = RPGManager.GetItemRecord(InventoryItemData.GetID(upgrade.inventoryItem));
+        upgrade.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(name, record), description, withDescription);
         upgrade.ssf_ready = true;
       }
       return upgrade.ssf_search;
@@ -68,21 +69,58 @@ public abstract class SSFTextRows {
     return "";
   }
 
-  // Quest title (names only; the objectives are not searched).
-  public static func Quest(item: ref<IScriptable>) -> String {
+  // At most this many journal entries of one quest are read.
+  public static func MaxQuestEntries() -> Int32 = 64;
+
+  // Quest title and the objective line the list entry shows (the first
+  // objective's description); with the setting also the quest's journal
+  // description and all its objectives.
+  public static func Quest(item: ref<IScriptable>, pane: ref<SSFPane>) -> String {
     let quest: ref<QuestListItemData> = item as QuestListItemData;
     if !IsDefined(quest) {
       return "";
     }
     if !quest.ssf_ready {
-      let title: String = "";
+      let out: String = "";
       if IsDefined(quest.m_questData) && IsDefined(quest.m_journalManager) {
-        title = SSFTextRows.Loc(quest.m_questData.GetTitle(quest.m_journalManager));
+        out = SSFTextRows.Loc(quest.m_questData.GetTitle(quest.m_journalManager));
+        let first: wref<JournalQuestObjective> = quest.GetFirstObjective();
+        if IsDefined(first) {
+          out = out + "\n" + SSFTextRows.Loc(first.GetDescription());
+        }
+        if IsDefined(pane) && pane.searchDescriptions {
+          out = out + SSFTextRows.QuestTexts(quest);
+        }
       }
-      quest.ssf_search = UTF8StrLower(title);
+      quest.ssf_search = UTF8StrLower(StrLeft(out, 2 * SSFTextRows.MaxDescription()));
       quest.ssf_ready = true;
     }
     return quest.ssf_search;
+  }
+
+  private static func QuestTexts(data: ref<QuestListItemData>) -> String {
+    let entries: array<wref<JournalEntry>>;
+    QuestLogUtils.UnpackRecursive(data.m_journalManager, data.m_questData, entries);
+    let out: String = "";
+    let n: Int32 = Min(ArraySize(entries), SSFTextRows.MaxQuestEntries());
+    let i: Int32 = 0;
+    while i < n {
+      let text: String = "";
+      let objective: wref<JournalQuestObjective> = entries[i] as JournalQuestObjective;
+      if IsDefined(objective) {
+        text = objective.GetDescription();
+      } else {
+        let description: wref<JournalQuestDescription> = entries[i] as JournalQuestDescription;
+        if IsDefined(description) {
+          text = description.GetDescription();
+        }
+      }
+      if StrLen(text) > 0 {
+        out = out + "\n" + SSFTextRows.Loc(text);
+      }
+      i += 1;
+    }
+    return out;
   }
 
   // Database entry or shard: title, and the text with the setting.

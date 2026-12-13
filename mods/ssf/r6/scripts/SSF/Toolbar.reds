@@ -88,7 +88,10 @@ public enum SSFPlace {
   // anchored to the right edge of a canvas (fallback)
   CanvasRight = 2,
   // top left of a canvas; `push` is moved down to make room (shards)
-  CanvasTop = 3
+  CanvasTop = 3,
+  // inserted into a vertical panel before `index` but drawn over the row
+  // above it (journal quests): negative margins cancel the toolbar's height
+  Overlay = 4
 }
 
 public class SSFPlacement {
@@ -110,6 +113,10 @@ public class SSFPlacement {
   public let shrinkBy: Float;
   // > 0: the toolbar must fit this width (the search box gets narrower)
   public let maxWidth: Float;
+  // Overlay mode: height of the row the toolbar is drawn over
+  public let rowHeight: Float;
+  // The count goes first (left of the search box)
+  public let countLeft: Bool;
 
   // At most this many pushed or shrunk widgets per toolbar.
   public static func MaxWidgets() -> Int32 = 8;
@@ -174,6 +181,9 @@ public class SSFToolbar extends inkCustomController {
   private let m_debounceTimer: wref<inkRectangle>;
   private let m_countTimer: wref<inkRectangle>;
   private let m_escapeTimer: wref<inkRectangle>;
+  private let m_focusTimer: wref<inkRectangle>;
+  private let m_focusProxy: ref<inkAnimProxy>;
+  private let m_focusTries: Int32;
   private let m_debounceProxy: ref<inkAnimProxy>;
   private let m_countProxy: ref<inkAnimProxy>;
   private let m_escapeProxy: ref<inkAnimProxy>;
@@ -200,8 +210,29 @@ public class SSFToolbar extends inkCustomController {
   public static func Gap() -> Float = 24.0;
   public static func FilterWidth() -> Float = 260.0;
   public static func OwnSortWidth() -> Float = 380.0;
-  public static func CountReserve() -> Float = 150.0;
-  public static func MinBoxWidth() -> Float = 250.0;
+  public static func CountWidth() -> Float = 180.0;
+  public static func CountReserve() -> Float = 180.0;
+  public static func MinBoxWidth() -> Float = 220.0;
+  public static func RowHeight() -> Float = 74.0;
+
+  // Overlay: height of the row below which the toolbar sits (80 if unknown).
+  public static func OverlayRowHeight(measured: Float) -> Float {
+    return measured > 20.0 ? measured : 80.0;
+  }
+
+  // Overlay: gap between the toolbar's right edge and the holder's, so that
+  // it ends at the scroll bar (0 if the measure looks wrong).
+  public static func OverlayRightMargin(holderWidth: Float, barRight: Float) -> Float {
+    let m: Float = holderWidth - barRight;
+    return (m > 0.0 && m < 400.0) ? m : 0.0;
+  }
+
+  // Margins that put the toolbar (RowHeight high) over the row above it and
+  // use no height: top + height + bottom = 0.
+  public static func OverlayMargin(rowHeight: Float, right: Float) -> inkMargin {
+    let h: Float = SSFToolbar.RowHeight();
+    return inkMargin(0.0, -(rowHeight + h) * 0.5, right, (rowHeight - h) * 0.5);
+  }
 
   // ------------------------------------------------------------ layout
 
@@ -237,7 +268,11 @@ public class SSFToolbar extends inkCustomController {
     count.SetFontFamily(SSFToolbar.Font());
     count.SetFontStyle(n"Medium");
     count.SetFontSize(34);
-    count.SetFitToContent(true);
+    // fixed box, left-aligned text: "571 / 571" and "0 / 571" must not move
+    // the row (wide enough for "9999 / 9999")
+    count.SetFitToContent(false);
+    count.SetSize(Vector2(SSFToolbar.CountWidth(), 48.0));
+    count.SetHAlign(inkEHorizontalAlign.Left);
     count.SetVAlign(inkEVerticalAlign.Center);
     count.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
     count.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
@@ -249,6 +284,7 @@ public class SSFToolbar extends inkCustomController {
     this.m_debounceTimer = this.MakeTimerWidget(panel, n"ssf_t1");
     this.m_countTimer = this.MakeTimerWidget(panel, n"ssf_t2");
     this.m_escapeTimer = this.MakeTimerWidget(panel, n"ssf_t3");
+    this.m_focusTimer = this.MakeTimerWidget(panel, n"ssf_t4");
 
     this.SetRootWidget(panel);
     this.UpdateFilterLabel();
@@ -452,6 +488,17 @@ public class SSFToolbar extends inkCustomController {
           parent.ReorderChild(panel, place.index);
         }
         break;
+      case SSFPlace.Overlay:
+        panel.SetHAlign(inkEHorizontalAlign.Right);
+        panel.SetMargin(SSFToolbar.OverlayMargin(place.rowHeight, place.rightMargin));
+        if place.index >= 0 {
+          parent.ReorderChild(panel, place.index);
+        }
+        if place.countLeft && IsDefined(this.m_count) {
+          this.m_count.Reparent(panel, 0);
+          this.m_count.SetMargin(inkMargin(0.0, 0.0, SSFToolbar.Gap(), 0.0));
+        }
+        break;
       case SSFPlace.CanvasTop:
         panel.SetAnchor(inkEAnchor.TopLeft);
         panel.SetAnchorPoint(Vector2(0.0, 0.0));
@@ -556,6 +603,7 @@ public class SSFToolbar extends inkCustomController {
     this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
     this.StopTimer(this.m_countProxy, n"OnCountDone");
     this.StopTimer(this.m_escapeProxy, n"OnEscapeDone");
+    this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
     let owner: ref<inkGameController> = this.m_owner;
     if IsDefined(owner) {
       owner.UnregisterFromGlobalInputCallback(n"OnPostOnPress", this, n"OnGlobalPress");
@@ -631,14 +679,36 @@ public class SSFToolbar extends inkCustomController {
     SSFService.Get().SetTarget(this);
   }
 
+  // One press must be enough (0.4.2): the vanilla list or the key's own
+  // release can take the focus back in the same frame, so the request is
+  // checked after a short delay and repeated (at most FocusTries() times).
+  public static func FocusTries() -> Int32 = 3;
+
   public func Focus() {
     if IsDefined(this.m_input) {
       this.CloseFlyout();
       this.m_input.RequestSetFocus();
+      this.m_focusTries = 0;
+      this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
+      this.m_focusProxy = this.StartTimer(this.m_focusTimer, 0.06, n"OnFocusCheck");
     }
   }
 
+  protected cb func OnFocusCheck(proxy: ref<inkAnimProxy>) -> Bool {
+    this.m_focusProxy = null;
+    if !this.m_attached || !IsDefined(this.m_input) || this.m_input.IsFocused() {
+      return true;
+    }
+    this.m_focusTries += 1;
+    if this.m_focusTries <= SSFToolbar.FocusTries() {
+      this.m_input.RequestSetFocus();
+      this.m_focusProxy = this.StartTimer(this.m_focusTimer, 0.06, n"OnFocusCheck");
+    }
+    return true;
+  }
+
   public func EndTyping() {
+    this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
     if IsDefined(this.m_input) && this.m_input.IsFocused() {
       GameInstance.GetInkSystem().ResetFocus();
     }
