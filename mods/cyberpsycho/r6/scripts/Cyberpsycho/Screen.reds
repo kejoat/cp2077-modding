@@ -1,0 +1,628 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// "Compact layout" of the Cyberware screen (v0.1.6). One controller draws both
+// variants: RipperDocGameController (ripperdoc and the inventory's Cyberware
+// tab). Vanilla spawns one grid per body part (CyberwareInventoryMiniGrid,
+// library items CWInventoryMiniGridLeft / Right of ripperdoc.inkwidget) into a
+// fixed anchor (inkCompoundRef, margin = position) and fills it with one slot
+// widget per entry of the saved slot array, all in one row. Cyberware-EX does
+// not lay the groups out: it only shifts the two meters outward (in their
+// OnInitialize / intro-finished callbacks), so with more slots its rows just
+// get longer. Order here: SpawnMinigrids -> (async) OnMinigridSpawned per
+// grid -> SetupData -> (async) OnSlotSpawned per slot.
+//
+// What this file does, with the layout from CPLayoutLogic.Compute (Layout.reds):
+// - SpawnMinigrids: count the drawn slots, compute the layout, log it, put
+//   the legs anchor behind the body (before paperDollWrapper in "wrapper").
+// - OnMinigridSpawned: move the grid's anchor (before vanilla caches it as
+//   the grid's home margin).
+// - When the grid's last slot widget has spawned: add the other rows of that
+//   body part as extra grids (the same library items, so the same look and
+//   label) inside the vanilla grid's root, and reparent the slot widgets into
+//   them. Being children of the root they fade, slide and hide with it.
+// - When vanilla moves a grid away from home (item list, selector) the slots
+//   go back into the vanilla grid ("fold"); back home they are split again.
+//   UpdateMinigrids folds before vanilla touches the widgets and re-splits
+//   after it (and re-lays out if a slot count changed).
+// The slot widgets, their controllers, callbacks and indices are never
+// replaced, only reparented. Off: nothing here runs (Cyberware-EX's screen).
+
+module Cyberpsycho
+
+@addField(RipperDocGameController)
+private let cpLayout: array<ref<CPLayoutSeg>>;
+
+@addField(RipperDocGameController)
+private let cpLayoutOn: Bool;
+
+@addField(RipperDocGameController)
+private let cpLayoutKey: String;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpHolder: wref<inkCompoundWidget>;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpSegs: array<wref<CyberwareInventoryMiniGrid>>;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpSegFirst: array<Int32>;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpSegCount: array<Int32>;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpMainCount: Int32;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpManaged: Bool;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpHollow: Bool;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpSplit: Bool;
+
+@addField(CyberwareInventoryMiniGrid)
+private let cpAway: Bool;
+
+@if(ModuleExists("CyberwareEx"))
+public func CPCwexInstalled() -> Bool {
+  return true;
+}
+
+@if(!ModuleExists("CyberwareEx"))
+public func CPCwexInstalled() -> Bool {
+  return false;
+}
+
+public abstract class CPScreen {
+  public static func AreaOf(id: Int32) -> gamedataEquipmentArea {
+    switch id {
+      case 0: return gamedataEquipmentArea.FrontalCortexCW;
+      case 1: return gamedataEquipmentArea.MusculoskeletalSystemCW;
+      case 2: return gamedataEquipmentArea.NervousSystemCW;
+      case 3: return gamedataEquipmentArea.IntegumentarySystemCW;
+      case 4: return gamedataEquipmentArea.SystemReplacementCW;
+      case 5: return gamedataEquipmentArea.HandsCW;
+      case 6: return gamedataEquipmentArea.ArmsCW;
+      case 7: return gamedataEquipmentArea.CardiovascularSystemCW;
+      case 8: return gamedataEquipmentArea.EyesCW;
+      case 9: return gamedataEquipmentArea.LegsCW;
+      default: return gamedataEquipmentArea.Invalid;
+    }
+  }
+
+  public static func IdOf(area: gamedataEquipmentArea) -> Int32 {
+    let i: Int32 = 0;
+    while i < 10 {
+      if Equals(CPScreen.AreaOf(i), area) {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  public static func HasCwex() -> Bool {
+    return CPCwexInstalled();
+  }
+
+  public static func SideName(side: Int32) -> String {
+    switch side {
+      case 0: return "left";
+      case 1: return "right";
+      default: return "centre";
+    }
+  }
+
+  // Segments of one body part, by first slot.
+  public static func SegsOf(layout: array<ref<CPLayoutSeg>>, id: Int32) -> array<ref<CPLayoutSeg>> {
+    let out: array<ref<CPLayoutSeg>>;
+    let first: Int32 = 0;
+    let found: Bool = true;
+    while found {
+      found = false;
+      let i: Int32 = 0;
+      while i < ArraySize(layout) {
+        if layout[i].area == id && layout[i].first == first {
+          ArrayPush(out, layout[i]);
+          first += Max(layout[i].count, 1);
+          found = true;
+        }
+        i += 1;
+      }
+    }
+    return out;
+  }
+
+  public static func Describe(counts: array<Int32>, layout: array<ref<CPLayoutSeg>>, cwex: Bool) -> String {
+    let s: String = "counts";
+    let i: Int32 = 0;
+    while i < ArraySize(counts) {
+      s += " " + CPSlots.AreaName(CPScreen.AreaOf(i)) + "=" + IntToString(counts[i]);
+      i += 1;
+    }
+    s += "; Cyberware-EX " + (cwex ? "yes" : "no");
+    i = 0;
+    while i < ArraySize(layout) {
+      let g: ref<CPLayoutSeg> = layout[i];
+      s += " | " + CPSlots.AreaName(CPScreen.AreaOf(g.area)) + " slots " + IntToString(g.first + 1) + "-"
+        + IntToString(g.first + g.count) + ": " + CPScreen.SideName(g.side) + " row " + IntToString(g.row)
+        + ", inner edge x=" + IntToString(g.edge) + ", label y=" + IntToString(g.top) + ", width "
+        + IntToString(CPLayoutLogic.Width(g.count)) + (g.crammed ? " (CRAMMED: does not fit)" : "");
+      i += 1;
+    }
+    return s;
+  }
+}
+
+// ------------------------------------------------------------ controller
+@wrapMethod(RipperDocGameController)
+private final func SpawnMinigrids() {
+  this.CyberpsychoComputeLayout();
+  wrappedMethod();
+}
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoCounts() -> array<Int32> {
+  let counts: array<Int32>;
+  let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
+  let i: Int32 = 0;
+  while i < 10 {
+    ArrayPush(counts, IsDefined(data) ? Max(data.CyberpsychoVisibleCount(CPScreen.AreaOf(i)), 0) : 0);
+    i += 1;
+  }
+  return counts;
+}
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoComputeLayout() -> Bool {
+  ArrayClear(this.cpLayout);
+  this.cpLayoutOn = false;
+  if !IsDefined(this.m_player) {
+    return false;
+  }
+  let s: ref<CPSettings> = CPGetSettings(this.m_player.GetGame());
+  if !IsDefined(s) || !s.compactLayout {
+    return false;
+  }
+  let counts: array<Int32> = this.CyberpsychoCounts();
+  let cwex: Bool = CPScreen.HasCwex();
+  this.cpLayout = CPLayoutLogic.Compute(counts, CPLayoutLogic.MeterLimitLeft(cwex), CPLayoutLogic.MeterLimitRight(cwex));
+  this.cpLayoutOn = ArraySize(this.cpLayout) > 0;
+  let key: String = CPScreen.Describe(counts, this.cpLayout, cwex);
+  let changed: Bool = NotEquals(key, this.cpLayoutKey);
+  this.cpLayoutKey = key;
+  let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(this.m_player.GetGame());
+  if IsDefined(sys) && sys.TakeLayoutLog(key) {
+    CPLog("screen layout (" + (Equals(this.m_screen, CyberwareScreenType.Ripperdoc) ? "ripperdoc" : "inventory") + "): " + key);
+  }
+  if this.cpLayoutOn {
+    this.CyberpsychoLegsBehindBody();
+  }
+  return changed;
+}
+
+// The legs row sits behind the body: its anchor moves in front of
+// paperDollWrapper in the shared canvas, so the doll draws over it (the doll
+// widgets are not interactive, so the slots still get the mouse).
+@addMethod(RipperDocGameController)
+private func CyberpsychoLegsBehindBody() {
+  let legs: wref<inkWidget> = inkWidgetRef.Get(this.m_legsAnchor);
+  if !IsDefined(legs) {
+    return;
+  }
+  let wrapper: wref<inkCompoundWidget> = legs.GetParentWidget() as inkCompoundWidget;
+  if !IsDefined(wrapper) {
+    return;
+  }
+  let doll: Int32 = -1;
+  let own: Int32 = -1;
+  let i: Int32 = 0;
+  while i < wrapper.GetNumChildren() {
+    let w: wref<inkWidget> = wrapper.GetWidgetByIndex(i);
+    if IsDefined(w) && Equals(w.GetName(), n"paperDollWrapper") {
+      doll = i;
+    }
+    if w == legs {
+      own = i;
+    }
+    i += 1;
+  }
+  if doll >= 0 && own > doll {
+    wrapper.ReorderChild(legs, doll);
+    CPTrace(this.m_player.GetGame(), "screen: legs anchor moved behind the body (index " + IntToString(own) + " -> "
+      + IntToString(doll) + ")");
+  }
+}
+
+// Origin of a body part's vanilla grid (its anchor margin); false if the
+// layout has no row for it.
+@addMethod(RipperDocGameController)
+private func CyberpsychoHostOrigin(id: Int32, out x: Int32, out y: Int32) -> Bool {
+  let segs: array<ref<CPLayoutSeg>> = CPScreen.SegsOf(this.cpLayout, id);
+  if ArraySize(segs) == 0 {
+    return false;
+  }
+  x = CPLayoutLogic.HostOriginX(segs[0], CPLayoutLogic.VariantLeft(id));
+  y = segs[0].top;
+  return true;
+}
+
+@wrapMethod(RipperDocGameController)
+protected cb func OnMinigridSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
+  let grid: ref<GridUserData> = userData as GridUserData;
+  if this.cpLayoutOn && IsDefined(grid) {
+    let id: Int32 = CPScreen.IdOf(grid.equipArea);
+    let x: Int32;
+    let y: Int32;
+    if id >= 0 && this.CyberpsychoHostOrigin(id, x, y) {
+      let old: inkMargin = inkWidgetRef.GetMargin(grid.parent);
+      inkWidgetRef.SetMargin(grid.parent, inkMargin(Cast<Float>(x), Cast<Float>(y), 0.0, 0.0));
+      CPTrace(this.m_player.GetGame(), "screen: " + CPSlots.AreaName(grid.equipArea) + " anchor " + FloatToString(old.left)
+        + "," + FloatToString(old.top) + " -> " + IntToString(x) + "," + IntToString(y));
+    }
+  }
+  return wrappedMethod(widget, userData);
+}
+
+// Called by a grid when one of its slot widgets has spawned.
+@addMethod(RipperDocGameController)
+public func CyberpsychoOnGridSlotSpawned(grid: wref<CyberwareInventoryMiniGrid>) {
+  if !this.cpLayoutOn || !IsDefined(grid) || grid.CyberpsychoIsManaged() {
+    return;
+  }
+  let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
+  if !IsDefined(data) {
+    return;
+  }
+  let displays: array<wref<InventoryItemDisplayController>> = grid.GetInventoryItemDisplays();
+  if ArraySize(displays) < data.CyberpsychoSlotCount(grid.GetEquipmentArea()) {
+    return;
+  }
+  this.CyberpsychoBuildSegments(grid);
+  grid.CyberpsychoUnfold();
+}
+
+// Extra rows of one body part as extra grids inside the vanilla grid's root.
+@addMethod(RipperDocGameController)
+private func CyberpsychoBuildSegments(grid: wref<CyberwareInventoryMiniGrid>) {
+  let id: Int32 = CPScreen.IdOf(grid.GetEquipmentArea());
+  let segs: array<ref<CPLayoutSeg>> = CPScreen.SegsOf(this.cpLayout, id);
+  if id < 0 || ArraySize(segs) == 0 {
+    return;
+  }
+  let hostLeft: Bool = CPLayoutLogic.VariantLeft(id);
+  let hostX: Int32;
+  let hostY: Int32;
+  this.CyberpsychoHostOrigin(id, hostX, hostY);
+  let hollow: Bool = CPLayoutLogic.IsHollow(segs[0], hostLeft);
+  if ArraySize(segs) == 1 && !hollow {
+    return;
+  }
+  let root: wref<inkCompoundWidget> = grid.GetRootWidget() as inkCompoundWidget;
+  if !IsDefined(root) {
+    return;
+  }
+  let holder: ref<inkCanvas> = new inkCanvas();
+  holder.SetName(n"cyberpsychoRows");
+  holder.SetAnchor(inkEAnchor.TopLeft);
+  holder.SetHAlign(inkEHorizontalAlign.Left);
+  holder.SetVAlign(inkEVerticalAlign.Top);
+  holder.SetSize(Vector2(0.0, 0.0));
+  root.AddChildWidget(holder);
+  root.ReorderChild(holder, 0);
+  let ctrls: array<wref<CyberwareInventoryMiniGrid>>;
+  let firsts: array<Int32>;
+  let counts: array<Int32>;
+  let label: String = grid.CyberpsychoLabel();
+  let k: Int32 = hollow ? 0 : 1;
+  while k < ArraySize(segs) {
+    let g: ref<CPLayoutSeg> = segs[k];
+    let w: wref<inkWidget> = this.SpawnFromLocal(holder, g.side == 0 ? n"CWInventoryMiniGridLeft" : n"CWInventoryMiniGridRight");
+    let ctrl: wref<CyberwareInventoryMiniGrid>;
+    if IsDefined(w) {
+      ctrl = w.GetController() as CyberwareInventoryMiniGrid;
+    }
+    if IsDefined(ctrl) {
+      w.SetAnchor(inkEAnchor.TopLeft);
+      w.SetHAlign(inkEHorizontalAlign.Left);
+      w.SetVAlign(inkEVerticalAlign.Top);
+      w.SetMargin(inkMargin(Cast<Float>(CPLayoutLogic.OriginX(g) - hostX), Cast<Float>(g.top - hostY), 0.0, 0.0));
+      let text: String = label;
+      if id == CPLayoutLogic.IdFace() && g.first >= 1 {
+        text = "Faceplate";
+      }
+      ctrl.CyberpsychoInitRow(grid.GetEquipmentArea(), text, g.count);
+      ArrayPush(ctrls, ctrl);
+      ArrayPush(firsts, g.first);
+      ArrayPush(counts, g.count);
+    } else {
+      CPLog("screen: could not spawn a row grid for " + CPSlots.AreaName(grid.GetEquipmentArea()) + "; its slots stay in one row");
+    }
+    k += 1;
+  }
+  grid.CyberpsychoSetRows(holder, ctrls, firsts, counts, hollow ? 0 : segs[0].count, hollow);
+}
+
+// Slot counts can change while the screen is open (Cyberware-EX's slot
+// purchase when the slot sliders are off). Vanilla's UpdateData pops and
+// pushes widgets of the vanilla grid only, so the rows are folded around it.
+@wrapMethod(RipperDocGameController)
+private final func UpdateMinigrids() {
+  if !this.cpLayoutOn {
+    wrappedMethod();
+    return;
+  }
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_equipmentMinigrids) {
+    this.m_equipmentMinigrids[i].CyberpsychoFold();
+    i += 1;
+  }
+  wrappedMethod();
+  if this.CyberpsychoComputeLayout() && this.cpLayoutOn {
+    i = 0;
+    while i < ArraySize(this.m_equipmentMinigrids) {
+      let grid: wref<CyberwareInventoryMiniGrid> = this.m_equipmentMinigrids[i];
+      let x: Int32;
+      let y: Int32;
+      if this.CyberpsychoHostOrigin(CPScreen.IdOf(grid.GetEquipmentArea()), x, y) {
+        grid.CyberpsychoSetHome(inkMargin(Cast<Float>(x), Cast<Float>(y), 0.0, 0.0));
+      }
+      grid.CyberpsychoDropRows();
+      this.CyberpsychoBuildSegments(grid);
+      i += 1;
+    }
+  }
+  i = 0;
+  while i < ArraySize(this.m_equipmentMinigrids) {
+    this.m_equipmentMinigrids[i].CyberpsychoUnfold();
+    i += 1;
+  }
+}
+
+// ------------------------------------------------------------ grid
+@wrapMethod(CyberwareInventoryMiniGrid)
+protected cb func OnSlotSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
+  let result: Bool = wrappedMethod(widget, userData);
+  let owner: wref<RipperDocGameController> = this.m_parentObject as RipperDocGameController;
+  if IsDefined(owner) {
+    owner.CyberpsychoOnGridSlotSpawned(this);
+  }
+  return result;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoIsManaged() -> Bool {
+  return this.cpManaged;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoLabel() -> String {
+  return inkTextRef.GetText(this.m_label);
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoGridWidget() -> wref<inkCompoundWidget> {
+  return inkWidgetRef.Get(this.m_gridContainer) as inkCompoundWidget;
+}
+
+// A row grid of our own: same library item as vanilla's, never registered
+// with the controller (vanilla never iterates it).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoInitRow(area: gamedataEquipmentArea, label: String, count: Int32) {
+  this.m_equipArea = area;
+  inkTextRef.SetText(this.m_label, label);
+  inkWidgetRef.SetVisible(this.m_isNew, false);
+  inkUniformGridRef.SetWrappingWidgetCount(this.m_gridContainer, Cast<Uint32>(Max(count, 1)));
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoSetRows(holder: wref<inkCompoundWidget>, rows: array<wref<CyberwareInventoryMiniGrid>>,
+    firsts: array<Int32>, counts: array<Int32>, mainCount: Int32, hollow: Bool) {
+  this.cpHolder = holder;
+  this.cpSegs = rows;
+  this.cpSegFirst = firsts;
+  this.cpSegCount = counts;
+  this.cpMainCount = mainCount;
+  this.cpHollow = hollow;
+  this.cpManaged = true;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoDropRows() {
+  this.CyberpsychoFold();
+  if IsDefined(this.cpHolder) {
+    let root: wref<inkCompoundWidget> = this.GetRootWidget() as inkCompoundWidget;
+    if IsDefined(root) {
+      root.RemoveChild(this.cpHolder);
+    }
+  }
+  this.cpHolder = null;
+  ArrayClear(this.cpSegs);
+  ArrayClear(this.cpSegFirst);
+  ArrayClear(this.cpSegCount);
+  this.cpManaged = false;
+  this.cpHollow = false;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoSetHome(margin: inkMargin) {
+  this.m_margin = margin;
+  if !this.cpAway {
+    inkWidgetRef.SetMargin(this.m_parent, margin);
+  }
+}
+
+// Drawn like the grid draws it: unlocked or visible while locked.
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoSlotDrawn(index: Int32) -> Bool {
+  let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
+  if !IsDefined(data) {
+    return true;
+  }
+  let visibleWhenLocked: Bool = false;
+  return !data.IsSlotLocked(this.m_equipArea, index, visibleWhenLocked) || visibleWhenLocked;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoRowFor(drawn: Int32) -> Int32 {
+  let k: Int32 = 0;
+  while k < ArraySize(this.cpSegFirst) {
+    if drawn >= this.cpSegFirst[k] && drawn < this.cpSegFirst[k] + this.cpSegCount[k] {
+      return k;
+    }
+    k += 1;
+  }
+  return -1;
+}
+
+// Split: drawn slot n goes to the row that holds it (the vanilla grid keeps
+// its own share and the hidden slots).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoUnfold() {
+  if !this.cpManaged || this.cpAway || this.cpSplit {
+    return;
+  }
+  let drawn: Int32 = 0;
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    let w: wref<inkWidget> = this.m_gridData[i].GetRootWidget();
+    if IsDefined(w) && this.CyberpsychoSlotDrawn(i) {
+      let k: Int32 = this.CyberpsychoRowFor(drawn);
+      if k >= 0 && IsDefined(this.cpSegs[k]) {
+        w.Reparent(this.cpSegs[k].CyberpsychoGridWidget());
+      }
+      drawn += 1;
+    }
+    i += 1;
+  }
+  inkUniformGridRef.SetWrappingWidgetCount(this.m_gridContainer, Cast<Uint32>(Max(this.cpMainCount, 1)));
+  if IsDefined(this.cpHolder) {
+    this.cpHolder.SetVisible(true);
+  }
+  if this.cpHollow {
+    inkWidgetRef.SetVisible(this.m_label, false);
+  }
+  this.cpSplit = true;
+}
+
+// Back into the vanilla grid, in index order (item list, selector, refresh).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoFold() {
+  if !this.cpSplit {
+    return;
+  }
+  let grid: wref<inkCompoundWidget> = this.CyberpsychoGridWidget();
+  if !IsDefined(grid) {
+    return;
+  }
+  let gridWidget: wref<inkWidget> = grid;
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    let w: wref<inkWidget> = this.m_gridData[i].GetRootWidget();
+    if IsDefined(w) {
+      let parent: wref<inkWidget> = w.GetParentWidget();
+      if parent != gridWidget {
+        w.Reparent(grid);
+      }
+    }
+    i += 1;
+  }
+  i = 0;
+  while i < ArraySize(this.m_gridData) {
+    let w: wref<inkWidget> = this.m_gridData[i].GetRootWidget();
+    if IsDefined(w) {
+      grid.ReorderChild(w, i);
+    }
+    i += 1;
+  }
+  inkUniformGridRef.SetWrappingWidgetCount(this.m_gridContainer, Cast<Uint32>(Max(ArraySize(this.m_gridData), 1)));
+  if IsDefined(this.cpHolder) {
+    this.cpHolder.SetVisible(false);
+  }
+  inkWidgetRef.SetVisible(this.m_label, true);
+  this.cpSplit = false;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoLeaveHome() {
+  if this.cpManaged {
+    this.cpAway = true;
+    this.CyberpsychoFold();
+  }
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoAtHome() -> Bool {
+  return Equals(inkWidgetRef.GetMargin(this.m_parent), this.m_margin);
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoArrived() {
+  if this.cpAway && this.CyberpsychoAtHome() {
+    this.cpAway = false;
+    this.CyberpsychoUnfold();
+  }
+}
+
+// Coming back animated: split when the move animation has finished.
+@addMethod(CyberwareInventoryMiniGrid)
+private func CyberpsychoComeHome() {
+  if !this.cpManaged || !this.cpAway {
+    return;
+  }
+  if this.CyberpsychoAtHome() {
+    this.CyberpsychoArrived();
+    return;
+  }
+  if IsDefined(this.m_marginAnimation) {
+    this.m_marginAnimation.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnCyberpsychoHome");
+  }
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+protected cb func OnCyberpsychoHome(proxy: ref<inkAnimProxy>) -> Bool {
+  this.CyberpsychoArrived();
+  return false;
+}
+
+@wrapMethod(CyberwareInventoryMiniGrid)
+public final func SetPosition(margin: inkMargin, duration: Float) {
+  this.CyberpsychoLeaveHome();
+  wrappedMethod(margin, duration);
+}
+
+@wrapMethod(CyberwareInventoryMiniGrid)
+public final func SetPosition_Animation(margin: inkMargin, duration: Float, opt isReversed: Bool, opt customOffset: Float,
+    opt interpolationMode: inkanimInterpolationMode, opt interpolationType: inkanimInterpolationType) {
+  if !isReversed {
+    this.CyberpsychoLeaveHome();
+  }
+  wrappedMethod(margin, duration, isReversed, customOffset, interpolationMode, interpolationType);
+  if isReversed {
+    this.CyberpsychoComeHome();
+  }
+}
+
+@wrapMethod(CyberwareInventoryMiniGrid)
+public final func SetPositionImmediate(margin: inkMargin) {
+  let home: Bool = Equals(margin, this.m_margin);
+  if !home {
+    this.CyberpsychoLeaveHome();
+  }
+  wrappedMethod(margin);
+  if home {
+    this.CyberpsychoArrived();
+  }
+}
+
+// Safety net: back home without an animation that reported it.
+@wrapMethod(CyberwareInventoryMiniGrid)
+public final func ResetPosition(opt immediate: Bool, opt duration: Float) {
+  wrappedMethod(immediate, duration);
+  if !IsDefined(this.m_marginAnimation) || !this.m_marginAnimation.IsPlaying() {
+    this.CyberpsychoArrived();
+  }
+}

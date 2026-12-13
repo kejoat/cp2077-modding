@@ -628,6 +628,312 @@ class Charges(unittest.TestCase):
         self.assertEqual(R.regen_top_up(6.0, 6.0), 0.0)
 
 
+# ---------------------------------------------------------------- v0.1.6: Cyberware screen layout
+NAMES = ("frontal", "skeleton", "nervous", "integumentary", "os", "hands", "arms", "cardio", "face", "legs")
+# English label widths measured on the 2.51 screen, +30 % for other languages.
+LABEL_W = {R.A_FRONTAL: 345, R.A_SKELETON: 200, R.A_NERVOUS: 362, R.A_INTEGUMENTARY: 503, R.A_OS: 394,
+           R.A_HANDS: 138, R.A_ARMS: 116, R.A_CARDIO: 446, R.A_FACE: 160, R.A_LEGS: 100}
+# Body silhouette (y0, y1, x0, x1), measured on the same screenshot: head and neck, shoulders, upper arms,
+# hands, hips, legs and feet.
+BODY = ((255, 480, 1893, 2043), (480, 560, 1765, 2178), (560, 860, 1600, 2343), (860, 1160, 1472, 2464),
+        (1160, 1460, 1758, 2208), (1460, 1800, 1765, 2190), (1800, 1940, 1713, 2208))
+# Meters: capacity bar (left) and armor bar (right) incl. their moving value badges, y range 330..1420.
+METER_Y = (330, 1420)
+# Cyberware-EX maxima (OverrideConfig) for the drawn slots; the face has 1 optics + 1 faceplate slot.
+CWEX_DRAWN_MAX = {R.A_FRONTAL: 6, R.A_SKELETON: 6, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 6, R.A_OS: 4, R.A_HANDS: 4,
+                  R.A_ARMS: 4, R.A_CARDIO: 6, R.A_FACE: 2, R.A_LEGS: 4}
+VANILLA_DRAWN = [3, 3, 3, 3, 1, 2, 1, 3, 1, 1]
+
+
+def boxes(seg):
+    """Slot frames and label box of one row: ((x0, y0, x1, y1), (x0, y0, x1, y1))."""
+    frames = R.block_box(seg)
+    w = int(LABEL_W[seg.area] * 1.3)
+    if seg.side == R.SIDE_LEFT:
+        label = (seg.edge + R.LABEL_OVER - w, seg.top, seg.edge + R.LABEL_OVER, seg.top + 60)
+    else:
+        label = (seg.edge - R.LABEL_LEAD, seg.top, seg.edge - R.LABEL_LEAD + w, seg.top + 60)
+    return frames, label
+
+
+def hit(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def layout(counts, cwex=True):
+    return R.compute(list(counts), R.meter_limit_left(cwex), R.meter_limit_right(cwex))
+
+
+def place(segs):
+    return {(NAMES[s.area], s.first): (s.side, s.row, s.count) for s in segs}
+
+
+class ScreenLayout(unittest.TestCase):
+    def check(self, counts, cwex=True, allow_cram=False):
+        segs = layout(counts, cwex)
+        where = f"{counts} cwex={cwex}"
+        # every drawn slot exactly once, rows of one body part continue each other
+        for a, n in enumerate(counts):
+            mine = sorted((s for s in segs if s.area == a), key=lambda s: s.first)
+            self.assertEqual(sum(s.count for s in mine), n, where)
+            nxt = 0
+            for s in mine:
+                self.assertEqual(s.first, nxt, where)
+                self.assertGreater(s.count, 0, where)
+                nxt += s.count
+        if not allow_cram:
+            self.assertFalse(any(s.crammed for s in segs), where)
+        left_limit, right_limit = R.meter_limit_left(cwex), R.meter_limit_right(cwex)
+        for i, s in enumerate(segs):
+            frames, label = boxes(s)
+            # on the screen, clear of the screen edges and the button hints
+            self.assertGreaterEqual(min(frames[0], label[0]), 100, where)
+            self.assertLessEqual(max(frames[2], label[2]), 3730, where)
+            self.assertLessEqual(frames[3], 2070, where)
+            if frames[3] > 1712:  # right-edge marks from y 1712 at x 3740+
+                self.assertLessEqual(frames[2], 3730, where)
+            if frames[3] > 2040:  # button hints at the bottom right
+                self.assertLessEqual(frames[2], 3550, where)
+            # meters
+            for box in (frames, label):
+                if box[1] < METER_Y[1] and box[3] > METER_Y[0]:
+                    self.assertGreaterEqual(box[0], left_limit, (where, NAMES[s.area], s.row))
+                    self.assertLessEqual(box[2], right_limit, (where, NAMES[s.area], s.row))
+            # body: only the legs row sits behind it (on purpose)
+            if s.area != R.A_LEGS:
+                for b in BODY:
+                    body = (b[2], b[0], b[3], b[1])
+                    self.assertFalse(hit(frames, body), (where, NAMES[s.area], s.row, b))
+                    self.assertFalse(hit(label, body), (where, NAMES[s.area], s.row, b))
+            # no two rows overlap (frames or labels)
+            for t in segs[i + 1:]:
+                f2, l2 = boxes(t)
+                for x in (frames, label):
+                    for y in (f2, l2):
+                        self.assertFalse(hit(x, y), (where, NAMES[s.area], s.row, NAMES[t.area], t.row))
+        return segs
+
+    def test_owner_counts(self):
+        """The owner's 2026-12-13 screen (Cyberware-EX 1.7.2): every part in one row, the hand row free."""
+        counts = [5, 4, 5, 5, 4, 3, 4, 4, 1, 4]
+        p = place(self.check(counts))
+        self.assertEqual(p[("frontal", 0)], (0, 0, 5))
+        self.assertEqual(p[("skeleton", 0)], (0, 1, 4))
+        self.assertEqual(p[("nervous", 0)], (0, 3, 5))
+        self.assertEqual(p[("integumentary", 0)], (0, 4, 5))
+        self.assertEqual(p[("os", 0)], (1, 0, 4))
+        self.assertEqual(p[("hands", 0)], (1, 1, 3))
+        self.assertEqual(p[("arms", 0)], (1, 3, 4))
+        self.assertEqual(p[("cardio", 0)], (1, 4, 4))
+        self.assertEqual(p[("face", 0)], (1, R.ROW_HEAD, 1))
+        self.assertEqual(p[("legs", 0)], (2, R.ROW_CENTER, 4))
+        self.assertEqual(len(p), 10)
+
+    def test_owner_mockup(self):
+        """The mockup's counts: frontal cortex continues below itself, the skeleton on the other side at the
+        same height (like the mockup); what does not fit the rows goes beside the legs."""
+        counts = [8, 7, 5, 7, 4, 4, 4, 6, 2, 4]
+        p = place(self.check(counts))
+        self.assertEqual(p[("frontal", 0)], (0, 0, 4))
+        self.assertEqual(p[("frontal", 4)], (0, 1, 4))
+        self.assertEqual(p[("skeleton", 0)], (0, 2, 3))
+        self.assertEqual(p[("skeleton", 3)], (1, 2, 3))
+        self.assertEqual(p[("integumentary", 0)], (0, 4, 7))
+        self.assertEqual(p[("cardio", 0)], (1, 4, 6))
+        self.assertEqual(p[("face", 0)], (1, R.ROW_HEAD, 1))
+        self.assertEqual(p[("face", 1)], (0, R.ROW_HEAD, 1))
+        self.assertEqual(p[("legs", 0)][1], R.ROW_CENTER)
+
+    def test_vanilla_counts_without_cwex(self):
+        p = place(self.check(VANILLA_DRAWN, cwex=False))
+        self.assertTrue(all(first == 0 for _, first in p))  # one row each
+
+    def test_every_cwex_combination_fits(self):
+        rnd = random.Random(17)
+        for _ in range(3000):
+            counts = [rnd.randint(1 if a in (R.A_OS, R.A_ARMS, R.A_LEGS, R.A_FACE) else
+                                  (2 if a == R.A_HANDS else 3), CWEX_DRAWN_MAX[a]) for a in range(10)]
+            self.check(counts)
+        self.check([CWEX_DRAWN_MAX[a] for a in range(10)])
+
+    def test_adaptive_overflow_beyond_cwex(self):
+        """More slots than Cyberware-EX allows (customised maxima): still no overlaps; the only fallback is
+        a crammed row, which is flagged and logged."""
+        rnd = random.Random(23)
+        for _ in range(1500):
+            counts = [rnd.randint(1, 9) for _ in range(10)]
+            counts[R.A_FACE] = rnd.randint(1, 2)
+            counts[R.A_LEGS] = rnd.randint(1, 6)
+            segs = layout(counts)
+            if not any(s.crammed for s in segs):
+                self.check(counts)
+
+    def test_rows_are_four_to_five_near_the_body(self):
+        caps = [R.cap(R.LEFT_INNER[r] - R.meter_limit_left(True)) for r in range(4)]
+        caps += [R.cap(R.meter_limit_right(True) - R.RIGHT_INNER[r]) for r in range(4)]
+        self.assertTrue(all(3 <= c <= 5 for c in caps), caps)
+        self.assertGreaterEqual(R.cap(R.LEFT_INNER[4] - R.LEFT_FAR), 7)
+        self.assertGreaterEqual(R.cap(R.RIGHT_FAR_ROW4 - R.RIGHT_INNER[4]), 6)
+
+    def test_hollow_host_only_for_arms(self):
+        segs = layout([5, 4, 5, 5, 4, 3, 4, 4, 2, 4])
+        hollow = {NAMES[s.area] for s in segs if s.first == 0 and R.is_hollow(s, R.variant_left(s.area))}
+        self.assertEqual(hollow, {"arms"})
+        arms = next(s for s in segs if s.area == R.A_ARMS)
+        # the hollow host sits where the row starts (frames 517 right of a left grid's origin)
+        self.assertEqual(R.host_origin_x(arms, True) + R.LEFT_ORIGIN, arms.edge + R.width(arms.count))
+
+    def test_redscript_constants_match_the_reference(self):
+        text = read_script("Layout.reds")
+        self.assertIn("return n * %d - %d;" % (R.PITCH, R.GAP), text)
+        self.assertIn("return (avail + %d) / %d;" % (R.GAP, R.PITCH), text)
+        self.assertIn("return cwex ? %d : %d;" % (R.meter_limit_left(True), R.meter_limit_left(False)), text)
+        self.assertIn("return cwex ? %d : %d;" % (R.meter_limit_right(True), R.meter_limit_right(False)), text)
+        for row, top in enumerate(R.ROW_TOP[:5]):
+            self.assertIn("case %d: return %d;" % (row, top), text)
+        self.assertIn("default: return %d;" % R.ROW_TOP[5], text)
+        for row in (1, 2):
+            self.assertIn("case %d: return %d;" % (row, R.LEFT_INNER[row]), text)
+            self.assertIn("case %d: return %d;" % (row, R.RIGHT_INNER[row]), text)
+        self.assertIn("default: return %d;" % R.LEFT_INNER[0], text)
+        self.assertIn("default: return %d;" % R.RIGHT_INNER[0], text)
+        self.assertIn("Seg(8, 0, 1, 1, %d, %d, 6)" % (R.FACE_X, R.HEAD_TOP), text)
+        self.assertIn("Seg(8, 1, face - 1, 0, %d, %d, 6)" % (R.FACEPLATE_RIGHT, R.HEAD_TOP), text)
+        self.assertIn("%d + %d + %d" % (R.FACE_X, R.SLOT, R.GAP), text)
+        self.assertIn("let lx: Int32 = %d - CPLayoutLogic.Width(legs) / 2;" % R.CENTER_X, text)
+        self.assertIn("seg.edge - %d" % R.LEFT_ORIGIN, text)
+        self.assertIn("seg.edge - %d" % R.RIGHT_ORIGIN, text)
+        self.assertIn("r == 4 ? %d : leftLimit" % R.LEFT_FAR, text)
+        self.assertIn("r == 4 ? %d : rightLimit" % R.RIGHT_FAR_ROW4, text)
+        self.assertIn("Cap(%d - edge5R)" % R.RIGHT_FAR_ROW5, text)
+        self.assertIn("Min(lx - %d - %d - 40, %d)" % (R.LABEL_LEAD, R.LABEL_OVER, R.FEET_LEFT), text)
+        self.assertIn("Max(lx + CPLayoutLogic.Width(legs) + 60, %d)" % R.FEET_RIGHT, text)
+        order = re.findall(r"ArrayPush\(order, (\d)\);", text)
+        self.assertEqual(tuple(int(o) for o in order), R.SPARE_ORDER)
+
+    def test_reference_covers_layout(self):
+        names = re.findall(r"public static func (\w+)\(", read_script("Layout.reds"))
+        self.assertGreater(len(names), 20)
+        for name in names:
+            snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+            self.assertTrue(hasattr(R, snake), name)
+
+    def test_screen_hooks_and_setting(self):
+        s = settings_fields()
+        self.assertEqual(s["compactLayout"]["default"], "true")
+        self.assertEqual(s["compactLayout"]["ModSettings.category"], "Cyberware screen")
+        self.assertEqual(s["compactLayout"]["ModSettings.displayName"], "Compact layout")
+        text = read_script("Screen.reds")
+        for hook in ("SpawnMinigrids", "OnMinigridSpawned", "UpdateMinigrids"):
+            self.assertIn("@wrapMethod(RipperDocGameController)", text)
+            self.assertRegex(text, r"func %s\(" % hook)
+        for hook in ("OnSlotSpawned", "SetPosition", "SetPosition_Animation", "SetPositionImmediate", "ResetPosition"):
+            self.assertRegex(text, r"@wrapMethod\(CyberwareInventoryMiniGrid\)\s*\n[^\n]*func %s\(" % hook)
+        # off = vanilla / Cyberware-EX: nothing is moved unless the layout was computed
+        self.assertIn("!s.compactLayout", text)
+        self.assertIn("if this.cpLayoutOn && IsDefined(grid)", text)
+        # the screen only moves widgets; it never changes equipment or facts
+        for bad in ("SetFact(", "QueueRequest(", "EquipItem(", "UnequipItem("):
+            self.assertNotIn(bad, text)
+
+
+# ---------------------------------------------------------------- v0.1.6: faceplate slot
+EMPTY, OPTICS, PLATE = 0, 1, 2
+
+
+def vanilla_equip(slots, kind, index):
+    """EquipmentSystemPlayerData.EquipItem(item, index) for the face: the slot is emptied, every other slot
+    with the same cyberwareType too, then the item goes in. Returns the items sent to the inventory."""
+    out = []
+    if slots[index] != EMPTY:
+        out.append(slots[index])
+        slots[index] = EMPTY
+    for i, k in enumerate(slots):
+        if k == kind:
+            out.append(k)
+            slots[i] = EMPTY
+    slots[index] = kind
+    return out
+
+
+class FaceplateSlot(unittest.TestCase):
+    def test_equip_slot(self):
+        for size in (2, 3, 5):
+            for requested in range(size):
+                self.assertEqual(R.face_equip_slot(True, False, requested, size), 0)
+                self.assertEqual(R.face_equip_slot(True, True, requested, size), 1)
+                self.assertEqual(R.face_equip_slot(False, True, requested, size), requested)
+        self.assertEqual(R.face_equip_slot(True, True, 0, 1), 0)  # no second slot: unchanged
+
+    def test_random_equips_keep_the_rule(self):
+        rnd = random.Random(5)
+        for _ in range(500):
+            slots = [EMPTY, EMPTY]
+            for _ in range(8):
+                kind = rnd.choice((OPTICS, PLATE))
+                vanilla_equip(slots, kind, R.face_equip_slot(True, kind == PLATE, rnd.randint(-1, 1) % 2, 2))
+                self.assertIn(slots[0], (EMPTY, OPTICS))
+                self.assertIn(slots[1], (EMPTY, PLATE))
+
+    def test_normalize_on_enable(self):
+        for a in (EMPTY, OPTICS, PLATE):
+            for b in (EMPTY, OPTICS, PLATE):
+                if a == b and a != EMPTY:
+                    continue  # one item per cyberwareType
+                slots = [a, b]
+                action = R.face_normalize_action(a, b)
+                optics = a == OPTICS or b == OPTICS
+                plate = a == PLATE or b == PLATE
+                if action in (2, 3):
+                    vanilla_equip(slots, OPTICS, 0)
+                if action in (1, 3):
+                    vanilla_equip(slots, PLATE, 1)
+                self.assertEqual(slots, [OPTICS if optics else EMPTY, PLATE if plate else EMPTY], (a, b))
+
+    def test_plan(self):
+        p = R.face_plan
+        self.assertEqual(p(True, False, False, False, False), 1)
+        self.assertEqual(p(True, True, False, True, False), 0)
+        self.assertEqual(p(False, False, False, True, False), 0)  # never touched: nothing to undo
+        self.assertEqual(p(False, True, True, True, False), 2)  # the quest unlocked it: item stays
+        self.assertEqual(p(False, True, False, False, False), 2)
+        self.assertEqual(p(False, True, False, True, False), 3)
+        self.assertEqual(p(False, True, False, True, True), 4)
+
+    def test_turning_off_is_save_safe(self):
+        """Model: off empties slot 2 before the slot locks; the array keeps its record size (no orphans)."""
+        for blocked in (False, True):
+            slots = [OPTICS, PLATE]
+            own = True
+            plan = R.face_plan(False, own, False, slots[1] != EMPTY, blocked)
+            if plan == 3:
+                slots[1] = EMPTY
+                own = False
+            elif plan == 2:
+                own = False
+            self.assertEqual(len(slots), 2)
+            if own:
+                self.assertTrue(blocked)  # only a quest-locked item keeps the slot open
+            else:
+                self.assertEqual(slots[1], EMPTY)
+
+    def test_sources(self):
+        s = settings_fields()
+        self.assertEqual(s["faceplateSlot"]["default"], "false")
+        self.assertEqual(s["faceplateSlot"]["ModSettings.category"], "Cyberware screen")
+        text = read_script("Face.reds")
+        for cls, name in (("EquipmentSystemPlayerData", "IsSlotLocked"),
+                          ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
+                          ("EquipmentSystemPlayerData", "EquipItem"), ("CyberwareInventoryMiniGrid", "GetSlotToEquipe")):
+            self.assertRegex(text, r"@wrapMethod\(%s\)\s*\n[^\n]*func %s\(" % (cls, name))
+        self.assertIn('n"cyberpsycho_faceplate_slot"', text)
+        # the quest's own fact is read, never written
+        self.assertNotRegex(text, r"SetFact\(CPFace\.QuestFact|SetFact\(n\"cw_mask_slot_unlocked")
+        self.assertIn("CPFace.Apply(player, this.m_settings);", read_script("System.reds"))
+        # the face keeps its slot array: no resize here
+        self.assertNotIn("ArrayResize", text)
+
+
 class Sources(unittest.TestCase):
     def test_reference_covers_logic(self):
         text = read_script("Logic.reds")

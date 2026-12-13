@@ -3,7 +3,8 @@
 //
 // Pure logic: no game state, no side effects. Mirrored line by line in
 // tests/cp_ref.py and unit-tested there (capacity math, slot lowering plan,
-// trigger hysteresis, quickslot cycling, per-item charges).
+// trigger hysteresis, quickslot cycling, per-item charges, face slot rules).
+// The screen layout's pure logic is in Layout.reds.
 
 module Cyberpsycho
 
@@ -272,5 +273,58 @@ public abstract class CPLogic {
   // value it had when the item was used.
   public static func RegenTopUp(snapshot: Float, current: Float) -> Float {
     return MaxF(snapshot - current, 0.0);
+  }
+
+  // ------------------------------------------------------------ Face (v0.1.6)
+  // "Faceplate slot": face slot 1 (index 0) takes optics only, slot 2
+  // (index 1, the vanilla mask slot) the faceplate only. Item kinds: 0 empty,
+  // 1 optics (or any other face item), 2 faceplate.
+  public static func FaceSlotFor(isFaceplate: Bool) -> Int32 {
+    return isFaceplate ? 1 : 0;
+  }
+
+  // Slot an equip into the face really uses. Unchanged while the option is
+  // off or the face has fewer than 2 slots.
+  public static func FaceEquipSlot(enforced: Bool, isFaceplate: Bool, requested: Int32, size: Int32) -> Int32 {
+    if !enforced || size < 2 {
+      return requested;
+    }
+    return CPLogic.FaceSlotFor(isFaceplate);
+  }
+
+  // Items already in the wrong slot when the option is turned on: 0 nothing,
+  // 1 faceplate 0 -> 1, 2 optics 1 -> 0, 3 both (optics 1 -> 0 first, which
+  // sends the faceplate to the inventory, then faceplate -> 1).
+  public static func FaceNormalizeAction(slot0: Int32, slot1: Int32) -> Int32 {
+    if slot0 == 2 && slot1 == 1 {
+      return 3;
+    }
+    if slot0 == 2 {
+      return 1;
+    }
+    if slot1 == 1 {
+      return 2;
+    }
+    return 0;
+  }
+
+  // What the tick does: 0 nothing, 1 set the own fact (unlock), 2 clear it,
+  // 3 move the item in slot 2 to the inventory, then clear it, 4 keep it (the
+  // item is quest-locked). The quest's own fact keeps the slot open by itself,
+  // so then nothing is unequipped.
+  public static func FacePlan(settingOn: Bool, ownFact: Bool, vanillaFact: Bool, slot1Occupied: Bool, slot1Blocked: Bool) -> Int32 {
+    if settingOn {
+      return ownFact ? 0 : 1;
+    }
+    if !ownFact {
+      return 0;
+    }
+    if vanillaFact || !slot1Occupied {
+      return 2;
+    }
+    if slot1Blocked {
+      return 4;
+    }
+    return 3;
   }
 }

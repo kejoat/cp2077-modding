@@ -37,6 +37,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_ownSnapshot: String;
   private let m_slotSnapshot: String;
   private let m_applyPending: Bool;
+  // v0.1.6: last Cyberware screen layout written to the log.
+  private let m_lastLayoutLog: String;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
     return GameInstance
@@ -50,7 +52,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.4 (session start)");
+    CPDebug(this.m_settings, "loaded v0.1.6 (session start)");
   }
 
   public func OnDetach() {
@@ -81,6 +83,15 @@ public class CyberpsychoSystem extends ScriptableSystem {
 
   public func GetAuto() -> ref<CPAuto> {
     return this.m_auto;
+  }
+
+  // True once per distinct layout (the screen logs it only then).
+  public func TakeLayoutLog(key: String) -> Bool {
+    if Equals(key, this.m_lastLayoutLog) {
+      return false;
+    }
+    this.m_lastLayoutLog = key;
+    return true;
   }
 
   public func Now() -> Float {
@@ -184,6 +195,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_slotsPending = false;
     this.m_inSlotWork = true;
     CPSlots.Run(player, this.m_settings);
+    CPFace.Apply(player, this.m_settings);
     this.m_inSlotWork = false;
   }
 

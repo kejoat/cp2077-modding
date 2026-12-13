@@ -82,7 +82,8 @@ private func CyberpsychoInventorySwap(evt: ref<ItemDisplayClickEvent>, equip: Bo
   if !item.IsEquipped() {
     return false;
   }
-  if Equals(area, gamedataEquipmentArea.EyesCW) {
+  // Optics stay (vanilla rule); the faceplate in its own slot (v0.1.6) may go.
+  if Equals(area, gamedataEquipmentArea.EyesCW) && !(CPFace.IsFaceplate(item.GetID()) && CPFace.Enforced(game)) {
     this.CyberpsychoNotify(UIMenuNotificationType.FaceUnequipBlocked);
     return false;
   }
@@ -127,7 +128,8 @@ protected cb func OnSlotHover(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {
     return result;
   }
   if item.IsEquipped() {
-    if NotEquals(item.GetEquipmentArea(), gamedataEquipmentArea.EyesCW) {
+    if NotEquals(item.GetEquipmentArea(), gamedataEquipmentArea.EyesCW)
+      || CPFace.IsFaceplate(item.GetID()) && CPFace.Enforced(this.GetPlayerControlledObject().GetGame()) {
       this.m_buttonHintsController.AddButtonHint(n"unequip_item", GetLocalizedText("UI-UserActions-Unequip"));
     }
   } else {

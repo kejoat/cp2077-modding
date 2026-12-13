@@ -2,9 +2,9 @@
 
 # cyberpsycho: design
 
-Status: v0.1.2 implemented (issues #17, #23), compile-checked; v0.1.0 and v0.1.1 had in-game tests on old saves
-(v0.1.2 is not yet tested). Deviations from this design are listed in "Implementation notes" (v0.1.0, v0.1.1,
-v0.1.2) at the end. Research date: 2026-12, against game 2.51 +
+Status: v0.1.6 implemented (issues #17, #19, #23), compile-checked; v0.1.0 and v0.1.1 had in-game tests on old saves
+(later versions are not yet tested). Deviations from this design are listed in "Implementation notes" (v0.1.0 to
+v0.1.6) at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
 
 ## Goal
@@ -531,3 +531,116 @@ Owner decision (2026-12-13, issue #17): the face (eyes) area holds optics only, 
    the menu is closed; no slot pass.
 6. Start the game to the main menu only: the log has `loaded v0.1.2` and at most `player ready ignored (main menu
    puppet or replacer)`, no `capacity:` or `quickslot listener` lines.
+
+## Implementation notes (v0.1.6): compact Cyberware screen, faceplate slot
+
+Issue #17, owner request 2026-12-13 (screenshot of the Cyberware-EX 1.7.2 screen plus a rough mockup). Compile-checked
+(redscript 0.5.32: 0 errors; 1.0.5: only the known 48 errors in Codeware, Mod Settings and Cyberware-EX) and
+unit-tested; **not seen in the game**.
+
+### How the screen is built (2.51, `ripperdoc.inkwidget` via WolvenKit + decompiled scripts)
+
+- One controller for both screens: `RipperDocGameController` (ripperdoc and the inventory's Cyberware tab).
+  `OnInitialize` -> `PopulateCategories` (10 body parts, each with an anchor `inkCompoundRef` and an alignment) ->
+  `SpawnMinigrids` -> per part `AsyncSpawnFromLocal(anchor, CWInventoryMiniGridLeft|Right)` ->
+  `OnMinigridSpawned` (`SetTargetMargin` caches the anchor margin as the grid's home) -> `SetupData` ->
+  `SpawnCommonSlotAsync` per slot -> `CyberwareInventoryMiniGrid.OnSlotSpawned`. When all 10 grids exist,
+  `InitializeEquipmentMinigrids` plays each grid's intro (opacity + translation on its root).
+- Anchors are children of the full-screen canvas `wrapper`, placed by margin (frontal cortex 1200,300; arms 1050,600;
+  skeleton 900,900; nervous 1200,1200; integumentary 1200,1500; operating system 2250,300; face `OcularNew`
+  2370,600; hands `handsAnchorNew` 2520,900; circulatory 2250,1200; legs 2250,1500). `paperDollWrapper` comes before
+  the anchors (drawn below them); none of the doll widgets is interactive.
+- Grid library items: `CWInventoryMiniGridLeft` (canvas 550x400, label right-aligned, slots grow to the left; used for
+  frontal cortex, arms, skeleton, nervous, integumentary) and `CWInventoryMiniGridRight` (vertical panel, label left,
+  slots grow right). Each holds one `inkUniformGrid` (`SetWrappingWidgetCount(n)` = one row). Label: Rajdhani
+  Medium 50, upper case.
+- Item list mode moves the chosen grid's anchor (`SetPosition_Animation`, `SetPosition`, `SetPositionImmediate`) to
+  `MinigridTargetAnchor` and back (`ResetPosition` -> reversed animation or immediate).
+- **Cyberware-EX does not lay the groups out.** Its extra slots only widen the rows; it moves the two meters outward
+  (capacity margin.left 320 -> 240, armor margin.right 490 -> 370) and re-parents them after `paperDollWrapper` when
+  their intro ends, and adds its version text. So the compact layout hooks vanilla and needs no ordering with it.
+- Measured on the owner's screenshot (3853x2151 image = 0.9958 x ink units): slot pitch 228 (frame 192), row block
+  256 high (label 60 + frames), a left grid's frames end 517 right of its origin, a right grid's start 23 right of it.
+  Capacity meter incl. its value badge reaches x 609, the armor meter starts at x 3222 (with Cyberware-EX), y range
+  about 330..1420. Silhouette: head 1893..2043, shoulders 1765..2178, elbows 1600..2343, hands 1472..2464, hips
+  1758..2208, feet 1713..2208.
+
+### Layout (`Layout.reds`, pure; mirrored in `tests/cp_ref.py`)
+
+- Face slot 1 (optics) right of the head, the other drawn face slots (the faceplate) left of it, at y 220. Legs in one
+  row at the bottom centre (y 1810), **behind** the body: the legs anchor is moved in front of `paperDollWrapper` in
+  `wrapper`, so the doll draws over it.
+- Left of the body, top-down: frontal cortex, skeleton, nervous system; integumentary in row 4 (below the meter, may
+  reach x 100: 7 slots). Right: operating system, hands, arms; circulatory in row 4 (to x 3730: 6 slots).
+- Rows 0-3 have the vanilla inner edges (1717/1567/1417/1717 left, 2273/2393/2546/2273 right; row 0 moves out for the
+  face blocks) and end at the meters, so they hold 3-5 slots. With 3 parts per side, one row per side is spare; all
+  16 spare combinations are tried. An overflow goes to: the spare row right below (cost 1), right above (2), the
+  other side's spare at the same height (2), next to that (3), else 4-5; the rows beside the legs (row 5, clear of
+  the feet) are the other free places. A part that fits nowhere is crammed into its last row (flagged, 20 per slot).
+  Lowest total cost wins; ties prefer the spare row at hand height (row 2), then 3, 1, 0.
+- Owner's counts (frontal 5, OS 4, arms 4, face 1, skeleton 4, hands 3, nervous 5, circulatory 4, integumentary 5,
+  legs 4): every part in one row, row 2 empty on both sides. Mockup counts (frontal 8, skeleton 7, integumentary 7,
+  hands 4, circulatory 6, faceplate on): frontal cortex 4 + 4 (rows 0, 1 left), skeleton 3 left + 3 right at the same
+  height + 1 beside the legs, hands 3 + 1 beside the legs (a fourth hands slot in row 1 would touch the armor meter).
+- Without Cyberware-EX the meters stay at their vanilla place (limits 692 / 3082) and the counts are vanilla.
+
+### Screen hooks (`Screen.reds`)
+
+- `SpawnMinigrids` (wrap, before vanilla): drawn slot counts per part (`CyberpsychoVisibleCount`, the grid's own
+  lock test), `CPLayoutLogic.Compute`, one log line per distinct layout (`screen layout (...)`), legs behind the body.
+- `OnMinigridSpawned` (wrap, before vanilla): sets the anchor margin, so vanilla caches it as home.
+- `CyberwareInventoryMiniGrid.OnSlotSpawned` (wrap): when the grid has all its slot widgets, the controller adds
+  the part's other rows: an own `inkCanvas` (0x0) as first child of the grid's root, and in it one
+  `SpawnFromLocal(CWInventoryMiniGridLeft|Right)` per row, margin = row origin - grid origin. These are real grid
+  controllers (same label style, hover), but never registered with the controller, so vanilla never iterates them.
+  The slot widgets are **reparented** into them (drawn slot n to the row holding n); controllers, callbacks and
+  `m_gridData` indices stay. As children of the root they fade, slide and dim with it.
+- Arms keep a left-growing vanilla grid but sit on the right: the vanilla grid is "hollow" there (label hidden, all
+  slots in own right-growing rows); `CPLayoutLogic.HostOriginX` places it at the row start.
+- Away from home (item list, selector) the slots go back into the vanilla grid in index order (`CyberpsychoFold`,
+  rows hidden); back home (`SetPositionImmediate(home)`, the reversed animation's `OnFinish`, or `ResetPosition` with
+  no animation running) they are split again. `UpdateMinigrids` folds before vanilla's `UpdateData` (which pops and
+  pushes only the vanilla grid's widgets) and re-splits after; if a count changed, the layout is recomputed.
+- `Compact layout` off: none of this runs; the screen is vanilla or Cyberware-EX's. (Without Mod Settings the
+  default, on, applies.)
+
+### Faceplate slot (`Face.reds`)
+
+- Vanilla: `EquipmentArea.EyesCW` = 2 slot records; the second has an inline `FactValuePrereq`
+  `cw_mask_slot_unlocked >= 1` and `visibleWhenLocked = false`. No item restriction anywhere: `EquipItem(item, -1)`
+  takes the first open empty slot, `EquipItem(item, index)` never checks the lock, the screen picks
+  `GetSlotToEquipe` (same `cyberwareType`, else the lowest empty). No script reads the fact; only the slot prereq
+  does (one record in all REDmod tweaks). Faceplate: `Items.MaskCW` / `MaskCWPlus` / `MaskCWPlusPlus`, `cyberwareType
+  = CWMask`, placement `AttachmentSlots.Eyes`; optics have `cyberwareType = KiroshiOptics` and no placement slot.
+- The quest fact is never written. The option sets an own quest fact `cyberpsycho_faceplate_slot` (saved with the
+  save). While it is set, `IsSlotLocked` reports the mask slot open and `InitializeEquipSlotsFromRecords` keeps its
+  item on load (vanilla drops the item of a slot whose prereq fails; Cyberware-EX's override replacement does the same
+  for slots that are not visible while locked). A wrap of `FactValuePrereq.IsFulfilled` would be simpler, but
+  redscript 0.5.32 cannot resolve that method (UNRESOLVED_METHOD; 1.0.5 can).
+- Enforcement while the own fact is set: `EquipmentSystemPlayerData.EquipItem(item, index)` (every equip: requests,
+  quests, screen, insta-swap) and `CyberwareInventoryMiniGrid.GetSlotToEquipe` (the screen's choice) map optics to
+  index 0 and the faceplate to index 1. Both item kinds stay in the face's item list; each lands in its own slot.
+- Tick (`CPFace.Apply`, with the slot pass: out of combat, no menu): `CPLogic.FacePlan`. On: set the own fact, then
+  move items already in the wrong slot (`FaceNormalizeAction`, via the vanilla equip). Off: if the quest fact is set,
+  only clear the own fact (the slot stays open the vanilla way); else move the item in slot 2 to the inventory
+  (vanilla unequip, hand detach as fallback), then clear the own fact; a quest-locked item keeps the slot (logged).
+  The face array keeps its record size (2) throughout, so no orphan slots arise.
+- Insta-swap may unequip the faceplate (not the optics) while the option is on.
+- Uninstalling with the option on: the slot locks again and vanilla drops the faceplate from it on the next load (it
+  stays in the inventory). README tells to turn it off first.
+
+### In-game test checklist (v0.1.6)
+
+1. Compact layout on, open the inventory's Cyberware tab: compare with the `screen layout (inventory)` log line
+   (row, inner edge x, label y, width per part). Nothing touches the meters (move the capacity/armor values to their
+   extremes) or the body; the legs row is behind the feet; labels are native.
+2. Hover and click slots in every row, including overflow rows and the legs row (behind the doll).
+3. Click a body part to open its item list: its slots come back into one row at the top; back out: rows split again.
+   The selector arrows in the item list cycle parts cleanly.
+4. Ripperdoc: same, plus a purchase/equip refresh (slots stay in their rows).
+5. Raise sliders to the Cyberware-EX maxima: overflow rows appear with the same label; no overlaps.
+6. Compact layout off: the screen looks like Cyberware-EX's again.
+7. Faceplate slot on (with the faceplate in the inventory): a second face slot appears (left of the head in the
+   compact layout); equipping optics always replaces slot 1, the faceplate always goes to slot 2; the vehicle ability
+   works. Save, load: the faceplate stays equipped. Off: the faceplate is back in the inventory, toast + log line;
+   load again: still fine, one face slot.

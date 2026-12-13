@@ -172,10 +172,24 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayValues.CurrentSettings", "Current settings")
   public let slotRepair: CPSlotRepair = CPSlotRepair.Off;
 
+  // ---------------------------------------------------------------- Cyberware screen (v0.1.6)
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Compact layout")
+  @runtimeProperty("ModSettings.description", "Rearranges the body parts on the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at the bottom. A body part with more slots than its row holds continues in a second row with the same label. Off: the layout of the game (or of Cyberware-EX). Takes effect the next time the screen opens.")
+  public let compactLayout: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Faceplate slot")
+  @runtimeProperty("ModSettings.description", "Opens the second face slot that a Phantom Liberty quest normally unlocks, for the Behavioral Imprint-synced Faceplate. Face slot 1 then takes optics only and slot 2 the faceplate only. The quest's own progress is not changed. Off: a faceplate in slot 2 goes back to your inventory (unless the quest has unlocked the slot). Applied a few seconds after closing the menu, out of combat. Turn it off before uninstalling the mod.")
+  public let faceplateSlot: Bool = false;
+
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Equip cyberware anywhere")
   @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the Cyberware tab of the inventory, without a ripperdoc. Blocked while you are in combat. Capacity, level and perk requirements stay. Buying, selling and upgrading still need a ripperdoc.")
   public let equipAnywhere: Bool = true;
@@ -183,7 +197,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Quickslots
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Eight extra keys (needs Input Loader). A healing slot uses that item directly (it is put into the healing hotkey first). A grenade slot picks the next grenade type you own for the grenade key (hold the key for the previous one); throw with the normal grenade key. Ability slots trigger a Sandevistan, Berserk or Overclock you have installed. The launcher slot puts your Projectile Launcher on the grenade key. Keyboard only.")
   public let quickslotsEnabled: Bool = true;
@@ -355,7 +369,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Healing
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "No mutual cancel")
   @runtimeProperty("ModSettings.description", "Vanilla: using a MaxDoc, Bounce Back or Blood Pump ends the effect of the others (a running Bounce Back regeneration stops). On: each keeps running.")
   public let healNoCancel: Bool = true;
@@ -437,7 +451,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Berserk
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Berserk")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Low health trigger")
   @runtimeProperty("ModSettings.description", "Starts an installed Berserk in combat when your health drops to the threshold and the Berserk is charged. Fires once, then waits until health is back above the re-arm value (or the fight ends). Not in vehicles or scenes.")
   public let autoBerserk: Bool = false;
@@ -470,7 +484,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Overclock
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Overclock")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Quickhack failed for lack of RAM")
   @runtimeProperty("ModSettings.description", "When you pick a quickhack that you cannot afford, Overclock starts so you can upload it again (paid with health). Needs the Overclock perk. Never starts during Berserk.")
   public let overclockOnDeniedHack: Bool = true;
@@ -554,7 +568,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "9")
+  @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;
@@ -577,12 +591,13 @@ public class CPSettings {
     return CPSnapB(this.slotsEnabled) + CPSnapI(this.slotsOS) + CPSnapI(this.slotsArms)
       + CPSnapI(this.slotsFrontal) + CPSnapI(this.slotsCardio)
       + CPSnapI(this.slotsNervous) + CPSnapI(this.slotsIntegumentary) + CPSnapI(this.slotsSkeleton)
-      + CPSnapI(this.slotsHands) + CPSnapI(this.slotsLegs) + CPSnapI(EnumInt(this.slotRepair));
+      + CPSnapI(this.slotsHands) + CPSnapI(this.slotsLegs) + CPSnapI(EnumInt(this.slotRepair))
+      + CPSnapB(this.faceplateSlot);
   }
 
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
-      + CPSnapI(this.capacityBonus) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages);
     s += CPSnapI(EnumInt(this.slot1Content)) + CPSnapI(EnumInt(this.cyberpsychoQS1Key))
       + CPSnapI(EnumInt(this.slot2Content)) + CPSnapI(EnumInt(this.cyberpsychoQS2Key))

@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.1.6 (unreleased)
+
+Cyberware screen layout and a faceplate slot (issue #17, owner request with a mockup). Compile-checked (redscript
+0.5.32 and 1.0.5) and unit-tested; not yet seen in the game.
+
+- **Compact layout** (Mod Settings > Cyberware screen, on by default): the Cyberware screen (ripperdoc and inventory)
+  is rearranged so that many slots fit. The face slots sit beside the head, the legs in one row at the bottom behind
+  the body, rows beside the body hold about 4 to 5 slots, the bottom rows (integumentary, circulatory) are wider. A
+  body part with more slots than its row holds continues in another row with the same label (below it, on the other
+  side at the same height, or beside the legs). Nothing overlaps the meters, the body or another group. The game's
+  own slot widgets are moved, not replaced; when a body part's item list opens, its slots return to one row. Off:
+  the layout of the game or of Cyberware-EX. The log has one `screen layout` line per distinct layout (rows, edges,
+  slot counts) for checking.
+- **Faceplate slot** (off by default): opens the second face slot that a Phantom Liberty quest normally unlocks.
+  Face slot 1 then takes optics only and slot 2 the Behavioral Imprint-synced Faceplate only, both for equips from
+  the screen and from any other source. The quest's own fact is never changed: the mod keeps its own save fact
+  (`cyberpsycho_faceplate_slot`). Turning it off moves a faceplate in slot 2 to the inventory (unless the quest has
+  unlocked the slot) and leaves no extra slots. Insta-swap can unequip the faceplate while the option is on.
+- Session start line says `loaded v0.1.6`.
+
 ## 0.1.5 (unreleased)
 
 - Capacity sliders with sensible ranges: capacity at level 1 0-450 (was 0-2000), per level 0-10 (was 0-20), extra

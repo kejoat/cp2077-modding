@@ -205,3 +205,275 @@ def fact_to_charges(fact: int, max_charges: float) -> float:
 # ---------------------------------------------------------------- regeneration
 def regen_top_up(snapshot: float, current: float) -> float:
     return max(snapshot - current, 0.0)
+
+
+# ---------------------------------------------------------------- face (faceplate slot, v0.1.6)
+# Item kinds in the face area: 0 empty, 1 optics (or any other face item), 2 faceplate.
+def face_slot_for(is_faceplate: bool) -> int:
+    return 1 if is_faceplate else 0
+
+
+def face_equip_slot(enforced: bool, is_faceplate: bool, requested: int, size: int) -> int:
+    if not enforced or size < 2:
+        return requested
+    return face_slot_for(is_faceplate)
+
+
+def face_normalize_action(slot0: int, slot1: int) -> int:
+    """0 nothing, 1 faceplate 0 -> 1, 2 optics 1 -> 0, 3 both (optics 1 -> 0, then faceplate -> 1)."""
+    if slot0 == 2 and slot1 == 1:
+        return 3
+    if slot0 == 2:
+        return 1
+    if slot1 == 1:
+        return 2
+    return 0
+
+
+def face_plan(setting_on: bool, own_fact: bool, vanilla_fact: bool, slot1_occupied: bool,
+              slot1_blocked: bool) -> int:
+    """0 nothing, 1 set own fact (unlock), 2 clear own fact, 3 unequip slot 2 then clear, 4 keep (quest lock)."""
+    if setting_on:
+        return 0 if own_fact else 1
+    if not own_fact:
+        return 0
+    if vanilla_fact or not slot1_occupied:
+        return 2
+    if slot1_blocked:
+        return 4
+    return 3
+
+
+# ---------------------------------------------------------------- screen layout (v0.1.6)
+# Mirrors Layout.reds (CPLayoutLogic). Ink units of the 3840 x 2160 menu canvas.
+A_FRONTAL, A_SKELETON, A_NERVOUS, A_INTEGUMENTARY = 0, 1, 2, 3
+A_OS, A_HANDS, A_ARMS, A_CARDIO = 4, 5, 6, 7
+A_FACE, A_LEGS = 8, 9
+PITCH, SLOT, GAP = 228, 192, 36
+ROW_TOP = (300, 600, 900, 1200, 1500, 1810)
+LEFT_INNER = (1717, 1567, 1417, 1717, 1717)
+RIGHT_INNER = (2273, 2393, 2546, 2273, 2273)
+LEFT_FAR, RIGHT_FAR_ROW4, RIGHT_FAR_ROW5 = 100, 3730, 3550
+HEAD_TOP, FACE_X, FACEPLATE_RIGHT = 220, 2080, 1870
+CENTER_X, LABEL_OVER, LABEL_LEAD = 1975, 13, 23
+# Row 5 (beside the legs) stays clear of the feet (x 1713..2208): frames end by 1670 / start at 2261.
+FEET_LEFT, FEET_RIGHT = 1670, 2261
+LEFT_ORIGIN, RIGHT_ORIGIN = 517, 23
+SPARE_ORDER = (2, 3, 1, 0)
+SIDE_LEFT, SIDE_RIGHT, SIDE_CENTER = 0, 1, 2
+ROW_EXTRA, ROW_HEAD, ROW_CENTER = 5, 6, 7
+
+
+@dataclass
+class Seg:
+    area: int
+    first: int
+    count: int
+    side: int
+    edge: int
+    top: int
+    row: int
+    crammed: bool = False
+
+
+def id_frontal() -> int: return A_FRONTAL  # noqa: E704
+def id_skeleton() -> int: return A_SKELETON  # noqa: E704
+def id_nervous() -> int: return A_NERVOUS  # noqa: E704
+def id_integumentary() -> int: return A_INTEGUMENTARY  # noqa: E704
+def id_os() -> int: return A_OS  # noqa: E704
+def id_hands() -> int: return A_HANDS  # noqa: E704
+def id_arms() -> int: return A_ARMS  # noqa: E704
+def id_cardio() -> int: return A_CARDIO  # noqa: E704
+def id_face() -> int: return A_FACE  # noqa: E704
+def id_legs() -> int: return A_LEGS  # noqa: E704
+
+
+def row_top(row: int) -> int:
+    return ROW_TOP[row] if 0 <= row <= 4 else ROW_TOP[5]
+
+
+def left_inner(row: int) -> int:
+    return LEFT_INNER[row] if 0 <= row <= 4 else LEFT_INNER[0]
+
+
+def right_inner(row: int) -> int:
+    return RIGHT_INNER[row] if 0 <= row <= 4 else RIGHT_INNER[0]
+
+
+def seg(area: int, first: int, count: int, side: int, edge: int, top: int, row: int) -> Seg:
+    return Seg(area, first, count, side, edge, top, row)
+
+
+def width(n: int) -> int:
+    return n * PITCH - GAP if n > 0 else 0
+
+
+def cap(avail: int) -> int:
+    if avail <= 0:
+        return 0
+    return (avail + GAP) // PITCH
+
+
+def meter_limit_left(cwex: bool) -> int:
+    return 612 if cwex else 692
+
+
+def meter_limit_right(cwex: bool) -> int:
+    return 3200 if cwex else 3082
+
+
+def move_cost(side: int, main_row: int, free_side: int, free_row: int) -> int:
+    d = abs(free_row - main_row)
+    if free_side == side:
+        if free_row == main_row + 1:
+            return 1
+        return 2 if d == 1 else 4
+    if d == 0:
+        return 2
+    return 3 if d == 1 else 5
+
+
+def variant_left(area: int) -> bool:
+    """The vanilla grid of the area grows to the left (library item CWInventoryMiniGridLeft)."""
+    return area in (A_FRONTAL, A_SKELETON, A_NERVOUS, A_INTEGUMENTARY, A_ARMS)
+
+
+def side_is_left(side: int) -> bool:
+    return side == SIDE_LEFT
+
+
+def origin_x(seg: Seg) -> int:
+    """x of the grid widget's origin for a segment drawn with the variant of its side."""
+    if seg.side == SIDE_LEFT:
+        return seg.edge - LEFT_ORIGIN
+    return seg.edge - RIGHT_ORIGIN
+
+
+def host_origin_x(seg: Seg, host_left: bool) -> int:
+    """Origin of the vanilla grid when it shows `seg` (or, hollow, sits where `seg` starts)."""
+    if side_is_left(seg.side) == host_left:
+        return origin_x(seg)
+    if host_left:
+        return seg.edge + width(seg.count) - LEFT_ORIGIN
+    return seg.edge - width(seg.count) - RIGHT_ORIGIN
+
+
+def is_hollow(seg: Seg, host_left: bool) -> bool:
+    return side_is_left(seg.side) != host_left
+
+
+def block_box(seg: Seg) -> tuple[int, int, int, int]:
+    """(x0, y0, x1, y1) of the slot frames."""
+    w = width(seg.count)
+    if seg.side == SIDE_LEFT:
+        x0, x1 = seg.edge - w, seg.edge
+    else:
+        x0, x1 = seg.edge, seg.edge + w
+    return x0, seg.top + 60, x1, seg.top + 256
+
+
+def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], cap_r: list[int],
+              edge_l: list[int], edge_r: list[int]) -> tuple[list[Seg], int]:
+    segs: list[Seg] = []
+    pend: list[list[int]] = []
+    cost = 0
+    sides = ((SIDE_LEFT, (A_FRONTAL, A_SKELETON, A_NERVOUS, A_INTEGUMENTARY), spare_l, cap_l, edge_l),
+             (SIDE_RIGHT, (A_OS, A_HANDS, A_ARMS, A_CARDIO), spare_r, cap_r, edge_r))
+    for side, areas, spare, caps, edges in sides:
+        k = 0
+        r = 0
+        while k < 4:
+            if k == 3:
+                r = 4
+            elif r == spare:
+                r += 1
+            a = areas[k]
+            n = counts[a]
+            if n > 0:
+                n0 = min(n, caps[r])
+                if n0 > 0:
+                    segs.append(Seg(a, 0, n0, side, edges[r], ROW_TOP[r], r))
+                if n > n0:
+                    pend.append([a, n0, n - n0, side, r])
+            k += 1
+            r += 1
+    free_side = (SIDE_LEFT, SIDE_RIGHT, SIDE_LEFT, SIDE_RIGHT)
+    free_row = (spare_l, spare_r, ROW_EXTRA, ROW_EXTRA)
+    used = [False, False, False, False]
+    for a, first, excess, side, main in pend:
+        while excess > 0:
+            best = -1
+            best_cost = 99
+            for i in range(4):
+                caps = cap_l if free_side[i] == SIDE_LEFT else cap_r
+                if not used[i] and caps[free_row[i]] > 0:
+                    c = move_cost(side, main, free_side[i], free_row[i])
+                    if c < best_cost:
+                        best_cost = c
+                        best = i
+            if best < 0:
+                last = -1
+                for j, s in enumerate(segs):
+                    if s.area == a:
+                        last = j
+                if last < 0:
+                    edges = edge_l if side == SIDE_LEFT else edge_r
+                    segs.append(Seg(a, first, excess, side, edges[main], ROW_TOP[main], main, True))
+                else:
+                    segs[last].count += excess
+                    segs[last].crammed = True
+                cost += 20 * excess
+                excess = 0
+            else:
+                used[best] = True
+                fs, fr = free_side[best], free_row[best]
+                caps = cap_l if fs == SIDE_LEFT else cap_r
+                edges = edge_l if fs == SIDE_LEFT else edge_r
+                n = min(excess, caps[fr])
+                segs.append(Seg(a, first, n, fs, edges[fr], ROW_TOP[fr], fr))
+                first += n
+                excess -= n
+                cost += best_cost
+    return segs, cost
+
+
+def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
+    segs: list[Seg] = []
+    inner_l = list(LEFT_INNER)
+    inner_r = list(RIGHT_INNER)
+    face = counts[A_FACE]
+    legs = counts[A_LEGS]
+    if face >= 1:
+        segs.append(Seg(A_FACE, 0, 1, SIDE_RIGHT, FACE_X, HEAD_TOP, ROW_HEAD))
+        inner_r[0] = max(inner_r[0], FACE_X + SLOT + GAP)
+    if face >= 2:
+        segs.append(Seg(A_FACE, 1, face - 1, SIDE_LEFT, FACEPLATE_RIGHT, HEAD_TOP, ROW_HEAD))
+        inner_l[0] = min(inner_l[0], FACEPLATE_RIGHT - width(face - 1) - GAP - LABEL_OVER)
+    if legs >= 1:
+        lx = CENTER_X - width(legs) // 2
+        segs.append(Seg(A_LEGS, 0, legs, SIDE_CENTER, lx, ROW_TOP[5], ROW_CENTER))
+        edge5_l = min(lx - LABEL_LEAD - LABEL_OVER - 40, FEET_LEFT)
+        edge5_r = max(lx + width(legs) + 60, FEET_RIGHT)
+    else:
+        edge5_l = FEET_LEFT
+        edge5_r = FEET_RIGHT
+    cap_l = []
+    cap_r = []
+    for r in range(5):
+        far_l = LEFT_FAR if r == 4 else left_limit
+        far_r = RIGHT_FAR_ROW4 if r == 4 else right_limit
+        cap_l.append(cap(inner_l[r] - far_l))
+        cap_r.append(cap(far_r - inner_r[r]))
+    cap_l.append(cap(edge5_l - LEFT_FAR))
+    cap_r.append(cap(RIGHT_FAR_ROW5 - edge5_r))
+    edge_l = inner_l + [edge5_l]
+    edge_r = inner_r + [edge5_r]
+    best: list[Seg] = []
+    best_cost = -1
+    for sl in SPARE_ORDER:
+        for sr in SPARE_ORDER:
+            cand, cost = try_combo(counts, sl, sr, cap_l, cap_r, edge_l, edge_r)
+            if best_cost < 0 or cost < best_cost:
+                best = cand
+                best_cost = cost
+    return segs + best

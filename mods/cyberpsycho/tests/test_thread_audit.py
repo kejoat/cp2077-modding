@@ -130,6 +130,31 @@ ENTRY = {r"\.OnHealUsed\(": {"CPRunHandoff"}, r"\.OnHealHotkeyChanged\(": {"CPRu
          r"\bsys\.OnPlayerReady\(": {"CPRunHandoff"}}
 
 
+class FaceAndScreenTests(unittest.TestCase):
+    """v0.1.6. The face hooks run wherever the equipment system runs (requests, load, the screen); they only
+    read facts and records and change a parameter or the slot array being built. The own fact is written
+    only from the tick. The screen hooks run on the UI thread and only touch widgets."""
+
+    def test_face_hooks_only_read(self):
+        for cls, name in (("EquipmentSystemPlayerData", "IsSlotLocked"),
+                          ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
+                          ("EquipmentSystemPlayerData", "EquipItem"),
+                          ("CyberwareInventoryMiniGrid", "GetSlotToEquipe")):
+            body = wrap_body("Face.reds", cls, name)
+            self.assertIsNone(SHARED_WRITE.search(body), name)
+            for bad in ("SetFact(", "CPLog(", "CPDebug(", "CPToast(", "CPGetSettings(", "GetSettings()"):
+                self.assertNotIn(bad, body, f"{name} calls {bad}")
+
+    def test_own_fact_written_only_from_the_tick(self):
+        self.assertEqual(callers(r"SetFact\(CPFace\.OwnFact\(\)"), {"Apply"})
+        self.assertEqual(callers(r"CPFace\.Apply\("), {"TryApplySlots"})
+
+    def test_screen_touches_no_game_state(self):
+        text = sources()["Screen.reds"]
+        for bad in ("SetFact(", "QueueRequest(", "EquipItem(", "UnequipItem(", "AddItemToSlot(", "SetVariant("):
+            self.assertNotIn(bad, text)
+
+
 class RegenTests(unittest.TestCase):
     def test_revert_runs_vanilla_first(self):
         body = wrap_body("Healing.reds", "ModifyStatPoolModifierEffector", "RevertPoolModifier")

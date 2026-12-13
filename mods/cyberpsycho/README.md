@@ -7,11 +7,12 @@ cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and
 together with a melee arm, eight extra quickslot keys, healing items that no longer block each other, and automatic
 Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.4, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.1.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
-slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19).
-0.1.2 to 0.1.4 are **not yet tested in the game**.
+slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
+narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot.
+0.1.2 to 0.1.6 are **not yet tested in the game**.
 
 ## Features
 
@@ -42,6 +43,11 @@ slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game
   25 % health". Never starts during Berserk; one shared minimum interval.
 - **Automatic Berserk** at low health (off by default), with a re-arm threshold and a minimum interval.
 - Sandevistan is never triggered automatically.
+- **Compact Cyberware screen** (on by default): the body parts are rearranged so that many slots fit: face slots
+  beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at
+  the bottom. A body part with more slots than its row holds continues in another row with the same label.
+- **Faceplate slot** (off by default): a second face slot for the Behavioral Imprint-synced Faceplate, without the
+  quest that normally unlocks it. Slot 1 takes optics only, slot 2 the faceplate only.
 
 ## Requirements
 
@@ -97,7 +103,10 @@ keeps its slot; the message reports it. The repair never runs in combat, in a me
 1. **Extra slots stay in the save.** Before removing this mod or Cyberware-EX, set **Repair cyberware slots** to
    **Vanilla counts**, close the menu, wait a few seconds out of combat (cyberware from the removed slots goes to your
    inventory), and save. Vanilla never trims extra slots from a save.
-2. Delete the three paths above.
+2. **Faceplate slot:** turn it off first, close the menu and wait a few seconds (the faceplate goes to the inventory).
+   Left on, the slot locks again when the mod is gone and the game drops the faceplate from it on the next load (it
+   stays in the inventory).
+3. Delete the three paths above.
 
 What else happens to a save:
 
@@ -138,7 +147,8 @@ the game was never made for such values (bars, menus): **untested**.
 The immune system has no extra slots in Cyberware-EX and has no slider. The face (eyes) has no slider either
 (0.1.3): it holds one optics item at a time plus the mask slot that a quest unlocks, so more slots are pointless. It
 always stays vanilla; face slots an older version of this mod (or Cyberware-EX) added are removed by the slot pass,
-and the optics in them go to your inventory. With Cyberware-EX in override mode, the
+and the optics in them go to your inventory. The faceplate's own slot is the "Faceplate slot" option under Cyberware
+screen. With Cyberware-EX in override mode, the
 perk-gated vanilla slots (third skeleton slot, second hand slot) are always open.
 
 The sliders count the slots the Cyberware screen draws.
@@ -153,6 +163,16 @@ read, the slots drawn, the setting, the target and the action).
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Repair cyberware slots | off | Off, Vanilla counts, Current settings (see "Old saves" above). Works without Cyberware-EX |
+
+### Cyberware screen
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part that does not fit its row continues in another row with the same label. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
+| Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
+
+Whether Debug log is on or not, the log gets one `screen layout` line whenever the layout changes: per body part the row,
+the inner edge, the label position and the number of slots. Send it with a screenshot if something overlaps.
 
 ### Insta-swap
 
@@ -214,7 +234,7 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 ## Known limits
 
 - **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles
-  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 and 0.1.3 are
+  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 to 0.1.6 are
   not tested yet.
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
@@ -234,6 +254,11 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
   treated as vanilla counts by the repair.
 - **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
 - **Capacity** above 450 is untested by the game.
+- **Compact layout:** positions come from measurements of one 2.51 screenshot (16:9, Cyberware-EX 1.7.2); other
+  aspect ratios, languages with much longer body-part names and gamepad navigation between the moved rows are
+  untested. With slot counts far above Cyberware-EX's maxima a body part may not fit anywhere; it then stays in one
+  long row (the log says "CRAMMED").
+- **Faceplate slot:** the face's item list still shows optics and the faceplate together; each goes to its own slot.
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/cyberpsycho.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `cyberpsycho.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Cyberpsycho/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits
