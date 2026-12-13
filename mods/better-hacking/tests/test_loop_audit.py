@@ -9,6 +9,9 @@ regression fails here instead of in the game:
   no `continue` (redscript 1.0-only) and no `while true`;
 - the hooks (`@wrapMethod` bodies) only hand IDs to the systems: no tag, untag, log or blackboard
   call inside a vanilla callback;
+- thread safety (0.3.2, crash dumps of 2026-12-13): the hooks run on the game's worker threads, several
+  at once, so they never write a system's lists or fields; they post a callback of their own
+  (Handoff.reds), and the systems' entry points are called only from that callback;
 - tags and untags happen only in the pump (TagSystem.Pump, a next-frame callback), right after the
   object was looked up again, and through the immediate vanilla steps (no queued
   GameObject.TagObject/UntagObject request that outlives the checks);
@@ -140,11 +143,12 @@ class HookTests(unittest.TestCase):
                 self.assertNotIn(bad, body, f"{f}: {d} {n} calls {bad}")
 
     def test_hook_helpers_only_hand_over(self):
-        for name in ("BHOnNpcPingEffect", "BHWantsAutoTagState"):
-            body = body_of("PingHooks.reds", name)
+        for file, name in (("PingHooks.reds", "BHOnNpcPingEffect"), ("PingHooks.reds", "BHWantsAutoTagState"),
+                           ("PingHooks.reds", "BHOfferOptics"), ("CleanupHooks.reds", "BHOfferDown")):
+            body = body_of(file, name)
             for bad in self.FORBIDDEN:
                 self.assertNotIn(bad, body, f"{name} calls {bad}")
-        for name in ("Offer", "OfferOptics", "OnObjectDown", "OnAutoTagEnded", "OnTagReleased"):
+        for name in ("Offer", "OnAutoTagEnded", "OnTagReleased"):
             body = body_of("TagSystem.reds", name)
             for bad in self.FORBIDDEN:
                 self.assertNotIn(bad, body, f"TagSystem.{name} calls {bad}")
@@ -157,6 +161,60 @@ class HookTests(unittest.TestCase):
         self.assertLess(enqueue.index("this.m_maxQueue"), enqueue.index("ArrayPush(this.m_queue"))
         push = body_of("TagSystem.reds", "PushOp")
         self.assertLess(push.index("this.m_maxOps"), push.index("ArrayPush(this.m_ops"))
+
+
+class ThreadTests(unittest.TestCase):
+    """Hooks run on worker threads, several at once (issue #19, dumps of 2026-12-13): no shared writes."""
+
+    # Entry points that write a system's lists: only the hand-over callback may call them.
+    ENTRY = {r"\.Offer\(": {"BHRunHandoff"}, r"\.OnAutoTagEnded\(": {"BHRunHandoff"},
+             r"\.OfferDown\(": {"BHRunHandoff"}, r"\bvend\.RunHandoff\(": {"BHRunHandoff"},
+             r"\.RemainingFor\(": {"RunHandoff", "SyncMachine"}, r"\.TakeRestocked\(": {"SyncMachine"},
+             r"\.OfferJackpot\(": {"RunHandoff", "FinishBreach"}, r"\.OfferBreach\(": {"RunHandoff"},
+             r"this\.NoteHack\(id": {"RunHandoff"}}
+    SHARED_WRITE = re.compile(r"\bArray(Push|Erase|Clear|Resize|Insert|Remove)\((this|system|tags|vend|trace)\.")
+    HELPERS = (("PingHooks.reds", "BHOnNpcPingEffect"), ("PingHooks.reds", "BHWantsAutoTagState"),
+               ("PingHooks.reds", "BHOfferOptics"), ("CleanupHooks.reds", "BHOfferDown"),
+               ("VendHooks.reds", "BHVendSync"), ("VendHooks.reds", "BHVendAddBreach"),
+               ("VendHooks.reds", "BHVendApply"))
+
+    def test_entry_points_only_from_the_hand_over(self):
+        for pattern, allowed in self.ENTRY.items():
+            found = callers(pattern)
+            self.assertTrue(found, pattern)
+            self.assertLessEqual(found, allowed, pattern)
+
+    def test_hooks_write_nothing_shared(self):
+        bodies = [(f"{f}: {d} {n}", b) for f, d, n, b in all_functions() if d.startswith("@wrapMethod")]
+        bodies += [(f"{f}: {n}", body_of(f, n)) for f, n in self.HELPERS]
+        for where, body in bodies:
+            self.assertIsNone(self.SHARED_WRITE.search(body), where)
+            for bad in ("system.Offer", "system.OnAutoTagEnded", "trace.OfferDown", "vend.Offer",
+                        "system.RemainingFor", "system.TakeRestocked", "GetSettings()"):
+                self.assertNotIn(bad, body, f"{where} calls {bad}")
+
+    def test_hook_reads_create_nothing(self):
+        for file, prefix in (("TagSystem.reds", "Hook"), ("VendSystem.reds", "Hook")):
+            names = [n for d, n, b in functions(sources()[file]) if n.startswith(prefix)]
+            self.assertGreaterEqual(len(names), 3, file)
+            for n in names:
+                body = body_of(file, n)
+                self.assertIsNone(re.search(r"this\.m_\w+\s*(=|\+=|-=)[^=]", body), f"{file}: {n} writes a field")
+                self.assertIsNone(self.SHARED_WRITE.search(body), f"{file}: {n}")
+                for bad in ("Settings.Create(", "new Settings(", "GetSettings()", "DelayCallback"):
+                    self.assertNotIn(bad, body, f"{file}: {n} calls {bad}")
+
+    def test_hand_over_is_a_new_callback_per_event(self):
+        make = body_of("Handoff.reds", "BHHandoff")
+        self.assertIn("new BHHandoffCallback()", make)
+        self.assertIn("DelayCallbackNextFrame(hand)", body_of("Handoff.reds", "BHPost"))
+        self.assertIn("BHRunHandoff(this)", body_of("Handoff.reds", "Call"))
+
+    def test_vend_query_is_throttled(self):
+        sync = body_of("VendHooks.reds", "BHVendSync")
+        self.assertIn("system.HookLeft(", sync)
+        self.assertIn("now - this.bhVendAskedAt >= 2.0", sync)
+        self.assertLess(sync.index("BHHandOp.VendSync"), sync.index("this.BHVendApply(left, false)"))
 
 
 class TagPathTests(unittest.TestCase):

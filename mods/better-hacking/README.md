@@ -13,10 +13,10 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.1, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 and 0.2.0 crashed
-the game after some Pings (issue #19); 0.2.1 reworks the Ping path (immediate, checked tag requests, work spread over
-frames, repeats dropped, hard caps) but is not yet confirmed in the game (see Known issues). The trace options and
-the vending machine options are not tested in the game yet.
+Status: **0.3.2, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
+the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
+0.3.2 hands everything over to callbacks that run one after the other (see Known issues); not yet confirmed in the
+game. The trace options and the vending machine options are not tested in the game yet.
 
 ## Features
 
@@ -198,11 +198,12 @@ a loud hack does not jump the bar; to get the vanilla trace, turn suspicion mode
 
 ## Known issues
 
-- **Game crash after Ping (issue #19).** 0.1.0 and 0.2.0 crashed the game after some Pings (about every second or
-  third, once on a satellite dish), each time at a different place in the game exe (a null read, a null write, a
-  jump to a bad address), which points to an object used after the game freed it. Gone with the mod switched off.
-  0.2.1 removes the queued tag requests that could outlive their object, spreads the work over frames and caps it
-  (details in DESIGN.md, "Ping path audit"), but the fix is not confirmed yet. If it still crashes:
+- **Game crash after Ping or while scanning (issue #19).** 0.1.0 to 0.3.1 could crash the game after Pings or while
+  scanning near vending machines, each time at a different place in the game exe (a null read, a null write, a jump
+  to a bad address, a write into read-only memory). The crash dumps show the cause: the game runs these callbacks
+  on several worker threads at once, and the mod's hooks wrote shared lists from there, which corrupts the game's
+  memory. 0.3.2 hands everything over to callbacks that run one after the other (details in DESIGN.md, "Thread
+  safety"), but the fix is not confirmed yet. If it still crashes:
   1. Turn on **Debug log** (needs Red File System and Codeware for the file), reproduce the crash and attach
      `<game folder>/r6/storages/BetterHacking/debug.log`. Its last lines show the last Ping and what was decided.
   2. Turn on **Safe mode** and Ping again. If the crash is gone, it is in the device, optics, re-tag or background
@@ -283,8 +284,8 @@ Tagging:
 - `tests/tagging_ref.py` is a reference model of the pure decision logic (type classification, Ping window, budget
   eviction, hold stages, lifetime) and of the per-frame scheduler (repeat filter, caps, request order, budget
   re-check) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror (`test_tagging.py`,
-  `test_pump.py`). `test_loop_audit.py` scans the scripts for unbounded loops, work inside hooks, stored engine
-  objects and settings writes.
+  `test_pump.py`). `test_loop_audit.py` scans the scripts for unbounded loops, work inside hooks, shared writes
+  from hooks (they run on the game's worker threads; see `Handoff.reds`), stored engine objects and settings writes.
   `tests/trace_ref.py` does the same for the trace logic in `TraceLogic.reds` (rate, ceiling steps, the tick), and
   `tests/vend_ref.py` for the vending machine logic in `VendLogic.reds` (item counts, drop kinds, hack limit,
   restock); `test_vend.py` also audits `VendSystem.reds` and `VendHooks.reds`. Run the

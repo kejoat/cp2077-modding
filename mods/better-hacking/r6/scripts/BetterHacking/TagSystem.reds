@@ -12,6 +12,11 @@
 // (exists, attached, vanilla tag preconditions) right before each tag or
 // untag. Nothing is tagged or untagged inside a vanilla callback.
 //
+// Thread safety (0.3.2, issue #19): the hooks run on the game's worker threads,
+// several at once. They only read plain settings (the Hook* functions) and hand
+// the IDs over through a callback of their own (Handoff.reds); every list and
+// reference field of this system is written only from delay system callbacks.
+//
 // Frame budget (0.2.1, issue #19): one Ping fans out over the whole squad and
 // network, so dozens of events arrive within a frame or two. All work runs in
 // one "pump" callback, one frame at a time, with a fixed amount per frame:
@@ -189,7 +194,7 @@ public class TagSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_settings = Settings.Create();
     this.m_poolCap = BHMarkerPoolCap();
-    BHDebug(this.m_settings, "loaded v0.3.1 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.3.2 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
     BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
       + IntToString(this.Budget(this.m_settings)));
   }
@@ -227,6 +232,28 @@ public class TagSystem extends ScriptableSystem {
     return this.GetSettings().enabled;
   }
 
+  // ---- read by the hooks (worker threads): plain reads only, nothing created ----
+
+  public func HookSettings() -> ref<Settings> {
+    return this.m_detached ? null : this.m_settings;
+  }
+
+  public func HookEnabled() -> Bool {
+    let s: ref<Settings> = this.m_settings;
+    return !this.m_detached && IsDefined(s) && s.enabled;
+  }
+
+  public func HookWantsOptics() -> Bool {
+    let s: ref<Settings> = this.m_settings;
+    return !this.m_detached && IsDefined(s) && s.enabled && s.opticsAutoTag && !s.safeMode
+      && this.Now() >= this.m_opticsPauseUntil;
+  }
+
+  public func HookWantsAutoTagState() -> Bool {
+    let s: ref<Settings> = this.m_settings;
+    return !this.m_detached && IsDefined(s) && s.enabled && s.retagAfterEmp && !s.safeMode;
+  }
+
   public func IsDebug() -> Bool {
     return IsDefined(this.m_settings) && this.m_settings.debugLog;
   }
@@ -241,8 +268,9 @@ public class TagSystem extends ScriptableSystem {
 
   // ---- intake: hooks hand over entity IDs only ----
 
-  // Called from the hooks, i.e. from inside vanilla callbacks: only list work,
-  // no game call except the clock. Processed by the pump from the next frame.
+  // Called from the hand-over callbacks of the hooks (BHRunHandoff), never from
+  // a hook itself: only list work, no game call except the clock. Processed by
+  // the pump from the next frame.
   public func Offer(kind: BHIntakeKind, id: EntityID, altId: EntityID) {
     let s: ref<Settings> = this.GetSettings();
     if !s.enabled || !EntityID.IsDefined(id) || !BHKindAllowed(kind, s.safeMode) {
@@ -561,21 +589,6 @@ public class TagSystem extends ScriptableSystem {
     this.Debug("ping source " + BHObjectName(obj) + ", group " + BHGroupLabel(BHGroupOf(t))
       + (byDevice ? " (device ping)" : " (npc ping)"));
     this.Enqueue(id, false);
-  }
-
-  // An enemy revealed by optics cyberware (called from the optics hooks).
-  public func WantsOptics() -> Bool {
-    let s: ref<Settings> = this.GetSettings();
-    return s.enabled && s.opticsAutoTag && !s.safeMode;
-  }
-
-  public func OfferOptics(obj: wref<GameObject>) {
-    // Cheap early outs: the optics effector runs continuously.
-    if !this.WantsOptics() || !IsDefined(obj) || this.Now() < this.m_opticsPauseUntil {
-      return;
-    }
-    let none: EntityID;
-    this.Offer(BHIntakeKind.Optics, obj.GetEntityID(), none);
   }
 
   // The queue holds each ID once (a Ping offer upgrades an optics offer) and at
@@ -1013,16 +1026,8 @@ public class TagSystem extends ScriptableSystem {
   }
 
   // An NPC died or was defeated, a camera or turret was turned off, or an
-  // access point was breached. Called from inside the vanilla death and device
-  // callbacks, so it is handled by the pump.
-  public func OnObjectDown(obj: wref<GameObject>) {
-    if !IsDefined(obj) {
-      return;
-    }
-    let none: EntityID;
-    this.Offer(BHIntakeKind.Down, obj.GetEntityID(), none);
-  }
-
+  // access point was breached: offered as BHIntakeKind.Down by the hooks
+  // (BHOfferDown, through the hand-over) and handled by the pump.
   private func IntakeDown(id: EntityID) {
     let s: ref<Settings> = this.GetSettings();
     let isAuto: Bool = this.HasRecord(id);
@@ -1049,13 +1054,13 @@ public class TagSystem extends ScriptableSystem {
     return s.enabled && s.retagAfterEmp && !s.safeMode;
   }
 
-  // The last AutoTag effect (EMP, weapon mods) on `obj` ended; vanilla queued
+  // The last AutoTag effect (EMP, weapon mods) on `id` ended; vanilla queued
   // an untag. Put the tag back if it was there before or is one of ours.
-  public func OnAutoTagEnded(obj: wref<GameObject>, wasTaggedBefore: Bool) {
-    if !this.WantsAutoTagState() || !IsDefined(obj) {
+  // Called from the hand-over callback of the status effect hook.
+  public func OnAutoTagEnded(id: EntityID, wasTaggedBefore: Bool) {
+    if !this.WantsAutoTagState() || !EntityID.IsDefined(id) {
       return;
     }
-    let id: EntityID = obj.GetEntityID();
     if !wasTaggedBefore && !this.HasRecord(id) {
       return;
     }

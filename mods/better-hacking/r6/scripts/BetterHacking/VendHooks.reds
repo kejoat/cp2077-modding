@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Feature set 3 hooks (vending machines). Only @wrapMethod and @addMethod.
-// The originals run unless an option of this mod is set away from vanilla:
-// HackedEffect is then replaced by this mod's drop (the same vanilla drop
-// paths, see VendSystem.reds). The PS hooks only set the hacks-left count of
-// the machine's own PS before vanilla reads it; everything that touches other
+// Feature set 3 hooks (vending machines). Only @wrapMethod, @addMethod and
+// @addField. The originals run unless an option of this mod is set away from
+// vanilla: HackedEffect is then replaced by this mod's drop (the same vanilla
+// drop paths, see VendSystem.reds). The PS hooks only set the hacks-left count
+// of the machine's own PS before vanilla reads it; everything that touches other
 // objects is handed to the vend system by entity ID and runs next frame.
-// Names and signatures checked against the 2.51 scripts.
+//
+// Thread safety (0.3.2, issue #19): the game asks a machine for its quickhacks
+// from the role-mappin task of every device that streams in, on worker threads
+// and several at once (a 13:00 crash dump had BHVendSync on that path). So the
+// hooks never write the vend system's records: they read the hacks-left value
+// the system last left in the machine's own PS (bhVendLeft), and hand the
+// record work over (Handoff.reds). Names and signatures checked against 2.51.
 
 module BetterHacking
 
 // ---- machine PS (VendingMachineControllerPS, also ice and weapon machines) ----
+
+// Hacks left by the vend system's record, written by the vend system (delay
+// system callbacks), read by the hooks. Not saved: rebuilt on the first query.
+@addField(VendingMachineControllerPS)
+public let bhVendLeft: Int32;
+
+@addField(VendingMachineControllerPS)
+public let bhVendCached: Bool;
+
+// Sim time of the last record refresh asked for by a quickhack query.
+@addField(VendingMachineControllerPS)
+public let bhVendAskedAt: Float;
 
 // Quickhack list of the machine: hacks-left count first (vanilla greys the
 // distraction hack out at 0), then the Remote Breach for standalone machines.
@@ -26,13 +44,20 @@ protected func GetQuickHackActions(out outActions: array<ref<DeviceAction>>, con
 // system records the hack (restock time, witnesses, notification).
 @wrapMethod(VendingMachineControllerPS)
 public func OnQuickHackDistraction(evt: ref<QuickHackDistraction>) -> EntityNotificationType {
-  this.BHVendSync();
+  let before: Int32 = this.m_hackCount;
+  let tracked: Bool = this.BHVendSync();
   let result: EntityNotificationType = wrappedMethod(evt);
   if IsDefined(evt) && evt.IsStarted() {
     let system: ref<VendSystem> = VendSystem.Get(this.GetGameInstance());
-    if IsDefined(system) {
+    if IsDefined(system) && system.HookTypeOn(this.BHVendType()) {
+      if tracked {
+        // Vanilla counted down: keep the cache in step until the record is updated.
+        this.bhVendLeft = this.m_hackCount;
+        this.bhVendCached = true;
+      }
       let executor: wref<GameObject> = evt.GetExecutor();
-      system.NoteHack(this.GetMyEntityID(), this.BHVendType(), IsDefined(executor) && executor.IsPlayer());
+      BHHandVend(this.GetGameInstance(), BHHandOp.VendHack, this.GetMyEntityID(), this.BHVendType(), before,
+        IsDefined(executor) && executor.IsPlayer());
     }
   }
   return result;
@@ -54,34 +79,57 @@ public final func BHVendHackCount() -> Int32 {
   return this.m_hackCount;
 }
 
-// Sets the vanilla hacks-left count from the mod's record (only while an
-// option needs records). A restocked machine is no longer sold out.
+// Hook side (any thread): sets the vanilla hacks-left count from the value the
+// vend system last left in this PS (only while an option needs records), and
+// asks for a refresh of the record at most every 2 s. A machine without a
+// record yet starts full (the cap of the setting, or the vanilla count). Writes
+// only this PS's own plain fields. Returns true while records are kept.
 @addMethod(VendingMachineControllerPS)
-public final func BHVendSync() {
+public final func BHVendSync() -> Bool {
   let system: ref<VendSystem> = VendSystem.Get(this.GetGameInstance());
   if !IsDefined(system) {
-    return;
+    return false;
   }
-  let id: EntityID = this.GetMyEntityID();
-  let left: Int32 = system.RemainingFor(id, this.BHVendType(), this.m_hackCount);
+  let type: Int32 = this.BHVendType();
+  let left: Int32 = system.HookLeft(type, this.m_hackCount, this.bhVendCached, this.bhVendLeft);
   if left < 0 {
-    return;
+    return false;
   }
+  let now: Float = system.HookNow();
+  if !this.bhVendCached || now < this.bhVendAskedAt || now - this.bhVendAskedAt >= 2.0 {
+    this.bhVendAskedAt = now;
+    BHHandVend(this.GetGameInstance(), BHHandOp.VendSync, this.GetMyEntityID(), type, this.m_hackCount, false);
+  }
+  this.BHVendApply(left, false);
+  return true;
+}
+
+// The hacks-left count, written to this PS. `restocked`: the machine was
+// restocked (only from the vend system), it is no longer sold out.
+@addMethod(VendingMachineControllerPS)
+public final func BHVendApply(left: Int32, restocked: Bool) {
   this.m_hackCount = left;
   if left <= 0 {
     this.m_isSoldOut = true;
   } else {
-    if system.TakeRestocked(id) {
+    if restocked {
       this.m_isSoldOut = false;
       this.m_isReady = true;
     }
   }
 }
 
+// Called by the vend system with the value of its record.
+@addMethod(VendingMachineControllerPS)
+public final func BHVendStore(left: Int32, restocked: Bool) {
+  this.bhVendLeft = left;
+  this.bhVendCached = true;
+  this.BHVendApply(left, restocked);
+}
+
 @addMethod(VendingMachineControllerPS)
 public final func BHVendSetSoldOut() {
-  this.m_hackCount = 0;
-  this.m_isSoldOut = true;
+  this.BHVendStore(0, false);
 }
 
 // The vanilla Remote Breach quickhack, with a copy of its record without the
@@ -253,9 +301,6 @@ public final func BHVendShowSoldOut(soldOut: Bool) {
 protected func PerformDive(attempt: Int32, isRemote: Bool) {
   wrappedMethod(attempt, isRemote);
   if isRemote && IsDefined(this as VendingMachine) && !IsStringValid(this.GetDevicePS().GetNetworkName()) {
-    let system: ref<VendSystem> = VendSystem.Get(this.GetGame());
-    if IsDefined(system) {
-      system.OfferBreach(this.GetEntityID());
-    }
+    BHHandVend(this.GetGame(), BHHandOp.VendBreach, this.GetEntityID(), 0, 0, false);
   }
 }

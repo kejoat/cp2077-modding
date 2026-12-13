@@ -3,12 +3,14 @@
 //
 // Where Ping (and optics) reveals are picked up. Only @wrapMethod (always
 // calling the original) and @addField. Nothing is tagged inside these events,
-// and no object reference is kept: the hooks hand the entity ID to the tag
-// system, which looks the object up again one frame later, outside the vanilla
-// callback (crash hardening, 0.1.1). One Ping fans out to the whole squad and
-// network, so these hooks fire dozens of times within a frame or two: they
-// write no log lines (0.2.1) and the tag system drops repeats and caps the
-// list. Names checked against the 2.51 bundle.
+// and no object reference is kept: the hooks hand the entity ID over, and the
+// tag system looks the object up again later, outside the vanilla callback
+// (crash hardening, 0.1.1). One Ping fans out to the whole squad and network,
+// so these hooks fire dozens of times within a frame or two: they write no log
+// lines (0.2.1) and the tag system drops repeats and caps the list.
+// These events run on the game's worker threads, several at once, so the hooks
+// write nothing shared: the IDs go through a callback of their own to the tag
+// system (Handoff.reds, 0.3.2). Names checked against the 2.51 bundle.
 
 module BetterHacking
 
@@ -58,9 +60,8 @@ protected cb func OnStatusEffectRemoved(evt: ref<RemoveStatusEffect>) -> Bool {
       if this.bhAutoTagStack == 0 {
         let wasTagged: Bool = this.bhTaggedBeforeAutoTag;
         this.bhTaggedBeforeAutoTag = false;
-        let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
-        if IsDefined(system) {
-          system.OnAutoTagEnded(this, wasTagged);
+        if BHWantsAutoTagState(this.GetGame()) {
+          BHHandAutoTagEnded(this.GetGame(), this.GetEntityID(), wasTagged);
         }
       }
     }
@@ -70,13 +71,13 @@ protected cb func OnStatusEffectRemoved(evt: ref<RemoveStatusEffect>) -> Bool {
 
 public func BHWantsAutoTagState(game: GameInstance) -> Bool {
   let system: ref<TagSystem> = TagSystem.Get(game);
-  return IsDefined(system) && system.WantsAutoTagState();
+  return IsDefined(system) && system.HookWantsAutoTagState();
 }
 
 public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark: Bool) {
   let game: GameInstance = npc.GetGame();
   let system: ref<TagSystem> = TagSystem.Get(game);
-  if !IsDefined(system) || !system.IsEnabled() {
+  if !IsDefined(system) || !system.HookEnabled() {
     return;
   }
   let player: ref<PlayerPuppet> = GetPlayer(game);
@@ -84,7 +85,7 @@ public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark:
     return;
   }
   let none: EntityID;
-  system.Offer(isMark ? BHIntakeKind.PingMark : BHIntakeKind.NpcPing, npc.GetEntityID(), none);
+  BHHandTag(game, isMark ? BHIntakeKind.PingMark : BHIntakeKind.NpcPing, npc.GetEntityID(), none);
 }
 
 // Device Ping by the player. The PS can forward the action to another device
@@ -101,8 +102,9 @@ protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if byPlayer {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
-    if IsDefined(system) && system.IsEnabled() {
-      system.Offer(BHIntakeKind.DevicePing, PersistentID.ExtractEntityID(evt.GetPersistentID()), this.GetEntityID());
+    if IsDefined(system) && system.HookEnabled() {
+      BHHandTag(this.GetGame(), BHIntakeKind.DevicePing, PersistentID.ExtractEntityID(evt.GetPersistentID()),
+        this.GetEntityID());
     }
   }
   return result;
@@ -116,9 +118,9 @@ protected cb func OnRevealDeviceRequest(evt: ref<RevealDeviceRequest>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if isPingReveal {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
-    if IsDefined(system) && system.IsEnabled() {
+    if IsDefined(system) && system.HookEnabled() {
       let none: EntityID;
-      system.Offer(BHIntakeKind.NetworkDevice, this.GetEntityID(), none);
+      BHHandTag(this.GetGame(), BHIntakeKind.NetworkDevice, this.GetEntityID(), none);
     }
   }
   return result;
@@ -130,10 +132,7 @@ protected final func RevealObject(owner: wref<GameObject>, object: wref<GameObje
   wrappedMethod(owner, object, reveal, lifetime);
   if reveal && IsDefined(object as NPCPuppet) && IsDefined(owner) && owner.IsPlayer()
       && IsDefined(this as KiroshiHighlightEffector) {
-    let system: ref<TagSystem> = TagSystem.Get(owner.GetGame());
-    if IsDefined(system) {
-      system.OfferOptics(object);
-    }
+    BHOfferOptics(owner.GetGame(), object);
   }
 }
 
@@ -145,12 +144,23 @@ public final static func SendOnBeingNoticed(player: wref<PlayerPuppet>, objectTh
     return;
   }
   let system: ref<TagSystem> = TagSystem.Get(player.GetGame());
-  if !IsDefined(system) || !system.WantsOptics() {
+  if !IsDefined(system) || !system.HookWantsOptics() {
     return;
   }
   let value: Float = GameInstance.GetStatsSystem(player.GetGame())
     .GetStatValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatType.HasAutomaticTagging);
   if value > 0.0 {
-    system.OfferOptics(objectThatNoticed);
+    BHOfferOptics(player.GetGame(), objectThatNoticed);
   }
+}
+
+// An enemy revealed by optics cyberware. Cheap early outs first: the optics
+// effector runs continuously.
+public func BHOfferOptics(game: GameInstance, obj: wref<GameObject>) {
+  let system: ref<TagSystem> = TagSystem.Get(game);
+  if !IsDefined(system) || !IsDefined(obj) || !system.HookWantsOptics() {
+    return;
+  }
+  let none: EntityID;
+  BHHandTag(game, BHIntakeKind.Optics, obj.GetEntityID(), none);
 }

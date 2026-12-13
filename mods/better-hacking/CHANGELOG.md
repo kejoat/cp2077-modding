@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.3.2 (unreleased)
+
+Thread safety of the hooks (issue #19: a crash while scanning near vending machines, and the earlier Ping crashes).
+Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- **Cause found in the crash dumps:** the game runs many script callbacks on its worker threads, several at once:
+  entity events (network reveals, status effects, deaths), effectors, and the role-mappin task of every device that
+  streams in, which asks the device for its quickhacks. The mod's hooks wrote the systems' lists from there (the Ping
+  intake, and the vending machine records from the quickhack query), so two threads could grow the same list at once
+  and corrupt the game's memory; the game then crashed later at an unrelated place. The 08:00 and 08:21 dumps of
+  2026-12-13 crashed inside the Ping intake's list push on a worker thread; the 13:00 dump had the vending machine
+  sync on the role-mappin task and a memory block handed out twice.
+- The hooks now write nothing shared. They read a few plain settings and post a callback of their own with the IDs
+  (new `Handoff.reds`); the systems' lists and records are written only in those callbacks and the pumps, which the
+  game runs one after the other.
+- Vending machines: the quickhack query reads the hacks-left value that the vend system last stored in the machine's
+  own state and asks for a refresh at most every 2 s; a machine seen for the first time counts as full, as before.
+- New unit tests audit this: no hook or hook helper writes a system list or calls a system entry point.
+
 ## 0.3.1 (unreleased)
 
 Tag marker pool (issue #13). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.

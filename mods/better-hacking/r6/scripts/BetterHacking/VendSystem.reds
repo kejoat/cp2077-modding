@@ -13,6 +13,13 @@
 //   and the notification run in a next-frame "pump", one job per frame; every
 //   machine and NPC is looked up again by its ID and checked right before use.
 //   Nothing keeps an engine object across frames.
+// - Thread safety (0.3.2, issue #19): the hooks run on worker threads, several
+//   at once (the role-mappin task asks every machine that streams in for its
+//   quickhacks). They never write this system: they read plain settings (the
+//   Hook* functions) and post a callback of their own (Handoff.reds). The
+//   records are written only in those callbacks (RunHandoff) and the pump, and
+//   the hacks-left value goes back to the machine's PS (BHVendStore), where
+//   the hooks read it.
 // - Nothing runs without a player (main menu, loading screens): the pump stops
 //   and drops its work.
 //
@@ -119,6 +126,38 @@ public class VendSystem extends ScriptableSystem {
     return tags.GetSettings();
   }
 
+  // ---- read by the hooks (any thread): plain reads only, nothing written ----
+
+  private func HookSettings() -> ref<Settings> {
+    let tags: ref<TagSystem> = TagSystem.Get(this.GetGameInstance());
+    if this.m_detached || !IsDefined(tags) {
+      return null;
+    }
+    return tags.HookSettings();
+  }
+
+  public func HookNow() -> Float {
+    return this.SimNow();
+  }
+
+  public func HookTypeOn(type: Int32) -> Bool {
+    return this.IsTypeOn(this.HookSettings(), type);
+  }
+
+  // The hacks-left count a hook sets in the machine's PS, or -1 to leave
+  // vanilla alone. `cached`/`cachedLeft`: the value this system last stored in
+  // the PS (BHVendStore). Without one the machine counts as full.
+  public func HookLeft(type: Int32, machineCount: Int32, cached: Bool, cachedLeft: Int32) -> Int32 {
+    let s: ref<Settings> = this.HookSettings();
+    if !this.Tracking(s, type) {
+      return -1;
+    }
+    if cached {
+      return Max(cachedLeft, 0);
+    }
+    return BHVendRemaining(BHVendCap(s.vendHackLimit, machineCount), 0);
+  }
+
   private func Debug(msg: String) {
     let s: ref<Settings> = this.GetSettings();
     if IsDefined(s) && s.debugLog {
@@ -154,7 +193,7 @@ public class VendSystem extends ScriptableSystem {
   }
 
   public func WantsStandaloneBreach(type: Int32) -> Bool {
-    let s: ref<Settings> = this.GetSettings();
+    let s: ref<Settings> = this.HookSettings();
     return this.IsTypeOn(s, type) && s.vendJackpot && s.vendStandaloneBreach && !s.safeMode
       && IsDefined(TweakDBInterface.GetObjectActionRecord(t"DeviceAction.BHVendingRemoteBreach"));
   }
@@ -253,9 +292,9 @@ public class VendSystem extends ScriptableSystem {
     return i;
   }
 
-  // Called from VendingMachineControllerPS right before vanilla reads its
-  // hacks-left count. Returns the count to use, or -1 to leave vanilla alone.
-  public func RemainingFor(id: EntityID, type: Int32, machineCount: Int32) -> Int32 {
+  // The record's hacks-left count (created or restocked as needed), or -1 to
+  // leave vanilla alone. Only from the hand-over callbacks (RunHandoff).
+  private func RemainingFor(id: EntityID, type: Int32, machineCount: Int32) -> Int32 {
     if this.m_detached || !EntityID.IsDefined(id) {
       return -1;
     }
@@ -268,7 +307,7 @@ public class VendSystem extends ScriptableSystem {
   }
 
   // True once after a restock of this machine (the PS clears its sold-out flag).
-  public func TakeRestocked(id: EntityID) -> Bool {
+  private func TakeRestocked(id: EntityID) -> Bool {
     let i: Int32 = 0;
     while i < ArraySize(this.m_restocked) {
       if this.m_restocked[i] == id {
@@ -281,8 +320,8 @@ public class VendSystem extends ScriptableSystem {
   }
 
   // A counted hack started on a machine (VendingMachineControllerPS.
-  // OnQuickHackDistraction, after vanilla counted it down).
-  public func NoteHack(id: EntityID, type: Int32, byPlayer: Bool) {
+  // OnQuickHackDistraction, after vanilla counted it down; through RunHandoff).
+  private func NoteHack(id: EntityID, type: Int32, byPlayer: Bool) {
     if this.m_detached || !EntityID.IsDefined(id) {
       return;
     }
@@ -344,9 +383,51 @@ public class VendSystem extends ScriptableSystem {
     this.m_lastAt[i] = now;
   }
 
-  // ---- hand-over from hooks (IDs only) ----
+  // ---- hand-over from hooks (IDs only, Handoff.reds) ----
 
-  public func OfferJackpot(id: EntityID) {
+  // Delay system callback of a hook (never a hook itself).
+  public func RunHandoff(op: BHHandOp, id: EntityID, type: Int32, count: Int32, flag: Bool) {
+    if this.m_detached || !EntityID.IsDefined(id) {
+      return;
+    }
+    switch op {
+      case BHHandOp.VendSync:
+        this.SyncMachine(id, type, count);
+        break;
+      case BHHandOp.VendHack:
+        // As before 0.3.2: record created or restocked first, then the hack counted.
+        this.RemainingFor(id, type, count);
+        this.NoteHack(id, type, flag);
+        this.SyncMachine(id, type, count);
+        break;
+      case BHHandOp.VendJackpot:
+        this.OfferJackpot(id);
+        break;
+      case BHHandOp.VendBreach:
+        this.OfferBreach(id);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // The record's hacks-left value, stored in the machine's PS for the hooks.
+  private func SyncMachine(id: EntityID, type: Int32, count: Int32) {
+    let left: Int32 = this.RemainingFor(id, type, count);
+    if left < 0 {
+      return;
+    }
+    let m: ref<VendingMachine> = this.ResolveMachine(id);
+    if !IsDefined(m) {
+      return;
+    }
+    let ps: ref<VendingMachineControllerPS> = m.GetDevicePS();
+    if IsDefined(ps) {
+      ps.BHVendStore(left, this.TakeRestocked(id));
+    }
+  }
+
+  private func OfferJackpot(id: EntityID) {
     if this.m_detached || !EntityID.IsDefined(id) || ArraySize(this.m_jackpots) >= this.m_maxJobs {
       return;
     }
@@ -361,7 +442,7 @@ public class VendSystem extends ScriptableSystem {
     this.EnsurePump();
   }
 
-  public func OfferBreach(id: EntityID) {
+  private func OfferBreach(id: EntityID) {
     if this.m_detached || !EntityID.IsDefined(id) || this.m_breachActive {
       return;
     }

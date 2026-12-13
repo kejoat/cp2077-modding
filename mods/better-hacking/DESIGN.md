@@ -954,3 +954,45 @@ witness check, no message.
 3. At 4K tag more than 16 enemies (several Pings, or by hand): every tag has its arrow, untag and retag work; the 33rd
    tag is refused by the mod (auto-tags) or becomes a ghost (by hand: the pool has 32 slots).
 4. "Use the full marker pool" off: the slider applies again (default 16).
+
+## Implementation notes (v0.3.2, issue #19): thread safety
+
+### What the crash dumps showed (2026-12-13)
+
+The minidumps were unwound with the exe's `.pdata` (cdb), and the running script functions were read from the
+script VM's frames on the stack (CBaseFunction short names, CName = FNV-1a 64 of the name):
+
+- 08:00 and 08:21 (0.2.0, no native plugin loaded): `Device.OnRevealDeviceRequest` (this mod's wrap) ->
+  `TagSystem.Offer` -> `ArrayPush`, on a job worker thread. One crashed writing to address 0 while growing the list,
+  the other jumped to address 3 from the array's reallocation: the list's memory was already broken.
+- 13:00 (0.3.1, scanner on, vending machine options on, a market with many machines): the role-mappin task of a
+  device (`GameplayRoleComponent.ShowRoleMappinsTask`, queued with `DelaySystem.QueueTask(..., Any)`) ->
+  `InitializeQuickHackVulnerabilities` -> `GetQuickHackActions` (this mod's wrap) -> `BHVendSync` wrote the vend
+  records; then vanilla quickhack setup allocated a string and the allocator handed out a pointer into the exe's
+  read-only data: the address of the `gameinteractionsChoiceCaptionIconPart` vtable. A free-list entry had been
+  overwritten by a constructor of that class, i.e. a memory block was handed out twice: heap corruption from earlier
+  writes.
+
+Conclusion: entity events, effectors and script tasks run on worker threads, several at once. Two hooks that grow
+the same script list at the same time free and reuse the same block, and the game crashes later somewhere else.
+
+### Rule (all hooks of this mod)
+
+- A hook (`@wrapMethod` body or a helper it calls) never writes a system's list or reference field and never
+  creates settings. It may read plain values (`Hook*` functions of the systems) and write the plain fields of its
+  own object (PS fields, `@addField` counters).
+- It hands the IDs to a new `BHHandoffCallback` (`Handoff.reds`, `DelayCallbackNextFrame`). The callback looks the
+  system up again and calls its entry point (`TagSystem.Offer`, `OnAutoTagEnded`, `TraceSystem.OfferDown`,
+  `VendSystem.RunHandoff`). Delay system callbacks and the pumps run one after the other.
+- Vending machines: `BHVendSync` sets `m_hackCount` from `bhVendLeft`, the value the vend system last stored in the
+  machine's PS (`BHVendStore`, from `SyncMachine`), and asks for a refresh at most every 2 s. Without a stored value
+  the machine counts as full (the cap of the setting, or the vanilla count), as a new record did before. After a
+  hack the PS keeps vanilla's new count until the record is updated next frame.
+- Unchanged and why: the trace hooks run in the player's own upload and hack paths (one upload on V at a time); the
+  `HackedEffect` replacement does what vanilla does there and only writes two plain fields of the vend system.
+
+### Unverified
+
+- That `DelaySystem.DelayCallbackNextFrame` may be called from worker threads (vanilla queues delay events and tasks
+  from such callbacks, so the native side is assumed to be thread-safe).
+- That delay callbacks never run in parallel with each other (the pumps have relied on this since 0.2.1).
