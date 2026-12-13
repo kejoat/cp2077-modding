@@ -154,9 +154,42 @@ public func LACOnLootHolderAdd(holder: wref<GameObject>, id: ItemID) {
   if !IsDefined(data) {
     return;
   }
-  if !LACCapLootWeapon(holder, data, s, sys) {
+  if LACCapLootWeapon(holder, data, s, sys) {
+    LACRefreshLootQuality(holder);
+  } else {
     LACSwapQuickhack(holder, data, true, s, sys);
   }
+}
+
+// The holder computed its loot quality (world icon colour, outline, icon
+// range) when the item arrived, one frame before the cap. Re-run vanilla's
+// evaluation so the icon shows the capped tier (0.4.5): containers, loot bags
+// and dead NPCs answer gameEvaluateLootQualityEvent (and refresh their HUD
+// entry); the drop object has no handler for it, see below. Game thread only
+// (hand-over callbacks).
+public func LACRefreshLootQuality(holder: wref<GameObject>) {
+  if !IsDefined(holder) {
+    return;
+  }
+  let drop: wref<gameItemDropObject> = holder as gameItemDropObject;
+  if IsDefined(drop) {
+    drop.LACRefreshLootQuality();
+    return;
+  }
+  holder.QueueEvent(new gameEvaluateLootQualityEvent());
+}
+
+// Dropped weapon: its own evaluation (vanilla's task body, run now), the
+// spawned item entity's highlight (vanilla sends it the same event in
+// OnItemEntitySpawned) and a HUD refresh for the loot icon.
+@addMethod(gameItemDropObject)
+public final func LACRefreshLootQuality() {
+  this.EvaluateLootQualityTask(null);
+  let item: EntityID = this.GetItemEntityID();
+  if EntityID.IsDefined(item) {
+    GameInstance.GetPersistencySystem(this.GetGame()).QueueEntityEvent(item, new gameEvaluateLootQualityEvent());
+  }
+  this.RequestHUDRefresh();
 }
 
 @wrapMethod(gameLootContainerBase)
@@ -207,10 +240,16 @@ public func LACCapDropObject(drop: ref<GameObject>, sys: ref<LACSystem>) {
   }
   let items: array<wref<gameItemData>>;
   GameInstance.GetTransactionSystem(drop.GetGame()).GetItemList(drop, items);
+  let capped: Bool = false;
   let i: Int32 = 0;
   while i < ArraySize(items) && i < 8 {
-    LACCapLootWeapon(drop, items[i], sys.GetSettings(), sys);
+    if LACCapLootWeapon(drop, items[i], sys.GetSettings(), sys) {
+      capped = true;
+    }
     i += 1;
+  }
+  if capped {
+    LACRefreshLootQuality(drop);
   }
 }
 

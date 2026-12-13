@@ -127,9 +127,21 @@ WORKER_HOOKS = (
 )
 FORBIDDEN_IN_HOOKS = ("GetSettings()", "sys.Progression()", "LearnableRecipes()", "C5()", "Boosts()", "Enqueue(",
                       "LACOnLootHolderAdd(", "LACCapLootWeapon(", "sys.OnPlayerAttached", "sys.OnItemAdded",
-                      "Settings.Create(")
+                      "Settings.Create(", "LACRefreshLootQuality(")
 ENTRY = {r"\bLACOnLootHolderAdd\(": {"LACRunHandoff"}, r"\bLACCapDropObject\(": {"LACRunHandoff"},
          r"\bsys\.OnItemAdded\(": {"LACRunHandoff"}, r"\bsys\.OnPlayerAttached\(": {"LACRunHandoff"}}
+
+
+class LootQualityRefreshTests(unittest.TestCase):
+    def test_cap_refreshes_the_holder_icon(self):
+        # 0.4.5: a capped drop showed the Legendary icon colour (quality evaluated before the cap)
+        src = sources()["LootCap.reds"]
+        self.assertIn("if LACCapLootWeapon(holder, data, s, sys) {", src)
+        self.assertIn("LACRefreshLootQuality(holder);", src)
+        self.assertIn("LACRefreshLootQuality(drop);", src)
+        self.assertIn("holder.QueueEvent(new gameEvaluateLootQualityEvent());", src)
+        self.assertIn("this.EvaluateLootQualityTask(null);", src)
+        self.assertIn("this.RequestHUDRefresh();", src)
 
 
 class HookReaderTests(unittest.TestCase):

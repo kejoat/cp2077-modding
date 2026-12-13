@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.4.5 (unreleased)
+
+Owner report (issue #12): a looted Legendary weapon lowered to Epic+ by "Looted weapons at most Epic" still showed
+the orange (Legendary) icon in the world; the loot prompt showed Epic. Compile-checked (redscript 0.5.32 and 1.0.5)
+and unit-tested, not yet tested in the game.
+
+- Cause: the holder computes its loot quality (icon colour, outline, icon range) when the item arrives; the cap runs
+  one frame later (hand-over, 0.4.4).
+- Fix: after a cap the holder re-runs vanilla's evaluation. Containers, loot bags and dead NPCs get
+  `gameEvaluateLootQualityEvent` (their handler also refreshes the HUD entry). A dropped weapon (no handler for that
+  event) runs its own evaluation, sends the event to its spawned item entity (outline) and refreshes its HUD entry.
+- Tests: the refresh calls; the thread audit keeps the refresh out of hooks.
+
 ## 0.4.4 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
