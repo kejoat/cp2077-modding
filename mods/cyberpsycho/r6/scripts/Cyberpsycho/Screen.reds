@@ -626,3 +626,47 @@ public final func ResetPosition(opt immediate: Bool, opt duration: Float) {
     this.CyberpsychoArrived();
   }
 }
+
+// ---------------------------------------------------------------- meters (v0.1.7)
+// The compact layout moves the capacity meter (left) and the armor meter
+// (right) outward by CPLayoutLogic.MeterShift, so the rows beside them hold
+// one slot more (frontal cortex 4 + 4, skeleton 4 in the hand row, hands 4).
+// Cyberware-EX sets the meters' margins at the end of their OnInitialize
+// (its wrap runs after ours), so the shift is made once, relative to
+// whatever margin is set by then, when the first bar has spawned (an async
+// callback after OnInitialize). The meters are UI logic controllers: widgets
+// only.
+@addField(RipperdocMetersCapacity)
+private let cpShifted: Bool;
+
+@addField(RipperdocMetersArmor)
+private let cpShifted: Bool;
+
+public func CPMetersShiftOn() -> Bool {
+  let s: ref<CPSettings> = CPGetSettings(GetGameInstance());
+  return IsDefined(s) && s.compactLayout;
+}
+
+@wrapMethod(RipperdocMetersCapacity)
+protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -> Bool {
+  if !this.cpShifted && CPMetersShiftOn() {
+    this.cpShifted = true;
+    let root: ref<inkWidget> = this.GetRootWidget();
+    let margin: inkMargin = root.GetMargin();
+    margin.left = margin.left - Cast<Float>(CPLayoutLogic.MeterShift());
+    root.SetMargin(margin);
+  }
+  return wrappedMethod(widget, data);
+}
+
+@wrapMethod(RipperdocMetersArmor)
+protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -> Bool {
+  if !this.cpShifted && CPMetersShiftOn() {
+    this.cpShifted = true;
+    let root: ref<inkWidget> = this.GetRootWidget();
+    let margin: inkMargin = root.GetMargin();
+    margin.right = margin.right - Cast<Float>(CPLayoutLogic.MeterShift());
+    root.SetMargin(margin);
+  }
+  return wrappedMethod(widget, data);
+}

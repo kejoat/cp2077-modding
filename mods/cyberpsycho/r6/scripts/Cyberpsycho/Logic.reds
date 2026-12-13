@@ -229,6 +229,164 @@ public abstract class CPLogic {
     return releasedAt - pressedAt >= holdSeconds;
   }
 
+  // ------------------------------------------------------------ Berserk with ranged weapons (v0.1.7)
+  // The option acts only while every status effect carrying the "Melee"
+  // restriction is a Berserk (another melee-only effect, e.g. a quest's,
+  // keeps its rule).
+  public static func BerserkRangedAllowed(optionOn: Bool, meleeSources: Int32, berserkSources: Int32) -> Bool {
+    return optionOn && meleeSources > 0 && berserkSources == meleeSources;
+  }
+
+  // Weapon gate: vanilla's answer, or yes for a ranged weapon when only
+  // Berserk's melee rule refused it.
+  public static func BerserkRangedWeaponOk(vanillaOk: Bool, allowed: Bool, isRanged: Bool, noWeapons: Bool, fists: Bool,
+    oneHandedBlock: Bool) -> Bool {
+    if vanillaOk {
+      return true;
+    }
+    return allowed && isRanged && !noWeapons && !fists && !oneHandedBlock;
+  }
+
+  // ------------------------------------------------------------ Quickslots (v0.1.7)
+  // The number of slots the settings ask for, 1 .. 8.
+  public static func ClampSlotCount(n: Int32) -> Int32 {
+    return Min(Max(n, 1), 8);
+  }
+
+  // An item record saved in two quest facts (facts are Int32). TDBID.ToNumber
+  // is 64 bit: the low 32 bits are the name hash, the next 8 bits the name
+  // length; the rest (a lookup offset) is dropped. Fact A = low 16 bits of the
+  // hash + 65536 x length (< 2^24), fact B = high 16 bits of the hash + 1
+  // (1 .. 65536), so B = 0 means "empty". Both are compared, never turned back
+  // into a TweakDBID (the record is found among the player's items).
+  public static func IdLow32(v: Int64) -> Int64 {
+    let m: Int64 = Cast<Int64>(65536) * Cast<Int64>(65536);
+    let r: Int64 = v % m;
+    if r < Cast<Int64>(0) {
+      r = r + m;
+    }
+    return r;
+  }
+
+  public static func IdLengthByte(v: Int64) -> Int32 {
+    let m: Int64 = Cast<Int64>(65536) * Cast<Int64>(65536);
+    let hi: Int64 = (v - CPLogic.IdLow32(v)) / m;
+    let b: Int64 = hi % Cast<Int64>(256);
+    if b < Cast<Int64>(0) {
+      b = b + Cast<Int64>(256);
+    }
+    return Cast<Int32>(b);
+  }
+
+  public static func IdFactA(v: Int64) -> Int32 {
+    let low: Int64 = CPLogic.IdLow32(v);
+    return Cast<Int32>(low % Cast<Int64>(65536)) + 65536 * CPLogic.IdLengthByte(v);
+  }
+
+  public static func IdFactB(v: Int64) -> Int32 {
+    let low: Int64 = CPLogic.IdLow32(v);
+    return Cast<Int32>(low / Cast<Int64>(65536)) + 1;
+  }
+
+  // Pressing a slot key on an item in a menu: 0 assign it to the slot,
+  // 1 clear the slot (the same item was already there: the key toggles).
+  public static func AssignAction(slotA: Int32, slotB: Int32, itemA: Int32, itemB: Int32) -> Int32 {
+    if slotB != 0 && slotA == itemA && slotB == itemB {
+      return 1;
+    }
+    return 0;
+  }
+
+  // Another slot that already holds the item (it moves to the new slot), or -1.
+  public static func OtherSlotWith(keysA: array<Int32>, keysB: array<Int32>, itemA: Int32, itemB: Int32, except: Int32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(keysA) && i < ArraySize(keysB) {
+      if i != except && keysB[i] != 0 && keysA[i] == itemA && keysB[i] == itemB {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  // "Clear a slot" setting: 0 no, 1 .. 8 that slot, 9 all slots.
+  public static func ClearsSlot(clearValue: Int32, index: Int32) -> Bool {
+    if clearValue == 9 {
+      return true;
+    }
+    return clearValue >= 1 && clearValue <= 8 && clearValue == index + 1;
+  }
+
+  // HUD: whether slot `index` is drawn, and whether the row is drawn at all.
+  public static func SlotShown(index: Int32, count: Int32, filled: Bool, hideEmpty: Bool) -> Bool {
+    if index < 0 || index >= CPLogic.ClampSlotCount(count) {
+      return false;
+    }
+    return filled || !hideEmpty;
+  }
+
+  public static func RowShown(enabled: Bool, anyFilled: Bool, hideEmpty: Bool, replacer: Bool) -> Bool {
+    return enabled && !replacer && (anyFilled || !hideEmpty);
+  }
+
+  // Charges in a vanilla charge pool (points; one charge costs `cost`).
+  public static func ChargeCount(points: Float, cost: Float) -> Int32 {
+    if cost <= 0.0 {
+      return 0;
+    }
+    return FloorF(MaxF(points, 0.0) / cost + 0.001);
+  }
+
+  // Progress of the charge being refilled, 0 .. 1 (1 = pool full).
+  public static func ChargeFraction(points: Float, cost: Float, maxPoints: Float) -> Float {
+    if cost <= 0.0 || points >= maxPoints - 0.01 {
+      return 1.0;
+    }
+    let charges: Float = MaxF(points, 0.0) / cost;
+    return ClampF(charges - Cast<Float>(FloorF(charges + 0.001)), 0.0, 1.0);
+  }
+
+  // Slot look: 0 empty, 1 ready (Default), 2 unavailable, 3 active.
+  public static func SlotState(assigned: Bool, owned: Bool, ready: Bool, canAct: Bool, active: Bool) -> Int32 {
+    if !assigned {
+      return 0;
+    }
+    if owned && active {
+      return 3;
+    }
+    if owned && ready && canAct {
+      return 1;
+    }
+    return 2;
+  }
+
+  // A borrowed vanilla hotkey goes back after the action: once the grenade
+  // state machine was seen and is idle again (0.5 s at least), or after a
+  // timeout when the throw never started.
+  public static func RestoreDue(sawAction: Bool, actionState: Int32, now: Float, requestedAt: Float, timeout: Float) -> Bool {
+    let since: Float = now - requestedAt;
+    if sawAction && actionState == 0 && since >= 0.5 {
+      return true;
+    }
+    return since >= timeout;
+  }
+
+  // Key label for the HUD from the EInputKey name ("IK_5" -> "5",
+  // "IK_NumPad1" -> "NUM1", "IK_F10" -> "F10").
+  public static func KeyLabel(enumName: String) -> String {
+    let s: String = enumName;
+    if StrBeginsWith(s, "IK_") {
+      s = StrMid(s, 3);
+    }
+    if StrBeginsWith(s, "NumPad") {
+      s = "Num" + StrMid(s, 6);
+    }
+    if StrLen(s) == 0 {
+      return "?";
+    }
+    return StrUpper(s);
+  }
+
   // ------------------------------------------------------------ Charges
   public static func Recharge(charges: Float, maxCharges: Float, rechargeSeconds: Float, dt: Float) -> Float {
     if rechargeSeconds <= 0.0 {

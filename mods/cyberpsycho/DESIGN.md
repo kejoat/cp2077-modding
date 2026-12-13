@@ -2,9 +2,9 @@
 
 # cyberpsycho: design
 
-Status: v0.1.6 implemented (issues #17, #19, #23), compile-checked; v0.1.0 and v0.1.1 had in-game tests on old saves
+Status: v0.1.7 implemented (issues #17, #19, #23), compile-checked; v0.1.0 and v0.1.1 had in-game tests on old saves
 (later versions are not yet tested). Deviations from this design are listed in "Implementation notes" (v0.1.0 to
-v0.1.6) at the end. Research date: 2026-12, against game 2.51 +
+v0.1.7) at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
 
 ## Goal
@@ -52,7 +52,7 @@ Licenses from GitHub `LICENSE` files; Nexus permissions are not machine-readable
 | Mod | Covers | 2.5x | Source / license | Settings UI | Decision |
 | --- | --- | --- | --- | --- | --- |
 | Cyberware-EX (Nexus 9429, psiberx) | 2, 4, 5 | 1.7.2, 2026-12; method names verified in 2.51 | GitHub psiberx/cp2077-cyberware-ex, **MIT** | none: compile-time config modules + console | **Soft dependency** for 2, 4, 5; configure it from our Mod Settings (see 3.2). Forking allowed but rejected: 20+ `@replaceMethod`s and attachment-slot plumbing we would have to maintain |
-| Custom Quickslots (3096) | 6 | 5.9.0, 2026-11 | no source, license unknown | Native Settings UI (CET) | Study description only; **own design** (CET rule; it also breaks heal-over-time on swap) |
+| Custom Quickslots (3096) | 6 | 5.9.0, 2026-11 | no source; permissions require the author's consent for modification, forks and AI-assisted work | Native Settings UI (CET) | **Not consulted (permissions)** from v0.1.7 on: no files, code, screenshots or detailed descriptions read; the 0.1.7 quickslots are designed from the 2.51 scripts and assets only. **Own design** |
 | Switchable Extra Quickslots (28721), Straight Edged Quickslots (34465), Easy Quickslots (39178), Straight Edged Controls (33044) | 6 | 2.5 | no source | config framework / CET / Mod Settings | Study only (UX ideas: scroll-cycling, charge display) |
 | Healing Item Instant Heal Fix + Stackable Regeneration (30323), Contextual Heal (34482), Immersive Healing (26281), Healing (30290) | 6 healing | 2026 | no source | none / Mod Settings / CET | Study only; confirms swap breaks regen. None gives separate cooldowns |
 | Enhanced Cyberware Capacity (15297/30514), Infinite Cyberware Capacity (36273), Max Cyberware Capacity (35881) | 1 | 2025-26 | no source | CET / Mod Settings / none | Study only; **own** (planned Netwatch design, two runtime modifiers) |
@@ -644,3 +644,124 @@ unit-tested; **not seen in the game**.
    compact layout); equipping optics always replaces slot 1, the faceplate always goes to slot 2; the vehicle ability
    works. Save, load: the faceplate stays equipped. Off: the faceplate is back in the inventory, toast + log line;
    load again: still fine, one face slot.
+
+## Implementation notes (v0.1.7): own quickslots, raised slot maxima, Berserk with firearms
+
+Issue #17, owner requests 2026-12-13. Compile-checked (redscript 0.5.32: 0 errors, alone and with all project mods,
+the frameworks and Cyberware-EX 1.7.2; 1.0.5: none in this mod, only the 48 known errors in Codeware, Mod Settings and
+Cyberware-EX), 111 Python tests; **not seen in the game**. Custom Quickslots (Nexus 3096): **not consulted
+(permissions)**; everything below comes from the decompiled 2.51 scripts, the REDmod tweaks and the game's own
+`dpad_hint.inkwidget` / `dpad_style.inkstyle` (read with WolvenKit CLI).
+
+### Quickslots (replace the "borrow slot 1" quickslots)
+
+- **Slots and keys.** `quickslotCount` 1..8 (default 4). Input Loader actions `CyberpsychoSlot1..8` in context `Combat`
+  (use) and appended to `UIMenu` (assign), one mapping each with `overridableUI = cyberpsychoSlot<n>Key`,
+  acceptedEvents pressed + released. Defaults 5, 6, 7, F6, F10, F4, NumPad1, NumPad2: checked against the 2.51
+  `inputContexts.xml` / `inputUserMappings.xml` (on-foot contexts Exploration/Aiming/Vision with their includes, and
+  UIMenu) and the other mods' input files of this repository. 5-7 are bound only in `UI_Keyboard_Numbers`
+  (Keyboard_5..7), which no script reads; 8, 9 and 0 are taken by UI sub-menu / thumb actions, F1-F4 partly by
+  vanilla menus and free camera, F7/F8/F11 by other own mods.
+- **Store (per save).** Two quest facts per slot, `cyberpsycho_qs<n>_a` / `_b`: `TDBID.ToNumber` gives 64 bits (name
+  hash 32 + name length 8 + an offset); fact A = low 16 hash bits + 65536 x length, fact B = high 16 hash bits + 1
+  (`CPLogic.IdFactA/B`; B = 0 is "empty"). Nothing turns this back into a TweakDBID: on load (and every 2 s while a
+  slot has no owned item) one pass over the inventory finds the item whose record packs to the same pair
+  (`CPQuickslotState.Resolve`; installed cyberware preferred). The record stays cached for the icon in the session.
+- **Assigning (menus).** Backpack: `BackpackMainGameController.OnPostOnRelease` (vanilla's own global input
+  callback) with the hovered item from vanilla's `m_lastItemHoverOverEvent`; hint added/removed in
+  `OnItemDisplayHoverOver/Out`. Cyberware screen: `RipperDocGameController.OnReleaseInput` (its global callback) with
+  the hovered installed item tracked by the mod (`OnSlotHover` in Anywhere.reds, `OnSlotUnhover`), because vanilla
+  never clears its own hover field. `CPLogic.AssignAction` (same item again = empty the slot) and `OtherSlotWith`
+  (an item moves). Kinds (`CPQuickslots.KindOf`): `Con_Inhaler`, `Con_Injector`, `Cyb_HealingAbility` = heal;
+  `Gad_Grenade`; `Con_Edible` / `Con_LongLasting` with a Consume/Drink/Eat action; `Cyb_Launcher`; OS items by
+  `cyberwareType` Sandevistan / Berserk, or the `Cyberdeck` tag (Overclock).
+- **Using.**
+  - Food, drinks, boosters: `ItemActionsHelper.ProcessItemAction` with the item's Consume / Drink / Eat action (the
+    backpack's path). Nothing borrowed.
+  - Grenades: vanilla's grenade input (`UpperBodyTransition`) sends `EquipmentSystemWeaponManipulationRequest
+    RequestGadget`, which equips `GetActiveGadget()` = the item in the RB hotkey; the `CombatGadget` state machine
+    then goes from Inactive to QuickThrow when `UseCombatGadget` is not held (`CombatGadgetInactiveDecisions`). So the
+    slot puts its grenade into RB (documented exception: the API reads only that hotkey), sends the same request and
+    gives RB back when the PSM blackboard `CombatGadget` was seen non-zero and is 0 again for 0.5 s, or after 6 s
+    (`CPLogic.RestoreDue`). Gate: the PSM's own checks as far as readable from outside (`CanThrowNow`: scene tier,
+    vehicle, RB restriction, stunned, CombatGadget / Consumable / LeftHandCyberware states, focus mode, carrying, safe
+    zone, dialogue choices) plus the grenade's charges (`GetGrenadeCharges(record)`). Hold (0.4 s) = next owned
+    grenade type into this slot (the 0.1.x grenade cycling).
+  - Healing: `CPHealing.UseItem` (was `UseKind`): heal values are OnEquip stats of the item in DPAD_UP and
+    `RequestConsumable` uses `GetActiveConsumable()` = DPAD_UP, so the item goes there for the use and the previous
+    one comes back 1 s after the heal (4 s timeout). Always on now (the option is gone).
+  - Sandevistan, Berserk, Overclock: `CPAbilities` as before. Projectile Launcher: no script fires it (no script sends
+    `RequestLeftHandCyberware`), so the key toggles it on the grenade key.
+- **HUD.** `HotkeysWidgetController.OnPlayerAttach/Detach` (the bottom-left quickslot widget, root 930 x 300): one
+  `inkHorizontalPanel` appended to its `m_dpadHintsPanel`, so the row continues the vanilla cells and hides/fades with
+  them; offset and scale are a render transform. Cell = vanilla gadget cell rebuilt: 100 x 100 frame with
+  `itemSlot_bg/fg/dec` (`new_phone_assets.inkatlas`) bound to `DpadDefault.*` of `dpad_style.inkstyle` (states
+  Default, Unavailable = red, ActiveInterruptible = active blue), icon via `UIInventoryItemsManager.ResolveItemIconName`
+  + `InkImageUtils.RequestSetImage`, count badge `counterLabel` + black Semi-Bold text, a recharge bar, the key label
+  below. Views from the 0.25 s tick: heal charges (per-item or the shared pool), grenade charges + `GrenadesCharges`
+  pool, quantity, `SandevistanCharge` / `BerserkCharge` / `CyberdeckOverclock` pools, launcher charges; active =
+  vanilla's own tests (Sandevistan buffs, Berserk buff, Overclock buff, launcher on RB).
+- **Mod Settings.** Read-only row `quickslotStatus` (String) and `quickslotClear` (enum No / Slot 1..8 / All): written
+  only by `CPWriteQuickslotRows` from the tick outside menus, compare before write (issue #20 rule; same pattern as
+  apartment-companions). The status row is left out of the change snapshot. "Clear a slot" acts only on a real
+  change (not on load) and is reset with the next row write.
+- **Threads.** All new hooks are ink controllers (UI = game thread), the input listener and the tick run on the game
+  thread; no new worker-thread hook (thread-audit test classifies every hook).
+
+### Raised slot maxima (frontal cortex 8, skeleton 7, integumentary 7, circulatory 7)
+
+- Cyberware-EX takes its maxima from `OverrideConfig.SlotOverrides()`, which returns `UserConfig.SlotOverrides()`
+  when a module `CyberwareEx.Customization` exists (its documented config path). Its classes cannot be wrapped from
+  another mod. `CyberwareEx.Customization.reds` declares that module and `UserConfig` (only with Cyberware-EX): its
+  `SlotOverrides` takes `OverrideConfig.DefaultSlotOverrides()` and raises the four maxima (`CPSlots.RaisedMax`); the
+  other four functions return Cyberware-EX's `DefaultConfig` values. Equip-slot records are created per index on
+  demand by Cyberware-EX (`CreateEquipSlotRecord`), attachment slots are per item type, so indices 6 and 7 work the
+  same way [unverified in game].
+- The slot pass takes the maximum from Cyberware-EX's override state, so `PlanTarget` / the repair need no change.
+  Sliders: frontal 3..8, skeleton / integumentary / circulatory 3..7.
+- Conflict: a Cyberware-EX customization add-on defines the same class; both together do not compile.
+
+### Compact layout at the new maxima
+
+- Meters: `RipperdocMetersCapacity/Armor.OnBarSpawned` (async, after Cyberware-EX's `OnInitialize` margins) move the
+  meters `MeterShift` = 100 further outward once per screen; limits 512 / 3300 (Cyberware-EX) or 592 / 3182. The
+  hand row on the left now holds 4, the right rows 0/1 hold 4.
+- Circulatory over 6 slots: the right bottom row starts at 2232 (right of the legs and the hips), may end at 3800 and
+  moves up to y 1456 so its frames end above the right-edge marks (y 1712).
+- A body part's main row and one overflow row on the same side are balanced (`BalancedMain`: 8 = 4 + 4). Ties between
+  arrangements prefer keeping row 0 in use (`Score`), so frontal cortex and the operating system stay at the head.
+- Result at the maxima (any face count, hands 2-4): frontal cortex 4 + 4 left (rows 0, 1), skeleton 4 left (row 2) +
+  3 right (row 2), nervous row 3, integumentary 7 and circulatory 7 at the bottom.
+
+### Berserk: allow ranged weapons
+
+- How vanilla enforces melee: the 2.x Berserk items use `CyberwareAction.UseAdvancedBerserk`, which applies a
+  `BaseStatusEffect.AdvancedBerserk` effect with gameplayTags "Berserk", "GameplayRestriction", "Melee",
+  "NoInhalerOrInjector", "NoGrenadeOrGadget", "VehicleNoInteraction", ... (`status_effect\breserk_advanced.tweak`;
+  the older `BerserkPlayerBuff` has no Melee tag). The "Melee" tag is read by
+  `PlayerGameplayRestrictions.OnGameplayRestrictionAdded` -> `RequestMeleeWeapon` (instant swap),
+  `EquipmentSystemPlayerData.CheckWeaponAgainstGameplayRestrictions` (refuses `RangedWeapon` items),
+  `QuickSlotsManager.ChooseWeaponsWheel` (melee-only wheel), the upper-body PSM (`AimingStateEvents`,
+  `EmptyHandsEvents`, `ForceSafeEvents` draw a melee weapon from empty hands) and `LeftHandCyberwareTransition`
+  (launcher blocked). `ObjectHasStatusEffectWithTag` is native.
+- The option (default off) wraps the three script gates; each asks `CPBerserkRanged.Allowed`: option on and every
+  effect carrying "Melee" (`GetAppliedEffectsWithTag`) is of type Berserk (`CPLogic.BerserkRangedAllowed`). The
+  weapon gate re-allows only ranged weapons when vanilla refused, and not with NoWeapons, Fists or a one-handed-only
+  rule (`BerserkRangedWeaponOk`). The PSM parts stay vanilla. No TweakDB edit: switching is immediate and leaves
+  nothing in the save. The hooks only read (the swap hook may run from the status-effect event on a worker thread).
+- Unverified: that the effect is already on the player when `RequestMeleeWeapon` runs (else the first swap still
+  happens), and whether vanilla's "action blocked" notice still shows for a let-through firearm.
+
+### In-game test checklist (v0.1.7)
+
+1. HUD: the row sits right of the game's quickslots, 4 empty cells with 5 6 7 F6; offset/scale/hide-empty work.
+2. Backpack: hover a grenade, press 5: hint "Quickslot 1: <name>", cell shows icon and charges; press 5 again: empty.
+   Same for MaxDoc, food; Cyberware tab: Sandevistan / Berserk / deck / launcher / Blood Pump.
+3. World: 5 throws the grenade (quick throw) and the grenade key shows the old grenade again afterwards; hold 5 = next
+   grenade type; MaxDoc slot heals with the animation; food is eaten; abilities fire; launcher toggles.
+4. Mod Settings: "Assigned (this save)" lists the slots after loading; "Clear a slot" = Slot 2 empties slot 2 after
+   returning to the game and goes back to No. Load another save: its own assignments.
+5. Sliders at 8 / 7 / 7 / 7 with Cyberware-EX: slots appear and work; Cyberware screen: frontal 4 + 4, skeleton 4 + 3,
+   integumentary and circulatory 7 at the bottom, meters moved out, nothing overlapping (`screen layout` log line).
+6. Berserk with the option on: the gun stays in hand, number keys switch firearms, healing items and grenades stay
+   blocked; option off: vanilla behaviour.

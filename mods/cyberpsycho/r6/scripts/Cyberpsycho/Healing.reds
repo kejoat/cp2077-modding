@@ -21,7 +21,7 @@
 module Cyberpsycho
 
 public abstract class CPHeal {
-  // CPSlotContent values map to kinds 0..2.
+  // Healing kinds: 0 MaxDoc, 1 Bounce Back, 2 Blood Pump.
   public static func KindOfItem(item: ItemID) -> Int32 {
     if !ItemID.IsValid(item) {
       return -1;
@@ -49,6 +49,23 @@ public abstract class CPHeal {
       case 1: return n"cyberpsycho_heal_charges_1";
       default: return n"cyberpsycho_heal_charges_2";
     }
+  }
+
+  // The slot's own item if the player still has it (Blood Pump: installed),
+  // else the best one of the same kind.
+  public static func OwnedOrBest(player: ref<PlayerPuppet>, kind: Int32, wanted: ItemID) -> ItemID {
+    if ItemID.IsValid(wanted) && CPHeal.KindOfItem(wanted) == kind {
+      if kind == 2 {
+        if EquipmentSystem.GetData(player).IsEquipped(wanted) {
+          return wanted;
+        }
+      } else {
+        if GameInstance.GetTransactionSystem(player.GetGame()).GetItemQuantity(player, wanted) > 0 {
+          return wanted;
+        }
+      }
+    }
+    return CPHeal.FindItem(player, kind);
   }
 
   // Best quality of a healing consumable in the inventory, or the equipped
@@ -229,9 +246,16 @@ public class CPHealing {
   }
 
   // ------------------------------------------------------------ quickslot use
-  public func UseKind(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, now: Float) -> Bool {
+  // Uses a healing item from a quickslot (v0.1.7). `wanted` is the slot's
+  // item; when it is not owned (or not installed) the best owned item of the
+  // same kind is used. Why the healing hotkey is borrowed: the heal values are
+  // the OnEquip stats of the item in the healing hotkey (DPAD_UP), and the
+  // game's consumable request (RequestConsumable) uses that item
+  // (GetActiveConsumable). So the item is put there for the use and the
+  // previous one goes back right after the action (RestorePrevious).
+  public func UseItem(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, wanted: ItemID, now: Float) -> Bool {
     let game: GameInstance = player.GetGame();
-    let item: ItemID = CPHeal.FindItem(player, kind);
+    let item: ItemID = CPHeal.OwnedOrBest(player, kind, wanted);
     if !ItemID.IsValid(item) {
       CPQuickslots.Message(player, s, "no " + CPHeal.KindName(kind));
       return false;
@@ -241,7 +265,6 @@ public class CPHealing {
     }
     if s.IsPerItemCharges() {
       if !CPLogic.HasCharge(this.GetCharges(kind)) {
-        CPAbilities.PlayFailSound(player);
         let wait: Float = CPLogic.SecondsToNextCharge(this.GetCharges(kind), s.HealRecharge(kind));
         CPQuickslots.Message(player, s, CPHeal.KindName(kind) + " recharging (" + IntToString(CeilF(wait)) + " s)");
         return false;
@@ -251,8 +274,10 @@ public class CPHealing {
     let previous: ItemID = data.GetItemIDFromHotkey(EHotkey.DPAD_UP);
     if previous != item {
       data.AssignItemToHotkey(item, EHotkey.DPAD_UP);
-      if s.healRestorePrevious && ItemID.IsValid(previous) {
+      if !this.m_restorePending {
         this.m_restoreItem = previous;
+      }
+      if ItemID.IsValid(this.m_restoreItem) {
         this.m_usedItem = item;
         this.m_restorePending = true;
         this.m_restoreAt = now + 4.0;
@@ -260,7 +285,6 @@ public class CPHealing {
     }
     this.SyncPool(player, s);
     if !s.IsPerItemCharges() && player.GetHealingItemCharges() <= 0 {
-      CPAbilities.PlayFailSound(player);
       return false;
     }
     let dpad: ref<DPADActionPerformed> = new DPADActionPerformed();

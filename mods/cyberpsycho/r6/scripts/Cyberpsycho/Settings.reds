@@ -10,16 +10,17 @@
 
 module Cyberpsycho
 
-enum CPSlotContent {
-  Empty = 0,
-  MaxDoc = 1,
-  BounceBack = 2,
-  BloodPump = 3,
-  Grenades = 4,
-  Sandevistan = 5,
-  Berserk = 6,
-  Overclock = 7,
-  Launcher = 8,
+enum CPQuickslotClear {
+  Off = 0,
+  Slot1 = 1,
+  Slot2 = 2,
+  Slot3 = 3,
+  Slot4 = 4,
+  Slot5 = 5,
+  Slot6 = 6,
+  Slot7 = 7,
+  Slot8 = 8,
+  All = 9,
 }
 
 enum CPChargeModel {
@@ -92,9 +93,9 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Frontal cortex")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3.")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 8 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsFrontal: Int32 = 3;
 
@@ -107,9 +108,9 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Circulatory system")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3.")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 7 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.max", "7")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsCardio: Int32 = 3;
 
@@ -125,18 +126,18 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Integumentary system")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3.")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 7 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.max", "7")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsIntegumentary: Int32 = 3;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Skeleton")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3 (the third needs a perk in vanilla; with Cyberware-EX it is always open).")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3 (the third needs a perk in vanilla; with Cyberware-EX it is always open). Up to 7 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.max", "7")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsSkeleton: Int32 = 3;
 
@@ -194,177 +195,135 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the Cyberware tab of the inventory, without a ripperdoc. Blocked while you are in combat. Capacity, level and perk requirements stay. Buying, selling and upgrading still need a ripperdoc.")
   public let equipAnywhere: Bool = true;
 
-  // ---------------------------------------------------------------- Quickslots
+  // ---------------------------------------------------------------- Quickslots (v0.1.7)
+  // Own slots with an own HUD row. What a slot holds is saved per save (quest
+  // facts), not here; the old per-slot content fields (slot1Content ..) and
+  // their keys (cyberpsychoQS1Key ..) are gone, values Mod Settings saved for
+  // them are ignored.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Eight extra keys (needs Input Loader). A healing slot uses that item directly (it is put into the healing hotkey first). A grenade slot picks the next grenade type you own for the grenade key (hold the key for the previous one); throw with the normal grenade key. Ability slots trigger a Sandevistan, Berserk or Overclock you have installed. The launcher slot puts your Projectile Launcher on the grenade key. Keyboard only.")
+  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys and a row of slots on the HUD, next to the game's own quickslots (needs Input Loader). To fill a slot, open the inventory, point at a grenade, a healing item, food, a drink or a booster in the backpack (or at an installed Sandevistan, Berserk, cyberdeck, Projectile Launcher or Blood Pump in the Cyberware tab) and press the slot's key. Pressing it again on the same item empties the slot. Assignments are saved with your save game.")
   public let quickslotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Number of slots")
+  @runtimeProperty("ModSettings.description", "How many slots (and keys) are used.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let quickslotCount: Int32 = 4;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Hide empty slots")
+  @runtimeProperty("ModSettings.description", "Empty slots are not drawn; with no slot filled the row disappears.")
+  public let quickslotHideEmpty: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "HUD horizontal offset")
+  @runtimeProperty("ModSettings.description", "Moves the row to the right (positive) or left (negative), in HUD units (the screen is 3840 wide). 0: right next to the game's own quickslots, bottom left.")
+  @runtimeProperty("ModSettings.min", "-1000")
+  @runtimeProperty("ModSettings.max", "3200")
+  @runtimeProperty("ModSettings.step", "10")
+  public let quickslotHudX: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "HUD vertical offset")
+  @runtimeProperty("ModSettings.description", "Moves the row down (positive) or up (negative), in HUD units (the screen is 2160 high).")
+  @runtimeProperty("ModSettings.min", "-2000")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "10")
+  public let quickslotHudY: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "HUD scale (%)")
+  @runtimeProperty("ModSettings.min", "50")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "5")
+  public let quickslotHudScale: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Show messages")
-  @runtimeProperty("ModSettings.description", "Short on-screen messages: new grenade type, recharge time left, missing item.")
+  @runtimeProperty("ModSettings.description", "Short on-screen messages: slot assigned, recharge time left, missing item.")
   public let quickslotMessages: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 1")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot1Content: CPSlotContent = CPSlotContent.MaxDoc;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 1 key")
-  public let cyberpsychoQS1Key: EInputKey = EInputKey.IK_F1;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 2")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot2Content: CPSlotContent = CPSlotContent.BounceBack;
+  @runtimeProperty("ModSettings.description", "Default 5. Uses the item in slot 1; in the inventory it assigns the item under the cursor to slot 1.")
+  public let cyberpsychoSlot1Key: EInputKey = EInputKey.IK_5;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 2 key")
-  public let cyberpsychoQS2Key: EInputKey = EInputKey.IK_F2;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 3")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot3Content: CPSlotContent = CPSlotContent.BloodPump;
+  @runtimeProperty("ModSettings.description", "Default 6. Uses the item in slot 2; in the inventory it assigns the item under the cursor to slot 2.")
+  public let cyberpsychoSlot2Key: EInputKey = EInputKey.IK_6;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 3 key")
-  public let cyberpsychoQS3Key: EInputKey = EInputKey.IK_F3;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 4")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot4Content: CPSlotContent = CPSlotContent.Grenades;
+  @runtimeProperty("ModSettings.description", "Default 7. Uses the item in slot 3; in the inventory it assigns the item under the cursor to slot 3.")
+  public let cyberpsychoSlot3Key: EInputKey = EInputKey.IK_7;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 4 key")
-  public let cyberpsychoQS4Key: EInputKey = EInputKey.IK_F4;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 5")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot5Content: CPSlotContent = CPSlotContent.Sandevistan;
+  @runtimeProperty("ModSettings.description", "Default F6. Uses the item in slot 4; in the inventory it assigns the item under the cursor to slot 4.")
+  public let cyberpsychoSlot4Key: EInputKey = EInputKey.IK_F6;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 5 key")
-  public let cyberpsychoQS5Key: EInputKey = EInputKey.IK_F6;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 6")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot6Content: CPSlotContent = CPSlotContent.Berserk;
+  @runtimeProperty("ModSettings.description", "Default F10. Uses the item in slot 5; in the inventory it assigns the item under the cursor to slot 5.")
+  public let cyberpsychoSlot5Key: EInputKey = EInputKey.IK_F10;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 6 key")
-  public let cyberpsychoQS6Key: EInputKey = EInputKey.IK_F7;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 7")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot7Content: CPSlotContent = CPSlotContent.Overclock;
+  @runtimeProperty("ModSettings.description", "Default F4. Uses the item in slot 6; in the inventory it assigns the item under the cursor to slot 6.")
+  public let cyberpsychoSlot6Key: EInputKey = EInputKey.IK_F4;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 7 key")
-  public let cyberpsychoQS7Key: EInputKey = EInputKey.IK_F8;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 8")
-  @runtimeProperty("ModSettings.displayValues.Empty", "Empty")
-  @runtimeProperty("ModSettings.displayValues.MaxDoc", "MaxDoc")
-  @runtimeProperty("ModSettings.displayValues.BounceBack", "Bounce Back")
-  @runtimeProperty("ModSettings.displayValues.BloodPump", "Blood Pump")
-  @runtimeProperty("ModSettings.displayValues.Grenades", "Grenades (cycle)")
-  @runtimeProperty("ModSettings.displayValues.Sandevistan", "Sandevistan")
-  @runtimeProperty("ModSettings.displayValues.Berserk", "Berserk")
-  @runtimeProperty("ModSettings.displayValues.Overclock", "Overclock")
-  @runtimeProperty("ModSettings.displayValues.Launcher", "Projectile Launcher")
-  public let slot8Content: CPSlotContent = CPSlotContent.Launcher;
+  @runtimeProperty("ModSettings.description", "Default Num 1. Uses the item in slot 7; in the inventory it assigns the item under the cursor to slot 7.")
+  public let cyberpsychoSlot7Key: EInputKey = EInputKey.IK_NumPad1;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 8 key")
-  public let cyberpsychoQS8Key: EInputKey = EInputKey.IK_F10;
+  @runtimeProperty("ModSettings.description", "Default Num 2. Uses the item in slot 8; in the inventory it assigns the item under the cursor to slot 8.")
+  public let cyberpsychoSlot8Key: EInputKey = EInputKey.IK_NumPad2;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Healing slot puts the old item back")
-  @runtimeProperty("ModSettings.description", "After a healing slot was used, the item that was in the healing hotkey before goes back there.")
-  public let healRestorePrevious: Bool = true;
+  @runtimeProperty("ModSettings.displayName", "Assigned (this save)")
+  @runtimeProperty("ModSettings.description", "Read only: written by the mod after loading a save and after every change. Your edits are overwritten.")
+  @runtimeProperty("ModSettings.maxLength", "600")
+  public let quickslotStatus: String = "Load a save to see the slots.";
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Clear a slot")
+  @runtimeProperty("ModSettings.description", "Pick a slot (or all) and go back to the game: the slot is emptied in the current save and this option returns to No.")
+  @runtimeProperty("ModSettings.displayValues.Off", "No")
+  @runtimeProperty("ModSettings.displayValues.Slot1", "Slot 1")
+  @runtimeProperty("ModSettings.displayValues.Slot2", "Slot 2")
+  @runtimeProperty("ModSettings.displayValues.Slot3", "Slot 3")
+  @runtimeProperty("ModSettings.displayValues.Slot4", "Slot 4")
+  @runtimeProperty("ModSettings.displayValues.Slot5", "Slot 5")
+  @runtimeProperty("ModSettings.displayValues.Slot6", "Slot 6")
+  @runtimeProperty("ModSettings.displayValues.Slot7", "Slot 7")
+  @runtimeProperty("ModSettings.displayValues.Slot8", "Slot 8")
+  @runtimeProperty("ModSettings.displayValues.All", "All slots")
+  public let quickslotClear: CPQuickslotClear = CPQuickslotClear.Off;
 
   // ---------------------------------------------------------------- Healing
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -449,15 +408,23 @@ public class CPSettings {
   public let bloodPumpRecharge: Float = 28.0;
 
   // ---------------------------------------------------------------- Berserk
+  // v0.1.7: category renamed from "Automatic Berserk" (it now also holds the
+  // ranged-weapons option); stored values are kept (they belong to the fields).
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Automatic Berserk")
+  @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.category.order", "8")
-  @runtimeProperty("ModSettings.displayName", "Low health trigger")
+  @runtimeProperty("ModSettings.displayName", "Allow ranged weapons")
+  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). Takes effect at once, also during a running Berserk.")
+  public let berserkAllowRanged: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Berserk")
+  @runtimeProperty("ModSettings.displayName", "Automatic Berserk at low health")
   @runtimeProperty("ModSettings.description", "Starts an installed Berserk in combat when your health drops to the threshold and the Berserk is charged. Fires once, then waits until health is back above the re-arm value (or the fight ends). Not in vehicles or scenes.")
   public let autoBerserk: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Automatic Berserk")
+  @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Health threshold (%)")
   @runtimeProperty("ModSettings.min", "5")
   @runtimeProperty("ModSettings.max", "90")
@@ -465,7 +432,7 @@ public class CPSettings {
   public let berserkHealthBelow: Int32 = 30;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Automatic Berserk")
+  @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Re-arm above health (%)")
   @runtimeProperty("ModSettings.description", "Raised automatically to at least the threshold + 5.")
   @runtimeProperty("ModSettings.min", "10")
@@ -474,7 +441,7 @@ public class CPSettings {
   public let berserkRearmAbove: Int32 = 50;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Automatic Berserk")
+  @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Minimum time between starts (s)")
   @runtimeProperty("ModSettings.min", "0.0")
   @runtimeProperty("ModSettings.max", "120.0")
@@ -586,7 +553,9 @@ public class CPSettings {
   // Snapshots of this mod's own values (issue #23): Mod Settings calls every
   // mod's change listener whenever any mod saves, so the listener compares
   // these and only flags work when something of ours changed. Every field
-  // above is in exactly one of the two (checked by the Python tests).
+  // above is in exactly one of the two (checked by the Python tests), except
+  // the row the mod writes itself (quickslotStatus): rewriting it must not
+  // count as a change.
   public func SlotSnapshot() -> String {
     return CPSnapB(this.slotsEnabled) + CPSnapI(this.slotsOS) + CPSnapI(this.slotsArms)
       + CPSnapI(this.slotsFrontal) + CPSnapI(this.slotsCardio)
@@ -599,20 +568,18 @@ public class CPSettings {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
       + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages);
-    s += CPSnapI(EnumInt(this.slot1Content)) + CPSnapI(EnumInt(this.cyberpsychoQS1Key))
-      + CPSnapI(EnumInt(this.slot2Content)) + CPSnapI(EnumInt(this.cyberpsychoQS2Key))
-      + CPSnapI(EnumInt(this.slot3Content)) + CPSnapI(EnumInt(this.cyberpsychoQS3Key))
-      + CPSnapI(EnumInt(this.slot4Content)) + CPSnapI(EnumInt(this.cyberpsychoQS4Key))
-      + CPSnapI(EnumInt(this.slot5Content)) + CPSnapI(EnumInt(this.cyberpsychoQS5Key))
-      + CPSnapI(EnumInt(this.slot6Content)) + CPSnapI(EnumInt(this.cyberpsychoQS6Key))
-      + CPSnapI(EnumInt(this.slot7Content)) + CPSnapI(EnumInt(this.cyberpsychoQS7Key))
-      + CPSnapI(EnumInt(this.slot8Content)) + CPSnapI(EnumInt(this.cyberpsychoQS8Key));
-    s += CPSnapB(this.healRestorePrevious) + CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
+    s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)
+      + CPSnapI(this.quickslotHudY) + CPSnapI(this.quickslotHudScale) + CPSnapI(EnumInt(this.quickslotClear))
+      + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))
+      + CPSnapI(EnumInt(this.cyberpsychoSlot3Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot4Key))
+      + CPSnapI(EnumInt(this.cyberpsychoSlot5Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot6Key))
+      + CPSnapI(EnumInt(this.cyberpsychoSlot7Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot8Key));
+    s += CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
       + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
       + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)
       + CPSnapI(this.bounceBackCharges) + CPSnapF(this.bounceBackRecharge)
       + CPSnapI(this.bloodPumpCharges) + CPSnapF(this.bloodPumpRecharge);
-    s += CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
+    s += CPSnapB(this.berserkAllowRanged) + CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
       + CPSnapF(this.berserkMinInterval) + CPSnapB(this.overclockOnDeniedHack) + CPSnapB(this.overclockOnRamLow)
       + CPSnapI(this.overclockRamBelow) + CPSnapI(this.overclockMinHealth) + CPSnapI(this.overclockRearmRamAbove)
       + CPSnapB(this.overclockOnCrowd) + CPSnapI(this.overclockCrowdRamBelow) + CPSnapI(this.overclockCrowdEnemies)
@@ -621,18 +588,22 @@ public class CPSettings {
     return s;
   }
 
-  public func SlotContent(index: Int32) -> CPSlotContent {
+  public func SlotKey(index: Int32) -> EInputKey {
     switch index {
-      case 0: return this.slot1Content;
-      case 1: return this.slot2Content;
-      case 2: return this.slot3Content;
-      case 3: return this.slot4Content;
-      case 4: return this.slot5Content;
-      case 5: return this.slot6Content;
-      case 6: return this.slot7Content;
-      case 7: return this.slot8Content;
-      default: return CPSlotContent.Empty;
+      case 0: return this.cyberpsychoSlot1Key;
+      case 1: return this.cyberpsychoSlot2Key;
+      case 2: return this.cyberpsychoSlot3Key;
+      case 3: return this.cyberpsychoSlot4Key;
+      case 4: return this.cyberpsychoSlot5Key;
+      case 5: return this.cyberpsychoSlot6Key;
+      case 6: return this.cyberpsychoSlot7Key;
+      case 7: return this.cyberpsychoSlot8Key;
+      default: return EInputKey.IK_None;
     }
+  }
+
+  public func SlotCount() -> Int32 {
+    return CPLogic.ClampSlotCount(this.quickslotCount);
   }
 
   public func IsPerItemCharges() -> Bool {
@@ -703,3 +674,51 @@ public func CPUnregisterChangeListener(listener: ref<IScriptable>) {
 
 @if(!ModuleExists("ModSettingsModule"))
 public func CPUnregisterChangeListener(listener: ref<IScriptable>) {}
+
+// Quickslots (v0.1.7): writes the read-only "Assigned" row and returns "Clear
+// a slot" to No. Mod Settings has no read-only row, so this is a String
+// setting the mod rewrites, the way apartment-companions does it. Called only
+// from the tick (never inside a settings or menu callback, issue #20), and
+// only when the text changed or a clear was done (compare before write).
+// Skipped while a settings page has unsaved changes. True when Mod Settings
+// took the values (or nothing had to change).
+@if(ModuleExists("ModSettingsModule"))
+public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {
+  let ms: ref<ModSettings> = ModSettings.GetInstance();
+  if !IsDefined(ms) || ms.changesRequested {
+    return false;
+  }
+  let mod: CName = n"Cyberpsycho";
+  let categories: array<CName> = ModSettings.GetCategories(mod);
+  let changed: Bool = false;
+  for category in categories {
+    let vars: array<ref<ConfigVar>> = ModSettings.GetVars(mod, category);
+    for v in vars {
+      let name: CName = v.GetName();
+      if Equals(name, n"quickslotStatus") {
+        let sv: ref<ModConfigVarString> = v as ModConfigVarString;
+        if IsDefined(sv) && NotEquals(sv.GetValue(), status) {
+          sv.SetValue(status);
+          changed = true;
+        }
+      } else {
+        if resetClear && Equals(name, n"quickslotClear") {
+          let ev: ref<ModConfigVarEnum> = v as ModConfigVarEnum;
+          if IsDefined(ev) && ev.GetValue() != 0 {
+            ev.SetIndex(ev.GetIndexFor(0));
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  if changed {
+    ModSettings.AcceptChanges();
+  }
+  return true;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {
+  return false;
+}

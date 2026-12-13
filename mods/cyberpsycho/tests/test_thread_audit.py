@@ -10,7 +10,9 @@ callbacks. These static checks keep it that way:
 - the healing hooks (item action completion, hotkey change), the regeneration effector hooks and the player's
   spawn event only read and post a `CPHandoffCallback` (Handoff.reds);
 - the healing state (charges, effector list, regeneration modifier) changes only from that callback; the end of a
-  regeneration runs vanilla first and sets the other regeneration again in the callback.
+  regeneration runs vanilla first and sets the other regeneration again in the callback;
+- v0.1.7 quickslots: the new hooks are ink controllers only (UI = game thread); the slot state changes only from
+  the input listener, the menu key handlers and the tick; the Mod Settings row is written only from the tick.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests
@@ -153,6 +155,81 @@ class FaceAndScreenTests(unittest.TestCase):
         text = sources()["Screen.reds"]
         for bad in ("SetFact(", "QueueRequest(", "EquipItem(", "UnequipItem(", "AddItemToSlot(", "SetVariant("):
             self.assertNotIn(bad, text)
+
+
+# Ink game controllers and their logic controllers: hooks there run on the UI (game) thread (dev-notes audit).
+UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "QuickhacksListGameController",
+                   "HotkeysWidgetController", "BackpackMainGameController", "RipperdocMetersCapacity",
+                   "RipperdocMetersArmor"}
+# Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
+FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
+              ("EquipmentSystemPlayerData", "EquipItem")}
+
+
+# v0.1.7 Berserk with ranged weapons: hooks that may run on a worker (the status-effect event) or in equipment
+# requests; they only read (settings, status effects into a local array) and change their own return value.
+READ_ONLY_HOOKS = {("PlayerGameplayRestrictions", "RequestMeleeWeapon"),
+                   ("EquipmentSystemPlayerData", "CheckWeaponAgainstGameplayRestrictions"),
+                   ("QuickSlotsManager", "ChooseWeaponsWheel")}
+
+
+def wraps() -> list[tuple[str, str, str]]:
+    out = []
+    for f, d, n, b in all_functions():
+        m = re.match(r"@wrapMethod\((\w+)\)", d)
+        if m:
+            out.append((f, m.group(1), n))
+    return out
+
+
+class QuickslotThreadTests(unittest.TestCase):
+    def test_every_hook_is_classified(self):
+        worker = {(cls, name) for _, cls, name, _ in WORKER_HOOKS}
+        for f, cls, name in wraps():
+            known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
+                     or cls in UI_HOOK_CLASSES)
+            self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
+
+    def test_quickslot_hooks_are_ui_controllers(self):
+        found = [(f, cls) for f, cls, _ in wraps() if f in ("QuickslotHud.reds", "QuickslotMenu.reds")]
+        self.assertEqual(len(found), 7)
+        for f, cls in found:
+            self.assertIn(cls, {"HotkeysWidgetController", "BackpackMainGameController", "RipperDocGameController"}, f)
+
+    def test_entry_points(self):
+        self.assertEqual(callers(r"\.GetQuickslots\(\)\.Assign\("), {"Assign"})
+        self.assertEqual(callers(r"CPQuickslotMenu\.Assign\("), {"OnPostOnRelease", "OnReleaseInput"})
+        self.assertEqual(callers(r"\bstate\.(Use|CycleGrenade)\("), {"OnAction"})
+        self.assertEqual(callers(r"this\.m_quick\.Tick\("), {"OnTick"})
+        self.assertEqual(callers(r"\bCPWriteQuickslotRows\("), {"FlushRows"})
+        self.assertEqual(callers(r"this\.FlushRows\("), {"Tick"})
+        self.assertEqual(callers(r"this\.m_quick\.Load\("), {"OnPlayerReady"})
+
+    def test_worker_hooks_leave_quickslots_alone(self):
+        for file, cls, name, _ in WORKER_HOOKS:
+            body = wrap_body(file, cls, name) if cls else body_of(file, name)
+            self.assertNotIn("GetQuickslots()", body, f"{cls}.{name}")
+            self.assertNotIn("CPQuickslot", body, f"{cls}.{name}")
+
+    def test_berserk_hooks_only_read(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "Berserk.reds"}
+        self.assertEqual(found, READ_ONLY_HOOKS)
+        allowed = body_of("Berserk.reds", "Allowed")
+        for cls, name in READ_ONLY_HOOKS:
+            body = wrap_body("Berserk.reds", cls, name)
+            self.assertIn("CPBerserkRanged.Allowed(", body)
+            for text in (body, allowed):
+                self.assertIsNone(SHARED_WRITE.search(text), name)
+                for bad in ("SetFact(", "CPLog(", "CPDebug(", "CPToast(", "Settings.Create(", "QueueRequest(",
+                            "GetQuickslots()", "this.m_"):
+                    if bad == "this.m_" and text is body:
+                        continue  # reading the hooked object's own fields is fine
+                    self.assertNotIn(bad, text, f"{name}: {bad}")
+
+    def test_ui_hooks_do_no_shared_list_writes(self):
+        for f, cls, name in wraps():
+            if f in ("QuickslotHud.reds", "QuickslotMenu.reds"):
+                self.assertIsNone(SHARED_WRITE.search(wrap_body(f, cls, name)), f"{cls}.{name}")
 
 
 class RegenTests(unittest.TestCase):

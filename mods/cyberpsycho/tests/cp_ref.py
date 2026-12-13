@@ -8,6 +8,7 @@ redscript uses 32-bit floats; the tests avoid values where that matters.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 VANILLA_CAP = 450.0
@@ -168,6 +169,143 @@ def is_hold(pressed_at: float, released_at: float, hold_seconds: float) -> bool:
     return released_at - pressed_at >= hold_seconds
 
 
+# ---------------------------------------------------------------- Berserk with ranged weapons (v0.1.7)
+def berserk_ranged_allowed(option_on: bool, melee_sources: int, berserk_sources: int) -> bool:
+    return option_on and melee_sources > 0 and berserk_sources == melee_sources
+
+
+def berserk_ranged_weapon_ok(vanilla_ok: bool, allowed: bool, is_ranged: bool, no_weapons: bool, fists: bool,
+                             one_handed_block: bool) -> bool:
+    if vanilla_ok:
+        return True
+    return allowed and is_ranged and not no_weapons and not fists and not one_handed_block
+
+
+# ---------------------------------------------------------------- quickslots (v0.1.7)
+def clamp_slot_count(n: int) -> int:
+    return min(max(n, 1), 8)
+
+
+def _int64(v: int) -> int:
+    """Wraps like Cast<Int64>(Uint64)."""
+    v &= (1 << 64) - 1
+    return v - (1 << 64) if v >= 1 << 63 else v
+
+
+def _cdiv(a: int, b: int) -> int:
+    """C/C++ integer division (truncates toward zero), as redscript's Int64 '/'."""
+    q = abs(a) // abs(b)
+    return q if (a >= 0) == (b >= 0) else -q
+
+
+def _cmod(a: int, b: int) -> int:
+    return a - b * _cdiv(a, b)
+
+
+def _int32(v: int) -> int:
+    v &= (1 << 32) - 1
+    return v - (1 << 32) if v >= 1 << 31 else v
+
+
+def id_low32(v: int) -> int:
+    m = 65536 * 65536
+    r = _cmod(v, m)
+    if r < 0:
+        r = r + m
+    return r
+
+
+def id_length_byte(v: int) -> int:
+    m = 65536 * 65536
+    hi = _cdiv(v - id_low32(v), m)
+    b = _cmod(hi, 256)
+    if b < 0:
+        b = b + 256
+    return _int32(b)
+
+
+def id_fact_a(v: int) -> int:
+    low = id_low32(v)
+    return _int32(_cmod(low, 65536)) + 65536 * id_length_byte(v)
+
+
+def id_fact_b(v: int) -> int:
+    low = id_low32(v)
+    return _int32(_cdiv(low, 65536)) + 1
+
+
+def assign_action(slot_a: int, slot_b: int, item_a: int, item_b: int) -> int:
+    if slot_b != 0 and slot_a == item_a and slot_b == item_b:
+        return 1
+    return 0
+
+
+def other_slot_with(keys_a: list[int], keys_b: list[int], item_a: int, item_b: int, except_: int) -> int:
+    i = 0
+    while i < len(keys_a) and i < len(keys_b):
+        if i != except_ and keys_b[i] != 0 and keys_a[i] == item_a and keys_b[i] == item_b:
+            return i
+        i += 1
+    return -1
+
+
+def clears_slot(clear_value: int, index: int) -> bool:
+    if clear_value == 9:
+        return True
+    return 1 <= clear_value <= 8 and clear_value == index + 1
+
+
+def slot_shown(index: int, count: int, filled: bool, hide_empty: bool) -> bool:
+    if index < 0 or index >= clamp_slot_count(count):
+        return False
+    return filled or not hide_empty
+
+
+def row_shown(enabled: bool, any_filled: bool, hide_empty: bool, replacer: bool) -> bool:
+    return enabled and not replacer and (any_filled or not hide_empty)
+
+
+def charge_count(points: float, cost: float) -> int:
+    if cost <= 0.0:
+        return 0
+    return math.floor(max(points, 0.0) / cost + 0.001)
+
+
+def charge_fraction(points: float, cost: float, max_points: float) -> float:
+    if cost <= 0.0 or points >= max_points - 0.01:
+        return 1.0
+    charges = max(points, 0.0) / cost
+    return min(max(charges - math.floor(charges + 0.001), 0.0), 1.0)
+
+
+def slot_state(assigned: bool, owned: bool, ready: bool, can_act: bool, active: bool) -> int:
+    if not assigned:
+        return 0
+    if owned and active:
+        return 3
+    if owned and ready and can_act:
+        return 1
+    return 2
+
+
+def restore_due(saw_action: bool, action_state: int, now: float, requested_at: float, timeout: float) -> bool:
+    since = now - requested_at
+    if saw_action and action_state == 0 and since >= 0.5:
+        return True
+    return since >= timeout
+
+
+def key_label(enum_name: str) -> str:
+    s = enum_name
+    if s.startswith("IK_"):
+        s = s[3:]
+    if s.startswith("NumPad"):
+        s = "Num" + s[6:]
+    if len(s) == 0:
+        return "?"
+    return s.upper()
+
+
 # ---------------------------------------------------------------- charges
 def recharge(charges: float, max_charges: float, recharge_seconds: float, dt: float) -> float:
     if recharge_seconds <= 0.0:
@@ -254,6 +392,9 @@ ROW_TOP = (300, 600, 900, 1200, 1500, 1810)
 LEFT_INNER = (1717, 1567, 1417, 1717, 1717)
 RIGHT_INNER = (2273, 2393, 2546, 2273, 2273)
 LEFT_FAR, RIGHT_FAR_ROW4, RIGHT_FAR_ROW5 = 100, 3730, 3550
+# v0.1.7: the wide right bottom row (circulatory system above 6 slots).
+WIDE_R4_INNER, WIDE_R4_FAR, WIDE_R4_TOP = 2232, 3800, 1456
+METER_SHIFT = 100
 HEAD_TOP, FACE_X, FACEPLATE_RIGHT = 220, 2080, 1870
 CENTER_X, LABEL_OVER, LABEL_LEAD = 1975, 13, 23
 # Row 5 (beside the legs) stays clear of the feet (x 1713..2208): frames end by 1670 / start at 2261.
@@ -314,12 +455,30 @@ def cap(avail: int) -> int:
     return (avail + GAP) // PITCH
 
 
+def meter_shift() -> int:
+    return METER_SHIFT
+
+
 def meter_limit_left(cwex: bool) -> int:
-    return 612 if cwex else 692
+    return 512 if cwex else 592
 
 
 def meter_limit_right(cwex: bool) -> int:
-    return 3200 if cwex else 3082
+    return 3300 if cwex else 3182
+
+
+def side_top(side: int, row: int, right_top4: int) -> int:
+    if side == SIDE_RIGHT and row == 4:
+        return right_top4
+    return row_top(row)
+
+
+def score(cost: int, spare_l: int, spare_r: int) -> int:
+    return cost * 10 + (1 if spare_l == 0 else 0) + (1 if spare_r == 0 else 0)
+
+
+def balanced_main(total: int, cap_main: int, cap_free: int) -> int:
+    return max(total - cap_free, min(cap_main, (total + 1) // 2))
 
 
 def move_cost(side: int, main_row: int, free_side: int, free_row: int) -> int:
@@ -373,7 +532,7 @@ def block_box(seg: Seg) -> tuple[int, int, int, int]:
 
 
 def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], cap_r: list[int],
-              edge_l: list[int], edge_r: list[int]) -> tuple[list[Seg], int]:
+              edge_l: list[int], edge_r: list[int], right_top4: int = ROW_TOP[4]) -> tuple[list[Seg], int]:
     segs: list[Seg] = []
     pend: list[list[int]] = []
     cost = 0
@@ -392,7 +551,7 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
             if n > 0:
                 n0 = min(n, caps[r])
                 if n0 > 0:
-                    segs.append(Seg(a, 0, n0, side, edges[r], ROW_TOP[r], r))
+                    segs.append(Seg(a, 0, n0, side, edges[r], side_top(side, r, right_top4), r))
                 if n > n0:
                     pend.append([a, n0, n - n0, side, r])
             k += 1
@@ -401,6 +560,7 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
     free_row = (spare_l, spare_r, ROW_EXTRA, ROW_EXTRA)
     used = [False, False, False, False]
     for a, first, excess, side, main in pend:
+        first0 = first
         while excess > 0:
             best = -1
             best_cost = 99
@@ -418,7 +578,7 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
                         last = j
                 if last < 0:
                     edges = edge_l if side == SIDE_LEFT else edge_r
-                    segs.append(Seg(a, first, excess, side, edges[main], ROW_TOP[main], main, True))
+                    segs.append(Seg(a, first, excess, side, edges[main], side_top(side, main, right_top4), main, True))
                 else:
                     segs[last].count += excess
                     segs[last].crammed = True
@@ -430,6 +590,14 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
                 caps = cap_l if fs == SIDE_LEFT else cap_r
                 edges = edge_l if fs == SIDE_LEFT else edge_r
                 n = min(excess, caps[fr])
+                if fs == side and n == excess and first == first0:
+                    for m in segs:
+                        if m.area == a and m.first == 0:
+                            total = m.count + n
+                            m.count = balanced_main(total, m.count, caps[fr])
+                            first = m.count
+                            n = total - m.count
+                            excess = n
                 segs.append(Seg(a, first, n, fs, edges[fr], ROW_TOP[fr], fr))
                 first += n
                 excess -= n
@@ -457,11 +625,17 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
     else:
         edge5_l = FEET_LEFT
         edge5_r = FEET_RIGHT
+    right_top4 = ROW_TOP[4]
+    far_r4 = RIGHT_FAR_ROW4
+    if counts[A_CARDIO] > cap(far_r4 - inner_r[4]):
+        inner_r[4] = WIDE_R4_INNER
+        far_r4 = WIDE_R4_FAR
+        right_top4 = WIDE_R4_TOP
     cap_l = []
     cap_r = []
     for r in range(5):
         far_l = LEFT_FAR if r == 4 else left_limit
-        far_r = RIGHT_FAR_ROW4 if r == 4 else right_limit
+        far_r = far_r4 if r == 4 else right_limit
         cap_l.append(cap(inner_l[r] - far_l))
         cap_r.append(cap(far_r - inner_r[r]))
     cap_l.append(cap(edge5_l - LEFT_FAR))
@@ -469,11 +643,12 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
     edge_l = inner_l + [edge5_l]
     edge_r = inner_r + [edge5_r]
     best: list[Seg] = []
-    best_cost = -1
+    best_score = -1
     for sl in SPARE_ORDER:
         for sr in SPARE_ORDER:
-            cand, cost = try_combo(counts, sl, sr, cap_l, cap_r, edge_l, edge_r)
-            if best_cost < 0 or cost < best_cost:
+            cand, cost = try_combo(counts, sl, sr, cap_l, cap_r, edge_l, edge_r, right_top4)
+            sc = score(cost, sl, sr)
+            if best_score < 0 or sc < best_score:
                 best = cand
-                best_cost = cost
+                best_score = sc
     return segs + best

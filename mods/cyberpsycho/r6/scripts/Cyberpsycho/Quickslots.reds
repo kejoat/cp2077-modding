@@ -1,18 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Feature 6: own quickslots (decision 6; Custom Quickslots was not used).
-// Input Loader actions CyberpsychoQS1..8 (r6/input/cyberpsycho.xml, context
-// Combat, which every on-foot context includes) are rebound through the Mod
-// Settings key fields cyberpsychoQS<n>Key (overridableUI). What a slot does
-// is its CPSlotContent:
-// - healing item: CPHealing.UseKind (hotkey + the vanilla consumable request);
-// - grenades: next owned grenade type into the grenade hotkey (RB) on a tap,
-//   previous on a hold; throwing stays on the vanilla key;
-// - Sandevistan / Berserk / Overclock: CPAbilities;
-// - Projectile Launcher: puts the equipped launcher into the grenade hotkey.
+// Feature 6, v0.1.7: own quickslots (decision 6; Custom Quickslots was not
+// consulted, see DESIGN.md). Up to eight slots, each with its own key (Input
+// Loader actions CyberpsychoSlot1..8, rebound through the Mod Settings key
+// fields cyberpsychoSlot<n>Key) and its own cell in a HUD row
+// (QuickslotHud.reds). What a slot holds is chosen in the inventory
+// (QuickslotMenu.reds) and saved per save in quest facts.
+//
+// Slot kinds and how a key press uses them:
+// - healing item (MaxDoc, Bounce Back, Blood Pump): CPHealing.UseItem; the
+//   heal values and the game's consumable request both read the item in the
+//   healing hotkey, so the item is put there for the use and the previous one
+//   goes back right after (documented exception);
+// - grenade: tap = throw it. The game's gadget request (RequestGadget) equips
+//   the item in the grenade hotkey (GetActiveGadget), so the grenade is put
+//   there; with the throw button not held, the grenade state machine goes
+//   straight to its quick throw. The previous grenade-key item goes back when
+//   the throw is over (documented exception). Hold = next owned grenade type
+//   into this slot (the old grenade cycling);
+// - food, drinks, boosters: the backpack's own consume/drink/eat action,
+//   nothing borrowed;
+// - Sandevistan, Berserk, cyberdeck (Overclock): CPAbilities, nothing borrowed;
+// - Projectile Launcher: no script path fires it, so the key puts it on the
+//   grenade key (and back to the previous item on the next press).
+//
+// The listener and the menu hooks run on the game thread (input dispatch,
+// ink controllers); the tick runs from the DelaySystem. No worker-thread hook
+// is involved.
 
 module Cyberpsycho
+
+enum CPQsKind {
+  None = 0,
+  Heal = 1,
+  Grenade = 2,
+  Consumable = 3,
+  Sandevistan = 4,
+  Berserk = 5,
+  Overclock = 6,
+  Launcher = 7,
+}
 
 public class CPQuickslotListener {
   public let player: wref<PlayerPuppet>;
@@ -32,57 +60,76 @@ public class CPQuickslotListener {
       return false;
     }
     let s: ref<CPSettings> = sys.GetSettings();
-    if !s.quickslotsEnabled {
+    if !s.quickslotsEnabled || index >= s.SlotCount() {
       return false;
     }
     while ArraySize(this.m_pressedAt) <= index {
-      ArrayPush(this.m_pressedAt, -1.0);
+      ArrayPush(this.m_pressedAt, 0.0);
     }
-    let content: CPSlotContent = s.SlotContent(index);
+    let state: ref<CPQuickslotState> = sys.GetQuickslots();
     let now: Float = sys.Now();
-    if Equals(content, CPSlotContent.Grenades) {
-      // Tap = next, hold = previous: decided on release.
+    if Equals(state.KindAt(index), CPQsKind.Grenade) {
+      // Tap = throw, hold = next grenade type: decided on release.
       if ListenerAction.IsButtonJustPressed(action) {
         this.m_pressedAt[index] = now;
       } else {
-        if ListenerAction.IsButtonJustReleased(action) && this.m_pressedAt[index] >= 0.0 {
-          let forward: Bool = !CPLogic.IsHold(this.m_pressedAt[index], now, 0.4);
-          this.m_pressedAt[index] = -1.0;
-          CPQuickslots.CycleGrenade(player, s, forward);
+        if ListenerAction.IsButtonJustReleased(action) && this.m_pressedAt[index] > 0.0 {
+          let hold: Bool = CPLogic.IsHold(this.m_pressedAt[index], now, 0.4);
+          this.m_pressedAt[index] = 0.0;
+          if hold {
+            state.CycleGrenade(player, s, index);
+          } else {
+            state.Use(player, sys, index, now);
+          }
         }
       }
       return false;
     }
     if ListenerAction.IsButtonJustPressed(action) {
-      CPQuickslots.Use(player, sys, content, now);
+      state.Use(player, sys, index, now);
     }
     return false;
   }
 }
 
 public abstract class CPQuickslots {
-  public static func SlotCount() -> Int32 {
+  public static func MaxSlots() -> Int32 {
     return 8;
   }
 
   public static func ActionName(index: Int32) -> CName {
     switch index {
-      case 0: return n"CyberpsychoQS1";
-      case 1: return n"CyberpsychoQS2";
-      case 2: return n"CyberpsychoQS3";
-      case 3: return n"CyberpsychoQS4";
-      case 4: return n"CyberpsychoQS5";
-      case 5: return n"CyberpsychoQS6";
-      case 6: return n"CyberpsychoQS7";
-      case 7: return n"CyberpsychoQS8";
+      case 0: return n"CyberpsychoSlot1";
+      case 1: return n"CyberpsychoSlot2";
+      case 2: return n"CyberpsychoSlot3";
+      case 3: return n"CyberpsychoSlot4";
+      case 4: return n"CyberpsychoSlot5";
+      case 5: return n"CyberpsychoSlot6";
+      case 6: return n"CyberpsychoSlot7";
+      case 7: return n"CyberpsychoSlot8";
       default: return n"None";
     }
   }
 
   public static func IndexOfAction(name: CName) -> Int32 {
     let i: Int32 = 0;
-    while i < CPQuickslots.SlotCount() {
+    while i < CPQuickslots.MaxSlots() {
       if Equals(CPQuickslots.ActionName(i), name) {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  // Menus: the global input callbacks get ink pointer events.
+  public static func IndexOfPointerEvent(evt: ref<inkPointerEvent>) -> Int32 {
+    if !IsDefined(evt) {
+      return -1;
+    }
+    let i: Int32 = 0;
+    while i < CPQuickslots.MaxSlots() {
+      if evt.IsAction(CPQuickslots.ActionName(i)) {
         return i;
       }
       i += 1;
@@ -92,7 +139,7 @@ public abstract class CPQuickslots {
 
   public static func RegisterActions(player: ref<PlayerPuppet>, listener: ref<CPQuickslotListener>) {
     let i: Int32 = 0;
-    while i < CPQuickslots.SlotCount() {
+    while i < CPQuickslots.MaxSlots() {
       player.RegisterInputListener(listener, CPQuickslots.ActionName(i));
       i += 1;
     }
@@ -100,10 +147,23 @@ public abstract class CPQuickslots {
 
   public static func UnregisterActions(player: ref<PlayerPuppet>, listener: ref<CPQuickslotListener>) {
     let i: Int32 = 0;
-    while i < CPQuickslots.SlotCount() {
+    while i < CPQuickslots.MaxSlots() {
       player.UnregisterInputListener(listener, CPQuickslots.ActionName(i));
       i += 1;
     }
+  }
+
+  public static func FactA(index: Int32) -> CName {
+    return StringToName("cyberpsycho_qs" + IntToString(index + 1) + "_a");
+  }
+
+  public static func FactB(index: Int32) -> CName {
+    return StringToName("cyberpsycho_qs" + IntToString(index + 1) + "_b");
+  }
+
+  public static func KeyLabel(s: ref<CPSettings>, index: Int32) -> String {
+    let key: EInputKey = s.SlotKey(index);
+    return CPLogic.KeyLabel(EnumValueToString("EInputKey", Cast<Int64>(EnumInt(key))));
   }
 
   public static func Message(player: ref<PlayerPuppet>, s: ref<CPSettings>, msg: String) {
@@ -112,41 +172,128 @@ public abstract class CPQuickslots {
     }
   }
 
-  public static func Use(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, content: CPSlotContent, now: Float) {
-    let s: ref<CPSettings> = sys.GetSettings();
-    let ok: Bool = true;
-    switch content {
-      case CPSlotContent.MaxDoc:
-        sys.GetHealing().UseKind(player, s, 0, now);
-        break;
-      case CPSlotContent.BounceBack:
-        sys.GetHealing().UseKind(player, s, 1, now);
-        break;
-      case CPSlotContent.BloodPump:
-        sys.GetHealing().UseKind(player, s, 2, now);
-        break;
-      case CPSlotContent.Sandevistan:
-        ok = CPAbilities.CanAct(player) && CPAbilities.ActivateSandevistan(player);
-        break;
-      case CPSlotContent.Berserk:
-        ok = CPAbilities.CanAct(player) && CPAbilities.ActivateBerserk(player);
-        if ok {
-          sys.GetAuto().OnBerserkStarted(now);
-        }
-        break;
-      case CPSlotContent.Overclock:
-        ok = CPAbilities.CanAct(player) && CPAbilities.ToggleOverclock(player);
-        break;
-      case CPSlotContent.Launcher:
-        ok = CPQuickslots.SelectLauncher(player, s);
-        break;
+  public static func ItemName(record: TweakDBID) -> String {
+    let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(record);
+    if !IsDefined(rec) {
+      return TDBID.ToStringDEBUG(record);
+    }
+    return GetLocalizedTextByKey(rec.DisplayName());
+  }
+
+  public static func Pack(record: TweakDBID) -> Int64 {
+    return Cast<Int64>(TDBID.ToNumber(record));
+  }
+
+  // What a slot may hold, from the item itself.
+  public static func KindOf(item: ItemID) -> CPQsKind {
+    if !ItemID.IsValid(item) {
+      return CPQsKind.None;
+    }
+    let record: TweakDBID = ItemID.GetTDBID(item);
+    let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(record);
+    if !IsDefined(rec) || !IsDefined(rec.ItemType()) {
+      return CPQsKind.None;
+    }
+    switch rec.ItemType().Type() {
+      case gamedataItemType.Con_Inhaler:
+      case gamedataItemType.Con_Injector:
+      case gamedataItemType.Cyb_HealingAbility:
+        return CPQsKind.Heal;
+      case gamedataItemType.Gad_Grenade:
+        return CPQsKind.Grenade;
+      case gamedataItemType.Cyb_Launcher:
+        return CPQsKind.Launcher;
+      case gamedataItemType.Con_Edible:
+      case gamedataItemType.Con_LongLasting:
+        return IsDefined(CPQuickslots.ConsumeAction(item)) ? CPQsKind.Consumable : CPQsKind.None;
       default:
         break;
     }
-    if !ok {
-      CPAbilities.PlayFailSound(player);
+    if Equals(EquipmentSystem.GetEquipAreaType(item), gamedataEquipmentArea.SystemReplacementCW) {
+      let cwType: CName = TweakDBInterface.GetCName(record + t".cyberwareType", n"None");
+      if Equals(cwType, n"Sandevistan") {
+        return CPQsKind.Sandevistan;
+      }
+      if Equals(cwType, n"Berserk") {
+        return CPQsKind.Berserk;
+      }
+      if rec.TagsContains(n"Cyberdeck") || Equals(cwType, n"Cyberdeck") {
+        return CPQsKind.Overclock;
+      }
     }
-    CPDebug(s, "quickslot: " + ToString(content) + (ok ? "" : " (not possible now)"));
+    return CPQsKind.None;
+  }
+
+  // The backpack's own use actions (food: Eat, drinks: Drink, alcohol and
+  // boosters: Consume).
+  public static func ConsumeAction(item: ItemID) -> wref<ObjectAction_Record> {
+    let action: wref<ObjectAction_Record> = ItemActionsHelper.GetConsumeAction(item);
+    if !IsDefined(action) {
+      action = ItemActionsHelper.GetDrinkAction(item);
+    }
+    if !IsDefined(action) {
+      action = ItemActionsHelper.GetEatAction(item);
+    }
+    return action;
+  }
+
+  // Alive, V, not in a scene or dialogue choice.
+  public static func CanUseItemNow(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) || player.IsDead() || player.IsReplacer() {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if IsDefined(psm) {
+      let tier: Int32 = psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.HighLevel);
+      if tier >= 3 && tier <= 5 {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // The checks the player state machine makes before its gadget request
+  // (UpperBodyTransition, 2.51), as far as they can be read from outside.
+  public static func CanThrowNow(player: ref<PlayerPuppet>) -> Bool {
+    if !CPQuickslots.CanUseItemNow(player) {
+      return false;
+    }
+    let game: GameInstance = player.GetGame();
+    if VehicleComponent.IsMountedToVehicle(game, player) || PlayerGameplayRestrictions.IsHotkeyRestricted(game, EHotkey.RB) {
+      return false;
+    }
+    if StatusEffectSystem.ObjectHasStatusEffectOfType(player, gamedataStatusEffectType.Stunned) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if IsDefined(psm) {
+      let bb: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+      if psm.GetInt(bb.CombatGadget) != 0 || psm.GetInt(bb.Consumable) != 0 || psm.GetInt(bb.LeftHandCyberware) != 0 {
+        return false;
+      }
+      if psm.GetInt(bb.Vision) == 1 || psm.GetBool(bb.Carrying) || psm.GetInt(bb.BodyCarrying) != 0 {
+        return false;
+      }
+      if psm.GetInt(bb.Zones) == EnumInt(gamePSMZones.Safe) {
+        return false;
+      }
+    }
+    let interactions: ref<IBlackboard> = GameInstance.GetBlackboardSystem(game).Get(GetAllBlackboardDefs().UIInteractions);
+    if IsDefined(interactions) {
+      let hubs: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(interactions.GetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs));
+      if ArraySize(hubs.choiceHubs) > 0 {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public static func GadgetState(player: ref<PlayerPuppet>) -> Int32 {
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return 0;
+    }
+    return psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.CombatGadget);
   }
 
   // Owned grenade types, one entry per record, sorted by record name so the
@@ -161,7 +308,6 @@ public abstract class CPQuickslots {
       if IsDefined(itemData) && Equals(itemData.GetItemType(), gamedataItemType.Gad_Grenade) && itemData.GetQuantity() > 0 {
         let name: String = TDBID.ToStringDEBUG(ItemID.GetTDBID(itemData.GetID()));
         if !ArrayContains(names, name) {
-          // insertion sort by name
           let pos: Int32 = 0;
           while pos < ArraySize(names) && StrCmp(names[pos], name) < 0 {
             pos += 1;
@@ -174,10 +320,375 @@ public abstract class CPQuickslots {
     return result;
   }
 
-  public static func CycleGrenade(player: ref<PlayerPuppet>, s: ref<CPSettings>, forward: Bool) {
-    if !CPAbilities.CanAct(player) {
+  public static func PoolPoints(player: ref<PlayerPuppet>, pool: gamedataStatPoolType) -> Float {
+    return GameInstance
+      .GetStatPoolsSystem(player.GetGame())
+      .GetStatPoolValue(Cast<StatsObjectID>(player.GetEntityID()), pool, false);
+  }
+
+  public static func PoolMax(player: ref<PlayerPuppet>, pool: gamedataStatPoolType) -> Float {
+    return GameInstance
+      .GetStatPoolsSystem(player.GetGame())
+      .GetStatPoolMaxPointValue(Cast<StatsObjectID>(player.GetEntityID()), pool);
+  }
+
+  public static func PoolPercent(player: ref<PlayerPuppet>, pool: gamedataStatPoolType) -> Float {
+    return GameInstance
+      .GetStatPoolsSystem(player.GetGame())
+      .GetStatPoolValue(Cast<StatsObjectID>(player.GetEntityID()), pool, true);
+  }
+
+  public static func IsSandevistanActive(player: ref<PlayerPuppet>) -> Bool {
+    return StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.SandevistanPlayerBuff")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.CooldownedSandevistanPlayerBuff")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.NoSandevistanGlitch")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.NoCooldownedSandevistanGlitch");
+  }
+}
+
+// What one HUD cell shows (filled by CPQuickslotState.View, drawn by the HUD).
+public class CPQsView {
+  public let shown: Bool;
+  public let assigned: Bool;
+  public let record: TweakDBID;
+  public let count: Int32;
+  public let showCount: Bool;
+  public let fraction: Float;
+  public let state: Int32;
+  public let key: String;
+}
+
+// Per-session state of the slots: the assignment (mirrors the save's quest
+// facts), the item each slot resolved to, the borrowed grenade key.
+public class CPQuickslotState {
+  private let m_a: array<Int32>;
+  private let m_b: array<Int32>;
+  private let m_item: array<ItemID>;
+  private let m_record: array<TweakDBID>;
+  private let m_kind: array<Int32>;
+  private let m_loaded: Bool;
+  private let m_resolveAt: Float;
+  // Grenade key (RB) lent to a grenade slot.
+  private let m_rbPending: Bool;
+  private let m_rbRestore: ItemID;
+  private let m_rbUsed: ItemID;
+  private let m_rbAt: Float;
+  private let m_rbSawThrow: Bool;
+  // Projectile Launcher slot: what the grenade key held before.
+  private let m_launcherPrev: ItemID;
+  // Mod Settings rows (written from the tick only).
+  private let m_statusDirty: Bool;
+  private let m_resetClear: Bool;
+  private let m_lastStatus: String;
+  private let m_hud: wref<CPQuickslotHud>;
+
+  private func Ensure() {
+    while ArraySize(this.m_a) < CPQuickslots.MaxSlots() {
+      ArrayPush(this.m_a, 0);
+      ArrayPush(this.m_b, 0);
+      ArrayPush(this.m_item, ItemID.None());
+      ArrayPush(this.m_record, TDBID.None());
+      ArrayPush(this.m_kind, 0);
+    }
+  }
+
+  public func KindAt(index: Int32) -> CPQsKind {
+    this.Ensure();
+    if index < 0 || index >= ArraySize(this.m_kind) {
+      return CPQsKind.None;
+    }
+    return IntEnum<CPQsKind>(this.m_kind[index]);
+  }
+
+  public func IsAssigned(index: Int32) -> Bool {
+    this.Ensure();
+    return index >= 0 && index < ArraySize(this.m_b) && this.m_b[index] != 0;
+  }
+
+  public func SetHud(hud: ref<CPQuickslotHud>) {
+    this.m_hud = hud;
+  }
+
+  public func GetHud() -> ref<CPQuickslotHud> {
+    return this.m_hud;
+  }
+
+  // ------------------------------------------------------------ load / save
+  public func Load(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    this.Ensure();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(player.GetGame());
+    let i: Int32 = 0;
+    while i < CPQuickslots.MaxSlots() {
+      this.m_a[i] = qs.GetFact(CPQuickslots.FactA(i));
+      this.m_b[i] = qs.GetFact(CPQuickslots.FactB(i));
+      this.m_item[i] = ItemID.None();
+      this.m_record[i] = TDBID.None();
+      this.m_kind[i] = 0;
+      i += 1;
+    }
+    this.m_loaded = true;
+    this.m_rbPending = false;
+    this.m_launcherPrev = ItemID.None();
+    this.Resolve(player);
+    this.m_statusDirty = true;
+    CPDebug(s, "quickslots: loaded " + this.AssignedText(s));
+  }
+
+  private func WriteFacts(player: ref<PlayerPuppet>, index: Int32) {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(player.GetGame());
+    qs.SetFact(CPQuickslots.FactA(index), this.m_a[index]);
+    qs.SetFact(CPQuickslots.FactB(index), this.m_b[index]);
+  }
+
+  // Finds the owned item for every assigned slot (one pass over the
+  // inventory). A slot whose item is gone keeps its record for the icon.
+  public func Resolve(player: ref<PlayerPuppet>) {
+    this.Ensure();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+    let items: array<wref<gameItemData>>;
+    ts.GetItemList(player, items);
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    let found: array<Bool>;
+    let i: Int32 = 0;
+    while i < CPQuickslots.MaxSlots() {
+      ArrayPush(found, false);
+      i += 1;
+    }
+    for itemData in items {
+      if IsDefined(itemData) && itemData.GetQuantity() > 0 {
+        let id: ItemID = itemData.GetID();
+        let kind: CPQsKind = CPQuickslots.KindOf(id);
+        if NotEquals(kind, CPQsKind.None) {
+          let v: Int64 = CPQuickslots.Pack(ItemID.GetTDBID(id));
+          let a: Int32 = CPLogic.IdFactA(v);
+          let b: Int32 = CPLogic.IdFactB(v);
+          let k: Int32 = 0;
+          while k < CPQuickslots.MaxSlots() {
+            if this.m_b[k] != 0 && this.m_a[k] == a && this.m_b[k] == b {
+              // Cyberware: prefer the installed one.
+              let better: Bool = !found[k] || IsDefined(data) && data.IsEquipped(id) && !data.IsEquipped(this.m_item[k]);
+              if better {
+                found[k] = true;
+                this.m_item[k] = id;
+                this.m_record[k] = ItemID.GetTDBID(id);
+                this.m_kind[k] = EnumInt(kind);
+              }
+            }
+            k += 1;
+          }
+        }
+      }
+    }
+    i = 0;
+    while i < CPQuickslots.MaxSlots() {
+      if this.m_b[i] == 0 {
+        this.m_item[i] = ItemID.None();
+        this.m_record[i] = TDBID.None();
+        this.m_kind[i] = 0;
+      } else {
+        if !found[i] {
+          this.m_item[i] = ItemID.None();
+        }
+      }
+      i += 1;
+    }
+  }
+
+  // ------------------------------------------------------------ assignment (menus)
+  // Key pressed in the backpack or the Cyberware screen with an item under
+  // the cursor. Returns the text for the button hint ("" = not assignable).
+  public func Assign(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32, item: ItemID) -> String {
+    this.Ensure();
+    if !this.m_loaded || index < 0 || index >= s.SlotCount() {
+      return "";
+    }
+    let kind: CPQsKind = CPQuickslots.KindOf(item);
+    let label: String = "Quickslot " + IntToString(index + 1);
+    if Equals(kind, CPQsKind.None) {
+      return label + ": this item cannot go into a quickslot";
+    }
+    let v: Int64 = CPQuickslots.Pack(ItemID.GetTDBID(item));
+    let a: Int32 = CPLogic.IdFactA(v);
+    let b: Int32 = CPLogic.IdFactB(v);
+    if CPLogic.AssignAction(this.m_a[index], this.m_b[index], a, b) == 1 {
+      this.ClearSlot(player, index);
+      CPDebug(s, "quickslots: slot " + IntToString(index + 1) + " cleared");
+      return label + ": empty";
+    }
+    let other: Int32 = CPLogic.OtherSlotWith(this.m_a, this.m_b, a, b, index);
+    if other >= 0 {
+      this.ClearSlot(player, other);
+    }
+    this.SetSlot(player, index, item, kind, a, b);
+    let name: String = CPQuickslots.ItemName(ItemID.GetTDBID(item));
+    CPDebug(s, "quickslots: slot " + IntToString(index + 1) + " = " + TDBID.ToStringDEBUG(ItemID.GetTDBID(item))
+      + (other >= 0 ? " (moved from slot " + IntToString(other + 1) + ")" : ""));
+    return label + ": " + name;
+  }
+
+  private func SetSlot(player: ref<PlayerPuppet>, index: Int32, item: ItemID, kind: CPQsKind, a: Int32, b: Int32) {
+    this.m_a[index] = a;
+    this.m_b[index] = b;
+    this.m_item[index] = item;
+    this.m_record[index] = ItemID.GetTDBID(item);
+    this.m_kind[index] = EnumInt(kind);
+    this.WriteFacts(player, index);
+    this.m_statusDirty = true;
+  }
+
+  public func ClearSlot(player: ref<PlayerPuppet>, index: Int32) {
+    this.Ensure();
+    if index < 0 || index >= CPQuickslots.MaxSlots() {
       return;
     }
+    this.m_a[index] = 0;
+    this.m_b[index] = 0;
+    this.m_item[index] = ItemID.None();
+    this.m_record[index] = TDBID.None();
+    this.m_kind[index] = 0;
+    this.WriteFacts(player, index);
+    this.m_statusDirty = true;
+  }
+
+  // Settings applied (load or a change of ours). "Clear a slot" acts only on
+  // a real change; on load a value left over is just reset.
+  public func OnSettingsChanged(player: ref<PlayerPuppet>, s: ref<CPSettings>, fromLoad: Bool) {
+    this.Ensure();
+    let clearValue: Int32 = EnumInt(s.quickslotClear);
+    if clearValue != 0 {
+      if !fromLoad && this.m_loaded {
+        let i: Int32 = 0;
+        while i < CPQuickslots.MaxSlots() {
+          if CPLogic.ClearsSlot(clearValue, i) && this.IsAssigned(i) {
+            this.ClearSlot(player, i);
+          }
+          i += 1;
+        }
+        CPDebug(s, "quickslots: cleared by setting (" + IntToString(clearValue) + ")");
+      }
+      this.m_resetClear = true;
+    }
+    this.m_statusDirty = true;
+    let hud: ref<CPQuickslotHud> = this.m_hud;
+    if IsDefined(hud) {
+      hud.ApplyLayout(s);
+    }
+  }
+
+  // ------------------------------------------------------------ use (keys)
+  public func Use(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, index: Int32, now: Float) {
+    let s: ref<CPSettings> = sys.GetSettings();
+    if !this.IsAssigned(index) {
+      CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + " is empty: point at an item in the inventory and press its key");
+      return;
+    }
+    if !ItemID.IsValid(this.m_item[index]) {
+      this.Resolve(player);
+    }
+    let item: ItemID = this.m_item[index];
+    let kind: CPQsKind = this.KindAt(index);
+    if Equals(kind, CPQsKind.None) || !TDBID.IsValid(this.m_record[index]) {
+      // Assigned in this save, but the item was not found in this session.
+      CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + ": item not in the inventory");
+      CPAbilities.PlayFailSound(player);
+      return;
+    }
+    let ok: Bool = false;
+    switch kind {
+      case CPQsKind.Heal:
+        ok = sys.GetHealing().UseItem(player, s, CPHeal.KindOfItem(ItemID.FromTDBID(this.m_record[index])), item, now);
+        break;
+      case CPQsKind.Grenade:
+        ok = this.ThrowGrenade(player, s, index, now);
+        break;
+      case CPQsKind.Consumable:
+        ok = this.Consume(player, s, index);
+        break;
+      case CPQsKind.Sandevistan:
+        ok = CPAbilities.CanAct(player) && CPAbilities.ActivateSandevistan(player);
+        break;
+      case CPQsKind.Berserk:
+        ok = CPAbilities.CanAct(player) && CPAbilities.ActivateBerserk(player);
+        if ok {
+          sys.GetAuto().OnBerserkStarted(now);
+        }
+        break;
+      case CPQsKind.Overclock:
+        ok = CPAbilities.CanAct(player) && CPAbilities.ToggleOverclock(player);
+        break;
+      case CPQsKind.Launcher:
+        ok = this.ToggleLauncher(player, s);
+        break;
+      default:
+        break;
+    }
+    if !ok {
+      CPAbilities.PlayFailSound(player);
+    }
+    CPDebug(s, "quickslot " + IntToString(index + 1) + ": " + ToString(kind) + (ok ? "" : " (not possible now)"));
+    this.RefreshHud(player, sys);
+  }
+
+  private func Consume(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32) -> Bool {
+    let item: ItemID = this.m_item[index];
+    let game: GameInstance = player.GetGame();
+    if !ItemID.IsValid(item) || GameInstance.GetTransactionSystem(game).GetItemQuantity(player, item) <= 0 {
+      CPQuickslots.Message(player, s, "no " + CPQuickslots.ItemName(this.m_record[index]) + " left");
+      return false;
+    }
+    if !CPQuickslots.CanUseItemNow(player) {
+      return false;
+    }
+    let action: wref<ObjectAction_Record> = CPQuickslots.ConsumeAction(item);
+    if !IsDefined(action) {
+      return false;
+    }
+    return ItemActionsHelper.ProcessItemAction(game, player, RPGManager.GetItemData(game, player, item), action.GetID(), true);
+  }
+
+  private func ThrowGrenade(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32, now: Float) -> Bool {
+    let item: ItemID = this.m_item[index];
+    let game: GameInstance = player.GetGame();
+    if !ItemID.IsValid(item) || GameInstance.GetTransactionSystem(game).GetItemQuantity(player, item) <= 0 {
+      CPQuickslots.Message(player, s, "no " + CPQuickslots.ItemName(this.m_record[index]));
+      return false;
+    }
+    if !CPQuickslots.CanThrowNow(player) {
+      return false;
+    }
+    let rec: ref<Grenade_Record> = TweakDBInterface.GetGrenadeRecord(ItemID.GetTDBID(item));
+    if IsDefined(rec) && player.GetGrenadeCharges(rec) <= 0 {
+      CPQuickslots.Message(player, s, CPQuickslots.ItemName(ItemID.GetTDBID(item)) + " recharging");
+      return false;
+    }
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) {
+      return false;
+    }
+    let previous: ItemID = data.GetItemIDFromHotkey(EHotkey.RB);
+    if previous != item {
+      if !this.m_rbPending {
+        this.m_rbRestore = previous;
+      }
+      data.AssignItemToHotkey(item, EHotkey.RB);
+    }
+    this.m_rbUsed = item;
+    this.m_rbPending = ItemID.IsValid(this.m_rbRestore) && this.m_rbRestore != item;
+    this.m_rbAt = now;
+    this.m_rbSawThrow = false;
+    let dpad: ref<DPADActionPerformed> = new DPADActionPerformed();
+    dpad.action = EHotkey.RB;
+    dpad.successful = true;
+    GameInstance.GetUISystem(game).QueueEvent(dpad);
+    let request: ref<EquipmentSystemWeaponManipulationRequest> = new EquipmentSystemWeaponManipulationRequest();
+    request.owner = player;
+    request.requestType = EquipmentManipulationAction.RequestGadget;
+    EquipmentSystem.GetInstance(player).QueueRequest(request);
+    return true;
+  }
+
+  // Hold on a grenade slot: the next owned grenade type goes into this slot.
+  public func CycleGrenade(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32) {
     let grenades: array<ItemID> = CPQuickslots.OwnedGrenades(player);
     let count: Int32 = ArraySize(grenades);
     if count == 0 {
@@ -185,36 +696,279 @@ public abstract class CPQuickslots {
       CPAbilities.PlayFailSound(player);
       return;
     }
-    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
-    let current: ItemID = data.GetItemIDFromHotkey(EHotkey.RB);
-    let currentIndex: Int32 = -1;
+    let current: Int32 = -1;
     let i: Int32 = 0;
     while i < count {
-      if ItemID.GetTDBID(grenades[i]) == ItemID.GetTDBID(current) {
-        currentIndex = i;
+      if ItemID.GetTDBID(grenades[i]) == this.m_record[index] {
+        current = i;
       }
       i += 1;
     }
-    let next: Int32 = CPLogic.CycleIndex(count, currentIndex, forward);
-    let item: ItemID = grenades[next];
-    if item != current {
-      data.AssignItemToHotkey(item, EHotkey.RB);
+    let item: ItemID = grenades[CPLogic.CycleIndex(count, current, true)];
+    let v: Int64 = CPQuickslots.Pack(ItemID.GetTDBID(item));
+    let a: Int32 = CPLogic.IdFactA(v);
+    let b: Int32 = CPLogic.IdFactB(v);
+    let other: Int32 = CPLogic.OtherSlotWith(this.m_a, this.m_b, a, b, index);
+    if other >= 0 && count > 1 {
+      // That type is in another slot already: take the one after it.
+      item = grenades[CPLogic.CycleIndex(count, CPLogic.CycleIndex(count, current, true), true)];
+      v = CPQuickslots.Pack(ItemID.GetTDBID(item));
+      a = CPLogic.IdFactA(v);
+      b = CPLogic.IdFactB(v);
+      other = CPLogic.OtherSlotWith(this.m_a, this.m_b, a, b, index);
     }
-    CPQuickslots.Message(player, s, GetLocalizedTextByKey(RPGManager.GetItemRecord(item).DisplayName())
-      + " (" + IntToString(next + 1) + "/" + IntToString(count) + ")");
+    if other >= 0 {
+      this.ClearSlot(player, other);
+    }
+    this.SetSlot(player, index, item, CPQsKind.Grenade, a, b);
+    CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + ": " + CPQuickslots.ItemName(ItemID.GetTDBID(item)));
   }
 
-  public static func SelectLauncher(player: ref<PlayerPuppet>, s: ref<CPSettings>) -> Bool {
+  // The launcher has no script fire path: the key puts it on the grenade key,
+  // and the next press puts the previous item back.
+  private func ToggleLauncher(player: ref<PlayerPuppet>, s: ref<CPSettings>) -> Bool {
     let launcher: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.ArmsCW, n"ProjectileLauncher");
     if !ItemID.IsValid(launcher) {
       CPQuickslots.Message(player, s, "no Projectile Launcher installed");
       return false;
     }
     let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
-    if data.GetItemIDFromHotkey(EHotkey.RB) != launcher {
-      data.AssignItemToHotkey(launcher, EHotkey.RB);
+    this.m_rbPending = false;
+    let current: ItemID = data.GetItemIDFromHotkey(EHotkey.RB);
+    if current == launcher {
+      let prev: ItemID = this.m_launcherPrev;
+      if ItemID.IsValid(prev) && GameInstance.GetTransactionSystem(player.GetGame()).GetItemQuantity(player, prev) > 0 {
+        data.AssignItemToHotkey(prev, EHotkey.RB);
+        CPQuickslots.Message(player, s, "grenade key: " + CPQuickslots.ItemName(ItemID.GetTDBID(prev)));
+        return true;
+      }
+      CPQuickslots.Message(player, s, "Projectile Launcher is on the grenade key");
+      return true;
     }
+    this.m_launcherPrev = current;
+    data.AssignItemToHotkey(launcher, EHotkey.RB);
     CPQuickslots.Message(player, s, "Projectile Launcher on the grenade key");
     return true;
+  }
+
+  // ------------------------------------------------------------ tick
+  public func Tick(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, now: Float, inMenu: Bool) {
+    if !this.m_loaded {
+      return;
+    }
+    let s: ref<CPSettings> = sys.GetSettings();
+    if this.m_rbPending {
+      let gadget: Int32 = CPQuickslots.GadgetState(player);
+      if gadget != 0 {
+        this.m_rbSawThrow = true;
+      }
+      if CPLogic.RestoreDue(this.m_rbSawThrow, gadget, now, this.m_rbAt, 6.0) {
+        this.RestoreGrenadeKey(player, s);
+      }
+    }
+    if now >= this.m_resolveAt {
+      this.m_resolveAt = now + 2.0;
+      if this.NeedsResolve(player) {
+        this.Resolve(player);
+      }
+    }
+    this.RefreshHud(player, sys);
+    if !inMenu {
+      this.FlushRows(s);
+    }
+  }
+
+  private func RestoreGrenadeKey(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    this.m_rbPending = false;
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) || data.GetItemIDFromHotkey(EHotkey.RB) != this.m_rbUsed {
+      return;
+    }
+    let item: ItemID = this.m_rbRestore;
+    let stillThere: Bool = Equals(RPGManager.GetItemType(item), gamedataItemType.Cyb_Launcher)
+      ? data.IsEquipped(item)
+      : GameInstance.GetTransactionSystem(player.GetGame()).GetItemQuantity(player, item) > 0;
+    if ItemID.IsValid(item) && stillThere {
+      data.AssignItemToHotkey(item, EHotkey.RB);
+      CPDebug(s, "quickslot: grenade key restored");
+    }
+  }
+
+  // An assigned slot without an owned item, or whose item ran out.
+  private func NeedsResolve(player: ref<PlayerPuppet>) -> Bool {
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(player.GetGame());
+    let i: Int32 = 0;
+    while i < CPQuickslots.MaxSlots() {
+      if this.m_b[i] != 0 && (!ItemID.IsValid(this.m_item[i]) || ts.GetItemQuantity(player, this.m_item[i]) <= 0) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------ HUD
+  public func RefreshHud(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>) {
+    let hud: ref<CPQuickslotHud> = this.m_hud;
+    if !IsDefined(hud) || !this.m_loaded {
+      return;
+    }
+    let s: ref<CPSettings> = sys.GetSettings();
+    let count: Int32 = s.SlotCount();
+    let anyFilled: Bool = false;
+    let i: Int32 = 0;
+    while i < count {
+      if this.IsAssigned(i) {
+        anyFilled = true;
+      }
+      i += 1;
+    }
+    hud.SetRowVisible(CPLogic.RowShown(s.quickslotsEnabled, anyFilled, s.quickslotHideEmpty, player.IsReplacer()));
+    i = 0;
+    while i < CPQuickslots.MaxSlots() {
+      hud.SetSlot(i, this.View(player, sys, i));
+      i += 1;
+    }
+  }
+
+  public func View(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, index: Int32) -> ref<CPQsView> {
+    let s: ref<CPSettings> = sys.GetSettings();
+    let v: ref<CPQsView> = new CPQsView();
+    v.assigned = this.IsAssigned(index);
+    v.shown = CPLogic.SlotShown(index, s.SlotCount(), v.assigned, s.quickslotHideEmpty);
+    v.key = CPQuickslots.KeyLabel(s, index);
+    v.fraction = 1.0;
+    if !v.assigned || !v.shown {
+      v.state = 0;
+      return v;
+    }
+    v.record = this.m_record[index];
+    if !TDBID.IsValid(v.record) {
+      // Assigned, but the item was never found in this session (used up).
+      v.showCount = true;
+      v.state = CPLogic.SlotState(true, false, false, false, false);
+      return v;
+    }
+    let item: ItemID = this.m_item[index];
+    let game: GameInstance = player.GetGame();
+    let qty: Int32 = ItemID.IsValid(item) ? GameInstance.GetTransactionSystem(game).GetItemQuantity(player, item) : 0;
+    let owned: Bool = qty > 0;
+    let ready: Bool = false;
+    let canAct: Bool = CPAbilities.CanAct(player);
+    let active: Bool = false;
+    switch this.KindAt(index) {
+      case CPQsKind.Heal:
+        let kind: Int32 = CPHeal.KindOfItem(ItemID.FromTDBID(v.record));
+        owned = ItemID.IsValid(CPHeal.OwnedOrBest(player, kind, item));
+        if s.IsPerItemCharges() {
+          let charges: Float = sys.GetHealing().GetCharges(kind);
+          v.count = FloorF(charges + 0.001);
+          v.fraction = charges >= s.HealMaxCharges(kind) - 0.001 ? 1.0 : charges - Cast<Float>(v.count);
+        } else {
+          let cost: Float = Cast<Float>(player.GetHealingItemUseCost());
+          let points: Float = CPQuickslots.PoolPoints(player, gamedataStatPoolType.HealingItemsCharges);
+          v.count = CPLogic.ChargeCount(points, cost);
+          v.fraction = CPLogic.ChargeFraction(points, cost, CPQuickslots.PoolMax(player, gamedataStatPoolType.HealingItemsCharges));
+        }
+        v.showCount = true;
+        ready = v.count >= 1;
+        canAct = CPHealing.CanUseHealingNow(player);
+        break;
+      case CPQsKind.Grenade:
+        let rec: ref<Grenade_Record> = TweakDBInterface.GetGrenadeRecord(v.record);
+        v.count = IsDefined(rec) ? player.GetGrenadeCharges(rec) : qty;
+        let gCost: Float = Cast<Float>(player.GetGrenadeThrowCost());
+        v.fraction = CPLogic.ChargeFraction(CPQuickslots.PoolPoints(player, gamedataStatPoolType.GrenadesCharges), gCost,
+          CPQuickslots.PoolMax(player, gamedataStatPoolType.GrenadesCharges));
+        v.showCount = true;
+        ready = v.count >= 1;
+        canAct = CPQuickslots.CanThrowNow(player);
+        break;
+      case CPQsKind.Consumable:
+        v.count = qty;
+        v.showCount = true;
+        ready = qty > 0;
+        canAct = CPQuickslots.CanUseItemNow(player);
+        break;
+      case CPQsKind.Sandevistan:
+        owned = ItemID.IsValid(CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Sandevistan"));
+        v.fraction = ClampF(CPQuickslots.PoolPercent(player, gamedataStatPoolType.SandevistanCharge) / 100.0, 0.0, 1.0);
+        ready = v.fraction >= 0.999;
+        active = CPQuickslots.IsSandevistanActive(player);
+        break;
+      case CPQsKind.Berserk:
+        owned = ItemID.IsValid(CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Berserk"));
+        v.fraction = ClampF(CPQuickslots.PoolPercent(player, gamedataStatPoolType.BerserkCharge) / 100.0, 0.0, 1.0);
+        ready = CPAbilities.IsBerserkCharged(player);
+        active = CPAbilities.IsBerserkActive(player);
+        break;
+      case CPQsKind.Overclock:
+        owned = ItemID.IsValid(item) && EquipmentSystem.GetData(player).IsEquipped(item);
+        v.fraction = ClampF(CPQuickslots.PoolPercent(player, gamedataStatPoolType.CyberdeckOverclock) / 100.0, 0.0, 1.0);
+        ready = CPAbilities.IsOverclockReady(player);
+        active = QuickHackableHelper.IsOverclockedStateActive(player);
+        break;
+      case CPQsKind.Launcher:
+        let launcher: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.ArmsCW, n"ProjectileLauncher");
+        owned = ItemID.IsValid(launcher);
+        v.count = player.GetProjectileLauncherCharges();
+        v.showCount = true;
+        let lCost: Float = Cast<Float>(player.GetProjectileLauncherShootCost());
+        v.fraction = CPLogic.ChargeFraction(CPQuickslots.PoolPoints(player, gamedataStatPoolType.ProjectileLauncherCharges), lCost,
+          CPQuickslots.PoolMax(player, gamedataStatPoolType.ProjectileLauncherCharges));
+        ready = true;
+        active = owned && EquipmentSystem.GetData(player).GetItemIDFromHotkey(EHotkey.RB) == launcher;
+        break;
+      default:
+        break;
+    }
+    if !owned {
+      v.showCount = true;
+      v.count = 0;
+      v.fraction = 1.0;
+    }
+    v.state = CPLogic.SlotState(true, owned, ready, canAct, active);
+    return v;
+  }
+
+  // ------------------------------------------------------------ Mod Settings rows
+  public func AssignedText(s: ref<CPSettings>) -> String {
+    let text: String = "";
+    let i: Int32 = 0;
+    while i < s.SlotCount() {
+      if i > 0 {
+        text += "; ";
+      }
+      text += IntToString(i + 1) + " [" + CPQuickslots.KeyLabel(s, i) + "] ";
+      if !this.IsAssigned(i) {
+        text += "empty";
+      } else {
+        if TDBID.IsValid(this.m_record[i]) {
+          text += CPQuickslots.ItemName(this.m_record[i]);
+        } else {
+          text += "(item not in the inventory)";
+        }
+      }
+      i += 1;
+    }
+    return text;
+  }
+
+  // From the tick, outside menus: rewrites the "Assigned" row when its text
+  // changed and returns "Clear a slot" to No after a clear.
+  private func FlushRows(s: ref<CPSettings>) {
+    let text: String = this.AssignedText(s);
+    if !this.m_statusDirty && !this.m_resetClear && Equals(text, this.m_lastStatus) {
+      return;
+    }
+    if !this.m_resetClear && Equals(text, this.m_lastStatus) && Equals(text, s.quickslotStatus) {
+      this.m_statusDirty = false;
+      return;
+    }
+    if CPWriteQuickslotRows(text, this.m_resetClear) {
+      this.m_lastStatus = text;
+      this.m_statusDirty = false;
+      this.m_resetClear = false;
+    }
   }
 }

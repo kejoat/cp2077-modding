@@ -3,44 +3,92 @@
 <!-- Copyright (C) 2026 Johannes Skalla -->
 <!--
   Cyberpsycho: quickslot keys, loaded by Input Loader (every xml file in r6/input).
-  The actions live in the Combat context, which every on-foot context
-  (Exploration, Aiming, Vision) includes. Each key is rebound in Mod Settings
-  (fields cyberpsychoQS1Key .. cyberpsychoQS8Key, matched through
-  overridableUI). Keyboard only. F5 (quicksave) and F9 (quickload) are skipped.
+  v0.1.7: actions CyberpsychoSlot1 .. 8 (the old CyberpsychoQS1 .. 8 are gone).
+  - Combat context: using a slot in the world (every on-foot context, Exploration,
+    Aiming, Vision, includes Combat).
+  - UIMenu context (appended, like SSF): assigning the item under the cursor in the
+    backpack and the Cyberware screen.
+  Each key is rebound in Mod Settings (fields cyberpsychoSlot1Key .. 8Key, matched
+  through overridableUI). Keyboard only. Defaults 5 6 7 F6 F10 F4 Num1 Num2: none of
+  them is bound by the game in its on-foot or menu contexts (2.51 inputContexts.xml /
+  inputUserMappings.xml; 5-7 only feed a UI number action no script reads), and
+  none is used by the other mods of this repository.
 -->
 <bindings>
   <context name="Combat" append="true">
-    <action name="CyberpsychoQS1" map="CyberpsychoQS1_Button" />
-    <action name="CyberpsychoQS2" map="CyberpsychoQS2_Button" />
-    <action name="CyberpsychoQS3" map="CyberpsychoQS3_Button" />
-    <action name="CyberpsychoQS4" map="CyberpsychoQS4_Button" />
-    <action name="CyberpsychoQS5" map="CyberpsychoQS5_Button" />
-    <action name="CyberpsychoQS6" map="CyberpsychoQS6_Button" />
-    <action name="CyberpsychoQS7" map="CyberpsychoQS7_Button" />
-    <action name="CyberpsychoQS8" map="CyberpsychoQS8_Button" />
+    <action name="CyberpsychoSlot1" map="CyberpsychoSlot1_Button" />
+    <action name="CyberpsychoSlot2" map="CyberpsychoSlot2_Button" />
+    <action name="CyberpsychoSlot3" map="CyberpsychoSlot3_Button" />
+    <action name="CyberpsychoSlot4" map="CyberpsychoSlot4_Button" />
+    <action name="CyberpsychoSlot5" map="CyberpsychoSlot5_Button" />
+    <action name="CyberpsychoSlot6" map="CyberpsychoSlot6_Button" />
+    <action name="CyberpsychoSlot7" map="CyberpsychoSlot7_Button" />
+    <action name="CyberpsychoSlot8" map="CyberpsychoSlot8_Button" />
   </context>
-  <mapping name="CyberpsychoQS1_Button" type="Button">
-    <button id="IK_F1" overridableUI="cyberpsychoQS1Key" />
+  <context name="UIMenu" append="true">
+    <action name="CyberpsychoSlot1" map="CyberpsychoSlot1_Button" priority="-1" />
+    <action name="CyberpsychoSlot2" map="CyberpsychoSlot2_Button" priority="-1" />
+    <action name="CyberpsychoSlot3" map="CyberpsychoSlot3_Button" priority="-1" />
+    <action name="CyberpsychoSlot4" map="CyberpsychoSlot4_Button" priority="-1" />
+    <action name="CyberpsychoSlot5" map="CyberpsychoSlot5_Button" priority="-1" />
+    <action name="CyberpsychoSlot6" map="CyberpsychoSlot6_Button" priority="-1" />
+    <action name="CyberpsychoSlot7" map="CyberpsychoSlot7_Button" priority="-1" />
+    <action name="CyberpsychoSlot8" map="CyberpsychoSlot8_Button" priority="-1" />
+  </context>
+  <mapping name="CyberpsychoSlot1_Button" type="Button">
+    <button id="IK_5" overridableUI="cyberpsychoSlot1Key" />
   </mapping>
-  <mapping name="CyberpsychoQS2_Button" type="Button">
-    <button id="IK_F2" overridableUI="cyberpsychoQS2Key" />
+  <mapping name="CyberpsychoSlot2_Button" type="Button">
+    <button id="IK_6" overridableUI="cyberpsychoSlot2Key" />
   </mapping>
-  <mapping name="CyberpsychoQS3_Button" type="Button">
-    <button id="IK_F3" overridableUI="cyberpsychoQS3Key" />
+  <mapping name="CyberpsychoSlot3_Button" type="Button">
+    <button id="IK_7" overridableUI="cyberpsychoSlot3Key" />
   </mapping>
-  <mapping name="CyberpsychoQS4_Button" type="Button">
-    <button id="IK_F4" overridableUI="cyberpsychoQS4Key" />
+  <mapping name="CyberpsychoSlot4_Button" type="Button">
+    <button id="IK_F6" overridableUI="cyberpsychoSlot4Key" />
   </mapping>
-  <mapping name="CyberpsychoQS5_Button" type="Button">
-    <button id="IK_F6" overridableUI="cyberpsychoQS5Key" />
+  <mapping name="CyberpsychoSlot5_Button" type="Button">
+    <button id="IK_F10" overridableUI="cyberpsychoSlot5Key" />
   </mapping>
-  <mapping name="CyberpsychoQS6_Button" type="Button">
-    <button id="IK_F7" overridableUI="cyberpsychoQS6Key" />
+  <mapping name="CyberpsychoSlot6_Button" type="Button">
+    <button id="IK_F4" overridableUI="cyberpsychoSlot6Key" />
   </mapping>
-  <mapping name="CyberpsychoQS7_Button" type="Button">
-    <button id="IK_F8" overridableUI="cyberpsychoQS7Key" />
+  <mapping name="CyberpsychoSlot7_Button" type="Button">
+    <button id="IK_NumPad1" overridableUI="cyberpsychoSlot7Key" />
   </mapping>
-  <mapping name="CyberpsychoQS8_Button" type="Button">
-    <button id="IK_F10" overridableUI="cyberpsychoQS8Key" />
+  <mapping name="CyberpsychoSlot8_Button" type="Button">
+    <button id="IK_NumPad2" overridableUI="cyberpsychoSlot8Key" />
   </mapping>
+  <acceptedEvents action="CyberpsychoSlot1">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot2">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot3">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot4">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot5">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot6">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot7">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoSlot8">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
 </bindings>

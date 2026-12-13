@@ -26,6 +26,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_healing: ref<CPHealing>;
   private let m_auto: ref<CPAuto>;
   private let m_quickslots: ref<CPQuickslotListener>;
+  // v0.1.7: slot assignment (per save) and the HUD row.
+  private let m_quick: ref<CPQuickslotState>;
   private let m_tickId: DelayID;
   private let m_tickRunning: Bool;
   private let m_lastTick: Float;
@@ -51,8 +53,9 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_capacity = new CPCapacity();
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
+    this.m_quick = new CPQuickslotState();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.6 (session start)");
+    CPDebug(this.m_settings, "loaded v0.1.7 (session start)");
   }
 
   public func OnDetach() {
@@ -83,6 +86,29 @@ public class CyberpsychoSystem extends ScriptableSystem {
 
   public func GetAuto() -> ref<CPAuto> {
     return this.m_auto;
+  }
+
+  public func GetQuickslots() -> ref<CPQuickslotState> {
+    return this.m_quick;
+  }
+
+  // The HUD row registers itself when the game's quickslot widget gets the
+  // player (QuickslotHud.reds) and leaves when it is removed.
+  public func AttachHud(hud: ref<CPQuickslotHud>) {
+    this.m_quick.SetHud(hud);
+    if IsDefined(this.m_settings) {
+      hud.ApplyLayout(this.m_settings);
+    }
+    let player: ref<PlayerPuppet> = this.m_player;
+    if IsDefined(player) {
+      this.m_quick.RefreshHud(player, this);
+    }
+  }
+
+  public func DetachHud(hud: ref<CPQuickslotHud>) {
+    if this.m_quick.GetHud() == hud {
+      this.m_quick.SetHud(null);
+    }
   }
 
   // True once per distinct layout (the screen logs it only then).
@@ -145,6 +171,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_player = player;
     this.m_readyAt = this.Now();
     this.m_healing.Load(player, this.m_settings);
+    this.m_quick.Load(player, this.m_settings);
     this.ApplyAll();
     this.StartTick();
   }
@@ -158,14 +185,16 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_ownSnapshot = this.m_settings.Snapshot();
     this.m_slotSnapshot = this.m_settings.SlotSnapshot();
     this.m_applyPending = false;
-    this.ApplyGeneral(player);
+    this.ApplyGeneral(player, true);
     this.m_slotsPending = true;
   }
 
-  // Capacity, quickslot listener, healing charges.
-  private func ApplyGeneral(player: ref<PlayerPuppet>) {
+  // Capacity, quickslot listener and slots, healing charges. fromLoad: the
+  // load path (a "Clear a slot" value left over is then only reset).
+  private func ApplyGeneral(player: ref<PlayerPuppet>, fromLoad: Bool) {
     this.m_capacity.Apply(player, this.m_settings);
     this.UpdateQuickslots();
+    this.m_quick.OnSettingsChanged(player, this.m_settings, fromLoad);
     this.m_healing.OnSettingsChanged(player, this.m_settings);
   }
 
@@ -177,7 +206,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     }
     this.m_applyPending = false;
     CPDebug(this.m_settings, "applying changed settings");
-    this.ApplyGeneral(player);
+    this.ApplyGeneral(player, false);
   }
 
   // Slot changes and the slot repair run only from the tick: player in the
@@ -240,6 +269,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.TryApplySlots();
       this.m_healing.Tick(player, this.m_settings, now, dt);
       this.m_auto.Tick(player, this.m_settings, now);
+      this.m_quick.Tick(player, this, now, this.IsInMenu());
     }
     this.ScheduleTick();
   }

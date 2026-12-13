@@ -33,8 +33,11 @@ VANILLA_SLOTS = {"OS": 1, "Arms": 1, "Frontal": 3, "Eyes": 2, "Cardio": 3, "Nerv
 # Areas without a slider (always vanilla): the eyes/face since v0.1.3 (owner decision), the immune system always.
 NO_SLIDER = ("Eyes",)
 SLIDERS = {k: v for k, v in VANILLA_SLOTS.items() if k not in NO_SLIDER}
-CWEX_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
-            "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
+CWEX_DEFAULT_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
+                    "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
+# v0.1.7: the maxima Cyberware-EX uses with this mod (CyberwareEx.Customization.reds -> CPSlots.RaisedMax).
+RAISED = {"Frontal": 8, "Skeleton": 7, "Integumentary": 7, "Cardio": 7}
+CWEX_MAX = {k: max(v, RAISED.get(k, 0)) for k, v in CWEX_DEFAULT_MAX.items()}
 # Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
 # sliders count drawn slots only (v0.1.2), so their range is shifted down by these.
 HIDDEN = {"Eyes": 1}
@@ -410,8 +413,17 @@ class SlotRepair(unittest.TestCase):
         self.assertIn("CPLogic.SlotWorkAllowed", system)
         for name in os.listdir(SCRIPTS):
             text = read_script(name)
-            for call in ("AcceptChanges", "RejectChanges", "RestoreDefaults"):
+            for call in ("RejectChanges", "RestoreDefaults"):
                 self.assertNotIn(call, text, name)
+        # v0.1.7: the only Mod Settings write is the quickslot row writer (from the tick, outside menus)
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            n = text.count("AcceptChanges(")
+            self.assertEqual(n, 1 if name == "Settings.reds" else 0, name)
+        settings = read_script("Settings.reds")
+        writer = settings[settings.index("public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {"):]
+        self.assertIn("AcceptChanges()", writer[:writer.index("\n}\n")])
+        self.assertIn("ms.changesRequested", writer)
 
     def test_snapshots_cover_every_setting_once(self):
         text = read_script("Settings.reds")
@@ -423,10 +435,11 @@ class SlotRepair(unittest.TestCase):
             return b[:b.index("\n  }\n")]
 
         snap, slot_snap = body("Snapshot"), body("SlotSnapshot")
+        written_by_mod = {"quickslotStatus"}  # rewriting this row must not count as a change of ours
         for field in fields:
             n_general = len(re.findall(r"this\." + field + r"\b", snap))
             n_slots = len(re.findall(r"this\." + field + r"\b", slot_snap))
-            self.assertEqual(n_general + n_slots, 1, field)
+            self.assertEqual(n_general + n_slots, 0 if field in written_by_mod else 1, field)
             if field.startswith("slots") or field == "slotRepair":
                 self.assertEqual(n_slots, 1, field)
 
@@ -551,36 +564,389 @@ class Quickslots(unittest.TestCase):
         self.assertTrue(R.is_hold(1.0, 1.5, 0.5))
         self.assertFalse(R.is_hold(1.0, 1.25, 0.5))
 
-    def test_at_least_eight_slots_with_keys(self):
+    def test_slot_count_and_keys(self):
         s = settings_fields()
-        slots = sorted(k for k in s if re.fullmatch(r"slot\d+Content", k))
-        self.assertGreaterEqual(len(slots), 8)
-        contents = [s[k]["default"].split(".")[-1] for k in slots]
-        for needed in ("MaxDoc", "BounceBack", "BloodPump", "Grenades"):
-            self.assertIn(needed, contents)  # one slot per healing item, one grenade cycle slot
-        enum_values = re.findall(r"^\s+(\w+) = \d+,", read_script("Settings.reds").split("enum CPChargeModel")[0], re.M)
-        for k in slots:
-            for v in enum_values:
-                self.assertIn("ModSettings.displayValues." + v, s[k], k)
+        count = s["quickslotCount"]
+        self.assertEqual((count["ModSettings.min"], count["ModSettings.max"], count["default"]), ("1", "8", "4"))
+        keys = sorted(k for k in s if re.fullmatch(r"cyberpsychoSlot\d+Key", k))
+        self.assertEqual(len(keys), 8)
+        for k in ("quickslotsEnabled", "quickslotHideEmpty", "quickslotHudX", "quickslotHudY", "quickslotHudScale",
+                  "quickslotMessages", "quickslotStatus", "quickslotClear"):
+            self.assertIn(k, s)
+            self.assertEqual(s[k]["ModSettings.category"], "Quickslots", k)
+        self.assertEqual(s["quickslotStatus"]["type"], "String")
+        self.assertIn("ModSettings.maxLength", s["quickslotStatus"])
+        self.assertEqual(s["quickslotHudScale"]["default"], "100")
+
+    def test_old_borrow_slot_settings_are_gone(self):
+        s = settings_fields()
+        text = read_script("Settings.reds") + read_script("Quickslots.reds") + read_script("Healing.reds")
+        for i in range(1, 9):
+            self.assertNotIn(f"slot{i}Content", s)
+            self.assertNotIn(f"cyberpsychoQS{i}Key", s)
+        self.assertNotIn("healRestorePrevious", text)
+        self.assertNotIn("CPSlotContent", text)
+        self.assertNotIn('n"CyberpsychoQS', text)
+        actions = {a.get("name") for a in ET.parse(INPUT_XML).getroot().iter("action")}
+        self.assertFalse({a for a in actions if a.startswith("CyberpsychoQS")})
+
+    def test_clear_setting_matches_enum(self):
+        s = settings_fields()["quickslotClear"]
+        text = read_script("Settings.reds")
+        body = text[text.index("enum CPQuickslotClear {"):]
+        body = body[:body.index("}")]
+        values = re.findall(r"(\w+) = (\d+),", body)
+        self.assertEqual([int(v) for _, v in values], list(range(10)))
+        self.assertEqual(values[0][0], "Off")
+        self.assertEqual(values[9][0], "All")
+        for name, _ in values:
+            self.assertIn("ModSettings.displayValues." + name, s)
+        self.assertEqual(s["default"], "CPQuickslotClear.Off")
+        for i in range(8):
+            self.assertTrue(R.clears_slot(i + 1, i))
+            self.assertTrue(R.clears_slot(9, i))
+            self.assertFalse(R.clears_slot(0, i))
+            for other in range(1, 9):
+                if other != i + 1:
+                    self.assertFalse(R.clears_slot(other, i))
 
     def test_input_xml_matches_settings_and_actions(self):
         s = settings_fields()
         root = ET.parse(INPUT_XML).getroot()
-        actions = {a.get("name"): a.get("map") for a in root.iter("action")}
+        contexts = {c.get("name"): {a.get("name"): a.get("map") for a in c.iter("action")} for c in root.iter("context")}
+        self.assertEqual(set(contexts), {"Combat", "UIMenu"})  # use in the world, assign in menus
         mappings = {m.get("name"): m for m in root.iter("mapping")}
+        accepted = {a.get("action"): {e.get("name") for e in a.iter("event")} for a in root.iter("acceptedEvents")}
         quick = read_script("Quickslots.reds")
+        keys = []
         for i in range(1, 9):
-            name = f"CyberpsychoQS{i}"
-            self.assertIn(name, actions)
+            name = f"CyberpsychoSlot{i}"
             self.assertIn(f'n"{name}"', quick)
-            button = mappings[actions[name]].find("button")
+            self.assertEqual(contexts["Combat"][name], contexts["UIMenu"][name])
+            button = mappings[contexts["Combat"][name]].find("button")
             field = button.get("overridableUI")
-            self.assertEqual(field, f"cyberpsychoQS{i}Key")
-            self.assertIn(field, s)
+            self.assertEqual(field, f"cyberpsychoSlot{i}Key")
             self.assertEqual(s[field]["default"], "EInputKey." + button.get("id"))
-            self.assertNotIn(button.get("id"), ("IK_F5", "IK_F9"))  # quicksave / quickload
-        keys = [mappings[actions[f"CyberpsychoQS{i}"]].find("button").get("id") for i in range(1, 9)]
+            self.assertEqual(accepted[name], {"BUTTON_PRESSED", "BUTTON_RELEASED"})
+            keys.append(button.get("id"))
         self.assertEqual(len(set(keys)), 8)
+        # Not bound by the game in its on-foot or menu contexts (2.51 r6/config, UI_Keyboard_Numbers aside),
+        # never quick save / quick load.
+        for k in keys:
+            self.assertNotIn(k, VANILLA_GAMEPLAY_KEYS | VANILLA_MENU_KEYS | {"IK_F5", "IK_F9"}, k)
+        # Not used by another mod of this repository.
+        mods = os.path.normpath(os.path.join(MOD, ".."))
+        for other in os.listdir(mods):
+            if other == "cyberpsycho":
+                continue
+            folder = os.path.join(mods, other, "r6", "input")
+            if os.path.isdir(folder):
+                for f in os.listdir(folder):
+                    if f.endswith(".xml"):
+                        used = {b.get("id") for b in ET.parse(os.path.join(folder, f)).getroot().iter("button")}
+                        self.assertFalse(used & set(keys), f"{other}/{f}")
+
+    def test_key_labels(self):
+        self.assertEqual(R.key_label("IK_5"), "5")
+        self.assertEqual(R.key_label("IK_F10"), "F10")
+        self.assertEqual(R.key_label("IK_NumPad1"), "NUM1")
+        self.assertEqual(R.key_label("IK_X"), "X")
+        self.assertEqual(R.key_label("IK_"), "?")
+        self.assertEqual(R.key_label("Mouse4"), "MOUSE4")
+
+
+# Keyboard keys the game binds in its on-foot contexts (Exploration, Aiming, Vision and their includes, without
+# the UI_Keyboard_Numbers context) and in UIMenu, from the 2.51 r6/config/inputContexts.xml + inputUserMappings.xml.
+VANILLA_GAMEPLAY_KEYS = {
+    "IK_1", "IK_2", "IK_3", "IK_4", "IK_8", "IK_9", "IK_A", "IK_Alt", "IK_B", "IK_Backspace", "IK_C", "IK_CapsLock",
+    "IK_D", "IK_Down", "IK_E", "IK_Enter", "IK_Equals", "IK_Escape", "IK_F", "IK_F1", "IK_F5", "IK_F9", "IK_G", "IK_H",
+    "IK_Home", "IK_J", "IK_LControl", "IK_LShift", "IK_Left", "IK_LeftMouse", "IK_M", "IK_MiddleMouse", "IK_Minus",
+    "IK_MouseWheelDown", "IK_MouseWheelUp", "IK_N", "IK_P", "IK_Q", "IK_R", "IK_Right", "IK_RightMouse", "IK_S",
+    "IK_Space", "IK_T", "IK_Tab", "IK_U", "IK_Up", "IK_V", "IK_W", "IK_X", "IK_Y", "IK_Z"}
+VANILLA_MENU_KEYS = {
+    "IK_0", "IK_1", "IK_3", "IK_8", "IK_9", "IK_A", "IK_B", "IK_Backspace", "IK_C", "IK_D", "IK_Down", "IK_E",
+    "IK_Enter", "IK_Equals", "IK_Escape", "IK_F", "IK_F1", "IK_F5", "IK_G", "IK_H", "IK_I", "IK_J", "IK_K", "IK_L",
+    "IK_LControl", "IK_Left", "IK_LeftMouse", "IK_M", "IK_MiddleMouse", "IK_Minus", "IK_MouseWheelDown",
+    "IK_MouseWheelUp", "IK_N", "IK_P", "IK_Q", "IK_R", "IK_Right", "IK_RightMouse", "IK_S", "IK_Space", "IK_T",
+    "IK_Tab", "IK_U", "IK_Up", "IK_V", "IK_W", "IK_X", "IK_Z"}
+
+
+class RaisedMaxima(unittest.TestCase):
+    """v0.1.7: frontal cortex 8, skeleton 7, integumentary 7, circulatory 7 through Cyberware-EX's own
+    customization module (its classes cannot be wrapped from another mod)."""
+
+    AREA = {"Frontal": "FrontalCortexCW", "Skeleton": "MusculoskeletalSystemCW",
+            "Integumentary": "IntegumentarySystemCW", "Cardio": "CardiovascularSystemCW"}
+
+    def test_sliders_reach_the_raised_maxima(self):
+        s = settings_fields()
+        for area, mx in RAISED.items():
+            self.assertEqual(int(s["slots" + area]["ModSettings.max"]), mx, area)
+            # the slot pass takes the maximum from Cyberware-EX's state, which now reports it
+            self.assertEqual(R.plan_target(2, 3, mx, CWEX_MAX[area], 0), mx, area)
+            self.assertEqual(R.clamp_slot_target(mx + 3, 3, CWEX_MAX[area]), mx, area)
+            # vanilla counts (slot repair) are unaffected
+            self.assertEqual(R.plan_target(1, 3, mx, CWEX_MAX[area], 0), 3, area)
+        for area in ("OS", "Arms", "Hands", "Legs", "Nervous"):
+            self.assertEqual(CWEX_MAX[area], CWEX_DEFAULT_MAX[area])
+
+    def test_raised_max_function(self):
+        text = read_script("Slots.reds")
+        body = text[text.index("public static func RaisedMax("):]
+        body = body[:body.index("\n  }\n")]
+        for area, mx in RAISED.items():
+            self.assertIn("case gamedataEquipmentArea.%s: return Max(cwexMax, %d);" % (self.AREA[area], mx), body)
+        self.assertIn("default: return cwexMax;", body)
+
+    def test_customization_module(self):
+        text = read_script("CyberwareEx.Customization.reds")
+        self.assertIn("module CyberwareEx.Customization", text)
+        # only with Cyberware-EX, all five hooks Cyberware-EX reads, defaults taken from Cyberware-EX itself
+        self.assertEqual(text.count('@if(ModuleExists("CyberwareEx"))'), 2)
+        for func in ("SlotOverrides", "SlotExpansions", "UpgradePrice", "ResetPrice", "CombinedAbilityMode"):
+            self.assertIn("public static func %s()" % func, text)
+        self.assertIn("OverrideConfig.DefaultSlotOverrides()", text)
+        self.assertIn("CPSlots.RaisedMax(areas[i].areaType, areas[i].maxSlots)", text)
+        self.assertNotIn("OverrideArea.Create(", text)  # nothing of Cyberware-EX's list is copied
+
+    def test_layout_at_the_maximum(self):
+        for face in (1, 2):
+            for hands in (2, 3, 4):
+                counts = [CWEX_DRAWN_MAX[a] for a in range(10)]
+                counts[R.A_FACE], counts[R.A_HANDS] = face, hands
+                segs = R.compute(counts, R.meter_limit_left(True), R.meter_limit_right(True))
+                self.assertFalse(any(s.crammed for s in segs), counts)
+                p = place(segs)
+                self.assertEqual(p[("frontal", 0)], (0, 0, 4), counts)
+                self.assertEqual(p[("frontal", 4)], (0, 1, 4), counts)
+                self.assertEqual(p[("skeleton", 0)], (0, 2, 4), counts)
+                self.assertEqual(p[("skeleton", 4)], (1, 2, 3), counts)
+                self.assertEqual(p[("integumentary", 0)], (0, 4, 7), counts)
+                self.assertEqual(p[("cardio", 0)], (1, 4, 7), counts)
+                cardio = next(s for s in segs if s.area == R.A_CARDIO)
+                self.assertEqual((cardio.edge, cardio.top), (R.WIDE_R4_INNER, R.WIDE_R4_TOP))
+        # up to 6 circulatory slots keep the old bottom row
+        counts = [5, 4, 5, 5, 4, 3, 4, 6, 1, 4]
+        cardio = next(s for s in R.compute(counts, 512, 3300) if s.area == R.A_CARDIO)
+        self.assertEqual((cardio.edge, cardio.top, cardio.count), (R.RIGHT_INNER[4], R.ROW_TOP[4], 6))
+
+    def test_balance_and_score(self):
+        self.assertEqual(R.balanced_main(8, 5, 4), 4)
+        self.assertEqual(R.balanced_main(9, 5, 4), 5)
+        self.assertEqual(R.balanced_main(7, 5, 2), 5)
+        self.assertEqual(R.balanced_main(3, 1, 5), 1)
+        self.assertLess(R.score(3, 1, 2), R.score(3, 2, 0))
+        self.assertLess(R.score(2, 0, 0), R.score(3, 2, 2))
+
+    def test_meters_move_out_with_the_compact_layout(self):
+        text = read_script("Screen.reds")
+        for cls, side in (("RipperdocMetersCapacity", "left"), ("RipperdocMetersArmor", "right")):
+            body = text[text.index("@wrapMethod(%s)" % cls):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("func OnBarSpawned(", body)
+            self.assertIn("margin.%s = margin.%s - Cast<Float>(CPLayoutLogic.MeterShift());" % (side, side), body)
+            self.assertIn("!this.cpShifted && CPMetersShiftOn()", body)
+        self.assertEqual(R.meter_limit_left(True), 612 - R.METER_SHIFT)
+        self.assertEqual(R.meter_limit_right(True), 3200 + R.METER_SHIFT)
+        self.assertEqual(R.meter_limit_left(False), 692 - R.METER_SHIFT)
+        self.assertEqual(R.meter_limit_right(False), 3082 + R.METER_SHIFT)
+
+
+class BerserkRanged(unittest.TestCase):
+    """v0.1.7: "Berserk: allow ranged weapons" filters the script gates of the "Melee" restriction tag."""
+
+    def test_rule(self):
+        self.assertFalse(R.berserk_ranged_allowed(False, 1, 1))
+        self.assertTrue(R.berserk_ranged_allowed(True, 1, 1))
+        self.assertFalse(R.berserk_ranged_allowed(True, 2, 1))  # another melee-only effect (quest) keeps its rule
+        self.assertFalse(R.berserk_ranged_allowed(True, 0, 0))  # no Berserk running: nothing to filter
+        self.assertTrue(R.berserk_ranged_weapon_ok(True, False, False, False, False, False))  # vanilla yes stays yes
+        self.assertTrue(R.berserk_ranged_weapon_ok(False, True, True, False, False, False))
+        self.assertFalse(R.berserk_ranged_weapon_ok(False, False, True, False, False, False))  # option off
+        self.assertFalse(R.berserk_ranged_weapon_ok(False, True, False, False, False, False))  # not a ranged weapon
+        self.assertFalse(R.berserk_ranged_weapon_ok(False, True, True, True, False, False))  # NoWeapons
+        self.assertFalse(R.berserk_ranged_weapon_ok(False, True, True, False, True, False))  # Fists
+        self.assertFalse(R.berserk_ranged_weapon_ok(False, True, True, False, False, True))  # one-handed only
+
+    def test_setting(self):
+        s = settings_fields()
+        f = s["berserkAllowRanged"]
+        self.assertEqual((f["default"], f["ModSettings.category"]), ("false", "Berserk"))
+        self.assertEqual(s["autoBerserk"]["ModSettings.category"], "Berserk")
+        self.assertNotIn("Automatic Berserk\"", read_script("Settings.reds").replace("from \"Automatic Berserk\"", ""))
+
+    def test_hooks(self):
+        text = read_script("Berserk.reds")
+        self.assertIn("GetAppliedEffectsWithTag(owner.GetEntityID(), n\"Melee\", effects)", text)
+        self.assertIn("gamedataStatusEffectType.Berserk", text)
+        self.assertIn("CPLogic.BerserkRangedAllowed(", text)
+        self.assertIn("CPLogic.BerserkRangedWeaponOk(", text)
+        # reversible: no TweakDB edit
+        for bad in ("TweakDBManager", "SetFlat", "r6/tweaks"):
+            self.assertNotIn(bad, text)
+        tweaks = os.path.join(MOD, "r6", "tweaks", "Cyberpsycho")
+        for f in os.listdir(tweaks):
+            with open(os.path.join(tweaks, f), encoding="utf-8") as fh:
+                self.assertNotIn("Berserk", fh.read(), f)
+
+
+class QuickslotStore(unittest.TestCase):
+    """v0.1.7: assignments in two quest facts per slot (pure logic in Logic.reds)."""
+
+    def test_id_packing_fits_facts_and_marks_empty(self):
+        rnd = random.Random(17)
+        for _ in range(3000):
+            v = R._int64(rnd.getrandbits(64))
+            a, b = R.id_fact_a(v), R.id_fact_b(v)
+            self.assertTrue(0 <= a < 2 ** 24, v)
+            self.assertTrue(1 <= b <= 65536, v)  # b == 0 is "empty"
+            # only the hash (low 32 bits) and the length byte count; the lookup offset above is ignored
+            u = v & ((1 << 64) - 1)
+            self.assertEqual((a, b), ((u & 0xFFFF) + 65536 * ((u >> 32) & 0xFF), ((u >> 16) & 0xFFFF) + 1))
+            offset_changed = R._int64(u ^ (rnd.getrandbits(24) << 40))
+            self.assertEqual((R.id_fact_a(offset_changed), R.id_fact_b(offset_changed)), (a, b))
+
+    def test_id_packing_is_injective_on_hash_and_length(self):
+        seen = {}
+        rnd = random.Random(3)
+        for _ in range(5000):
+            h, n = rnd.getrandbits(32), rnd.randrange(1, 256)
+            v = R._int64(h + (n << 32))
+            key = (R.id_fact_a(v), R.id_fact_b(v))
+            self.assertNotIn(key, seen)
+            seen[key] = (h, n)
+        for v in (0, 1, 65535, 65536, 2 ** 32 - 1, 2 ** 32, -1, -(2 ** 63), 2 ** 63 - 1):
+            self.assertGreaterEqual(R.id_fact_b(v), 1)
+
+    def test_menu_presses(self):
+        """Model of CPQuickslotState.Assign: key on an item assigns it (moving it out of another slot); the same key on
+        the same item empties the slot."""
+        A, B = [0] * 8, [0] * 8
+
+        def press(slot, item):
+            a, b = R.id_fact_a(item), R.id_fact_b(item)
+            if R.assign_action(A[slot], B[slot], a, b) == 1:
+                A[slot], B[slot] = 0, 0
+                return "cleared"
+            other = R.other_slot_with(A, B, a, b, slot)
+            if other >= 0:
+                A[other], B[other] = 0, 0
+            A[slot], B[slot] = a, b
+            return "moved" if other >= 0 else "set"
+
+        frag, maxdoc = 0x0000001A12345678, 0x0000000E9ABCDEF0
+        self.assertEqual(press(0, frag), "set")
+        self.assertEqual(press(1, maxdoc), "set")
+        self.assertEqual(press(2, frag), "moved")
+        self.assertEqual((B[0], B[2] != 0), (0, True))
+        self.assertEqual(press(2, frag), "cleared")
+        self.assertEqual(B[2], 0)
+        self.assertEqual(press(1, frag), "set")  # replaces MaxDoc in slot 2
+        self.assertEqual(R.other_slot_with(A, B, R.id_fact_a(maxdoc), R.id_fact_b(maxdoc), -1), -1)
+        self.assertEqual(R.assign_action(0, 0, 0, 0), 0)  # an empty slot never "toggles"
+
+    def test_facts_written_only_by_the_store(self):
+        quick = read_script("Quickslots.reds")
+        self.assertEqual(quick.count("SetFact("), 2)
+        self.assertIn('"cyberpsycho_qs" + IntToString(index + 1) + "_a"', quick)
+        self.assertIn('"cyberpsycho_qs" + IntToString(index + 1) + "_b"', quick)
+        for name in os.listdir(SCRIPTS):
+            if name != "Quickslots.reds":
+                self.assertNotIn("CPQuickslots.Fact", read_script(name), name)
+
+
+class QuickslotHud(unittest.TestCase):
+    def test_visibility(self):
+        self.assertTrue(R.slot_shown(0, 4, False, False))
+        self.assertFalse(R.slot_shown(0, 4, False, True))
+        self.assertTrue(R.slot_shown(3, 4, True, True))
+        self.assertFalse(R.slot_shown(4, 4, True, False))
+        self.assertFalse(R.slot_shown(7, 99, True, False) is False)  # count clamps to 8
+        self.assertFalse(R.slot_shown(8, 99, True, False))
+        self.assertTrue(R.row_shown(True, False, False, False))
+        self.assertFalse(R.row_shown(True, False, True, False))
+        self.assertFalse(R.row_shown(False, True, False, False))
+        self.assertFalse(R.row_shown(True, True, False, True))  # Johnny
+        self.assertEqual([R.clamp_slot_count(n) for n in (-3, 0, 1, 4, 8, 9)], [1, 1, 1, 4, 8, 8])
+
+    def test_charges(self):
+        self.assertEqual(R.charge_count(56.0, 28.0), 2)
+        self.assertEqual(R.charge_count(55.0, 28.0), 1)
+        self.assertEqual(R.charge_count(55.9999, 28.0), 2)  # float noise counts as full
+        self.assertEqual(R.charge_count(-3.0, 28.0), 0)
+        self.assertEqual(R.charge_count(10.0, 0.0), 0)
+        self.assertEqual(R.charge_fraction(56.0, 28.0, 56.0), 1.0)
+        self.assertAlmostEqual(R.charge_fraction(42.0, 28.0, 56.0), 0.5)
+        self.assertAlmostEqual(R.charge_fraction(7.0, 28.0, 56.0), 0.25)
+        self.assertEqual(R.charge_fraction(0.0, 28.0, 56.0), 0.0)
+        self.assertEqual(R.charge_fraction(5.0, 0.0, 56.0), 1.0)
+
+    def test_states(self):
+        self.assertEqual(R.slot_state(False, True, True, True, True), 0)
+        self.assertEqual(R.slot_state(True, True, True, True, False), 1)
+        self.assertEqual(R.slot_state(True, True, False, True, False), 2)  # recharging
+        self.assertEqual(R.slot_state(True, True, True, False, False), 2)  # scene, vehicle ...
+        self.assertEqual(R.slot_state(True, False, True, True, False), 2)  # not owned / not installed
+        self.assertEqual(R.slot_state(True, True, False, False, True), 3)  # Berserk running
+        self.assertEqual(R.slot_state(True, False, True, True, True), 2)
+
+    def test_states_match_the_style(self):
+        hud = read_script("QuickslotHud.reds")
+        for state in ('n"Default"', 'n"Unavailable"', 'n"ActiveInterruptible"'):
+            self.assertIn(state, hud)
+        self.assertIn("dpad_style.inkstyle", hud)
+        self.assertIn("new_phone_assets.inkatlas", hud)
+        for part in ("itemSlot_bg", "itemSlot_fg", "itemSlot_dec", "counterLabel"):
+            self.assertIn(f'n"{part}"', hud)
+
+    def test_hud_touches_no_game_state(self):
+        hud = read_script("QuickslotHud.reds")
+        for bad in ("SetFact(", "QueueRequest(", "AssignItemToHotkey(", "AcceptChanges(", "ProcessItemAction(",
+                    "UseItem(", "EquipItem("):
+            self.assertNotIn(bad, hud)
+
+
+class QuickslotUse(unittest.TestCase):
+    def test_restore_timing(self):
+        self.assertFalse(R.restore_due(False, 0, 1.0, 1.0, 6.0))
+        self.assertFalse(R.restore_due(True, 4, 3.0, 1.0, 6.0))  # still throwing
+        self.assertTrue(R.restore_due(True, 0, 1.6, 1.0, 6.0))
+        self.assertFalse(R.restore_due(True, 0, 1.2, 1.0, 6.0))
+        self.assertTrue(R.restore_due(False, 0, 7.0, 1.0, 6.0))  # the throw never started
+
+    def body(self, name):
+        text = read_script("Quickslots.reds")
+        start = text.index(f"func {name}(")
+        return text[start:text.index("\n  }\n", start)]
+
+    def test_paths(self):
+        throw = self.body("ThrowGrenade")
+        self.assertIn("EquipmentManipulationAction.RequestGadget", throw)
+        self.assertIn("AssignItemToHotkey(item, EHotkey.RB)", throw)
+        self.assertIn("CPQuickslots.CanThrowNow(player)", throw)
+        self.assertIn("GetGrenadeCharges(rec)", throw)
+        consume = self.body("Consume")
+        self.assertIn("ItemActionsHelper.ProcessItemAction(", consume)
+        self.assertNotIn("AssignItemToHotkey", consume)  # nothing borrowed
+        heal = read_script("Healing.reds")
+        use = heal[heal.index("public func UseItem("):]
+        use = use[:use.index("\n  }\n")]
+        self.assertIn("EquipmentManipulationAction.RequestConsumable", use)
+        self.assertIn("this.m_restorePending = true", use)  # the healing hotkey always goes back
+        restore = self.body("RestoreGrenadeKey")
+        self.assertIn("!= this.m_rbUsed", restore)  # only if the slot's grenade is still on the key
+        tick = self.body("Tick")
+        self.assertIn("CPLogic.RestoreDue(", tick)
+        self.assertIn("if !inMenu {", tick)  # the Mod Settings row is never written in a menu
+
+    def test_every_old_content_is_still_supported(self):
+        quick = read_script("Quickslots.reds")
+        for kind in ("Heal", "Grenade", "Consumable", "Sandevistan", "Berserk", "Overclock", "Launcher"):
+            self.assertIn(f"case CPQsKind.{kind}:", quick)
+        for item_type in ("Con_Inhaler", "Con_Injector", "Cyb_HealingAbility", "Gad_Grenade", "Cyb_Launcher",
+                          "Con_Edible", "Con_LongLasting"):
+            self.assertIn(f"gamedataItemType.{item_type}", quick)
+        self.assertIn("state.CycleGrenade(player, s, index)", quick)  # hold = next grenade type (old cycling)
 
 
 class Charges(unittest.TestCase):
@@ -639,9 +1005,9 @@ BODY = ((255, 480, 1893, 2043), (480, 560, 1765, 2178), (560, 860, 1600, 2343), 
         (1160, 1460, 1758, 2208), (1460, 1800, 1765, 2190), (1800, 1940, 1713, 2208))
 # Meters: capacity bar (left) and armor bar (right) incl. their moving value badges, y range 330..1420.
 METER_Y = (330, 1420)
-# Cyberware-EX maxima (OverrideConfig) for the drawn slots; the face has 1 optics + 1 faceplate slot.
-CWEX_DRAWN_MAX = {R.A_FRONTAL: 6, R.A_SKELETON: 6, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 6, R.A_OS: 4, R.A_HANDS: 4,
-                  R.A_ARMS: 4, R.A_CARDIO: 6, R.A_FACE: 2, R.A_LEGS: 4}
+# Maxima (Cyberware-EX with this mod's raised ones) for the drawn slots; the face has 1 optics + 1 faceplate slot.
+CWEX_DRAWN_MAX = {R.A_FRONTAL: 8, R.A_SKELETON: 7, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
+                  R.A_ARMS: 4, R.A_CARDIO: 7, R.A_FACE: 2, R.A_LEGS: 4}  # v0.1.7: raised maxima
 VANILLA_DRAWN = [3, 3, 3, 3, 1, 2, 1, 3, 1, 1]
 
 
@@ -688,7 +1054,8 @@ class ScreenLayout(unittest.TestCase):
             frames, label = boxes(s)
             # on the screen, clear of the screen edges and the button hints
             self.assertGreaterEqual(min(frames[0], label[0]), 100, where)
-            self.assertLessEqual(max(frames[2], label[2]), 3730, where)
+            # 40 from the right edge above the right-edge marks (y 1712), 110 below them
+            self.assertLessEqual(max(frames[2], label[2]), 3800 if frames[3] <= 1712 else 3730, where)
             self.assertLessEqual(frames[3], 2070, where)
             if frames[3] > 1712:  # right-edge marks from y 1712 at x 3740+
                 self.assertLessEqual(frames[2], 3730, where)
@@ -732,14 +1099,15 @@ class ScreenLayout(unittest.TestCase):
     def test_owner_mockup(self):
         """The mockup's counts: frontal cortex continues below itself, the skeleton on the other side at the
         same height (like the mockup); what does not fit the rows goes beside the legs."""
-        counts = [8, 7, 5, 7, 4, 4, 4, 6, 2, 4]
+        counts = [8, 7, 5, 7, 4, 4, 4, 7, 2, 4]
         p = place(self.check(counts))
         self.assertEqual(p[("frontal", 0)], (0, 0, 4))
         self.assertEqual(p[("frontal", 4)], (0, 1, 4))
-        self.assertEqual(p[("skeleton", 0)], (0, 2, 3))
-        self.assertEqual(p[("skeleton", 3)], (1, 2, 3))
+        self.assertEqual(p[("skeleton", 0)], (0, 2, 4))  # v0.1.7: meters moved out, 4 fit the hand row
+        self.assertEqual(p[("skeleton", 4)], (1, 2, 3))
         self.assertEqual(p[("integumentary", 0)], (0, 4, 7))
-        self.assertEqual(p[("cardio", 0)], (1, 4, 6))
+        self.assertEqual(p[("cardio", 0)], (1, 4, 7))  # the wide bottom row
+        self.assertEqual(p[("hands", 0)], (1, 1, 4))
         self.assertEqual(p[("face", 0)], (1, R.ROW_HEAD, 1))
         self.assertEqual(p[("face", 1)], (0, R.ROW_HEAD, 1))
         self.assertEqual(p[("legs", 0)][1], R.ROW_CENTER)
@@ -804,7 +1172,12 @@ class ScreenLayout(unittest.TestCase):
         self.assertIn("seg.edge - %d" % R.LEFT_ORIGIN, text)
         self.assertIn("seg.edge - %d" % R.RIGHT_ORIGIN, text)
         self.assertIn("r == 4 ? %d : leftLimit" % R.LEFT_FAR, text)
-        self.assertIn("r == 4 ? %d : rightLimit" % R.RIGHT_FAR_ROW4, text)
+        self.assertIn("r == 4 ? farR4 : rightLimit", text)
+        self.assertIn("let farR4: Int32 = %d;" % R.RIGHT_FAR_ROW4, text)
+        self.assertIn("innerR[4] = %d;" % R.WIDE_R4_INNER, text)
+        self.assertIn("farR4 = %d;" % R.WIDE_R4_FAR, text)
+        self.assertIn("rightTop4 = %d;" % R.WIDE_R4_TOP, text)
+        self.assertIn("return %d;" % R.METER_SHIFT, text)
         self.assertIn("Cap(%d - edge5R)" % R.RIGHT_FAR_ROW5, text)
         self.assertIn("Min(lx - %d - %d - 40, %d)" % (R.LABEL_LEAD, R.LABEL_OVER, R.FEET_LEFT), text)
         self.assertIn("Max(lx + CPLayoutLogic.Width(legs) + 60, %d)" % R.FEET_RIGHT, text)

@@ -4,15 +4,16 @@
 
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
-together with a melee arm, eight extra quickslot keys, healing items that no longer block each other, and automatic
-Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
+together with a melee arm, up to eight extra quickslots with their own HUD row, healing items that no longer block
+each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
 Status: **0.1.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
-narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot.
-0.1.2 to 0.1.6 are **not yet tested in the game**.
+narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot; 0.1.7
+rebuilds the quickslots (own slots, HUD row, assigning in the inventory), raises four slot maxima and adds "Berserk:
+allow ranged weapons". 0.1.2 to 0.1.7 are **not yet tested in the game**.
 
 ## Features
 
@@ -28,10 +29,9 @@ narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layo
 - **Projectile Launcher + melee arm** at the same time (arm slots 2 or more).
 - **Insta-swap:** equip, swap and unequip cyberware for free in the inventory's Cyberware tab, anywhere, but not in
   combat. Requirements (capacity, level, perks) stay.
-- **Quickslots:** eight keys (F1, F2, F3, F4, F6, F7, F8, F10 by default; rebind in Mod Settings). Each slot holds one
-  of: MaxDoc, Bounce Back, Blood Pump, grenades (tap = next grenade type for the grenade key, hold = previous),
-  Sandevistan, Berserk, Overclock, Projectile Launcher (puts it on the grenade key). A healing slot uses that item
-  directly and then puts the previous item back into the healing hotkey.
+- **Quickslots** (0.1.7): up to 8 own slots, each with its own key (5, 6, 7, F6, F10, F4, Num 1, Num 2 by default)
+  and its own cell in a row on the HUD next to the game's quickslots: icon, count or charges, recharge bar, key, and
+  the game's colours for ready / not available / active. See "Quickslots" below for assigning and using.
 - **Healing items:**
   - no mutual cancel: a MaxDoc no longer ends a running Bounce Back or Blood Pump regeneration;
   - a running regeneration keeps its strength when you swap the item in the healing hotkey;
@@ -43,6 +43,8 @@ narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layo
   25 % health". Never starts during Berserk; one shared minimum interval.
 - **Automatic Berserk** at low health (off by default), with a re-arm threshold and a minimum interval.
 - Sandevistan is never triggered automatically.
+- **Berserk: allow ranged weapons** (off by default): Berserk no longer swaps to a melee weapon and firearms stay
+  usable; all other Berserk effects stay.
 - **Compact Cyberware screen** (on by default): the body parts are rearranged so that many slots fit: face slots
   beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at
   the bottom. A body part with more slots than its row holds continues in another row with the same label.
@@ -58,16 +60,18 @@ narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layo
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
 | TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap (`r6/tweaks`) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
-| Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys |
+| Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys (using and assigning) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk and launcher + melee arm. Needs Codeware and TweakXL |
 
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
 the slot sliders do nothing. Cyber Engine Tweaks is not needed.
 
 **Cyberware-EX:** install only Cyberware-EX itself. Its optional override config is not needed (this mod ships the
-same switch, `CyberwareEx.OverrideMode.reds`; having both is harmless). Do not install Cyberware-EX customization
-add-ons that change the slot maximums together with this mod unless you want those maximums; do not install
-Cyberware-AE (a fork) alongside.
+same switch, `CyberwareEx.OverrideMode.reds`; having both is harmless). Since 0.1.7 this mod also ships Cyberware-EX's
+customization module (`CyberwareEx.Customization.reds`: Cyberware-EX's own defaults, only the frontal cortex,
+skeleton, integumentary and circulatory maxima raised to 8 / 7 / 7 / 7). **Do not install any Cyberware-EX
+customization add-on together with this mod**: two of them do not compile, and then no script mod loads. Do not
+install Cyberware-AE (a fork) alongside.
 
 ## Install
 
@@ -111,7 +115,10 @@ keeps its slot; the message reports it. The repair never runs in combat, in a me
 What else happens to a save:
 
 - Capacity, the healing changes, quickslots and the triggers end with the mod (nothing of them is stored in the save,
-  except the per-item charge counters, which are quest facts `cyberpsycho_heal_*` that then do nothing).
+  except the per-item charge counters and the quickslot assignments, which are quest facts `cyberpsycho_heal_*` and
+  `cyberpsycho_qs*` that then do nothing).
+- Items the quickslots lend to the healing or grenade hotkey are back there a moment after use; a Projectile
+  Launcher that a slot put on the grenade key stays there (as if you had chosen it).
 - If you lower the capacity below what you have installed, vanilla over-allocation rules apply (you cannot install
   more until you have room).
 
@@ -140,7 +147,9 @@ the game was never made for such values (bars, menus): **untested**.
 | Enabled | **on** | Off: the mod does not touch slot counts (and Cyberware-EX's own slot purchase works again) |
 | Operating system | **3** | 1 to 4 |
 | Arms | **2** | 1 to 4 |
-| Frontal cortex, circulatory, nervous, integumentary, skeleton | 3 | 3 to 6 |
+| Frontal cortex | 3 | 3 to **8** (Cyberware-EX alone: 6) |
+| Skeleton, integumentary, circulatory | 3 | 3 to **7** (Cyberware-EX alone: 6) |
+| Nervous system | 3 | 3 to 6 |
 | Hands | 2 | 2 to 4 |
 | Legs | 1 | 1 to 4 |
 
@@ -168,7 +177,7 @@ read, the slots drawn, the setting, the target and the action).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part that does not fit its row continues in another row with the same label. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
+| Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part that does not fit its row continues in another row with the same label (rows of one part on one side are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units further outward (0.1.7). At the maxima: frontal cortex 4 + 4 on the left, skeleton 4 left + 3 right, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
 
 Whether Debug log is on or not, the log gets one `screen layout` line whenever the layout changes: per body part the row,
@@ -185,10 +194,41 @@ the inner edge, the label position and the number of slots. Send it with a scree
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | **on** | Needs Input Loader |
-| Show messages | on | Short on-screen messages (grenade type, recharge time, missing item) |
-| Slot 1 to 8 | **MaxDoc, Bounce Back, Blood Pump, Grenades, Sandevistan, Berserk, Overclock, Projectile Launcher** | Empty or one of these |
-| Slot 1 to 8 key | **F1, F2, F3, F4, F6, F7, F8, F10** | Any key |
-| Healing slot puts the old item back | on | Restores the previous healing hotkey item after use |
+| Number of slots | **4** | 1 to 8 slots and keys |
+| Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
+| HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
+| HUD scale | 100 % | 50 to 200 % |
+| Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
+| Slot 1 to 8 key | **5, 6, 7, F6, F10, F4, Num 1, Num 2** | Any key. None of the defaults is bound by the game on foot or in menus (5 to 7 only feed a UI number action that no script reads) |
+| Assigned (this save) | | Read only: written by the mod after loading and after every change, e.g. `1 [5] MaxDoc Mk.3; 2 [6] empty` |
+| Clear a slot | No | Pick a slot (or all slots) and return to the game: that slot is emptied in the current save, the option goes back to No |
+
+**Assigning (in the inventory):** point at an item and press the key of a slot.
+
+- Backpack: grenades, MaxDoc, Bounce Back, food, drinks, boosters.
+- Cyberware tab (also at a ripperdoc): an installed Sandevistan, Berserk, cyberdeck (for Overclock), Projectile
+  Launcher or Blood Pump (point at its slot).
+- Pressing the same key on the same item empties the slot again. An item that was in another slot moves.
+- A button hint "Quickslot (5 6 7 F6)" appears on items that can go into a slot; after a key press it names the
+  result.
+- Assignments belong to the save (quest facts), not to Mod Settings. Old 0.1.6 slot settings are not taken over:
+  slots start empty.
+
+**Using (in the world):**
+
+| Slot holds | Key press |
+| --- | --- |
+| Food, drink, booster | Used at once (the backpack's own action); the count drops |
+| Grenade | Thrown at once (quick throw). Hold the key (0.4 s) to put the next grenade type you own into this slot |
+| MaxDoc, Bounce Back, Blood Pump | Used with the normal animation. Per-item charges as set under Healing items |
+| Sandevistan, Berserk | Activated (must be installed and charged) |
+| Cyberdeck | Overclock on / off |
+| Projectile Launcher | Put on the grenade key; press again to get the previous grenade back |
+
+Why two cases borrow a game hotkey: the game reads a healing item's heal values and its use animation from the
+healing hotkey, and throws only the grenade in the grenade hotkey. So for the use the item is put there and the
+previous one comes back right after (about a second after the heal, after the throw). The game's own quickslots show
+the borrowed item for that moment.
 
 ### Healing items
 
@@ -201,11 +241,12 @@ the inner edge, the label position and the number of slots. Send it with a scree
 | MaxDoc / Bounce Back / Blood Pump charges | 2 | 1 to 6 each (per item mode) |
 | MaxDoc / Bounce Back / Blood Pump recharge time | 28 s | 5 to 120 s per charge (per item mode) |
 
-### Automatic Berserk
+### Berserk
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Low health trigger | off | Starts an installed, charged Berserk in combat |
+| Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
+| Automatic Berserk at low health | off | Starts an installed, charged Berserk in combat |
 | Health threshold | 30 % | Fires at or below |
 | Re-arm above health | 50 % | At least threshold + 5 |
 | Minimum time between starts | 10 s | |
@@ -239,12 +280,15 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
   The vanilla pool still regenerates between the mod's updates (4 per second), so a use can come up to 0.25 s early.
-- **Quickslot healing** starts the normal use animation through the game's own consumable request; the game's input
-  checks are repeated by the mod (scenes, focus mode, dialogue choices, carrying a body, quest restrictions).
-- **Quickslots** are keyboard only; there is no on-screen slot strip (messages only). Assigning arbitrary inventory
-  items to a slot is not in this version.
-- **Grenade cycling** sets the grenade hotkey; throwing stays on the vanilla key. Cycling replaces a Projectile
-  Launcher on that key (the launcher slot puts it back).
+- **Quickslot healing and grenades** go through the game's own consumable and gadget requests; the game's input
+  checks are repeated by the mod (scenes, focus mode, dialogue choices, carrying a body, safe zones, quest
+  restrictions). Not seen in the game yet: the grenade quick throw from a script request, the HUD row (position next
+  to the game's cells, icon size), the button hints and key presses in the backpack and the Cyberware tab.
+- **Quickslots** are keyboard only. An assigned food item that you have used up shows an empty cell with 0 after the
+  next load (the slot is kept and fills again when you have the item).
+- **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
+  (the game sends it before the mod lets the weapon through; not verified).
+- **Raised slot maxima** need Cyberware-EX and conflict with Cyberware-EX customization add-ons (see Requirements).
 - **Buying slots at a ripperdoc** (Cyberware-EX's buy/reset hints) is blocked by switching the screen mode for one
   frame; the hints are still shown.
 - **Slot lowering and the slot repair** stop at cyberware that cannot be removed (tag `UnequipBlocked`); that slot
@@ -266,8 +310,10 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 - Slots, the OS combination and the arms combination run on **Cyberware-EX** by psiberx (MIT,
   github.com/psiberx/cp2077-cyberware-ex). No code of it is included; this mod calls its public API and ships the
   module switch for its documented override mode.
-- Prior art studied for the design only (no code or assets used): see DESIGN.md. Custom Quickslots has no license and
-  was not used.
+- Prior art studied for the design only (no code or assets used): see DESIGN.md. Custom Quickslots: not consulted
+  (its permissions require the author's consent); the 0.1.7 quickslots were designed from the game's own scripts.
+- The raised slot maxima use Cyberware-EX's documented customization module; its default values are read from
+  Cyberware-EX at run time, nothing of its code is included.
 - redscript by jac3km4; TweakXL by psiberx; Mod Settings and Input Loader by jackhumbert.
 
 ## For developers

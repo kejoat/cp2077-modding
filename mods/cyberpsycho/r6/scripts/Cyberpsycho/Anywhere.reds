@@ -122,6 +122,8 @@ protected cb func OnSlotClick(evt: ref<ItemDisplayClickEvent>) -> Bool {
 @wrapMethod(RipperDocGameController)
 protected cb func OnSlotHover(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
+  // v0.1.7: quickslot assignment needs the hovered item (QuickslotMenu.reds).
+  this.CyberpsychoQsHover(evt);
   let item: wref<UIInventoryItem> = evt.uiInventoryItem;
   if !IsDefined(item) || Equals(evt.displayContextData.GetDisplayContext(), ItemDisplayContext.Vendor)
     || NotEquals(this.CyberpsychoSwapBlockReason(), "") {

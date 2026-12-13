@@ -2,6 +2,49 @@
 
 # Changelog
 
+## 0.1.7 (unreleased)
+
+Real extra quickslots with a HUD row, higher slot maxima with a layout for them, and Berserk with firearms (issue
+#17, owner requests). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: only the 48 known errors in other
+frameworks) and unit-tested; **not yet seen in the game**.
+
+- **Quickslots rebuilt.** Up to 8 own slots (Mod Settings > Quickslots > Number of slots, default 4), each with its
+  own key and its own cell in a row on the HUD, right next to the game's own quickslots (bottom left). A cell shows
+  the item's icon, its count or charges, a recharge bar, the key, and the game's own colours for ready, not
+  available (red) and active. Offset and scale are settings; "Hide empty slots" hides empty cells (and the row when
+  nothing is assigned).
+- **Assigning:** in the inventory, point at an item and press a slot's key. Backpack: grenades, MaxDoc, Bounce Back,
+  food, drinks, boosters. Cyberware tab (or a ripperdoc): an installed Sandevistan, Berserk, cyberdeck (Overclock),
+  Projectile Launcher or Blood Pump. The same key on the same item empties the slot; an item moves out of a slot that
+  held it before. A button hint lists the keys. Assignments are saved in the save game (quest facts
+  `cyberpsycho_qs<n>_a` / `_b`). Mod Settings shows them in the read-only row "Assigned (this save)"; "Clear a slot"
+  empties one slot or all.
+- **Using:** the key uses the item directly. Food, drinks and boosters: the backpack's own use action. Grenades:
+  thrown at once (quick throw); hold the key to put the next grenade type you own into that slot (the old grenade
+  cycling). Healing items: the item goes into the healing hotkey for the use and the previous one comes back right
+  after (the game reads heal values and the use animation from that hotkey). Grenades borrow the grenade key the same
+  way and give it back after the throw. Sandevistan, Berserk, Overclock: as before. Projectile Launcher: put on the
+  grenade key (the next press puts the previous item back), because the game has no script path that fires it.
+- **Default keys** 5, 6, 7, F6, F10, F4, Num 1, Num 2: none is bound by the game on foot or in menus, none by the
+  other mods of this repository. Rebind in Mod Settings.
+- **Removed:** the old eight fixed slot contents (`slot1Content` ..), their keys (`cyberpsychoQS1Key` ..), the Input
+  Loader actions `CyberpsychoQS1` .. 8 and "Healing slot puts the old item back" (now always). Values Mod Settings
+  saved for them are ignored. Slots start empty.
+- **Higher slot maxima:** frontal cortex 8, skeleton 7, integumentary 7, circulatory 7 (were 6). Needs Cyberware-EX:
+  the mod now ships Cyberware-EX's documented customization module (`CyberwareEx.Customization`, class
+  `UserConfig`) that keeps all of Cyberware-EX's defaults and raises only these four maxima. **Do not install a
+  Cyberware-EX customization add-on together with this mod** (the scripts would not compile).
+- **Compact layout for the new maxima:** the capacity and armor meters move 100 further outward, so the rows beside
+  them hold one more slot. Frontal cortex 8 = two rows of 4 on the left, skeleton 7 = 4 on the left plus 3 on the
+  right at the same height, integumentary 7 and circulatory 7 as the wide bottom rows (a circulatory row of 7 starts
+  right of the legs and sits a little higher), hands 4 in one row. Rows of one body part on the same side are
+  balanced (4 + 4, not 5 + 3).
+- **Berserk: allow ranged weapons** (Mod Settings > Berserk, off by default). Vanilla Berserk is melee only (its
+  status effect carries the "Melee" restriction). On: no swap to melee when Berserk starts, firearms can be drawn and
+  switched; everything else of Berserk stays (no healing items or grenades, its stats). Reversible at any time, no
+  TweakDB change. The category "Automatic Berserk" is now "Berserk".
+- Session start line says `loaded v0.1.7`.
+
 ## 0.1.6 (unreleased)
 
 Cyberware screen layout and a faceplate slot (issue #17, owner request with a mockup). Compile-checked (redscript
