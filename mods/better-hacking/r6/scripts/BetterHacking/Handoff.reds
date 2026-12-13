@@ -60,6 +60,10 @@ public func BHHandoff(game: GameInstance, op: BHHandOp, id: EntityID) -> ref<BHH
 
 public func BHPost(hand: ref<BHHandoffCallback>) {
   if IsDefined(hand) && EntityID.IsDefined(hand.id) {
+    let st: ref<BHScanStats> = BHHookScanStats(hand.game);
+    if IsDefined(st) {
+      st.posted += 1;
+    }
     GameInstance.GetDelaySystem(hand.game).DelayCallbackNextFrame(hand);
   }
 }
@@ -109,6 +113,10 @@ public func BHHandTrace(game: GameInstance, op: BHHandOp, id: EntityID, altId: E
 public func BHRunHandoff(hand: ref<BHHandoffCallback>) {
   if !IsDefined(hand) {
     return;
+  }
+  let counter: ref<TagSystem> = TagSystem.Get(hand.game);
+  if IsDefined(counter) {
+    counter.NoteHandoffRun();
   }
   switch hand.op {
     case BHHandOp.TagOffer:

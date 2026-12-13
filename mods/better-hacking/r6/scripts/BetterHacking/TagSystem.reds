@@ -191,10 +191,26 @@ public class TagSystem extends ScriptableSystem {
   // (MarkerPool.reds). Fixed for the whole game run.
   private let m_poolCap: Int32;
 
+  // Scanner load counters (ScanStats.reds, 0.3.4): created once in OnAttach,
+  // never replaced; the hooks add to them, the 1 s tick logs the difference.
+  private let m_scan: ref<BHScanStats>;
+  private let m_statsToken: Int32;
+  private let m_statsWasFocus: Bool;
+  private let m_snapVendQueries: Int32;
+  private let m_snapVendPosts: Int32;
+  private let m_snapOpticsCalls: Int32;
+  private let m_snapOpticsPosts: Int32;
+  private let m_snapPings: Int32;
+  private let m_snapPosted: Int32;
+  private let m_snapRun: Int32;
+
   public func OnAttach() {
     this.m_settings = Settings.Create();
     this.m_poolCap = BHMarkerPoolCap();
-    BHDebug(this.m_settings, "loaded v0.3.3 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    this.m_scan = new BHScanStats();
+    this.m_scan.on = this.m_settings.debugLog;
+    this.ScheduleStats();
+    BHDebug(this.m_settings, "loaded v0.3.4 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
     BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
       + IntToString(this.Budget(this.m_settings)));
   }
@@ -210,6 +226,10 @@ public class TagSystem extends ScriptableSystem {
   // instance, so Mod Settings never keeps a listener of an ended session.
   public func OnDetach() {
     this.m_detached = true;
+    this.m_statsToken += 1;
+    if IsDefined(this.m_scan) {
+      this.m_scan.on = false;
+    }
     this.ClearWork();
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
@@ -254,6 +274,21 @@ public class TagSystem extends ScriptableSystem {
     return !this.m_detached && IsDefined(s) && s.enabled && s.retagAfterEmp && !s.safeMode;
   }
 
+  // The scanner load counters while the debug log is on, else null.
+  public func HookStats() -> ref<BHScanStats> {
+    let st: ref<BHScanStats> = this.m_scan;
+    return (!this.m_detached && IsDefined(st) && st.on) ? st : null;
+  }
+
+  // Sim time and the repeat window for the hooks' own throttles (optics).
+  public func HookNow() -> Float {
+    return this.Now();
+  }
+
+  public func HookRepeatWindow() -> Float {
+    return this.m_dedupeWindow;
+  }
+
   public func IsDebug() -> Bool {
     return IsDefined(this.m_settings) && this.m_settings.debugLog;
   }
@@ -264,6 +299,70 @@ public class TagSystem extends ScriptableSystem {
 
   private func Debug(msg: String) {
     BHDebug(this.m_settings, msg);
+  }
+
+  // ---- scanner load counters (debug log, ScanStats.reds) ----
+
+  // One pending tick at a time (token), real time, never from a hook.
+  private func ScheduleStats() {
+    let cb: ref<BHStatsCallback> = new BHStatsCallback();
+    cb.system = this;
+    cb.token = this.m_statsToken;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 1.0, false);
+  }
+
+  public func OnStatsTick(token: Int32) {
+    if token != this.m_statsToken || this.m_detached || !IsDefined(this.m_scan) {
+      return;
+    }
+    let st: ref<BHScanStats> = this.m_scan;
+    let s: ref<Settings> = this.GetSettings();
+    st.on = s.debugLog;
+    let dVendQueries: Int32 = st.vendQueries - this.m_snapVendQueries;
+    let dVendPosts: Int32 = st.vendPosts - this.m_snapVendPosts;
+    let dOpticsCalls: Int32 = st.opticsCalls - this.m_snapOpticsCalls;
+    let dOpticsPosts: Int32 = st.opticsPosts - this.m_snapOpticsPosts;
+    let dPings: Int32 = st.pings - this.m_snapPings;
+    let dPosted: Int32 = st.posted - this.m_snapPosted;
+    let dRun: Int32 = st.run - this.m_snapRun;
+    this.m_snapVendQueries = st.vendQueries;
+    this.m_snapVendPosts = st.vendPosts;
+    this.m_snapOpticsCalls = st.opticsCalls;
+    this.m_snapOpticsPosts = st.opticsPosts;
+    this.m_snapPings = st.pings;
+    this.m_snapPosted = st.posted;
+    this.m_snapRun = st.run;
+    if s.debugLog {
+      let game: GameInstance = this.GetGameInstance();
+      let focus: Bool = BHIsPlayerInFocusMode(game);
+      let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(game);
+      let dilation: Bool = ts.IsTimeDilationActive();
+      let waiting: Int32 = Max(st.posted - st.run, 0);
+      if BHStatsShouldLog(focus, this.m_statsWasFocus, dPosted, waiting, dilation) {
+        let player: ref<PlayerPuppet> = GetPlayer(game);
+        let playerDilation: Float = IsDefined(player) ? player.GetTimeDilationValue() : 1.0;
+        BHLog("scan 1 s: scanner " + (focus ? "on" : "off") + ", time dilation " + (dilation ? "on " : "off ")
+          + FloatToStringPrec(ts.GetActiveTimeDilation(), 2) + ", player " + FloatToStringPrec(playerDilation, 2)
+          + "; hooks: vend queries " + IntToString(dVendQueries) + " (syncs " + IntToString(dVendPosts)
+          + "), optics " + IntToString(dOpticsCalls) + " (offers " + IntToString(dOpticsPosts) + "), pings "
+          + IntToString(dPings) + "; hand-overs posted " + IntToString(dPosted) + ", run " + IntToString(dRun)
+          + ", waiting about " + IntToString(waiting) + "; tag pump intake " + IntToString(ArraySize(this.m_intake))
+          + ", queue " + IntToString(ArraySize(this.m_queue)) + ", ops " + IntToString(ArraySize(this.m_ops))
+          + ", auto-tags " + IntToString(ArraySize(this.m_records)) + ", pump frames " + IntToString(this.m_pumpFrames));
+      }
+      this.m_statsWasFocus = focus;
+    } else {
+      this.m_statsWasFocus = false;
+    }
+    this.ScheduleStats();
+  }
+
+  // Callback side of every hand-over (BHRunHandoff, game thread).
+  public func NoteHandoffRun() {
+    let st: ref<BHScanStats> = this.m_scan;
+    if IsDefined(st) && st.on {
+      st.run += 1;
+    }
   }
 
   // ---- intake: hooks hand over entity IDs only ----

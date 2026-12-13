@@ -13,10 +13,11 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.3, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
+Status: **0.3.4, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
 the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
 0.3.2 hands everything over to callbacks that run one after the other (see Known issues), 0.3.3 the trace hooks too;
-not yet confirmed in the game. The trace options and the vending machine options are not tested in the game yet.
+not yet confirmed in the game. 0.3.4 throttles the optics and vending machine hooks and adds a scanner load line to
+the debug log (report of a slowdown while scanning, cause not found yet). The trace options and the vending machine options are not tested in the game yet.
 
 ## Features
 
@@ -269,6 +270,10 @@ Tagging:
 - A bug report should include the debug log of one Ping (turn on Debug log first) and the game version. Per Ping
   the log has a few lines: the Ping source, the decision (`ping: N ping / M optics candidates, to tag ..., to untag
   ..., tags T of B`) and a summary (`ping: requests done: events ..., repeated ..., over the caps ..., tagged ...`).
+- **Slowdown while scanning:** with Debug log on, the log gets one `scan 1 s:` line per second while the scanner is
+  on (and while many hand-overs are posted or a time dilation runs): the scanner state, global and V's time dilation,
+  how often the scanner-related hooks fired (vending machine quickhack queries, optics reveals, Pings) and how many
+  callbacks they posted, ran and left waiting, and the size of the tag queues. Scan for a while, then attach the log.
 
 ## Credits
 

@@ -22,6 +22,13 @@ public let bhAutoTagStack: Int32;
 @addField(NPCPuppet)
 public let bhTaggedBeforeAutoTag: Bool;
 
+// Sim time of the last optics offer of this NPC (0.3.4). The Kiroshi
+// highlight effector reveals every enemy in view again and again; the hook
+// posts at most one offer per NPC per repeat window instead of one per reveal.
+// A plain number of the NPC, written by the hooks only (a race loses a value).
+@addField(NPCPuppet)
+public let bhOpticsOfferAt: Float;
+
 // NPC Ping: the target gets a Ping effect (tags Ping), its squadmates a
 // PingMark effect (tags Ping + PingMark), both with the player as instigator.
 // Netrunners get no "PingQuickhack" reveal, but the same status effects, so
@@ -85,6 +92,10 @@ public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark:
     return;
   }
   let none: EntityID;
+  let st: ref<BHScanStats> = system.HookStats();
+  if IsDefined(st) {
+    st.pings += 1;
+  }
   BHHandTag(game, isMark ? BHIntakeKind.PingMark : BHIntakeKind.NpcPing, npc.GetEntityID(), none);
 }
 
@@ -103,6 +114,10 @@ protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   if byPlayer {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
     if IsDefined(system) && system.HookEnabled() {
+      let st: ref<BHScanStats> = system.HookStats();
+      if IsDefined(st) {
+        st.pings += 1;
+      }
       BHHandTag(this.GetGame(), BHIntakeKind.DevicePing, PersistentID.ExtractEntityID(evt.GetPersistentID()),
         this.GetEntityID());
     }
@@ -120,6 +135,10 @@ protected cb func OnRevealDeviceRequest(evt: ref<RevealDeviceRequest>) -> Bool {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
     if IsDefined(system) && system.HookEnabled() {
       let none: EntityID;
+      let st: ref<BHScanStats> = system.HookStats();
+      if IsDefined(st) {
+        st.pings += 1;
+      }
       BHHandTag(this.GetGame(), BHIntakeKind.NetworkDevice, this.GetEntityID(), none);
     }
   }
@@ -155,12 +174,35 @@ public final static func SendOnBeingNoticed(player: wref<PlayerPuppet>, objectTh
 }
 
 // An enemy revealed by optics cyberware. Cheap early outs first: the optics
-// effector runs continuously.
+// effector runs continuously. 0.3.4: at most one offer per NPC per repeat
+// window (the tag system would drop the repeats anyway, but each one was a new
+// hand-over callback, every effector update, for every enemy in view).
 public func BHOfferOptics(game: GameInstance, obj: wref<GameObject>) {
   let system: ref<TagSystem> = TagSystem.Get(game);
   if !IsDefined(system) || !IsDefined(obj) || !system.HookWantsOptics() {
     return;
   }
+  let st: ref<BHScanStats> = system.HookStats();
+  if IsDefined(st) {
+    st.opticsCalls += 1;
+  }
+  let npc: ref<NPCPuppet> = obj as NPCPuppet;
+  if IsDefined(npc) {
+    let now: Float = system.HookNow();
+    if BHOpticsRepeat(npc.bhOpticsOfferAt, now, system.HookRepeatWindow()) {
+      return;
+    }
+    npc.bhOpticsOfferAt = now;
+  }
+  if IsDefined(st) {
+    st.opticsPosts += 1;
+  }
   let none: EntityID;
   BHHandTag(game, BHIntakeKind.Optics, obj.GetEntityID(), none);
+}
+
+// True while an optics offer of the same NPC is younger than the window. A
+// time from before a load (later than now) or none yet (0) never blocks.
+public func BHOpticsRepeat(last: Float, now: Float, window: Float) -> Bool {
+  return last > 0.0 && now >= last && now - last < window;
 }

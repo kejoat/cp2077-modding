@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.4 (unreleased)
+
+Audit of an owner report: "while scanning, moving gets slower and slower until I barely move" (unknown whether slow
+motion or a frame-rate collapse). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the
+game.
+
+- **Audit result:** no growing work found in this mod. Every hook posts at most one callback per event, the tag
+  system drops repeats (2 s) and caps its lists (intake 48, queue 24, requests 64, records 48), the pumps do a fixed
+  amount per frame with a frame limit, and nothing re-tags or re-scans in a loop. The mod sets no time dilation.
+- **Optics hook throttled per NPC:** the Kiroshi highlight effector reveals every enemy in view on every update; the
+  hook posted a new callback for each reveal, which the tag system then dropped as a repeat. It now posts at most one
+  offer per NPC per 2 s (a plain time stamp on the NPC).
+- **Vending machine query throttled:** a machine whose value was not cached yet posted a record sync on every quickhack
+  query (the scanner and the role-mappin task query often); now at most every 0.5 s per machine (2 s once cached, as
+  before).
+- **Scanner load line in the debug log** (`scan 1 s: ...`, once per second while the scanner is on, many hand-overs
+  are posted or a time dilation runs): scanner state, global and V's time dilation, hook calls and posts, hand-overs
+  posted / run / waiting, tag queue sizes. The hooks only add to plain counters (no lists, nothing created).
+- Tests: optics and vending throttles, counters are plain increments, the 1 s tick has one pending callback and stops
+  on detach.
+
 ## 0.3.3 (unreleased)
 
 Thread-safety audit of the remaining hooks (issue #19, all mods). Compile-checked (redscript 0.5.32 and 1.0.5) and

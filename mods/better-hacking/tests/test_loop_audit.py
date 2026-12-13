@@ -230,8 +230,34 @@ class ThreadTests(unittest.TestCase):
     def test_vend_query_is_throttled(self):
         sync = body_of("VendHooks.reds", "BHVendSync")
         self.assertIn("system.HookLeft(", sync)
-        self.assertIn("now - this.bhVendAskedAt >= 2.0", sync)
+        self.assertIn("BHVendAskDue(this.bhVendCached, this.bhVendAskedAt, now)", sync)
         self.assertLess(sync.index("BHHandOp.VendSync"), sync.index("this.BHVendApply(left, false)"))
+        # 0.3.4: an uncached machine no longer asks on every query (scanner load)
+        due = body_of("VendHooks.reds", "BHVendAskDue")
+        self.assertIn("(cached ? 2.0 : 0.5)", due)
+
+    def test_optics_offer_is_throttled_per_npc(self):
+        # 0.3.4: the Kiroshi effector reveals every enemy in view continuously; one offer per NPC per window
+        body = body_of("PingHooks.reds", "BHOfferOptics")
+        self.assertLess(body.index("BHOpticsRepeat("), body.index("BHHandTag("))
+        self.assertIn("npc.bhOpticsOfferAt = now", body)
+        self.assertIn("system.HookRepeatWindow()", body)
+
+    def test_scan_counters_are_plain_increments(self):
+        # 0.3.4: hooks only add 1 to plain Int32 counters of one object that is never replaced
+        texts = sources()
+        for f, d, n, b in all_functions():
+            for m in re.finditer(r"\bst\.(\w+)\s*(=|\+=|-=)", b):
+                if m.group(1) == "on":
+                    self.assertEqual((f, n), ("TagSystem.reds", "OnStatsTick"), f"{f}: {n} sets st.on")
+                else:
+                    self.assertEqual(m.group(2), "+=", f"{f}: {n} writes st.{m.group(1)}")
+        self.assertEqual(texts["TagSystem.reds"].count("this.m_scan = new BHScanStats()"), 1)
+        tick = body_of("TagSystem.reds", "OnStatsTick")
+        self.assertIn("token != this.m_statsToken", tick)
+        self.assertIn("BHStatsShouldLog(", tick)
+        self.assertIn("DelayCallback(cb, 1.0, false)", body_of("TagSystem.reds", "ScheduleStats"))
+        self.assertIn("this.m_statsToken += 1", body_of("TagSystem.reds", "OnDetach"))
 
 
 class TagPathTests(unittest.TestCase):

@@ -35,6 +35,10 @@ public let bhVendAskedAt: Float;
 // distraction hack out at 0), then the Remote Breach for standalone machines.
 @wrapMethod(VendingMachineControllerPS)
 protected func GetQuickHackActions(out outActions: array<ref<DeviceAction>>, const context: script_ref<GetActionsContext>) {
+  let st: ref<BHScanStats> = BHHookScanStats(this.GetGameInstance());
+  if IsDefined(st) {
+    st.vendQueries += 1;
+  }
   this.BHVendSync();
   wrappedMethod(outActions, context);
   this.BHVendAddBreach(outActions, context);
@@ -84,6 +88,9 @@ public final func BHVendHackCount() -> Int32 {
 // asks for a refresh of the record at most every 2 s. A machine without a
 // record yet starts full (the cap of the setting, or the vanilla count). Writes
 // only this PS's own plain fields. Returns true while records are kept.
+// 0.3.4: a machine whose value is not cached yet asked again on every query
+// (the scanner and the role-mappin task query often); now at most every 0.5 s,
+// so one machine never has more than one sync waiting.
 @addMethod(VendingMachineControllerPS)
 public final func BHVendSync() -> Bool {
   let system: ref<VendSystem> = VendSystem.Get(this.GetGameInstance());
@@ -96,12 +103,25 @@ public final func BHVendSync() -> Bool {
     return false;
   }
   let now: Float = system.HookNow();
-  if !this.bhVendCached || now < this.bhVendAskedAt || now - this.bhVendAskedAt >= 2.0 {
+  if BHVendAskDue(this.bhVendCached, this.bhVendAskedAt, now) {
     this.bhVendAskedAt = now;
+    let st: ref<BHScanStats> = BHHookScanStats(this.GetGameInstance());
+    if IsDefined(st) {
+      st.vendPosts += 1;
+    }
     BHHandVend(this.GetGameInstance(), BHHandOp.VendSync, this.GetMyEntityID(), type, this.m_hackCount, false);
   }
   this.BHVendApply(left, false);
   return true;
+}
+
+// Whether a hook asks for a record refresh: never asked (0), the clock went
+// back (a load), or the interval passed (2 s with a cached value, 0.5 s without).
+public func BHVendAskDue(cached: Bool, askedAt: Float, now: Float) -> Bool {
+  if askedAt <= 0.0 || now < askedAt {
+    return true;
+  }
+  return now - askedAt >= (cached ? 2.0 : 0.5);
 }
 
 // The hacks-left count, written to this PS. `restocked`: the machine was
