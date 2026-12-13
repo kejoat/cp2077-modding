@@ -2,26 +2,32 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // State and decisions of the tagging feature set: the Ping window, the
-// candidate queue (flushed in bursts), the auto-tag records (budget, lifetime,
-// distance), death handling, re-tag after EMP and the hold-to-untag stages.
-// All tagging goes through the vanilla GameObject.TagObject/UntagObject
-// requests, so the HUD, the network view and the tag list stay in sync.
+// candidate queue, the auto-tag records (budget, lifetime, distance), death
+// handling, re-tag after EMP and the hold-to-untag stages. All tagging runs the
+// vanilla tag/untag steps of FocusModeTaggingSystem (at once, like the tag
+// key), so the HUD, the network view and the tag list stay in sync.
 //
 // Crash hardening (0.1.1, issue #19): hooks only record entity IDs. Every
 // object is looked up again by its ID right before it is used, and checked
 // (exists, attached, vanilla tag preconditions) right before each tag or
-// untag. Nothing is tagged or untagged inside a vanilla callback, and untags
-// and tags of one flush run in different frames. With "Debug log" on, a line
-// is written before every game call, so the last line before a crash names it.
+// untag. Nothing is tagged or untagged inside a vanilla callback.
+//
+// Frame budget (0.2.1, issue #19): one Ping fans out over the whole squad and
+// network, so dozens of events arrive within a frame or two. All work runs in
+// one "pump" callback, one frame at a time, with a fixed amount per frame:
+// at most 8 intake items, 6 candidate checks or 2 tag/untag requests, never
+// tags and untags in the same frame, and one empty frame in between. Repeated
+// events for the same object within 2 s are dropped, every list is capped,
+// and the tag count is read again right before each frame of tags, so the
+// budget (the marker limit) is never exceeded. Debug logging writes summary
+// lines per Ping, not one line per object or game call.
 
 module BetterHacking
 
 // One auto-tag placed by this mod. Tags without a record are "manual" (the tag
 // key, EMP, other mods) and are never removed by the budget or the lifetime.
-// `obj` is only a cache for the current flush; the ID is the reference.
 public class BHRecord {
   public let id: EntityID;
-  public let obj: wref<GameObject>;
   public let type: BHType;
   public let time: Float;
 }
@@ -39,12 +45,23 @@ public class BHIntake {
   public let altId: EntityID;
 }
 
-public class BHIntakeCallback extends DelayCallback {
+// One tag or untag request, applied a few per frame by the pump. Only the ID is
+// kept; the object is looked up and checked again right before the request.
+public class BHOp {
+  public let id: EntityID;
+  public let untag: Bool;
+  public let type: BHType;
+  public let optics: Bool;
+  // Tag: create or refresh our record (an auto-tag). False for re-tags.
+  public let record: Bool;
+}
+
+public class BHPumpCallback extends DelayCallback {
   public let system: wref<TagSystem>;
 
   public func Call() {
     if IsDefined(this.system) {
-      this.system.ProcessIntake();
+      this.system.Pump();
     }
   }
 }
@@ -54,17 +71,7 @@ public class BHFlushCallback extends DelayCallback {
 
   public func Call() {
     if IsDefined(this.system) {
-      this.system.Flush();
-    }
-  }
-}
-
-public class BHTagBatchCallback extends DelayCallback {
-  public let system: wref<TagSystem>;
-
-  public func Call() {
-    if IsDefined(this.system) {
-      this.system.ApplyTagBatch();
+      this.system.OnFlushTimer();
     }
   }
 }
@@ -105,7 +112,7 @@ public class BHRetagCallback extends DelayCallback {
 public class TagSystem extends ScriptableSystem {
   // Seconds after a Ping during which network reveals count as Ping reveals.
   private let m_pingWindow: Float = 3.0;
-  // Candidates of one burst are collected this long, then decided together.
+  // Candidates of one burst are collected this long, then checked and decided.
   private let m_flushDelay: Float = 0.25;
   // Interval of the cleanup sweep (runs only while records exist).
   private let m_sweepInterval: Float = 5.0;
@@ -114,14 +121,45 @@ public class TagSystem extends ScriptableSystem {
   // Pause of optics offers after the budget turned optics candidates away.
   private let m_opticsPause: Float = 5.0;
 
+  // Frame budget (0.2.1). The same event for the same object within this many
+  // seconds is dropped (a Ping reaches a squadmate through several paths).
+  private let m_dedupeWindow: Float = 2.0;
+  private let m_maxRecent: Int32 = 64;
+  // Hook events waiting for the pump; more are dropped.
+  private let m_maxIntake: Int32 = 48;
+  private let m_intakePerFrame: Int32 = 8;
+  // Candidates of one burst (the per-Ping cap); more are dropped.
+  private let m_maxQueue: Int32 = 24;
+  private let m_acceptPerFrame: Int32 = 6;
+  // Tag and untag requests waiting for the pump, and how many go out per frame.
+  private let m_maxOps: Int32 = 64;
+  private let m_opsPerFrame: Int32 = 2;
+  private let m_maxRecords: Int32 = 48;
+  // Safety stop: the pump never runs more than this many frames in a row.
+  private let m_maxPumpFrames: Int32 = 600;
+  // Tagged objects looked at by hold stage 1.
+  private let m_maxHoldScan: Int32 = 64;
+
   private let m_settings: ref<Settings>;
+  private let m_detached: Bool;
   private let m_records: array<ref<BHRecord>>;
   private let m_intake: array<ref<BHIntake>>;
-  private let m_intakePending: Bool;
   private let m_queue: array<ref<BHCandidate>>;
+  private let m_accPing: array<ref<BHCandidate>>;
+  private let m_accOptics: array<ref<BHCandidate>>;
+  private let m_ops: array<ref<BHOp>>;
+
+  private let m_recentIds: array<EntityID>;
+  private let m_recentKinds: array<BHIntakeKind>;
+  private let m_recentTimes: array<Float>;
+
+  private let m_pumpPending: Bool;
+  private let m_inPump: Bool;
+  private let m_pumpFrames: Int32;
   private let m_flushPending: Bool;
-  private let m_tagBatch: array<ref<BHCandidate>>;
-  private let m_tagBatchPending: Bool;
+  private let m_accepting: Bool;
+  private let m_decidePending: Bool;
+  private let m_switchWait: Bool;
   private let m_sweepPending: Bool;
 
   private let m_windowEnd: Float;
@@ -135,15 +173,32 @@ public class TagSystem extends ScriptableSystem {
   private let m_holdId: DelayID;
   private let m_holdGroup: BHGroup;
 
+  // Counters for the summary lines of the debug log (reset after each line).
+  private let m_stOffers: Int32;
+  private let m_stDeduped: Int32;
+  private let m_stDropped: Int32;
+  private let m_stTagged: Int32;
+  private let m_stUntagged: Int32;
+  private let m_stSkipped: Int32;
+  private let m_stBudgetStop: Int32;
+  private let m_stFrames: Int32;
+
   public func OnAttach() {
     this.m_settings = Settings.Create();
-    BHDebug(this.m_settings, "loaded v0.2.0 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.2.1 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
   }
 
+  // The settings object is registered with Mod Settings (native). It is
+  // unregistered here, and after this no new one is registered: a late call
+  // (for example from the trace system's own detach) gets a plain default
+  // instance, so Mod Settings never keeps a listener of an ended session.
   public func OnDetach() {
+    this.m_detached = true;
+    this.ClearWork();
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
     }
+    this.m_settings = new Settings();
   }
 
   public static func Get(game: GameInstance) -> ref<TagSystem> {
@@ -152,7 +207,7 @@ public class TagSystem extends ScriptableSystem {
 
   public func GetSettings() -> ref<Settings> {
     if !IsDefined(this.m_settings) {
-      this.m_settings = Settings.Create();
+      this.m_settings = this.m_detached ? new Settings() : Settings.Create();
     }
     return this.m_settings;
   }
@@ -173,206 +228,244 @@ public class TagSystem extends ScriptableSystem {
     BHDebug(this.m_settings, msg);
   }
 
-  // A line written right before a game call. Callers check IsDebug() first so
-  // that no string is built (and no extra game call made) with the log off.
-  private func Trace(msg: String) {
-    BHLog("  > " + msg);
-  }
-
   // ---- intake: hooks hand over entity IDs only ----
 
-  // Called from the hooks, i.e. from inside vanilla callbacks. Records the ID
-  // and processes it next frame.
+  // Called from the hooks, i.e. from inside vanilla callbacks: only list work,
+  // no game call except the clock. Processed by the pump from the next frame.
   public func Offer(kind: BHIntakeKind, id: EntityID, altId: EntityID) {
     let s: ref<Settings> = this.GetSettings();
-    if !s.enabled || !EntityID.IsDefined(id) {
+    if !s.enabled || !EntityID.IsDefined(id) || !BHKindAllowed(kind, s.safeMode) {
       return;
     }
-    if !BHKindAllowed(kind, s.safeMode) {
-      if s.debugLog {
-        BHLog("safe mode: ignored " + BHKindLabel(kind) + " " + EntityID.ToDebugString(id));
-      }
+    let now: Float = this.Now();
+    if this.IsRecent(kind, id, now) {
+      this.m_stDeduped += 1;
       return;
     }
+    if ArraySize(this.m_intake) >= this.m_maxIntake {
+      this.m_stDropped += 1;
+      return;
+    }
+    this.Remember(kind, id, now);
     let item: ref<BHIntake> = new BHIntake();
     item.kind = kind;
     item.id = id;
     item.altId = altId;
     ArrayPush(this.m_intake, item);
-    if !this.m_intakePending {
-      this.m_intakePending = true;
-      let cb: ref<BHIntakeCallback> = new BHIntakeCallback();
-      cb.system = this;
-      if s.debugLog {
-        this.Trace("DelaySystem.DelayCallbackNextFrame (intake, first: " + BHKindLabel(kind) + ")");
+    this.m_stOffers += 1;
+    this.EnsurePump();
+  }
+
+  private func IsRecent(kind: BHIntakeKind, id: EntityID, now: Float) -> Bool {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_recentIds) {
+      if this.m_recentIds[i] == id && Equals(this.m_recentKinds[i], kind)
+          && BHIsRecent(now - this.m_recentTimes[i], this.m_dedupeWindow) {
+        return true;
       }
-      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+      i += 1;
+    }
+    return false;
+  }
+
+  private func Remember(kind: BHIntakeKind, id: EntityID, now: Float) {
+    if ArraySize(this.m_recentIds) >= this.m_maxRecent {
+      ArrayErase(this.m_recentIds, 0);
+      ArrayErase(this.m_recentKinds, 0);
+      ArrayErase(this.m_recentTimes, 0);
+    }
+    ArrayPush(this.m_recentIds, id);
+    ArrayPush(this.m_recentKinds, kind);
+    ArrayPush(this.m_recentTimes, now);
+  }
+
+  // ---- the pump: all deferred work, a fixed amount per frame ----
+
+  private func EnsurePump() {
+    if this.m_pumpPending {
+      return;
+    }
+    this.m_pumpPending = true;
+    let cb: ref<BHPumpCallback> = new BHPumpCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+  }
+
+  public func Pump() {
+    this.m_pumpPending = false;
+    if this.m_inPump {
+      return;
+    }
+    this.m_inPump = true;
+    let more: Bool = this.PumpStep();
+    this.m_inPump = false;
+    if !more {
+      this.m_pumpFrames = 0;
+      return;
+    }
+    this.m_pumpFrames += 1;
+    if this.m_pumpFrames > this.m_maxPumpFrames {
+      this.Debug("pump: frame limit reached, remaining work dropped");
+      this.ClearWork();
+      this.m_pumpFrames = 0;
+      return;
+    }
+    this.EnsurePump();
+  }
+
+  // One frame of work: intake first, then candidate checks, then the decision,
+  // then tag/untag requests. Returns true if more work is waiting.
+  private func PumpStep() -> Bool {
+    if !this.IsEnabled() || !IsDefined(GetPlayer(this.GetGameInstance())) {
+      this.ClearWork();
+      return false;
+    }
+    this.m_stFrames += 1;
+    if ArraySize(this.m_intake) > 0 {
+      this.IntakeChunk();
+    } else {
+      if this.m_accepting {
+        this.AcceptChunk();
+      } else {
+        if this.m_decidePending {
+          this.Decide();
+        } else {
+          if ArraySize(this.m_ops) > 0 {
+            this.OpsChunk();
+          }
+        }
+      }
+    }
+    return this.HasWork();
+  }
+
+  private func HasWork() -> Bool {
+    return ArraySize(this.m_intake) > 0 || (this.m_accepting && ArraySize(this.m_queue) > 0)
+      || this.m_decidePending || ArraySize(this.m_ops) > 0;
+  }
+
+  private func ClearWork() {
+    ArrayClear(this.m_intake);
+    ArrayClear(this.m_queue);
+    ArrayClear(this.m_accPing);
+    ArrayClear(this.m_accOptics);
+    ArrayClear(this.m_ops);
+    this.m_accepting = false;
+    this.m_decidePending = false;
+    this.m_switchWait = false;
+  }
+
+  private func IntakeChunk() {
+    let n: Int32 = BHChunk(ArraySize(this.m_intake), this.m_intakePerFrame);
+    let i: Int32 = 0;
+    while i < n && ArraySize(this.m_intake) > 0 {
+      let item: ref<BHIntake> = this.m_intake[0];
+      ArrayErase(this.m_intake, 0);
+      this.HandleIntake(item);
+      i += 1;
     }
   }
 
-  public func ProcessIntake() {
-    this.m_intakePending = false;
-    let items: array<ref<BHIntake>> = this.m_intake;
-    ArrayClear(this.m_intake);
-    if !this.IsEnabled() {
-      return;
-    }
-    for item in items {
-      switch item.kind {
-        case BHIntakeKind.NpcPing:
-          this.IntakeNpcPing(item.id);
-          break;
-        case BHIntakeKind.PingMark:
-          this.IntakePingMark(item.id);
-          break;
-        case BHIntakeKind.DevicePing:
-          this.IntakeDevicePing(item.id, item.altId);
-          break;
-        case BHIntakeKind.NetworkDevice:
-          this.IntakeNetworkDevice(item.id);
-          break;
-        case BHIntakeKind.Optics:
-          this.IntakeOptics(item.id);
-          break;
-        case BHIntakeKind.Down:
-          this.IntakeDown(item.id);
-          break;
-        default:
-          break;
-      }
+  private func HandleIntake(item: ref<BHIntake>) {
+    switch item.kind {
+      case BHIntakeKind.NpcPing:
+        this.IntakeNpcPing(item.id);
+        break;
+      case BHIntakeKind.PingMark:
+        this.IntakePingMark(item.id);
+        break;
+      case BHIntakeKind.DevicePing:
+        this.IntakeDevicePing(item.id, item.altId);
+        break;
+      case BHIntakeKind.NetworkDevice:
+        this.IntakeNetworkDevice(item.id);
+        break;
+      case BHIntakeKind.Optics:
+        this.IntakeOptics(item.id);
+        break;
+      case BHIntakeKind.Down:
+        this.IntakeDown(item.id);
+        break;
+      default:
+        break;
     }
   }
 
   // The current entity of `id`, or null if it is gone or not attached.
-  private func Resolve(id: EntityID, why: String) -> ref<GameObject> {
+  private func Resolve(id: EntityID) -> ref<GameObject> {
     if !EntityID.IsDefined(id) {
       return null;
     }
-    let dbg: Bool = this.IsDebug();
-    if dbg {
-      this.Trace(why + ": FindEntityByID " + EntityID.ToDebugString(id));
-    }
     let obj: ref<GameObject> = GameInstance.FindEntityByID(this.GetGameInstance(), id) as GameObject;
-    if !IsDefined(obj) {
-      if dbg {
-        this.Trace(why + ": gone " + EntityID.ToDebugString(id));
-      }
-      return null;
-    }
-    if dbg {
-      this.Trace(why + ": IsAttached " + EntityID.ToDebugString(id));
-    }
-    if !obj.IsAttached() {
-      if dbg {
-        this.Trace(why + ": not attached " + EntityID.ToDebugString(id));
-      }
+    if !IsDefined(obj) || !obj.IsAttached() {
       return null;
     }
     return obj;
   }
 
   // Vanilla preconditions for a tag, checked right before the tag request.
-  private func CheckTagTarget(obj: ref<GameObject>, why: String) -> Bool {
-    if !IsDefined(obj) {
+  private func CheckTagTarget(obj: ref<GameObject>) -> Bool {
+    if !IsDefined(obj) || !obj.BHIsHudTagTarget() {
       return false;
     }
-    let dbg: Bool = this.IsDebug();
-    if dbg {
-      this.Trace(why + ": BHIsHudTagTarget " + BHObjectName(obj));
-    }
-    if !obj.BHIsHudTagTarget() {
-      if dbg {
-        this.Trace(why + ": not a HUD tag target");
-      }
+    if IsDefined(obj as ScriptedPuppet) && BHIsDown(obj) {
       return false;
-    }
-    if IsDefined(obj as ScriptedPuppet) {
-      if dbg {
-        this.Trace(why + ": IsDead/IsDefeated/IsIncapacitated");
-      }
-      if BHIsDown(obj) {
-        return false;
-      }
     }
     let device: ref<Device> = obj as Device;
     if IsDefined(device) {
-      if dbg {
-        this.Trace(why + ": GetDevicePS/IsAttachedToGame");
-      }
       let ps: ref<ScriptableDeviceComponentPS> = device.GetDevicePS();
       if !IsDefined(ps) || !ps.IsAttachedToGame() {
-        if dbg {
-          this.Trace(why + ": device PS missing or not attached");
-        }
         return false;
       }
-    }
-    if dbg {
-      this.Trace(why + ": CanBeTagged");
     }
     return obj.CanBeTagged();
   }
 
-  // Tags `obj` if every precondition still holds. Returns true if requested.
-  private func TagChecked(obj: ref<GameObject>, why: String) -> Bool {
-    if !this.CheckTagTarget(obj, why) {
+  // Tags `obj` if every precondition still holds, in the same call as the
+  // checks (0.2.1). GameObject.TagObject only queues a request holding a weak
+  // reference, which the tagging system runs later, when the object may have
+  // despawned; the vanilla tag key tags at once, and so does this.
+  private func TagChecked(obj: ref<GameObject>) -> Bool {
+    if !this.CheckTagTarget(obj) || obj.IsTaggedinFocusMode() {
       return false;
     }
-    let dbg: Bool = this.IsDebug();
-    if dbg {
-      this.Trace(why + ": IsTaggedinFocusMode");
-    }
-    if obj.IsTaggedinFocusMode() {
+    let tagging: ref<FocusModeTaggingSystem> = BHGetTaggingSystem(this.GetGameInstance());
+    if !IsDefined(tagging) || !tagging.CanTag() {
       return false;
     }
-    if dbg {
-      this.Trace(why + ": GameObject.TagObject " + BHObjectName(obj));
-    }
-    GameObject.TagObject(obj);
+    tagging.BHTagNow(obj);
     return true;
   }
 
   // Untags `obj` if it is still attached and tagged. Detached objects are left
   // alone: the scanning controller keeps their tag, vanilla re-applies it when
   // they stream in again.
-  private func UntagChecked(obj: wref<GameObject>, why: String) -> Bool {
-    if !IsDefined(obj) {
+  // Also at once (0.2.1): the vanilla untag has no null or state check, so a
+  // queued request on an object that despawns before it runs reaches native
+  // code with a dead object.
+  private func UntagChecked(obj: ref<GameObject>) -> Bool {
+    if !IsDefined(obj) || !obj.IsAttached() || !obj.IsTaggedinFocusMode() {
       return false;
     }
-    let dbg: Bool = this.IsDebug();
-    if dbg {
-      this.Trace(why + ": IsAttached " + EntityID.ToDebugString(obj.GetEntityID()));
-    }
-    if !obj.IsAttached() {
-      if dbg {
-        this.Trace(why + ": skip untag, not attached");
-      }
+    let tagging: ref<FocusModeTaggingSystem> = BHGetTaggingSystem(this.GetGameInstance());
+    if !IsDefined(tagging) {
       return false;
     }
-    if dbg {
-      this.Trace(why + ": IsTaggedinFocusMode " + BHObjectName(obj));
-    }
-    if !obj.IsTaggedinFocusMode() {
-      return false;
-    }
-    if dbg {
-      this.Trace(why + ": GameObject.UntagObject " + BHObjectName(obj));
-    }
-    GameObject.UntagObject(obj);
+    tagging.BHUntagNow(obj);
     return true;
   }
 
   private func IntakeNpcPing(id: EntityID) {
-    let obj: ref<GameObject> = this.Resolve(id, "npc ping");
+    let obj: ref<GameObject> = this.Resolve(id);
     if IsDefined(obj) {
       this.OnPingSource(obj, false);
     }
   }
 
   // A squadmate marked by the player's Ping (PingMark). No window check: the
-  // status effect itself proves the Ping. The type is matched at the flush.
+  // status effect itself proves the Ping. The type is matched in the check.
   private func IntakePingMark(id: EntityID) {
-    if IsDefined(this.Resolve(id, "ping mark")) {
+    if IsDefined(this.Resolve(id)) {
       this.Enqueue(id, false);
     }
   }
@@ -380,12 +473,12 @@ public class TagSystem extends ScriptableSystem {
   // A device pinged by the player. `id` comes from the action's persistent ID
   // (the PS may have forwarded the action to another device, `altId`).
   private func IntakeDevicePing(id: EntityID, altId: EntityID) {
-    let primary: ref<GameObject> = this.Resolve(id, "device ping");
+    let primary: ref<GameObject> = this.Resolve(id);
     let primaryOk: Bool = IsDefined(primary as Device) && this.IsDevicePSAttached(primary);
     let alt: ref<GameObject>;
     let altOk: Bool = false;
     if !primaryOk {
-      alt = this.Resolve(altId, "device ping (receiver)");
+      alt = this.Resolve(altId);
       altOk = IsDefined(alt as Device) && this.IsDevicePSAttached(alt);
     }
     switch BHPickPingTarget(primaryOk, altOk) {
@@ -396,7 +489,6 @@ public class TagSystem extends ScriptableSystem {
         this.OnPingSource(alt, true);
         break;
       default:
-        this.Debug("device ping: no attached device for " + EntityID.ToDebugString(id));
         break;
     }
   }
@@ -405,9 +497,6 @@ public class TagSystem extends ScriptableSystem {
     let device: ref<Device> = obj as Device;
     if !IsDefined(device) {
       return false;
-    }
-    if this.IsDebug() {
-      this.Trace("GetDevicePS/IsAttachedToGame " + BHObjectName(obj));
     }
     let ps: ref<ScriptableDeviceComponentPS> = device.GetDevicePS();
     return IsDefined(ps) && ps.IsAttachedToGame();
@@ -419,7 +508,7 @@ public class TagSystem extends ScriptableSystem {
     if this.Now() > this.m_windowEnd {
       return;
     }
-    if IsDefined(this.Resolve(id, "network device")) {
+    if IsDefined(this.Resolve(id)) {
       this.Enqueue(id, false);
     }
   }
@@ -428,17 +517,10 @@ public class TagSystem extends ScriptableSystem {
     if this.Now() < this.m_opticsPauseUntil {
       return;
     }
-    let obj: ref<GameObject> = this.Resolve(id, "optics");
-    if !IsDefined(obj) {
-      return;
+    let obj: ref<GameObject> = this.Resolve(id);
+    if IsDefined(obj) && !obj.IsTaggedinFocusMode() {
+      this.Enqueue(id, true);
     }
-    if this.IsDebug() {
-      this.Trace("optics: IsTaggedinFocusMode " + BHObjectName(obj));
-    }
-    if obj.IsTaggedinFocusMode() {
-      return;
-    }
-    this.Enqueue(id, true);
   }
 
   // ---- Ping sources and candidates ----
@@ -461,9 +543,6 @@ public class TagSystem extends ScriptableSystem {
         this.Enqueue(id, false);
         return;
       }
-    }
-    if this.IsDebug() {
-      this.Trace("ping source: classify " + BHObjectName(obj));
     }
     let t: BHType = BHClassify(obj);
     this.m_sourceMask = this.m_sourceMask | BHGroupBit(BHGroupOf(t));
@@ -488,7 +567,8 @@ public class TagSystem extends ScriptableSystem {
     this.Offer(BHIntakeKind.Optics, obj.GetEntityID(), none);
   }
 
-  // The queue holds each ID once; a Ping offer upgrades an optics offer.
+  // The queue holds each ID once (a Ping offer upgrades an optics offer) and at
+  // most m_maxQueue candidates per burst.
   private func Enqueue(id: EntityID, optics: Bool) {
     if !EntityID.IsDefined(id) {
       return;
@@ -501,118 +581,68 @@ public class TagSystem extends ScriptableSystem {
         return;
       }
     }
+    if ArraySize(this.m_queue) >= this.m_maxQueue {
+      this.m_stDropped += 1;
+      return;
+    }
     let c: ref<BHCandidate> = new BHCandidate();
     c.id = id;
     c.optics = optics;
     ArrayPush(this.m_queue, c);
-    if !this.m_flushPending {
+    if !this.m_flushPending && !this.m_accepting {
       this.m_flushPending = true;
       let cb: ref<BHFlushCallback> = new BHFlushCallback();
       cb.system = this;
-      if this.IsDebug() {
-        this.Trace("DelaySystem.DelayCallback (flush)");
-      }
       GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_flushDelay, false);
     }
   }
 
-  // ---- flush: decide a burst of candidates ----
+  // ---- checks and decision of a burst ----
 
-  public func Flush() {
+  // The burst has been collected: start checking candidates (a few per frame).
+  public func OnFlushTimer() {
     this.m_flushPending = false;
-    let queue: array<ref<BHCandidate>> = this.m_queue;
-    ArrayClear(this.m_queue);
+    if ArraySize(this.m_queue) == 0 {
+      return;
+    }
+    let tagging: ref<FocusModeTaggingSystem> = BHGetTaggingSystem(this.GetGameInstance());
+    if !this.IsEnabled() || !IsDefined(tagging) || !tagging.CanTag() {
+      this.Debug("ping: " + IntToString(ArraySize(this.m_queue)) + " candidates dropped (tagging off, no cybereye or scanning blocked)");
+      ArrayClear(this.m_queue);
+      return;
+    }
+    this.m_accepting = true;
+    this.EnsurePump();
+  }
+
+  private func AcceptChunk() {
     let s: ref<Settings> = this.GetSettings();
-    if !s.enabled || ArraySize(queue) == 0 {
-      return;
-    }
-    let dbg: Bool = s.debugLog;
-    if dbg {
-      BHLog("flush: " + IntToString(ArraySize(queue)) + " queued");
-    }
-    let game: GameInstance = this.GetGameInstance();
-    let player: ref<PlayerPuppet> = GetPlayer(game);
-    if !IsDefined(player) {
-      return;
-    }
-    let tagging: ref<FocusModeTaggingSystem> = BHGetTaggingSystem(game);
-    if dbg {
-      this.Trace("flush: FocusModeTaggingSystem.CanTag");
-    }
-    if !IsDefined(tagging) || !tagging.CanTag() {
-      this.Debug("flush: player cannot tag (no cybereye or scanning blocked)");
-      return;
-    }
+    let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
     let now: Float = this.Now();
     let windowOpen: Bool = now <= this.m_windowEnd;
-    let ping: array<ref<BHCandidate>>;
-    let optics: array<ref<BHCandidate>>;
-    for c in queue {
-      let obj: ref<GameObject> = this.Resolve(c.id, "flush");
-      if IsDefined(obj) && this.Accept(c, obj, s, player, windowOpen, now) {
+    let n: Int32 = BHChunk(ArraySize(this.m_queue), this.m_acceptPerFrame);
+    let i: Int32 = 0;
+    while i < n && ArraySize(this.m_queue) > 0 {
+      let c: ref<BHCandidate> = this.m_queue[0];
+      ArrayErase(this.m_queue, 0);
+      let obj: ref<GameObject> = this.Resolve(c.id);
+      if IsDefined(obj) && IsDefined(player) && this.Accept(c, obj, s, player, windowOpen, now) {
         if c.optics {
-          ArrayPush(optics, c);
+          ArrayPush(this.m_accOptics, c);
         } else {
-          ArrayPush(ping, c);
+          ArrayPush(this.m_accPing, c);
         }
       }
-    }
-    ping = BHSortCandidates(ping);
-    optics = BHSortCandidates(optics);
-
-    let budget: Int32 = s.tagBudget;
-    if dbg {
-      this.Trace("flush: read TaggedObjectsList");
-    }
-    let tagged: Int32 = BHCountTagged(game);
-    // Ping: may push out our oldest auto-tags (never in safe mode).
-    let evictable: array<ref<BHRecord>> = this.EvictableRecords(now, s.safeMode);
-    let evict: Int32 = BHEvictCountMode(tagged, budget, ArraySize(ping), ArraySize(evictable), s.safeMode);
-    let evicted: Int32 = 0;
-    let i: Int32 = 0;
-    while i < evict {
-      if this.UntagChecked(evictable[i].obj, "budget") {
-        this.Debug("budget: untagged oldest auto-tag " + EntityID.ToDebugString(evictable[i].id));
-        evicted += 1;
-      }
-      this.RemoveRecord(evictable[i].id);
       i += 1;
     }
-    // New tags go out next frame, after the untags (re-checked then).
-    let n: Int32 = BHTagCount(tagged, budget, ArraySize(ping), evicted);
-    i = 0;
-    while i < n {
-      ArrayPush(this.m_tagBatch, ping[i]);
-      i += 1;
+    if ArraySize(this.m_queue) == 0 {
+      this.m_accepting = false;
+      this.m_decidePending = true;
     }
-    tagged = tagged - evicted + n;
-    // Optics: only into free slots, never pushes anything out.
-    let m: Int32 = BHTagCount(tagged, budget, ArraySize(optics), 0);
-    i = 0;
-    while i < m {
-      ArrayPush(this.m_tagBatch, optics[i]);
-      i += 1;
-    }
-    if m < ArraySize(optics) {
-      // Budget full: stop listening to optics for a while instead of
-      // re-checking the same enemies every few frames.
-      this.m_opticsPauseUntil = now + this.m_opticsPause;
-    }
-    if ArraySize(ping) > 0 || ArraySize(optics) > 0 {
-      this.Debug("flush: " + IntToString(ArraySize(ping)) + " ping / " + IntToString(ArraySize(optics))
-        + " optics candidates, to tag " + IntToString(n) + " + " + IntToString(m) + ", evicted " + IntToString(evicted)
-        + ", tags before " + IntToString(tagged - n + evicted) + " of " + IntToString(budget));
-    }
-    this.ScheduleTagBatch();
-    this.EnsureSweep();
   }
 
   private func Accept(c: ref<BHCandidate>, obj: ref<GameObject>, s: ref<Settings>, player: ref<PlayerPuppet>,
       windowOpen: Bool, now: Float) -> Bool {
-    let dbg: Bool = s.debugLog;
-    if dbg {
-      this.Trace("accept: classify " + BHObjectName(obj));
-    }
     let t: BHType = BHClassify(obj);
     c.type = t;
     if !s.IsTypeEnabled(t) {
@@ -627,28 +657,17 @@ public class TagSystem extends ScriptableSystem {
         return false;
       }
     }
-    if !this.CheckTagTarget(obj, "accept") {
+    if !this.CheckTagTarget(obj) {
       return false;
     }
-    if s.skipInactiveDevices && BHIsDeviceType(t) {
-      if dbg {
-        this.Trace("accept: device IsON/IsPowered/IsBroken");
-      }
-      if !BHIsDeviceActive(obj) {
-        return false;
-      }
-    }
-    if dbg {
-      this.Trace("accept: GetWorldPosition");
+    if s.skipInactiveDevices && BHIsDeviceType(t) && !BHIsDeviceActive(obj) {
+      return false;
     }
     let distance: Float = Vector4.Distance(player.GetWorldPosition(), obj.GetWorldPosition());
     if s.maxDistance > 0.0 && distance > s.maxDistance {
       return false;
     }
     c.distance = distance;
-    if dbg {
-      this.Trace("accept: IsTaggedinFocusMode");
-    }
     if obj.IsTaggedinFocusMode() {
       // Already tagged. A new Ping refreshes the lifetime of our own auto-tag.
       let rec: ref<BHRecord> = this.FindRecord(c.id);
@@ -660,65 +679,69 @@ public class TagSystem extends ScriptableSystem {
     return true;
   }
 
-  private func ScheduleTagBatch() {
-    if this.m_tagBatchPending || ArraySize(this.m_tagBatch) == 0 {
+  // Budget decision for the accepted candidates. No object lookups here: the
+  // untag and tag requests are queued and applied a few per frame, each one
+  // checked again right before it goes out.
+  private func Decide() {
+    this.m_decidePending = false;
+    let ping: array<ref<BHCandidate>> = BHSortCandidates(this.m_accPing);
+    let optics: array<ref<BHCandidate>> = BHSortCandidates(this.m_accOptics);
+    ArrayClear(this.m_accPing);
+    ArrayClear(this.m_accOptics);
+    if ArraySize(ping) == 0 && ArraySize(optics) == 0 {
+      this.LogSummary("ping: nothing new to tag");
       return;
     }
-    this.m_tagBatchPending = true;
-    let cb: ref<BHTagBatchCallback> = new BHTagBatchCallback();
-    cb.system = this;
-    if this.IsDebug() {
-      this.Trace("DelaySystem.DelayCallbackNextFrame (tag batch)");
-    }
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
-  }
-
-  public func ApplyTagBatch() {
-    this.m_tagBatchPending = false;
-    let batch: array<ref<BHCandidate>> = this.m_tagBatch;
-    ArrayClear(this.m_tagBatch);
-    if !this.IsEnabled() {
-      return;
-    }
+    let s: ref<Settings> = this.GetSettings();
+    let game: GameInstance = this.GetGameInstance();
     let now: Float = this.Now();
-    for c in batch {
-      let obj: ref<GameObject> = this.Resolve(c.id, "tag");
-      if IsDefined(obj) && this.TagChecked(obj, "tag") {
-        let rec: ref<BHRecord> = this.FindRecord(c.id);
-        if !IsDefined(rec) {
-          rec = new BHRecord();
-          rec.id = c.id;
-          ArrayPush(this.m_records, rec);
-        }
-        rec.type = c.type;
-        rec.time = now;
-        this.Debug("tag " + BHObjectName(obj) + (c.optics ? " (optics)" : " (ping)"));
-      }
+    let budget: Int32 = BHClampBudget(s.tagBudget);
+    // Tags still waiting in the queue count as placed.
+    let tagged: Int32 = BHCountTagged(game) + this.CountOps(false);
+    let evictable: array<ref<BHRecord>> = this.EvictableRecords(now, s.safeMode, s.replaceOldest);
+    let evict: Int32 = BHEvictCountFull(tagged, budget, ArraySize(ping), ArraySize(evictable), s.safeMode,
+      s.replaceOldest);
+    let i: Int32 = 0;
+    while i < evict {
+      this.PushOp(evictable[i].id, true, evictable[i].type, false, false);
+      this.RemoveRecord(evictable[i].id);
+      i += 1;
     }
+    let n: Int32 = BHTagCount(tagged, budget, ArraySize(ping), evict);
+    i = 0;
+    while i < n {
+      this.PushOp(ping[i].id, false, ping[i].type, false, true);
+      i += 1;
+    }
+    let after: Int32 = tagged - evict + n;
+    // Optics: only into free slots, never pushes anything out.
+    let m: Int32 = BHTagCount(after, budget, ArraySize(optics), 0);
+    i = 0;
+    while i < m {
+      this.PushOp(optics[i].id, false, optics[i].type, true, true);
+      i += 1;
+    }
+    if m < ArraySize(optics) {
+      // Budget full: stop listening to optics for a while instead of
+      // re-checking the same enemies every few frames.
+      this.m_opticsPauseUntil = now + this.m_opticsPause;
+    }
+    this.Debug("ping: " + IntToString(ArraySize(ping)) + " ping / " + IntToString(ArraySize(optics))
+      + " optics candidates, to tag " + IntToString(n) + " + " + IntToString(m) + ", to untag " + IntToString(evict)
+      + ", tags " + IntToString(tagged) + " of " + IntToString(budget));
     this.EnsureSweep();
   }
 
-  // Our auto-tags that are attached and still tagged, oldest first. Records
-  // refreshed in this flush (time == now) are not pushed out for their own Ping.
-  // Safe mode never evicts, so nothing is looked up.
-  private func EvictableRecords(now: Float, safeMode: Bool) -> array<ref<BHRecord>> {
+  // Our auto-tags older than this decision, oldest first, without lookups (the
+  // untag request checks the object). Empty unless replacing is allowed.
+  private func EvictableRecords(now: Float, safeMode: Bool, replaceOldest: Bool) -> array<ref<BHRecord>> {
     let out: array<ref<BHRecord>>;
-    if safeMode {
+    if safeMode || !replaceOldest {
       return out;
     }
-    let dbg: Bool = this.IsDebug();
     for rec in this.m_records {
       if rec.time < now {
-        let obj: ref<GameObject> = this.Resolve(rec.id, "evictable");
-        if IsDefined(obj) {
-          if dbg {
-            this.Trace("evictable: IsTaggedinFocusMode " + BHObjectName(obj));
-          }
-          if obj.IsTaggedinFocusMode() {
-            rec.obj = obj;
-            ArrayPush(out, rec);
-          }
-        }
+        ArrayPush(out, rec);
       }
     }
     // insertion sort by time, ascending
@@ -734,6 +757,157 @@ public class TagSystem extends ScriptableSystem {
       i += 1;
     }
     return out;
+  }
+
+  // ---- tag and untag requests ----
+
+  // Queues a request. An older request for the same object is replaced (an
+  // untag after a queued tag cancels the tag, and the other way round).
+  private func PushOp(id: EntityID, untag: Bool, type: BHType, optics: Bool, record: Bool) {
+    if !EntityID.IsDefined(id) {
+      return;
+    }
+    let i: Int32 = ArraySize(this.m_ops) - 1;
+    while i >= 0 {
+      if this.m_ops[i].id == id {
+        ArrayErase(this.m_ops, i);
+      }
+      i -= 1;
+    }
+    if ArraySize(this.m_ops) >= this.m_maxOps {
+      this.m_stDropped += 1;
+      return;
+    }
+    let op: ref<BHOp> = new BHOp();
+    op.id = id;
+    op.untag = untag;
+    op.type = type;
+    op.optics = optics;
+    op.record = record;
+    ArrayPush(this.m_ops, op);
+    this.EnsurePump();
+  }
+
+  private func CountOps(untag: Bool) -> Int32 {
+    let n: Int32 = 0;
+    for op in this.m_ops {
+      if Equals(op.untag, untag) {
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  private func DropTagOps() -> Int32 {
+    let n: Int32 = 0;
+    let i: Int32 = ArraySize(this.m_ops) - 1;
+    while i >= 0 {
+      if !this.m_ops[i].untag {
+        ArrayErase(this.m_ops, i);
+        n += 1;
+      }
+      i -= 1;
+    }
+    return n;
+  }
+
+  // One frame of requests: up to m_opsPerFrame of the same kind as the first
+  // one; one empty frame after untags before tags; the tag count is read again
+  // before each frame of tags and tagging stops at the budget.
+  private func OpsChunk() {
+    if this.m_switchWait {
+      this.m_switchWait = false;
+      return;
+    }
+    let s: ref<Settings> = this.GetSettings();
+    let game: GameInstance = this.GetGameInstance();
+    let untag: Bool = this.m_ops[0].untag;
+    let budget: Int32 = BHClampBudget(s.tagBudget);
+    let tagged: Int32 = 0;
+    if !untag {
+      tagged = BHCountTagged(game);
+    }
+    let now: Float = this.Now();
+    let full: Bool = false;
+    let done: Int32 = 0;
+    while done < this.m_opsPerFrame && !full && ArraySize(this.m_ops) > 0 && Equals(this.m_ops[0].untag, untag) {
+      let op: ref<BHOp> = this.m_ops[0];
+      if untag {
+        ArrayErase(this.m_ops, 0);
+        this.ApplyUntag(op);
+      } else {
+        if tagged >= budget {
+          full = true;
+        } else {
+          ArrayErase(this.m_ops, 0);
+          if this.ApplyTag(op, now) {
+            tagged += 1;
+          }
+        }
+      }
+      done += 1;
+    }
+    if full {
+      this.m_stBudgetStop += this.DropTagOps();
+    }
+    if untag && ArraySize(this.m_ops) > 0 && !this.m_ops[0].untag {
+      this.m_switchWait = true;
+    }
+    if ArraySize(this.m_ops) == 0 {
+      this.LogSummary("ping: requests done");
+    }
+  }
+
+  private func ApplyTag(op: ref<BHOp>, now: Float) -> Bool {
+    let obj: ref<GameObject> = this.Resolve(op.id);
+    if !IsDefined(obj) || !this.TagChecked(obj) {
+      this.m_stSkipped += 1;
+      return false;
+    }
+    this.m_stTagged += 1;
+    if op.record {
+      let rec: ref<BHRecord> = this.FindRecord(op.id);
+      if !IsDefined(rec) && ArraySize(this.m_records) < this.m_maxRecords {
+        rec = new BHRecord();
+        rec.id = op.id;
+        ArrayPush(this.m_records, rec);
+      }
+      if IsDefined(rec) {
+        rec.type = op.type;
+        rec.time = now;
+      }
+      this.EnsureSweep();
+    }
+    return true;
+  }
+
+  private func ApplyUntag(op: ref<BHOp>) {
+    let obj: ref<GameObject> = this.Resolve(op.id);
+    if IsDefined(obj) && this.UntagChecked(obj) {
+      this.m_stUntagged += 1;
+    } else {
+      this.m_stSkipped += 1;
+    }
+  }
+
+  // One summary line with the counters since the last one (debug log only).
+  private func LogSummary(head: String) {
+    if this.IsDebug() && (this.m_stOffers > 0 || this.m_stTagged > 0 || this.m_stUntagged > 0
+        || this.m_stSkipped > 0 || this.m_stDeduped > 0 || this.m_stDropped > 0 || this.m_stBudgetStop > 0) {
+      BHLog(head + ": events " + IntToString(this.m_stOffers) + " (+" + IntToString(this.m_stDeduped)
+        + " repeated, " + IntToString(this.m_stDropped) + " over the caps), tagged " + IntToString(this.m_stTagged)
+        + ", untagged " + IntToString(this.m_stUntagged) + ", skipped " + IntToString(this.m_stSkipped)
+        + ", stopped at budget " + IntToString(this.m_stBudgetStop) + ", frames " + IntToString(this.m_stFrames)
+        + ", auto-tags " + IntToString(ArraySize(this.m_records)));
+    }
+    this.m_stOffers = 0;
+    this.m_stDeduped = 0;
+    this.m_stDropped = 0;
+    this.m_stTagged = 0;
+    this.m_stUntagged = 0;
+    this.m_stSkipped = 0;
+    this.m_stBudgetStop = 0;
+    this.m_stFrames = 0;
   }
 
   // ---- records ----
@@ -777,43 +951,34 @@ public class TagSystem extends ScriptableSystem {
     this.m_sweepPending = true;
     let cb: ref<BHSweepCallback> = new BHSweepCallback();
     cb.system = this;
-    if this.IsDebug() {
-      this.Trace("DelaySystem.DelayCallback (sweep)");
-    }
     GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_sweepInterval, false);
   }
 
   // Drops records whose object is gone, detached or was untagged by other
-  // means, and removes auto-tags that expired or are far away (before they
-  // stream out, because a tag of an unloaded object cannot be removed by script).
+  // means, and queues untags of auto-tags that expired or are far away (before
+  // they stream out, because a tag of an unloaded object cannot be removed by
+  // script). At most m_maxRecords records.
   public func Sweep() {
     this.m_sweepPending = false;
     let s: ref<Settings> = this.GetSettings();
-    let dbg: Bool = s.debugLog;
-    let game: GameInstance = this.GetGameInstance();
-    let player: ref<PlayerPuppet> = GetPlayer(game);
+    let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
+    if !IsDefined(player) {
+      return; // no game session (main menu, loading): the records die with the system
+    }
     let now: Float = this.Now();
+    let untags: Int32 = 0;
     let i: Int32 = ArraySize(this.m_records) - 1;
     while i >= 0 {
       let rec: ref<BHRecord> = this.m_records[i];
       if rec.time > now {
         rec.time = now; // the clock restarted (for example after loading a save)
       }
-      let obj: ref<GameObject> = this.Resolve(rec.id, "sweep");
+      let obj: ref<GameObject> = this.Resolve(rec.id);
       let found: Bool = IsDefined(obj);
-      let tagged: Bool = false;
-      if found {
-        if dbg {
-          this.Trace("sweep: IsTaggedinFocusMode " + BHObjectName(obj));
-        }
-        tagged = obj.IsTaggedinFocusMode();
-      }
+      let tagged: Bool = found && obj.IsTaggedinFocusMode();
       let expired: Bool = BHIsExpired(now - rec.time, s.autoTagLifetime);
       let far: Bool = false;
-      if found && tagged && !expired && IsDefined(player) {
-        if dbg {
-          this.Trace("sweep: GetWorldPosition");
-        }
+      if found && tagged && !expired {
         far = BHIsOutOfRange(Vector4.Distance(player.GetWorldPosition(), obj.GetWorldPosition()), s.maxDistance);
       }
       switch BHSweepDecision(found, tagged, expired, far, s.safeMode) {
@@ -821,21 +986,24 @@ public class TagSystem extends ScriptableSystem {
           ArrayErase(this.m_records, i);
           break;
         case 2:
-          this.Debug((expired ? "lifetime" : "distance") + ": untag " + BHObjectName(obj));
-          this.UntagChecked(obj, "sweep");
+          this.PushOp(rec.id, true, rec.type, false, false);
           ArrayErase(this.m_records, i);
+          untags += 1;
           break;
         default:
           break;
       }
       i -= 1;
     }
+    if untags > 0 {
+      this.Debug("sweep: " + IntToString(untags) + " auto-tag(s) expired or far away, untag queued");
+    }
     this.EnsureSweep();
   }
 
   // An NPC died or was defeated, a camera or turret was turned off, or an
   // access point was breached. Called from inside the vanilla death and device
-  // callbacks, so it is handled next frame.
+  // callbacks, so it is handled by the pump.
   public func OnObjectDown(obj: wref<GameObject>) {
     if !IsDefined(obj) {
       return;
@@ -849,24 +1017,17 @@ public class TagSystem extends ScriptableSystem {
     let isAuto: Bool = this.HasRecord(id);
     switch s.onDeath {
       case BHDeathPolicy.RemoveAll:
-        this.UntagDown(id, isAuto);
+        this.PushOp(id, true, BHType.Other, false, false);
         this.RemoveRecord(id);
         break;
       case BHDeathPolicy.AutoOnly:
         if isAuto {
-          this.UntagDown(id, isAuto);
+          this.PushOp(id, true, BHType.Other, false, false);
           this.RemoveRecord(id);
         }
         break;
       default:
         break;
-    }
-  }
-
-  private func UntagDown(id: EntityID, isAuto: Bool) {
-    let obj: ref<GameObject> = this.Resolve(id, "down");
-    if IsDefined(obj) && this.UntagChecked(obj, "down") {
-      this.Debug("down: untag " + BHObjectName(obj) + (isAuto ? " (auto)" : " (manual)"));
     }
   }
 
@@ -890,31 +1051,21 @@ public class TagSystem extends ScriptableSystem {
     let cb: ref<BHRetagCallback> = new BHRetagCallback();
     cb.system = this;
     cb.id = id;
-    if this.IsDebug() {
-      this.Trace("DelaySystem.DelayCallback (re-tag " + EntityID.ToDebugString(id) + ")");
-    }
     GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_retagDelay, false);
   }
 
+  // Queued like any other tag: checked right before the request, and only if
+  // the budget has room in that frame.
   public func Retag(id: EntityID) {
     if !this.WantsAutoTagState() {
       return;
     }
-    let obj: ref<GameObject> = this.Resolve(id, "re-tag");
-    if !IsDefined(obj) {
-      return;
+    let rec: ref<BHRecord> = this.FindRecord(id);
+    let type: BHType = BHType.Enemy;
+    if IsDefined(rec) {
+      type = rec.type;
     }
-    let s: ref<Settings> = this.GetSettings();
-    if s.debugLog {
-      this.Trace("re-tag: read TaggedObjectsList");
-    }
-    if BHCountTagged(this.GetGameInstance()) >= s.tagBudget {
-      this.Debug("re-tag skipped, budget full: " + BHObjectName(obj));
-      return;
-    }
-    if this.TagChecked(obj, "re-tag") {
-      this.Debug("re-tag after AutoTag effect: " + BHObjectName(obj));
-    }
+    this.PushOp(id, false, type, false, IsDefined(rec));
   }
 
   // ---- hold to untag ----
@@ -944,9 +1095,6 @@ public class TagSystem extends ScriptableSystem {
     cb.system = this;
     cb.token = this.m_holdToken;
     cb.stage = stage;
-    if this.IsDebug() {
-      this.Trace("DelaySystem.DelayCallback (hold stage " + IntToString(stage) + ")");
-    }
     // Real time: a hold is not slowed down by time dilation.
     this.m_holdId = GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, delay, false);
     this.m_holdPending = true;
@@ -956,9 +1104,6 @@ public class TagSystem extends ScriptableSystem {
   // running (OnHoldStage clears m_holdPending first).
   private func CancelHold() {
     if this.m_holdPending {
-      if this.IsDebug() {
-        this.Trace("DelaySystem.CancelCallback (hold)");
-      }
       GameInstance.GetDelaySystem(this.GetGameInstance()).CancelCallback(this.m_holdId);
     }
     this.m_holdPending = false;
@@ -983,7 +1128,7 @@ public class TagSystem extends ScriptableSystem {
     if stage == 1 {
       if NotEquals(this.m_holdGroup, BHGroup.None) {
         let n: Int32 = this.UntagGroup(this.m_holdGroup);
-        this.Debug("hold stage 1: untagged " + IntToString(n) + " " + BHGroupLabel(this.m_holdGroup));
+        this.Debug("hold stage 1: untag " + IntToString(n) + " " + BHGroupLabel(this.m_holdGroup) + " queued");
         this.ShowMessage("Untagged " + IntToString(n) + " " + BHGroupLabel(this.m_holdGroup)
           + ". Keep holding to untag everything.");
       } else {
@@ -994,10 +1139,9 @@ public class TagSystem extends ScriptableSystem {
     }
     let tagging: ref<FocusModeTaggingSystem> = BHGetTaggingSystem(game);
     let total: Int32 = BHCountTagged(game);
+    // Queued requests would re-tag or untag after the untag-all: drop them.
+    this.ClearWork();
     if IsDefined(tagging) {
-      if s.debugLog {
-        this.Trace("hold stage 2: FocusModeTaggingSystem.RequestUntagAll");
-      }
       tagging.RequestUntagAll();
     }
     ArrayClear(this.m_records);
@@ -1006,21 +1150,20 @@ public class TagSystem extends ScriptableSystem {
     this.ShowMessage("Untagged everything (" + IntToString(total) + ").");
   }
 
-  // Untags every tagged object of `group`, manual tags included.
+  // Queues an untag for every tagged object of `group`, manual tags included.
   private func UntagGroup(group: BHGroup) -> Int32 {
-    if this.IsDebug() {
-      this.Trace("hold stage 1: read TaggedObjectsList");
-    }
     let list: array<wref<GameObject>> = BHGetTaggedList(this.GetGameInstance());
     let n: Int32 = 0;
-    for obj in list {
+    let i: Int32 = 0;
+    while i < ArraySize(list) && i < this.m_maxHoldScan {
+      let obj: wref<GameObject> = list[i];
       if IsDefined(obj) && obj.IsAttached() && Equals(BHGroupOf(BHClassify(obj)), group) {
         let id: EntityID = obj.GetEntityID();
-        if this.UntagChecked(obj, "hold stage 1") {
-          n += 1;
-        }
+        this.PushOp(id, true, BHType.Other, false, false);
         this.RemoveRecord(id);
+        n += 1;
       }
+      i += 1;
     }
     return n;
   }
@@ -1035,9 +1178,6 @@ public class TagSystem extends ScriptableSystem {
     msg.duration = 2.0;
     msg.message = text;
     msg.type = SimpleMessageType.Undefined;
-    if this.IsDebug() {
-      this.Trace("UI_Notifications.OnscreenMessage SetVariant");
-    }
     GameInstance.GetBlackboardSystem(this.GetGameInstance())
       .Get(GetAllBlackboardDefs().UI_Notifications)
       .SetVariant(GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, ToVariant(msg), true);
@@ -1045,6 +1185,23 @@ public class TagSystem extends ScriptableSystem {
 }
 
 // ---- helpers ----
+
+// The vanilla tag and untag steps (FocusModeTaggingSystem.TagObject/UntagObject,
+// private), run at once like the vanilla tag key does, instead of the queued
+// request of GameObject.TagObject/UntagObject. Callers check the object first.
+@addMethod(FocusModeTaggingSystem)
+public final func BHTagNow(target: ref<GameObject>) {
+  if IsDefined(target) && target.IsAttached() {
+    this.TagObject(target);
+  }
+}
+
+@addMethod(FocusModeTaggingSystem)
+public final func BHUntagNow(target: ref<GameObject>) {
+  if IsDefined(target) && target.IsAttached() {
+    this.UntagObject(target);
+  }
+}
 
 public func BHGetTaggingSystem(game: GameInstance) -> ref<FocusModeTaggingSystem> {
   return GameInstance.GetScriptableSystemsContainer(game).Get(n"FocusModeTaggingSystem") as FocusModeTaggingSystem;

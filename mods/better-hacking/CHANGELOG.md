@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+Crash and hitch hardening of the Ping path (issue #19: the game crashed again after Pings with 0.2.0, at a different
+place each time, and movement and shadows hitched around Pings). Compile-checked and unit-tested, not yet tested in
+the game.
+
+- **Tag and untag at once, like the tag key.** The mod used `GameObject.TagObject`/`UntagObject`, which only queue a
+  request holding a weak reference; the tagging system ran it later, when the object could have despawned (the
+  vanilla untag has no null or state check and hands the object straight to native code). The mod now runs the
+  vanilla tag and untag steps itself, in the same call as its checks (exists, attached, HUD tag target, not dead,
+  defeated or about to die, device state attached).
+- **Work spread over frames.** One Ping reaches the whole squad and network, so dozens of events arrive within a
+  frame or two. All work now runs in one callback, one step per frame: at most 8 events, 6 candidate checks or 2
+  tag/untag requests per frame; tags and untags never in the same frame, with one empty frame in between.
+- **Repeats dropped, everything capped.** The same event for the same object within 2 s counts once. At most 48
+  waiting events, 24 candidates per Ping, 64 waiting requests and 48 auto-tag records; the callback chain stops after
+  600 frames in a row.
+- **Never above the budget.** The tag count is read again before every frame of tags; tagging stops at the budget
+  (also when tags were added by hand in between). The budget is clamped to 4..32.
+- **Replace oldest auto-tags** is now a setting (Limits) and **off by default**: new auto-tags only go into free
+  slots. It was the riskiest part (untagging objects the player is not looking at, in the middle of a Ping burst).
+- Death, defeat, the lifetime/distance sweep, re-tag after EMP and hold stage 1 queue their requests through the same
+  per-frame path.
+- Debug log: no line per object or per game call any more (0.2.0 wrote hundreds per Ping). Per Ping: the Ping
+  source, the decision (candidates, to tag, to untag, tags of budget) and a summary when the requests are done
+  (events, repeats, over the caps, tagged, untagged, skipped, stopped at the budget, frames).
+- The settings object is no longer registered with Mod Settings again after the session ended.
+
 ## 0.2.0 (unreleased)
 
 Feature set 2: trace and detection options (issue #11). Compile-checked and unit-tested, not yet tested in the game.

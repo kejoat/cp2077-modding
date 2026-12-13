@@ -225,12 +225,49 @@ public func BHIsOutOfRange(distance: Float, maxDistance: Float) -> Bool {
   return distance > 2.0 * maxDistance;
 }
 
-// Same as BHEvictCount, but safe mode never removes a tag to make room.
-public func BHEvictCountMode(tagged: Int32, budget: Int32, wanted: Int32, evictable: Int32, safeMode: Bool) -> Int32 {
-  if safeMode {
+// Same as BHEvictCount, but nothing is removed to make room unless "Replace
+// oldest auto-tags" is on (default off since 0.2.1), and never in safe mode.
+public func BHEvictCountFull(tagged: Int32, budget: Int32, wanted: Int32, evictable: Int32, safeMode: Bool,
+    replaceOldest: Bool) -> Int32 {
+  if safeMode || !replaceOldest {
     return 0;
   }
   return BHEvictCount(tagged, budget, wanted, evictable);
+}
+
+// ---- frame budget (0.2.1, mirrored in tests/tagging_ref.py) ----
+
+// How many items one frame takes from a list of `remaining` (at least 1 per
+// frame while something is left, so the work always ends).
+public func BHChunk(remaining: Int32, perFrame: Int32) -> Int32 {
+  if remaining <= 0 {
+    return 0;
+  }
+  let n: Int32 = perFrame;
+  if n < 1 {
+    n = 1;
+  }
+  if remaining < n {
+    return remaining;
+  }
+  return n;
+}
+
+// An event seen `age` seconds ago repeats it if the age is within the window.
+// A negative age (the clock restarted after loading a save) never matches.
+public func BHIsRecent(age: Float, window: Float) -> Bool {
+  return age >= 0.0 && age < window;
+}
+
+// The tag budget as used: the slider range 4..32, whatever the stored value.
+public func BHClampBudget(budget: Int32) -> Int32 {
+  if budget < 4 {
+    return 4;
+  }
+  if budget > 32 {
+    return 32;
+  }
+  return budget;
 }
 
 // What hooks hand to the tag system. Hooks only record the entity ID; the
@@ -244,7 +281,8 @@ enum BHIntakeKind {
   Down = 5,
 }
 
-// Safe mode keeps only the NPC Ping path and the death/defeat cleanup.
+// Safe mode keeps only the NPC Ping path and the death/defeat cleanup (the
+// tag key's hold stages are not intake and stay on).
 public func BHKindAllowed(kind: BHIntakeKind, safeMode: Bool) -> Bool {
   if !safeMode {
     return true;
@@ -365,5 +403,10 @@ public func BHIsDown(obj: wref<GameObject>) -> Bool {
   if !IsDefined(puppet) {
     return false;
   }
-  return puppet.IsDead() || ScriptedPuppet.IsDefeated(puppet) || puppet.IsIncapacitated();
+  if puppet.IsDead() || ScriptedPuppet.IsDefeated(puppet) || puppet.IsIncapacitated() {
+    return true;
+  }
+  // About to die or be defeated (the death or defeat is already decided).
+  let npc: ref<NPCPuppet> = obj as NPCPuppet;
+  return IsDefined(npc) && npc.IsAboutToDieOrDefeated();
 }

@@ -11,9 +11,10 @@ Hacking quality-of-life for Cyberpunk 2077. Two feature sets, each with its own 
 
 Pure redscript; all options are in Mod Settings.
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. In the first game test
-0.1.0 crashed the game after some Pings (issue #19); 0.1.1 is hardened against it but not yet confirmed in the game
-(see Known issues). The trace options (0.2.0) are not tested in the game yet.
+Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 and 0.2.0 crashed
+the game after some Pings (issue #19); 0.2.1 reworks the Ping path (immediate, checked tag requests, work spread over
+frames, repeats dropped, hard caps) but is not yet confirmed in the game (see Known issues). The trace options are
+not tested in the game yet.
 
 ## Features
 
@@ -24,8 +25,9 @@ Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51
 - Only a real Ping by you counts. Hovering the scanner over a network, the Intelligence perk's ping aura and pings by
   enemies never tag anything.
 - **Tag budget** (default 16). The game draws only about 16 tag markers at 4K (about 32 at 1440p and below); more
-  tags turn into "ghost tags" without an arrow. When the budget is full, a new Ping removes the **oldest auto-tags**
-  first. **Manual tags are never removed** by the budget.
+  tags turn into "ghost tags" without an arrow. The mod never tags beyond the budget; the tag count is checked again
+  right before each tag. With **Replace oldest auto-tags** on (off by default), a new Ping removes the oldest
+  auto-tags to make room. **Manual tags are never removed** by the budget.
 - **Auto-tag lifetime** (default 2 minutes, 0.5-minute steps, or "until gone"). Pinging an auto-tagged target again
   restarts its lifetime. Manual tags never expire.
 - **On death or defeat:** remove all tags (default), remove only auto-tags, or keep all. Also applies to cameras and
@@ -96,7 +98,7 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Ping, tags and the tag key behave as in vanilla. Auto-tags already placed still expire |
-| General | Safe mode | off | For crash hunting: only Pings on NPCs tag (into free budget slots), death or defeat untags; everything else that tags or untags in the background is off (see Known issues) |
+| General | Safe mode | off | For crash hunting; see "Safe mode" below |
 | Ping auto-tag | Enemies | on | Pinging an enemy tags the enemies the Ping reveals |
 | Ping auto-tag | Netrunners | on | Pinging a netrunner tags the netrunners the Ping reveals |
 | Ping auto-tag | Cameras | on | Pinging a camera tags the cameras of its network |
@@ -106,6 +108,7 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Ping auto-tag | Skip inactive devices | on | Devices that are off or without power are not auto-tagged |
 | Ping auto-tag | Optics auto-tag | off | Also tag enemies revealed by optics; never pushes out older tags |
 | Limits | Tag budget | 16 | 4 to 32. Most tags in total, manual tags included. 16 is safe at 4K, 32 at 1440p and below |
+| Limits | Replace oldest auto-tags | off | When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: only free slots are used |
 | Limits | Auto-tag distance (m) | 50 | 0 to 100 in steps of 5, 0 = no limit |
 | Limits | Auto-tag lifetime (min) | 2 | 0 to 10 in steps of 0.5, 0 = until gone |
 | Limits | On death or defeat | Remove all tags | Remove all tags / Remove auto-tags only / Keep all tags |
@@ -130,17 +133,33 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 
 "Devices" in the hold stage means access points and other devices together.
 
+### Safe mode
+
+A switch for narrowing down a crash. With safe mode **on**:
+
+| Still works | Off |
+| --- | --- |
+| Pings on NPCs (enemies, netrunners) tag their squad, into free budget slots only | Device Pings and network reveals (cameras, turrets, access points, other devices are not auto-tagged) |
+| Death, defeat, cameras/turrets turned off and breached access points untag (per "On death or defeat") | Optics auto-tag |
+| The tag key and both hold stages | Re-tag after EMP (and the tag-state check it needs in the status-effect hook) |
+| Trace time multiplier | Replacing old auto-tags to make room (even with the setting on) |
+| | The lifetime and distance cleanup: auto-tags stay until death, defeat or the tag key removes them |
+| | Suspicion mode (the trace is vanilla apart from the multiplier) |
+
+The per-frame limits, repeat filter and caps apply in both modes.
+
 Cap 100 is not offered: with all steps at 100 and decay 0, suspicion mode behaves like the vanilla trace except that
 a loud hack does not jump the bar; to get the vanilla trace, turn suspicion mode off.
 
 ## Known issues
 
-- **Game crash after Ping (issue #19, 0.1.0).** With 0.1.0 the game crashed after some Pings (about every second or
-  third, once on a satellite dish): an access violation (null read) inside the game exe, gone with the mod switched
-  off. 0.1.1 removes every path found that could hand the game an object in a bad state (details in DESIGN.md,
-  "Crash analysis"), but the exact call is not confirmed yet. If it still crashes:
+- **Game crash after Ping (issue #19).** 0.1.0 and 0.2.0 crashed the game after some Pings (about every second or
+  third, once on a satellite dish), each time at a different place in the game exe (a null read, a null write, a
+  jump to a bad address), which points to an object used after the game freed it. Gone with the mod switched off.
+  0.2.1 removes the queued tag requests that could outlive their object, spreads the work over frames and caps it
+  (details in DESIGN.md, "Ping path audit"), but the fix is not confirmed yet. If it still crashes:
   1. Turn on **Debug log** (needs Red File System and Codeware for the file), reproduce the crash and attach
-     `<game folder>/r6/storages/BetterHacking/debug.log`. Its last lines name the last game call the mod made.
+     `<game folder>/r6/storages/BetterHacking/debug.log`. Its last lines show the last Ping and what was decided.
   2. Turn on **Safe mode** and Ping again. If the crash is gone, it is in the device, optics, re-tag or background
      untag paths; if it stays, it is in NPC Ping tagging itself.
 - In safe mode a Ping on a device tags nothing, but the guards that the device's Ping reaches can be tagged as if they
@@ -186,7 +205,9 @@ Tagging:
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/better-hacking.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `better-hacking.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/BetterHacking/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
-- A bug report should include the debug log of one Ping (turn on Debug log first) and the game version.
+- A bug report should include the debug log of one Ping (turn on Debug log first) and the game version. Per Ping
+  the log has a few lines: the Ping source, the decision (`ping: N ping / M optics candidates, to tag ..., to untag
+  ..., tags T of B`) and a summary (`ping: requests done: events ..., repeated ..., over the caps ..., tagged ...`).
 
 ## Credits
 
@@ -198,7 +219,10 @@ Tagging:
 ## For developers
 
 - `tests/tagging_ref.py` is a reference model of the pure decision logic (type classification, Ping window, budget
-  eviction, hold stages, lifetime) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror.
+  eviction, hold stages, lifetime) and of the per-frame scheduler (repeat filter, caps, request order, budget
+  re-check) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror (`test_tagging.py`,
+  `test_pump.py`). `test_loop_audit.py` scans the scripts for unbounded loops, work inside hooks, stored engine
+  objects and settings writes.
   `tests/trace_ref.py` does the same for the trace logic in `TraceLogic.reds` (rate, ceiling steps, the tick). Run the
   tests from the repository root: `python -I -m unittest discover -s mods/better-hacking/tests`.
 - Design and research notes: [DESIGN.md](DESIGN.md).

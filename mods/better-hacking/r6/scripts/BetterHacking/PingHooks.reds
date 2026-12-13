@@ -5,7 +5,10 @@
 // calling the original) and @addField. Nothing is tagged inside these events,
 // and no object reference is kept: the hooks hand the entity ID to the tag
 // system, which looks the object up again one frame later, outside the vanilla
-// callback (crash hardening, 0.1.1). Names checked against the 2.51 bundle.
+// callback (crash hardening, 0.1.1). One Ping fans out to the whole squad and
+// network, so these hooks fire dozens of times within a frame or two: they
+// write no log lines (0.2.1) and the tag system drops repeats and caps the
+// list. Names checked against the 2.51 bundle.
 
 module BetterHacking
 
@@ -37,9 +40,6 @@ protected cb func OnStatusEffectApplied(evt: ref<ApplyStatusEffectEvent>) -> Boo
       }
       this.bhAutoTagStack += 1;
     }
-  }
-  if isPing {
-    BHTrace(this.GetGame(), "NPCPuppet.OnStatusEffectApplied Ping, before wrapped", this);
   }
   let result: Bool = wrappedMethod(evt);
   if isPing && evt.isNewApplication && !ArrayContains(tags, n"Int60_Ping") {
@@ -98,9 +98,6 @@ public func BHOnNpcPingEffect(npc: ref<NPCPuppet>, instigator: EntityID, isMark:
 protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
   let executor: wref<GameObject> = evt.GetExecutor();
   let byPlayer: Bool = IsDefined(executor) && executor.IsPlayer();
-  if byPlayer {
-    BHTrace(this.GetGame(), "Device.OnActionPing by player, before wrapped", this);
-  }
   let result: Bool = wrappedMethod(evt);
   if byPlayer {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
@@ -116,9 +113,6 @@ protected cb func OnActionPing(evt: ref<PingDevice>) -> Bool {
 @wrapMethod(Device)
 protected cb func OnRevealDeviceRequest(evt: ref<RevealDeviceRequest>) -> Bool {
   let isPingReveal: Bool = evt.shouldReveal && evt.linkData.isPing && Equals(evt.linkData.linkType, ELinkType.NETWORK);
-  if isPingReveal {
-    BHTrace(this.GetGame(), "Device.OnRevealDeviceRequest Ping link, before wrapped", this);
-  }
   let result: Bool = wrappedMethod(evt);
   if isPingReveal {
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
@@ -158,15 +152,5 @@ public final static func SendOnBeingNoticed(player: wref<PlayerPuppet>, objectTh
     .GetStatValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatType.HasAutomaticTagging);
   if value > 0.0 {
     system.OfferOptics(objectThatNoticed);
-  }
-}
-
-// Debug line for the entry of a Ping hook (target class and entity id), written
-// before the vanilla method runs so a crash inside it leaves this as the last
-// line of the log. With the debug log off no string is built.
-public func BHTrace(game: GameInstance, hook: String, obj: wref<GameObject>) {
-  let system: ref<TagSystem> = TagSystem.Get(game);
-  if IsDefined(system) && system.IsDebug() {
-    BHLog(hook + ": " + BHObjectName(obj));
   }
 }

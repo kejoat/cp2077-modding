@@ -26,7 +26,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Safe mode")
-  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots) and death or defeat untags. Device Pings, optics, re-tag after EMP, budget replacement and the lifetime and distance cleanup are off. Trace: only the time multiplier works; suspicion mode is off.")
+  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots); death or defeat and the tag key's hold stages still untag. Off in safe mode: device Pings and network reveals, optics, re-tag after EMP, replacing old auto-tags, and the lifetime and distance cleanup (auto-tags then stay until death, defeat or the tag key). Trace: only the time multiplier works; suspicion mode is off.")
   public let safeMode: Bool = false;
 
   // Ping auto-tag
@@ -86,11 +86,17 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Tag budget")
-  @runtimeProperty("ModSettings.description", "Most tags in total, manual tags included. The game draws about 16 tag markers at 4K and above, about 32 at 1440p and below. When full, the oldest auto-tags are removed first; manual tags are never removed.")
+  @runtimeProperty("ModSettings.description", "Most tags in total, manual tags included. The game draws about 16 tag markers at 4K and above, about 32 at 1440p and below; the mod never tags beyond this number.")
   @runtimeProperty("ModSettings.min", "4")
   @runtimeProperty("ModSettings.max", "32")
   @runtimeProperty("ModSettings.step", "1")
   public let tagBudget: Int32 = 16;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Limits")
+  @runtimeProperty("ModSettings.displayName", "Replace oldest auto-tags")
+  @runtimeProperty("ModSettings.description", "When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: new auto-tags only go into free slots; old ones leave by lifetime, distance, death or the tag key. Manual tags are never removed.")
+  public let replaceOldest: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
@@ -263,7 +269,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Debug")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: Ping sources, candidates, budget decisions, cleanup, hold stages, and a line before every game call the mod makes (to find the last action before a crash).")
+  @runtimeProperty("ModSettings.description", "Log for bug reports: Ping sources, one summary line per Ping (events, repeats, tags placed and removed, budget), cleanup, hold stages and trace steps.")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<Settings> {

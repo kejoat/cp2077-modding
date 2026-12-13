@@ -412,6 +412,112 @@ suspicion is on what the mod makes the engine do with objects that are in transi
 
 Not done: the exact engine caller of the broken handle is unknown without a stack with symbols or the new debug log.
 
+## Ping path audit (v0.2.1, issue #19)
+
+**Report (2026-12-13, 0.2.0).** The game crashed again after Pings, now at other places: a null **write** in a tiny
+fill helper (`exe+0x3AC8FF8`, `mov [rax],rdx`) and, in the next session (without any native plugin loaded), a DEP
+violation with RIP = 0x3 (a call through a garbage function or vtable pointer). Together with the 0.1.0 null read in
+the strong-handle release (`exe+0x288E36`), three different sites point to an object used after the engine freed it,
+not to one bad call. Same sessions: short hitches (holding W stopped moving until pressed again; shadows vanished
+for a moment). Settings: safe mode off, debug log on, budget 16, 50 m, lifetime 2 min, all four NPC/camera/turret
+types on, trace options on.
+
+**What one Ping did in 0.2.0** (2.51 scripts; numbers for a squad of 8 next to a network of 10 devices):
+
+| Step | Vanilla fan-out | 0.2.0 work |
+| --- | --- | --- |
+| Ping on an NPC | `Ping` on the target; `PingSquadEffector.MarkSquad` applies `PingMark` to every squadmate in one loop (synchronous `ApplyStatusEffect`, the player as instigator); `ScriptedPuppetPS.OnPingSquad` → `PingDevicesNetwork` → a `PingDevice` for every access point → `PulseNetwork` → `RevealDeviceRequest` (`isPing`) for every device of the network; a device Ping also forwards `QuickHack.FreePingHack` to the squads near each access point | Each `OnStatusEffectApplied` wrap: a debug line before vanilla (`BHTrace`) and an intake entry; each device reveal: a debug line and an intake entry. No repeat filter, no cap |
+| Next frame (intake) | | Every entry in one frame: `FindEntityByID` + `IsAttached`, classify (stat query), queue; with the debug log 2 to 4 lines per entry |
+| 0.25 s later (flush) | | Every candidate in one frame: lookup, classify, HUD/vision/dead/device-PS checks, `CanBeTagged`, distance, `IsTagged`, about 10 game calls and (debug) 8 to 12 log lines each; one blackboard copy of the tag list; budget eviction resolved every record and **untagged** the oldest auto-tags in the same frame |
+| Next frame (tag batch) | | Up to the whole budget (16) `GameObject.TagObject` requests in one frame |
+| Later | `FocusModeTaggingSystem` handles each queued request: native `ScanningController.TagObject`, `RevealObjectEvent`, `UI_Scanner.LastTaggedTarget` (a variant holding the object), HUD `TagStatusNotification`, blackboard list copy + listeners | |
+
+With the debug log on, one Ping wrote several hundred log lines in two frames, each a synchronous file append (Red
+File System) or, in the 0.2.0 sessions, a call into the breach-solver plugin's native that was found never to be
+entered. That alone explains hitches of that size.
+
+**Lifetime findings.**
+
+- `GameObject.TagObject/UntagObject` (static) do not tag: they queue a `TagObjectRequest`/`UnTagObjectRequest` whose
+  `object` is a **`wref`**, handled later by `FocusModeTaggingSystem`. The mod's checks (attached, not dead, device PS
+  attached) were therefore not the state at the time of the native call. Vanilla `UntagObject(target)` has no null or
+  state check (`ScanningController.UntagObject`, `QueueEvent`, HUD, blackboard). Only the tag key (`OnActionWithOwner`)
+  calls the private `TagObject`/`UntagObject` synchronously, right after its own lookup. Vanilla queues requests only
+  for the object itself in its own callbacks (AutoTag, `OnTagObjectEvent`, turret death).
+- No field of the mod kept an engine object: records, candidates, intake and timers stored `EntityID`s (0.1.1),
+  callbacks a `wref` to the system, `@addField`s only numbers. `BHRecord.obj` (a `wref` cache) is removed in 0.2.1.
+  The audit test (`tests/test_loop_audit.py`) now fails on any field typed with an entity, puppet, device, component,
+  widget, mappin, status effect, event or action.
+- The settings object is registered with Mod Settings (native listener). After `OnDetach` (session end) a late
+  `GetSettings()` (the trace system's own detach logs through it) used to register a new one on the dying system.
+- The tag list variant is read with the same type vanilla writes (`[wref<GameObject>]`), and every wrapped method
+  signature matches the 2.51 declaration (`ref`/`wref` kinds included).
+- The mod creates no widgets, mappins or markers; the tag markers come from the vanilla tag steps. Their pool is the
+  native Stealth marker pool (16 usable at 4K); the budget caps the total tag count.
+
+**Changes in 0.2.1.**
+
+- **Immediate, checked tag requests.** `@addMethod(FocusModeTaggingSystem) BHTagNow/BHUntagNow` run the private
+  vanilla `TagObject`/`UntagObject` (same steps as the tag key: native tag, reveal event, UI, HUD, blackboard) in the
+  same call as the checks, and check `IsAttached()` once more. `GameObject.TagObject/UntagObject` are no longer used.
+  The blackboard list is up to date right after each tag, so the budget re-check sees it.
+- **One pump.** Hooks only call `Offer(kind, id)`; everything else runs in `TagSystem.Pump`, a
+  `DelayCallbackNextFrame` chain that does one phase per frame: up to 8 intake entries, or up to 6 candidate checks,
+  or the decision (no object lookups: a blackboard read and list work), or up to 2 tag or untag requests of the same
+  kind. After untags, one empty frame before tags. The chain stops when idle, when tagging is switched off or no
+  player exists, or after 600 frames in a row (safety stop). `m_inPump` guards re-entry.
+- **Repeat filter.** The same kind of event for the same ID within 2 s (sim time; a restarted clock never matches)
+  is dropped in `Offer`, before anything is queued. A Ping reaches a squadmate through `PingMark` and through
+  device-forwarded `FreePingHack`; network reveals pulse. 64 entries, oldest dropped.
+- **Caps.** Intake 48, candidates per burst 24 (per-Ping cap), requests 64 (a newer request for the same ID replaces
+  the older one, so an untag cancels a queued tag), records 48, hold stage 1 looks at 64 tagged objects at most.
+- **Budget.** Decided once per burst with the queued tags counted as placed; read again before every frame of tags,
+  and tagging stops (the remaining tag requests are dropped) at the budget, also when tags were added in between.
+  `BHClampBudget` keeps it in 4..32 whatever Mod Settings stored.
+- **Replace oldest auto-tags** (new setting, default **off**): budget eviction was the riskiest part (it untagged
+  objects the player was not looking at, in the middle of a burst) and matched the crash rhythm (from the 2nd or 3rd
+  Ping on, when 16 tags are reached). Off: new tags only into free slots; old auto-tags leave by lifetime, distance,
+  death or the tag key. Evictions no longer look objects up in the decision; the untag request does.
+- **Dead and despawning.** `BHIsDown` also refuses NPCs that are about to die or be defeated
+  (`NPCPuppet.IsAboutToDieOrDefeated`). Every request looks the object up by ID and checks it right before the call.
+- Death, defeat, sweep, re-tag after EMP and hold stage 1 queue requests through the same path; hold stage 2 drops all
+  queued work before `RequestUntagAll`. The sweep does nothing without a player.
+- **Logging.** No per-object or per-call lines. Per Ping: `ping source ...`, the decision line, and
+  `ping: requests done: events E (+R repeated, C over the caps), tagged, untagged, skipped, stopped at budget, frames,
+  auto-tags`. The hooks write nothing.
+
+**Safe mode, exactly.** `BHKindAllowed` admits only `NpcPing`, `PingMark` and `Down` intake, so device Pings,
+network reveals and optics are ignored at the hook boundary. `WantsAutoTagState` is false, so the AutoTag mirror asks
+no tag state and re-tag after EMP is off. `BHEvictCountFull` returns 0 (no replacement), `BHSweepDecision` never
+untags (records of expired or far tags are only forgotten). The trace system's `SuspicionOn` is false (no tick, no
+bump skip, no down checks). Not affected: hold to untag (both stages), death/defeat/device-off untags, the trace time
+multiplier, the per-frame limits and caps.
+
+**Still unknown.** The engine caller of the three crash sites is not identified (no symbols, and the script log of
+those sessions went into a native that was never entered). The hitch symptom "W stops while held" is **[unverified]**
+as a hitch effect. If 0.2.1 still crashes with safe mode off, the next step is safe mode on; if it still crashes in
+safe mode, NPC tagging itself (the vanilla tag steps on pinged squadmates) remains.
+
+**In-game test checklist (owner, 0.2.1; Debug log on, Red File System installed):**
+
+1. Ping a lone enemy: it and nothing else of another type is tagged; the log shows one `ping source`, one decision
+   and one `requests done` line.
+2. Ping an enemy in a squad of 5 or more: the squad is tagged within a fraction of a second (2 per frame); no hitch,
+   no lost W, no shadow flicker.
+3. **Ping a large group repeatedly:** a crowded area (two or three squads, cameras), Ping a different enemy every few
+   seconds, 10 times or more, also while moving with W held. No crash, no hitch; the tag count never exceeds 16;
+   `requests done` shows `repeated` > 0 and `stopped at budget` when full.
+4. Same as 3 with **Replace oldest auto-tags** on: old auto-tags make room for the new squad; still never above 16.
+5. Ping a camera and a turret (and a satellite dish or another device with a network): their network's cameras or
+   turrets are tagged, the guards are not.
+6. Tag 10 objects by hand, then Ping a squad of 8: only 6 auto-tags; manual tags stay.
+7. Kill pinged enemies (one by one and with an area quickhack): their tags go; no crash.
+8. Ping, then walk away more than 100 m quickly, or reload a save right after a Ping: no crash; auto-tags farther than
+   twice the distance are removed before they stream out.
+9. Hold the tag key 1 s and 2 s right after a Ping (while requests may still be queued): stage 1 removes the type,
+   stage 2 everything, nothing is re-tagged afterwards.
+10. If it crashes: note the time, attach the debug log and the crash report, then repeat 3 with Safe mode on.
+
 ## Feature set 2: trace and detection while hacking (design 2026-12-12, implemented in v0.2.0)
 
 Owner request: (a) a slider for a **slower trace**; (b) a **capped, decaying suspicion**: each hack raises the trace

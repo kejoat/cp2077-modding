@@ -237,8 +237,8 @@ class SafeMode(unittest.TestCase):
         self.assertFalse(R.kind_allowed(R.K_OPTICS, True))
 
     def test_never_evicts(self):
-        self.assertEqual(R.evict_count_mode(16, 16, 5, 10, True), 0)
-        self.assertEqual(R.evict_count_mode(16, 16, 5, 10, False), R.evict_count(16, 16, 5, 10))
+        self.assertEqual(R.evict_count_full(16, 16, 5, 10, True, True), 0)
+        self.assertEqual(R.evict_count_full(16, 16, 5, 10, False, True), R.evict_count(16, 16, 5, 10))
         records = [R.Record(i, float(i)) for i in range(16)]
         ping = [R.Candidate(100 + i, R.ENEMY, 10.0) for i in range(4)]
         res = R.flush(16, 16, records, ping, [], now=50.0, safe_mode=True)

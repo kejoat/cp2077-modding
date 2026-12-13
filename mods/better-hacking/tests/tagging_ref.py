@@ -104,9 +104,9 @@ def evict_count(tagged, budget, wanted, evictable):
     return min(need, evictable)
 
 
-def evict_count_mode(tagged, budget, wanted, evictable, safe_mode):
-    """BHEvictCountMode: safe mode never removes a tag to make room."""
-    if safe_mode:
+def evict_count_full(tagged, budget, wanted, evictable, safe_mode, replace_oldest):
+    """BHEvictCountFull: removes tags to make room only with "Replace oldest auto-tags" on, never in safe mode."""
+    if safe_mode or not replace_oldest:
         return 0
     return evict_count(tagged, budget, wanted, evictable)
 
@@ -236,17 +236,17 @@ def evictable_records(records, now):
     return out
 
 
-def flush(tagged_total, budget, records, ping, optics, now, safe_mode=False):
+def flush(tagged_total, budget, records, ping, optics, now, safe_mode=False, replace_oldest=True):
     """The budget part of TagSystem.Flush (candidates already accepted).
 
-    In the game the evictions are untagged in the flush and the new tags are
-    requested one frame later; the decision is the same.
+    In the game (TagSystem.Decide) the evictions and new tags become queued
+    requests that the pump applies a few per frame; the decision is the same.
     """
     res = FlushResult()
     ping = sort_candidates(ping)
     optics = sort_candidates(optics)
-    ev = [] if safe_mode else evictable_records(records, now)
-    evict = evict_count_mode(tagged_total, budget, len(ping), len(ev), safe_mode)
+    ev = [] if (safe_mode or not replace_oldest) else evictable_records(records, now)
+    evict = evict_count_full(tagged_total, budget, len(ping), len(ev), safe_mode, replace_oldest)
     res.evicted = [r.id for r in ev[:evict]]
     n = tag_count(tagged_total, budget, len(ping), evict)
     res.tagged = [c.id for c in ping[:n]]
@@ -254,3 +254,237 @@ def flush(tagged_total, budget, records, ping, optics, now, safe_mode=False):
     m = tag_count(tagged_total, budget, len(optics), 0)
     res.tagged += [c.id for c in optics[:m]]
     return res
+
+
+# ---- frame budget (0.2.1): TagSystem's pump, dedupe and request queue ----
+
+
+def chunk(remaining, per_frame):
+    """BHChunk: items one frame takes; at least 1 while something is left."""
+    if remaining <= 0:
+        return 0
+    return min(remaining, max(per_frame, 1))
+
+
+def is_recent(age, window):
+    """BHIsRecent: a negative age (clock restarted) never matches."""
+    return 0.0 <= age < window
+
+
+def clamp_budget(budget):
+    """BHClampBudget: the slider range 4..32."""
+    return max(4, min(32, budget))
+
+
+# TagSystem constants
+DEDUPE_WINDOW = 2.0
+MAX_RECENT = 64
+MAX_INTAKE = 48
+INTAKE_PER_FRAME = 8
+MAX_QUEUE = 24
+ACCEPT_PER_FRAME = 6
+MAX_OPS = 64
+OPS_PER_FRAME = 2
+MAX_RECORDS = 48
+MAX_PUMP_FRAMES = 600
+
+
+@dataclass
+class Recent:
+    """TagSystem.IsRecent / Remember: (kind, id, time), oldest dropped past MAX_RECENT."""
+
+    entries: list = field(default_factory=list)
+
+    def is_recent(self, kind, eid, now):
+        return any(k == kind and i == eid and is_recent(now - t, DEDUPE_WINDOW) for k, i, t in self.entries)
+
+    def remember(self, kind, eid, now):
+        if len(self.entries) >= MAX_RECENT:
+            self.entries.pop(0)
+        self.entries.append((kind, eid, now))
+
+
+@dataclass
+class Op:
+    id: int
+    untag: bool
+    record: bool = True
+
+
+@dataclass
+class Frame:
+    """What one pump frame did (the game calls the frame budget limits)."""
+
+    phase: str
+    items: int = 0
+    tags: int = 0
+    untags: int = 0
+
+
+class Pump:
+    """Model of TagSystem's pump with a fake world.
+
+    The world: `tagged` = set of tagged ids (the TaggedObjectsList), `alive` = ids that exist and are
+    attached; every alive id is a valid, enemy-type candidate inside the window. Only the scheduling
+    and budget logic is modelled; the per-object checks are TagSystem's.
+    """
+
+    def __init__(self, budget=16, replace_oldest=False, safe_mode=False):
+        self.budget = clamp_budget(budget)
+        self.replace_oldest = replace_oldest
+        self.safe_mode = safe_mode
+        self.recent = Recent()
+        self.intake = []
+        self.queue = []
+        self.acc = []
+        self.ops = []
+        self.records = {}  # id -> time
+        self.tagged = set()
+        self.alive = set()
+        self.accepting = False
+        self.decide_pending = False
+        self.switch_wait = False
+        self.flush_due = None  # frame at which the flush timer fires
+        self.frames = []
+        self.frame_no = 0
+        self.deduped = 0
+        self.dropped = 0
+        self.budget_stops = 0
+
+    # hooks
+    def offer(self, kind, eid, now):
+        if not kind_allowed(kind, self.safe_mode):
+            return
+        if self.recent.is_recent(kind, eid, now):
+            self.deduped += 1
+            return
+        if len(self.intake) >= MAX_INTAKE:
+            self.dropped += 1
+            return
+        self.recent.remember(kind, eid, now)
+        self.intake.append((kind, eid))
+
+    def enqueue(self, eid):
+        if eid in self.queue:
+            return
+        if len(self.queue) >= MAX_QUEUE:
+            self.dropped += 1
+            return
+        self.queue.append(eid)
+        if self.flush_due is None and not self.accepting:
+            self.flush_due = self.frame_no + 15  # 0.25 s at 60 fps
+
+    def push_op(self, eid, untag, record=True):
+        self.ops = [o for o in self.ops if o.id != eid]
+        if len(self.ops) >= MAX_OPS:
+            self.dropped += 1
+            return
+        self.ops.append(Op(eid, untag, record))
+
+    def has_work(self):
+        return bool(self.intake) or (self.accepting and bool(self.queue)) or self.decide_pending or bool(self.ops)
+
+    # one frame (DelaySystem next-frame callback)
+    def step(self, now):
+        self.frame_no += 1
+        if self.flush_due is not None and self.frame_no >= self.flush_due:
+            self.flush_due = None
+            if self.queue:
+                self.accepting = True
+        if not self.has_work():
+            # Pump idle; in the game the flush timer (DelayCallback) restarts it.
+            return self.flush_due is not None
+        f = Frame("idle")
+        if self.intake:
+            f.phase = "intake"
+            for _ in range(chunk(len(self.intake), INTAKE_PER_FRAME)):
+                kind, eid = self.intake.pop(0)
+                f.items += 1
+                if eid in self.alive and kind != K_DOWN:
+                    self.enqueue(eid)
+                elif kind == K_DOWN:
+                    self.push_op(eid, True, False)
+                    self.records.pop(eid, None)
+        elif self.accepting:
+            f.phase = "accept"
+            for _ in range(chunk(len(self.queue), ACCEPT_PER_FRAME)):
+                eid = self.queue.pop(0)
+                f.items += 1
+                if eid in self.alive:
+                    if eid in self.tagged:
+                        if eid in self.records:
+                            self.records[eid] = now
+                    else:
+                        self.acc.append(eid)
+            if not self.queue:
+                self.accepting = False
+                self.decide_pending = True
+        elif self.decide_pending:
+            f.phase = "decide"
+            self.decide(now)
+        elif self.ops:
+            f.phase = "ops"
+            self.ops_chunk(f, now)
+        self.frames.append(f)
+        return self.has_work() or self.flush_due is not None
+
+    def decide(self, now):
+        self.decide_pending = False
+        ping, self.acc = self.acc, []
+        if not ping:
+            return
+        tagged = len(self.tagged) + sum(1 for o in self.ops if not o.untag)
+        ev = []
+        if not self.safe_mode and self.replace_oldest:
+            ev = sorted((r for r in self.records.items() if r[1] < now), key=lambda r: r[1])
+        evict = evict_count_full(tagged, self.budget, len(ping), len(ev), self.safe_mode, self.replace_oldest)
+        for eid, _ in ev[:evict]:
+            self.push_op(eid, True, False)
+            self.records.pop(eid, None)
+        n = tag_count(tagged, self.budget, len(ping), evict)
+        for eid in ping[:n]:
+            self.push_op(eid, False, True)
+
+    def ops_chunk(self, f, now):
+        if self.switch_wait:
+            self.switch_wait = False
+            f.phase = "wait"
+            return
+        untag = self.ops[0].untag
+        tagged = len(self.tagged)
+        full = False
+        done = 0
+        while done < OPS_PER_FRAME and not full and self.ops and self.ops[0].untag == untag:
+            op = self.ops[0]
+            if untag:
+                self.ops.pop(0)
+                if op.id in self.alive and op.id in self.tagged:
+                    self.tagged.discard(op.id)
+                    f.untags += 1
+            else:
+                if tagged >= self.budget:
+                    full = True
+                else:
+                    self.ops.pop(0)
+                    if op.id in self.alive and op.id not in self.tagged:
+                        self.tagged.add(op.id)
+                        tagged += 1
+                        f.tags += 1
+                        if op.record and (op.id in self.records or len(self.records) < MAX_RECORDS):
+                            self.records[op.id] = now
+            done += 1
+        if full:
+            before = len(self.ops)
+            self.ops = [o for o in self.ops if o.untag]
+            self.budget_stops += before - len(self.ops)
+        if untag and self.ops and not self.ops[0].untag:
+            self.switch_wait = True
+
+    def run(self, now, max_frames=MAX_PUMP_FRAMES):
+        """Runs frames until idle; returns the number of frames (fails past max_frames)."""
+        n = 0
+        while self.step(now):
+            n += 1
+            if n > max_frames:
+                raise AssertionError("pump did not finish")
+        return n
