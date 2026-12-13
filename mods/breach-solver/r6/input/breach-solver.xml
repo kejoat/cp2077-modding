@@ -3,13 +3,21 @@
 <!-- Copyright (C) 2026 Johannes Skalla -->
 <!--
   Breach Solver: auto-solve hotkey, loaded by Input Loader (r6/input/*.xml).
-  The action is appended to the UIHackingMinigame context (the breach screen
-  only; vanilla maps nothing but click/tap there, so H does not collide).
+  The action is appended to the UIHackingMinigame context and to the general
+  UI context UINotifications (where the breach screen's U = help comes from);
+  H is not used by vanilla in these UI contexts.
   Rebind it in Mod Settings (field bsAutoHotkey, matched through overridableUI;
   shown only with the native plugin installed). Keyboard only.
 -->
 <bindings>
   <context name="UIHackingMinigame" append="true">
+    <action name="BreachSolverAuto" map="BreachSolverAuto_Button" />
+  </context>
+  <!-- The breach screen's own keys (U = help) arrive through the general UI
+       context UINotifications; the UIHackingMinigame entry alone did not reach
+       the screen's global input callback in 2.51 (0.2.3 test). Our handler
+       exists only during a breach, so H elsewhere does nothing. -->
+  <context name="UINotifications" append="true">
     <action name="BreachSolverAuto" map="BreachSolverAuto_Button" />
   </context>
   <mapping name="BreachSolverAuto_Button" type="Button">

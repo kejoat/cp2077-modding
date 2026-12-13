@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// "<key> AUTO-SOLVE" in the breach screen's bottom hint row (next to HELP),
-// shown only with the native plugin (auto-solve needs it). The row is part of
-// the screen's own layout (not a ButtonHints list), so the game's standard
-// button-hint widget (common/buttonhints.inkwidget, the same one the hub menus
-// use) is spawned into that row; ButtonHints.AddButtonHint(EInputKey, label)
-// draws the key icon for the configured hotkey. If the row is not where we
-// expect it, nothing is added.
+// Auto-solve hint in the breach screen's bottom row (next to HELP).
+//
+// 0.2.3: spawning the game's generic button-hint widget into that row broke
+// the layout (a long divider line, a gap, and no visible entry), so it is gone.
+// The row is part of the screen's own layout. Until the hint is rebuilt from
+// the row's real entries, the mod logs the row's widget tree once per game
+// session (names, classes, sizes, texts), so the HELP entry can be copied
+// faithfully. Nothing is added to the row.
 
 module BreachSolver
 
@@ -37,53 +38,83 @@ public func BSHintRow(out row: wref<inkHorizontalPanel>, out entry: wref<inkWidg
   return false;
 }
 
+public abstract class BSHintProbe {
+  public static func Describe(w: wref<inkWidget>) -> String {
+    let size: Vector2 = w.GetSize();
+    let m: inkMargin = w.GetMargin();
+    let s: String = NameToString(w.GetName()) + " <" + NameToString(w.GetClassName()) + "> size "
+      + FloatToStringPrec(size.X, 0) + "x" + FloatToStringPrec(size.Y, 0) + " margin "
+      + FloatToStringPrec(m.left, 0) + "," + FloatToStringPrec(m.top, 0) + ","
+      + FloatToStringPrec(m.right, 0) + "," + FloatToStringPrec(m.bottom, 0)
+      + (w.IsVisible() ? "" : " hidden");
+    let t: ref<inkText> = w as inkText;
+    if IsDefined(t) {
+      s += " text '" + t.GetText() + "' font " + IntToString(t.GetFontSize());
+    }
+    let c: ref<inkLogicController> = w.GetController();
+    if IsDefined(c) {
+      s += " ctrl " + NameToString(c.GetClassName());
+    }
+    return s;
+  }
+
+  // Depth-first, at most 3 levels and 40 lines.
+  public static func Dump(w: wref<inkWidget>, depth: Int32, prefix: String, budget: Int32) -> Int32 {
+    if !IsDefined(w) || budget <= 0 {
+      return budget;
+    }
+    BSLog("hint probe: " + prefix + BSHintProbe.Describe(w));
+    budget -= 1;
+    let c: wref<inkCompoundWidget> = w as inkCompoundWidget;
+    if IsDefined(c) && depth < 3 {
+      let n: Int32 = c.GetNumChildren();
+      let i: Int32 = 0;
+      while i < n && budget > 0 {
+        budget = BSHintProbe.Dump(c.GetWidgetByIndex(i), depth + 1, prefix + "  ", budget);
+        i += 1;
+      }
+    }
+    return budget;
+  }
+}
+
 @addMethod(HackingMinigameGameController)
 public func BSAddAutoHint(key: EInputKey, label: String) {
-  if IsDefined(this.bsAutoHint) {
+  if BSHintProbeState.Done(this.GetPlayerControlledObject()) {
     return;
   }
   let row: wref<inkHorizontalPanel>;
   let entry: wref<inkWidget>;
   if !this.BSHintRow(row, entry) {
-    BSLog("hint: HELP hint row not found, no auto-solve hint shown");
+    BSLog("hint probe: HELP hint row not found");
     return;
   }
-  let hints: ref<inkWidget> = this.SpawnFromExternal(row, r"base\\gameplay\\gui\\common\\buttonhints.inkwidget", n"Root");
-  if !IsDefined(hints) {
-    BSLog("hint: button-hint widget could not be spawned");
-    return;
-  }
-  let ctrl: ref<ButtonHints> = hints.GetController() as ButtonHints;
-  if !IsDefined(ctrl) {
-    row.RemoveChild(hints);
-    return;
-  }
-  ctrl.AddButtonHint(key, label);
-  hints.SetName(n"bsAutoSolveHint");
-  hints.SetMargin(entry.GetMargin());
-  hints.SetVAlign(inkEVerticalAlign.Center);
-  // Right before HELP (after SELECT CODE).
-  let n: Int32 = row.GetNumChildren();
-  let i: Int32 = 0;
-  while i < n {
-    if row.GetWidgetByIndex(i) == entry {
-      row.ReorderChild(hints, i);
-      i = n;
-    } else {
-      i += 1;
-    }
-  }
-  this.bsAutoHint = hints;
+  BSLog("hint probe: row of the HELP hint (entry = " + NameToString(entry.GetName()) + "):");
+  BSHintProbe.Dump(row, 0, "", 40);
 }
 
 @addMethod(HackingMinigameGameController)
 public func BSRemoveAutoHint() {
-  let hint: wref<inkWidget> = this.bsAutoHint;
-  if IsDefined(hint) {
-    let parent: wref<inkCompoundWidget> = hint.GetParentWidget() as inkCompoundWidget;
-    if IsDefined(parent) {
-      parent.RemoveChild(hint);
-    }
-  }
   this.bsAutoHint = null;
+}
+
+// Once per loaded game (a vanilla scriptable system lives per session).
+public class BSHintProbeState extends ScriptableSystem {
+  private let m_done: Bool;
+
+  public static func Done(owner: ref<GameObject>) -> Bool {
+    if !IsDefined(owner) {
+      return true;
+    }
+    let s: ref<BSHintProbeState> = GameInstance.GetScriptableSystemsContainer(owner.GetGame())
+      .Get(n"BreachSolver.BSHintProbeState") as BSHintProbeState;
+    if !IsDefined(s) {
+      return true;
+    }
+    if s.m_done {
+      return true;
+    }
+    s.m_done = true;
+    return false;
+  }
 }

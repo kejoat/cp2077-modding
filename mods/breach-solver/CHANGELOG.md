@@ -6,6 +6,12 @@
 
 Native plugin 0.2.3: script calls now reach the plugin on 2.51 (issues #2, #18).
 
+- **Hotkey did not reach the breach screen** (in-game test): the action is now also in the general UI context
+  `UINotifications`, where the screen's own U = help comes from; the `UIHackingMinigame` entry alone was not enough.
+- **Hint removed for now:** spawning the generic button-hint widget into the bottom row drew a long divider line and a
+  gap but no visible entry. Instead the row's widget tree is logged once per loaded game ("hint probe:" lines), so the
+  hint can be rebuilt from the screen's own HELP entry.
+
 - **Cause:** 0.2.1/0.2.2 loaded and the scripts compiled, but no native was ever called: auto-solve never started and
   no CPModLog file was written. The static natives were built as the game's member-function type with a "static"
   flag. That links, but the game runs static natives through its native handler table, where our handlers were
