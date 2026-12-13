@@ -1246,6 +1246,17 @@ class ToolbarStableTests(unittest.TestCase):
         self.assertIn('"Gameplay-RPG-Gameplay-" + evoName + "WeaponName"', body)
         self.assertIn('"UI-WeaponItemType-" + typeName + "_" + evoName', body)
 
+    def test_ctrl_f_blocks_vanilla_until_focused(self):
+        # 0.4.4 owner report: Ctrl+F needed two presses and the first one ate food in the backpack
+        tb = read_script("Toolbar.reds")
+        self.assertIn("this.m_escapePending || this.m_focusPending);", tb)
+        focus = tb[tb.index("public func Focus() {"):]
+        focus = focus[:focus.index("\n  }\n")]
+        self.assertLess(focus.index("this.m_focusPending = true;"), focus.index("RequestSetFocus()"))
+        check = tb[tb.index("protected cb func OnFocusCheck("):]
+        check = check[:check.index("\n  }\n")]
+        self.assertEqual(check.count("this.m_focusPending = false;"), 2)  # focused, or gave up
+
     def test_quest_toolbar_clears_the_tab_hints(self):
         # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
         def max_width(bar_right, tabs_right, fallback=760.0, gap=24.0):

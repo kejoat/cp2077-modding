@@ -21,6 +21,10 @@ sat right on the box's frame. Compile-checked (redscript 0.5.32 and 1.0.5) and u
   the class's description ("Homes in on targets ..."), not its name. Now the name ("Smart", `Gameplay-RPG-Gameplay-
   <Class>WeaponName`) and the tooltip's combined label (`UI-WeaponItemType-<type>_<Class>`, "Smart Sniper Rifle") are
   searched. The white effect text ("Locks onto only one enemy at a time") is covered by the description fix above.
+- Ctrl+F: often needed two presses, and in the backpack the first one used the hovered item (owner ate food). The focus
+  request takes effect a moment after the press, while the vanilla action on F fires on the release, so the guard
+  did not block it yet and the item use then took the focus away. From the press until the focus is in (or the
+  request gave up), SSF now counts as typing, so the guard blocks the F.
 
 ## 0.4.3 (unreleased)
 

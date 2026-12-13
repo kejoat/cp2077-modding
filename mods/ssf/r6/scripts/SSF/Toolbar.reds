@@ -184,6 +184,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_focusTimer: wref<inkRectangle>;
   private let m_focusProxy: ref<inkAnimProxy>;
   private let m_focusTries: Int32;
+  // 0.4.4: from the Ctrl+F press until its release (or the focus is in):
+  // counts as typing, so the guard blocks the vanilla action on F (owner ate
+  // food on Ctrl+F in the backpack; the use then took the focus away).
+  private let m_focusPending: Bool;
   private let m_debounceProxy: ref<inkAnimProxy>;
   private let m_countProxy: ref<inkAnimProxy>;
   private let m_escapeProxy: ref<inkAnimProxy>;
@@ -677,7 +681,7 @@ public class SSFToolbar extends inkCustomController {
   }
 
   public func IsCapturing() -> Bool {
-    return this.m_attached && (this.IsTyping() || this.IsFlyoutOpen() || this.m_escapePending);
+    return this.m_attached && (this.IsTyping() || this.IsFlyoutOpen() || this.m_escapePending || this.m_focusPending);
   }
 
   public func OnInputFocus(focused: Bool) {
@@ -697,6 +701,7 @@ public class SSFToolbar extends inkCustomController {
   public func Focus() {
     if IsDefined(this.m_input) {
       this.CloseFlyout();
+      this.m_focusPending = true;
       this.m_input.RequestSetFocus();
       this.m_focusTries = 0;
       this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
@@ -707,17 +712,22 @@ public class SSFToolbar extends inkCustomController {
   protected cb func OnFocusCheck(proxy: ref<inkAnimProxy>) -> Bool {
     this.m_focusProxy = null;
     if !this.m_attached || !IsDefined(this.m_input) || this.m_input.IsFocused() {
+      this.m_focusPending = false;
       return true;
     }
     this.m_focusTries += 1;
     if this.m_focusTries <= SSFToolbar.FocusTries() {
       this.m_input.RequestSetFocus();
       this.m_focusProxy = this.StartTimer(this.m_focusTimer, 0.06, n"OnFocusCheck");
+    } else {
+      this.m_focusPending = false;
+      SSFDebug("focus request gave up after " + IntToString(SSFToolbar.FocusTries()) + " tries");
     }
     return true;
   }
 
   public func EndTyping() {
+    this.m_focusPending = false;
     this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
     if IsDefined(this.m_input) && this.m_input.IsFocused() {
       GameInstance.GetInkSystem().ResetFocus();
@@ -1022,6 +1032,10 @@ public class SSFToolbar extends inkCustomController {
     let svc: ref<SSFService> = SSFService.Get();
     if evt.IsAction(n"SSFModifier") {
       svc.SetCtrl(false);
+    }
+    // the F release has passed every vanilla handler (post callback)
+    if evt.IsAction(n"SSFFocusSearch") && this.m_focusPending && IsDefined(this.m_input) && this.m_input.IsFocused() {
+      this.m_focusPending = false;
     }
     if evt.IsAction(n"SSFFilterMenu") && this.m_showFilters && svc.GetTarget(this.m_owner) == this {
       this.ToggleFlyout();
