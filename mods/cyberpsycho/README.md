@@ -7,18 +7,18 @@ cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and
 together with a melee arm, eight extra quickslot keys, healing items that no longer block each other, and automatic
 Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
-were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows (eyes),
-logs every body part's slot state, and no longer redoes its work when another mod saves its settings. 0.1.2 is
-**not yet tested in the game**.
+Status: **0.1.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
+body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
+slider (the face always stays vanilla). 0.1.2 and 0.1.3 are **not yet tested in the game**.
 
 ## Features
 
 - **Cyberware capacity:** capacity at level 1, capacity per level and a flat bonus replace the vanilla formula
   (24 + 3 per level). Shards, perks, the Engineer skill and the capacity booster still add on top. Totals may go past
   the engine's own cap of 450 (the mod raises it); the settings warn about that.
-- **Slots per body part** (needs Cyberware-EX): one slider per body part. Defaults: operating system 3, arms 2, all
-  others vanilla. Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until
+- **Slots per body part** (needs Cyberware-EX): one slider per body part except the face (eyes) and the immune
+  system, which stay vanilla. Defaults: operating system 3, arms 2, all others vanilla. Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until
   you are out of combat. Buying slots at ripperdocs is switched off while the sliders are on.
 - **Slot repair for old saves** (works without Cyberware-EX): removes slots that a slot mod which is no longer
   installed left in the save; the cyberware in them goes to your inventory. See "Old saves" below.
@@ -131,16 +131,16 @@ the game was never made for such values (bars, menus): **untested**.
 | Operating system | **3** | 1 to 4 |
 | Arms | **2** | 1 to 4 |
 | Frontal cortex, circulatory, nervous, integumentary, skeleton | 3 | 3 to 6 |
-| Eyes | 1 | 1 to 4 (slots the Cyberware screen shows; the quest-gated mask slot is not counted) |
 | Hands | 2 | 2 to 4 |
 | Legs | 1 | 1 to 4 |
 
-The immune system has no extra slots in Cyberware-EX and has no slider. With Cyberware-EX in override mode, the
+The immune system has no extra slots in Cyberware-EX and has no slider. The face (eyes) has no slider either
+(0.1.3): it holds one optics item at a time plus the mask slot that a quest unlocks, so more slots are pointless. It
+always stays vanilla; face slots an older version of this mod (or Cyberware-EX) added are removed by the slot pass,
+and the optics in them go to your inventory. With Cyberware-EX in override mode, the
 perk-gated vanilla slots (third skeleton slot, second hand slot) are always open.
 
-The sliders count the slots the Cyberware screen draws. The eyes' second vanilla slot is the mask slot: it stays
-hidden until a quest unlocks it and is not counted, so "Eyes 2" means two optics slots plus the mask slot. Before
-0.1.2 the eyes slider counted the mask slot (vanilla was 2); if you had set 2 to keep vanilla, set it to 1.
+The sliders count the slots the Cyberware screen draws.
 
 Slot changes are made a few seconds after loading or after you close the menu, out of combat. A Cyberware screen
 opened before that still shows the old counts; close it and wait a moment. With Debug log on, every pass logs one
@@ -213,8 +213,8 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 ## Known limits
 
 - **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles
-  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 is not tested
-  yet.
+  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 and 0.1.3 are
+  not tested yet.
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
   The vanilla pool still regenerates between the mod's updates (4 per second), so a use can come up to 0.25 s early.

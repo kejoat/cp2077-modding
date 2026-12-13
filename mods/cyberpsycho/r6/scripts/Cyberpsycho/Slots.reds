@@ -29,6 +29,7 @@
 // this file all read the size of the saved array, so raising through its
 // UpgradeSlot and shrinking here need no sync. The sliders count drawn
 // slots: record slots hidden while locked (the eyes' mask slot) come on top.
+// v0.1.3: no eyes slider; the face area is always vanilla (see Setting).
 
 module Cyberpsycho
 
@@ -66,13 +67,16 @@ public abstract class CPSlots {
     return areas;
   }
 
-  // Slider value; 0 for the immune system (no slider: always vanilla).
+  // Slider value; 0 for the immune system and the eyes/face (no slider:
+  // always vanilla). A target of 0 clamps up to the record count, so the pass
+  // cuts slots an older version added to the face (v0.1.2 had an eyes
+  // slider) through the same safe shrink, and otherwise leaves it alone.
   public static func Setting(s: ref<CPSettings>, area: gamedataEquipmentArea) -> Int32 {
     switch area {
       case gamedataEquipmentArea.SystemReplacementCW: return s.slotsOS;
       case gamedataEquipmentArea.ArmsCW: return s.slotsArms;
       case gamedataEquipmentArea.FrontalCortexCW: return s.slotsFrontal;
-      case gamedataEquipmentArea.EyesCW: return s.slotsEyes;
+      case gamedataEquipmentArea.EyesCW: return 0;
       case gamedataEquipmentArea.CardiovascularSystemCW: return s.slotsCardio;
       case gamedataEquipmentArea.NervousSystemCW: return s.slotsNervous;
       case gamedataEquipmentArea.IntegumentarySystemCW: return s.slotsIntegumentary;

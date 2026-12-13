@@ -30,6 +30,9 @@ INPUT_XML = os.path.join(MOD, "r6", "input", "cyberpsycho.xml")
 # Cyberware-EX default maxima (OverrideConfig.DefaultSlotOverrides).
 VANILLA_SLOTS = {"OS": 1, "Arms": 1, "Frontal": 3, "Eyes": 2, "Cardio": 3, "Nervous": 3,
                  "Integumentary": 3, "Skeleton": 3, "Hands": 2, "Legs": 1}
+# Areas without a slider (always vanilla): the eyes/face since v0.1.3 (owner decision), the immune system always.
+NO_SLIDER = ("Eyes",)
+SLIDERS = {k: v for k, v in VANILLA_SLOTS.items() if k not in NO_SLIDER}
 CWEX_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
             "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
 # Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
@@ -145,7 +148,7 @@ class Slots(unittest.TestCase):
 
     def test_settings_ranges_match_vanilla_and_cwex(self):
         s = settings_fields()
-        for area, vanilla in VANILLA_SLOTS.items():
+        for area, vanilla in SLIDERS.items():
             f = s["slots" + area]
             hidden = HIDDEN.get(area, 0)
             self.assertEqual(int(f["ModSettings.min"]), vanilla - hidden, area)
@@ -155,14 +158,27 @@ class Slots(unittest.TestCase):
         # decision 1: OS 3, Arms 2, rest vanilla
         self.assertEqual(s["slotsOS"]["default"], "3")
         self.assertEqual(s["slotsArms"]["default"], "2")
-        for area, vanilla in VANILLA_SLOTS.items():
+        for area, vanilla in SLIDERS.items():
             if area not in ("OS", "Arms"):
                 self.assertEqual(int(s["slots" + area]["default"]), vanilla - HIDDEN.get(area, 0), area)
 
     def test_every_slider_is_applied(self):
         text = read_script("Slots.reds")
-        for area in VANILLA_SLOTS:
+        for area in SLIDERS:
             self.assertIn("return s.slots" + area + ";", text)
+
+    def test_no_eyes_slider(self):
+        """v0.1.3 (owner decision): the face area holds one optics item plus the quest-gated mask slot; no
+        slider, always vanilla."""
+        s = settings_fields()
+        self.assertNotIn("slotsEyes", s)
+        self.assertFalse(any("eye" in f.get("ModSettings.displayName", "").lower() for f in s.values()))
+        slots = read_script("Slots.reds")
+        self.assertIn("case gamedataEquipmentArea.EyesCW: return 0;", slots)
+        self.assertNotIn("slotsEyes", "\n".join(l for l in read_script("Settings.reds").splitlines()
+                                                 if not l.lstrip().startswith("//")))
+        # the face is still part of the pass (so extra slots of older versions are cut)
+        self.assertIn("ArrayPush(areas, gamedataEquipmentArea.EyesCW);", slots)
 
 
 def simulate_repair(slots, target):
@@ -225,6 +241,34 @@ class SlotRepair(unittest.TestCase):
         self.assertEqual(R.plan_target(2, 2, 4, 5, 1), 5)
         self.assertEqual(R.plan_target(2, 2, 9, 5, 1), 5)
         self.assertEqual(R.plan_target(1, 2, 4, 5, 1), 2)  # vanilla repair ignores the slider
+        # v0.1.3: no eyes slider (setting 0) -> always the record count (optics + mask slot)
+        self.assertEqual(R.plan_target(2, 2, 0, 5, 1), 2)
+        self.assertEqual(R.plan_target(1, 2, 0, 5, 1), 2)
+
+    def test_face_from_older_version_shrinks_to_vanilla(self):
+        """A save where 0.1.2's eyes slider (or Cyberware-EX) added face slots: the pass cuts them through the
+        same safe shrink. Optics in the extra slots go to the inventory; slot 0 (optics) and slot 1 (mask) stay;
+        a quest-locked item is never cut. A vanilla face is never touched."""
+        target = R.plan_target(2, 2, 0, 5, 1)
+        for current in (3, 4, 5):
+            self.assertEqual(R.slot_action(2, target, current, True), 2, current)
+            self.assertEqual(R.slot_action(1, R.plan_target(1, 2, 0, 5, 1), current, False), 2, current)
+        self.assertEqual(R.slot_action(2, target, 2, True), 0)  # vanilla face: matches, nothing happens
+        slots = [dict(item=True, locked=False, vanilla_clears=True),   # optics
+                 dict(item=False, locked=False, vanilla_clears=True),  # mask slot (locked by quest, empty)
+                 dict(item=True, locked=False, vanilla_clears=True),   # extra optics (0.1.2 slider)
+                 dict(item=True, locked=False, vanilla_clears=False)]  # extra slot, orphaned item
+        new, moved, forced, blocked = simulate_repair(slots, target)
+        self.assertEqual(len(new), 2)
+        self.assertEqual((moved, forced, blocked), (2, 1, 0))
+        self.assertTrue(new[0]["item"])
+        # a quest-locked item (UnequipBlocked) in an extra slot keeps it and is reported
+        slots[2]["locked"] = True
+        new, moved, forced, blocked = simulate_repair(slots, target)
+        self.assertEqual(len(new), 3)
+        self.assertEqual(blocked, 1)
+        # second pass on the shrunk face: nothing to do
+        self.assertEqual(R.slot_action(2, target, 2, True), 0)
 
     def test_slot_action(self):
         self.assertEqual(R.slot_action(2, 3, 2, True), 1)
@@ -237,20 +281,20 @@ class SlotRepair(unittest.TestCase):
 
     def test_owner_case_cwex_save_matches_log(self):
         """Issue #17 (2026-12-13): old Cyberware-EX save, Cyberware-EX 1.7.2 installed, sliders Arms 2,
-        Nervous 3, Legs 4, Eyes 2. Saved arrays before the pass: Arms 3, Nervous 4, Legs 3, Eyes 2
+        Nervous 3, Legs 4. Saved arrays before the pass: Arms 3, Nervous 4, Legs 3, Eyes 2
         (what the screen showed). The 0.1.1 log: Arms 3 -> 2, Nervous 4 -> 3, Legs 3 -> 4; eyes stayed at
-        2 (one drawn: the mask slot is hidden). 0.1.2 counts drawn slots, so eyes go to 3 (2 drawn)."""
+        2 (one drawn: the mask slot is hidden). Since 0.1.3 the eyes have no slider: they stay at 2 (vanilla)."""
         rec = {"Arms": 1, "Nervous": 3, "Legs": 1, "Eyes": 2}
-        setting = {"Arms": 2, "Nervous": 3, "Legs": 4, "Eyes": 2}
+        setting = {"Arms": 2, "Nervous": 3, "Legs": 4, "Eyes": 0}
         before = {"Arms": 3, "Nervous": 4, "Legs": 3, "Eyes": 2}
-        want = {"Arms": (2, 2), "Nervous": (3, 2), "Legs": (4, 1), "Eyes": (3, 1)}
+        want = {"Arms": (2, 2), "Nervous": (3, 2), "Legs": (4, 1), "Eyes": (2, 0)}
         for area, (target_want, action_want) in want.items():
             hidden = HIDDEN.get(area, 0)
             target = R.plan_target(2, rec[area], setting[area], CWEX_MAX[area], hidden)
             self.assertEqual(target, target_want, area)
             self.assertEqual(R.slot_action(2, target, before[area], True), action_want, area)
-            # drawn slots after the pass == slider
-            self.assertEqual(target - hidden, setting[area], area)
+            # drawn slots after the pass == slider (the face: vanilla, one drawn optics slot)
+            self.assertEqual(target - hidden, setting[area] if area not in NO_SLIDER else rec[area] - hidden, area)
             # second pass: nothing to do
             self.assertEqual(R.slot_action(2, R.plan_target(2, rec[area], setting[area], CWEX_MAX[area], hidden),
                                            target, True), 0, area)

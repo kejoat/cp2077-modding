@@ -98,14 +98,11 @@ public class CPSettings {
   @runtimeProperty("ModSettings.step", "1")
   public let slotsFrontal: Int32 = 3;
 
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
-  @runtimeProperty("ModSettings.displayName", "Eyes")
-  @runtimeProperty("ModSettings.description", "Vanilla: 1. Counts the slots the Cyberware screen shows. The mask slot (hidden until a quest unlocks it) is not counted and always stays.")
-  @runtimeProperty("ModSettings.min", "1")
-  @runtimeProperty("ModSettings.max", "4")
-  @runtimeProperty("ModSettings.step", "1")
-  public let slotsEyes: Int32 = 1;
+  // No eyes/face slider (v0.1.3, owner decision): the face area holds one
+  // optics item plus the quest-gated mask slot, so extra slots are pointless.
+  // It always stays vanilla; the slot pass only cuts slots an older version
+  // added (CPSlots.Setting returns 0 for it, like the immune system). A value
+  // saved by Mod Settings for the old "slotsEyes" field is simply ignored.
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
@@ -578,7 +575,7 @@ public class CPSettings {
   // above is in exactly one of the two (checked by the Python tests).
   public func SlotSnapshot() -> String {
     return CPSnapB(this.slotsEnabled) + CPSnapI(this.slotsOS) + CPSnapI(this.slotsArms)
-      + CPSnapI(this.slotsFrontal) + CPSnapI(this.slotsEyes) + CPSnapI(this.slotsCardio)
+      + CPSnapI(this.slotsFrontal) + CPSnapI(this.slotsCardio)
       + CPSnapI(this.slotsNervous) + CPSnapI(this.slotsIntegumentary) + CPSnapI(this.slotsSkeleton)
       + CPSnapI(this.slotsHands) + CPSnapI(this.slotsLegs) + CPSnapI(EnumInt(this.slotRepair));
   }

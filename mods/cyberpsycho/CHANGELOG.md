@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.1.3 (unreleased)
+
+No eyes/face slot slider (owner decision 2026-12-13, issue #17). Compile-checked; not yet tested in the game.
+
+- The face area holds one optics item at a time plus the quest-gated mask slot, so extra face slots are pointless.
+  The **Eyes** slider is gone from Mod Settings; the face always stays vanilla (one optics slot plus the mask slot)
+  and the slot pass never raises it. A value saved for the old slider is ignored.
+- Saves where an older version (0.1.2's eyes slider) or Cyberware-EX added face slots: the slot pass cuts them back
+  to vanilla through the same safe shrink as every other body part (optics in the removed slots go to the
+  inventory, quest-locked items keep their slot and are reported). Runs whenever the pass runs (sliders on with
+  Cyberware-EX, or the slot repair).
+- Session start line says `loaded v0.1.3`.
+
 ## 0.1.2 (unreleased)
 
 Slot counts with Cyberware-EX installed (issue #17) and settings saves of other mods (issue #23). Compile-checked; not

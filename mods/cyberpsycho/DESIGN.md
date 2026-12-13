@@ -167,7 +167,7 @@ Defaults are vanilla except where the owner's request implies otherwise (marked 
 | Slots | `slotsEnabled` | bool (needs Cyberware-EX) | | true * |
 | Slots | `slotsOS`, `slotsArms` | int | 1 .. 4 | 3 *, 2 * |
 | Slots | `slotsFrontal`, `slotsCardio`, `slotsNervous`, `slotsIntegumentary`, `slotsSkeleton` | int | 3 .. 6 | 3 |
-| Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 1 .. 4 (v0.1.2: drawn slots, mask slot not counted) | 2 / 1 |
+| Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 1 .. 4 (v0.1.2: drawn slots, mask slot not counted); both removed: immune never had one, eyes since v0.1.3 | 2 / 1 |
 | Slots | `slotsHands` / `slotsLegs` | int | 2 .. 4 / 1 .. 4 | 2 / 1 |
 | Ripperdoc | `equipAnywhere` / `equipAnywhereInCombat` | bool | | false / false |
 | Quickslots | `quickslotsEnabled` | bool | | true * |
@@ -478,7 +478,7 @@ any mod.
 
 1. `CPLogic.PlanTarget(plan, record, setting, max, hidden)`: plan 2 = `ClampSlotTarget(setting + hidden, record,
    max)`; `CPSlots.HiddenCount` counts record slots with an unlock prereq and `visibleWhenLocked = false` (eyes: 1).
-   Eyes slider 1 .. 4, default 1. Plan 1 (vanilla counts) is unchanged.
+   Eyes slider 1 .. 4, default 1 (removed in v0.1.3). Plan 1 (vanilla counts) is unchanged.
 2. `CPLogic.SlotAction(plan, target, current, backend)` (0 matches, 1 raise, 2 shrink, -1 left alone) drives the pass.
    One debug line per area: record, hidden, array, Cyberware-EX `current (default, max)` via one `OverrideManager`
    per pass (`CPSlotsBackend.Read`), drawn slots (`CyberpsychoVisibleCount`: unlocked or `visibleWhenLocked`, the
@@ -499,6 +499,23 @@ copies of loot-and-crafting, ssf, better-hacking), Codeware 1.22.0, TweakXL 1.13
 0.2.38, Red File System, BreachSolverNative, each with and without Cyberware-EX 1.7.2. redscript 1.0.5: no diagnostic
 in any project file in the same four sets; the remaining ones are in Codeware (26), Mod Settings `packed.reds` (23)
 and Cyberware-EX (13). Python: 55 tests.
+
+## Implementation notes (v0.1.3): no face slider
+
+Owner decision (2026-12-13, issue #17): the face (eyes) area holds optics only, one optics item at a time
+(`EquipItem` swaps items of the same `cyberwareType`), plus the quest-gated mask slot (record slot 2, unlock prereq,
+`visibleWhenLocked = false`). Extra face slots are pointless, so there is no slider: the face always stays vanilla.
+
+- `slotsEyes` is removed from `CPSettings` (and from `SlotSnapshot`). A value Mod Settings saved for it is ignored.
+- `CPSlots.Setting(EyesCW)` returns 0, like the immune system. `PlanTarget` clamps `0 + hidden` up to the record
+  count, so the target is always 2 (optics + mask). The face stays in `CPSlots.Areas()`, so the pass still sees it:
+  array 2 = matches (nothing happens); array > 2 (0.1.2's slider or Cyberware-EX added slots) = shrink through
+  `CyberpsychoShrinkArea` (vanilla unequip to the inventory, hand detach for orphans, `UnequipBlocked` kept and
+  reported, array cut only above empty slots). The mask slot (index 1) is below the target and never touched.
+- Runs only when the pass runs (plan 1 or 2: sliders on with Cyberware-EX, or the slot repair); with both off the
+  mod does not touch slot counts at all, as before.
+- Unverified: whether vanilla ever leaves a face array shorter than the record; then plan 2 would raise it back to
+  the record count (the same rule the immune system has had since 0.1.0).
 
 ### In-game test checklist (v0.1.2)
 
