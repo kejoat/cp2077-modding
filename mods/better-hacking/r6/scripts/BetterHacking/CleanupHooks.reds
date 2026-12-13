@@ -33,7 +33,8 @@ protected func TurnOffDevice() {
   }
 }
 
-// A breached access point has done its job.
+// A breached access point has done its job. Feature set 3: a breach on a
+// vending machine (vanilla Remote Breach on a network) is a jackpot.
 @wrapMethod(Device)
 protected cb func OnAccessPointMiniGameStatus(evt: ref<AccessPointMiniGameStatus>) -> Bool {
   let result: Bool = wrappedMethod(evt);
@@ -41,6 +42,12 @@ protected cb func OnAccessPointMiniGameStatus(evt: ref<AccessPointMiniGameStatus
     let system: ref<TagSystem> = TagSystem.Get(this.GetGame());
     if IsDefined(system) {
       system.OnObjectDown(this);
+    }
+  }
+  if Equals(evt.minigameState, HackingMinigameState.Succeeded) && IsDefined(this as VendingMachine) {
+    let vend: ref<VendSystem> = VendSystem.Get(this.GetGame());
+    if IsDefined(vend) {
+      vend.OfferJackpot(this.GetEntityID());
     }
   }
   return result;

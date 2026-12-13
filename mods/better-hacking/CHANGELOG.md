@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.0 (unreleased)
+
+Feature set 3: vending machine hacking (issue #11), and the trace multiplier for everyone. Compile-checked (redscript
+0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- **Trace multiplier for everyone:** "Multiplier: netrunner traces" and "Multiplier: police traces" are now **on** by
+  default (owner decision; with the multiplier at 1 they change nothing).
+- **Vending machines** (new category, every default is vanilla; drink and snack, ice and optionally weapon machines):
+  - drops: vanilla junk, the machine's real stock, a weighted mix (junk, stock, money shards, eddies), money shards
+    of a chosen tier, or eddies; the items drop out of the machine as in vanilla,
+  - items per hack, hacks until sold out, restock after N in-game hours (per-machine records saved with the game,
+    only while one of these options needs them),
+  - scaling of the items per hack with Intelligence, the Netrunner skill or the cyberdeck tier,
+  - breach jackpot: a successful breach protocol on a machine drops the jackpot items and empties it; machines
+    without a network get a Remote Breach quickhack (TweakXL record `DeviceAction.BHVendingRemoteBreach`),
+  - witnesses: someone who sees the hack can start a trace (Suspicion mode applies), police can report a crime,
+  - a short notification after a hack.
+- Same hardening rules as the Ping path: hooks pass entity IDs only, jackpots, breach start/end, witness checks and
+  display resets run in a next-frame pump (one job per frame, capped lists, no work without a player), every machine
+  and NPC is looked up again right before use.
+
 ## 0.2.1 (unreleased)
 
 Crash and hitch hardening of the Ping path (issue #19: the game crashed again after Pings with 0.2.0, at a different

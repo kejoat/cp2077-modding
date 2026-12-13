@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# better-hacking, feature set 3: a Remote Breach for vending machines without a
+# network ("Breach jackpot" + "Breach: standalone machines" in Mod Settings).
+# A copy of the vanilla DeviceAction.RemoteBreach without its target
+# requirements (network not breached, connected to a backdoor); cost, cooldown
+# and UI stay vanilla. Without TweakXL the record is missing and the mod does
+# not offer the action.
+DeviceAction.BHVendingRemoteBreach:
+  $base: DeviceAction.RemoteBreach
+  targetActivePrereqs: []

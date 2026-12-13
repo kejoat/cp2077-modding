@@ -26,7 +26,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Safe mode")
-  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots); death or defeat and the tag key's hold stages still untag. Off in safe mode: device Pings and network reveals, optics, re-tag after EMP, replacing old auto-tags, and the lifetime and distance cleanup (auto-tags then stay until death, defeat or the tag key). Trace: only the time multiplier works; suspicion mode is off.")
+  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots); death or defeat and the tag key's hold stages still untag. Off in safe mode: device Pings and network reveals, optics, re-tag after EMP, replacing old auto-tags, and the lifetime and distance cleanup (auto-tags then stay until death, defeat or the tag key). Trace: only the time multiplier works; suspicion mode is off. Vending machines: no standalone breach and no witness reactions.")
   public let safeMode: Bool = false;
 
   // Ping auto-tag
@@ -186,13 +186,13 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Trace")
   @runtimeProperty("ModSettings.displayName", "Multiplier: netrunner traces")
   @runtimeProperty("ModSettings.description", "Also apply the multiplier to the trace that alerted enemy netrunners start on their own.")
-  public let traceSlowNetrunners: Bool = false;
+  public let traceSlowNetrunners: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Trace")
   @runtimeProperty("ModSettings.displayName", "Multiplier: police traces")
   @runtimeProperty("ModSettings.description", "Also apply the multiplier to the police trace (40 s in vanilla) while the police is after you.")
-  public let traceSlowPolice: Bool = false;
+  public let traceSlowPolice: Bool = true;
 
   // Suspicion (feature set 2)
 
@@ -263,13 +263,197 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "0.5")
   public let decayPerSecond: Float = 2.0;
 
+  // Vending machines (feature set 3). Every default is vanilla.
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Vending machine options")
+  @runtimeProperty("ModSettings.description", "Master switch for the vending machine options below. Off: vanilla. With every option at its default the machines also behave as in vanilla.")
+  public let vendEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Drink and snack machines")
+  @runtimeProperty("ModSettings.description", "Apply the options to drink and snack machines.")
+  public let vendDrinks: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Ice machines")
+  @runtimeProperty("ModSettings.description", "Apply the options to ice machines (vanilla: ice cubes from the machine).")
+  public let vendIce: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Weapon machines")
+  @runtimeProperty("ModSettings.description", "Apply the options to weapon vending machines (vanilla: 5 junk items per hack). Real stock means weapons.")
+  public let vendWeapons: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Drops")
+  @runtimeProperty("ModSettings.description", "What a hacked machine drops. Vanilla: random junk. Real stock: items the machine sells (ice machines: ice). Mix: weighted by the four weights below. Money shards: a shard of the tier below each. Eddies: cash drops.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla junk")
+  @runtimeProperty("ModSettings.displayValues.Stock", "Real stock")
+  @runtimeProperty("ModSettings.displayValues.Mix", "Weighted mix")
+  @runtimeProperty("ModSettings.displayValues.MoneyShards", "Money shards")
+  @runtimeProperty("ModSettings.displayValues.Eddies", "Eddies")
+  public let vendDropMode: BHVendDropMode = BHVendDropMode.Vanilla;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Mix: junk weight")
+  @runtimeProperty("ModSettings.description", "Weight of junk in the weighted mix.")
+  public let vendMixJunk: Int32 = 40;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Mix: stock weight")
+  @runtimeProperty("ModSettings.description", "Weight of the machine's own stock in the weighted mix.")
+  public let vendMixStock: Int32 = 40;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Mix: money shard weight")
+  @runtimeProperty("ModSettings.description", "Weight of money shards in the weighted mix.")
+  public let vendMixShards: Int32 = 5;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Mix: eddies weight")
+  @runtimeProperty("ModSettings.description", "Weight of eddies in the weighted mix.")
+  public let vendMixEddies: Int32 = 15;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "5")
+  @runtimeProperty("ModSettings.max", "500")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Eddies per drop")
+  @runtimeProperty("ModSettings.description", "Average eddies in one cash drop (each drop is 50 to 150 % of this).")
+  public let vendEddies: Int32 = 25;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Money shard tier")
+  @runtimeProperty("ModSettings.description", "Tier of dropped money shards. A shard turns into eddies when picked up (vanilla sell values: 500 / 2500 / 4000 / 9000 before price modifiers).")
+  @runtimeProperty("ModSettings.displayValues.Uncommon", "Uncommon")
+  @runtimeProperty("ModSettings.displayValues.Rare", "Rare")
+  @runtimeProperty("ModSettings.displayValues.Epic", "Epic")
+  @runtimeProperty("ModSettings.displayValues.Legendary", "Legendary")
+  public let vendShardTier: BHVendShardTier = BHVendShardTier.Uncommon;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.displayName", "Items per hack")
+  @runtimeProperty("ModSettings.description", "Items one hack drops. 0 = vanilla (10 for drink and snack machines, 25 for ice machines, 5 for weapon machines).")
+  public let vendItemsPerHack: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "20")
+  @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.displayName", "Hacks until sold out")
+  @runtimeProperty("ModSettings.description", "Hacks a machine gives before it is sold out. 0 = vanilla (the machine's own count).")
+  public let vendHackLimit: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "72")
+  @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.displayName", "Restock after (game hours)")
+  @runtimeProperty("ModSettings.description", "A machine is full again this many in-game hours after its last hack; saved with the game. 0 = vanilla (machines refill when a save is loaded).")
+  public let vendRestockHours: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Scaling")
+  @runtimeProperty("ModSettings.description", "Scale the items per hack with Intelligence (3..20), the Netrunner skill level (1..60) or the tier of the equipped cyberdeck (common..legendary): x1 at the bottom, the factor below at the top.")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  @runtimeProperty("ModSettings.displayValues.Intelligence", "Intelligence")
+  @runtimeProperty("ModSettings.displayValues.HackingSkill", "Netrunner skill")
+  @runtimeProperty("ModSettings.displayValues.DeckTier", "Cyberdeck tier")
+  public let vendScaling: BHVendScaling = BHVendScaling.Off;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "3")
+  @runtimeProperty("ModSettings.step", "0.25")
+  @runtimeProperty("ModSettings.displayName", "Scaling: top factor")
+  @runtimeProperty("ModSettings.description", "Items per hack are multiplied by this at the top of the scale.")
+  public let vendScaleMax: Float = 2.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Breach jackpot")
+  @runtimeProperty("ModSettings.description", "A successful breach protocol on a vending machine empties it: it drops the jackpot items below at once and is sold out. Machines on a network use the vanilla Remote Breach; see the next option for the others.")
+  public let vendJackpot: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Breach: standalone machines")
+  @runtimeProperty("ModSettings.description", "With the jackpot on, machines without a network get a Remote Breach quickhack too (needs TweakXL). Not offered in Safe mode.")
+  public let vendStandaloneBreach: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "5")
+  @runtimeProperty("ModSettings.max", "40")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Jackpot items")
+  @runtimeProperty("ModSettings.description", "Items a jackpot drops (with the drop rule above).")
+  public let vendJackpotItems: Int32 = 20;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Witnesses")
+  @runtimeProperty("ModSettings.description", "Reaction when someone sees you hack a machine. Trace: a gang member, guard or officer who sees it starts a trace (Suspicion mode applies). Trace and police: police officers who see it also report a crime. Not active in Safe mode.")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  @runtimeProperty("ModSettings.displayValues.Trace", "Trace")
+  @runtimeProperty("ModSettings.displayValues.TraceAndPolice", "Trace and police")
+  public let vendWitness: BHVendWitness = BHVendWitness.Off;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.min", "5")
+  @runtimeProperty("ModSettings.max", "40")
+  @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.displayName", "Witness range (m)")
+  @runtimeProperty("ModSettings.description", "Witnesses are looked for within this distance of you.")
+  public let vendWitnessRange: Float = 20.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Vending machines")
+  @runtimeProperty("ModSettings.displayName", "Notification")
+  @runtimeProperty("ModSettings.description", "Show a short message after a hack: items dropped, hacks left, sold out or the restock time.")
+  public let vendNotify: Bool = false;
+
   // Debug
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Log for bug reports: Ping sources, one summary line per Ping (events, repeats, tags placed and removed, budget), cleanup, hold stages and trace steps.")
+  @runtimeProperty("ModSettings.description", "Log for bug reports: Ping sources, one summary line per Ping (events, repeats, tags placed and removed, budget), cleanup, hold stages, trace steps and vending machine hacks.")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<Settings> {

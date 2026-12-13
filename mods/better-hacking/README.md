@@ -2,19 +2,21 @@
 
 # Better Hacking
 
-Hacking quality-of-life for Cyberpunk 2077. Two feature sets, each with its own master switch:
+Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its own master switch:
 
 - **Tagging**: the Ping quickhack tags what it reveals, by type, within a tag budget that keeps the game's tag markers
   working. Holding the tag key removes tags in bulk.
 - **Trace options**: a slower trace if you want one, and a capped, decaying trace ("suspicion") so subtle quickhacks
   can be chained without being found, while loud ones still give you away.
+- **Vending machines**: what a hacked machine drops (its real stock, a mix, money shards, eddies), how much, how often,
+  restocking, a breach protocol jackpot and witnesses. Every default is vanilla.
 
-Pure redscript; all options are in Mod Settings.
+redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 and 0.2.0 crashed
+Status: **0.3.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 and 0.2.0 crashed
 the game after some Pings (issue #19); 0.2.1 reworks the Ping path (immediate, checked tag requests, work spread over
-frames, repeats dropped, hard caps) but is not yet confirmed in the game (see Known issues). The trace options are
-not tested in the game yet.
+frames, repeats dropped, hard caps) but is not yet confirmed in the game (see Known issues). The trace options and
+the vending machine options are not tested in the game yet.
 
 ## Features
 
@@ -61,6 +63,21 @@ not tested in the game yet.
   Everything else stays vanilla: combat or moving 50 m away still ends the trace, Memory Wipe and System Reset still
   lower the bar (and the ceiling with it), and the perks and deck abilities that lengthen the trace or reduce the bump
   keep working (the bump perks also reduce the ceiling steps).
+- **Vending machines** (drink and snack, ice and, if switched on, weapon machines). Vanilla: a distraction quickhack
+  drops 10 random junk items (ice machines: 25 ice cubes, weapon machines: 5 junk items), and after a few hacks the
+  machine is sold out until the next load. Options, all vanilla by default:
+  - **Drops:** vanilla junk, the machine's **real stock** (what it sells), a **weighted mix** of junk, stock, money
+    shards and eddies, only **money shards** (a tier to choose; they turn into eddies when picked up), or only
+    **eddies**. Everything **drops out of the machine** as in vanilla.
+  - **Items per hack**, **hacks until sold out** and **restock after N in-game hours** (saved with the game).
+  - **Scaling** of the items per hack with Intelligence, the Netrunner skill level or the tier of your cyberdeck
+    (x1 at the bottom, a factor up to x3 at the top).
+  - **Breach jackpot:** a successful breach protocol on a machine empties it at once (a set number of items, then
+    sold out). Machines on a network use the vanilla Remote Breach; machines without one get a Remote Breach
+    quickhack of their own (needs TweakXL).
+  - **Witnesses:** someone who sees you hack a machine can start a trace (Suspicion mode then applies), and police
+    who see it can report a crime.
+  - A short **notification** after a hack (items, hacks left, sold out, restock time).
 - Debug log option for bug reports.
 
 ## Requirements
@@ -70,9 +87,10 @@ not tested in the game yet.
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
+| TweakXL | 1.13.0 | **Optional.** Only for the Remote Breach on vending machines without a network ("Breach: standalone machines"). Needs RED4ext |
 
-Codeware, TweakXL, Input Loader and Cyber Engine Tweaks are not needed (Codeware and Red File System are optional,
-for the debug log file only). Tagging needs the Kiroshi optics (any), as in
+Codeware, Input Loader and Cyber Engine Tweaks are not needed (Codeware and Red File System are optional, for the
+debug log file only). Tagging needs the Kiroshi optics (any), as in
 vanilla.
 
 **Do not use together with** "Ping Tags Enemies" (CET or redscript version) or Clairvoyance: they tag on their own,
@@ -82,13 +100,16 @@ ignore the budget and re-tag what this mod removes.
 
 1. Install redscript (and Mod Settings with its requirements if you want the settings page).
 2. Copy the folder `r6/scripts/BetterHacking/` into `r6/scripts/` in the game folder, so the scripts end up in
-   `<game folder>/r6/scripts/BetterHacking/`. With Vortex, use "install from file" on a release zip instead.
+   `<game folder>/r6/scripts/BetterHacking/`, and `r6/tweaks/BetterHacking/` into `<game folder>/r6/tweaks/` (only
+   read by TweakXL). With Vortex, use "install from file" on a release zip instead.
 3. Start the game. If redscript reports an error at startup, check the redscript log (see Troubleshooting).
 
 ## Uninstall
 
-Delete `<game folder>/r6/scripts/BetterHacking/`. The mod stores nothing in saves; settings live in Mod Settings' own
-file. Tags the mod placed stay after uninstalling, like manual tags; remove them with the tag key if needed (before
+Delete `<game folder>/r6/scripts/BetterHacking/` and `<game folder>/r6/tweaks/BetterHacking/`. Settings live in Mod
+Settings' own file. The only thing saved with the game is a small list of hacked vending machines (hacks used, time of
+the last hack), and only while "Hacks until sold out", "Restock after" or "Breach jackpot" is set; without the mod the
+game does not read it **[unverified]**. Tags the mod placed stay after uninstalling, like manual tags; remove them with the tag key if needed (before
 uninstalling, holding the tag key for stage 2 removes them all at once).
 
 ## Settings
@@ -119,8 +140,8 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Tag key | Show stage messages | on | On-screen message when a hold stage is reached |
 | Trace | Trace options | on | Master switch for the trace and suspicion options. Off: the trace is vanilla. Independent of "Enabled" |
 | Trace | Trace time multiplier | 1 | 0.5 to 4 in steps of 0.25. Fill time times the vanilla time (60 s; perks still apply on top). Applies from the next trace |
-| Trace | Multiplier: netrunner traces | off | Also apply the multiplier to the trace alerted enemy netrunners start on their own |
-| Trace | Multiplier: police traces | off | Also apply the multiplier to the police trace (40 s in vanilla) |
+| Trace | Multiplier: netrunner traces | on | Also apply the multiplier to the trace alerted enemy netrunners start on their own |
+| Trace | Multiplier: police traces | on | Also apply the multiplier to the police trace (40 s in vanilla) |
 | Suspicion | Suspicion mode | on | Capped, decaying trace (see Features). Off: vanilla trace with the multiplier. Off in Safe mode |
 | Suspicion | Cap (%) | 85 | 50 to 95 in steps of 5. Highest level subtle hacks can raise the bar to |
 | Suspicion | Control hack step (%) | 25 | 0 to 100 in steps of 5 (vanilla bump 15). 100 = loud |
@@ -129,6 +150,25 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Suspicion | Seen kills are loud | on | A kill or takedown during a trace that another squad member sees removes the cap |
 | Suspicion | Hold before decay (s) | 8 | 0 to 30. Seconds after the last hack before the bar goes down |
 | Suspicion | Decay (% per s) | 2 | 0 to 10 in steps of 0.5. 0 = no decay (the bar only stops at the cap) |
+| Vending machines | Vending machine options | on | Master switch. Off: vanilla. With all options below at their defaults the machines are vanilla too |
+| Vending machines | Drink and snack machines | on | Apply the options to drink and snack machines |
+| Vending machines | Ice machines | on | Apply the options to ice machines |
+| Vending machines | Weapon machines | off | Apply the options to weapon vending machines (real stock = weapons) |
+| Vending machines | Drops | Vanilla junk | Vanilla junk / Real stock / Weighted mix / Money shards / Eddies |
+| Vending machines | Mix: junk / stock / money shard / eddies weight | 40 / 40 / 5 / 15 | 0 to 100 in steps of 5. Only for the weighted mix |
+| Vending machines | Eddies per drop | 25 | 5 to 500 in steps of 5; each cash drop is 50 to 150 % of this |
+| Vending machines | Money shard tier | Uncommon | Uncommon / Rare / Epic / Legendary (vanilla values 500 / 2500 / 4000 / 9000 before price modifiers) |
+| Vending machines | Items per hack | 0 | 0 to 30. 0 = vanilla (10 drink and snack, 25 ice, 5 weapons) |
+| Vending machines | Hacks until sold out | 0 | 0 to 20. 0 = vanilla (the machine's own count) |
+| Vending machines | Restock after (game hours) | 0 | 0 to 72. Full again this long after the last hack (saved). 0 = vanilla: full again after loading a save |
+| Vending machines | Scaling | Off | Off / Intelligence / Netrunner skill / Cyberdeck tier |
+| Vending machines | Scaling: top factor | 2 | 1 to 3 in steps of 0.25. Items per hack times this at the top of the scale |
+| Vending machines | Breach jackpot | off | A successful breach on a machine drops the jackpot items and empties it |
+| Vending machines | Breach: standalone machines | on | With the jackpot on: a Remote Breach quickhack on machines without a network (needs TweakXL). Off in Safe mode |
+| Vending machines | Jackpot items | 20 | 5 to 40 in steps of 5, by the drop rule above |
+| Vending machines | Witnesses | Off | Off / Trace / Trace and police. Off in Safe mode |
+| Vending machines | Witness range (m) | 20 | 5 to 40 in steps of 5 |
+| Vending machines | Notification | off | Short on-screen message after a hack |
 | Debug | Debug log | off | Verbose log for bug reports |
 
 "Devices" in the hold stage means access points and other devices together.
@@ -145,6 +185,7 @@ A switch for narrowing down a crash. With safe mode **on**:
 | Trace time multiplier | Replacing old auto-tags to make room (even with the setting on) |
 | | The lifetime and distance cleanup: auto-tags stay until death, defeat or the tag key removes them |
 | | Suspicion mode (the trace is vanilla apart from the multiplier) |
+| Vending machine drops, limits, restock, jackpot (network machines) | Vending machines: the standalone breach and witness reactions |
 
 The per-frame limits, repeat filter and caps apply in both modes.
 
@@ -182,6 +223,19 @@ Trace options (0.2.0):
 - Other trace mods (reveal speed, no trace, untraceable hacks) are not supported together with this feature set;
   turn "Trace options" off when using one.
 
+Vending machines (0.3.0):
+
+- **Not tested in the game yet.** Assumed from the scripts and marked in DESIGN.md: that a mod system's persistent
+  fields are saved, that money shard and eddies drops show up in the loot window, and the whole standalone breach
+  (the vanilla Remote Breach on a machine without a network, opened the way the game opens item breaches).
+- Real stock: the machine's stock is what the game generates for that vendor; when it is used up, stock drops give
+  nothing until the stock is regenerated (vanilla vending machine stock is not saved).
+- With a drop rule or item count away from vanilla, the vanilla drop function is replaced, so another mod that changes
+  the same function only works with the vanilla drop rule.
+- The jackpot for machines on a network needs the Remote Breach on the machine itself; breaching the network's access
+  point does not count.
+- EMP effects that make a machine glitch drop items too (vanilla behaviour), with this mod's drop rule.
+
 Tagging:
 
 - **Barely tested in the game.** Every hook follows the game's 2.51 scripts, but timings and some engine behaviour
@@ -211,7 +265,8 @@ Tagging:
 
 ## Credits
 
-- Replaces the idea of "Ping Tags Enemies" (CET and redscript versions on Nexus). This is an independent
+- Replaces the idea of "Ping Tags Enemies" (CET and redscript versions on Nexus) and of "Better Vending Machine
+  Hacking" (Nexus). This is an independent
   implementation from the game's scripts; no code or assets from those mods are included.
 - The tag marker limit (16 markers at 4K) was documented by the author of TagMarkerAtlasFix (MIT).
 - redscript by jac3km4, Mod Settings by jackhumbert.
@@ -223,7 +278,9 @@ Tagging:
   re-check) that `r6/scripts/BetterHacking/Types.reds` and `TagSystem.reds` mirror (`test_tagging.py`,
   `test_pump.py`). `test_loop_audit.py` scans the scripts for unbounded loops, work inside hooks, stored engine
   objects and settings writes.
-  `tests/trace_ref.py` does the same for the trace logic in `TraceLogic.reds` (rate, ceiling steps, the tick). Run the
+  `tests/trace_ref.py` does the same for the trace logic in `TraceLogic.reds` (rate, ceiling steps, the tick), and
+  `tests/vend_ref.py` for the vending machine logic in `VendLogic.reds` (item counts, drop kinds, hack limit,
+  restock); `test_vend.py` also audits `VendSystem.reds` and `VendHooks.reds`. Run the
   tests from the repository root: `python -I -m unittest discover -s mods/better-hacking/tests`.
 - Design and research notes: [DESIGN.md](DESIGN.md).
 

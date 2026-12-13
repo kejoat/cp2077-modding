@@ -185,7 +185,7 @@ public class TagSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_settings = Settings.Create();
-    BHDebug(this.m_settings, "loaded v0.2.1 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.3.0 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
   }
 
   // The settings object is registered with Mod Settings (native). It is

@@ -5,7 +5,9 @@
 Status: feature set 1 (tagging) is implemented as v0.1.0 (compile-checked); the first game test crashed after some
 Pings (issue #19), and v0.1.1 is hardened against it (see "Crash analysis (v0.1.1)"), not yet confirmed in the game. See
 "Implementation notes (v0.1.0)" for where the code differs from this design. Feature set 2 (trace) is implemented as
-v0.2.0 (compile-checked, unit-tested, not tested in the game; see "Implementation notes (v0.2.0)" at the end).
+v0.2.0 (compile-checked, unit-tested, not tested in the game; see "Implementation notes (v0.2.0)"). Feature set 3
+(vending machines) is implemented as v0.3.0 (compile-checked, unit-tested, not tested in the game; see
+"Implementation notes (v0.3.0, feature set 3)" at the end).
 Research date: 2026-12. Scripts were checked against the
 2.51 script bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). TweakDB facts come from the REDmod tweak
 sources that ship with the game. Their patch level is not stated, but they match the 2.51 scripts wherever both were
@@ -665,7 +667,7 @@ of a squadmate lifts the cap; perks reduce the weights; 50 m escape and Memory W
 5. Should the slider also slow the enemy netrunners' own trace and the police trace (proposal: yes)?
 6. Should System Reset during a running trace count as Ultimate (loud) or as subtle?
 
-## Feature set 3: vending machine hacking (owner request 2026-12-12; to be designed)
+## Feature set 3: vending machine hacking (owner request 2026-12-12; decided 2026-12-13, implemented in v0.3.0)
 
 Replaces the old "Better Vending Machine Hacking" (Nexus 6258; a single redscript file from 2022, no archive or
 TweakDB changes) with our own implementation. Use `@wrapMethod`, never replace the function, so it coexists with
@@ -685,6 +687,9 @@ Candidate features for the owner to pick (all in Mod Settings, default vanilla):
 6. Optional witness/suspicion reaction when hacked in sight of people or police (ties into feature set 2, trace).
 7. Covers all machine types (drink/snack, ice machines) + a short notification.
 
+**Owner decisions (2026-12-13):** implement every candidate except 4 (items straight into the inventory): the loot
+must **drop out of the machine** physically, as in vanilla. All options in Mod Settings, **defaults vanilla**.
+
 ### Feature set 2 decisions (owner, 2026-12-12)
 
 1. Suspicion mode **on by default** (a toggle restores vanilla).
@@ -692,10 +697,10 @@ Candidate features for the owner to pick (all in Mod Settings, default vanilla):
 3. A loud hack **removes the cap**; the bar then fills to 100 % at the normal (slider) speed. No instant reveal.
 4. Loud on their own: **Ultimate hacks** and **kills seen by another squad member**. A quickhack kill nobody sees stays
    subtle. **System Reset stays subtle** (vanilla stealth). Control +25 / Damage +40 as the default ceiling steps.
-5. Open question 5 (slider also for netrunner/police traces) not decided yet: default = player trace only.
-   **v0.2.0:** two switches, "Multiplier: netrunner traces" and "Multiplier: police traces", both **off** by default
-   (= the recorded default, player trace only); the owner can widen it per switch. Final answer still open. With the
-   multiplier at its default of 1 the switches change nothing.
+5. Open question 5 (slider also for netrunner/police traces): v0.2.0 shipped two switches, "Multiplier: netrunner
+   traces" and "Multiplier: police traces", both off. **Final answer (owner, 2026-12-13): the multiplier applies to
+   everyone; both switches default to on** (v0.3.0). They stay as switches; with the multiplier at its default of 1
+   they change nothing.
 
 ## Implementation notes (v0.2.0, feature set 2)
 
@@ -751,7 +756,7 @@ Files: `TraceLogic.reds` (pure logic, mirrored by `tests/trace_ref.py`), `TraceS
   victim, sees the victim or V. Whether `IsAgentVisible` works on a dead body is **[unverified]**; seeing V is the
   fallback. Downs before the trace start are not checked.
 - **Settings vs. F2.6.** Renamed `traceNetrunnerScan` to `traceSlowNetrunners`; added `traceSlowPolice` (decision 5:
-  both default off = player trace only) and `seenKillsLoud` (decision 4). Removed `loudRevealsInstantly` (decision 3), `decayOnlyCrouched`
+  both default off in v0.2.0, on since v0.3.0) and `seenKillsLoud` (decision 4). Removed `loudRevealsInstantly` (decision 3), `decayOnlyCrouched`
   (decision 2) and `alertLiftsCap`: a hacked NPC and its squad turn alerted in vanilla anyway, which would make nearly
   every trace loud; decision 4 names the loud cases instead. `suspicionMode` defaults to on (decision 1).
   `ModSettings.dependency` is not used (not tried in this project yet); the descriptions say what depends on what.
@@ -781,3 +786,142 @@ In-game test checklist (owner; turn on Debug log, the `trace:` lines show each s
 10. Safe mode on: no suspicion (vanilla bar), the multiplier still applies. "Trace options" off: fully vanilla.
 11. Ping and the tagging features are unaffected; quickhacking during a netrunner's own trace works as in vanilla;
     quitting to the main menu during a trace leaves nothing running.
+
+## Implementation notes (v0.3.0, feature set 3)
+
+Files: `VendLogic.reds` (pure logic, mirrored by `tests/vend_ref.py`), `VendSystem.reds` (records, pump, breach,
+witnesses), `VendHooks.reds` (wraps and added methods), one addition to the `Device.OnAccessPointMiniGameStatus` wrap
+in `CleanupHooks.reds`, settings in `Settings.reds` (category "Vending machines"), and `r6/tweaks/BetterHacking/
+vending_breach.yaml` (TweakXL, optional). Checked against the 2.51 dump and the REDmod tweak sources; nothing tested
+in the game.
+
+### Vanilla facts used (2.51)
+
+- Classes: `VendingMachine extends InteractiveDevice` (drink and snack machines), `IceMachine` and
+  `WeaponVendingMachine` extend it; PS classes `VendingMachineControllerPS`, `IceMachineControllerPS`,
+  `WeaponVendingMachineControllerPS`. `GetHackedItemCount()`: 10 / 25 / 5.
+- Hack path: the PS gets `QuickHackDistraction` (`OnQuickHackDistraction`: `m_hackCount -= 1`, sold out at 0), then
+  the entity's `Device.OnQuickHackDistraction` → `StartGlitching` → `HackedEffect()`. `StartGlitching` also runs for
+  quest glitches and EMP, so those drop items too (no count-down). Only the Malfunction hack
+  (`DeviceAction.MalfunctionClassHack`, no tiers) is a `QuickHackDistraction`; the three GlitchScreen hacks drop
+  nothing. The distraction hack is greyed out (`LocKey#7003`) when `m_hackCount < 1`.
+- `m_hackCount`, `m_isSoldOut` are plain (not persistent) PS fields, set from the entity template, so vanilla machines
+  are full again after loading a save. `m_vendingMachineSetup` is the only persistent one.
+- `VendingMachine.HackedEffect`: returns if the entity blackboard `VendingMachineDeviceBlackboard.SoldOut` is set;
+  for each item a random `VendorComponent.GetJunkItemIDs()` entry is given to the machine (`TransactionSystem.
+  GiveItem`) and spawned 0.2 s × i later (`DelayHackedEvent` → `LootManager.SpawnItemDrop(this, item,
+  RandomizePosition())`, slot `itemSpawn`). `IceMachine.HackedEffect` instead queues `DelayVendingMachineEvent(t,
+  isFree true, isReady false)` → `OnVendingMachineFinishedEvent` → `DispenseRequest` (no item ID, no payment) →
+  `MarketSystem` → `Vendor.DispenseItemFromVendor`: a random stock item (weighted by quantity), removed from the
+  stock, given to the machine and spawned as a drop. That is the "real stock" path for every machine type.
+- Stock: `Vendors.*` records (`vendingmachines.tweak`, e.g. NicolaVendor: drinks × 50/50/25); vending machine
+  vendors are never saved (`MarketSystem.OnDetach`/`OnRestored` drop them). `DispenseStackRequest` /
+  `SpawnItemDropOfManyItems` with `DropInstruction.Create(item, amount)` drop a stack.
+- Money: `Items.money` (`MarketSystem.Money()`, `dropObject` smallItemDrop). Money shards `Items.MoneyShardUncommon/
+  Rare/Epic/Legendary` (sell prices 500/2500/4000/9000, tags `MoneyShard`, `HideInUI`); `PlayerPuppet` turns a
+  `Gen_MoneyShard` into eddies on pickup (`RPGManager.CalculateSellPrice` × quantity).
+- Breach: a device with `IsConnectedToBackdoorDevice()` offers `RemoteBreach` (`DeviceAction.RemoteBreach`, target
+  prereqs `NetworkNotBreachedActive`, `ConnectedToBackdoorActive`; cooldown effect). Its PS handler sets
+  `NetworkBlackboard.RemoteBreach` and runs `ToggleNetrunnerDive(remote)` → entity `Device.PerformDive` →
+  `DisplayConnectionWindowOnPlayerHUD`: network blackboard `DevicesCount`, `OfficerBreach`, `NetworkName`,
+  `MinigameDef`, `Attempt`, `DeviceID`. The breach screen opens on a change of `NetworkName` to a non-empty string
+  (`OnBreachingNetwork` in the menu and HUD). A device without access points has `GetNetworkName() == ""`, so
+  nothing opens. Item breaches (`TriggerHackingMinigameEffector`) open the screen from script the same way and read
+  the result from `HackingMinigame.State` (`HackingMinigameState`: InProgress 1, Succeeded 2, Failed 3), then clear
+  `NetworkName`. The minigame controller already special-cases `VendingMachine` (it removes the datamine program).
+  On a device the controller scales the timer, board and buffer from `GetBackdoorAccessPoint()...GetDifficulty()`,
+  which is a null chain without an access point (vanilla runs the same null chain on every item breach).
+- Witness APIs: `GameObject.GetNPCsAroundObject(range)` (targeting query, NPCs), `SenseComponent.IsAgentVisible`,
+  static `NPCPuppet.RevealPlayerPositionIfNeeded(npc, playerID)` (starts the vanilla trace with that NPC as the
+  tracer; refuses in combat or while already traced), static `PreventionSystem.CrimeWitnessRequestToPreventionSystem
+  (game, position)` (heat pipeline "CrimeWitness").
+
+### What the code does per candidate
+
+1. **Drop mode** (`vendDropMode`): Vanilla junk / Real stock / Weighted mix / Money shards / Eddies, mix weights
+   40/40/5/15, eddies 25 per drop (50-150 %), shard tier Uncommon. Each item is one of: junk (vanilla path; on ice
+   machines and machines without a junk pool it falls back to stock), stock (vanilla free dispense), money shard
+   (given + `DelayHackedEvent`), eddies (given + `BHVendStackDropEvent` → `SpawnItemDropOfManyItems`). Drops are 0.2 s
+   apart as in vanilla, at most 40 per hack or jackpot.
+2. **Items per hack** (`vendItemsPerHack`, 0 = vanilla), **hacks until sold out** (`vendHackLimit`, 0 = the
+   machine's own count), **restock** (`vendRestockHours`, 0 = vanilla: full again after loading). Records (machine
+   ID, cap, used, last hack, last touched; game-time seconds) are `persistent` arrays of `BetterHacking.VendSystem`,
+   kept only while the limit, restock or jackpot option is set, at most 128 (least recently touched out). Before
+   vanilla reads the count (`GetQuickHackActions`, `OnQuickHackDistraction`), `BHVendSync` writes the remaining
+   hacks into the PS's `m_hackCount` (and `m_isSoldOut` at 0); a restock clears the sold-out flag and, next frame, the
+   entity's sold-out display. With restock 0, a record used before is reset on its first use in a session.
+3. **Scaling** (`vendScaling`: Intelligence 3..20 / Netrunner skill `IntelligenceSkill` 1..60 / cyberdeck quality
+   stat 0..4 of the `SystemReplacementCW` item if it is a cyberdeck; `vendScaleMax` 1..3, default 2): items × (1 +
+   (max − 1) × position on the scale). The device hack has no tiers, so "quickhack tier" became the deck tier.
+4. Not built (owner decision).
+5. **Jackpot** (`vendJackpot`, `vendJackpotItems` 20): a Succeeded `AccessPointMiniGameStatus` on a vending machine
+   (vanilla Remote Breach on a networked machine), or the end of this mod's standalone breach, offers the machine ID;
+   next frame the machine is looked up, and if it is not sold out it drops the jackpot items and is marked sold out
+   (record used = cap, PS count 0, display). Repeats within 10 s are dropped. **Standalone breach**
+   (`vendStandaloneBreach`, needs TweakXL): `GetQuickHackActions` adds a vanilla `RemoteBreach` action with the record
+   `DeviceAction.BHVendingRemoteBreach` (a `$base` copy of the vanilla record without target prereqs) to machines
+   without a backdoor connection, with the vanilla RPG check, executor and quickhack flags, greyed out when sold out,
+   glitching or off. When its dive reaches `Device.PerformDive` without a network name, the system opens the breach
+   next frame: network blackboard as the vanilla dive does, `MinigameDef = minigame_v2.DefaultItemMinigame` (one
+   "gain access" sequence), `RemoteBreach` true, `NetworkName = "LOCAL NETWORK"` last, and a delayed listener on
+   `HackingMinigame.State`. InProgress then Succeeded/Failed ends it (listener removed and our `NetworkName`
+   cleared next frame, as the item breach does); a watch timer gives up after 10 s without the screen or 600 s
+   without an end. Not offered in safe mode.
+6. **Witnesses** (`vendWitness` Off / Trace / Trace and police, range 20 m): next frame after a hack by V, up to 16
+   NPCs from `GetNPCsAroundObject` that are attached, active, alive, not friendly and see V count. The first one that
+   is not a civilian or crowd NPC starts the vanilla trace (`RevealPlayerPositionIfNeeded`, unless V is in combat or
+   already traced); the trace system then treats it like any player trace (Control step, cap, decay). With "Trace and
+   police" a police officer among them reports a crime. Not active in safe mode.
+7. **Machine types** (`vendDrinks`, `vendIce` on, `vendWeapons` off; off = vanilla for that type) and
+   **notification** (`vendNotify`, off): one on-screen message next frame: items dropped (when this mod dropped
+   them), hacks left, or sold out with the restock time; a jackpot has its own message.
+
+With every option at its default nothing changes: no records, the vanilla `HackedEffect` runs, no breach action, no
+witness check, no message.
+
+### Hardening (lessons of issues #19 and #20)
+
+- Wraps call the original first or, for `HackedEffect`, either the original or this mod's drop in its place. The PS
+  wraps only write the PS's own two fields; everything else is handed over as an entity ID.
+- `HackedEffect` replacement does what vanilla does at that point (give items to the machine, queue delayed events
+  to the machine itself), bounded to 40 items.
+- The pump (`DelayCallbackNextFrame`) does one job per frame (display reset, breach end, jackpot, breach start,
+  witnesses, message), has a re-entrancy flag, stops after 120 frames in a row and drops its work without a player.
+  Jobs are capped (8 jackpots, 16 display resets, 8 witness checks, 2 messages).
+- Machines are resolved with `FindEntityByID` + `IsAttached()` right before use; the witness NPC list is a local array
+  dropped before the trace call, and the tracer is resolved again by ID. Fields hold IDs, numbers, strings and the
+  blackboard listener handle only.
+- No Mod Settings writes; persistent state lives in the system (save), never in settings.
+
+### Unverified
+
+- That `persistent` fields of a mod-defined `ScriptableSystem` are written to and read from the save (vanilla script
+  systems such as `UIScriptableSystem` use them; arrays of `EntityID`, `Int32`, `Float` only).
+- That money shard and money stack drops show in the loot window (`HideInUI` on shards).
+- The whole standalone breach: that the quickhack menu runs the `RemoteBreach` handler for a machine without a
+  network, that the breach screen opens from our blackboard writes, and that the null chain in the timer/board
+  scaling is harmless with a vending machine as the device.
+- `SpawnItemDropOfManyItems` with `n"None"` as the drop name (vanilla omits it).
+
+### In-game test checklist (owner, 0.3.0; Debug log on, the `vend:` lines show each step)
+
+1. All vending options at their defaults: hack a drink machine three times: 10 junk items each time, sold out as in
+   vanilla; no `vend:` log lines. Ice machine: 25 ice cubes.
+2. Drops = Real stock: the machine drops what it sells (drinks/snacks). Ice machine: ice. Weapon machines unchanged
+   while "Weapon machines" is off.
+3. Drops = Weighted mix with weights 0/0/0/100: only cash drops, each 13 to 38 eddies; picking them up adds eddies.
+   Money shards: shards drop and turn into eddies on pickup (check the loot window shows them).
+4. Items per hack 3, Hacks until sold out 2: two hacks with 3 items each, then the hack is greyed out (sold out).
+5. Restock after 1 h with the limit 2: sell out, wait an in-game hour (or skip time), the machine can be hacked again
+   and its screen no longer says sold out. Save while sold out, load: still sold out until the hour has passed.
+   Restock 0: sold out until a save is loaded, as vanilla.
+6. Scaling Intelligence, top factor 2, items per hack 10: at Intelligence 20 a hack drops 20; at 3 it drops 10.
+7. Breach jackpot on, a machine without a network: the quickhack menu lists Remote Breach; it opens a breach with one
+   sequence; success drops 20 items and the machine is sold out; failure drops nothing. Escape from the breach
+   screen: nothing breaks, the menu closes, quickhacks work again. A machine on a network: vanilla Remote Breach,
+   success = jackpot.
+8. Witnesses = Trace and police: hack a machine in view of a gang member: a trace starts (and with Suspicion mode it
+   stops at the cap and decays); in view of an officer: wanted level. Nobody looking: nothing.
+9. Notification on: message after each hack (items, hacks left / sold out, restock time) and after a jackpot.
+10. Quit to the main menu right after a hack or during the breach: nothing runs on; the next load works.
+11. Trace: the netrunner and police traces follow the trace time multiplier by default now.
