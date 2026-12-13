@@ -215,9 +215,15 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.displayName", "Hide lower recipes")
-  @runtimeProperty("ModSettings.description", "A recipe is hidden only when you know a recipe of the same item at a higher quality. Component upgrades, iconics without a fixed quality, ammo, consumables and grenades are never hidden. Display only: nothing is forgotten, and turning this off shows all again.")
+  @runtimeProperty("ModSettings.displayName", "Hide lower-quality recipes")
+  @runtimeProperty("ModSettings.description", "A recipe is hidden only when you know a recipe of the same item at a higher quality. Component upgrades, iconics without a fixed quality, ammo, consumables and grenades are never hidden. Display only: nothing is forgotten, and turning this off shows all again. Can also be switched with the extra button in the crafting screen's filter row.")
   public let hideLowerRecipes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Toggle button in the crafting screen")
+  @runtimeProperty("ModSettings.description", "Adds a button after the category filters of the crafting screen that switches Hide lower-quality recipes on and off; the list updates at once. The choice is saved here shortly after you leave the crafting screen. Applies the next time the crafting screen opens.")
+  public let showHideButton: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
@@ -230,6 +236,12 @@ public class LACSettings {
   @runtimeProperty("ModSettings.displayName", "Learn recipes by scrapping")
   @runtimeProperty("ModSettings.description", "Disassembling an item whose recipe you do not know yet teaches it: weapons at the quality of the scrapped weapon, weapon mods, quickhacks and cyberware mods at their own quality. Never quest items, iconics, components, consumables or grenades. One short message per batch.")
   public let learnRecipesByScrapping: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Neutral item icons in the crafting list")
+  @runtimeProperty("ModSettings.description", "Recipe tiles in the crafting list show the item icon and the blueprint background untinted instead of in the quality colour. The quality bar on the left of each tile keeps its colour. Applies the next time the list is drawn.")
+  public let neutralRecipeIcons: Bool = true;
 
   // Duplicates
 
@@ -379,3 +391,44 @@ public func LACUnregisterChangeListener(listener: ref<IScriptable>) {
 
 @if(!ModuleExists("ModSettingsModule"))
 public func LACUnregisterChangeListener(listener: ref<IScriptable>) {}
+
+// Writes "Hide lower-quality recipes" back to Mod Settings (saved to its
+// user.ini by AcceptChanges). Compare before write: AcceptChanges runs only if
+// the stored value differs. AcceptChanges calls every mod's settings listener
+// synchronously, so this is called only from LACSystem.PersistHideLower (a
+// one-shot DelayCallback after the crafting menu closed), never from a menu or
+// click callback (issue #20). Returns 0 = not found (no Mod Settings or no such
+// variable: session only), 1 = already stored, 2 = written.
+@if(ModuleExists("ModSettingsModule"))
+public func LACStoreHideLower(value: Bool) -> Int32 {
+  let found: Bool = false;
+  let changed: Bool = false;
+  for mod in ModSettings.GetMods() {
+    if Equals(NameToString(mod), "Loot & Crafting") {
+      for category in ModSettings.GetCategories(mod) {
+        for v in ModSettings.GetVars(mod, category) {
+          if Equals(v.GetName(), n"hideLowerRecipes") {
+            let bv: ref<ModConfigVarBool> = v as ModConfigVarBool;
+            if IsDefined(bv) {
+              found = true;
+              if NotEquals(bv.GetValue(), value) {
+                bv.SetValue(value);
+                changed = true;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  if changed {
+    ModSettings.AcceptChanges();
+    return 2;
+  }
+  return found ? 1 : 0;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func LACStoreHideLower(value: Bool) -> Int32 {
+  return 0;
+}

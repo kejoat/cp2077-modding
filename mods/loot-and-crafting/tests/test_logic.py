@@ -436,5 +436,118 @@ class LearnByScrapping(unittest.TestCase):
         self.assertIn("public let learnRecipesByScrapping: Bool = true;", settings)
 
 
+class CraftingScreen(unittest.TestCase):
+    def test_button_title(self):
+        self.assertEqual(R.hide_button_title(True), "Hide lower-quality recipes: ON")
+        self.assertEqual(R.hide_button_title(False), "Hide lower-quality recipes: OFF")
+
+    def test_toggle_states(self):
+        self.assertEqual([R.toggle_state_name(on, hover) for on in (False, True) for hover in (False, True)],
+                         ["Default", "Hover", "Toggled", "ToggledHover"])
+
+    def test_persist_step(self):
+        self.assertEqual(R.persist_step(False, False, False), R.PERSIST_NOTHING)
+        self.assertEqual(R.persist_step(False, True, True), R.PERSIST_NOTHING)
+        self.assertEqual(R.persist_step(True, True, False), R.PERSIST_LATER)
+        self.assertEqual(R.persist_step(True, False, True), R.PERSIST_LATER)
+        self.assertEqual(R.persist_step(True, False, False), R.PERSIST_WRITE)
+
+    def test_one_write_after_close(self):
+        m = R.PersistModel(stored=True)
+        m.open_menu()
+        self.assertFalse(m.flip())
+        self.assertEqual((m.writes, m.scheduled), (0, 0))  # nothing written in the click
+        m.close_menu()
+        m.close_menu()  # a second close while pending schedules nothing
+        self.assertEqual(m.scheduled, 1)
+        m.fire_delay()
+        self.assertEqual((m.stored, m.value, m.writes), (False, False, 1))
+        m.fire_delay()
+        self.assertEqual(m.writes, 1)
+
+    def test_flip_back_writes_nothing(self):
+        m = R.PersistModel(stored=True)
+        m.open_menu()
+        m.flip()
+        m.flip()
+        m.close_menu()
+        m.fire_delay()
+        self.assertEqual((m.stored, m.value, m.writes), (True, True, 0))  # compare before write
+
+    def test_menu_open_again_waits_for_next_close(self):
+        m = R.PersistModel(stored=False)
+        m.open_menu()
+        m.flip()
+        m.close_menu()
+        m.open_menu()
+        m.fire_delay()  # the menu is open again: no write inside it
+        self.assertEqual(m.writes, 0)
+        m.close_menu()
+        self.assertEqual(m.scheduled, 2)
+        m.fire_delay()
+        self.assertEqual((m.stored, m.writes), (True, 1))
+
+    def test_other_mods_accept_does_not_lose_the_toggle(self):
+        m = R.PersistModel(stored=True)
+        m.open_menu()
+        m.flip()
+        m.close_menu()
+        m.other_mod_accepts()  # e.g. SSF saves its own state after the same close
+        self.assertTrue(m.value)
+        m.fire_delay()
+        self.assertEqual((m.stored, m.value, m.writes), (False, False, 1))
+
+    def test_neutral_icon_scope(self):
+        self.assertTrue(R.neutral_icon_applies(True, True, True))
+        for args in ((False, True, True), (True, False, True), (True, True, False)):
+            self.assertFalse(R.neutral_icon_applies(*args), args)
+
+    def test_reds_mirror(self):
+        logic = read_script("Logic.reds")
+        self.assertIn('on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF"', logic)
+        for state in ("Default", "Hover", "Toggled", "ToggledHover"):
+            self.assertIn(f'n"{state}"', logic)
+        enum = logic[logic.index("enum LACPersistStep"):logic.index("public func LACPersistStepFor")]
+        self.assertEqual(re.findall(r"(\w+) = (\d+),", enum), [("Nothing", "0"), ("Later", "1"), ("Write", "2")])
+
+    def test_no_settings_write_in_callbacks(self):
+        ui = read_script("CraftingUI.reds")
+        system = read_script("System.reds")
+        settings = read_script("Settings.reds")
+        code = "\n".join(line for line in ui.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("ModSettings", code)
+        self.assertNotIn("LACStoreHideLower", code)
+        self.assertNotIn("SetFlat", code)
+        self.assertIn("sys.FlipHideLower();", code)
+        self.assertIn("sys.OnCraftingMenuClosed();", code)
+        self.assertIn("this.RefreshListViewContent();", code)
+        # the only writer is the one-shot delay; compare before AcceptChanges
+        self.assertIn("private let m_persistDelay: Float = 0.5;", system)
+        self.assertIn("delays.DelayCallback(cb, this.m_persistDelay, false);", system)
+        self.assertEqual(system.count("LACStoreHideLower("), 1)
+        body = system[system.index("public func PersistHideLower()"):]
+        self.assertIn("LACStoreHideLower(this.m_hideWanted)", body)
+        store = settings[settings.index("public func LACStoreHideLower(value: Bool) -> Int32 {"):]
+        self.assertLess(store.index("NotEquals(bv.GetValue(), value)"), store.index("ModSettings.AcceptChanges()"))
+        self.assertIn('n"hideLowerRecipes"', store)
+        self.assertIn('Equals(NameToString(mod), "Loot & Crafting")', store)
+
+    def test_settings_defaults(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let showHideButton: Bool = true;", settings)
+        self.assertIn("public let neutralRecipeIcons: Bool = true;", settings)
+        self.assertIn("public let hideLowerRecipes: Bool = true;", settings)
+        self.assertIn('"ModSettings.mod", "Loot & Crafting"', settings)
+
+    def test_only_crafting_recipe_tiles(self):
+        ui = read_script("CraftingUI.reds")
+        body = ui[ui.index("private final func LACNeutralRecipeIcon()"):]
+        self.assertIn("ItemDisplayContext.Crafting", body)
+        self.assertIn("IsDefined(this.m_recipeData)", body)
+        self.assertNotIn("m_itemRarity", body)  # the quality bar keeps its colour
+        # the toggle is spawned outside the radio group (never AddToggle)
+        self.assertNotIn("AddToggle", ui)
+
+
 if __name__ == "__main__":
     unittest.main()

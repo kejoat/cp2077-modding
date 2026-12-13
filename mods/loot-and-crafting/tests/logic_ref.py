@@ -297,3 +297,79 @@ class LearnBatch:
         msg = learn_message(self.names, self.more)
         self.names, self.more = [], 0
         return msg
+
+
+# Crafting screen (0.2.3): hide-lower toggle and neutral recipe icons
+
+def hide_button_title(on: bool) -> str:
+    """LACHideButtonTitle."""
+    return "Hide lower-quality recipes: " + ("ON" if on else "OFF")
+
+
+def toggle_state_name(on: bool, hover: bool) -> str:
+    """LACToggleStateName: states of the vanilla filter button style."""
+    if on:
+        return "ToggledHover" if hover else "Toggled"
+    return "Hover" if hover else "Default"
+
+
+PERSIST_NOTHING, PERSIST_LATER, PERSIST_WRITE = range(3)  # LACPersistStep
+
+
+def persist_step(dirty: bool, menu_open: bool, busy: bool) -> int:
+    """LACPersistStepFor."""
+    if not dirty:
+        return PERSIST_NOTHING
+    if menu_open or busy:
+        return PERSIST_LATER
+    return PERSIST_WRITE
+
+
+def neutral_icon_applies(option: bool, crafting_context: bool, has_recipe: bool) -> bool:
+    """LACNeutralIconApplies."""
+    return option and crafting_context and has_recipe
+
+
+class PersistModel:
+    """LACSystem: FlipHideLower / OnCraftingMenuOpened / OnCraftingMenuClosed / PersistHideLower,
+    with Mod Settings as `stored` (compare before write, AcceptChanges counted in `writes`)."""
+
+    def __init__(self, stored: bool):
+        self.stored = stored
+        self.value = stored  # LACSettings.hideLowerRecipes (in memory)
+        self.wanted = stored
+        self.dirty = False
+        self.pending = False
+        self.menu_open = False
+        self.scheduled = 0
+        self.writes = 0
+
+    def open_menu(self):
+        self.menu_open = True
+
+    def flip(self) -> bool:
+        self.value = not self.value
+        self.wanted = self.value
+        self.dirty = True
+        return self.value
+
+    def close_menu(self):
+        self.menu_open = False
+        if not self.dirty or self.pending:
+            return
+        self.pending = True
+        self.scheduled += 1
+
+    def other_mod_accepts(self):
+        """Another mod's AcceptChanges pushes the stored values into every listener class."""
+        self.value = self.stored
+
+    def fire_delay(self):
+        self.pending = False
+        if persist_step(self.dirty, self.menu_open, False) != PERSIST_WRITE:
+            return
+        self.dirty = False
+        self.value = self.wanted
+        if self.stored != self.wanted:
+            self.stored = self.wanted
+            self.writes += 1

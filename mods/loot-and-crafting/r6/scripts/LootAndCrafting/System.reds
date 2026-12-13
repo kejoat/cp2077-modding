@@ -40,6 +40,18 @@ public class LACLearnCallback extends DelayCallback {
   }
 }
 
+// Mod Settings write of the crafting-screen toggle, 0.5 s after the crafting
+// menu closed (one shot, never re-scheduled from itself).
+public class LACPersistCallback extends DelayCallback {
+  public let system: wref<LACSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.PersistHideLower();
+    }
+  }
+}
+
 public class LACScanCallback extends DelayCallback {
   public let system: wref<LACSystem>;
 
@@ -72,11 +84,20 @@ public class LACSystem extends ScriptableSystem {
   private let m_learnedMore: Int32;
   private let m_learnPending: Bool;
   private let m_weaponRecipes: ref<LACWeaponRecipeIndex>;
+  // Crafting-screen toggle of "Hide lower-quality recipes": the wanted value
+  // lives here until the deferred write (another mod's AcceptChanges in the
+  // meantime may push the stored value back into m_settings).
+  private let m_persistDelay: Float = 0.5;
+  private let m_hideWanted: Bool;
+  private let m_hideDirty: Bool;
+  private let m_persistPending: Bool;
+  private let m_persisting: Bool;
+  private let m_craftingOpen: Bool;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.2.2 (session start)");
+    LACDebug(this.m_settings, "loaded v0.2.3 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -323,6 +344,55 @@ public class LACSystem extends ScriptableSystem {
     }
     this.Debug("session scan: " + IntToString(ArraySize(ids)) + " items, " + IntToString(swapped) + " swapped, "
       + IntToString(normalized) + " normalized");
+  }
+
+  // ----- crafting screen toggle: in memory at once, Mod Settings deferred -----
+
+  public func OnCraftingMenuOpened() {
+    this.m_craftingOpen = true;
+  }
+
+  // Flips "Hide lower-quality recipes" in memory only (called from the button's
+  // click callback: no settings write here). Returns the new value.
+  public func FlipHideLower() -> Bool {
+    let s: ref<LACSettings> = this.GetSettings();
+    s.hideLowerRecipes = !s.hideLowerRecipes;
+    this.m_hideWanted = s.hideLowerRecipes;
+    this.m_hideDirty = true;
+    this.Debug("crafting toggle: hide lower-quality recipes " + BoolToString(s.hideLowerRecipes) + " (saved after the menu closes)");
+    return s.hideLowerRecipes;
+  }
+
+  // Called from the crafting menu's OnUninitialize: only schedules the write.
+  public func OnCraftingMenuClosed() {
+    this.m_craftingOpen = false;
+    if !this.m_hideDirty || this.m_persistPending {
+      return;
+    }
+    let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(delays) {
+      return; // stays in memory; the next close tries again
+    }
+    this.m_persistPending = true;
+    let cb: ref<LACPersistCallback> = new LACPersistCallback();
+    cb.system = this;
+    delays.DelayCallback(cb, this.m_persistDelay, false);
+  }
+
+  public func PersistHideLower() {
+    this.m_persistPending = false;
+    let step: LACPersistStep = LACPersistStepFor(this.m_hideDirty, this.m_craftingOpen, this.m_persisting);
+    if NotEquals(step, LACPersistStep.Write) {
+      return; // Nothing to do, or the crafting menu is open again: its close schedules anew
+    }
+    this.m_persisting = true;
+    this.m_hideDirty = false;
+    let s: ref<LACSettings> = this.GetSettings();
+    s.hideLowerRecipes = this.m_hideWanted;
+    let result: Int32 = LACStoreHideLower(this.m_hideWanted);
+    s.hideLowerRecipes = this.m_hideWanted;
+    this.m_persisting = false;
+    this.Debug("crafting toggle saved: " + BoolToString(this.m_hideWanted) + (result == 2 ? " (written)" : result == 1 ? " (already stored)" : " (session only, Mod Settings not found)"));
   }
 
   // ----- learn recipes by scrapping -----

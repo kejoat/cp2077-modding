@@ -2,6 +2,22 @@
 
 # Changelog
 
+## 0.2.3 (unreleased)
+
+- New (issue #12): a toggle button for "Hide lower-quality recipes" at the end of the crafting tab's category filter
+  row. It is spawned from the same library item as the vanilla category buttons (`toggles.inkwidget`,
+  `itemCategoryToggle`) but stays outside their radio group; lit = on, tooltip "Hide lower-quality recipes: ON/OFF".
+  A click flips the option in memory and rebuilds the recipe list at once. The value is written to Mod Settings once,
+  0.5 s after the crafting menu closed, and only if it differs from the stored one (no settings write in a menu or
+  click callback). Mod Settings switch "Toggle button in the crafting screen" (default on).
+- New (owner request): "Neutral item icons in the crafting list" (default on). Recipe tiles show the item icon and
+  the blueprint background untinted; the quality bar keeps its colour. Only tiles with recipe data in the crafting
+  list.
+- The setting "Hide lower recipes" is now labelled "Hide lower-quality recipes" (same variable, the stored value is
+  kept).
+- The button's tooltip looks up the menu's message tooltip by type: in the crafting menu, indexed tooltip 0 is not
+  reliably the message tooltip (the vanilla category buttons show the text of another tooltip there).
+
 ## 0.2.2 (unreleased)
 
 - Fix (issue #12): "Hide lower recipes" hid far too much. The family key used the display name as a string, which is

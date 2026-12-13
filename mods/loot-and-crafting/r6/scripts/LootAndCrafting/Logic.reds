@@ -433,3 +433,44 @@ public func LACVerdictName(v: LACVerdict) -> String {
       return "?";
   }
 }
+
+// ----- crafting screen: hide-lower toggle and neutral recipe icons (0.2.3) -----
+
+// Hover text of the toggle in the crafting filter row.
+public func LACHideButtonTitle(on: Bool) -> String {
+  return on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF";
+}
+
+// Widget state of the toggle; the names are the states of the vanilla filter
+// button style (toggles_style.inkstyle: Default, Hover, Toggled, ToggledHover).
+public func LACToggleStateName(on: Bool, hover: Bool) -> CName {
+  if on {
+    return hover ? n"ToggledHover" : n"Toggled";
+  }
+  return hover ? n"Hover" : n"Default";
+}
+
+// Deferred Mod Settings write of the toggled value (one shot after the
+// crafting menu closed). Later = a crafting menu is open again or a write is
+// running: the next close schedules a new attempt.
+enum LACPersistStep {
+  Nothing = 0,
+  Later = 1,
+  Write = 2,
+}
+
+public func LACPersistStepFor(dirty: Bool, menuOpen: Bool, busy: Bool) -> LACPersistStep {
+  if !dirty {
+    return LACPersistStep.Nothing;
+  }
+  if menuOpen || busy {
+    return LACPersistStep.Later;
+  }
+  return LACPersistStep.Write;
+}
+
+// Neutral item icon on a recipe tile: only the crafting list's recipe tiles
+// (display context Crafting with recipe data), never the backpack or stash.
+public func LACNeutralIconApplies(option: Bool, craftingContext: Bool, hasRecipe: Bool) -> Bool {
+  return option && craftingContext && hasRecipe;
+}

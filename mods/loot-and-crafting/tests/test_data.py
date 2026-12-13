@@ -253,6 +253,13 @@ class GameData(unittest.TestCase):
             for name in set(re.findall(r'let record: String = "([A-Za-z0-9_.]+)";', text)):
                 self.assertRecord(name)
 
+    def test_crafting_toggle_icon_exists(self):
+        # 0.2.3: the crafting-screen toggle uses a vanilla UIIcon record (filters.tweak)
+        text = script_texts()["CraftingUI.reds"]
+        icons = re.findall(r'return "(UIIcon\.[A-Za-z0-9_]+)";', text)
+        self.assertEqual(len(icons), 1)
+        self.assertRecord(icons[0])
+
     def test_tags_used_for_protection_exist_on_some_item(self):
         text = script_texts()["System.reds"]
         tags = set(re.findall(r'HasTag\(n"(\w+)"\)', text))

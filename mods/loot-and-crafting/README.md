@@ -6,8 +6,9 @@ Loot, selling and crafting quality-of-life for Cyberpunk 2077: no broken weapons
 optional auto-disassembly per item type, a tidier recipe list, fixes for a few duplicate quest items, and weapon mods
 that can be taken out again. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.2.2, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
-game; the 0.2.2 recipe changes are **not yet tested in the game**.
+Status: **0.2.3, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+game; the 0.2.2 recipe changes and the 0.2.3 crafting-screen button and neutral icons are **not yet tested in the
+game**.
 
 ## Features
 
@@ -30,7 +31,7 @@ game; the 0.2.2 recipe changes are **not yet tested in the game**.
 - **Unequip weapon mods** (default on): in a weapon's mod view, the unequip key (middle mouse; R and the pad's Y work
   too) takes an installed weapon mod out and puts it in the inventory. Vanilla allows this only for scopes, muzzles and
   iconic mods. The key can be changed in Mod Settings (another key needs Input Loader).
-- **Hide lower recipes** (default on): a recipe is hidden from the crafting list **only if you know a recipe of the
+- **Hide lower-quality recipes** (default on): a recipe is hidden from the crafting list **only if you know a recipe of the
   same item at a higher quality**. "Same item" is read from the recipe's item record (its name entry, item type and
   iconic tag), "quality" from its quality record (Tier 1 to Tier 5, Plus tiers in between, Tier 5++ quickhacks above
   Tier 5). Iconic weapons are compared only with the same iconic. Never hidden: the component upgrade recipes
@@ -38,6 +39,16 @@ game; the 0.2.2 recipe changes are **not yet tested in the game**.
   Display only: no recipe is forgotten, and turning the option off shows the full list again.
   - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
     ingredients, e.g. from a proficiency reward) is listed once.
+  - **Toggle button in the crafting screen** (default on): one more button after the category filters (All, weapons,
+    blades, ...) of the Crafting tab switches the option on and off; the list updates at once. It looks like the
+    category buttons (lit = on), and its tooltip says "Hide lower-quality recipes: ON/OFF". The new value is saved to
+    Mod Settings shortly after you leave the crafting screen. Crafting tab only: the Upgrade tab lists your own items,
+    which the option does not touch. Works with and without Sort, Search and Filter (SSF), whose search bar sits
+    under the list.
+- **Neutral item icons in the crafting list** (default on, owner request): recipe tiles show the item icon and the
+  blueprint background untinted instead of fully in the quality colour; the quality bar on the left of each tile keeps
+  its colour. Only the crafting list's recipe tiles (the Upgrade tab, backpack, stash and vendors are not touched;
+  their icons are untinted in vanilla already).
 - **Learn recipes by scrapping** (default on): disassembling an item whose recipe you do not know yet teaches it.
   Looted weapons teach the weapon's recipe at the quality of the scrapped weapon (Plus counts as the base tier;
   weapon recipes exist only for the five tiers). Weapon mods, scopes and muzzles that are craftable, quickhacks and
@@ -123,9 +134,11 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly |
 | Weapon mods | Unequip weapon mods | on | The key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
-| Recipes | Hide lower recipes | on | Hidden only if a higher quality of the same item is known |
+| Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
+| Recipes | Toggle button in the crafting screen | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes; one message per batch |
+| Recipes | Neutral item icons in the crafting list | on | Untinted icon and blueprint background; quality bar stays coloured |
 | Duplicate items | Replace the tutorial Ping | on | After the prologue |
 | Duplicate items | Replace the quest Coronation | on | After its quest |
 | Duplicate items | Dying Night: drop quest tag | on | After the prologue |
@@ -138,8 +151,12 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Known limits
 
-- The 0.2.2 recipe changes are **not yet tested in the game.** All hooks follow the game's 2.51 scripts and data; what
-  only the game can confirm is listed in DESIGN.md, "Implementation notes".
+- The 0.2.2 recipe changes and the 0.2.3 crafting-screen changes are **not yet tested in the game.** All hooks follow
+  the game's 2.51 scripts and data; what only the game can confirm is listed in DESIGN.md, "Implementation notes".
+- The crafting-screen button saves its value to Mod Settings about half a second of game time after you leave the
+  crafting screen. If you open the Mod Settings page within that moment, it still shows the old value.
+- With a controller the button is reached like the category buttons (the menu cursor, then the confirm button); it
+  has no bumper shortcut.
 - Some iconic recipes show white (Common) in the crafting list, e.g. Butcher's Cleaver, Black Unicorn, Blue Fang and
   Headhunter. That is vanilla: their recipe records are pre-2.0 iconic presets without a fixed quality. This mod
   leaves them alone.
@@ -173,7 +190,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 ## For developers
 
 - `tests/logic_ref.py` is a reference model of the pure logic in `r6/scripts/LootAndCrafting/Logic.reds` (item classes,
-  disassembly decision, loot window, price line, recipe filter). `tests/test_data.py` checks the YAML and XML files and,
+  disassembly decision, loot window, price line, recipe filter, the crafting-screen toggle's deferred save). `tests/test_data.py` checks the YAML and XML files and,
   with `CP2077_GAME_DIR` set to the game folder, that every TweakDB record and flat used exists in the game's REDmod
   tweak sources (`tests/tweak_parser.py`). Run from the repository root:
   `python -I -m unittest discover -s mods/loot-and-crafting/tests`.

@@ -2,8 +2,8 @@
 
 # loot-and-crafting: design
 
-Status: v0.2.2 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix is **not yet
-tested in the game** (issue #12). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
+Status: v0.2.3 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix and the 0.2.3
+crafting-screen toggle and neutral icons are **not yet tested in the game** (issue #12). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
 differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The duplicate-item decision list is in [DUPLICATES.md](DUPLICATES.md).
@@ -177,6 +177,8 @@ via `ModSettings.RegisterListenerToClass`. Enums use `displayValues.<Value>`.
 | Auto-disassemble | `logScrapped` | Bool | true |
 | Recipes | `hideLowerRecipes` | Bool | true |
 | Recipes | `collapseSameTier` | Bool | true |
+| Recipes | `showHideButton` (0.2.3, crafting-screen toggle) | Bool | true |
+| Recipes | `neutralRecipeIcons` (0.2.3) | Bool | true |
 | Duplicates | one Bool per approved group, e.g. `swapQuestPing` | Bool | per DUPLICATES.md |
 | Debug | `debugLog` | Bool | false |
 
@@ -323,6 +325,7 @@ r6/scripts/LootAndCrafting/
   Cyberware.reds  C5 table (single data source) and cleanup of stray boosted copies
   Boosts.reds     License to Chrome data fixes (runtime TweakXL writes)
   Recipes.reds    F5 view filter
+  CraftingUI.reds crafting screen: hide-lower toggle button, neutral recipe icons (0.2.3)
   LearnRecipes.reds  learn recipes by scrapping (0.2.2)
   RecipeTargets.reds generated list of weapon recipe records (0.2.2)
   UnequipMods.reds F8
@@ -634,3 +637,90 @@ Owner's in-game checklist additions (0.2.2):
 11. Iconic weapons and quest items cannot be scrapped (vanilla) and teach nothing; scrapping a looted scope teaches
     nothing (no recipe exists).
 12. Switch off: scrapping teaches nothing.
+
+### Implementation notes (0.2.3): crafting-screen toggle and neutral recipe icons
+
+Owner requests (issue #12): a button in the crafting screen's category filter row that switches "Hide lower-quality
+recipes", and neutral (untinted) item icons on the recipe tiles. Built from the 2.51 scripts and the game's ink files
+(`crafting_main.inkwidget`, `toggles.inkwidget`, `toggles_style.inkstyle`, `slots.inkwidget`, read with WolvenKit).
+
+**How vanilla builds the filter row.** `CraftingMainLogicController.Init` calls `SetupFilters`;
+`CraftingLogicController.SetupFilters` pushes the seven `ItemFilterCategory` values 15 (AllCount, shown as All), 0
+RangedWeapons, 1 MeleeWeapons, 3 Consumables, 4 Grenades, 6 Attachments, 7 Programs, then the base calls
+`FilterRadioGroup.SetData(m_filters, m_tooltipsManager, 0)`. `m_filterGroup` is an `inkUniformGridWidget`
+"filterGroup" (orientation Vertical, wrappingWidgetCount 1, so one button per column = a row; child margin right 10).
+`SetData` spawns one widget per value with `SpawnFromExternal(root, toggles.inkwidget, itemCategoryToggle)` (the
+group's `m_libraryPath`), adds it with `AddToggle` and sets its data. The library item is a 140x80 canvas with an
+`ItemFilterToggleController` (`useCategoryFilter` 1, `autoToggleOnInput` 0, `autoUpdateWidgetState` 0) and an
+`inkDiscreteNavigationController`; children: a gold "new" dot (`m_newItemDot`, hidden by `GetIcon` unless Buyback),
+fluff + icon images (`FilterButton.iconColor`), a hidden label, `fg` / `interaction_bg` / `bg` images bound to the
+`FilterButton.*` style properties. Style states in `toggles_style.inkstyle`: Default, Hover, Toggled, ToggledHover.
+The Upgrade tab has its own filter group (same library item).
+
+**The toggle.** `@wrapMethod(CraftingMainLogicController) Init`, crafting tab only (`this as CraftingLogicController`):
+`FilterRadioGroup.LACSpawnExtraToggle` (an `@addMethod`, so it can read the private `m_libraryPath`) spawns the same
+library item into the same row, named `LACHideLowerToggle` (spawned once; a second Init finds it), **without
+`AddToggle`**: the radio group never sees it, so it cannot change the category filter and the category buttons cannot
+change it. Icon `UIIcon.Filter_Junk` (vanilla filter icon, one constant in CraftingUI.reds); the "new" dot is hidden.
+`OnRelease` (click/tap) calls `LACSystem.FlipHideLower` (memory only), sets `SetToggled` plus the root widget state
+(`LACToggleStateName`: Toggled/ToggledHover when on, Default/Hover when off; set explicitly because the item has
+`autoUpdateWidgetState` 0), then `RefreshListViewContent()`, the vanilla refresh that re-reads `GetRecipesList()`
+(filtered in Recipes.reds) and keeps or clears the selection; the list scrolls to the top like a filter change.
+Hover shows a `MessageTooltipData` ("Hide lower-quality recipes: ON/OFF" + one line) through the menu's tooltip
+manager. The message tooltip controller is looked up by type (`LACFindMessageTooltip`, an `@addMethod` on
+`gameuiTooltipsManager` scanning its indexed and named tooltips) because index 0 is unreliable in this menu: the
+crafting menu's manager has `GenericTooltipsNames` simpleTooltip + itemTooltip and named materialTooltip +
+itemTooltip; the vanilla category buttons show "CERTIFIED TO ACCESS OR DISABLE THIS ITEM", i.e. not their label, at
+index 0 **[cause unverified; likely spawn order of the async tooltips]**.
+
+**Persistence.** `FlipHideLower` stores the wanted value in the system and marks it dirty. The crafting menu's
+`OnUninitialize` (wrapped) calls `OnCraftingMenuClosed`, which only schedules one `DelayCallback` of 0.5 s (no second
+one while pending). `PersistHideLower` (`LACPersistStepFor`): nothing if not dirty; later if a crafting menu is open
+again (its close schedules anew); else `LACStoreHideLower` sets `hideLowerRecipes` in Mod Settings only if the stored
+value differs, then `ModSettings.AcceptChanges()` (same pattern as SSF's `RequestPersist` / `SSFStoreRemembered`).
+The wanted value is kept apart from `LACSettings` because another mod's `AcceptChanges` in between (SSF saves after
+the same menu close) pushes the stored values into every listener class; the system re-applies the wanted value
+after the write. No settings write ever runs inside a menu or click callback (issue #20). While the hub pauses the
+game the delay may only run out after the menu is left **[unverified]**.
+
+**SSF.** SSF 0.2.0 puts its search toolbar into the 75 px gap **under** the list (and moves the sort button there);
+the toggle is a child of the filter row **above** the list, so they never share a container. Both mods wrap
+`CraftingMainLogicController.Init` and `CraftingMainGameController.OnUninitialize` with `@wrapMethod`, which chains.
+SSF's `FilterItem` wrap re-runs on the rebuilt list, so a search stays applied.
+
+**Controller.** The spawned copy keeps the vanilla `inkDiscreteNavigationController` and `isNavigalbe`, so the pad
+cursor reaches it like the category buttons; confirm sends `click` **[unverified]**. There is no bumper shortcut (the
+category buttons have none either).
+
+**Neutral icons.** The tile is `InventoryItemDisplayController` (library `itemDisplay` / `weaponDisplay` in
+`slots.inkwidget`, spawned by `CraftableItemLogicController` with `ItemDisplayContext.Crafting`). Vanilla
+`UpdateBlueprint` / `NewUpdateBlueprint` give recipe tiles (context Crafting + `m_recipeData`) the quality name as
+widget state on `m_itemImage` and `m_backgroundBlueprint` (both bind `tintColor` to `Rarity.mainColor`), and enable a
+`ColorFill` effect named after the quality on the icon. The quality bar is `m_itemRarity` (`UpdateRarity`, state =
+quality). The wrap runs after vanilla and, only for context Crafting with recipe data and the option on
+(`LACNeutralIconApplies`), sets icon and blueprint background back to state Default and disables the ColorFill
+effects. Default is the state every non-recipe tile uses (backpack icons are untinted). Upgrade-tab tiles have no
+recipe data and are untinted in vanilla already. Cost: two enum/handle checks per tile refresh, then one settings
+lookup; no loops.
+
+Tests: `tests/test_logic.py` (`CraftingScreen`: tooltip text, state names, the persist steps, a model of
+flip/close/delay with compare-before-write and another mod's AcceptChanges in between, neutral-icon scope, static
+checks that CraftingUI.reds has no Mod Settings call and that the only writer is the delayed one) and
+`tests/test_data.py` (`GameData.test_crafting_toggle_icon_exists`). Compiles with redscript 0.5.32 and 1.0.5.
+
+Owner's in-game checklist additions (0.2.3; debug log on):
+
+13. Crafting tab: an eighth button after quickhacks, same size and frame as the others, with the junk icon; lit when
+    "Hide lower-quality recipes" is on. Hover: tooltip "Hide lower-quality recipes: ON" (or OFF). It does not
+    collide with anything at the right end of the row.
+14. Click it: the list rebuilds at once (lower tiers appear / disappear), the category buttons keep their selection,
+    the button changes lit/unlit and the tooltip text. A category button click does not change it.
+15. Leave the crafting screen and the hub, wait a second, open Mods > Loot & Crafting: the setting shows the new value.
+    Flip it twice in one visit: nothing is written (debug log: "already stored").
+16. With SSF: search a recipe, then click the button: the search stays applied; SSF's toolbar under the list is
+    unchanged. Without SSF: same button, same behaviour.
+17. Controller: move the cursor onto the button and press confirm.
+18. "Toggle button in the crafting screen" off: no button on the next visit.
+19. Neutral icons: an Uncommon quickhack or cyberware recipe tile shows a white icon and no green blueprint
+    background; the bar on the left is still green. Off: vanilla tint again (after reopening the screen). Backpack and
+    Upgrade tab look unchanged.
