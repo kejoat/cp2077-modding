@@ -57,6 +57,9 @@ public class SSFPane {
   public let kind: SSFViewKind;
   public let query: ref<SSFQuery>;
   public let searchDescriptions: Bool;
+  // Crafting and upgrades (0.4.4): their grid marks the selection by index,
+  // so it is moved back onto the selected item after a search change.
+  public let craftingLogic: wref<CraftingMainLogicController>;
   // Nested lists (database, shards): the virtual list, reset after a search change
   public let nestedList: wref<VirtualNestedListController>;
   // Set by FilterItem (the visible count may have changed); the toolbar's
@@ -392,6 +395,9 @@ public class SSFPane {
       this.m_levelsValid = false;
       this.ApplyFilter();
       this.ResetNestedList();
+      if IsDefined(this.craftingLogic) {
+        this.craftingLogic.SSFSyncToggle();
+      }
       SSFDebug(SSFPanes.Label(this.id) + ": search '" + this.query.text + "', "
         + IntToString(ArraySize(this.query.includes)) + " words, " + IntToString(ArraySize(this.query.excludes))
         + " excluded, " + IntToString(this.Visible()) + " of " + IntToString(this.Total()) + " shown");

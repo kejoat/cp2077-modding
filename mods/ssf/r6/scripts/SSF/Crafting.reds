@@ -67,12 +67,43 @@ public func Init(craftingGameController: wref<CraftingMainGameController>) {
   }
   let isCrafting: Bool = IsDefined(this as CraftingLogicController);
   let pane: ref<SSFPane> = SSFPane.CreateText(isCrafting ? SSFPaneId.Crafting : SSFPaneId.Upgrading, this.m_dataView, this.m_dataSource);
+  pane.craftingLogic = this;
   this.m_dataView.ssf_pane = pane;
   if !svc.BeginSetup() {
     return;
   }
   this.SSFAttachToolbar(pane, craftingGameController, isCrafting);
   svc.EndSetup();
+}
+
+// The grid marks the selection by index ("toggled"), the recipe or item by
+// its isSelected flag; a search change moves items to other indices, so the
+// frame stayed on a wrong cell and the selected item kept its own: two frames
+// (owner report, 0.4.4). Called after every search change (game thread, UI):
+// find the selected item's new index first, then move the toggle there, or
+// clear it when the item is filtered out.
+@addMethod(CraftingMainLogicController)
+public final func SSFSyncToggle() {
+  let grid: wref<inkVirtualGridController> = this.m_virtualListController;
+  if !IsDefined(grid) || !IsDefined(this.m_dataView) {
+    return;
+  }
+  let n: Int32 = Cast<Int32>(this.m_dataView.Size());
+  let found: Int32 = -1;
+  let i: Int32 = 0;
+  while i < n && found < 0 {
+    let item: ref<IScriptable> = this.m_dataView.GetItem(Cast<Uint32>(i));
+    let recipe: ref<RecipeData> = item as RecipeData;
+    let upgrade: ref<ItemCraftingData> = item as ItemCraftingData;
+    if (IsDefined(recipe) && recipe.isSelected) || (IsDefined(upgrade) && upgrade.isSelected) {
+      found = i;
+    }
+    i += 1;
+  }
+  grid.UnToggleCurrentItem();
+  if found >= 0 {
+    grid.ToggleItem(Cast<Uint32>(found));
+  }
 }
 
 @addMethod(CraftingMainLogicController)

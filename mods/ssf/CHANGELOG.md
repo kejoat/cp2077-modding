@@ -14,6 +14,9 @@ sat right on the box's frame. Compile-checked (redscript 0.5.32 and 1.0.5) and u
 - With "Search descriptions too" the yellow effect text of weapons (for example the iconic "Crafted for perfect
   balance ...") is searched as well, in upgrades, crafting, backpack, vendor, stash and the item chooser. The game keeps
   it apart from the description (`WeaponItem_Record.GameplayDescription`). Owner report.
+- Crafting and upgrades: after a search change two cells could show the selection frame (the grid marks it by
+  index, the recipe by its own flag). The frame now moves to the selected item's new position, or goes away when the
+  item is filtered out. Owner report.
 
 ## 0.4.3 (unreleased)
 

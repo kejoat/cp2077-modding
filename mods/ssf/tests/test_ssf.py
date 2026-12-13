@@ -1226,6 +1226,17 @@ class ToolbarStableTests(unittest.TestCase):
         self.assertIn("SSFTextRows.Gameplay(record)", text)
         self.assertEqual(row.count("SSFTextRows.Gameplay(RPGManager.GetItemRecord("), 2)
 
+    def test_crafting_selection_follows_the_item(self):
+        # 0.4.4 owner report: after a search two cells had the selection frame
+        c = read_script("Crafting.reds")
+        p = read_script("Pane.reds")
+        body = c[c.index("public final func SSFSyncToggle()"):]
+        body = body[:body.index("\n}\n")]
+        self.assertLess(body.index("isSelected"), body.index("grid.UnToggleCurrentItem();"))
+        self.assertIn("grid.ToggleItem(Cast<Uint32>(found));", body)
+        self.assertIn("pane.craftingLogic = this;", c)
+        self.assertIn("this.craftingLogic.SSFSyncToggle();", p)
+
     def test_quest_toolbar_clears_the_tab_hints(self):
         # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
         def max_width(bar_right, tabs_right, fallback=760.0, gap=24.0):
