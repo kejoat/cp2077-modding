@@ -12,6 +12,11 @@
 // played when Choombox acts. Song forcing uses AudioSystem.
 // RequestSongOnRadioStation (DESIGN.md risk 1); one second after every forced
 // song the debug log says whether the receiver really reports it.
+//
+// The system also opens the menu (F7, or the game's radio key through the
+// PopupsManager hook), switches the radio on and off for the menu's PLAY /
+// STOP, and applies and saves the menu's volume from one-shot delay callbacks
+// (never inside an ink callback; issue #20 lesson).
 
 module Choombox
 
@@ -48,6 +53,42 @@ public class CBXSaveCallback extends DelayCallback {
   public func Call() {
     if IsDefined(this.system) {
       this.system.SaveFromDelay();
+    }
+  }
+}
+
+// Applies the volume the menu asked for, outside the ink callback that asked
+// (one-shot; while dragging, the latest value wins).
+public class CBXVolumeCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.ApplyVolumeFromDelay();
+    }
+  }
+}
+
+// Saves the game's user settings 0.5 s after the last volume change that was
+// meant to persist (slider released, - / +, menu closed).
+public class CBXUserSettingsSaveCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.SaveUserSettingsFromDelay();
+    }
+  }
+}
+
+// One redraw of the menu's now-playing line shortly after PLAY / STOP (the
+// radio events are queued, so the state changes a frame later).
+public class CBXMenuRefreshCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.RefreshMenuFromDelay();
     }
   }
 }
@@ -98,6 +139,18 @@ public class CBXSystem extends ScriptableSystem {
   // Guards Observe against re-entry (a hook fires Poke while the tick or a
   // forced song is being handled).
   private let m_observing: Bool;
+  // Guards OpenMenu against re-entry (radio key and F7 in the same frame).
+  private let m_opening: Bool;
+  // Last station (ERadioStationList value) seen playing: PLAY resumes it.
+  private let m_lastOnEnum: Int32;
+  // Volume requested by the menu, applied by CBXVolumeCallback.
+  private let m_volumeName: CName;
+  private let m_volumeValue: Int32;
+  private let m_volumeApplyPending: Bool;
+  private let m_volumePersist: Bool;
+  private let m_userSavePending: Bool;
+  private let m_menuRefreshPending: Bool;
+  private let m_requests: wref<inkISystemRequestsHandler>;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -109,6 +162,7 @@ public class CBXSystem extends ScriptableSystem {
     this.m_lastTrack = -1;
     this.m_requestedTrack = -1;
     this.m_pendingTrack = -1;
+    this.m_lastOnEnum = -1;
     if IsDefined(this.m_service) {
       this.m_service.AttachSystem(this);
     }
@@ -288,6 +342,7 @@ public class CBXSystem extends ScriptableSystem {
       CBXDebug(s, "radio on: " + st.Describe());
     }
     this.m_lastOn = true;
+    this.m_lastOnEnum = st.stationEnum;
     // A station hop waits for the receiver to arrive, then requests the track.
     if this.m_pendingTrack >= 0 {
       if st.stationEnum == this.m_pendingStation {
@@ -628,42 +683,195 @@ public class CBXSystem extends ScriptableSystem {
 
   // ------------------------------------------------------------ menu
 
+  // The F7 key: opens, or closes an open menu.
   public func ToggleMenu() {
-    let s: ref<CBXSettings> = this.Settings();
-    if this.m_menuOpen && !this.m_menuShown && this.Now() - this.m_menuRequestTime > 2.0 {
-      // The popup never attached (Codeware's popup manager not ready?).
-      CBXLog("menu did not open within 2 s; request reset");
-      this.m_menuOpen = false;
-      this.m_menu = null;
-    }
+    this.ResetStaleMenu();
     if this.m_menuOpen {
       if IsDefined(this.m_menu) {
         this.m_menu.Close();
       }
       return;
     }
-    if !IsDefined(this.m_service) || !s.enabled || !IsDefined(this.m_player) {
-      return;
+    this.OpenMenu(true, "F7");
+  }
+
+  private func ResetStaleMenu() {
+    if this.m_menuOpen && !this.m_menuShown && this.Now() - this.m_menuRequestTime > 2.0 {
+      // The popup never attached (Codeware's popup manager not ready?).
+      CBXLog("menu did not open within 2 s; request reset");
+      this.m_menuOpen = false;
+      this.m_menu = null;
+    }
+  }
+
+  // Opens the menu; true when it was opened (the popup attaches a frame later).
+  // `verbose`: toast when the radio data is missing (F7); the radio key falls
+  // back to the vanilla popup silently instead.
+  private func OpenMenu(verbose: Bool, source: String) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if this.m_opening || this.m_menuOpen {
+      return false;
+    }
+    if !IsDefined(this.m_service) || !IsDefined(s) || !s.enabled || !IsDefined(this.m_player) {
+      return false;
     }
     if !this.m_service.EnsureCatalog() {
-      this.Toast("Choombox: radio data not loaded");
-      return;
+      if verbose {
+        this.Toast("Choombox: radio data not loaded");
+      }
+      return false;
     }
     if !CBXReceiver.CanOpenMenu(this.m_player) {
       CBXDebug(s, "menu blocked (scene, braindance or photo mode)");
-      return;
+      return false;
     }
+    this.m_opening = true;
     let menu: ref<CBXMenu> = CBXMenu.Create(this);
     this.m_menu = menu;
     this.m_menuOpen = true;
     this.m_menuShown = false;
     this.m_menuRequestTime = this.Now();
     GameInstance.GetUISystem(this.GetGameInstance()).QueueEvent(ShowCustomPopupEvent.Create(menu));
-    CBXDebug(s, "menu opened");
+    this.m_opening = false;
+    CBXDebug(s, "menu opened (" + source + ")");
+    return true;
   }
 
-  public func OnMenuShown() {
+  // Asked by the PopupsManager hook before the vanilla radio popup spawns.
+  public func WantsRadioKey(vehicleSlot: Bool, radioEnabled: Bool, popupShown: Bool, canShowPopup: Bool) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(s) || !IsDefined(this.m_player) {
+      return false;
+    }
+    return CBXRadioLogic.InterceptRadioHold(true, vehicleSlot, s.enabled, s.replaceRadioMenu, radioEnabled, popupShown,
+      canShowPopup);
+  }
+
+  // Radio key held: opens the Choombox menu instead of the vanilla popup.
+  // False = not opened, the hook then runs the vanilla popup.
+  public func OpenFromRadioKey() -> Bool {
+    this.ResetStaleMenu();
+    if this.m_menuOpen {
+      // Already open (or opening): swallow the key, no second popup.
+      CBXRadioControl.ReleaseRadioHold(this.m_player);
+      return true;
+    }
+    if !this.OpenMenu(false, "radio key") {
+      return false;
+    }
+    CBXRadioControl.ReleaseRadioHold(this.m_player);
+    return true;
+  }
+
+  // ------------------------------------------------------------ radio on/off
+
+  public func IsRadioOn() -> Bool {
+    return CBXReceiver.Read(this.m_player).IsOn();
+  }
+
+  // STOP / PLAY in the menu, through the vanilla popup's paths.
+  public func ToggleRadio() {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(this.m_player) || !IsDefined(this.m_service) {
+      return;
+    }
+    if !CBXRadioControl.CanSwitch(this.m_player) {
+      this.Toast("Choombox: the radio is blocked here");
+      return;
+    }
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    if st.IsOn() {
+      this.m_lastOnEnum = st.stationEnum;
+      CBXDebug(s, "menu: stop (" + st.Describe() + ")");
+      CBXRadioControl.TurnOff(this.m_player);
+    } else {
+      let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+      let resume: Int32 = CBXRadioLogic.ResumeStation(this.m_lastOnEnum, CBXRadioControl.ReceiverStation(this.m_player),
+        ArraySize(catalog.stations));
+      let station: ref<CBXStation> = resume >= 0 ? catalog.GetStationByEnum(resume) : null;
+      let ui: Int32 = IsDefined(station) ? station.uiIndex : 0;
+      CBXDebug(s, "menu: play (station " + IntToString(resume) + ", dial " + IntToString(ui) + ")");
+      CBXRadioControl.TurnOn(this.m_player, ui);
+    }
+    this.RequestMenuRefresh();
+  }
+
+  private func RequestMenuRefresh() {
+    if this.m_menuRefreshPending {
+      return;
+    }
+    this.m_menuRefreshPending = true;
+    let cb: ref<CBXMenuRefreshCallback> = new CBXMenuRefreshCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.2, false);
+  }
+
+  public func RefreshMenuFromDelay() {
+    this.m_menuRefreshPending = false;
+    if this.m_menuOpen && IsDefined(this.m_menu) {
+      this.m_menu.RefreshPlaying();
+    }
+  }
+
+  // ------------------------------------------------------------ volume
+
+  // Called by the menu (inside its ink callbacks): only stores the request.
+  // The value is applied by a one-shot delay callback a frame later; with
+  // persist, the game's user settings are saved 0.5 s after that.
+  public func RequestVolume(name: CName, value: Int32, persist: Bool) {
+    this.m_volumeName = name;
+    this.m_volumeValue = value;
+    if persist {
+      this.m_volumePersist = true;
+    }
+    if this.m_volumeApplyPending {
+      return;
+    }
+    this.m_volumeApplyPending = true;
+    let cb: ref<CBXVolumeCallback> = new CBXVolumeCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.05, false);
+  }
+
+  public func ApplyVolumeFromDelay() {
+    this.m_volumeApplyPending = false;
+    if !IsDefined(this.m_player) {
+      return;
+    }
+    if CBXRadioControl.SetVolume(this.m_player, this.m_volumeName, this.m_volumeValue) {
+      CBXDebug(this.Settings(), "volume: " + NameToString(this.m_volumeName) + " = " + IntToString(this.m_volumeValue));
+    }
+    if this.m_volumePersist {
+      this.m_volumePersist = false;
+      this.RequestUserSettingsSave();
+    }
+  }
+
+  private func RequestUserSettingsSave() {
+    if this.m_userSavePending {
+      return;
+    }
+    this.m_userSavePending = true;
+    let cb: ref<CBXUserSettingsSaveCallback> = new CBXUserSettingsSaveCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.5, false);
+  }
+
+  public func SaveUserSettingsFromDelay() {
+    this.m_userSavePending = false;
+    // A drag that is still being applied saves with its own request.
+    if this.m_volumeApplyPending {
+      return;
+    }
+    let saved: Bool = CBXRadioControl.SaveUserSettings(this.m_player, this.m_requests);
+    CBXDebug(this.Settings(), "volume: user settings " + (saved ? "saved" : "not saved (unchanged or other changes pending)"));
+  }
+
+  public func OnMenuShown(requests: wref<inkISystemRequestsHandler>) {
     this.m_menuShown = true;
+    if IsDefined(requests) {
+      this.m_requests = requests;
+    }
   }
 
   public func OnMenuClosed() {

@@ -2,8 +2,8 @@
 
 # choombox: design
 
-Status: v0.1.0 implemented (compile-checked against 2.51, not yet tested in the game); see "Implementation notes"
-at the end. Research date: 2026-12. Scripts were checked against the
+Status: v0.2.0 implemented (compile-checked against 2.51; 0.1.x tested in the game, the 0.2.0 additions not yet); see
+"Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
 from the REDmod tweak sources shipped with the game. **[unverified]** = not confirmed in game or data;
@@ -293,6 +293,87 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.2.0, issue #14 owner requests)
+
+Three requests after the first in-game test: the radio key opens Choombox, a PLAY / STOP button, a volume bar.
+Checked against the decompiled 2.51 bundle and `r6/config/settings/options.json`. New file `RadioControl.reds`
+(`CBXRadioLogic` pure, `CBXRadioControl` game calls); changes in `Hooks`, `Director`, `Menu`, `Settings`.
+
+**How vanilla opens its radio menu (2.51).** Holding the radio key puts the player state machine into a quick-slot
+hold state: `VehicleInsideWheelDecisions` / `VehicleInsideWheelEvents` for the vehicle action `VehicleInsideWheel`,
+`PocketRadioWheelDecisions` / `PocketRadioWheelEvents` for the on-foot action `PocketRadio` (enter condition
+`IsActionJustHeld`; not in a vehicle unless on the metro; not while the Radioport is restricted). `QuickSlotsHoldEvents.
+OnEnter` queues `QuickSlotButtonHoldStartEvent(dPadItemDirection)` on the player. `PopupsManager.
+OnQuickSlotButtonHoldStartEvent` then calls `TrySpawnVehicleRadioPopup` (direction `VehicleInsideWheel`; needs
+`UIGameData.Popup_Radio_Enabled`, else "action blocked") or `TrySpawnPocketRadioPopup` (direction `PocketRadio`); both
+spawn `vehicles_radio.inkwidget` (`VehicleRadioPopupGameController`) if `CanShowExclusivePopUp()` and
+`Popup_Radio_IsShown` is false. The popup leaves the hold state when it closes by queueing
+`PSMPostponedParameterBool("RadialWheelCloseRequest", true)` on the player (`QuickSlotsHoldDecisions.ToQuickSlotsReady`).
+
+**Tap vs. hold.** Taps never reach that event: `VehicleComponent.OnAction` (vehicle, `VehicleInsideWheel`) and
+`PocketRadio.HandleInputAction` (on foot, via `PlayerPuppet.OnAction`) measure press → release; a release within
+0.2 s queues `VehicleRadioEvent(toggle)` (when `/gameplay/radioport` `radioport_enable_cycling` is on: next station)
+or `RadioToggleEvent` (on/off). A longer press does nothing there. So intercepting the hold event leaves taps vanilla.
+
+**Replacement.** `@wrapMethod(PopupsManager) OnQuickSlotButtonHoldStartEvent`: for the two radio directions it asks
+`CBXSystem.WantsRadioKey` (`CBXRadioLogic.InterceptRadioHold`: Choombox enabled, setting on, vanilla popup not shown,
+`CanShowExclusivePopUp()`, and for the vehicle key also `Popup_Radio_Enabled`) and then `OpenFromRadioKey()`. When the
+menu opens it returns without calling the wrapped method (no vanilla widget is created, so no flicker) and queues the
+`RadialWheelCloseRequest` itself at once, so the player state machine never stays in the hold state (and its radial
+input context) even if the popup failed to attach. In every other case (other directions, setting off, blocked
+vehicle radio, catalog not loaded, scene) the wrapped method runs unchanged. F7 is unchanged (`ToggleMenu`); both paths
+share `OpenMenu` with a re-entrancy guard. The radio key does not close the menu (Esc / B / F7 do).
+
+**PLAY / STOP.** The vanilla popup's own calls (`VehicleRadioPopupGameController.Activate`):
+`QuickSlotsManager.SendRadioEvent(false, false, -1)` ("No station": vehicle radio off via `VehicleComponent.
+OnVehicleRadioEvent` → `ToggleRadioReceiver(false)`, Radioport off via `PocketRadio.HandleVehicleRadioEvent` →
+`TurnOff`) and `SendRadioEvent(true, true, uiIndex)` (on, tuned). PLAY resumes the station the director last saw
+playing, else the vehicle's `GetCurrentRadioIndex()`, else dial 0 (`CBXRadioLogic.ResumeStation`). Blocked when the
+vehicle has `VehicleBlockRadioInput` or `Popup_Radio_Enabled` is false, or the Radioport is restricted (toast). The
+button shows STOP while `CBXReceiver.Read` reports a receiver on, else PLAY; a one-shot refresh 0.2 s after the click
+shows the new state (the radio events are queued).
+
+**Volume.** The game's own settings, the ones the vanilla popup and Settings > Audio change: group `/audio/volume`,
+`CarRadioVolume` while mounted in a vehicle (also the metro), else `RadioportVolume` (same rule as
+`VehicleRadioPopupGameController.GetVolumeSettingVarName`). Both are `int` 0..100, step 5, `update_policy:
+immediately` (`options.json`); the vanilla popup writes them with `ConfigVarInt.SetValue` per step and never saves.
+No script `ConfigVarListener` watches `/audio/volume` in 2.51 (the Radioport only reads `RadioportVolume == 0` for its
+on/off click sound), so a write is cheap. The menu shows 20 cells (one per step), - / + and the value; it reads the
+setting once when it opens and then shows its own value. Writes are deferred: the menu only calls
+`CBXSystem.RequestVolume`; a one-shot `DelayCallback` (0.05 s, not affected by the pause) applies the latest value;
+on release (cell release, a release anywhere while dragging, - / +, menu closed mid-drag) a second one-shot 0.5 s later
+calls `inkISystemRequestsHandler.RequestSaveUserSettings()` (the handler comes from the menu's game controller), only
+if `WasModifiedSinceLastSave()` and no other setting needs confirmation, a restart or a checkpoint reload. The vanilla
+popup's `radio_volume_down` / `radio_volume_up` actions are also handled in the menu **[unverified that they reach it]**.
+
+**Layout.** Line 1: PLAY / STOP + now playing. Line 2: mode, NEXT TRACK, UP, DOWN, position. Line 3: volume. The
+list shows 14 rows (was 15).
+
+Checked: redscript 0.5.32 with all repository mods (except loot-and-crafting, being edited elsewhere) plus Codeware
+1.22.0, Mod Settings 0.2.38, TweakXL, ArchiveXL: 0 errors (warnings only in Codeware and netwatch-bypass). 1.0.5: 48
+errors, all in the Codeware and Mod Settings sources (known), 0 in Choombox; a probe copy with two deliberate errors
+confirmed 1.0.5 still type-checks Choombox bodies. Private `PopupsManager.CanShowExclusivePopUp()` is callable from the
+wrapper in both. 54 Python tests (10 new: volume cells, steps, resume station, radio-key decision, consistency).
+
+**In-game test checklist (0.2.0, Debug log on):**
+
+1. Car: hold the radio key → Choombox menu, no vanilla popup flashing; log `menu opened (radio key)`. Close with Esc:
+   car drives normally, no stuck input (weapons, camera, exit vehicle).
+2. Car: tap the radio key → radio on/off as before (with "cycling" on: next station). No menu.
+3. On foot with the Radioport: same as 1 and 2 (hold opens Choombox, tap toggles).
+4. Setting off (Mods > Choombox > Hotkeys) → holding the key opens the game's radio menu again; on again → Choombox.
+5. Driver combat or a police car (vanilla blocks the radio) → holding the key shows the game's "blocked" message.
+6. F7 still opens and closes the menu in both places.
+7. PLAY / STOP in the car and on foot: STOP silences, button turns to PLAY; PLAY resumes the same station. Also with
+   the radio off when the menu opens (PLAY starts the last station or dial 0).
+8. Volume: label says CAR RADIO VOLUME in a car, RADIOPORT VOLUME on foot; click cells, drag across cells, - / +; the
+   radio gets louder/quieter at once; the value in Settings > Audio matches; after a game restart the value is kept
+   (log `volume: user settings saved`). Check whether dragging across cells works or only clicks (hover while the
+   button is held is **[unverified]**).
+9. Metro: hold the radio key on the train → which menu opens, and whether PLAY / STOP and the volume (car radio) act on
+   the train's radio.
+10. No freeze or stutter when closing the menu after volume changes (issue #20 lesson).
 
 ## Implementation notes (v0.1.1, issue #14 feedback)
 

@@ -6,6 +6,7 @@ Mirrors, function by function (snake_case here):
   - r6/scripts/Choombox/Selector.reds  (CBXSelector)
   - r6/scripts/Choombox/Codec.reds     (CBXCodec, CBXPlaylist)
   - r6/scripts/Choombox/Segments.reds  (CBXSegments.Classify)
+  - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic)
 redscript uses 32-bit floats; the tests avoid values where that matters.
 """
 
@@ -244,3 +245,52 @@ def classify(scene_path: str, scene_input: str, speaker: int) -> int:
             return KIND_DJ
         return KIND_NEWS
     return KIND_OTHER
+
+
+# ----------------------------------------------------------------- RadioControl
+
+VOLUME_CELLS = 20
+
+
+def _idiv(a: int, b: int) -> int:
+    """redscript Int32 division truncates toward zero."""
+    q = abs(a) // abs(b)
+    return q if (a >= 0) == (b >= 0) else -q
+
+
+def volume_for_cell(cell: int, cells: int, min_value: int, max_value: int) -> int:
+    if cells <= 0 or max_value <= min_value:
+        return min_value
+    c = min(max(cell, 0), cells - 1)
+    return min_value + _idiv((c + 1) * (max_value - min_value), cells)
+
+
+def lit_cells(value: int, cells: int, min_value: int, max_value: int) -> int:
+    if cells <= 0 or max_value <= min_value:
+        return 0
+    v = min(max(value, min_value), max_value)
+    return _idiv((v - min_value) * cells, max_value - min_value)
+
+
+def step_volume(value: int, delta: int, step: int, min_value: int, max_value: int) -> int:
+    s = max(step, 1)
+    v = value + delta * s
+    v = min_value + _idiv(v - min_value, s) * s
+    return min(max(v, min_value), max_value)
+
+
+def resume_station(remembered: int, receiver: int, station_count: int) -> int:
+    if 0 <= remembered < station_count:
+        return remembered
+    if 0 <= receiver < station_count:
+        return receiver
+    return -1
+
+
+def intercept_radio_hold(radio_slot: bool, vehicle_slot: bool, enabled: bool, replace: bool,
+                         radio_enabled: bool, popup_shown: bool, can_show_popup: bool) -> bool:
+    if not radio_slot or not enabled or not replace or popup_shown or not can_show_popup:
+        return False
+    if vehicle_slot and not radio_enabled:
+        return False
+    return True

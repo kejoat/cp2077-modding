@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Settings page (Mods > Choombox) through Mod Settings. Defaults follow the
-// decisions in DESIGN.md: pure vanilla mode, all segments on, F7 menu, F8 skip.
+// decisions in DESIGN.md: pure vanilla mode, all segments on, F7 menu, F8 skip,
+// holding the game's radio key opens the Choombox menu (0.2.0).
 // Per-track states and station weights are edited in the in-game menu and
 // stored as a compact code in the three "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
@@ -91,6 +92,12 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.displayName", "Next track")
   @runtimeProperty("ModSettings.description", "Skips to the next track (also cuts a running announcement). Needs Input Loader.")
   public let choomboxSkipKey: EInputKey = EInputKey.IK_F8;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Replace the game's radio menu")
+  @runtimeProperty("ModSettings.description", "Holding the game's radio key (vehicle radio or Radioport) opens the Choombox menu instead of the game's station list. A short tap still does what it does in vanilla (radio on/off or next station). Off: the game's own radio menu.")
+  public let replaceRadioMenu: Bool = true;
 
   // ---------------------------------------------------------------- Experimental
   @runtimeProperty("ModSettings.mod", "Choombox")

@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- **Replaces the game's radio menu** (new setting Hotkeys > "Replace the game's radio menu", on by default): holding
+  the radio key (vehicle radio or Radioport) opens the Choombox menu instead of the game's station list. Choombox
+  takes over the request that would spawn the vanilla popup (`PopupsManager.OnQuickSlotButtonHoldStartEvent`, wrapped),
+  so no vanilla popup is opened and closed again. A short tap still does what it does in vanilla (radio on/off or next
+  station); the setting off, a blocked vehicle radio, or Choombox not ready leave everything to the game. F7 works as
+  before.
+- **PLAY / STOP button** at the top of the menu: turns the current radio (car radio or Radioport) off and on through
+  the same calls the game's radio menu uses, shows the current state, and resumes the last station.
+- **Volume bar** in the menu: the game's own setting (Settings > Audio > Car radio volume while in a vehicle,
+  Radioport volume on foot), in its 5 % steps. Click or drag the cells, or use - / +. Applied a frame after each
+  change (never inside the menu callback), and the game's settings file is saved 0.5 s after the bar is released.
+- The menu list shows 14 rows (was 15) to make room for the volume bar.
+
 ## 0.1.2 (unreleased)
 
 - Freeze guard (issue #20 lesson): the playlist is no longer written to Mod Settings inside the menu-close callback.

@@ -3,8 +3,9 @@
 //
 // The only hooks (DESIGN.md §4.1), all @wrapMethod so they compose with other
 // mods: a station change in a vehicle or on the Radioport triggers an instant
-// check instead of waiting for the next tick, and Radioport restrictions are
-// logged (debug) so the in-game test shows why forcing paused.
+// check instead of waiting for the next tick, Radioport restrictions are
+// logged (debug) so the in-game test shows why forcing paused, and holding the
+// radio key can open the Choombox menu instead of the vanilla radio popup.
 
 module Choombox
 
@@ -16,6 +17,36 @@ protected cb func OnVehicleRadioEvent(evt: ref<VehicleRadioEvent>) -> Bool {
     sys.Poke();
   }
   return result;
+}
+
+// Radio key held (0.2.0): the player state machine queues
+// QuickSlotButtonHoldStartEvent on the player (QuickSlotsHoldEvents.OnEnter),
+// and PopupsManager spawns the vanilla radio popup from it: direction
+// VehicleInsideWheel in a vehicle, PocketRadio on foot. With "Replace the
+// game's radio menu" on, Choombox opens its menu here instead, before any
+// vanilla widget exists (no flicker). A short tap never reaches this event:
+// VehicleComponent.OnAction and PocketRadio.HandleInputAction handle a release
+// within 0.2 s themselves (toggle or next station), so taps stay vanilla.
+// Everything else (other directions, setting off, Choombox not ready) goes to
+// the wrapped method unchanged.
+@wrapMethod(PopupsManager)
+protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldStartEvent>) -> Bool {
+  let vehicleSlot: Bool = Equals(evt.dPadItemDirection, EDPadSlot.VehicleInsideWheel);
+  let radioSlot: Bool = vehicleSlot || Equals(evt.dPadItemDirection, EDPadSlot.PocketRadio);
+  if radioSlot {
+    let player: ref<PlayerPuppet> = this.GetPlayerControlledObject() as PlayerPuppet;
+    if IsDefined(player) {
+      let sys: ref<CBXSystem> = CBXSystem.Get(player.GetGame());
+      let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(player.GetGame()).Get(GetAllBlackboardDefs().UIGameData);
+      if IsDefined(sys) && IsDefined(bb)
+        && sys.WantsRadioKey(vehicleSlot, bb.GetBool(GetAllBlackboardDefs().UIGameData.Popup_Radio_Enabled),
+          bb.GetBool(GetAllBlackboardDefs().UIGameData.Popup_Radio_IsShown), this.CanShowExclusivePopUp())
+        && sys.OpenFromRadioKey() {
+        return true;
+      }
+    }
+  }
+  return wrappedMethod(evt);
 }
 
 @wrapMethod(PocketRadio)

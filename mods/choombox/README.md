@@ -7,8 +7,9 @@ stations by weight, skip songs with a key, and mute news, ads and DJ talk. It wo
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
-(with Phantom Liberty). **Not yet tested in the game.**
+Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+(with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
+the 0.2.0 additions (radio-key menu, PLAY / STOP, volume) are **not yet tested in the game**.
 
 ## Features
 
@@ -23,8 +24,12 @@ Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51
 - **No repeats:** the last N tracks (default 5) are never picked again by Choombox.
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
 - **Skip key** (default **F8**): next track by the current mode. It also cuts a running news or DJ segment.
-- **Menu** (default **F7**), medium-sized and centred. The game pauses while it is open; the radio keeps playing.
-  One row per station (expand to see its tracks, station weight - / +, TUNE to switch to it), one row per track
+- **Replaces the game's radio menu:** holding the game's radio key (in a vehicle or with the Radioport) opens the
+  Choombox menu instead of the game's station list. A short tap still turns the radio on or off (or goes to the next
+  station, if you turned on cycling in the game's settings), as in vanilla. Can be turned off in Mod Settings.
+- **Menu** (default **F7**, or hold the radio key), medium-sized and centred. The game pauses while it is open; the
+  radio keeps playing. At the top: **PLAY / STOP** (turns the car radio or the Radioport on and off, resuming the last
+  station) and a **volume bar** for the game's own radio volume (see Settings). One row per station (expand to see its tracks, station weight - / +, TUNE to switch to it), one row per track
   (click the title to play it now; one state button per track, click to cycle ON > VIP > OFF), now-playing line, mode
   switch and a NEXT TRACK button. The **WEIGHT** next to a station (0 to 10, - / +) is its share in cross-station
   shuffle only (0 = never picked); it has no effect in the other modes. A hint line at the bottom of the menu says so.
@@ -87,6 +92,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM), Kurtz |
 | Hotkeys | Open menu | F7 | Any key |
 | Hotkeys | Next track | F8 | Any key |
+| Hotkeys | Replace the game's radio menu | on | Holding the game's radio key opens the Choombox menu instead of the game's station list. Off: the game's own radio menu |
 | Experimental | Hide OFF tracks from the game | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |
 | Debug | Debug log | off | Verbose log for bug reports and the first in-game tests |
@@ -96,12 +102,23 @@ states" text fields, so they are global (all saves, new games). Only changes fro
 example `52818v,52817o,s3=8`: track 52818 is VIP, 52817 is OFF, station 3 has weight 8. Copy the fields to back up a
 playlist; clear all three to reset. Entries for tracks a patch removed are kept, so they come back with the track.
 
+**Radio volume.** The menu's volume bar is not a Choombox setting: it changes the game's own setting, the same one
+as Settings > Audio and the game's radio menu. In a vehicle (also the metro) it is *Car radio volume*
+(`/audio/volume` `CarRadioVolume`), on foot *Radioport volume* (`/audio/volume` `RadioportVolume`); 0 to 100 % in
+steps of 5. The menu shows which one it changes. A change is applied at once; the game's settings file is saved
+half a second after you release the bar (not while dragging), unless another game setting is waiting for a
+confirmation in the settings menu.
+
 ## Hotkeys and menu
 
 | Key | Where | Action |
 | --- | --- | --- |
-| F7 | on foot, in vehicles | Open the menu (also with the radio off: TUNE or a track starts it) |
+| F7 | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
+| Radio key, hold | in vehicles (car radio), on foot (Radioport) | Open the menu instead of the game's radio menu (setting on) |
+| Radio key, tap | in vehicles, on foot | Unchanged: radio on/off (or next station with the game's cycling option) |
 | F8 | on foot, in vehicles | Next track (cuts a running announcement) |
+| Click PLAY / STOP | menu | Radio on (last station) / off |
+| Click or drag the volume cells, - / + | menu | Radio volume (car radio or Radioport, the game's own setting) |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
 | Left / Right | menu | Track: cycle state (back / forward). Station: weight - / + |
@@ -109,8 +126,11 @@ playlist; clear all three to reset. Entries for tracks a patch removed are kept,
 
 ## Known limits
 
-- **Not yet tested in the game.** Everything is built against the 2.51 scripts and radio data and compiles, but none
-  of it has been seen working in the game yet. The debug log is written so the first test shows what happens.
+- **0.2.0 not yet tested in the game.** The radio-key menu, PLAY / STOP and the volume bar are built against the 2.51
+  scripts and compile, but have not been seen working in the game yet. The debug log names each step ("menu opened
+  (radio key)", "menu: stop / play", "volume: ...").
+- **Radio key replacement and other radio-menu mods:** a mod that adds to the game's radio menu (for example RadioXL's
+  tabs) is not shown while the replacement is on; turn the setting off to get the game's menu back.
 - **Song forcing** uses the game's `RequestSongOnRadioStation`, which vanilla scripts never call. Its behaviour is
   known only from another mod's author. If a forced song does not start, the debug log says so ("verify: NOT
   playing").
@@ -149,7 +169,7 @@ playlist; clear all three to reset. Entries for tracks a patch removed are kept,
 ## For developers
 
 - `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`, the
-  segment classification in `Segments.reds`). Run the tests from the repository root:
+  segment classification in `Segments.reds`, the volume and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
 

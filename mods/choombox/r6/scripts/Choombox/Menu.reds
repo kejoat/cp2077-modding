@@ -5,7 +5,9 @@
 // InGamePopup, medium size and centred. The game pauses while it is open
 // (time dilation 0, as vanilla tutorial popups do); the radio keeps playing
 // [unverified]. Content:
-//   - now playing, mode switch, skip, scroll buttons
+//   - PLAY / STOP (radio on/off) and now playing
+//   - mode switch, skip, scroll buttons
+//   - volume bar (the game's own car radio or Radioport volume setting)
 //   - one row per dial station (click = expand/collapse its tracks, - / + =
 //     station weight 0..10 for cross-station shuffle, TUNE = switch to it)
 //   - track rows (click the title = play now, one button = track state; each
@@ -75,13 +77,25 @@ public class CBXButton extends IScriptable {
     return false;
   }
 
+  // Registered for the volume cells only (start of a drag).
+  protected cb func OnPress(evt: ref<inkPointerEvent>) -> Bool {
+    if evt.IsAction(n"click") && IsDefined(this.menu) {
+      this.menu.OnButtonPress(this.action);
+    }
+    return false;
+  }
+
   protected cb func OnHoverOver(evt: ref<inkPointerEvent>) -> Bool {
     if !this.hovered {
       this.hovered = true;
       this.Update();
     }
-    if IsDefined(this.menu) && this.slot >= 0 {
-      this.menu.OnRowHover(this.slot);
+    if IsDefined(this.menu) {
+      if this.slot >= 0 {
+        this.menu.OnRowHover(this.slot);
+      } else if CBXMenu.IsVolumeCell(this.action) {
+        this.menu.OnVolumeCellHover(this.action);
+      }
     }
     return false;
   }
@@ -129,6 +143,23 @@ public class CBXMenu extends InGamePopup {
   private let m_position: wref<inkText>;
   private let m_hint1: wref<inkText>;
   private let m_hint2: wref<inkText>;
+  // PLAY / STOP; look id 41 = STOP shown (radio on), 42 = PLAY shown.
+  private let m_power: ref<CBXButton>;
+  // Volume bar: label, - / +, 20 cells, value.
+  private let m_volLabel: wref<inkText>;
+  private let m_volMinus: ref<CBXButton>;
+  private let m_volPlus: ref<CBXButton>;
+  private let m_volCells: array<ref<CBXButton>>;
+  private let m_volText: wref<inkText>;
+  private let m_volAvailable: Bool;
+  private let m_volName: CName;
+  private let m_volValue: Int32;
+  private let m_volMin: Int32;
+  private let m_volMax: Int32;
+  private let m_volStep: Int32;
+  private let m_volDragging: Bool;
+  private let m_volShownText: String;
+  private let m_volShownLit: Int32;
   private let m_nowText: String;
   private let m_modeText: String;
   private let m_positionText: String;
@@ -156,7 +187,22 @@ public class CBXMenu extends InGamePopup {
   }
 
   public static func VisibleRows() -> Int32 {
-    return 15;
+    return 14;
+  }
+
+  // y of the first list row (below now playing, the button line and volume).
+  public static func ListTop() -> Float {
+    return 200.0;
+  }
+
+  // Button actions: 20-23 mode/skip/up/down, 24/25 volume - / +, 26 PLAY/STOP,
+  // 30..49 volume cells.
+  public static func VolumeCellAction(cell: Int32) -> Int32 {
+    return 30 + cell;
+  }
+
+  public static func IsVolumeCell(action: Int32) -> Bool {
+    return action >= 30 && action < 30 + CBXRadioLogic.VolumeCells();
   }
 
   public static func RowHeight() -> Float {
@@ -212,7 +258,8 @@ public class CBXMenu extends InGamePopup {
     body.Reparent(this.m_container);
     this.m_body = body;
 
-    let now: ref<inkText> = this.MakeText(body, "", 40, 0.0, 0.0, ThemeColors.ElectricBlue());
+    this.m_power = this.MakeButton(body, -1, 26, "PLAY", 0.0, 0.0, 200.0, 56.0);
+    let now: ref<inkText> = this.MakeText(body, "", 40, 220.0, 2.0, ThemeColors.ElectricBlue());
     this.m_nowPlaying = now;
     this.m_mode = this.MakeButton(body, -1, 20, "", 0.0, 64.0, 520.0, 56.0);
     this.m_skip = this.MakeButton(body, -1, 21, "NEXT TRACK", 540.0, 64.0, 260.0, 56.0);
@@ -223,13 +270,33 @@ public class CBXMenu extends InGamePopup {
     this.m_hint2 = this.MakeText(body, "WEIGHT 0-10: how often a station is picked in cross-station shuffle (0 = never). Used only in that mode.", 24, 0.0, 1112.0, ThemeColors.Dandelion());
     this.m_playEnum = -1;
     this.m_playTrack = -1;
+    this.MakeVolumeBar(body, 132.0);
 
     let i: Int32 = 0;
     while i < CBXMenu.VisibleRows() {
-      ArrayPush(this.m_rows, this.MakeRow(body, i, 140.0 + Cast<Float>(i) * CBXMenu.RowHeight()));
+      ArrayPush(this.m_rows, this.MakeRow(body, i, CBXMenu.ListTop() + Cast<Float>(i) * CBXMenu.RowHeight()));
       i += 1;
     }
     this.InitEntries();
+  }
+
+  // Label, -, 20 cells (one per 5 % step of the game's setting), +, value.
+  private func MakeVolumeBar(parent: ref<inkCompoundWidget>, y: Float) {
+    this.m_volLabel = this.MakeText(parent, "RADIO VOLUME", 28, 0.0, y + 8.0, ThemeColors.ElectricBlue());
+    this.m_volMinus = this.MakeButton(parent, -1, 24, "-", 300.0, y, 56.0, 52.0);
+    let cells: Int32 = CBXRadioLogic.VolumeCells();
+    let i: Int32 = 0;
+    while i < cells {
+      let cell: ref<CBXButton> = this.MakeButton(parent, -1, CBXMenu.VolumeCellAction(i), "", 372.0 + Cast<Float>(i) * 46.0,
+        y + 6.0, 40.0, 40.0);
+      cell.root.RegisterToCallback(n"OnPress", cell, n"OnPress");
+      ArrayPush(this.m_volCells, cell);
+      i += 1;
+    }
+    this.m_volPlus = this.MakeButton(parent, -1, 25, "+", 372.0 + Cast<Float>(cells) * 46.0 + 10.0, y, 56.0, 52.0);
+    this.m_volText = this.MakeText(parent, "", 30, 372.0 + Cast<Float>(cells) * 46.0 + 86.0, y + 8.0,
+      ThemeColors.Dandelion());
+    this.m_volShownLit = -1;
   }
 
   private func MakeText(parent: ref<inkCompoundWidget>, text: String, size: Int32, x: Float, y: Float, color: HDRColor) -> ref<inkText> {
@@ -319,8 +386,10 @@ public class CBXMenu extends InGamePopup {
     super.OnAttach();
     this.RegisterToGlobalInputCallback(n"OnPostOnRelative", this, n"OnRelativeInput");
     if IsDefined(this.m_system) {
-      this.m_system.OnMenuShown();
+      let controller: wref<inkGameController> = this.GetGameController();
+      this.m_system.OnMenuShown(IsDefined(controller) ? controller.GetSystemRequestsHandler() : null);
     }
+    this.LoadVolume();
     this.Refresh();
   }
 
@@ -339,6 +408,11 @@ public class CBXMenu extends InGamePopup {
     if !this.m_closedNotified {
       this.m_closedNotified = true;
       if IsDefined(this.m_system) {
+        // Closed during a volume drag: keep and save the last value.
+        if this.m_volDragging {
+          this.m_volDragging = false;
+          this.m_system.RequestVolume(this.m_volName, this.m_volValue, true);
+        }
         this.m_system.OnMenuClosed();
       }
     }
@@ -430,6 +504,8 @@ public class CBXMenu extends InGamePopup {
     }
     this.ReadPlaying();
     this.UpdateNowPlaying();
+    this.UpdatePower();
+    this.DrawVolume();
     let s: ref<CBXSettings> = this.m_service.GetSettings();
     let modeText: String = "MODE: " + CBXMenu.ModeLabel(s.mode);
     if NotEquals(modeText, this.m_modeText) {
@@ -454,8 +530,120 @@ public class CBXMenu extends InGamePopup {
     }
     if this.ReadPlaying() {
       this.UpdateNowPlaying();
+      this.UpdatePower();
       this.DrawRows();
     }
+  }
+
+  // STOP while a radio plays, PLAY while it is off (cached look and text).
+  private func UpdatePower() {
+    if !IsDefined(this.m_power) {
+      return;
+    }
+    if this.m_playOn {
+      this.m_power.SetText("STOP");
+      this.m_power.SetLook(ThemeColors.Bittersweet(), 0.55, 41);
+    } else {
+      this.m_power.SetText("PLAY");
+      this.m_power.SetLook(ThemeColors.LightGreen(), 0.55, 42);
+    }
+  }
+
+  // ------------------------------------------------------------ volume
+
+  // Reads the game's volume setting once when the menu opens: while the menu
+  // is open (game paused) only the menu changes it, so the menu's own value is
+  // what is shown afterwards (no read-back flicker during a drag).
+  private func LoadVolume() {
+    let player: ref<PlayerPuppet> = IsDefined(this.m_system) ? this.m_system.GetPlayer() : null;
+    this.m_volName = CBXRadioControl.VolumeVarName(player);
+    let v: ref<ConfigVarInt> = CBXRadioControl.VolumeVar(player, this.m_volName);
+    this.m_volAvailable = IsDefined(v);
+    if this.m_volAvailable {
+      this.m_volMin = v.GetMinValue();
+      this.m_volMax = v.GetMaxValue();
+      this.m_volStep = Max(v.GetStepValue(), 1);
+      this.m_volValue = v.GetValue();
+    }
+    let car: Bool = Equals(this.m_volName, n"CarRadioVolume");
+    this.m_volLabel.SetText(car ? "CAR RADIO VOLUME" : "RADIOPORT VOLUME");
+    this.m_volLabel.SetVisible(this.m_volAvailable);
+    this.m_volMinus.root.SetVisible(this.m_volAvailable);
+    this.m_volPlus.root.SetVisible(this.m_volAvailable);
+    this.m_volText.SetVisible(this.m_volAvailable);
+    for cell in this.m_volCells {
+      cell.root.SetVisible(this.m_volAvailable);
+    }
+    this.m_volShownLit = -1;
+  }
+
+  private func DrawVolume() {
+    if !this.m_volAvailable {
+      return;
+    }
+    let text: String = IntToString(this.m_volValue) + "%";
+    if NotEquals(text, this.m_volShownText) {
+      this.m_volShownText = text;
+      this.m_volText.SetText(text);
+    }
+    let lit: Int32 = CBXRadioLogic.LitCells(this.m_volValue, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax);
+    if lit == this.m_volShownLit {
+      return;
+    }
+    this.m_volShownLit = lit;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_volCells) {
+      if i < lit {
+        this.m_volCells[i].SetLook(ThemeColors.ElectricBlue(), 0.85, 31);
+      } else {
+        this.m_volCells[i].SetLook(ThemeColors.RedOxide(), 0.35, 32);
+      }
+      i += 1;
+    }
+  }
+
+  // Shows the value now; the system applies it a frame later (never inside
+  // this ink callback) and saves the game's settings only when persist is set.
+  private func SetVolume(value: Int32, persist: Bool) {
+    if !this.m_volAvailable || !IsDefined(this.m_system) {
+      return;
+    }
+    let v: Int32 = Min(Max(value, this.m_volMin), this.m_volMax);
+    if v == this.m_volValue && !persist {
+      return;
+    }
+    this.m_volValue = v;
+    this.DrawVolume();
+    this.m_system.RequestVolume(this.m_volName, v, persist);
+  }
+
+  private func VolumeForAction(action: Int32) -> Int32 {
+    return CBXRadioLogic.VolumeForCell(action - 30, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax);
+  }
+
+  public func OnButtonPress(action: Int32) {
+    if CBXMenu.IsVolumeCell(action) {
+      this.m_volDragging = true;
+      this.SetVolume(this.VolumeForAction(action), false);
+    }
+  }
+
+  public func OnVolumeCellHover(action: Int32) {
+    if this.m_volDragging {
+      this.SetVolume(this.VolumeForAction(action), false);
+    }
+  }
+
+  private func EndVolumeDrag() {
+    if this.m_volDragging {
+      this.m_volDragging = false;
+      this.SetVolume(this.m_volValue, true);
+    }
+  }
+
+  private func StepVolume(delta: Int32) {
+    this.m_volDragging = false;
+    this.SetVolume(CBXRadioLogic.StepVolume(this.m_volValue, delta, this.m_volStep, this.m_volMin, this.m_volMax), true);
   }
 
   private func DrawRows() {
@@ -647,7 +835,22 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     this.m_lastClick = this.Now();
+    if CBXMenu.IsVolumeCell(action) {
+      // Release on a cell ends a drag (or is a plain click): set and save.
+      this.m_volDragging = false;
+      this.SetVolume(this.VolumeForAction(action), true);
+      return;
+    }
     switch action {
+      case 24:
+        this.StepVolume(-1);
+        return;
+      case 25:
+        this.StepVolume(1);
+        return;
+      case 26:
+        this.m_system.ToggleRadio();
+        return;
       case 20:
         this.CycleMode();
         return;
@@ -753,8 +956,23 @@ public class CBXMenu extends InGamePopup {
     if super.OnGlobalReleaseInput(evt) {
       return true;
     }
+    // A volume drag released outside the cells ends here.
+    if this.m_volDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
+      this.EndVolumeDrag();
+    }
     if evt.IsHandled() || evt.IsAction(n"click") || evt.IsAction(n"mouse_left") {
       return false;
+    }
+    // The vanilla radio popup's volume actions [unverified in this popup].
+    if evt.IsAction(n"radio_volume_down") {
+      this.StepVolume(-1);
+      evt.Handle();
+      return true;
+    }
+    if evt.IsAction(n"radio_volume_up") {
+      this.StepVolume(1);
+      evt.Handle();
+      return true;
     }
     if evt.IsAction(n"up_button") || evt.IsAction(n"popup_navigate_up") || evt.IsAction(n"navigate_up") {
       this.MoveCursor(-1);

@@ -322,8 +322,114 @@ class ClassifyTests(unittest.TestCase):
             self.assertEqual(R.classify(path, inp, speaker), kind, msg=(path, inp, speaker))
 
 
+class RadioLogicTests(unittest.TestCase):
+    # The game's setting: /audio/volume CarRadioVolume / RadioportVolume, 0..100, step 5.
+    MIN, MAX, STEP, CELLS = 0, 100, 5, R.VOLUME_CELLS
+
+    def test_cells_cover_every_step(self):
+        values = [R.volume_for_cell(i, self.CELLS, self.MIN, self.MAX) for i in range(self.CELLS)]
+        self.assertEqual(values, list(range(5, 101, 5)))
+        self.assertEqual(R.volume_for_cell(-3, self.CELLS, self.MIN, self.MAX), 5)
+        self.assertEqual(R.volume_for_cell(99, self.CELLS, self.MIN, self.MAX), 100)
+
+    def test_lit_cells_roundtrip(self):
+        for i in range(self.CELLS):
+            v = R.volume_for_cell(i, self.CELLS, self.MIN, self.MAX)
+            self.assertEqual(R.lit_cells(v, self.CELLS, self.MIN, self.MAX), i + 1)
+        self.assertEqual(R.lit_cells(0, self.CELLS, self.MIN, self.MAX), 0)
+        self.assertEqual(R.lit_cells(7, self.CELLS, self.MIN, self.MAX), 1)
+        self.assertEqual(R.lit_cells(250, self.CELLS, self.MIN, self.MAX), self.CELLS)
+        self.assertEqual(R.lit_cells(-4, self.CELLS, self.MIN, self.MAX), 0)
+
+    def test_degenerate_ranges(self):
+        self.assertEqual(R.volume_for_cell(3, 0, 0, 100), 0)
+        self.assertEqual(R.volume_for_cell(3, 20, 50, 50), 50)
+        self.assertEqual(R.lit_cells(30, 20, 50, 50), 0)
+
+    def test_step_volume(self):
+        self.assertEqual(R.step_volume(50, 1, self.STEP, self.MIN, self.MAX), 55)
+        self.assertEqual(R.step_volume(50, -1, self.STEP, self.MIN, self.MAX), 45)
+        self.assertEqual(R.step_volume(100, 1, self.STEP, self.MIN, self.MAX), 100)
+        self.assertEqual(R.step_volume(0, -1, self.STEP, self.MIN, self.MAX), 0)
+        self.assertEqual(R.step_volume(3, -1, self.STEP, self.MIN, self.MAX), 0)
+        # Off-grid values snap down to the grid after the step.
+        self.assertEqual(R.step_volume(47, 1, self.STEP, self.MIN, self.MAX), 50)
+        self.assertEqual(R.step_volume(47, -1, self.STEP, self.MIN, self.MAX), 40)
+        # A step of 0 counts as 1.
+        self.assertEqual(R.step_volume(10, 1, 0, self.MIN, self.MAX), 11)
+
+    def test_step_volume_walks_the_whole_range(self):
+        v, seen = 0, [0]
+        for _ in range(40):
+            v = R.step_volume(v, 1, self.STEP, self.MIN, self.MAX)
+            seen.append(v)
+        self.assertEqual(seen[:21], list(range(0, 101, 5)))
+        self.assertTrue(all(x == 100 for x in seen[20:]))
+
+    def test_resume_station(self):
+        self.assertEqual(R.resume_station(7, 3, 15), 7)
+        self.assertEqual(R.resume_station(-1, 3, 15), 3)
+        self.assertEqual(R.resume_station(15, 3, 15), 3)
+        self.assertEqual(R.resume_station(-1, -1, 15), -1)
+        self.assertEqual(R.resume_station(-1, 99, 15), -1)
+        self.assertEqual(R.resume_station(0, 5, 0), -1)
+
+    def test_intercept_radio_hold(self):
+        f = R.intercept_radio_hold
+        # radio_slot, vehicle_slot, enabled, replace, radio_enabled, popup_shown, can_show
+        self.assertTrue(f(True, True, True, True, True, False, True))
+        self.assertTrue(f(True, False, True, True, False, False, True))  # Radioport ignores the vehicle gate
+        self.assertFalse(f(False, False, True, True, True, False, True))  # other quick slot
+        self.assertFalse(f(True, True, False, True, True, False, True))  # Choombox disabled
+        self.assertFalse(f(True, True, True, False, True, False, True))  # setting off: vanilla
+        self.assertFalse(f(True, True, True, True, False, False, True))  # vehicle radio blocked: vanilla message
+        self.assertFalse(f(True, False, True, True, True, True, True))  # vanilla popup already shown
+        self.assertFalse(f(True, False, True, True, True, False, False))  # menu, photo mode, phone
+
+
 class RedscriptConsistencyTests(unittest.TestCase):
     """The reference must describe what the scripts do."""
+
+    def test_radio_logic_matches_reference(self):
+        rc = read_script("RadioControl.reds")
+        for needle in ("return 20;",
+                       "return minValue + (c + 1) * (maxValue - minValue) / cells;",
+                       "return (v - minValue) * cells / (maxValue - minValue);",
+                       "v = minValue + (v - minValue) / s * s;",
+                       "if remembered >= 0 && remembered < stationCount {",
+                       "if !radioSlot || !enabled || !replace || popupShown || !canShowPopup {",
+                       "if vehicleSlot && !radioEnabled {"):
+            self.assertIn(needle, rc)
+        # The game's own settings (r6/config/settings/options.json).
+        self.assertIn('n"/audio/volume"', rc)
+        self.assertIn('n"CarRadioVolume"', rc)
+        self.assertIn('n"RadioportVolume"', rc)
+        # Vanilla popup paths for on/off.
+        self.assertIn("qs.SendRadioEvent(false, false, -1);", rc)
+        self.assertIn("qs.SendRadioEvent(true, true, Max(uiIndex, 0));", rc)
+
+    def test_radio_key_hook(self):
+        hooks = read_script("Hooks.reds")
+        self.assertIn("@wrapMethod(PopupsManager)", hooks)
+        self.assertIn("protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldStartEvent>) -> Bool",
+                      hooks)
+        self.assertIn("EDPadSlot.VehicleInsideWheel", hooks)
+        self.assertIn("EDPadSlot.PocketRadio", hooks)
+        self.assertIn("return wrappedMethod(evt);", hooks)
+        director = read_script("Director.reds")
+        self.assertIn("CBXRadioControl.ReleaseRadioHold(this.m_player);", director)
+        self.assertIn('evt.id = n"RadialWheelCloseRequest";', read_script("RadioControl.reds"))
+
+    def test_no_settings_writes_in_menu_callbacks(self):
+        # Issue #20: the menu only asks; the system writes from delay callbacks.
+        menu = read_script("Menu.reds")
+        for needle in (".SetValue(", "RequestSaveUserSettings", "AcceptChanges", "SavePlaylist"):
+            self.assertNotIn(needle, menu)
+        director = read_script("Director.reds")
+        self.assertIn("new CBXVolumeCallback()", director)
+        self.assertIn("new CBXUserSettingsSaveCallback()", director)
+        self.assertIn("DelayCallback(cb, 0.05, false)", director)
+        self.assertIn("DelayCallback(cb, 0.5, false)", director)
 
     def test_codec_constants(self):
         codec = read_script("Codec.reds")
@@ -377,6 +483,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("public let vipMultiplier: Int32 = 4;", s)
         self.assertIn("public let noRepeatWindow: Int32 = 5;", s)
         self.assertIn("public let debugLog: Bool = false;", s)
+        self.assertIn("public let replaceRadioMenu: Bool = true;", s)
 
 
 class InputXmlTests(unittest.TestCase):
