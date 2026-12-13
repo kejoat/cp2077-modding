@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -53,4 +54,26 @@ constexpr std::string_view kSelectPattern =
 constexpr std::string_view kHoverPattern =
     "89 54 24 10 48 89 4C 24 08 55 41 56 41 57 48 8D AC 24 20 FE FF FF 48 81 EC E0 02 00 00 48 8B 81 "
     "40 04 00 00 45 33 F6 44 89 B5 18 02 00 00 0F 57 C0 4C 8B F9 F3 0F 7F 45 E8 48 85 C0 0F 84 ?? ??";
+// ---- Tag marker atlas (TagMarkers.cpp) ----
+//
+// 212 bytes: start of the HUD function that creates the two world-mappin
+// widget pools. The first pool (the Stealth tag markers) is created with
+// 32 slots, a 1024 x 1024 atlas and 256 x 256 logical tiles:
+//   C7 45 58 <f32 atlas width>  C7 45 5C <f32 atlas height>
+//   C7 45 60 <f32 256.0>        C7 45 64 <f32 256.0>
+//   ... C7 44 24 20 20 00 00 00 (slots = 32) E8 <create pool>
+// The atlas immediates are "??" so a copy already enlarged by another mod is
+// recognised (TagMarkers.cpp checks their values); the je/call displacements
+// are "??". Field offsets (0x3B8, 0x3D0, 0x3D8, 0x48) are literal.
+constexpr std::string_view kTagAtlasPattern =
+    "48 8B C4 55 56 41 54 48 8D 68 B8 48 81 EC 30 01 00 00 48 89 58 E0 45 33 E4 48 89 78 D8 0F 57 C0 "
+    "4C 89 70 D0 48 8B D9 4C 8B B1 B8 03 00 00 4C 89 78 C8 48 8B 41 48 C7 45 58 ?? ?? ?? ?? C7 45 5C "
+    "?? ?? ?? ?? C7 45 60 00 00 80 43 C7 45 64 00 00 80 43 F3 0F 7F 44 24 48 48 85 C0 74 21 8B 00 85 "
+    "C0 74 1B 48 8B 53 48 8D 48 01 F0 0F B1 0A 0F 84 ?? ?? ?? ?? 48 8B 43 48 8B 00 85 C0 75 E5 0F 57 "
+    "C0 F3 0F 7F 44 24 68 48 8B 83 D0 03 00 00 48 89 45 B8 48 8B 83 D8 03 00 00 48 89 45 C0 48 85 C0 "
+    "74 03 F0 FF 00 48 8D 45 58 49 8B CE 48 89 44 24 30 4C 8D 4C 24 68 48 8D 45 60 48 89 44 24 28 4C "
+    "8D 45 B8 48 8D 55 88 C7 44 24 20 ?? ?? ?? ?? E8 ?? ?? ?? ??";
+constexpr std::size_t kTagAtlasWidthOffset = 0x39;  // f32 immediate, 1024.0 in vanilla
+constexpr std::size_t kTagAtlasHeightOffset = 0x40; // f32 immediate, 1024.0 in vanilla
+constexpr std::size_t kTagAtlasSlotsOffset = 0xCB;  // u32 immediate, 32 in vanilla
 } // namespace bsn::sig

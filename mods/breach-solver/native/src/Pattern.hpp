@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -26,4 +27,8 @@ Section GetGameTextSection() noexcept;
 // All matches of the pattern in the section (at most maxHits).
 std::vector<std::uintptr_t> FindPattern(const Section& aSection, std::string_view aPattern,
                                         std::size_t aMaxHits = 4) noexcept;
+
+// File version of the running game executable (bin/x64/Cyberpunk2077.exe), e.g. 3.0.88.65183.
+bool ReadGameFileVersion(std::uint16_t (&aOut)[4]) noexcept;
+std::string VersionString(const std::uint16_t (&aVer)[4]);
 } // namespace bsn

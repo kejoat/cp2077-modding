@@ -36,7 +36,7 @@ calls reach the plugin (checked in the game's main menu; see Troubleshooting).
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
+| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file; 0.2.5+ also fixes the tag marker limit (see CPTagMarkers). Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 
 Codeware and Cyber Engine Tweaks are not needed.
@@ -210,6 +210,18 @@ Wwise event the game plays (used by the choombox mod for its track bar). Like CP
 (`red4ext/plugins/BreachSolverNative/CPRadio.reds`) are added by the DLL, so use `@if(ModuleExists("CPRadio"))`. Only
 events registered with `Watch` before they start are tracked. On a game version whose Wwise addresses RED4ext does
 not know, `Status()` is 1 and the calls return -1 / false.
+
+### CPTagMarkers (tag marker atlas fix, plugin 0.2.5)
+
+The game draws tag markers from a pool of 32 slots whose atlas (1024 x 1024 px) holds only 16 of them at 4K; the
+17th tag becomes a "ghost tag" without an arrow. On game 2.51 (exe 3.0.88.65183) the plugin enlarges that atlas to
+2048 x 2048 px when it loads, so all 32 fit up to 5K (four times the pixels: about 12 MB more video memory at 32 bits
+per pixel). It changes two numbers in the game's code in memory, never the file on disk, and does nothing on any
+other game build or if the code is not exactly as expected. The RED4ext log line `tag markers: active: ...` confirms it. Module `CPTagMarkers`, class
+`CPTagMarkerNative`: `Capacity()` (32 with the fix active, else 0), `Status()` (0 active, 1 already enlarged by
+another mod, 2 other game build, 3 code not found, 4 patch failed), `StatusText()`, `Version()`; use
+`@if(ModuleExists("CPTagMarkers"))`. Used by the better-hacking mod. The mechanism was first described by
+TagMarkerAtlasFix (MIT, for 2.50); no code was taken from it.
 
 ## License
 

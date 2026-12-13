@@ -2,6 +2,16 @@
 
 # Changelog
 
+## Native plugin 0.2.5 (unreleased)
+
+- **New module `CPTagMarkers`** (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`) for
+  better-hacking's tag budget (issue #13): at load the plugin enlarges the atlas of the HUD's Stealth tag marker pool
+  from 1024 to 2048 px, so all 32 slots fit up to 5K (vanilla: 16 at 4K, the 17th tag is a "ghost tag"). Two float
+  immediates in the loaded code, found by one 212-byte signature; game 2.51 (exe 3.0.88.65183) only, exactly one
+  match, slot count and tile size checked, otherwise off (fail closed). Never written to disk; put back at unload.
+- The game version helpers moved from `BreachInput.cpp` to `Pattern.cpp` (shared).
+- Main-menu self-test: see DESIGN.md "CPTagMarkers".
+
 ## Native plugin 0.2.4 (unreleased)
 
 - **New module `CPRadio`** (class `CPRadioNative`: `Watch`, `Position`, `Duration`, `Seek`, `Status`, `StatusText`,

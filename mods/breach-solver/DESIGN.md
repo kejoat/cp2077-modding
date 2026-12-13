@@ -699,3 +699,47 @@ unload.
 5.9 s, length 184.0 s after 6 s; `Seek(90 s)` = AKRESULT 1, position 92.9 s 3 s later; `Seek(10 s)` = 1, 11.9 s 2 s
 later; after `Stop` -1. Log: "watched event 4273305686 started: playing id 19, flags 25 -> 1048601, game callback
 wrapped". The game ran and shut down normally.
+
+## Implementation notes (plugin 0.2.5, 2026-12-13): CPTagMarkers (better-hacking, issue #13)
+
+**Where the limit lives (2.51).** Not in scripts or TweakDB: no script constant or TweakDB flat limits the number of
+tags (`FocusModeTaggingSystem` keeps an unbounded list). The HUD draws each tag marker into a slot of a native widget
+pool. One HUD function (RVA `0x2FF2DC0` in exe 3.0.88.65183) creates the two world-mappin pools through one pool
+constructor (`0xD60F30`, two callers only):
+
+| Pool | Slots | Atlas | Tile (logical) | Stored at |
+| --- | --- | --- | --- | --- |
+| Stealth (tag markers) | 32 (`mov dword [rsp+20h], 20h`) | 1024 x 1024 (`mov [rbp+58h], 1024.0f`, `[rbp+5Ch]`) | 256 x 256 | `this+0x400` |
+| second pool (type not identified) | 9 | 768 x 768 | 256 x 256 | `this+0x3F0` |
+
+The constructor reserves the slot arrays to the requested count and allocates one rectangle per slot from the atlas;
+tiles are scaled by `min(width/3840, height/2160)` of the output (a 3840 x 2160 virtual window), and allocation stops
+when the atlas is full. At 4K a tile is 256 px: 4 x 4 = 16 slots. A tag without a slot keeps its widget in
+`WorldMappins_QueueHolder` ("ghost tag", outline without arrow). This matches TagMarkerAtlasFix's description for 2.50
+(same instruction shape, different offsets: `rbp+67h` there, `rbp+58h` here).
+
+**Route.** Script/TweakXL cannot reach it (immediates in code), so native. The atlas size is two `float` immediates in
+a `mov dword [rbp+disp8], imm32` sequence: patching them is a 2 x 4-byte in-memory write with no code-flow change,
+the same change TagMarkerAtlasFix tested in game on 2.50. With 2048 px all 32 slots fit while a tile is at most
+341 px, i.e. output height up to 2880 (5K); at 8K 16 again.
+
+**Guards (fail closed).** Exact exe file version 3.0.88.65183 (as auto-solve); a 212-byte signature from the function
+start to the pool call (field offsets literal; branch/call displacements, the two atlas floats and the slot count
+wildcarded) must match exactly once in `.text`; the slot count must be 32 (tile size 256.0 is literal). Atlas 1024.0:
+write 2048.0 (`VirtualProtect`, write, restore protection, `FlushInstructionCache`); atlas already 2048 or more:
+status 1, left alone; anything else: status 3, untouched. Runs in `Main(Load)` after the address preflight, long
+before the HUD exists. At unload the original values go back only if they are still ours. No RED4ext address hash is
+used, so `check-addresses.py` is unchanged (still passes).
+
+**Not done: more than 32 slots.** The slot count is also an immediate and the constructor sizes its arrays from it,
+but whether other HUD code assumes at most 32 (masks, fixed arrays) was not checked; raising it is untested anywhere.
+better-hacking's budget therefore stays at most 32.
+
+**Script side.** Module `CPTagMarkers` (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`),
+added by the DLL like CPModLog. `Capacity()` = slot count (32) when status is 0 or 1, else 0. better-hacking uses it
+through `@if(ModuleExists("CPTagMarkers"))` (`MarkerPool.reds`).
+
+**Self-test (main menu, 2.51, 2026-12-13):** RED4ext log "tag markers: active: Stealth marker atlas 1024 -> 2048 px,
+32 slots (all fit up to 5K)", "registered statics: ... CPTagMarkers.CPTagMarkerNative 4", the in-game redscript
+compiled `CPTagMarkers.reds` without errors, script calls reached the plugin, the main menu ran normally. Offline:
+the signature matches exactly once in the 2.51 exe. Not yet tested with more than 16 tags at 4K in a game session.

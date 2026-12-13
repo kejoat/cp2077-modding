@@ -6,6 +6,7 @@
 #include <Windows.h>
 
 #include <cstring>
+#include <vector>
 
 namespace bsn
 {
@@ -139,5 +140,42 @@ std::vector<std::uintptr_t> FindPattern(const Section& aSection, std::string_vie
         hits.clear();
     }
     return hits;
+}
+bool ReadGameFileVersion(std::uint16_t (&aOut)[4]) noexcept
+{
+    try
+    {
+        wchar_t path[MAX_PATH * 2] = {};
+        const DWORD len = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+        if (len == 0 || len >= std::size(path))
+            return false;
+        DWORD handle = 0;
+        const DWORD size = GetFileVersionInfoSizeW(path, &handle);
+        if (size == 0)
+            return false;
+        std::vector<std::uint8_t> data(size);
+        if (!GetFileVersionInfoW(path, 0, size, data.data()))
+            return false;
+        VS_FIXEDFILEINFO* info = nullptr;
+        UINT infoLen = 0;
+        if (!VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &infoLen) || !info ||
+            infoLen < sizeof(VS_FIXEDFILEINFO))
+            return false;
+        aOut[0] = HIWORD(info->dwFileVersionMS);
+        aOut[1] = LOWORD(info->dwFileVersionMS);
+        aOut[2] = HIWORD(info->dwFileVersionLS);
+        aOut[3] = LOWORD(info->dwFileVersionLS);
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+std::string VersionString(const std::uint16_t (&aVer)[4])
+{
+    return std::to_string(aVer[0]) + "." + std::to_string(aVer[1]) + "." + std::to_string(aVer[2]) + "." +
+           std::to_string(aVer[3]);
 }
 } // namespace bsn

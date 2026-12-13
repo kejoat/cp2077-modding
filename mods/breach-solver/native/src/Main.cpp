@@ -7,6 +7,7 @@
 //   module BreachSolver.Native: BreachSolverNative.Status/StatusText/Version/SelectCell
 //   module CPModLog:            CPLog.Write/Version (generic file log for all project mods)
 //   module CPRadio:             CPRadioNative.* (Wwise position/length/seek, Radio.cpp)
+//   module CPTagMarkers:        CPTagMarkerNative.* (tag marker atlas fix, TagMarkers.cpp)
 // The plugin declares itself runtime-independent: it loads on every game
 // version. CPLog works everywhere; SelectCell fails closed unless the exact
 // supported game build is running (see BreachInput.cpp).
@@ -28,6 +29,7 @@
 #include "BreachInput.hpp"
 #include "ModLog.hpp"
 #include "Radio.hpp"
+#include "TagMarkers.hpp"
 
 #include <RED4ext/RED4ext.hpp>
 #include <RED4ext/RTTITypes.hpp>
@@ -48,6 +50,7 @@ namespace
 constexpr const char* kNativeClassName = "BreachSolver.Native.BreachSolverNative";
 constexpr const char* kLogClassName = "CPModLog.CPLog";
 constexpr const char* kRadioClassName = "CPRadio.CPRadioNative";
+constexpr const char* kTagMarkerClassName = "CPTagMarkers.CPTagMarkerNative";
 constexpr const char* kModLogName = "BreachSolverNative";
 
 // An abstract native script class with static functions only. Unlike the SDK's
@@ -89,9 +92,11 @@ struct AbstractNativeClass : RED4ext::CClass
 alignas(AbstractNativeClass) unsigned char gNativeStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gLogStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gRadioStorage[sizeof(AbstractNativeClass)];
+alignas(AbstractNativeClass) unsigned char gTagMarkerStorage[sizeof(AbstractNativeClass)];
 AbstractNativeClass* gNativeClass = nullptr;
 AbstractNativeClass* gLogClass = nullptr;
 AbstractNativeClass* gRadioClass = nullptr;
+AbstractNativeClass* gTagMarkerClass = nullptr;
 
 RED4ext::v1::PluginHandle gHandle = nullptr;
 const RED4ext::v1::Sdk* gSdk = nullptr;
@@ -322,6 +327,40 @@ void Radio_Seek(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut,
         *aOut = ok;
 }
 
+// ---- CPTagMarkers (Stealth marker atlas, see TagMarkers.hpp) ----
+
+void TagMarkers_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPTagMarkerNative.Version");
+    if (aOut)
+        *aOut = RED4ext::CString(BSN_VERSION);
+}
+
+void TagMarkers_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPTagMarkerNative.Status");
+    if (aOut)
+        *aOut = static_cast<int32_t>(bsn::tagmarkers::GetStatus());
+}
+
+void TagMarkers_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPTagMarkerNative.StatusText");
+    if (aOut)
+        *aOut = RED4ext::CString(bsn::tagmarkers::GetStatusText().c_str());
+}
+
+void TagMarkers_Capacity(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPTagMarkerNative.Capacity");
+    if (aOut)
+        *aOut = bsn::tagmarkers::Capacity();
+}
+
 // ---- static functions ----
 //
 // How the game runs a native static function (verified in game 2.51, 0.2.3):
@@ -486,17 +525,20 @@ void RegisterTypes()
     RED4ext::CNamePool::Add(kNativeClassName);
     RED4ext::CNamePool::Add(kLogClassName);
     RED4ext::CNamePool::Add(kRadioClassName);
+    RED4ext::CNamePool::Add(kTagMarkerClassName);
     gNativeClass = new (gNativeStorage) AbstractNativeClass(kNativeClassName);
     gLogClass = new (gLogStorage) AbstractNativeClass(kLogClassName);
     gRadioClass = new (gRadioStorage) AbstractNativeClass(kRadioClassName);
+    gTagMarkerClass = new (gTagMarkerStorage) AbstractNativeClass(kTagMarkerClassName);
     rtti->RegisterType(gNativeClass);
     rtti->RegisterType(gLogClass);
     rtti->RegisterType(gRadioClass);
+    rtti->RegisterType(gTagMarkerClass);
 }
 
 void PostRegisterTypes()
 {
-    if (!gNativeClass || !gLogClass || !gRadioClass)
+    if (!gNativeClass || !gLogClass || !gRadioClass || !gTagMarkerClass)
         return;
     auto rtti = RED4ext::CRTTISystem::Get();
     auto scriptable = rtti->GetClass("IScriptable");
@@ -504,6 +546,7 @@ void PostRegisterTypes()
     gNativeClass->parent = scriptable;
     gLogClass->parent = scriptable;
     gRadioClass->parent = scriptable;
+    gTagMarkerClass->parent = scriptable;
     LogInfo(bsn::addr::SelfTest());
 
     CheckStaticRecipe(rtti);
@@ -556,9 +599,16 @@ void PostRegisterTypes()
         AddParam(fn, "Int32", "positionMs");
         Register(radio, fn);
     }
+    // CPTagMarkers: always registered; Capacity() is 0 unless the atlas fix is active.
+    auto& markers = *gTagMarkerClass;
+    Register(markers, AddStatic(markers, "Version", &TagMarkers_Version, "String"));
+    Register(markers, AddStatic(markers, "Status", &TagMarkers_Status, "Int32"));
+    Register(markers, AddStatic(markers, "StatusText", &TagMarkers_StatusText, "String"));
+    Register(markers, AddStatic(markers, "Capacity", &TagMarkers_Capacity, "Int32"));
     LogInfo("registered statics: BreachSolver.Native " + std::to_string(native.staticFuncs.Size()) +
             ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()) + ", CPRadio.CPRadioNative " +
-            std::to_string(radio.staticFuncs.Size()) + "; CPRadio " + bsn::radio::GetStatusText());
+            std::to_string(radio.staticFuncs.Size()) + ", CPTagMarkers.CPTagMarkerNative " +
+            std::to_string(markers.staticFuncs.Size()) + "; CPRadio " + bsn::radio::GetStatusText());
 }
 
 std::filesystem::path PluginFolder()
@@ -616,13 +666,18 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         AddScript(folder, L"BreachSolverNative.reds");
         AddScript(folder, L"CPModLog.reds");
         AddScript(folder, L"CPRadio.reds");
+        AddScript(folder, L"CPTagMarkers.reds");
         // Optional: a missing Wwise address or a failed hook only turns CPRadio off.
         bsn::radio::Install(aHandle, aSdk);
+        // Optional: must run before the HUD creates the marker pool (it does at load).
+        bsn::tagmarkers::Install();
+        LogInfo("tag markers: " + bsn::tagmarkers::GetStatusText());
         LogInfo(std::string("BreachSolverNative ") + BSN_VERSION + " loaded (address preflight passed)");
         break;
     }
     case RED4ext::v1::EMainReason::Unload:
         bsn::radio::Uninstall(gHandle, gSdk);
+        bsn::tagmarkers::Uninstall();
         if (const auto hits = bsn::addr::StubHits())
             LogWarn("fail-soft address stubs ran " + std::to_string(hits) + " time(s)");
         break;
@@ -634,7 +689,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"BreachSolverNative";
     aInfo->author = L"cp2077-modding";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 4);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 5);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
