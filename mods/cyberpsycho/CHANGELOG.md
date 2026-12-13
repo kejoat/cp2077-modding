@@ -2,6 +2,33 @@
 
 # Changelog
 
+## 0.2.3 (unreleased)
+
+Owner reports (issue #17): skeleton slots 4 to 7 took no item; Berserk with ranged weapons allowed hid much more of
+the HUD than the crosshair (for example the loot markers). Compile-checked (redscript 0.5.32: 0 errors, with and
+without Cyberware-EX; 1.0.5: only the 48 known errors in other frameworks) and unit-tested (187 tests); **not yet seen
+in the game**.
+
+- **Fix: skeleton slots 4 to 7** (raised through Cyberware-EX). Cause, from the game's scripts: skeleton slots carry a
+  "power-up" that, with the perk License to Chrome at level 3, swaps the installed item for its boosted copy, and the
+  Cyberware screen waits for that copy before it finishes the equip (refreshes the slots and the list, allows the next
+  equip). For the slots Cyberware-EX adds, that power-up evidently did not run, so the screen waited for ever: the
+  slot looked empty and the item was gone from the list until the screen was rebuilt. Why Cyberware-EX's power-up
+  does not run could not be found by reading (its records look right); the fix does not depend on it:
+  - every equip from the Cyberware screen (inventory and ripperdoc) is watched for up to 90 frames;
+  - in an extra skeleton slot, if the boost has not come after 20 frames, the mod starts the game's own power-up for
+    that slot once (the same call the game and Cyberware-EX use when the perk reaches level 3);
+  - if the screen still waits at the end it is refreshed the way the game does it after an equip; if the item did not
+    land at all, a notice and a log line say so, and the item shows in the list again (it never left the inventory).
+  No slot, record or save data is changed by the mod. The 0.2.1 check called a boosted copy "did NOT land"; it now
+  counts as landed. Log lines start with "equip:".
+- **Berserk keeps the full HUD** with "Allow ranged weapons" on. The game's HUD data shows that Berserk's HUD mode hides
+  every HUD element except the health bar, the quickslot cells, the minimap and interaction prompts: crosshair, ammo
+  counter, hit markers, damage numbers, world markers (loot, quests), quest list, notifications and more. No element
+  is shown only in that mode. 0.2.1 lifted the mode only while a gun was in the hands; it is now lifted for the whole
+  Berserk while ranged weapons are allowed, and put back when the option goes off or Berserk ends. Berserk's screen
+  effect is separate (Screen effects settings); the healing and grenade cells stay hidden (both stay blocked).
+
 ## 0.2.2 (unreleased)
 
 Owner report (issue #17): with two or more arm slots and several arm cyberwares (Gorilla Arms plus Mantis Blades, or

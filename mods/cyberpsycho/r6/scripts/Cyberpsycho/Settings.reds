@@ -454,7 +454,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Allow ranged weapons")
-  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). While a gun is in your hands the crosshair stays (Berserk's HUD mode is lifted until you switch to melee). Takes effect at once, also during a running Berserk.")
+  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). The full HUD stays during Berserk (crosshair, ammo, loot and quest markers, quest list; Berserk's reduced HUD mode is lifted), its screen effect stays as set under Screen effects. Takes effect at once, also during a running Berserk.")
   public let berserkAllowRanged: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")

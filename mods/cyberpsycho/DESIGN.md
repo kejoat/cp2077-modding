@@ -1187,7 +1187,7 @@ skips vanilla's pop (reads the flag only) and the next tick clears the flag. Ass
 one tick (0.25 s) of its end (charge, cooldown); the model test covers the sequences under that rule. Other HUD parts
 that only show in the Berserk context hide while a gun is held.
 
-### Skeleton slots 4 to 7 take no item (issue #17, open)
+### Skeleton slots 4 to 7 take no item (issue #17; cause and fix in v0.2.3 below)
 
 Owner: with skeleton raised to 7 through Cyberware-EX, an item picked for slots 4 to 7 does not go in and drops out of
 the list until the slot is reopened; frontal 9, integumentary 7, circulatory 7 work at their high indices. Checked:
@@ -1323,3 +1323,94 @@ listener and the tick. Audited in `tests/test_thread_audit.py` (`ArmThreadTests`
   in a car nothing happens (fail sound).
 - Option off: 4 always draws the first melee arm and holsters on the second press.
 - Berserk with two melee arms: Berserk draws the last used arm; 4 cycles during Berserk.
+
+## Implementation notes (v0.2.3): skeleton slots 4 to 7, full HUD in Berserk (issue #17)
+
+### Skeleton slots: what is skeleton-only in an equip (2.51 scripts, Cyberware-EX 1.7.2 source)
+
+Everything index-dependent in the generic path was ruled out: `EquipItem` / `IsEquippable` / `CheckEquipPrereqs`
+do not read the index (skeleton items have no `placementSlots`, so the "left weapon" index 3..5 rule does nothing),
+Cyberware-EX's `GetSlotToEquipe` picks the lowest unlocked empty cell, and its run-time slot records
+(`EquipmentArea.MusculoskeletalSystemCW_Slot_<i>`) have no unlock prereq. Frontal cortex 9, integumentary 7 and
+circulatory 7 use the same path and work. Two things are skeleton-only:
+
+1. **Slot power-up (data):** every skeleton slot record has `OnInsertion` = a package with a
+   `PowerUpCyberwareEffector` (`targetEquipArea`, `targetEquipSlotIndex`). Cyberware-EX builds one per extra index at
+   run time (`CreatePowerUpRecord`: `CloneRecord(Effectors.PowerUpCyberwareEffector)`, new `GameplayLogicPackage`).
+   `EquipItem` applies it after setting the slot (`ApplySlotGLPs`). `ActionOn` ->
+   `PowerUpCyberwareInSlot(owner, area, index)`: with `Tech_Central_Milestone_3` (License to Chrome) at level 3 and an
+   item with `sideUpgradeItem`, it queues a `ReplaceEquipmentRequest` (slot index, the "2" record, add to inventory,
+   keep the original, transfer parts). Its `Uninitialize` deletes the item in the slot when that has no side upgrade
+   (the "2" copy). Vanilla's perk hook `HandleAddingPerkLevel` powers up indices 0..2 only; Cyberware-EX's wrap
+   (`ApplyAreaPowerUps`) all of them.
+2. **Screen (UI):** `RipperDocGameController.HandleItemEquipped` returns early when the filter area is the skeleton,
+   `m_isMusculoskeletalUpgrade3Unlocked` (perk >= 3, read in `Init`) and the equipped item has a side upgrade: it
+   stores the side upgrade record in `m_handleItemEquippedOnItemAdded` and finishes only when
+   `OnUIInventoryItemAdded` sees that record (the boosted copy given by the replace request). Until then: no
+   `PreparePlayerItems` / `UpdateMinigrids` / `RefreshInventoryNextFrame`, `m_isInEquipPopup` stays true,
+   `m_hasEquipEventTriggered` stays false (our insta-swap and vanilla refuse the next equip). `FilterItem` hides an
+   original whose boosted copy is equipped (`IsSideUpgradeEquipped`, by record).
+
+So the owner's symptom (slot looks empty, item gone from the list until the screen is rebuilt, every extra slot
+fails, the vanilla three work) matches "the screen waits for a boost that never comes" in the extra slots, which
+needs the perk at level 3 and Cyberware-EX's cloned power-up not producing the copy. Why the clone does not run
+could not be shown offline (record, package and flats look right) [inferred, not proven; the owner's perk level is
+not known]. The other candidate (the item really not landing) is covered by the same watcher.
+
+### Fix (`Anywhere.reds`, "equip watcher")
+
+- `@wrapMethod(RipperDocGameController) EquipCyberware`: reads the target (`GetSlotToEquipe`) before vanilla (which
+  resets `m_hoverArea`), then for a sent request queues a `CPSwapCheck` event with the item, area, target, the side
+  upgrade record and `waitsForBoost` (= the screen's own condition). The insta-swap calls the same method, so ripperdoc
+  and inventory are covered.
+- One event per frame, `CPLogic.SwapWatchAction(hop, inSlot, waitsForBoost, extraSlot, kicked, uiDone)`:
+  `inSlot` 1 = the item in the target (or any) slot, 2 = its boosted copy in the target slot, 0 = neither;
+  `uiDone` = `m_hasEquipEventTriggered`. Done when the screen finished; at frame 20 in an extra slot (index >= area
+  record count) with the original still there and the boost expected: `PowerUpCyberwareEffector
+  .PowerUpCyberwareInSlot(player, area, index)` once (the vanilla call; it only acts on an item with a side upgrade,
+  so a slot that already holds the copy is left alone); at frame 90: not landed -> log, notice, screen recovery;
+  landed but the screen still waits -> log, screen recovery.
+- Recovery = `HandleItemEquipped`'s own end steps: `m_isInEquipPopup` / `m_isPurchaseEquip` false,
+  `m_hasEquipEventTriggered` true, `m_handleItemEquippedOnItemAdded` cleared, `PreparePlayerItems`, both bars,
+  `UpdateMinigrids`, `RefreshInventoryNextFrame`. The item never leaves the inventory in a failed equip, so the
+  refreshed list shows it again.
+- 0.2.1's check counted only the item ID, so a boosted copy was reported as "did NOT land"; the copy now counts.
+
+Save safety: the mod changes no slot array, record or item; the only data action is the game's own power-up request
+for one slot (what the game does on the perk's level 3). Removing the mod leaves nothing. A double power-up (the
+clone running late after ours) replaces the copy by a fresh copy (the old copy is the game's derived item, the
+original stays); the 20-frame wait makes it unlikely. Open point [unverified]: if the cloned package really never
+runs, its `Uninitialize` does not run on unequip either, so a boosted copy taken out of slots 4 to 7 may stay in the
+inventory (vanilla deletes it there); the original is visible again either way. loot-and-crafting's "Clean up stray
+boosted copies" turns such a copy back into the base item.
+
+### Berserk: full HUD (`Berserk.reds`)
+
+Source: `base\gameplay\gui\prototype_hud.inkhud` (the main HUD layer, WolvenKit.CLI unbundle + serialize), field
+`gameContextVisibility` of each of its 72 `inkHudWidgetSpawnEntry`. Entries visible in context `Berserk`:
+`player_health_bar`, `dpad_hint`, `minimap`, `interactions_root`, `fps_counter`. Every other entry with `Default` is
+hidden while `UIGameContext.Berserk` is on the stack: `crosshair`, `ammo_counter`, `hit marker`, `damage_digits`,
+`damage_indicator`, `mappins` (world markers incl. loot), `mappins_cyberspace`, `quest_list`, `gps`,
+`stealth_indicator`, `scanner`, `scanner_details`, `quickhacks`, `wanted_bar`, `boss_healthbar`, `cooldown`,
+`items_notification_queue`, `onscreen message`, `activity_log`, `bottom_hints`, `input_hint`, `subtitles`, ...
+No entry is Berserk-only. So `want` is now `CPLogic.BerserkHudWanted(active, allowed)` (option on, only Berserk
+carries "Melee"), independent of the weapon in hand; the pop/push/forget machine (`BerserkHudAction`, the
+`PopGameContext` wrap) is unchanged. Berserk's look is a status-effect VFX (`perk_edgerunner`, Screen effects
+settings), not the context. `HotkeysWidgetController.HandleBerserkActive` (blackboard `UIGameData.BerserkActive`)
+still hides the healing and grenade cells: both stay blocked by the tags `NoInhalerOrInjector` / `NoGrenadeOrGadget`.
+
+### Threads (v0.2.3)
+
+New hooks: `RipperDocGameController.EquipCyberware` (wrap) and the `CPSwapCheck` callback: ink controller, UI thread.
+The only data action is `PowerUpCyberwareInSlot`, which queues a request on the equipment system like the vanilla
+effector. The Berserk change is in the tick (game thread).
+
+### In-game test checklist (v0.2.3)
+
+- License to Chrome at 3, skeleton 7 (Cyberware-EX): equip into slots 4 to 7 from the inventory tab and at a
+  ripperdoc; each lands (boosted name shown), the list hides the original, the next equip works. Log: "equip: ...
+  into skeleton slot n", and maybe "... started the power-up for that slot".
+- Same without the perk: lands at once, no power-up line.
+- Unequip from slot 4 to 7: the original comes back to the list, the boosted copy is gone.
+- Berserk with "Allow ranged weapons" on: crosshair, ammo, loot markers, quest list visible with gun and with melee;
+  option off during Berserk: reduced HUD back; Berserk ends: normal HUD, nothing stuck.

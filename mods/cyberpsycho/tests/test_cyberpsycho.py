@@ -2099,7 +2099,9 @@ class BerserkCrosshair(unittest.TestCase):
         text = read_script("Berserk.reds")
         tick = text[text.index("public static func Tick("):]
         tick = tick[:tick.index("\n  }\n")]
-        self.assertIn("CPBerserkRanged.Allowed(player) && CPBerserkHud.RangedInHands(player)", tick)
+        # v0.2.3: lifted for the whole Berserk while ranged weapons are allowed, not only with a gun in hand
+        self.assertIn("CPLogic.BerserkHudWanted(active, active && CPBerserkRanged.Allowed(player))", tick)
+        self.assertNotIn("&& CPBerserkHud.RangedInHands(player);", tick)
         self.assertIn("CPLogic.BerserkHudAction(active, want, popped)", tick)
         # our own pop passes the wrap: it runs before the flag is set
         self.assertLess(tick.index("ui.PopGameContext(UIGameContext.Berserk);"), tick.index("sys.SetBerserkContextPopped(true);"))
@@ -2108,7 +2110,7 @@ class BerserkCrosshair(unittest.TestCase):
 
 class InstaSwapDiagnostics(unittest.TestCase):
     """v0.2.1: the insta-swap log named no item (TDBID.ToStringDEBUG is empty in the release game); the target
-    slot and its record are logged now, and whether the item landed."""
+    slot and its record are logged now, and whether the item landed (v0.2.3: in the EquipCyberware wrap)."""
 
     def test_log(self):
         text = read_script("Anywhere.reds")
@@ -2117,6 +2119,132 @@ class InstaSwapDiagnostics(unittest.TestCase):
         self.assertIn("this.CyberpsychoSlotInfo(area, target)", text)
         self.assertIn("data.GetSlotIndex(evt.item, evt.area)", text)
         self.assertIn("did NOT land", text)
+
+
+class BerserkFullHud(unittest.TestCase):
+    """v0.2.3 (owner report): Berserk with ranged weapons allowed hid much more than the crosshair (loot markers).
+    The Berserk HUD context hides almost every HUD entry (prototype_hud.inkhud), so it is lifted for the whole
+    Berserk while ranged weapons are allowed."""
+
+    def test_wanted(self):
+        for active in (False, True):
+            for allowed in (False, True):
+                self.assertEqual(R.berserk_hud_wanted(active, allowed), active and allowed)
+
+    def test_weapon_switches_keep_the_hud(self):
+        # with the option on, switching between gun and melee never puts the context back
+        popped = False
+        for _gun in (True, False, True, False):
+            a = R.berserk_hud_action(True, R.berserk_hud_wanted(True, True), popped)
+            self.assertIn(a, (0, 1))
+            if a == 1:
+                popped = True
+        self.assertTrue(popped)
+        # option off during Berserk: back; Berserk ends while lifted: forget
+        self.assertEqual(R.berserk_hud_action(True, R.berserk_hud_wanted(True, False), True), 2)
+        self.assertEqual(R.berserk_hud_action(False, R.berserk_hud_wanted(False, True), True), 3)
+
+    def test_logic_mirrors_reference(self):
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func BerserkHudWanted("):]
+        body = body[:body.index("\n  }\n")]
+        self.assertIn("return active && allowed;", body)
+
+    def test_docs(self):
+        text = read_script("Settings.reds")
+        self.assertIn("loot and quest markers", text)
+
+
+class EquipWatcher(unittest.TestCase):
+    """v0.2.3 (issue #17, skeleton slots 4-7): an equip from the Cyberware screen is watched frame by frame.
+    The screen waits for the License to Chrome boost of skeleton cyberware (HandleItemEquipped); if the power-up of
+    an extra slot does not run, the watcher starts it once; if the screen is still stuck at the deadline it is
+    refreshed, and an item that did not land is reported and visible in the list again."""
+
+    K, D = R.SWAP_KICK_HOP, R.SWAP_DEADLINE_HOP
+
+    def test_constants_match(self):
+        text = read_script("Logic.reds")
+        self.assertIn(f"public static func SwapKickHop() -> Int32 {{\n    return {self.K};", text)
+        self.assertIn(f"public static func SwapDeadlineHop() -> Int32 {{\n    return {self.D};", text)
+        self.assertLess(self.K, self.D)
+
+    def test_not_landed(self):
+        for hop in range(0, self.D):
+            self.assertEqual(R.swap_watch_action(hop, 0, True, True, False, False), 0)
+        self.assertEqual(R.swap_watch_action(self.D, 0, True, True, False, False), 3)
+        # "not there" wins over a finished screen: never reported as done
+        self.assertEqual(R.swap_watch_action(self.D, 0, False, False, False, True), 3)
+
+    def test_done(self):
+        for in_slot in (1, 2):
+            for hop in (0, self.K, self.D + 5):
+                self.assertEqual(R.swap_watch_action(hop, in_slot, True, True, False, True), 1)
+
+    def test_kick_only_extra_skeleton_slot_once(self):
+        self.assertEqual(R.swap_watch_action(self.K - 1, 1, True, True, False, False), 0)
+        self.assertEqual(R.swap_watch_action(self.K, 1, True, True, False, False), 2)
+        self.assertEqual(R.swap_watch_action(self.K + 1, 1, True, True, True, False), 0)  # kicked already
+        self.assertEqual(R.swap_watch_action(self.K, 1, True, False, False, False), 0)    # vanilla slot: never
+        self.assertEqual(R.swap_watch_action(self.K, 1, False, True, False, False), 0)    # no boost expected
+        self.assertEqual(R.swap_watch_action(self.K, 2, True, True, False, False), 0)     # boosted copy there
+
+    def test_stuck_screen_refreshed(self):
+        for in_slot in (1, 2):
+            self.assertEqual(R.swap_watch_action(self.D, in_slot, True, True, True, False), 4)
+            self.assertEqual(R.swap_watch_action(self.D, in_slot, False, False, False, False), 4)
+
+    def test_every_run_ends(self):
+        """Any sequence of observations ends in 1, 3 or 4 by the deadline, with at most one kick."""
+        rnd = random.Random(17)
+        for _ in range(500):
+            kicked, kicks, end = False, 0, None
+            waits, extra = rnd.random() < 0.5, rnd.random() < 0.5
+            for hop in range(self.D + 1):
+                a = R.swap_watch_action(hop, rnd.choice((0, 1, 1, 2)), waits, extra, kicked, rnd.random() < 0.1)
+                if a == 2:
+                    kicks += 1
+                    kicked = True
+                elif a in (1, 3, 4):
+                    end = a
+                    break
+            self.assertIn(end, (1, 3, 4))
+            self.assertLessEqual(kicks, 1)
+
+    def test_logic_mirrors_reference(self):
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func SwapWatchAction("):]
+        body = body[:body.index("\n  }\n")]
+        for frag in ("if inSlot == 0 {", "return hop >= CPLogic.SwapDeadlineHop() ? 3 : 0;", "if uiDone {",
+                     "inSlot == 1 && waitsForBoost && extraSlot && !kicked && hop >= CPLogic.SwapKickHop()",
+                     "return hop >= CPLogic.SwapDeadlineHop() ? 4 : 0;"):
+            self.assertIn(frag, body)
+
+    def test_code(self):
+        text = read_script("Anywhere.reds")
+        wrap = text[text.index("private final func EquipCyberware(itemData: wref<gameItemData>) -> Bool {"):]
+        wrap = wrap[:wrap.index("\n}\n")]
+        # target read before vanilla runs (vanilla resets m_hoverArea), watch only after a sent request
+        self.assertLess(wrap.index("grid.GetSlotToEquipe("), wrap.index("wrappedMethod(itemData)"))
+        self.assertIn("if sent && IsDefined(itemData)", wrap)
+        # the screen's own condition for waiting
+        self.assertIn("this.m_isMusculoskeletalUpgrade3Unlocked && TDBID.IsValid(check.boosted)", text)
+        self.assertIn("RPGManager.CyberwareHasSideUpgrade(item, side)", text)
+        # the boosted copy counts as landed (0.2.1 reported it as "did NOT land")
+        self.assertIn("ItemID.GetTDBID(held) == evt.boosted", text)
+        # the kick is the vanilla power-up for that one slot
+        self.assertIn("PowerUpCyberwareEffector.PowerUpCyberwareInSlot(this.m_player, evt.area, at);", text)
+        # recovery = the screen's own end-of-equip steps; nothing removed from the inventory, no slot changes
+        rec = text[text.index("private func CyberpsychoSwapRecover() {"):]
+        rec = rec[:rec.index("\n}\n")]
+        for frag in ("this.m_hasEquipEventTriggered = true;", "this.m_isInEquipPopup = false;",
+                     "this.m_handleItemEquippedOnItemAdded = TDBID.None();", "this.PreparePlayerItems();",
+                     "this.UpdateMinigrids();", "this.RefreshInventoryNextFrame();"):
+            self.assertIn(frag, rec)
+        for bad in ("RemoveItem(", "EquipItem(", "UnequipItem(", "ArrayResize(", "QueueRequest(", "SetFact("):
+            self.assertNotIn(bad, text, bad)
+        # the insta-swap goes through the same wrap
+        self.assertIn("return this.EquipCyberware(item.GetItemData());", text)
 
 
 class ArmSwitching(unittest.TestCase):

@@ -67,7 +67,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_arms = new CPArmState();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.2.2 (session start)");
+    CPDebug(this.m_settings, "loaded v0.2.3 (session start)");
   }
 
   public func OnDetach() {

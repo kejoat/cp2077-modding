@@ -380,6 +380,35 @@ def berserk_hud_action(active: bool, want: bool, popped: bool) -> int:
     return 0
 
 
+SWAP_KICK_HOP = 20
+SWAP_DEADLINE_HOP = 90
+
+
+def swap_kick_hop() -> int:
+    return SWAP_KICK_HOP
+
+
+def swap_deadline_hop() -> int:
+    return SWAP_DEADLINE_HOP
+
+
+def swap_watch_action(hop: int, in_slot: int, waits_for_boost: bool, extra_slot: bool, kicked: bool,
+                      ui_done: bool) -> int:
+    """v0.2.3 equip watcher: 0 wait, 1 done, 2 start the slot's power-up, 3 not landed, 4 landed, screen stuck."""
+    if in_slot == 0:
+        return 3 if hop >= SWAP_DEADLINE_HOP else 0
+    if ui_done:
+        return 1
+    if in_slot == 1 and waits_for_boost and extra_slot and not kicked and hop >= SWAP_KICK_HOP:
+        return 2
+    return 4 if hop >= SWAP_DEADLINE_HOP else 0
+
+
+def berserk_hud_wanted(active: bool, allowed: bool) -> bool:
+    """v0.2.3: lift the Berserk HUD context for the whole Berserk while ranged weapons are allowed."""
+    return active and allowed
+
+
 def heal_path(kind: int, swap_option: bool) -> int:
     if swap_option or kind < 0 or kind > 1:
         return 1

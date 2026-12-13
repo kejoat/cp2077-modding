@@ -18,12 +18,18 @@
 
 module Cyberpsycho
 
+// v0.2.3: one per frame while an equip from the Cyberware screen is watched
+// (see "Equip watcher" below). boosted: the item's side upgrade record (the
+// License to Chrome copy of skeleton cyberware), invalid if it has none.
 public class CPSwapCheck extends Event {
   public let item: ItemID;
   public let name: String;
   public let area: gamedataEquipmentArea;
   public let slot: Int32;
   public let hops: Int32;
+  public let boosted: TweakDBID;
+  public let waitsForBoost: Bool;
+  public let kicked: Bool;
 }
 
 // "" when insta-swap may run now, else the reason (for the debug log).
@@ -84,23 +90,10 @@ private func CyberpsychoInventorySwap(evt: ref<ItemDisplayClickEvent>, equip: Bo
     }
     this.m_audioSystem.Play(n"ui_menu_onpress");
     this.m_isInEquipPopup = true;
-    // v0.2.1: the debug TDBID string is empty in the release game (the 0.2.0 log
-    // lines were "insta-swap: equip " with nothing after it); the item's
-    // name, the target slot and the slot's record now go to the log, and a
-    // check two event hops later logs whether the item landed in the slot.
-    let target: Int32 = IsDefined(grid) ? grid.GetSlotToEquipe(item.GetID()) : -1;
-    CPLog("insta-swap: equip " + item.GetName() + " into " + CPSlots.AreaName(area) + " slot " + IntToString(target + 1)
-      + " " + this.CyberpsychoSlotInfo(area, target));
-    let sent: Bool = this.EquipCyberware(item.GetItemData());
-    if sent {
-      let check: ref<CPSwapCheck> = new CPSwapCheck();
-      check.item = item.GetID();
-      check.name = item.GetName();
-      check.area = area;
-      check.slot = target;
-      this.QueueEvent(check);
-    }
-    return sent;
+    // v0.2.3: the log line and the landing check moved into the
+    // EquipCyberware wrap below (ripperdoc and inventory alike).
+    CPTrace(game, "insta-swap: equip " + item.GetName());
+    return this.EquipCyberware(item.GetItemData());
   }
   if !item.IsEquipped() {
     return false;
@@ -142,34 +135,184 @@ private func CyberpsychoSlotInfo(area: gamedataEquipmentArea, index: Int32) -> S
     + (ItemID.IsValid(held) ? ", holds an item" : ", empty") + ")";
 }
 
-// Two event hops after an insta-swap equip: did the item land?
+// ---------------------------------------------------------------- v0.2.3: equip watcher (issue #17)
+// Owner report: with the skeleton raised to 7 (Cyberware-EX), an item picked
+// for slots 4-7 did not show up in the slot and dropped out of the item list
+// until the list was opened again; every other raised body part worked.
+// The skeleton-only parts of the equip, from the 2.51 scripts:
+// - every skeleton slot record has an OnInsertion package with a
+//   PowerUpCyberwareEffector (targetEquipSlotIndex 0..2 in the vanilla record;
+//   Cyberware-EX clones one per extra slot at run time, CreatePowerUpRecord).
+//   EquipItem applies it right after setting the slot. With License to Chrome
+//   (Tech_Central_Milestone_3) at level 3 it queues a ReplaceEquipmentRequest
+//   that puts the item's side upgrade (the boosted "2" copy) into the slot.
+// - the Cyberware screen expects exactly that: HandleItemEquipped returns
+//   early for a skeleton item with a side upgrade while the perk is at 3
+//   (m_isMusculoskeletalUpgrade3Unlocked) and finishes the equip only when the
+//   boosted copy is added to the inventory (OnUIInventoryItemAdded). Until
+//   then it does not refresh the slots or the list, m_isInEquipPopup stays set
+//   and m_hasEquipEventTriggered stays false (so the next equip is refused).
+//   FilterItem hides the original while its boosted copy is equipped.
+// So when the power-up of an extra slot does not run, the screen waits for
+// ever: the slot looks empty and the item is gone from the list until the
+// screen is rebuilt. Why the cloned effector does not run could not be shown
+// from the scripts (inferred; the records and the clone look right), so the
+// watcher fixes the effect, not the clone:
+// - after SwapKickHop frames, if the item sits in its extra skeleton slot,
+//   the screen waits for the boost and it has not come, the watcher starts
+//   the vanilla power-up for that slot itself (PowerUpCyberwareEffector
+//   .PowerUpCyberwareInSlot, the same call the effector and Cyberware-EX's
+//   perk hook make) once;
+// - after SwapDeadlineHop frames without the screen finishing, the screen is
+//   brought back (equip state reset, items, bars, slots, list refreshed);
+//   if the item did not land at all it is logged, reported, and visible in
+//   the list again (it never left the inventory).
+// Every area is watched; only the power-up step is skeleton-only.
+// Threads: ink controller callbacks (UI thread); the power-up only queues a
+// request on the equipment system, as the vanilla effector does.
+@wrapMethod(RipperDocGameController)
+private final func EquipCyberware(itemData: wref<gameItemData>) -> Bool {
+  let area: gamedataEquipmentArea = this.m_hoverArea;
+  let target: Int32 = -1;
+  let grid: wref<CyberwareInventoryMiniGrid> = this.GetMinigrid(area);
+  if IsDefined(grid) && IsDefined(itemData) {
+    target = grid.GetSlotToEquipe(itemData.GetID());
+  }
+  let sent: Bool = wrappedMethod(itemData);
+  if sent && IsDefined(itemData) && IsDefined(this.m_player) {
+    this.CyberpsychoWatchEquip(itemData.GetID(), area, target);
+  }
+  return sent;
+}
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoItemName(item: ItemID) -> String {
+  let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(item));
+  if !IsDefined(rec) {
+    return "(unknown item)";
+  }
+  return GetLocalizedTextByKey(rec.DisplayName());
+}
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoWatchEquip(item: ItemID, area: gamedataEquipmentArea, target: Int32) {
+  let check: ref<CPSwapCheck> = new CPSwapCheck();
+  check.item = item;
+  check.name = this.CyberpsychoItemName(item);
+  check.area = area;
+  check.slot = target;
+  let side: ref<Item_Record>;
+  if RPGManager.CyberwareHasSideUpgrade(item, side) && IsDefined(side) {
+    check.boosted = side.GetID();
+  }
+  check.waitsForBoost = Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW)
+    && this.m_isMusculoskeletalUpgrade3Unlocked && TDBID.IsValid(check.boosted);
+  let line: String = "equip: " + check.name + " into " + CPSlots.AreaName(area) + " slot " + IntToString(target + 1)
+    + " " + this.CyberpsychoSlotInfo(area, target)
+    + (check.waitsForBoost ? ", License to Chrome boost expected" : "");
+  // Logged always for the skeleton and for slots above the record (the
+  // owner's test), else only with Debug log on.
+  if Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW) || target >= CPSlots.VanillaCount(area) {
+    CPLog(line);
+  } else {
+    CPTrace(this.m_player.GetGame(), line);
+  }
+  this.QueueEvent(check);
+}
+
+// 0 not there, 1 the item (at: its index), 2 its boosted copy in the target slot.
+@addMethod(RipperDocGameController)
+private func CyberpsychoSwapInSlot(data: ref<EquipmentSystemPlayerData>, evt: ref<CPSwapCheck>, out at: Int32) -> Int32 {
+  at = -1;
+  let size: Int32 = data.CyberpsychoSlotCount(evt.area);
+  if evt.slot >= 0 && evt.slot < size {
+    let held: ItemID = data.CyberpsychoItemInSlot(evt.area, evt.slot);
+    if ItemID.IsValid(held) && held == evt.item {
+      at = evt.slot;
+      return 1;
+    }
+    if ItemID.IsValid(held) && TDBID.IsValid(evt.boosted) && ItemID.GetTDBID(held) == evt.boosted {
+      at = evt.slot;
+      return 2;
+    }
+  }
+  // Another index (a wrap may move it, e.g. the face rule).
+  let elsewhere: Int32 = data.GetSlotIndex(evt.item, evt.area);
+  if elsewhere >= 0 {
+    at = elsewhere;
+    return 1;
+  }
+  return 0;
+}
+
+// The screen's own end-of-equip steps (HandleItemEquipped), for an equip the
+// screen is still waiting for: equip state reset, items, bars, slots, list.
+@addMethod(RipperDocGameController)
+private func CyberpsychoSwapRecover() {
+  this.m_isInEquipPopup = false;
+  this.m_isPurchaseEquip = false;
+  this.m_hasEquipEventTriggered = true;
+  this.m_handleItemEquippedOnItemAdded = TDBID.None();
+  this.m_equippedSlotIndex = -1;
+  this.PreparePlayerItems();
+  this.UpdateCapacityBar(false);
+  this.UpdateArmorBar(false);
+  this.UpdateMinigrids();
+  this.RefreshInventoryNextFrame();
+}
+
 @addMethod(RipperDocGameController)
 protected cb func OnCyberpsychoSwapCheck(evt: ref<CPSwapCheck>) -> Bool {
   if !IsDefined(evt) || !IsDefined(this.m_player) {
-    return false;
-  }
-  if evt.hops < 2 {
-    let again: ref<CPSwapCheck> = new CPSwapCheck();
-    again.item = evt.item;
-    again.name = evt.name;
-    again.area = evt.area;
-    again.slot = evt.slot;
-    again.hops = evt.hops + 1;
-    this.QueueEvent(again);
     return false;
   }
   let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
   if !IsDefined(data) {
     return false;
   }
-  let landed: Int32 = data.GetSlotIndex(evt.item, evt.area);
-  if landed >= 0 {
-    CPTrace(this.m_player.GetGame(), "insta-swap: " + evt.name + " is in " + CPSlots.AreaName(evt.area) + " slot "
-      + IntToString(landed + 1));
-  } else {
-    CPLog("insta-swap: " + evt.name + " did NOT land in " + CPSlots.AreaName(evt.area) + " slot " + IntToString(evt.slot + 1)
-      + " (checked two event hops after the request) " + this.CyberpsychoSlotInfo(evt.area, evt.slot));
+  let game: GameInstance = this.m_player.GetGame();
+  let at: Int32 = -1;
+  let inSlot: Int32 = this.CyberpsychoSwapInSlot(data, evt, at);
+  let extra: Bool = at >= CPSlots.VanillaCount(evt.area);
+  let kicked: Bool = evt.kicked;
+  let place: String = CPSlots.AreaName(evt.area) + " slot " + IntToString(at + 1);
+  switch CPLogic.SwapWatchAction(evt.hops, inSlot, evt.waitsForBoost, extra, kicked, this.m_hasEquipEventTriggered) {
+    case 1:
+      CPTrace(game, "equip: " + evt.name + (inSlot == 2 ? " (boosted)" : "") + " is in " + place + " after "
+        + IntToString(evt.hops) + " frames");
+      return false;
+    case 2:
+      PowerUpCyberwareEffector.PowerUpCyberwareInSlot(this.m_player, evt.area, at);
+      kicked = true;
+      CPLog("equip: " + evt.name + " sits in " + place + " but its License to Chrome boost did not come after "
+        + IntToString(evt.hops) + " frames (the slot's power-up did not run); started the power-up for that slot");
+      break;
+    case 3:
+      CPLog("equip: " + evt.name + " did NOT land in " + CPSlots.AreaName(evt.area) + " slot " + IntToString(evt.slot + 1)
+        + " after " + IntToString(evt.hops) + " frames " + this.CyberpsychoSlotInfo(evt.area, evt.slot)
+        + "; the screen was refreshed, the item stays in the inventory");
+      this.CyberpsychoSwapRecover();
+      CPToast(game, evt.name + " could not be installed; it stays in the inventory");
+      return false;
+    case 4:
+      CPLog("equip: " + evt.name + (inSlot == 2 ? " (boosted)" : "") + " is in " + place + ", but the screen was still waiting after "
+        + IntToString(evt.hops) + " frames" + (evt.waitsForBoost ? " (for the License to Chrome boost)" : "")
+        + "; screen refreshed");
+      this.CyberpsychoSwapRecover();
+      return false;
+    default:
+      break;
   }
+  let again: ref<CPSwapCheck> = new CPSwapCheck();
+  again.item = evt.item;
+  again.name = evt.name;
+  again.area = evt.area;
+  again.slot = evt.slot;
+  again.hops = evt.hops + 1;
+  again.boosted = evt.boosted;
+  again.waitsForBoost = evt.waitsForBoost;
+  again.kicked = kicked;
+  this.QueueEvent(again);
   return false;
 }
 

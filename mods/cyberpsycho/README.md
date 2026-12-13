@@ -8,7 +8,7 @@ together with a melee arm, switching between several melee arms, up to eight ext
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -22,8 +22,9 @@ puts the game's own item display into the HUD cells and heals from a slot withou
 fixes assigning through those cells (picks went to the game's grenade cell), lays Quick Access out like the
 Cyberware section, makes the HUD cells match the game's, uses 5 to 0 as default keys, can hide the faceplate cell
 without a faceplate and keeps the crosshair during Berserk with a gun; 0.2.2 switches between several melee arms
-(arm key 4 again, or an own key). 0.1.2 to 0.2.2 are **not yet tested in the game** (0.2.0 partly: see Known
-limits).
+(arm key 4 again, or an own key); 0.2.3 fixes skeleton slots 4 to 7 with License to Chrome (the screen waited for
+the boost) and keeps the full HUD during Berserk with ranged weapons allowed. 0.1.2 to 0.2.3 are **not yet tested in
+the game** (0.2.0 partly: see Known limits).
 
 ## Features
 
@@ -62,7 +63,7 @@ limits).
 - **Automatic Berserk** at low health (off by default), with a re-arm threshold and a minimum interval.
 - Sandevistan is never triggered automatically.
 - **Berserk: allow ranged weapons** (off by default): Berserk no longer swaps to a melee weapon and firearms stay
-  usable; all other Berserk effects stay.
+  usable, with the full HUD (crosshair, ammo, loot and quest markers); all other Berserk effects stay.
 - **Compact Cyberware screen** (on by default): the body parts are rearranged so that many slots fit: face slots
   beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at
   the bottom. A body part with more slots than its row holds continues in another row with the same label.
@@ -215,6 +216,11 @@ animations keep their targets). Send it with a screenshot if something overlaps.
 | --- | --- | --- |
 | Equip cyberware anywhere | **on** | Equip, swap and unequip in the inventory's Cyberware tab; not in combat. Click (or the select key) on an owned item equips it, the unequip key removes one; the hints show when it is allowed |
 
+Every equip from the Cyberware screen (inventory and ripperdoc, 0.2.3) is watched for 90 frames (1.5 s at 60 fps): if the item does
+not arrive in its slot, the screen is refreshed, the item shows in the list again (it never leaves the inventory) and
+a notice plus a log line say so. Skeleton cyberware with License to Chrome at level 3 gets its boost in the extra
+slots 4 to 7 too (see Known limits).
+
 ### Quickslots
 
 | Setting | Default | Meaning |
@@ -315,7 +321,7 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. While a gun is in your hands the crosshair stays (0.2.1: Berserk's HUD mode is lifted, back with a melee weapon). Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
+| Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. The full HUD stays during the whole Berserk (0.2.3: Berserk's reduced HUD mode is lifted: crosshair, ammo, hit markers, loot and quest markers, quest list, notifications); its screen effect follows the Screen effects settings. Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
 | Automatic Berserk at low health | off | Starts an installed, charged Berserk in combat |
 | Health threshold | 30 % | Fires at or below |
 | Re-arm above health | 50 % | At least threshold + 5 |
@@ -390,9 +396,10 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 - **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the
   next load (the slot is kept and fills again when you have the item).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
-  (the game sends it before the mod lets the weapon through; not verified). The crosshair (0.2.1) comes back up to
-  0.25 s after a gun is drawn; any other HUD element the game shows only during Berserk is hidden while a gun is in
-  your hands. That the crosshair hides through Berserk's HUD mode is inferred from the scripts, not verified.
+  (the game sends it before the mod lets the weapon through; not verified). The full HUD (0.2.3) comes back up to
+  0.25 s after Berserk starts. Berserk's HUD mode hides every HUD element except health bar, quickslot cells,
+  minimap and interaction prompts (the game's HUD data); no element is shown only in that mode, so nothing is lost.
+  With the option on, also a melee Berserk shows the full HUD. Not seen in the game yet.
 - **Raised slot maxima** need Cyberware-EX and conflict with Cyberware-EX customization add-ons (see Requirements).
 - **Buying slots at a ripperdoc** (Cyberware-EX's buy/reset hints) is blocked by switching the screen mode for one
   frame; the hints are still shown.
@@ -402,9 +409,13 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   never fills them; run the slot repair. Cyberware-EX in its expansion mode (slot records changed in TweakDB) is
   treated as vanilla counts by the repair.
 - **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
-  **Open bug (0.2.0 owner report):** skeleton slots 4 to 7 (raised through Cyberware-EX) take no item, while the
-  other raised body parts work; the cause is not found. 0.2.1 logs the target slot, its record and whether the item
-  landed ("insta-swap: ... did NOT land ..."): please send that log line.
+  **Skeleton slots 4 to 7 (0.2.0 owner report, fixed in 0.2.3, not seen in the game yet):** with License to Chrome
+  at level 3 the Cyberware screen waits for the boosted copy of skeleton cyberware, which the slot's power-up puts
+  in; for the slots Cyberware-EX adds that power-up did not come, so the screen kept waiting (empty-looking slot,
+  item gone from the list). The mod now starts the power-up itself after 20 frames (a third of a second at 60 fps) and refreshes the
+  screen if it still waits (inferred from the scripts; why Cyberware-EX's own power-up does not run is not known).
+  The log lines start with "equip:"; please send them if it still fails. Unequipping from slots 4 to 7 may leave the
+  boosted copy in the inventory next to the original (not verified).
 - **Capacity** above 450 is untested by the game.
 - **Compact layout:** positions come from measurements of one 2.51 screenshot (16:9, Cyberware-EX 1.7.2); other
   aspect ratios, languages with much longer body-part names and gamepad navigation between the moved rows are

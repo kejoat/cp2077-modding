@@ -124,6 +124,23 @@ public const final func ChooseWeaponsWheel(out weaponsWheel: array<QuickSlotComm
 // wrap below only reads the flag) and the flag is cleared on the next tick.
 // Everything else of Berserk stays. Threads: the tick runs on the game
 // thread; the wrap only reads.
+//
+// v0.2.3 (owner report: Berserk with the option on hides much more than the
+// crosshair, e.g. the loot markers). Checked in the HUD layer data
+// (base\gameplay\gui\prototype_hud.inkhud, gameContextVisibility of its 72
+// entries, 2.51): the Berserk context shows only player_health_bar,
+// dpad_hint, minimap, interactions_root and fps_counter; every other entry
+// is hidden while it is on the stack, among them crosshair, ammo_counter,
+// hit marker, damage_digits, damage_indicator, mappins (world markers incl.
+// loot), quest_list, gps, stealth_indicator, scanner, quickhacks, wanted_bar,
+// boss_healthbar, items_notification_queue, onscreen message. No entry is
+// shown only in the Berserk context. So the context is now lifted for the
+// whole Berserk while ranged weapons are allowed (CPLogic.BerserkHudWanted),
+// not only while a gun is in the hands: the full HUD stays, nothing of
+// Berserk's own HUD is lost. Berserk's visual effect is a status-effect VFX
+// (perk_edgerunner, the screen-effect setting), not this context, so it is
+// unchanged. The quickslot HUD still hides healing and grenade cells
+// (UIGameData.BerserkActive; both stay blocked by Berserk's tags).
 public abstract class CPBerserkHud {
   public static func RangedInHands(player: ref<PlayerPuppet>) -> Bool {
     let weapon: ref<WeaponObject> = GameObject.GetActiveWeapon(player);
@@ -139,19 +156,20 @@ public abstract class CPBerserkHud {
     if !active && !popped {
       return;
     }
-    let want: Bool = active && CPBerserkRanged.Allowed(player) && CPBerserkHud.RangedInHands(player);
+    let want: Bool = CPLogic.BerserkHudWanted(active, active && CPBerserkRanged.Allowed(player));
     let ui: ref<UISystem> = GameInstance.GetUISystem(player.GetGame());
     switch CPLogic.BerserkHudAction(active, want, popped) {
       case 1:
         // Pop first: the wrap below skips Berserk pops while the flag is set.
         ui.PopGameContext(UIGameContext.Berserk);
         sys.SetBerserkContextPopped(true);
-        CPTrace(player.GetGame(), "berserk HUD: ranged weapon in hands, Berserk HUD context lifted (crosshair shown)");
+        CPTrace(player.GetGame(), "berserk HUD: ranged weapons allowed, Berserk HUD context lifted (full HUD: crosshair, ammo, markers, quest list)"
+          + (CPBerserkHud.RangedInHands(player) ? ", ranged weapon in hands" : ""));
         break;
       case 2:
         sys.SetBerserkContextPopped(false);
         ui.PushGameContext(UIGameContext.Berserk);
-        CPTrace(player.GetGame(), "berserk HUD: no ranged weapon (or option off), Berserk HUD context back");
+        CPTrace(player.GetGame(), "berserk HUD: ranged weapons no longer allowed (option off or another melee-only effect), Berserk HUD context back");
         break;
       case 3:
         sys.SetBerserkContextPopped(false);

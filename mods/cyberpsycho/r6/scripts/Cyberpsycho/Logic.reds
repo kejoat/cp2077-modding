@@ -707,4 +707,45 @@ public abstract class CPLogic {
   public static func ArmPendingExpired(now: Float, since: Float, timeout: Float) -> Bool {
     return now - since >= timeout;
   }
+
+  // v0.2.3 equip watcher (issue #17, skeleton slots 4-7). Frames after an
+  // equip from the Cyberware screen. Constants: the frame of the power-up
+  // check and the last frame of the watch.
+  public static func SwapKickHop() -> Int32 {
+    return 20;
+  }
+
+  public static func SwapDeadlineHop() -> Int32 {
+    return 90;
+  }
+
+  // inSlot: 0 the item is not in the target slot, 1 the item itself is there,
+  // 2 its boosted copy (side upgrade) is there. waitsForBoost: the screen
+  // waits for the boosted copy (skeleton, License to Chrome at level 3, the
+  // item has a side upgrade). extraSlot: the slot is above the area record
+  // (a Cyberware-EX slot). kicked: the power-up was already started once.
+  // uiDone: the screen finished the equip (m_hasEquipEventTriggered).
+  // Returns 0 wait, 1 done, 2 start the slot's power-up now, 3 the item did
+  // not land (refresh the screen, the item stays in the inventory), 4 it
+  // landed but the screen still waits (refresh the screen).
+  public static func SwapWatchAction(hop: Int32, inSlot: Int32, waitsForBoost: Bool, extraSlot: Bool, kicked: Bool,
+      uiDone: Bool) -> Int32 {
+    if inSlot == 0 {
+      return hop >= CPLogic.SwapDeadlineHop() ? 3 : 0;
+    }
+    if uiDone {
+      return 1;
+    }
+    if inSlot == 1 && waitsForBoost && extraSlot && !kicked && hop >= CPLogic.SwapKickHop() {
+      return 2;
+    }
+    return hop >= CPLogic.SwapDeadlineHop() ? 4 : 0;
+  }
+
+  // v0.2.3 Berserk HUD: lift the Berserk HUD context while Berserk runs and
+  // ranged weapons are allowed (the context hides almost every HUD entry:
+  // crosshair, ammo, mappins / loot markers, quest list; prototype_hud.inkhud).
+  public static func BerserkHudWanted(active: Bool, allowed: Bool) -> Bool {
+    return active && allowed;
+  }
 }
