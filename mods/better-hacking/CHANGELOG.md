@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.3.3 (unreleased)
+
+Thread-safety audit of the remaining hooks (issue #19, all mods). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- **Trace hooks hand over too.** An NPC upload on V starts from AI code (`AIQuickHackAction.SetRegenBehavior`), and
+  the upload queue can be reached from stat pool listeners; both may run on the game's worker threads. Until now the
+  start of a trace reset the trace system's lists and fields right in the hook. The three trace hooks now only read
+  plain values (requester, uploader, trace source, activation time; hack category; awareness cost and the trace they
+  saw) and post a hand-over callback; the trace starts, the hack category is noted and a replaced bump raises the
+  ceiling there, one frame later. The vanilla bump is still skipped at once when the suspicion model takes it.
+- New audit tests: the trace entry points are called only from the hand-over; the trace system's hook readers
+  write nothing and create no settings.
+
 ## 0.3.2 (unreleased)
 
 Thread safety of the hooks (issue #19: a crash while scanning near vending machines, and the earlier Ping crashes).

@@ -127,17 +127,45 @@ public class TraceSystem extends ScriptableSystem {
     return this.m_active;
   }
 
-  // ---- hooks (called from inside vanilla code: only cheap reads, no writes
-  //      to other objects except the one regeneration request at the start) ----
+  // ---- read by the hooks (worker threads, 0.3.3): plain reads only, nothing
+  //      created or written ----
+
+  public func HookSettings() -> ref<Settings> {
+    let tags: ref<TagSystem> = TagSystem.Get(this.GetGameInstance());
+    if !IsDefined(tags) {
+      return null;
+    }
+    return tags.HookSettings();
+  }
+
+  public func HookToken() -> Int32 {
+    return this.m_token;
+  }
+
+  // QuickHackableQueueHelper.BumpQuickHackUploadStatPoolValue: true if the
+  // suspicion model takes this bump (the hook then skips the vanilla bump and
+  // hands the ceiling step to ApplyBump).
+  public func HookWantsBump(action: ref<ScriptableDeviceAction>, game: GameInstance) -> Bool {
+    if !this.m_active || this.m_interrupting || !IsDefined(action) {
+      return false;
+    }
+    if !this.SuspicionOn(this.HookSettings()) {
+      return false;
+    }
+    return !BHBumpCallsVanilla(action.GetAwarenessCost(game));
+  }
+
+  // ---- hand-over entry points (BHRunHandoff, next frame on the game thread;
+  //      0.3.3: the hooks only pass plain values) ----
 
   // AIQuickHackAction.SetRegenBehavior ran (an upload on someone started).
-  public func OnRegenSet(action: ref<AIQuickHackAction>) {
-    if !IsDefined(action) {
-      return;
-    }
+  // `executorId` is the uploader; `src`, `scaleUpload` and `activation` were
+  // read from the action in the hook.
+  public func OnRegenSet(requesterId: EntityID, executorId: EntityID, src: BHTraceSource, scaleUpload: Bool,
+      activation: Float) {
     let game: GameInstance = this.GetGameInstance();
     let player: ref<PlayerPuppet> = GetPlayer(game);
-    if !IsDefined(player) || !(action.GetRequesterID() == player.GetEntityID()) {
+    if !IsDefined(player) || !(requesterId == player.GetEntityID()) {
       return;
     }
     // A new upload owns V's pool now; a tracked trace is over.
@@ -148,11 +176,9 @@ public class TraceSystem extends ScriptableSystem {
     if !IsDefined(s) || !s.traceEnabled {
       return;
     }
-    let src: BHTraceSource = BHTraceSourceOf(action.GetObjectActionID());
-    if Equals(src, BHTraceSource.None) || action.m_scaleUploadTime {
+    if Equals(src, BHTraceSource.None) || scaleUpload {
       return;
     }
-    let activation: Float = action.GetActivationTime();
     if activation <= 0.0 {
       return;
     }
@@ -183,7 +209,7 @@ public class TraceSystem extends ScriptableSystem {
       }
     }
     // Without a known tracer there is nobody to stay unseen from: no cap.
-    let executor: wref<GameObject> = action.GetExecutor();
+    let executor: wref<GameObject> = GameInstance.FindEntityByID(game, executorId) as GameObject;
     if track && !IsDefined(executor) {
       track = false;
       rangeEnd = 100.0;
@@ -215,47 +241,29 @@ public class TraceSystem extends ScriptableSystem {
     }
   }
 
-  // QuickHackableQueueHelper.PutActionInQuickhackQueue: V starts a quickhack on
-  // an NPC. Remembered for the start ceiling of a trace it may cause.
-  public func NoteHack(action: ref<ScriptableDeviceAction>) {
-    if !IsDefined(action) {
-      return;
-    }
-    let executor: wref<GameObject> = action.GetExecutor();
-    if !IsDefined(executor) || !executor.IsPlayer() {
-      return;
-    }
+  // QuickHackableQueueHelper.PutActionInQuickhackQueue: V started a quickhack
+  // on an NPC (category read in the hook). Remembered for the start ceiling of
+  // a trace it may cause.
+  public func NoteCategory(category: Int32) {
     if !this.SuspicionOn(this.GetSettings()) {
       return;
     }
-    let record: wref<ObjectAction_Record> = action.GetObjectActionRecord();
-    if !IsDefined(record) || !IsDefined(record.HackCategory()) {
-      return;
-    }
-    this.m_lastCategory = BHCategoryCode(record.HackCategory().Type());
+    this.m_lastCategory = category;
     this.m_lastCategoryTime = this.Now();
     this.m_hasLastCategory = true;
   }
 
-  // QuickHackableQueueHelper.BumpQuickHackUploadStatPoolValue. Returns true if
-  // the bump was handled here and the vanilla bump must be skipped.
-  public func HandleBump(action: ref<ScriptableDeviceAction>, game: GameInstance) -> Bool {
-    if !this.m_active || this.m_interrupting || !IsDefined(action) {
-      return false;
+  // A bump that the hook took from vanilla (HookWantsBump): the ceiling step.
+  // `token` is the trace the hook saw; a trace that ended since then ignores it.
+  public func ApplyBump(token: Int32, cost: Float, category: Int32) {
+    if token != this.m_token || !this.m_active {
+      return;
     }
     let s: ref<Settings> = this.GetSettings();
     if !this.SuspicionOn(s) {
-      return false;
+      return;
     }
-    let cost: Float = action.GetAwarenessCost(game);
-    if BHBumpCallsVanilla(cost) {
-      return false;
-    }
-    let category: Int32 = BHCatControl();
-    let record: wref<ObjectAction_Record> = action.GetObjectActionRecord();
-    if IsDefined(record) && IsDefined(record.HackCategory()) {
-      category = BHCategoryCode(record.HackCategory().Type());
-    }
+    let game: GameInstance = this.GetGameInstance();
     let weight: Int32 = BHCategoryWeight(category, s.weightControl, s.weightDamage, s.weightUltimate);
     let player: ref<PlayerPuppet> = GetPlayer(game);
     let perk: Float = 1.0;
@@ -273,7 +281,6 @@ public class TraceSystem extends ScriptableSystem {
         + "): ceiling " + FloatToString(before) + " -> " + FloatToString(this.m_c) + (this.m_loud ? " (loud)" : ""));
     }
     this.ScheduleApply();
-    return true;
   }
 
   // NPCPuppet.OnIncapacitated (death or defeat). Checked next frame.

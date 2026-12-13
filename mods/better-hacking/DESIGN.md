@@ -988,8 +988,14 @@ the same script list at the same time free and reuse the same block, and the gam
   machine's PS (`BHVendStore`, from `SyncMachine`), and asks for a refresh at most every 2 s. Without a stored value
   the machine counts as full (the cap of the setting, or the vanilla count), as a new record did before. After a
   hack the PS keeps vanilla's new count until the record is updated next frame.
-- Unchanged and why: the trace hooks run in the player's own upload and hack paths (one upload on V at a time); the
-  `HackedEffect` replacement does what vanilla does there and only writes two plain fields of the vend system.
+- Trace hooks (0.3.3): `AIQuickHackAction.SetRegenBehavior` runs when an NPC starts an upload (AI code), and the
+  upload queue (`PutActionInQuickhackQueue`, `BumpQuickHackUploadStatPoolValue`) can be reached from stat pool
+  listeners, so they are treated as worker-thread hooks as well. They read plain values (`TraceSystem.Hook*`) and
+  hand over `TraceRegen` / `TraceNote` / `TraceBump`; `OnRegenSet`, `NoteCategory` and `ApplyBump` run in the
+  callback. The bump decision (skip vanilla) stays synchronous and reads only `m_active`, `m_interrupting`, the
+  settings and the action; the ceiling step carries the trace token and is dropped if that trace ended meanwhile.
+- Unchanged and why: the `HackedEffect` replacement does what vanilla does there and only writes two plain fields of
+  the vend system; `FocusModeTaggingSystem.OnActionWithOwner` is an input listener (game thread).
 
 ### Unverified
 

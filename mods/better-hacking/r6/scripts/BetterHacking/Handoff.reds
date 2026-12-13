@@ -28,6 +28,9 @@ enum BHHandOp {
   VendHack = 4,
   VendJackpot = 5,
   VendBreach = 6,
+  TraceRegen = 7,
+  TraceNote = 8,
+  TraceBump = 9,
 }
 
 public class BHHandoffCallback extends DelayCallback {
@@ -39,6 +42,7 @@ public class BHHandoffCallback extends DelayCallback {
   public let flag: Bool;
   public let type: Int32;
   public let count: Int32;
+  public let value: Float;
 
   public func Call() {
     BHRunHandoff(this);
@@ -87,6 +91,20 @@ public func BHHandVend(game: GameInstance, op: BHHandOp, id: EntityID, type: Int
   BHPost(hand);
 }
 
+// Trace hooks (0.3.3): `type` is the trace source or the hack category, `flag`
+// the action's scaleUploadTime, `value` the activation time or the awareness
+// cost, `count` the trace token the hook saw.
+public func BHHandTrace(game: GameInstance, op: BHHandOp, id: EntityID, altId: EntityID, type: Int32, flag: Bool,
+    value: Float, count: Int32) {
+  let hand: ref<BHHandoffCallback> = BHHandoff(game, op, id);
+  hand.altId = altId;
+  hand.type = type;
+  hand.flag = flag;
+  hand.value = value;
+  hand.count = count;
+  BHPost(hand);
+}
+
 // Callback side (delay system update): the systems are looked up again here.
 public func BHRunHandoff(hand: ref<BHHandoffCallback>) {
   if !IsDefined(hand) {
@@ -109,6 +127,24 @@ public func BHRunHandoff(hand: ref<BHHandoffCallback>) {
       let trace: ref<TraceSystem> = TraceSystem.Get(hand.game);
       if IsDefined(trace) {
         trace.OfferDown(hand.id);
+      }
+      break;
+    case BHHandOp.TraceRegen:
+      let regen: ref<TraceSystem> = TraceSystem.Get(hand.game);
+      if IsDefined(regen) {
+        regen.OnRegenSet(hand.id, hand.altId, IntEnum<BHTraceSource>(hand.type), hand.flag, hand.value);
+      }
+      break;
+    case BHHandOp.TraceNote:
+      let note: ref<TraceSystem> = TraceSystem.Get(hand.game);
+      if IsDefined(note) {
+        note.NoteCategory(hand.type);
+      }
+      break;
+    case BHHandOp.TraceBump:
+      let bump: ref<TraceSystem> = TraceSystem.Get(hand.game);
+      if IsDefined(bump) {
+        bump.ApplyBump(hand.count, hand.value, hand.type);
       }
       break;
     default:

@@ -194,7 +194,7 @@ public class TagSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_settings = Settings.Create();
     this.m_poolCap = BHMarkerPoolCap();
-    BHDebug(this.m_settings, "loaded v0.3.2 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.3.3 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
     BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
       + IntToString(this.Budget(this.m_settings)));
   }

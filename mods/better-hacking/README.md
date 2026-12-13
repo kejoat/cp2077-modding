@@ -13,10 +13,10 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.2, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
+Status: **0.3.3, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
 the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
-0.3.2 hands everything over to callbacks that run one after the other (see Known issues); not yet confirmed in the
-game. The trace options and the vending machine options are not tested in the game yet.
+0.3.2 hands everything over to callbacks that run one after the other (see Known issues), 0.3.3 the trace hooks too;
+not yet confirmed in the game. The trace options and the vending machine options are not tested in the game yet.
 
 ## Features
 

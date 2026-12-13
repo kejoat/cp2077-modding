@@ -171,12 +171,16 @@ class ThreadTests(unittest.TestCase):
              r"\.OfferDown\(": {"BHRunHandoff"}, r"\bvend\.RunHandoff\(": {"BHRunHandoff"},
              r"\.RemainingFor\(": {"RunHandoff", "SyncMachine"}, r"\.TakeRestocked\(": {"SyncMachine"},
              r"\.OfferJackpot\(": {"RunHandoff", "FinishBreach"}, r"\.OfferBreach\(": {"RunHandoff"},
-             r"this\.NoteHack\(id": {"RunHandoff"}}
+             r"this\.NoteHack\(id": {"RunHandoff"},
+             # 0.3.3: the trace hooks hand over too (NPC uploads start from AI code)
+             r"\.OnRegenSet\(": {"BHRunHandoff"}, r"\.NoteCategory\(": {"BHRunHandoff"},
+             r"\.ApplyBump\(": {"BHRunHandoff"}}
     SHARED_WRITE = re.compile(r"\bArray(Push|Erase|Clear|Resize|Insert|Remove)\((this|system|tags|vend|trace)\.")
     HELPERS = (("PingHooks.reds", "BHOnNpcPingEffect"), ("PingHooks.reds", "BHWantsAutoTagState"),
                ("PingHooks.reds", "BHOfferOptics"), ("CleanupHooks.reds", "BHOfferDown"),
                ("VendHooks.reds", "BHVendSync"), ("VendHooks.reds", "BHVendAddBreach"),
-               ("VendHooks.reds", "BHVendApply"))
+               ("VendHooks.reds", "BHVendApply"), ("TraceHooks.reds", "BHHandTraceRegen"),
+               ("TraceHooks.reds", "BHHandTraceNote"))
 
     def test_entry_points_only_from_the_hand_over(self):
         for pattern, allowed in self.ENTRY.items():
@@ -190,11 +194,12 @@ class ThreadTests(unittest.TestCase):
         for where, body in bodies:
             self.assertIsNone(self.SHARED_WRITE.search(body), where)
             for bad in ("system.Offer", "system.OnAutoTagEnded", "trace.OfferDown", "vend.Offer",
-                        "system.RemainingFor", "system.TakeRestocked", "GetSettings()"):
+                        "system.RemainingFor", "system.TakeRestocked", "GetSettings()", "system.OnRegenSet",
+                        "system.NoteHack", "system.HandleBump", "StopTracking", "ScheduleApply"):
                 self.assertNotIn(bad, body, f"{where} calls {bad}")
 
     def test_hook_reads_create_nothing(self):
-        for file, prefix in (("TagSystem.reds", "Hook"), ("VendSystem.reds", "Hook")):
+        for file, prefix in (("TagSystem.reds", "Hook"), ("VendSystem.reds", "Hook"), ("TraceSystem.reds", "Hook")):
             names = [n for d, n, b in functions(sources()[file]) if n.startswith(prefix)]
             self.assertGreaterEqual(len(names), 3, file)
             for n in names:
@@ -209,6 +214,18 @@ class ThreadTests(unittest.TestCase):
         self.assertIn("new BHHandoffCallback()", make)
         self.assertIn("DelayCallbackNextFrame(hand)", body_of("Handoff.reds", "BHPost"))
         self.assertIn("BHRunHandoff(this)", body_of("Handoff.reds", "Call"))
+
+    def test_trace_hooks_hand_over(self):
+        # 0.3.3: SetRegenBehavior (NPC uploads, AI code) and the upload queue only read and hand over
+        self.assertIn("BHHandTraceRegen(gameInstance, this)", body_of("TraceHooks.reds", "SetRegenBehavior"))
+        self.assertIn("BHHandOp.TraceRegen", body_of("TraceHooks.reds", "BHHandTraceRegen"))
+        self.assertIn("BHHandOp.TraceNote", body_of("TraceHooks.reds", "BHHandTraceNote"))
+        bump = body_of("TraceHooks.reds", "BumpQuickHackUploadStatPoolValue")
+        self.assertIn("system.HookWantsBump(", bump)
+        self.assertIn("BHHandOp.TraceBump", bump)
+        self.assertIn("system.HookToken()", bump)
+        apply = body_of("TraceSystem.reds", "ApplyBump")
+        self.assertLess(apply.index("token != this.m_token"), apply.index("this.m_c ="))
 
     def test_vend_query_is_throttled(self):
         sync = body_of("VendHooks.reds", "BHVendSync")
