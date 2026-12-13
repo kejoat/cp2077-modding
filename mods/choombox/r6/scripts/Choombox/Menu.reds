@@ -1,48 +1,218 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// The Choombox menu (DESIGN.md §5, decision 4): a native-looking Codeware
-// InGamePopup, medium size and centred. The game pauses while it is open
-// (time dilation 0, as vanilla tutorial popups do); the radio keeps playing
-// [unverified]. Content:
-//   - PLAY / STOP (radio on/off) and now playing
-//   - mode switch, skip, scroll buttons
-//   - volume bar (the game's own car radio or Radioport volume setting); a
-//     drag captures the mouse until the button is released (0.2.1)
-//   - one row per dial station (click = expand/collapse its tracks, - / + =
-//     station weight 0..10 for cross-station shuffle, TUNE = switch to it)
-//   - track rows (click the title = play now, one button = track state; each
-//     click cycles ON > VIP > OFF > ON)
+// The Choombox menu (DESIGN.md §5, decision 4): a Codeware InGamePopup, medium
+// size and centred. The game pauses while it is open (time dilation 0, as
+// vanilla tutorial popups do); the radio keeps playing.
+//
+// Look and feel (0.3.0): built like the game's own Settings menu. Every
+// control uses the game's atlas (atlas_shapes_sync: cell_bg / cell_fg frames,
+// arrow_rect arrows) and the Settings style sheet (settings.inkstyle,
+// Button.* properties with the states Default / Hover / Press / Selected /
+// Disabled), so colours and hover states are the game's. Fixed colours come
+// from main_colors.inkstyle (CBXUI palette). Sliders copy the Settings slider
+// (thin line, knob with the value in it), the list header copies a Settings
+// category, the scrollbar the Settings scrollbar, the hints at the bottom are
+// the game's own button hints (Codeware ButtonHintsEx), and the playing
+// station/track shows the equaliser bars of the game's radio list.
+//
+// Content, top to bottom:
+//   - now playing: receiver, station, track, equaliser; PLAY / STOP, NEXT
+//   - track bar with elapsed / total time and seek (only with the native
+//     plugin, CBXSeek; issue #21)
+//   - mode selector and volume slider (the game's car radio / Radioport volume)
+//   - list of dial stations (click = open/close, weight < >, TUNE) with their
+//     tracks (click = play now, state button ON > VIP > OFF)
+//   - a description line for the control under the cursor
 // Mouse, mouse wheel, keyboard and gamepad: up/down select a row, left/right
-// change the state (cycle) or weight, confirm = expand or play, back = close.
-// The list is drawn into a fixed set of rows (a window over all entries), so
-// no virtual list or scroll area is needed.
+// change the state or weight, confirm = open or play, back = close. Slider
+// drags capture the mouse until the button is released (0.2.1).
 //
 // Performance (issue #14): widgets are built once in OnCreate. Every setter
-// goes through a cache (button text and look, row text, colours, visibility),
-// so a redraw only touches widgets whose value changed. Hover moves redraw two
-// rows, the 0.5 s director tick redraws nothing unless the playing track
-// changed, and the receiver state is read once per redraw, not once per row.
-// Tracks of a station are only listed once its dropdown is open.
+// goes through a cache, a hover redraws two rows, the director tick (0.5 s
+// while open) only redraws what changed. The list is a fixed window of row
+// widgets over the entries.
 
 module Choombox
 
 import Codeware.UI.*
 
-// One clickable box (canvas + background + centred text) or a plain label.
+// Game assets and the main_colors.inkstyle palette (2.51 values).
+public abstract class CBXUI {
+  public static func Atlas() -> ResRef {
+    return r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas";
+  }
+
+  public static func ButtonStyle() -> ResRef {
+    return r"base\\gameplay\\gui\\fullscreen\\settings\\settings.inkstyle";
+  }
+
+  public static func ColorStyle() -> ResRef {
+    return r"base\\gameplay\\gui\\common\\main_colors.inkstyle";
+  }
+
+  public static func Font() -> String {
+    return "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily";
+  }
+
+  public static func Red() -> HDRColor = HDRColor(1.1761, 0.3809, 0.3476, 1.0)
+  public static func ActiveRed() -> HDRColor = HDRColor(1.3700, 0.4440, 0.4050, 1.0)
+  public static func SupRed() -> HDRColor = HDRColor(0.8760, 0.2910, 0.2570, 1.0)
+  public static func DarkRed() -> HDRColor = HDRColor(0.2630, 0.0860, 0.0940, 1.0)
+  public static func Blue() -> HDRColor = HDRColor(0.3686, 0.9647, 1.0, 1.0)
+  public static func ActiveBlue() -> HDRColor = HDRColor(0.1580, 1.3030, 1.4140, 1.0)
+  public static func MildBlue() -> HDRColor = HDRColor(0.2040, 0.5690, 0.5920, 1.0)
+  public static func FaintBlue() -> HDRColor = HDRColor(0.0900, 0.1730, 0.1800, 1.0)
+  public static func Green() -> HDRColor = HDRColor(0.1137, 0.9294, 0.5137, 1.0)
+  public static func Yellow() -> HDRColor = HDRColor(1.1192, 0.8441, 0.2565, 1.0)
+  public static func Grey() -> HDRColor = HDRColor(0.6260, 0.6040, 0.5890, 1.0)
+  public static func White() -> HDRColor = HDRColor(1.0, 1.0, 1.0, 1.0)
+  public static func BgDark() -> HDRColor = HDRColor(0.0710, 0.0710, 0.1290, 1.0)
+  public static func BgDarkest() -> HDRColor = HDRColor(0.0550, 0.0550, 0.0900, 1.0)
+
+  // Text in the game's font. bind = a style property for the tint (n"" =
+  // fixed colour); style = the sheet that holds it.
+  public static func Text(parent: ref<inkCompoundWidget>, text: String, size: Int32, fontStyle: CName, x: Float, y: Float,
+    color: HDRColor, style: ResRef, bind: CName) -> ref<inkText> {
+    let t: ref<inkText> = new inkText();
+    t.SetFontFamily(CBXUI.Font());
+    t.SetFontStyle(fontStyle);
+    t.SetFontSize(size);
+    t.SetTintColor(color);
+    if NotEquals(bind, n"") {
+      t.SetStyle(style);
+      t.BindProperty(n"tintColor", bind);
+    }
+    t.SetAnchor(inkEAnchor.TopLeft);
+    t.SetMargin(inkMargin(x, y, 0.0, 0.0));
+    t.SetFitToContent(true);
+    t.SetText(text);
+    t.Reparent(parent);
+    return t;
+  }
+
+  // A nine-sliced atlas part filling its parent, bound to Settings button
+  // properties (tint and optionally opacity) so it follows the parent's state.
+  public static func Cell(parent: ref<inkCompoundWidget>, part: CName, tintProp: CName, opacityProp: CName, color: HDRColor,
+    opacity: Float) -> ref<inkImage> {
+    let img: ref<inkImage> = new inkImage();
+    img.SetAtlasResource(CBXUI.Atlas());
+    img.SetTexturePart(part);
+    img.SetNineSliceScale(true);
+    img.SetAnchor(inkEAnchor.Fill);
+    img.SetTintColor(color);
+    img.SetOpacity(opacity);
+    img.SetStyle(CBXUI.ButtonStyle());
+    if NotEquals(tintProp, n"") {
+      img.BindProperty(n"tintColor", tintProp);
+    }
+    if NotEquals(opacityProp, n"") {
+      img.BindProperty(n"opacity", opacityProp);
+    }
+    img.Reparent(parent);
+    return img;
+  }
+
+  public static func Rect(parent: ref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, color: HDRColor,
+    opacity: Float) -> ref<inkRectangle> {
+    let r: ref<inkRectangle> = new inkRectangle();
+    r.SetAnchor(inkEAnchor.TopLeft);
+    r.SetMargin(inkMargin(x, y, 0.0, 0.0));
+    r.SetSize(Vector2(w, h));
+    r.SetTintColor(color);
+    r.SetOpacity(opacity);
+    r.Reparent(parent);
+    return r;
+  }
+
+  public static func Canvas(parent: ref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float) -> ref<inkCanvas> {
+    let c: ref<inkCanvas> = new inkCanvas();
+    c.SetAnchor(inkEAnchor.TopLeft);
+    c.SetMargin(inkMargin(x, y, 0.0, 0.0));
+    c.SetSize(Vector2(w, h));
+    c.Reparent(parent);
+    return c;
+  }
+}
+
+// The four bouncing bars the game's radio list shows next to the playing
+// station (vehicles_radio.inkwidget, "Icon" IconPart1..4), rebuilt here.
+public class CBXEqualizer extends IScriptable {
+  public let root: wref<inkCanvas>;
+  public let bars: array<wref<inkRectangle>>;
+  public let proxies: array<ref<inkAnimProxy>>;
+  public let shown: Bool;
+
+  public static func Create(parent: ref<inkCompoundWidget>, x: Float, y: Float) -> ref<CBXEqualizer> {
+    let eq: ref<CBXEqualizer> = new CBXEqualizer();
+    let root: ref<inkCanvas> = CBXUI.Canvas(parent, x, y, 36.0, 34.0);
+    root.SetVisible(false);
+    let i: Int32 = 0;
+    while i < 4 {
+      let bar: ref<inkRectangle> = CBXUI.Rect(root, Cast<Float>(i) * 9.0, 0.0, 5.0, 34.0, CBXUI.Blue(), 1.0);
+      bar.SetRenderTransformPivot(Vector2(0.5, 1.0));
+      ArrayPush(eq.bars, bar);
+      i += 1;
+    }
+    eq.root = root;
+    return eq;
+  }
+
+  public func Show(on: Bool) {
+    if Equals(on, this.shown) {
+      return;
+    }
+    this.shown = on;
+    this.root.SetVisible(on);
+    for p in this.proxies {
+      if IsDefined(p) {
+        p.Stop();
+      }
+    }
+    ArrayClear(this.proxies);
+    if !on {
+      return;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(this.bars) {
+      let scale: ref<inkAnimScale> = new inkAnimScale();
+      scale.SetStartScale(Vector2(1.0, 0.25 + 0.15 * Cast<Float>(i % 2)));
+      scale.SetEndScale(Vector2(1.0, 1.0));
+      scale.SetDuration(0.35 + 0.12 * Cast<Float>(i));
+      let def: ref<inkAnimDef> = new inkAnimDef();
+      def.AddInterpolator(scale);
+      let opts: inkAnimOptions;
+      opts.loopType = inkanimLoopType.PingPong;
+      opts.loopInfinite = true;
+      ArrayPush(this.proxies, this.bars[i].PlayAnimationWithOptions(def, opts));
+      i += 1;
+    }
+  }
+}
+
+// One clickable control in the Settings style: interactive canvas, cell_bg
+// fill, cell_fg frame and a label (or an arrow). Hover / press / selected /
+// disabled are style states set on the canvas; the bound children follow.
+// accent: label and frame keep a fixed colour (state buttons, PLAY / STOP);
+// the fill still follows the state.
 public class CBXButton extends IScriptable {
   public let menu: wref<CBXMenu>;
   public let slot: Int32;
   public let action: Int32;
   public let root: wref<inkCanvas>;
-  public let bg: wref<inkRectangle>;
+  public let bg: wref<inkImage>;
+  public let frame: wref<inkImage>;
   public let label: wref<inkText>;
+  public let arrow: wref<inkImage>;
+  public let arrowFill: wref<inkImage>;
   public let hovered: Bool;
-  public let baseColor: HDRColor;
-  public let baseOpacity: Float;
-  // Cache of what the widgets show now (0 = nothing set yet).
-  public let lookId: Int32;
+  public let pressed: Bool;
+  // false for row titles: the menu sets their state from the cursor.
+  public let followHover: Bool;
+  public let baseState: CName;
+  public let shownState: CName;
   public let text: String;
+  public let accentId: Int32;
 
   // Sets the label text only when it changed.
   public func SetText(value: String) {
@@ -52,36 +222,65 @@ public class CBXButton extends IScriptable {
     }
   }
 
-  // id names the look (colour and opacity): the same id again does nothing.
-  public func SetLook(color: HDRColor, opacity: Float, id: Int32) {
-    if id == this.lookId {
-      return;
+  // n"Default", n"Selected" or n"Disabled".
+  public func SetBaseState(state: CName) {
+    if NotEquals(state, this.baseState) {
+      this.baseState = state;
+      this.ApplyState();
     }
-    this.lookId = id;
-    this.baseColor = color;
-    this.baseOpacity = opacity;
-    this.Update();
   }
 
-  public func Update() {
-    if IsDefined(this.bg) {
-      this.bg.SetTintColor(this.baseColor);
-      this.bg.SetOpacity(this.hovered ? MinF(this.baseOpacity + 0.3, 1.0) : this.baseOpacity);
+  // Fixed colour for label and frame; id caches the look.
+  public func SetAccent(color: HDRColor, id: Int32) {
+    if id == this.accentId {
+      return;
+    }
+    this.accentId = id;
+    if IsDefined(this.label) {
+      this.label.SetTintColor(color);
+    }
+    if IsDefined(this.frame) {
+      this.frame.SetTintColor(color);
+    }
+  }
+
+  public func ApplyState() {
+    let s: CName = this.baseState;
+    if this.followHover && NotEquals(s, n"Disabled") {
+      if this.pressed {
+        s = n"Press";
+      } else if this.hovered {
+        s = n"Hover";
+      }
+    }
+    if NotEquals(s, this.shownState) {
+      this.shownState = s;
+      this.root.SetState(s);
+      if IsDefined(this.arrowFill) {
+        this.arrowFill.SetVisible(Equals(s, n"Hover") || Equals(s, n"Press"));
+      }
     }
   }
 
   protected cb func OnRelease(evt: ref<inkPointerEvent>) -> Bool {
-    if evt.IsAction(n"click") && IsDefined(this.menu) {
-      this.menu.OnButton(this.slot, this.action);
+    if evt.IsAction(n"click") {
+      this.pressed = false;
+      this.ApplyState();
+      if IsDefined(this.menu) {
+        this.menu.OnButton(this.slot, this.action);
+      }
       evt.Handle();
     }
     return false;
   }
 
-  // Registered for the volume cells only (start of a drag).
   protected cb func OnPress(evt: ref<inkPointerEvent>) -> Bool {
-    if evt.IsAction(n"click") && IsDefined(this.menu) {
-      this.menu.OnButtonPress(this.action);
+    if evt.IsAction(n"click") {
+      this.pressed = true;
+      this.ApplyState();
+      if IsDefined(this.menu) {
+        this.menu.OnButtonPress(this.action, evt);
+      }
     }
     return false;
   }
@@ -89,24 +288,84 @@ public class CBXButton extends IScriptable {
   protected cb func OnHoverOver(evt: ref<inkPointerEvent>) -> Bool {
     if !this.hovered {
       this.hovered = true;
-      this.Update();
+      this.ApplyState();
     }
     if IsDefined(this.menu) {
-      if this.slot >= 0 {
-        this.menu.OnRowHover(this.slot);
-      } else if CBXMenu.IsVolumeCell(this.action) {
-        this.menu.OnVolumeCellHover(this.action);
-      }
+      this.menu.OnControlHover(this.slot, this.action);
     }
     return false;
   }
 
   protected cb func OnHoverOut(evt: ref<inkPointerEvent>) -> Bool {
-    if this.hovered {
+    if this.hovered || this.pressed {
       this.hovered = false;
-      this.Update();
+      this.pressed = false;
+      this.ApplyState();
     }
     return false;
+  }
+}
+
+// A Settings-style slider (settings_main.inkwidget "settingsSelectorInt"):
+// thin line, filled part, knob (cell_bg + cell_fg) with the value in it.
+public class CBXSlider extends IScriptable {
+  public let button: ref<CBXButton>;
+  public let area: wref<inkCanvas>;
+  public let fill: wref<inkRectangle>;
+  public let knob: wref<inkCanvas>;
+  public let knobText: wref<inkText>;
+  public let width: Float;
+  public let knobWidth: Float;
+  public let fraction: Float;
+  public let valueText: String;
+
+  public func SetFraction(f: Float) {
+    let v: Float = MinF(MaxF(f, 0.0), 1.0);
+    if AbsF(v - this.fraction) < 0.0005 {
+      return;
+    }
+    this.fraction = v;
+    let x: Float = v * (this.width - this.knobWidth);
+    this.knob.SetMargin(inkMargin(x, 0.0, 0.0, 0.0));
+    this.fill.SetSize(Vector2(x + this.knobWidth * 0.5, 4.0));
+  }
+
+  public func SetValueText(text: String) {
+    if NotEquals(text, this.valueText) {
+      this.valueText = text;
+      this.knobText.SetText(text);
+    }
+  }
+
+  // Share of the bar under a screen position (knob centre on the cursor).
+  public func FractionAt(screen: Vector2) -> Float {
+    let local: Vector2 = WidgetUtils.GlobalToLocal(this.area, screen);
+    return CBXRadioLogic.BarFraction(local.X - this.knobWidth * 0.5, this.width - this.knobWidth);
+  }
+}
+
+// The Settings scrollbar: 8 px DarkRed track, Red handle. Click = page.
+public class CBXScrollbar extends IScriptable {
+  public let button: ref<CBXButton>;
+  public let handle: wref<inkRectangle>;
+  public let height: Float;
+  public let handleY: Float;
+  public let handleH: Float;
+
+  public func SetRange(offset: Int32, visible: Int32, total: Int32) {
+    let h: Float = this.height;
+    let y: Float = 0.0;
+    if total > visible && total > 0 {
+      h = MaxF(this.height * Cast<Float>(visible) / Cast<Float>(total), 40.0);
+      y = (this.height - h) * Cast<Float>(offset) / Cast<Float>(total - visible);
+    }
+    if AbsF(h - this.handleH) > 0.5 || AbsF(y - this.handleY) > 0.5 {
+      this.handleH = h;
+      this.handleY = y;
+      this.handle.SetMargin(inkMargin(8.0, y, 0.0, 0.0));
+      this.handle.SetSize(Vector2(8.0, h));
+    }
+    this.button.root.SetVisible(total > visible);
   }
 }
 
@@ -125,7 +384,14 @@ public class CBXDragUnhookCallback extends DelayCallback {
 
 public class CBXMenuRow extends IScriptable {
   public let root: wref<inkCanvas>;
-  public let bg: wref<inkRectangle>;
+  // Hover look of the whole row (Settings button fill and frame).
+  public let hover: wref<inkCanvas>;
+  // Station rows: dark band and accent line like a Settings category.
+  public let band: wref<inkRectangle>;
+  public let accent: wref<inkRectangle>;
+  public let indent: wref<inkRectangle>;
+  public let arrow: wref<inkImage>;
+  public let eq: ref<CBXEqualizer>;
   public let title: ref<CBXButton>;
   public let summary: wref<inkText>;
   public let weightLabel: wref<inkText>;
@@ -140,7 +406,7 @@ public class CBXMenuRow extends IScriptable {
   public let cursorOn: Bool;
   // -1 nothing yet, 0 station row, 1 track row.
   public let kind: Int32;
-  public let titleColor: Int32;
+  public let expandedShown: Int32;
   public let summaryText: String;
   public let weightText: String;
 }
@@ -149,36 +415,50 @@ public class CBXMenu extends InGamePopup {
   private let m_system: wref<CBXSystem>;
   private let m_service: wref<CBXService>;
   private let m_body: wref<inkCanvas>;
-  private let m_nowPlaying: wref<inkText>;
-  private let m_mode: ref<CBXButton>;
-  private let m_skip: ref<CBXButton>;
-  private let m_up: ref<CBXButton>;
-  private let m_down: ref<CBXButton>;
-  private let m_position: wref<inkText>;
-  private let m_hint1: wref<inkText>;
-  private let m_hint2: wref<inkText>;
-  // PLAY / STOP; look id 41 = STOP shown (radio on), 42 = PLAY shown.
+  // Now playing.
+  private let m_receiver: wref<inkText>;
+  private let m_station: wref<inkText>;
+  private let m_title: wref<inkText>;
+  private let m_eq: ref<CBXEqualizer>;
   private let m_power: ref<CBXButton>;
-  // Volume bar: label, - / +, 20 cells, value.
+  private let m_skip: ref<CBXButton>;
+  // Track bar (issue #21).
+  private let m_track: ref<CBXSlider>;
+  private let m_trackTotal: wref<inkText>;
+  private let m_seekAvailable: Bool;
+  private let m_trackShown: Int32;
+  private let m_trackPos: Int32;
+  private let m_trackDur: Int32;
+  private let m_trackTotalText: String;
+  // Mode selector.
+  private let m_modePrev: ref<CBXButton>;
+  private let m_mode: ref<CBXButton>;
+  private let m_modeNext: ref<CBXButton>;
+  // Volume slider: the game's car radio or Radioport volume.
   private let m_volLabel: wref<inkText>;
   private let m_volMinus: ref<CBXButton>;
   private let m_volPlus: ref<CBXButton>;
-  private let m_volCells: array<ref<CBXButton>>;
-  private let m_volText: wref<inkText>;
+  private let m_vol: ref<CBXSlider>;
   private let m_volAvailable: Bool;
   private let m_volName: CName;
   private let m_volValue: Int32;
   private let m_volMin: Int32;
   private let m_volMax: Int32;
   private let m_volStep: Int32;
-  private let m_volDragging: Bool;
-  // Mouse capture during a volume drag (0.2.1): global relative-move and
-  // release callbacks, registered at the press and removed after the release.
+  // Drag with mouse capture (0.2.1): 0 none, 1 volume, 2 track bar.
+  private let m_drag: Int32;
+  private let m_dragFraction: Float;
   private let m_dragHooked: Bool;
   private let m_dragUnhookPending: Bool;
-  private let m_volShownText: String;
-  private let m_volShownLit: Int32;
-  private let m_nowText: String;
+  // List.
+  private let m_position: wref<inkText>;
+  private let m_scroll: ref<CBXScrollbar>;
+  private let m_scrollPressY: Float;
+  private let m_description: wref<inkText>;
+  private let m_descriptionText: String;
+  private let m_receiverText: String;
+  private let m_stationText: String;
+  private let m_titleText: String;
   private let m_modeText: String;
   private let m_positionText: String;
   // What is playing, read once per redraw (not once per row).
@@ -205,26 +485,24 @@ public class CBXMenu extends InGamePopup {
   }
 
   public static func VisibleRows() -> Int32 {
-    return 14;
+    return 12;
   }
 
-  // y of the first list row (below now playing, the button line and volume).
+  // Layout (body coordinates; the body is Width - 192 wide).
+  public static func BodyWidth() -> Float {
+    return 1508.0;
+  }
+
   public static func ListTop() -> Float {
-    return 200.0;
-  }
-
-  // Button actions: 20-23 mode/skip/up/down, 24/25 volume - / +, 26 PLAY/STOP,
-  // 30..49 volume cells.
-  public static func VolumeCellAction(cell: Int32) -> Int32 {
-    return 30 + cell;
-  }
-
-  public static func IsVolumeCell(action: Int32) -> Bool {
-    return action >= 30 && action < 30 + CBXRadioLogic.VolumeCells();
+    return 368.0;
   }
 
   public static func RowHeight() -> Float {
-    return 62.0;
+    return 58.0;
+  }
+
+  public static func RowWidth() -> Float {
+    return 1476.0;
   }
 
   public static func Width() -> Float {
@@ -235,6 +513,10 @@ public class CBXMenu extends InGamePopup {
     return 1460.0;
   }
 
+  // Button actions. Rows: 1 title, 2 / 3 weight - / +, 4 tune, 10 / 13 state
+  // forward / back. Top: 20 / 27 mode next / previous, 21 next track,
+  // 24 / 25 volume - / +, 26 PLAY / STOP, 50 volume slider, 51 track bar,
+  // 60 scrollbar.
   public func UseCursor() -> Bool {
     return true;
   }
@@ -260,14 +542,24 @@ public class CBXMenu extends InGamePopup {
     header.Reparent(this);
     let footer: ref<InGamePopupFooter> = InGamePopupFooter.Create();
     footer.Reparent(this);
+    let hints: wref<ButtonHintsEx> = footer.GetHints();
+    if IsDefined(hints) {
+      hints.AddButtonHint(n"select", "UI-UserActions-Select");
+    }
 
-    let panel: ref<inkRectangle> = new inkRectangle();
+    // Panel: the game's popup background (dark fill, faint red frame).
+    let panel: ref<inkCanvas> = new inkCanvas();
     panel.SetName(n"panel");
     panel.SetAnchor(inkEAnchor.Fill);
     panel.SetMargin(inkMargin(76.0, 135.0, 76.0, 118.0));
-    panel.SetTintColor(ThemeColors.BlackPearl());
-    panel.SetOpacity(0.92);
     panel.Reparent(this.m_container);
+    let fill: ref<inkRectangle> = new inkRectangle();
+    fill.SetAnchor(inkEAnchor.Fill);
+    fill.SetTintColor(CBXUI.BgDarkest());
+    fill.SetOpacity(0.94);
+    fill.Reparent(panel);
+    let frame: ref<inkImage> = CBXUI.Cell(panel, n"cell_fg", n"", n"", CBXUI.Red(), 0.25);
+    frame.SetName(n"frame");
 
     let body: ref<inkCanvas> = new inkCanvas();
     body.SetName(n"body");
@@ -276,125 +568,236 @@ public class CBXMenu extends InGamePopup {
     body.Reparent(this.m_container);
     this.m_body = body;
 
-    this.m_power = this.MakeButton(body, -1, 26, "PLAY", 0.0, 0.0, 200.0, 56.0);
-    let now: ref<inkText> = this.MakeText(body, "", 40, 220.0, 2.0, ThemeColors.ElectricBlue());
-    this.m_nowPlaying = now;
-    this.m_mode = this.MakeButton(body, -1, 20, "", 0.0, 64.0, 520.0, 56.0);
-    this.m_skip = this.MakeButton(body, -1, 21, "NEXT TRACK", 540.0, 64.0, 260.0, 56.0);
-    this.m_up = this.MakeButton(body, -1, 22, "UP", 820.0, 64.0, 130.0, 56.0);
-    this.m_down = this.MakeButton(body, -1, 23, "DOWN", 960.0, 64.0, 130.0, 56.0);
-    this.m_position = this.MakeText(body, "", 30, 1110.0, 74.0, ThemeColors.ElectricBlue());
-    this.m_hint1 = this.MakeText(body, "Track button: click to cycle ON > VIP > OFF (VIP plays more often, OFF is skipped).", 24, 0.0, 1080.0, ThemeColors.Dandelion());
-    this.m_hint2 = this.MakeText(body, "WEIGHT 0-10: how often a station is picked in cross-station shuffle (0 = never). Used only in that mode.", 24, 0.0, 1112.0, ThemeColors.Dandelion());
-    this.m_playEnum = -1;
-    this.m_playTrack = -1;
-    this.MakeVolumeBar(body, 132.0);
-
+    this.MakeNowPlaying(body);
+    this.MakeControls(body, 220.0);
+    this.MakeListHeader(body, 304.0);
     let i: Int32 = 0;
     while i < CBXMenu.VisibleRows() {
       ArrayPush(this.m_rows, this.MakeRow(body, i, CBXMenu.ListTop() + Cast<Float>(i) * CBXMenu.RowHeight()));
       i += 1;
     }
+    this.MakeScrollbar(body);
+    this.m_description = CBXUI.Text(body, "", 28, n"Medium", 0.0, 1084.0, CBXUI.Grey(), CBXUI.ColorStyle(),
+      n"MainColors.Grey");
+    this.m_playEnum = -1;
+    this.m_playTrack = -1;
+    this.m_trackShown = -1;
     this.InitEntries();
   }
 
-  // Label, -, 20 cells (one per 5 % step of the game's setting), +, value.
-  private func MakeVolumeBar(parent: ref<inkCompoundWidget>, y: Float) {
-    this.m_volLabel = this.MakeText(parent, "RADIO VOLUME", 28, 0.0, y + 8.0, ThemeColors.ElectricBlue());
-    this.m_volMinus = this.MakeButton(parent, -1, 24, "-", 300.0, y, 56.0, 52.0);
-    let cells: Int32 = CBXRadioLogic.VolumeCells();
-    let i: Int32 = 0;
-    while i < cells {
-      let cell: ref<CBXButton> = this.MakeButton(parent, -1, CBXMenu.VolumeCellAction(i), "", 372.0 + Cast<Float>(i) * 46.0,
-        y + 6.0, 40.0, 40.0);
-      cell.root.RegisterToCallback(n"OnPress", cell, n"OnPress");
-      ArrayPush(this.m_volCells, cell);
-      i += 1;
-    }
-    this.m_volPlus = this.MakeButton(parent, -1, 25, "+", 372.0 + Cast<Float>(cells) * 46.0 + 10.0, y, 56.0, 52.0);
-    this.m_volText = this.MakeText(parent, "", 30, 372.0 + Cast<Float>(cells) * 46.0 + 86.0, y + 8.0,
-      ThemeColors.Dandelion());
-    this.m_volShownLit = -1;
+  private func MakeNowPlaying(body: ref<inkCanvas>) {
+    this.m_receiver = CBXUI.Text(body, "", 26, n"Medium", 0.0, 0.0, CBXUI.Red(), CBXUI.ColorStyle(), n"MainColors.Red");
+    this.m_receiver.SetLetterCase(textLetterCase.UpperCase);
+    this.m_receiver.SetOpacity(0.8);
+    this.m_eq = CBXEqualizer.Create(body, 0.0, 44.0);
+    this.m_station = CBXUI.Text(body, "", 52, n"Semi-Bold", 52.0, 26.0, CBXUI.Blue(), CBXUI.ColorStyle(), n"");
+    this.m_station.SetLetterCase(textLetterCase.UpperCase);
+    this.m_title = CBXUI.Text(body, "", 38, n"Medium", 52.0, 94.0, CBXUI.Red(), CBXUI.ColorStyle(), n"MainColors.Red");
+    this.m_power = this.MakeButton(body, -1, 26, "PLAY", 1268.0, 6.0, 240.0, 64.0, true);
+    this.m_skip = this.MakeButton(body, -1, 21, "NEXT TRACK", 1268.0, 80.0, 240.0, 64.0, false);
+    this.m_track = this.MakeSlider(body, 51, 52.0, 154.0, 1100.0, 44.0, 140.0);
+    this.m_trackTotal = CBXUI.Text(body, "", 32, n"Medium", 1170.0, 158.0, CBXUI.Blue(), CBXUI.ColorStyle(),
+      n"MainColors.Blue");
+    this.m_track.button.root.SetVisible(false);
+    this.m_trackTotal.SetVisible(false);
   }
 
-  private func MakeText(parent: ref<inkCompoundWidget>, text: String, size: Int32, x: Float, y: Float, color: HDRColor) -> ref<inkText> {
-    let t: ref<inkText> = new inkText();
-    t.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    t.SetFontStyle(n"Medium");
-    t.SetFontSize(size);
-    t.SetTintColor(color);
-    t.SetAnchor(inkEAnchor.TopLeft);
-    t.SetMargin(inkMargin(x, y, 0.0, 0.0));
-    t.SetFitToContent(true);
-    t.SetText(text);
-    t.Reparent(parent);
-    return t;
+  // Mode selector (Settings list selector: arrows around the value) and the
+  // volume slider with - / + arrows.
+  private func MakeControls(body: ref<inkCanvas>, y: Float) {
+    CBXUI.Text(body, "MODE", 34, n"Medium", 0.0, y + 12.0, CBXUI.SupRed(), CBXUI.ButtonStyle(), n"Button.textColorB");
+    this.m_modePrev = this.MakeArrow(body, 27, 110.0, y, true);
+    this.m_mode = this.MakeButton(body, -1, 20, "", 172.0, y, 480.0, 60.0, false);
+    this.m_modeNext = this.MakeArrow(body, 20, 658.0, y, false);
+    this.m_volLabel = CBXUI.Text(body, "VOLUME", 34, n"Medium", 760.0, y + 12.0, CBXUI.SupRed(), CBXUI.ButtonStyle(),
+      n"Button.textColorB");
+    this.m_volMinus = this.MakeArrow(body, 24, 900.0, y, true);
+    this.m_vol = this.MakeSlider(body, 50, 962.0, y + 8.0, 430.0, 44.0, 110.0);
+    this.m_volPlus = this.MakeArrow(body, 25, 1398.0, y, false);
   }
 
-  private func MakeButton(parent: ref<inkCompoundWidget>, slot: Int32, action: Int32, text: String, x: Float, y: Float, w: Float, h: Float) -> ref<CBXButton> {
+  // Settings category look: dark band, MildBlue line on top, white label.
+  private func MakeListHeader(body: ref<inkCanvas>, y: Float) {
+    CBXUI.Rect(body, 0.0, y, CBXMenu.BodyWidth(), 52.0, CBXUI.BgDark(), 0.4);
+    CBXUI.Rect(body, 0.0, y, CBXMenu.BodyWidth(), 3.0, CBXUI.MildBlue(), 1.0);
+    let label: ref<inkText> = CBXUI.Text(body, "STATIONS AND TRACKS", 34, n"Medium", 16.0, y + 8.0, CBXUI.White(),
+      CBXUI.ColorStyle(), n"MainColors.White");
+    label.SetOpacity(0.6);
+    this.m_position = CBXUI.Text(body, "", 28, n"Medium", 1290.0, y + 12.0, CBXUI.White(), CBXUI.ColorStyle(),
+      n"MainColors.White");
+    this.m_position.SetOpacity(0.6);
+  }
+
+  private func MakeScrollbar(body: ref<inkCanvas>) {
+    let h: Float = CBXMenu.RowHeight() * Cast<Float>(CBXMenu.VisibleRows()) - 6.0;
+    let sb: ref<CBXScrollbar> = new CBXScrollbar();
+    sb.height = h;
+    sb.handleY = -1.0;
+    let b: ref<CBXButton> = this.MakeBare(body, -1, 60, CBXMenu.RowWidth() + 8.0, CBXMenu.ListTop(), 24.0, h);
+    CBXUI.Rect(b.root, 8.0, 0.0, 8.0, h, CBXUI.DarkRed(), 0.4);
+    sb.handle = CBXUI.Rect(b.root, 8.0, 0.0, 8.0, h, CBXUI.Red(), 1.0);
+    sb.button = b;
+    this.m_scroll = sb;
+  }
+
+  // An interactive canvas without visuals (hit area); callbacks registered.
+  private func MakeBare(parent: ref<inkCompoundWidget>, slot: Int32, action: Int32, x: Float, y: Float, w: Float,
+    h: Float) -> ref<CBXButton> {
     let b: ref<CBXButton> = new CBXButton();
     b.menu = this;
     b.slot = slot;
     b.action = action;
-    let root: ref<inkCanvas> = new inkCanvas();
-    root.SetAnchor(inkEAnchor.TopLeft);
-    root.SetMargin(inkMargin(x, y, 0.0, 0.0));
-    root.SetSize(Vector2(w, h));
+    b.followHover = true;
+    b.baseState = n"Default";
+    let root: ref<inkCanvas> = CBXUI.Canvas(parent, x, y, w, h);
     root.SetInteractive(true);
-    root.Reparent(parent);
-    let bg: ref<inkRectangle> = new inkRectangle();
-    bg.SetAnchor(inkEAnchor.Fill);
-    bg.Reparent(root);
+    root.SetStyle(CBXUI.ButtonStyle());
+    root.RegisterToCallback(n"OnRelease", b, n"OnRelease");
+    root.RegisterToCallback(n"OnPress", b, n"OnPress");
+    root.RegisterToCallback(n"OnHoverOver", b, n"OnHoverOver");
+    root.RegisterToCallback(n"OnHoverOut", b, n"OnHoverOut");
+    b.root = root;
+    return b;
+  }
+
+  // A Settings button: cell_bg + cell_fg + centred label.
+  private func MakeButton(parent: ref<inkCompoundWidget>, slot: Int32, action: Int32, text: String, x: Float, y: Float,
+    w: Float, h: Float, accent: Bool) -> ref<CBXButton> {
+    let b: ref<CBXButton> = this.MakeBare(parent, slot, action, x, y, w, h);
+    b.bg = CBXUI.Cell(b.root, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);
+    if accent {
+      b.frame = CBXUI.Cell(b.root, n"cell_fg", n"", n"Button.frameOpacity", CBXUI.Red(), 0.3);
+    } else {
+      b.frame = CBXUI.Cell(b.root, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);
+    }
     let label: ref<inkText> = new inkText();
-    label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    label.SetFontFamily(CBXUI.Font());
     label.SetFontStyle(n"Medium");
     label.SetFontSize(34);
-    label.SetTintColor(ThemeColors.PureWhite());
+    label.SetLetterCase(textLetterCase.UpperCase);
+    label.SetTintColor(CBXUI.Blue());
+    if !accent {
+      label.SetStyle(CBXUI.ButtonStyle());
+      label.BindProperty(n"tintColor", n"Button.textColor");
+    }
     label.SetAnchor(inkEAnchor.Centered);
     label.SetAnchorPoint(Vector2(0.5, 0.5));
     label.SetFitToContent(true);
     label.SetText(text);
-    label.Reparent(root);
-    b.root = root;
-    b.bg = bg;
+    label.Reparent(b.root);
     b.label = label;
     b.text = text;
-    b.SetLook(ThemeColors.RedOxide(), 0.6, 1);
-    root.RegisterToCallback(n"OnRelease", b, n"OnRelease");
-    root.RegisterToCallback(n"OnHoverOver", b, n"OnHoverOver");
-    root.RegisterToCallback(n"OnHoverOut", b, n"OnHoverOut");
     return b;
+  }
+
+  // Settings selector arrow (arrow_rect_fg, filled on hover), 56 x 60.
+  private func MakeArrow(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, left: Bool) -> ref<CBXButton> {
+    let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, 56.0, 60.0);
+    let fill: ref<inkImage> = new inkImage();
+    let arrow: ref<inkImage> = new inkImage();
+    let i: Int32 = 0;
+    while i < 2 {
+      let img: ref<inkImage> = i == 0 ? fill : arrow;
+      img.SetAtlasResource(CBXUI.Atlas());
+      img.SetTexturePart(i == 0 ? n"arrow_rect_bg" : n"arrow_rect_fg");
+      img.SetAnchor(inkEAnchor.Centered);
+      img.SetAnchorPoint(Vector2(0.5, 0.5));
+      img.SetSize(Vector2(32.0, 32.0));
+      img.SetTintColor(CBXUI.Blue());
+      img.SetStyle(CBXUI.ColorStyle());
+      img.BindProperty(n"tintColor", n"MainColors.PanelBlue");
+      if left {
+        img.SetBrushMirrorType(inkBrushMirrorType.Horizontal);
+      }
+      img.Reparent(b.root);
+      i += 1;
+    }
+    fill.SetVisible(false);
+    b.arrow = arrow;
+    b.arrowFill = fill;
+    return b;
+  }
+
+  // Settings slider: frame, thin line, filled part, knob with value text.
+  private func MakeSlider(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, w: Float, h: Float,
+    knobW: Float) -> ref<CBXSlider> {
+    let s: ref<CBXSlider> = new CBXSlider();
+    let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, w, h);
+    CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, w, 4.0, CBXUI.Red(), 0.15);
+    s.fill = CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, 0.0, 4.0, CBXUI.Blue(), 0.8);
+    let knob: ref<inkCanvas> = CBXUI.Canvas(b.root, 0.0, 0.0, knobW, h);
+    CBXUI.Cell(knob, n"cell_bg", n"Button.knobBgColor", n"Button.knobBgOpacity", CBXUI.DarkRed(), 0.9);
+    CBXUI.Cell(knob, n"cell_fg", n"Button.knobFrameColor", n"Button.knobFrameOpacity", CBXUI.Red(), 0.5);
+    let t: ref<inkText> = new inkText();
+    t.SetFontFamily(CBXUI.Font());
+    t.SetFontStyle(n"Medium");
+    t.SetFontSize(32);
+    t.SetTintColor(CBXUI.Blue());
+    t.SetStyle(CBXUI.ButtonStyle());
+    t.BindProperty(n"tintColor", n"Button.textColor");
+    t.SetAnchor(inkEAnchor.Centered);
+    t.SetAnchorPoint(Vector2(0.5, 0.5));
+    t.SetFitToContent(true);
+    t.Reparent(knob);
+    s.button = b;
+    s.area = b.root;
+    s.knob = knob;
+    s.knobText = t;
+    s.width = w;
+    s.knobWidth = knobW;
+    s.fraction = -1.0;
+    s.SetFraction(0.0);
+    return s;
   }
 
   private func MakeRow(parent: ref<inkCompoundWidget>, slot: Int32, y: Float) -> ref<CBXMenuRow> {
     let row: ref<CBXMenuRow> = new CBXMenuRow();
-    let root: ref<inkCanvas> = new inkCanvas();
-    root.SetAnchor(inkEAnchor.TopFillHorizontaly);
-    root.SetMargin(inkMargin(0.0, y, 0.0, 0.0));
-    root.SetSize(Vector2(CBXMenu.Width() - 192.0, CBXMenu.RowHeight() - 6.0));
-    root.Reparent(parent);
-    let bg: ref<inkRectangle> = new inkRectangle();
-    bg.SetAnchor(inkEAnchor.Fill);
-    bg.SetTintColor(ThemeColors.RedOxide());
-    bg.SetOpacity(0.0);
-    bg.Reparent(root);
+    let h: Float = CBXMenu.RowHeight() - 6.0;
+    let root: ref<inkCanvas> = CBXUI.Canvas(parent, 0.0, y, CBXMenu.RowWidth(), h);
     row.root = root;
-    row.bg = bg;
     row.kind = -1;
-    // Title: a wide transparent button (station rows are narrower).
-    row.title = this.MakeButton(root, slot, 1, "", 0.0, 0.0, 1270.0, 56.0);
-    row.title.label.SetAnchor(inkEAnchor.CenterLeft);
-    row.title.label.SetAnchorPoint(Vector2(0.0, 0.5));
-    row.title.label.SetMargin(inkMargin(16.0, 0.0, 0.0, 0.0));
-    row.title.label.SetFontSize(36);
-    row.title.SetLook(ThemeColors.RedOxide(), 0.0, 2);
-    row.summary = this.MakeText(root, "", 28, 715.0, 12.0, ThemeColors.ElectricBlue());
-    row.weightLabel = this.MakeText(root, "WEIGHT", 26, 1010.0, 14.0, ThemeColors.ElectricBlue());
-    row.minus = this.MakeButton(root, slot, 2, "-", 1110.0, 0.0, 56.0, 56.0);
-    row.weight = this.MakeText(root, "", 34, 1180.0, 8.0, ThemeColors.Dandelion());
-    row.plus = this.MakeButton(root, slot, 3, "+", 1235.0, 0.0, 56.0, 56.0);
-    row.tune = this.MakeButton(root, slot, 4, "TUNE", 1305.0, 0.0, 203.0, 56.0);
-    row.cycle = this.MakeButton(root, slot, 10, "ON", 1290.0, 0.0, 218.0, 56.0);
+    row.expandedShown = -1;
+    row.band = CBXUI.Rect(root, 0.0, 0.0, CBXMenu.RowWidth(), h, CBXUI.BgDark(), 0.4);
+    row.accent = CBXUI.Rect(root, 0.0, 0.0, 3.0, h, CBXUI.MildBlue(), 1.0);
+    row.indent = CBXUI.Rect(root, 30.0, 8.0, 3.0, h - 16.0, CBXUI.MildBlue(), 0.6);
+    // Hover look: Settings fill + frame at the Hover state values, shown only
+    // on the cursor row.
+    let hover: ref<inkCanvas> = CBXUI.Canvas(root, 0.0, 0.0, CBXMenu.RowWidth(), h);
+    hover.SetStyle(CBXUI.ButtonStyle());
+    CBXUI.Cell(hover, n"cell_bg", n"Button.bgColor", n"", CBXUI.FaintBlue(), 0.4);
+    CBXUI.Cell(hover, n"cell_fg", n"Button.frameColor", n"", CBXUI.Blue(), 0.4);
+    hover.SetState(n"Hover");
+    hover.SetOpacity(0.0);
+    row.hover = hover;
+    // Expand arrow of station rows.
+    let arrow: ref<inkImage> = new inkImage();
+    arrow.SetAtlasResource(CBXUI.Atlas());
+    arrow.SetTexturePart(n"arrow_rect_fg");
+    arrow.SetAnchor(inkEAnchor.TopLeft);
+    arrow.SetMargin(inkMargin(14.0, h * 0.5 - 14.0, 0.0, 0.0));
+    arrow.SetSize(Vector2(28.0, 28.0));
+    arrow.SetRenderTransformPivot(Vector2(0.5, 0.5));
+    arrow.SetTintColor(CBXUI.Blue());
+    arrow.Reparent(root);
+    row.arrow = arrow;
+    row.eq = CBXEqualizer.Create(root, 46.0, h * 0.5 - 17.0);
+    // Title: a transparent hit area with the label; its state follows the
+    // cursor (Hover) or marks the playing entry (Selected).
+    row.title = this.MakeBare(root, slot, 1, 0.0, 0.0, 1230.0, h);
+    row.title.followHover = false;
+    let label: ref<inkText> = CBXUI.Text(row.title.root, "", 36, n"Medium", 96.0, 6.0, CBXUI.SupRed(),
+      CBXUI.ButtonStyle(), n"Button.textColorB");
+    row.title.label = label;
+    row.summary = CBXUI.Text(root, "", 26, n"Medium", 650.0, 12.0, CBXUI.Grey(), CBXUI.ColorStyle(), n"MainColors.Grey");
+    row.weightLabel = CBXUI.Text(root, "WEIGHT", 24, n"Medium", 958.0, 14.0, CBXUI.Grey(), CBXUI.ColorStyle(),
+      n"MainColors.Grey");
+    row.minus = this.MakeArrow(root, 2, 1050.0, -4.0, true);
+    row.minus.slot = slot;
+    row.weight = CBXUI.Text(root, "", 34, n"Medium", 1116.0, 6.0, CBXUI.Blue(), CBXUI.ColorStyle(), n"MainColors.Blue");
+    row.plus = this.MakeArrow(root, 3, 1160.0, -4.0, false);
+    row.plus.slot = slot;
+    row.tune = this.MakeButton(root, slot, 4, "TUNE", 1236.0, 0.0, 240.0, h, false);
+    row.cycle = this.MakeButton(root, slot, 10, "ON", 1236.0, 0.0, 240.0, h, true);
     return row;
   }
 
@@ -407,6 +810,7 @@ public class CBXMenu extends InGamePopup {
       let controller: wref<inkGameController> = this.GetGameController();
       this.m_system.OnMenuShown(IsDefined(controller) ? controller.GetSystemRequestsHandler() : null);
     }
+    this.m_seekAvailable = CBXSeek.Available();
     this.LoadVolume();
     this.Refresh();
   }
@@ -427,11 +831,12 @@ public class CBXMenu extends InGamePopup {
     if !this.m_closedNotified {
       this.m_closedNotified = true;
       if IsDefined(this.m_system) {
-        // Closed during a volume drag: keep and save the last value.
-        if this.m_volDragging {
-          this.m_volDragging = false;
+        // Closed during a volume drag: keep and save the last value. A track
+        // bar drag is dropped (no seek).
+        if this.m_drag == 1 {
           this.m_system.RequestVolume(this.m_volName, this.m_volValue, true);
         }
+        this.m_drag = 0;
         this.UnhookDrag();
         this.m_system.OnMenuClosed();
       }
@@ -525,9 +930,10 @@ public class CBXMenu extends InGamePopup {
     this.ReadPlaying();
     this.UpdateNowPlaying();
     this.UpdatePower();
+    this.UpdateTrackBar();
     this.DrawVolume();
     let s: ref<CBXSettings> = this.m_service.GetSettings();
-    let modeText: String = "MODE: " + CBXMenu.ModeLabel(s.mode);
+    let modeText: String = CBXMenu.ModeLabel(s.mode);
     if NotEquals(modeText, this.m_modeText) {
       this.m_modeText = modeText;
       this.m_mode.SetText(modeText);
@@ -539,11 +945,14 @@ public class CBXMenu extends InGamePopup {
       this.m_positionText = positionText;
       this.m_position.SetText(positionText);
     }
+    this.m_scroll.SetRange(this.m_offset, CBXMenu.VisibleRows(), total);
     this.DrawRows();
+    this.DescribeCursor();
   }
 
   // Called by the director tick while the menu is open (every 0.5 s): one
-  // receiver read, a redraw only when the station or track changed.
+  // receiver read and the track bar; rows only when the station or track
+  // changed.
   public func RefreshPlaying() {
     if !IsDefined(this.m_body) || !IsDefined(this.m_system) {
       return;
@@ -553,6 +962,7 @@ public class CBXMenu extends InGamePopup {
       this.UpdatePower();
       this.DrawRows();
     }
+    this.UpdateTrackBar();
   }
 
   // STOP while a radio plays, PLAY while it is off (cached look and text).
@@ -562,11 +972,83 @@ public class CBXMenu extends InGamePopup {
     }
     if this.m_playOn {
       this.m_power.SetText("STOP");
-      this.m_power.SetLook(ThemeColors.Bittersweet(), 0.55, 41);
+      this.m_power.SetAccent(CBXUI.Red(), 41);
     } else {
       this.m_power.SetText("PLAY");
-      this.m_power.SetLook(ThemeColors.LightGreen(), 0.55, 42);
+      this.m_power.SetAccent(CBXUI.Green(), 42);
     }
+    this.m_skip.SetBaseState(this.m_playOn ? n"Default" : n"Disabled");
+  }
+
+  // ------------------------------------------------------------ track bar
+
+  private func CurrentEvent() -> CName {
+    if !this.m_playOn || this.m_playTrack < 0 {
+      return n"";
+    }
+    return this.Catalog().tracks[this.m_playTrack].eventName;
+  }
+
+  // Shown only with the native plugin and a known track. Disabled (grey) while
+  // the length is unknown (the song started before the catalog registered it).
+  private func UpdateTrackBar() {
+    if !IsDefined(this.m_track) {
+      return;
+    }
+    let event: CName = this.CurrentEvent();
+    let show: Int32 = 0;
+    let pos: Int32 = -1;
+    let dur: Int32 = -1;
+    if this.m_seekAvailable && NotEquals(event, n"") {
+      pos = CBXSeek.Position(event);
+      dur = CBXSeek.Duration(event);
+      show = pos >= 0 && dur > 0 ? 2 : 1;
+    }
+    if show != this.m_trackShown {
+      this.m_trackShown = show;
+      this.m_track.button.root.SetVisible(show > 0);
+      this.m_trackTotal.SetVisible(show > 0);
+      this.m_track.button.SetBaseState(show == 2 ? n"Default" : n"Disabled");
+    }
+    this.m_trackPos = pos;
+    this.m_trackDur = dur;
+    if show == 0 {
+      return;
+    }
+    let totalText: String = CBXRadioLogic.FormatTime(dur);
+    if NotEquals(totalText, this.m_trackTotalText) {
+      this.m_trackTotalText = totalText;
+      this.m_trackTotal.SetText(totalText);
+    }
+    if this.m_drag == 2 {
+      return; // the drag shows its own target
+    }
+    this.m_track.SetValueText(CBXRadioLogic.FormatTime(pos));
+    this.m_track.SetFraction(CBXRadioLogic.TrackFraction(pos, dur));
+  }
+
+  private func TrackDragTo(fraction: Float) {
+    this.m_dragFraction = fraction;
+    this.m_track.SetFraction(fraction);
+    this.m_track.SetValueText(CBXRadioLogic.FormatTime(CBXRadioLogic.SeekTarget(fraction, this.m_trackDur)));
+  }
+
+  // Release of a track bar drag: one seek to the shown position.
+  private func FinishTrackDrag() {
+    let event: CName = this.CurrentEvent();
+    if this.m_trackShown == 2 && NotEquals(event, n"") {
+      let target: Int32 = CBXRadioLogic.SeekTarget(this.m_dragFraction, this.m_trackDur);
+      let ok: Bool = CBXSeek.Seek(event, target);
+      CBXDebug(this.m_service.GetSettings(), "seek " + NameToString(event) + " to " + IntToString(target) + " ms: "
+        + (ok ? "ok" : "refused"));
+      if !ok {
+        this.m_system.Toast("Choombox: this song cannot be scrubbed right now");
+        this.m_trackShown = -1;
+        this.UpdateTrackBar();
+      }
+    }
+    // On success the knob stays at the target; the next tick reads the
+    // engine's position again (the seek takes effect in the next audio frame).
   }
 
   // ------------------------------------------------------------ volume
@@ -585,41 +1067,18 @@ public class CBXMenu extends InGamePopup {
       this.m_volStep = Max(v.GetStepValue(), 1);
       this.m_volValue = v.GetValue();
     }
-    let car: Bool = Equals(this.m_volName, n"CarRadioVolume");
-    this.m_volLabel.SetText(car ? "CAR RADIO VOLUME" : "RADIOPORT VOLUME");
     this.m_volLabel.SetVisible(this.m_volAvailable);
     this.m_volMinus.root.SetVisible(this.m_volAvailable);
     this.m_volPlus.root.SetVisible(this.m_volAvailable);
-    this.m_volText.SetVisible(this.m_volAvailable);
-    for cell in this.m_volCells {
-      cell.root.SetVisible(this.m_volAvailable);
-    }
-    this.m_volShownLit = -1;
+    this.m_vol.button.root.SetVisible(this.m_volAvailable);
   }
 
   private func DrawVolume() {
     if !this.m_volAvailable {
       return;
     }
-    let text: String = IntToString(this.m_volValue) + "%";
-    if NotEquals(text, this.m_volShownText) {
-      this.m_volShownText = text;
-      this.m_volText.SetText(text);
-    }
-    let lit: Int32 = CBXRadioLogic.LitCells(this.m_volValue, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax);
-    if lit == this.m_volShownLit {
-      return;
-    }
-    this.m_volShownLit = lit;
-    let i: Int32 = 0;
-    while i < ArraySize(this.m_volCells) {
-      if i < lit {
-        this.m_volCells[i].SetLook(ThemeColors.ElectricBlue(), 0.85, 31);
-      } else {
-        this.m_volCells[i].SetLook(ThemeColors.RedOxide(), 0.35, 32);
-      }
-      i += 1;
-    }
+    this.m_vol.SetValueText(IntToString(this.m_volValue));
+    this.m_vol.SetFraction(CBXRadioLogic.ValueFraction(this.m_volValue, this.m_volMin, this.m_volMax));
   }
 
   // Shows the value now; the system applies it a frame later (never inside
@@ -637,42 +1096,44 @@ public class CBXMenu extends InGamePopup {
     this.m_system.RequestVolume(this.m_volName, v, persist);
   }
 
-  private func VolumeForAction(action: Int32) -> Int32 {
-    return CBXRadioLogic.VolumeForCell(action - 30, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax);
-  }
-
-  // Press on a cell: the drag starts and captures the mouse until the button
-  // is released, wherever the cursor goes (0.2.1, issue #14).
-  public func OnButtonPress(action: Int32) {
-    if CBXMenu.IsVolumeCell(action) {
-      this.m_volDragging = true;
-      this.HookDrag();
-      this.SetVolume(this.VolumeForAction(action), false);
-    }
-  }
-
-  public func OnVolumeCellHover(action: Int32) {
-    if this.m_volDragging {
-      this.SetVolume(this.VolumeForAction(action), false);
-    }
-  }
-
-  // Ends a drag: the value is kept and saved (deferred by the system).
-  private func EndVolumeDrag() {
-    if this.m_volDragging {
-      this.m_volDragging = false;
-      this.SetVolume(this.m_volValue, true);
-    }
-    this.RequestUnhookDrag();
-  }
-
   private func StepVolume(delta: Int32) {
-    this.m_volDragging = false;
-    this.RequestUnhookDrag();
     this.SetVolume(CBXRadioLogic.StepVolume(this.m_volValue, delta, this.m_volStep, this.m_volMin, this.m_volMax), true);
   }
 
-  // Registered from the cell's own OnPress callback (not from a global one).
+  // ------------------------------------------------------------ drags
+
+  // Press on a slider: the drag starts at the press position and captures the
+  // mouse until the button is released, wherever the cursor goes (0.2.1).
+  public func OnButtonPress(action: Int32, evt: ref<inkPointerEvent>) {
+    if action == 50 && this.m_volAvailable {
+      this.m_drag = 1;
+      this.HookDrag();
+      this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.FractionAt(evt.GetScreenSpacePosition()), this.m_volStep,
+        this.m_volMin, this.m_volMax), false);
+    } else if action == 60 {
+      let local: Vector2 = WidgetUtils.GlobalToLocal(this.m_scroll.button.root, evt.GetScreenSpacePosition());
+      this.m_scrollPressY = local.Y;
+    } else if action == 51 && this.m_trackShown == 2 {
+      this.m_drag = 2;
+      this.HookDrag();
+      this.TrackDragTo(this.m_track.FractionAt(evt.GetScreenSpacePosition()));
+    }
+  }
+
+  // Ends a drag: the volume is kept and saved (deferred by the system), the
+  // track bar seeks once.
+  private func EndDrag() {
+    let drag: Int32 = this.m_drag;
+    this.m_drag = 0;
+    if drag == 1 {
+      this.SetVolume(this.m_volValue, true);
+    } else if drag == 2 {
+      this.FinishTrackDrag();
+    }
+    this.RequestUnhookDrag();
+  }
+
+  // Registered from the slider's own OnPress callback (not from a global one).
   private func HookDrag() {
     if this.m_dragHooked {
       return;
@@ -709,37 +1170,38 @@ public class CBXMenu extends InGamePopup {
   public func UnhookDragFromDelay() {
     this.m_dragUnhookPending = false;
     // A new drag may have started in the meantime: keep its hooks.
-    if !this.m_volDragging {
+    if this.m_drag == 0 {
       this.UnhookDrag();
     }
   }
 
-  // Mouse moved while the button is held: the cursor's x relative to the
-  // first cell decides the value, also outside the bar (left = minimum, right
-  // = maximum). The cell layout (start every 46 units) is set in MakeVolumeBar.
+  // Mouse moved while the button is held: the cursor's x decides the value,
+  // also outside the bar (left = start, right = end).
   protected cb func OnDragMove(evt: ref<inkPointerEvent>) -> Bool {
-    if !this.m_volDragging || ArraySize(this.m_volCells) == 0 {
+    if this.m_drag == 0 {
       return false;
     }
     if !evt.IsAction(n"mouse_x") && !evt.IsAction(n"mouse_y") {
       return false;
     }
-    let first: wref<inkCanvas> = this.m_volCells[0].root;
-    if !IsDefined(first) {
-      return false;
+    if this.m_drag == 1 {
+      this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.FractionAt(evt.GetScreenSpacePosition()), this.m_volStep,
+        this.m_volMin, this.m_volMax), false);
+    } else {
+      this.TrackDragTo(this.m_track.FractionAt(evt.GetScreenSpacePosition()));
     }
-    let local: Vector2 = WidgetUtils.GlobalToLocal(first, evt.GetScreenSpacePosition());
-    this.SetVolume(CBXRadioLogic.VolumeForDrag(local.X, 46.0, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax), false);
     return false;
   }
 
   // Button released anywhere (inside or outside the menu): end of the drag.
   protected cb func OnDragRelease(evt: ref<inkPointerEvent>) -> Bool {
-    if this.m_volDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
-      this.EndVolumeDrag();
+    if this.m_drag != 0 && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
+      this.EndDrag();
     }
     return false;
   }
+
+  // ------------------------------------------------------------ rows
 
   private func DrawRows() {
     let i: Int32 = 0;
@@ -766,34 +1228,47 @@ public class CBXMenu extends InGamePopup {
     this.m_playEnum = stationEnum;
     this.m_playTrack = track;
     if changed {
-      this.m_nowText = "";
+      this.m_trackShown = -1;
     }
     return changed;
   }
 
   private func UpdateNowPlaying() {
-    if !IsDefined(this.m_nowPlaying) {
+    if !IsDefined(this.m_station) {
       return;
     }
-    let text: String;
+    let receiver: String;
+    let station: String;
+    let title: String;
     if !this.m_playOn {
-      text = "RADIO OFF  -  pick a station with TUNE or click a track";
+      receiver = "Radio off";
+      station = "No station";
+      title = "Pick a station with TUNE, or click a track to play it";
     } else {
       let catalog: ref<CBXCatalog> = this.Catalog();
       let st: ref<CBXStation> = catalog.GetStationByEnum(this.m_playEnum);
       let state: ref<CBXReceiverState> = this.m_system.CurrentState();
-      let stationName: String = IsDefined(st) ? st.displayName : NameToString(state.audioName);
-      let receiver: String = Equals(state.kind, CBXReceiverKind.Vehicle) ? "CAR" : "RADIOPORT";
-      let title: String = "(between songs)";
+      station = IsDefined(st) ? st.displayName : NameToString(state.audioName);
+      receiver = "Now playing  /  " + (Equals(state.kind, CBXReceiverKind.Vehicle) ? "Car radio" : "Radioport");
+      title = "Between songs";
       if this.m_playTrack >= 0 {
         title = catalog.tracks[this.m_playTrack].title;
       }
-      text = receiver + "  |  " + stationName + "  |  " + title;
     }
-    if NotEquals(text, this.m_nowText) {
-      this.m_nowText = text;
-      this.m_nowPlaying.SetText(text);
+    if NotEquals(receiver, this.m_receiverText) {
+      this.m_receiverText = receiver;
+      this.m_receiver.SetText(receiver);
     }
+    if NotEquals(station, this.m_stationText) {
+      this.m_stationText = station;
+      this.m_station.SetText(station);
+      this.m_station.SetTintColor(this.m_playOn ? CBXUI.Blue() : CBXUI.Grey());
+    }
+    if NotEquals(title, this.m_titleText) {
+      this.m_titleText = title;
+      this.m_title.SetText(title);
+    }
+    this.m_eq.Show(this.m_playOn && this.m_playTrack >= 0);
   }
 
   public static func ModeLabel(mode: CBXMode) -> String {
@@ -818,20 +1293,6 @@ public class CBXMenu extends InGamePopup {
     }
   }
 
-  private func SetTitleColor(row: ref<CBXMenuRow>, id: Int32) {
-    if row.titleColor == id {
-      return;
-    }
-    row.titleColor = id;
-    if id == 1 {
-      row.title.label.SetTintColor(ThemeColors.ElectricBlue());
-    } else if id == 2 {
-      row.title.label.SetTintColor(ThemeColors.Bittersweet());
-    } else {
-      row.title.label.SetTintColor(ThemeColors.PureWhite());
-    }
-  }
-
   // Draws one slot; only widgets whose cached value differs are touched.
   private func DrawRow(row: ref<CBXMenuRow>, entry: Int32) {
     if entry < 0 || entry >= ArraySize(this.m_kind) {
@@ -848,13 +1309,17 @@ public class CBXMenu extends InGamePopup {
     let cursor: Bool = entry == this.m_cursor;
     if NotEquals(cursor, row.cursorOn) {
       row.cursorOn = cursor;
-      row.bg.SetOpacity(cursor ? 0.45 : 0.0);
+      row.hover.SetOpacity(cursor ? 1.0 : 0.0);
     }
     let catalog: ref<CBXCatalog> = this.Catalog();
     let isStation: Bool = this.m_kind[entry] == 0;
     let kind: Int32 = isStation ? 0 : 1;
     if kind != row.kind {
       row.kind = kind;
+      row.band.SetVisible(isStation);
+      row.accent.SetVisible(isStation);
+      row.indent.SetVisible(!isStation);
+      row.arrow.SetVisible(isStation);
       row.summary.SetVisible(isStation);
       row.weightLabel.SetVisible(isStation);
       row.minus.root.SetVisible(isStation);
@@ -862,18 +1327,28 @@ public class CBXMenu extends InGamePopup {
       row.plus.root.SetVisible(isStation);
       row.tune.root.SetVisible(isStation);
       row.cycle.root.SetVisible(!isStation);
-      row.title.root.SetSize(Vector2(isStation ? 700.0 : 1270.0, 56.0));
+      row.title.root.SetSize(Vector2(isStation ? 640.0 : 1230.0, CBXMenu.RowHeight() - 6.0));
+      row.title.label.SetMargin(inkMargin(isStation ? 56.0 : 96.0, isStation ? 4.0 : 6.0, 0.0, 0.0));
+      row.title.label.SetFontStyle(isStation ? n"Semi-Bold" : n"Medium");
+      row.title.label.SetFontSize(isStation ? 38 : 34);
+      row.eq.root.SetMargin(inkMargin(isStation ? 600.0 : 46.0, (CBXMenu.RowHeight() - 6.0) * 0.5 - 17.0, 0.0, 0.0));
+      row.expandedShown = -1;
     }
+    let playing: Bool;
     if isStation {
       let st: ref<CBXStation> = catalog.stations[this.m_ref[entry]];
-      let playing: Bool = this.m_playOn && this.m_playEnum == st.enumIndex;
-      row.title.SetText((this.m_expanded[st.index] ? "v  " : ">  ") + StrUpper(st.displayName) + (playing ? "   (playing)" : ""));
-      this.SetTitleColor(row, playing ? 1 : 2);
+      playing = this.m_playOn && this.m_playEnum == st.enumIndex;
+      row.title.SetText(StrUpper(st.displayName));
+      let expanded: Int32 = this.m_expanded[st.index] ? 1 : 0;
+      if expanded != row.expandedShown {
+        row.expandedShown = expanded;
+        row.arrow.SetRotation(expanded == 1 ? 90.0 : 0.0);
+      }
       let on: Int32;
       let vip: Int32;
       let off: Int32;
       catalog.CountStates(st, on, vip, off);
-      let summary: String = IntToString(on) + " on  " + IntToString(vip) + " VIP  " + IntToString(off) + " off";
+      let summary: String = IntToString(on) + " ON  /  " + IntToString(vip) + " VIP  /  " + IntToString(off) + " OFF";
       if NotEquals(summary, row.summaryText) {
         row.summaryText = summary;
         row.summary.SetText(summary);
@@ -883,35 +1358,101 @@ public class CBXMenu extends InGamePopup {
         row.weightText = weight;
         row.weight.SetText(weight);
       }
+      row.tune.SetBaseState(playing ? n"Selected" : n"Default");
     } else {
       let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
-      let playing: Bool = this.m_playTrack == t.index;
+      playing = this.m_playTrack == t.index;
       let locked: Bool = t.gated && !t.seenNatural;
-      row.title.SetText("      " + t.title + (locked ? "  (locked)" : "") + (playing ? "   <<" : ""));
-      this.SetTitleColor(row, playing ? 1 : 3);
+      row.title.SetText(t.title + (locked ? "   [LOCKED]" : ""));
       let st: CBXTrackState = t.state;
       row.cycle.SetText(CBXMenu.StateLabel(st));
       if Equals(st, CBXTrackState.Vip) {
-        row.cycle.SetLook(ThemeColors.Dandelion(), 0.55, 12);
+        row.cycle.SetAccent(CBXUI.Yellow(), 12);
       } else if Equals(st, CBXTrackState.Off) {
-        row.cycle.SetLook(ThemeColors.Bittersweet(), 0.55, 13);
+        row.cycle.SetAccent(CBXUI.Grey(), 13);
       } else {
-        row.cycle.SetLook(ThemeColors.LightGreen(), 0.55, 11);
+        row.cycle.SetAccent(CBXUI.Green(), 11);
       }
     }
+    row.eq.Show(playing && (isStation || this.m_playOn));
+    // Title colour: Hover on the cursor row, Selected for what plays.
+    row.title.SetBaseState(cursor ? n"Hover" : (playing ? n"Selected" : n"Default"));
+  }
+
+  // ------------------------------------------------------------ description
+
+  private func Describe(text: String) {
+    if NotEquals(text, this.m_descriptionText) {
+      this.m_descriptionText = text;
+      this.m_description.SetText(text);
+    }
+  }
+
+  private func DescribeCursor() {
+    if this.m_cursor < 0 || this.m_cursor >= ArraySize(this.m_kind) {
+      this.Describe("");
+      return;
+    }
+    this.Describe(CBXMenu.Description(this.m_kind[this.m_cursor] == 0 ? 0 : 1, 1));
+  }
+
+  // Text for a control: kind 0 station row, 1 track row, -1 other.
+  public static func Description(kind: Int32, action: Int32) -> String {
+    switch action {
+      case 1:
+        return kind == 0 ? "Open or close the station's track list.  Left / Right: station weight."
+          : "Play this track now.  Left / Right: ON / VIP / OFF.";
+      case 2:
+      case 3:
+        return "Weight 0-10: how often cross-station shuffle picks this station (0 = never).";
+      case 4:
+        return "Switch the radio to this station.";
+      case 10:
+        return "ON plays normally, VIP more often, OFF never. Click to cycle.";
+      case 20:
+      case 27:
+        return "Vanilla: the game picks songs.  Station shuffle / cross-station: Choombox picks by your choices.";
+      case 21:
+        return "Skip to the next song (the selected mode decides which).";
+      case 24:
+      case 25:
+      case 50:
+        return "The game's own radio volume (Settings > Audio): car radio in a vehicle, Radioport on foot.";
+      case 26:
+        return "Turn the radio off, or on again with the last station.";
+      case 51:
+        return "Click or drag to jump within the song.";
+      case 60:
+        return "Scroll the list (the mouse wheel works too).";
+      default:
+        break;
+    }
+    return "";
   }
 
   // ------------------------------------------------------------ actions
 
-  // Mouse over a row: only the old and the new cursor row are redrawn.
-  public func OnRowHover(slot: Int32) {
-    let entry: Int32 = this.m_offset + slot;
-    if entry >= 0 && entry < ArraySize(this.m_kind) && entry != this.m_cursor {
-      let old: Int32 = this.m_cursor;
-      this.m_cursor = entry;
-      this.RedrawEntry(old);
-      this.RedrawEntry(entry);
+  // Mouse over a control. Row controls move the cursor there (only the old
+  // and the new row are redrawn); every control describes itself.
+  public func OnControlHover(slot: Int32, action: Int32) {
+    if slot >= 0 {
+      let entry: Int32 = this.m_offset + slot;
+      if entry >= 0 && entry < ArraySize(this.m_kind) {
+        if entry != this.m_cursor {
+          let old: Int32 = this.m_cursor;
+          this.m_cursor = entry;
+          this.RedrawEntry(old);
+          this.RedrawEntry(entry);
+        }
+        this.Describe(CBXMenu.Description(this.m_kind[entry] == 0 ? 0 : 1, action));
+      }
+      return;
     }
+    if action == 51 && this.m_trackShown == 1 {
+      this.Describe("Song length not known yet: the bar works from the next song on.");
+      return;
+    }
+    this.Describe(CBXMenu.Description(-1, action));
   }
 
   private func RedrawEntry(entry: Int32) {
@@ -930,14 +1471,17 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     this.m_lastClick = this.Now();
-    if CBXMenu.IsVolumeCell(action) {
-      // Release on a cell ends a drag (or is a plain click): set and save.
-      this.m_volDragging = false;
-      this.RequestUnhookDrag();
-      this.SetVolume(this.VolumeForAction(action), true);
-      return;
-    }
     switch action {
+      case 50:
+      case 51:
+        // Release on the slider itself (or a plain click): end of the drag.
+        if this.m_drag != 0 {
+          this.EndDrag();
+        }
+        return;
+      case 60:
+        this.ScrollbarClick();
+        return;
       case 24:
         this.StepVolume(-1);
         return;
@@ -948,17 +1492,16 @@ public class CBXMenu extends InGamePopup {
         this.m_system.ToggleRadio();
         return;
       case 20:
-        this.CycleMode();
+        this.CycleMode(1);
+        return;
+      case 27:
+        this.CycleMode(-1);
         return;
       case 21:
-        this.m_system.Skip();
-        this.Refresh();
-        return;
-      case 22:
-        this.Scroll(-CBXMenu.VisibleRows() + 1);
-        return;
-      case 23:
-        this.Scroll(CBXMenu.VisibleRows() - 1);
+        if this.m_playOn {
+          this.m_system.Skip();
+          this.Refresh();
+        }
         return;
       default:
         break;
@@ -969,6 +1512,21 @@ public class CBXMenu extends InGamePopup {
     }
     this.m_cursor = entry;
     this.Activate(entry, action);
+  }
+
+  // Click on the scrollbar: a page towards the click.
+  private func ScrollbarClick() {
+    let h: Float = this.m_scroll.height;
+    let total: Int32 = ArraySize(this.m_kind);
+    if total <= CBXMenu.VisibleRows() || h <= 0.0 {
+      return;
+    }
+    // Above the handle: a page up; below it: a page down.
+    if this.m_scrollPressY > this.m_scroll.handleY + this.m_scroll.handleH * 0.5 {
+      this.Scroll(CBXMenu.VisibleRows() - 1);
+    } else {
+      this.Scroll(-CBXMenu.VisibleRows() + 1);
+    }
   }
 
   private func Activate(entry: Int32, action: Int32) {
@@ -1014,9 +1572,9 @@ public class CBXMenu extends InGamePopup {
     this.Refresh();
   }
 
-  private func CycleMode() {
+  private func CycleMode(delta: Int32) {
     let s: ref<CBXSettings> = this.m_service.GetSettings();
-    let next: Int32 = (EnumInt(s.mode) + 1) % 3;
+    let next: Int32 = (EnumInt(s.mode) + 3 + delta) % 3;
     this.m_service.SetMode(IntEnum<CBXMode>(next));
     this.Refresh();
   }
@@ -1052,9 +1610,9 @@ public class CBXMenu extends InGamePopup {
     if super.OnGlobalReleaseInput(evt) {
       return true;
     }
-    // A volume drag released outside the cells ends here.
-    if this.m_volDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
-      this.EndVolumeDrag();
+    // A slider drag released outside the slider ends here.
+    if this.m_drag != 0 && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
+      this.EndDrag();
     }
     if evt.IsHandled() || evt.IsAction(n"click") || evt.IsAction(n"mouse_left") {
       return false;

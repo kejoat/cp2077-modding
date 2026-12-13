@@ -17,49 +17,77 @@
 module Choombox
 
 public abstract class CBXRadioLogic {
-  // Cells of the menu's volume bar. With the game's 0..100 / step 5 range one
-  // cell is one step.
-  public static func VolumeCells() -> Int32 {
-    return 20;
-  }
-
-  // Value set by a click on cell `cell` (0-based): the cell's upper edge.
-  public static func VolumeForCell(cell: Int32, cells: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
-    if cells <= 0 || maxValue <= minValue {
-      return minValue;
-    }
-    let c: Int32 = Min(Max(cell, 0), cells - 1);
-    return minValue + (c + 1) * (maxValue - minValue) / cells;
-  }
-
-  // Value for a drag position (0.2.1, mouse capture): localX is the cursor's
-  // x in the first cell's local space (0 = its left edge), pitch the distance
-  // between cell starts. Left of the bar = minimum, right of it = maximum,
-  // over a cell = that cell's value (VolumeForCell).
-  public static func VolumeForDrag(localX: Float, pitch: Float, cells: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
-    if cells <= 0 || maxValue <= minValue || pitch <= 0.0 || localX < 0.0 {
-      return minValue;
-    }
-    let cell: Int32 = Cast<Int32>(localX / pitch);
-    return CBXRadioLogic.VolumeForCell(Min(cell, cells - 1), cells, minValue, maxValue);
-  }
-
-  // Number of lit cells for a value (rounded down, so a lit cell never shows
-  // more than the value).
-  public static func LitCells(value: Int32, cells: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
-    if cells <= 0 || maxValue <= minValue {
-      return 0;
-    }
-    let v: Int32 = Min(Max(value, minValue), maxValue);
-    return (v - minValue) * cells / (maxValue - minValue);
-  }
-
   // One step up or down, snapped to the step grid and clamped.
   public static func StepVolume(value: Int32, delta: Int32, step: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
     let s: Int32 = Max(step, 1);
     let v: Int32 = value + delta * s;
     v = minValue + (v - minValue) / s * s;
     return Min(Max(v, minValue), maxValue);
+  }
+
+  // Slider position (0.3.0): the share 0..1 of the bar left of the cursor,
+  // localX in the bar's local space (0 = left edge), clamped.
+  public static func BarFraction(localX: Float, width: Float) -> Float {
+    if width <= 0.0 || localX <= 0.0 {
+      return 0.0;
+    }
+    if localX >= width {
+      return 1.0;
+    }
+    return localX / width;
+  }
+
+  // Volume for a slider position, snapped to the setting's step (0.3.0).
+  public static func VolumeForFraction(fraction: Float, step: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
+    if maxValue <= minValue {
+      return minValue;
+    }
+    let s: Int32 = Max(step, 1);
+    let f: Float = MinF(MaxF(fraction, 0.0), 1.0);
+    let steps: Int32 = RoundF(f * Cast<Float>(maxValue - minValue) / Cast<Float>(s));
+    return Min(Max(minValue + steps * s, minValue), maxValue);
+  }
+
+  // Share 0..1 of the bar a value fills.
+  public static func ValueFraction(value: Int32, minValue: Int32, maxValue: Int32) -> Float {
+    if maxValue <= minValue {
+      return 0.0;
+    }
+    let v: Int32 = Min(Max(value, minValue), maxValue);
+    return Cast<Float>(v - minValue) / Cast<Float>(maxValue - minValue);
+  }
+
+  // Seek target in ms for a track bar position (issue #21). Never later than
+  // one second before the end, so a seek cannot skip the song outright.
+  public static func SeekTarget(fraction: Float, durationMs: Int32) -> Int32 {
+    if durationMs <= 0 {
+      return 0;
+    }
+    let f: Float = MinF(MaxF(fraction, 0.0), 1.0);
+    let ms: Int32 = Cast<Int32>(f * Cast<Float>(durationMs));
+    return Max(Min(ms, durationMs - 1000), 0);
+  }
+
+  // Share 0..1 of the track played; 0 when unknown.
+  public static func TrackFraction(positionMs: Int32, durationMs: Int32) -> Float {
+    if positionMs <= 0 || durationMs <= 0 {
+      return 0.0;
+    }
+    if positionMs >= durationMs {
+      return 1.0;
+    }
+    return Cast<Float>(positionMs) / Cast<Float>(durationMs);
+  }
+
+  // "m:ss" (minutes not padded), "--:--" when unknown (negative).
+  public static func FormatTime(ms: Int32) -> String {
+    if ms < 0 {
+      return "--:--";
+    }
+    let total: Int32 = ms / 1000;
+    let minutes: Int32 = total / 60;
+    let seconds: Int32 = total % 60;
+    return IntToString(minutes) + ":" + (seconds < 10 ? "0" : "") + IntToString(seconds);
   }
 
   // Station to resume with PLAY (ERadioStationList value): the last one

@@ -12,6 +12,8 @@ redscript uses 32-bit floats; the tests avoid values where that matters.
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, field
 
 # --------------------------------------------------------------------- Selector
@@ -249,34 +251,58 @@ def classify(scene_path: str, scene_input: str, speaker: int) -> int:
 
 # ----------------------------------------------------------------- RadioControl
 
-VOLUME_CELLS = 20
-
-
 def _idiv(a: int, b: int) -> int:
     """redscript Int32 division truncates toward zero."""
     q = abs(a) // abs(b)
     return q if (a >= 0) == (b >= 0) else -q
 
 
-def volume_for_cell(cell: int, cells: int, min_value: int, max_value: int) -> int:
-    if cells <= 0 or max_value <= min_value:
+def bar_fraction(local_x: float, width: float) -> float:
+    if width <= 0.0 or local_x <= 0.0:
+        return 0.0
+    if local_x >= width:
+        return 1.0
+    return local_x / width
+
+
+def volume_for_fraction(fraction: float, step: int, min_value: int, max_value: int) -> int:
+    if max_value <= min_value:
         return min_value
-    c = min(max(cell, 0), cells - 1)
-    return min_value + _idiv((c + 1) * (max_value - min_value), cells)
+    s = max(step, 1)
+    f = min(max(fraction, 0.0), 1.0)
+    steps = math.floor(f * (max_value - min_value) / s + 0.5)  # RoundF, argument >= 0
+    return min(max(min_value + steps * s, min_value), max_value)
 
 
-def volume_for_drag(local_x: float, pitch: float, cells: int, min_value: int, max_value: int) -> int:
-    if cells <= 0 or max_value <= min_value or pitch <= 0.0 or local_x < 0.0:
-        return min_value
-    cell = int(local_x / pitch)  # Cast<Int32> truncates; local_x >= 0 here
-    return volume_for_cell(min(cell, cells - 1), cells, min_value, max_value)
-
-
-def lit_cells(value: int, cells: int, min_value: int, max_value: int) -> int:
-    if cells <= 0 or max_value <= min_value:
-        return 0
+def value_fraction(value: int, min_value: int, max_value: int) -> float:
+    if max_value <= min_value:
+        return 0.0
     v = min(max(value, min_value), max_value)
-    return _idiv((v - min_value) * cells, max_value - min_value)
+    return (v - min_value) / (max_value - min_value)
+
+
+def seek_target(fraction: float, duration_ms: int) -> int:
+    if duration_ms <= 0:
+        return 0
+    f = min(max(fraction, 0.0), 1.0)
+    ms = int(f * duration_ms)  # Cast<Int32> truncates; f * duration >= 0
+    return max(min(ms, duration_ms - 1000), 0)
+
+
+def track_fraction(position_ms: int, duration_ms: int) -> float:
+    if position_ms <= 0 or duration_ms <= 0:
+        return 0.0
+    if position_ms >= duration_ms:
+        return 1.0
+    return position_ms / duration_ms
+
+
+def format_time(ms: int) -> str:
+    if ms < 0:
+        return "--:--"
+    total = ms // 1000
+    minutes, seconds = total // 60, total % 60
+    return f"{minutes}:{seconds:02d}"
 
 
 def step_volume(value: int, delta: int, step: int, min_value: int, max_value: int) -> int:

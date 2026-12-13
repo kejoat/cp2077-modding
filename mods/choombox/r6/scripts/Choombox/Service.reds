@@ -61,7 +61,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.2.1, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.0, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -167,6 +167,9 @@ public class CBXService extends ScriptableService {
     if this.m_catalog.Build(this.m_metadata, null, s) {
       this.ApplyPlaylistToCatalog();
       this.ApplySegments();
+      // Track bar (0.3.0): the native plugin tracks only registered events.
+      let watched: Int32 = CBXSeek.WatchCatalog(this.m_catalog);
+      CBXLog("track bar: " + CBXSeek.StatusText() + "; " + IntToString(watched) + " track events registered");
     } else {
       this.m_catalogFailed = true;
     }

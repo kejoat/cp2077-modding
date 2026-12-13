@@ -7,9 +7,10 @@ stations by weight, skip songs with a key, and mute news, ads and DJ talk. It wo
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
-the 0.2.x additions (radio-key menu, PLAY / STOP, volume bar with mouse capture) are **not yet tested in the game**.
+the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
+are **not yet tested in the game** (the native seek itself passed a main-menu self-test).
 
 ## Features
 
@@ -27,14 +28,17 @@ the 0.2.x additions (radio-key menu, PLAY / STOP, volume bar with mouse capture)
 - **Replaces the game's radio menu:** holding the game's radio key (in a vehicle or with the Radioport) opens the
   Choombox menu instead of the game's station list. A short tap still turns the radio on or off (or goes to the next
   station, if you turned on cycling in the game's settings), as in vanilla. Can be turned off in Mod Settings.
-- **Menu** (default **F7**, or hold the radio key), medium-sized and centred. The game pauses while it is open; the
-  radio keeps playing. At the top: **PLAY / STOP** (turns the car radio or the Radioport on and off, resuming the last
-  station) and a **volume bar** for the game's own radio volume (see Settings). One row per station (expand to see its tracks, station weight - / +, TUNE to switch to it), one row per track
-  (click the title to play it now; one state button per track, click to cycle ON > VIP > OFF), now-playing line, mode
-  switch and a NEXT TRACK button. The **WEIGHT** next to a station (0 to 10, - / +) is its share in cross-station
-  shuffle only (0 = never picked); it has no effect in the other modes. A hint line at the bottom of the menu says so.
-  Widgets are built once and updated only where something changed, so the open menu costs next to nothing.
-  Mouse, mouse wheel, keyboard and controller.
+- **Menu** (default **F7**, or hold the radio key), medium-sized and centred, styled like the game's own Settings
+  menu (its frames, colours, hover states, sliders, scrollbar and button hints). The game pauses while it is open; the
+  radio keeps playing. At the top: what plays (receiver, station, track, with the game's equaliser bars), **PLAY /
+  STOP** (turns the car radio or the Radioport on and off, resuming the last station) and **NEXT TRACK**. Below: the
+  **track bar** (elapsed / total time; click or drag to jump within the song; needs the optional native plugin, see
+  Requirements), the **mode** selector and a **volume** slider for the game's own radio volume (see Settings). Then one
+  row per station (click to open its tracks, **weight** < > from 0 to 10, TUNE to switch to it) and one row per track
+  (click the title to play it now; one state button per track, click to cycle ON > VIP > OFF). The weight is a
+  station's share in cross-station shuffle only (0 = never picked). A line at the bottom explains the control under
+  the cursor. Widgets are built once and updated only where something changed, so the open menu costs next to
+  nothing. Mouse, mouse wheel, keyboard and controller.
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
   it in memory; turning it back on restores it without a restart. Nothing is written to game files.
 - **Runtime catalog:** stations come from the game's radio dial list, tracks from the game's audio metadata. Quest
@@ -52,6 +56,7 @@ the 0.2.x additions (radio-key menu, PLAY / STOP, volume bar with mouse capture)
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | Hotkeys (menu, skip). Without it there are no keys |
+| BreachSolverNative | 0.2.4 | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek) and the log file. Without it the track bar is hidden |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
@@ -119,7 +124,9 @@ confirmation in the settings menu.
 | Radio key, tap | in vehicles, on foot | Unchanged: radio on/off (or next station with the game's cycling option) |
 | F8 | on foot, in vehicles | Next track (cuts a running announcement) |
 | Click PLAY / STOP | menu | Radio on (last station) / off |
-| Click or drag the volume cells, - / + | menu | Radio volume (car radio or Radioport, the game's own setting) |
+| Click or drag the volume slider, < / > | menu | Radio volume (car radio or Radioport, the game's own setting) |
+| Click or drag the track bar | menu | Jump within the playing song (with the native plugin) |
+| < / > or click on the mode | menu | Vanilla / station shuffle / cross-station shuffle |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
 | Left / Right | menu | Track: cycle state (back / forward). Station: weight - / + |
@@ -127,9 +134,10 @@ confirmation in the settings menu.
 
 ## Known limits
 
-- **0.2.0 not yet tested in the game.** The radio-key menu, PLAY / STOP and the volume bar are built against the 2.51
-  scripts and compile, but have not been seen working in the game yet. The debug log names each step ("menu opened
-  (radio key)", "menu: stop / play", "volume: ...").
+- **0.2.x / 0.3.0 not yet tested in the game.** The radio-key menu, PLAY / STOP, the volume slider, the 0.3.0 menu
+  look and the track bar are built against the 2.51 scripts and compile, but have not been seen working in the game
+  yet. The debug log names each step ("menu opened (radio key)", "menu: stop / play", "volume: ...", "track bar:
+  ...", "seek ...").
 - **Radio key replacement and other radio-menu mods:** a mod that adds to the game's radio menu (for example RadioXL's
   tabs) is not shown while the replacement is on; turn the setting off to get the game's menu back.
 - **Song forcing** uses the game's `RequestSongOnRadioStation`, which vanilla scripts never call. Its behaviour is
@@ -143,9 +151,12 @@ confirmation in the settings menu.
   later patch adds by name are covered too.
 - **Segments and edits in memory:** whether the game picks up muted segments and jingles at once or only for the
   next segment is not known yet. Quest scenes on the radio are never muted.
-- **No seek / scrubbing.** Dragging on the playing track to jump within the song is not possible: the game's script
-  API can start a song (`RequestSongOnRadioStation`) but has no call to read or set the playback position of a radio
-  track, so it would need native code. Not implemented.
+- **Track bar only with the native plugin.** The game's scripts cannot read or set a song's position; the optional
+  plugin BreachSolverNative 0.2.4+ asks the sound engine (Wwise) directly. Without it, or on a game version its
+  addresses do not cover, the bar is hidden. The bar knows a song only if it started after the mod registered the
+  radio tracks (a few seconds after loading a save): a song already playing at load shows a grey bar until the next
+  song. Seeking only moves the sound; whether the game's own idea of the station's progress follows (it starts the
+  next song when the sound ends) is not tested yet.
 - **Cross-station shuffle** visibly changes the station on the dial.
 - **Hotkeys** are keyboard keys (Input Loader). The menu closes with Esc / B; whether F7 also closes it depends on
   the game passing the key while a popup is open.
@@ -170,7 +181,7 @@ confirmation in the settings menu.
 ## For developers
 
 - `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`, the
-  segment classification in `Segments.reds`, the volume and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
+  segment classification in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
 

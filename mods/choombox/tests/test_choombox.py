@@ -324,57 +324,88 @@ class ClassifyTests(unittest.TestCase):
 
 class RadioLogicTests(unittest.TestCase):
     # The game's setting: /audio/volume CarRadioVolume / RadioportVolume, 0..100, step 5.
-    MIN, MAX, STEP, CELLS = 0, 100, 5, R.VOLUME_CELLS
+    MIN, MAX, STEP = 0, 100, 5
 
-    def test_cells_cover_every_step(self):
-        values = [R.volume_for_cell(i, self.CELLS, self.MIN, self.MAX) for i in range(self.CELLS)]
-        self.assertEqual(values, list(range(5, 101, 5)))
-        self.assertEqual(R.volume_for_cell(-3, self.CELLS, self.MIN, self.MAX), 5)
-        self.assertEqual(R.volume_for_cell(99, self.CELLS, self.MIN, self.MAX), 100)
+    def test_bar_fraction(self):
+        self.assertEqual(R.bar_fraction(-5.0, 300.0), 0.0)
+        self.assertEqual(R.bar_fraction(0.0, 300.0), 0.0)
+        self.assertAlmostEqual(R.bar_fraction(150.0, 300.0), 0.5)
+        self.assertEqual(R.bar_fraction(300.0, 300.0), 1.0)
+        self.assertEqual(R.bar_fraction(9000.0, 300.0), 1.0)
+        self.assertEqual(R.bar_fraction(10.0, 0.0), 0.0)  # no division by zero
 
-    def test_lit_cells_roundtrip(self):
-        for i in range(self.CELLS):
-            v = R.volume_for_cell(i, self.CELLS, self.MIN, self.MAX)
-            self.assertEqual(R.lit_cells(v, self.CELLS, self.MIN, self.MAX), i + 1)
-        self.assertEqual(R.lit_cells(0, self.CELLS, self.MIN, self.MAX), 0)
-        self.assertEqual(R.lit_cells(7, self.CELLS, self.MIN, self.MAX), 1)
-        self.assertEqual(R.lit_cells(250, self.CELLS, self.MIN, self.MAX), self.CELLS)
-        self.assertEqual(R.lit_cells(-4, self.CELLS, self.MIN, self.MAX), 0)
-
-    def test_drag_position(self):
-        pitch = 46.0  # Menu.reds: cells start every 46 units, 40 wide
-        f = R.volume_for_drag
-        # Left of the bar (cursor dragged out to the left) = minimum.
-        self.assertEqual(f(-1.0, pitch, self.CELLS, self.MIN, self.MAX), 0)
-        self.assertEqual(f(-500.0, pitch, self.CELLS, self.MIN, self.MAX), 0)
-        # Over a cell (including the 6-unit gap after it) = that cell's value.
-        self.assertEqual(f(0.0, pitch, self.CELLS, self.MIN, self.MAX), 5)
-        self.assertEqual(f(45.9, pitch, self.CELLS, self.MIN, self.MAX), 5)
-        self.assertEqual(f(46.0, pitch, self.CELLS, self.MIN, self.MAX), 10)
-        self.assertEqual(f(19 * pitch + 1.0, pitch, self.CELLS, self.MIN, self.MAX), 100)
-        # Right of the bar = maximum.
-        self.assertEqual(f(5000.0, pitch, self.CELLS, self.MIN, self.MAX), 100)
-        # Monotonic along the bar.
-        values = [f(x * 3.0, pitch, self.CELLS, self.MIN, self.MAX) for x in range(-10, 400)]
+    def test_volume_slider_snaps_to_steps(self):
+        f = R.volume_for_fraction
+        self.assertEqual(f(0.0, self.STEP, self.MIN, self.MAX), 0)
+        self.assertEqual(f(1.0, self.STEP, self.MIN, self.MAX), 100)
+        self.assertEqual(f(-3.0, self.STEP, self.MIN, self.MAX), 0)
+        self.assertEqual(f(7.0, self.STEP, self.MIN, self.MAX), 100)
+        self.assertEqual(f(0.5, self.STEP, self.MIN, self.MAX), 50)
+        self.assertEqual(f(0.52, self.STEP, self.MIN, self.MAX), 50)
+        self.assertEqual(f(0.53, self.STEP, self.MIN, self.MAX), 55)
+        values = [f(x / 400.0, self.STEP, self.MIN, self.MAX) for x in range(-20, 420)]
         self.assertEqual(values, sorted(values))
-        # Degenerate input never divides by zero.
-        self.assertEqual(f(10.0, 0.0, self.CELLS, self.MIN, self.MAX), 0)
-        self.assertEqual(f(10.0, pitch, 0, self.MIN, self.MAX), 0)
+        self.assertTrue(all(v % self.STEP == 0 for v in values))
+        self.assertEqual(sorted(set(values)), list(range(0, 101, 5)))
+        self.assertEqual(f(0.5, 0, 0, 10), 5)  # step 0 counts as 1
+        self.assertEqual(f(0.5, 5, 50, 50), 50)  # empty range
+
+    def test_value_fraction_roundtrip(self):
+        for v in range(0, 101, 5):
+            fr = R.value_fraction(v, self.MIN, self.MAX)
+            self.assertEqual(R.volume_for_fraction(fr, self.STEP, self.MIN, self.MAX), v)
+        self.assertEqual(R.value_fraction(-10, self.MIN, self.MAX), 0.0)
+        self.assertEqual(R.value_fraction(300, self.MIN, self.MAX), 1.0)
+        self.assertEqual(R.value_fraction(3, 50, 50), 0.0)
+
+    def test_seek_target(self):
+        dur = 184000  # measured length of mus_radio_01_att_rock_heaven_ho (self-test)
+        self.assertEqual(R.seek_target(0.0, dur), 0)
+        self.assertEqual(R.seek_target(-1.0, dur), 0)
+        self.assertEqual(R.seek_target(0.5, dur), 92000)
+        # Never past one second before the end.
+        self.assertEqual(R.seek_target(1.0, dur), dur - 1000)
+        self.assertEqual(R.seek_target(5.0, dur), dur - 1000)
+        self.assertEqual(R.seek_target(0.5, 0), 0)
+        self.assertEqual(R.seek_target(0.5, 600), 0)  # shorter than the margin
+        values = [R.seek_target(x / 100.0, dur) for x in range(-5, 110)]
+        self.assertEqual(values, sorted(values))
+
+    def test_track_fraction(self):
+        self.assertEqual(R.track_fraction(-1, 1000), 0.0)
+        self.assertEqual(R.track_fraction(500, -1), 0.0)
+        self.assertAlmostEqual(R.track_fraction(500, 1000), 0.5)
+        self.assertEqual(R.track_fraction(2000, 1000), 1.0)
+
+    def test_format_time(self):
+        self.assertEqual(R.format_time(-1), "--:--")
+        self.assertEqual(R.format_time(0), "0:00")
+        self.assertEqual(R.format_time(5899), "0:05")
+        self.assertEqual(R.format_time(92889), "1:32")
+        self.assertEqual(R.format_time(184000), "3:04")
+        self.assertEqual(R.format_time(3600000), "60:00")
 
     def test_drag_capture_wiring(self):
-        """0.2.1: a drag registers its own global callbacks and always unregisters them."""
+        """0.2.1/0.3.0: a drag registers its own global callbacks and always unregisters them."""
         with open(os.path.join(SCRIPTS, "Menu.reds"), encoding="utf-8") as fh:
             text = fh.read()
         for cb in ('n"OnPostOnRelative", this, n"OnDragMove"', 'n"OnPostOnRelease", this, n"OnDragRelease"'):
             self.assertEqual(text.count("RegisterToGlobalInputCallback(" + cb), 1, cb)
             self.assertEqual(text.count("UnregisterFromGlobalInputCallback(" + cb), 1, cb)
-        self.assertIn("VolumeForDrag(", text)
+        self.assertIn("VolumeForFraction(", text)
+        self.assertIn("SeekTarget(", text)
         self.assertIn("GlobalToLocal(", text)
 
-    def test_degenerate_ranges(self):
-        self.assertEqual(R.volume_for_cell(3, 0, 0, 100), 0)
-        self.assertEqual(R.volume_for_cell(3, 20, 50, 50), 50)
-        self.assertEqual(R.lit_cells(30, 20, 50, 50), 0)
+    def test_seek_only_with_the_plugin(self):
+        """The track bar compiles without the plugin and calls CPRadio only behind @if."""
+        with open(os.path.join(SCRIPTS, "Seek.reds"), encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertEqual(text.count('@if(ModuleExists("CPRadio"))'), 2)
+        self.assertEqual(text.count('@if(!ModuleExists("CPRadio"))'), 1)
+        for name in os.listdir(SCRIPTS):
+            if name.endswith(".reds") and name != "Seek.reds":
+                with open(os.path.join(SCRIPTS, name), encoding="utf-8") as fh:
+                    self.assertNotIn("CPRadioNative", fh.read(), name)
 
     def test_step_volume(self):
         self.assertEqual(R.step_volume(50, 1, self.STEP, self.MIN, self.MAX), 55)
@@ -422,9 +453,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
 
     def test_radio_logic_matches_reference(self):
         rc = read_script("RadioControl.reds")
-        for needle in ("return 20;",
-                       "return minValue + (c + 1) * (maxValue - minValue) / cells;",
-                       "return (v - minValue) * cells / (maxValue - minValue);",
+        for needle in ("let steps: Int32 = RoundF(f * Cast<Float>(maxValue - minValue) / Cast<Float>(s));",
+                       "return Max(Min(ms, durationMs - 1000), 0);",
+                       "return IntToString(minutes) + \":\" + (seconds < 10 ? \"0\" : \"\") + IntToString(seconds);",
                        "v = minValue + (v - minValue) / s * s;",
                        "if remembered >= 0 && remembered < stationCount {",
                        "if !radioSlot || !enabled || !replace || popupShown || !canShowPopup {",

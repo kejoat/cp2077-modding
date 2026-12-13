@@ -294,6 +294,127 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.0, issues #21 and #14)
+
+Two owner requests (2026-12-13): seek within the current track, and a more game-native menu.
+
+### A. Track bar and seek (issue #21)
+
+**Why native code.** The 2.51 scripts have no call that reads or sets a radio track's position or length (0.1.1
+notes). The position lives in Audiokinetic Wwise, which is linked statically into `Cyberpunk2077.exe`.
+
+**Reaching Wwise.** RED4ext's address database (`bin/x64/cyberpunk2077_addresses.json`, about 1.0 M entries, 76
+named) stores per entry a 32-bit `hash` and a `secondary hash` = SHA-256 of the function's **MSVC decorated name**
+(checked against the named entries, e.g. `wWinMain`, `??0DefaultAllocator@memory@red@@QEAA@XZ`). Hashing decorated
+names built from the public Wwise SDK signatures finds the Wwise functions: `AK::SoundEngine::PostEvent` (ID, char,
+wchar overloads), `SeekOnEvent` (ms / percent, ID / name), `GetSourcePlayPosition`, `GetSourcePlayPositions`,
+`Query::GetPlayingIDsFromGameObject`, `GetEventIDFromPlayingID`, `MusicEngine::GetPlayingSegmentInfo`,
+`GetIDFromString` and more. The signatures match Wwise 2019.2 or later (`SeekOnEvent` takes a playing ID).
+
+**How the game plays sounds (2.51, from the disassembly).** Only three call sites call `PostEvent(ID)`, all in the
+game's audio layer. The main one (a sound-event instance) posts with flags `0x19` (`AK_EndOfEvent | AK_Duration |
+AK_SpeakerVolumeMatrix`) plus `AK_EnableGetSourcePlayPosition` for some sounds, a callback that stores the length
+(`fDuration`) in the instance and clears the playing ID on end, and then calls `SeekOnEvent(event, object, start
+offset, false, playingID)` when the instance has a start offset (tuning into a song that is already running). The
+game also has its own "play position" helper on top of `GetSourcePlayPositions`. So seeking a playing song by playing
+ID is something the game does itself.
+
+**Plugin.** Module `CPRadio` in BreachSolverNative 0.2.4 (`mods/breach-solver/native/src/Radio.cpp`): one hook on
+`PostEvent(ID)`. For events a script registered with `Watch(eventName)` it adds `AK_EnableGetSourcePlayPosition` (and
+`AK_Duration | AK_EndOfEvent` with a forwarding callback wrapper that drops the added types, so the game's callback
+sees exactly what it asked for) and records playing ID and game object. `Position` = `GetSourcePlayPosition`,
+`Duration` = the `AK_Duration` callback's `fDuration`, `Seek` = `SeekOnEvent(event, object, ms, false, playingID)`.
+Every other sound passes through untouched (one lock-free set lookup). Why the existing plugin: it already has the
+static-native recipe that works on 2.51, the address resolver and the build guard (`check-addresses.py` now also
+verifies the four Wwise entries by their decorated names), and CPModLog lives there; a second DLL would duplicate all
+of that. The Wwise hashes are optional: if one is missing (another game version), only CPRadio switches off.
+
+**Self-test (main menu, 2026-12-13, game 2.51).** A temporary script registered
+`mus_radio_01_att_rock_heaven_ho`, started it with `AudioSystem.Play`, then: position 5.9 s and length 184.0 s after
+6 s; `Seek(90 s)` accepted, position 92.9 s three seconds later; `Seek(10 s)` accepted, 11.9 s two seconds later;
+after `Stop` the instance is gone (-1). The game's callback was wrapped (game flags 25 -> 1048601), the event ID
+from the game matched FNV-1 of the lower-case name, and the game shut down cleanly.
+
+**Script side.** `Seek.reds` (`CBXSeek`) wraps the natives behind `@if(ModuleExists("CPRadio"))` and has an
+`@if(!...)` twin that answers "unknown", so Choombox compiles and runs without the plugin. `CBXService.EnsureCatalog`
+registers all catalog tracks once (`WatchCatalog`). The menu reads position and length on open and on every
+director tick (0.5 s while open), shows the bar only when the plugin is ready and a track is known, grey (Disabled,
+"length not known yet") when the song started before registration. A press on the bar starts a drag with the 0.2.1
+mouse capture; the knob and its time follow the cursor; the release seeks once (`CBXRadioLogic.SeekTarget`, never
+later than 1 s before the end). Pure helpers (`BarFraction`, `SeekTarget`, `TrackFraction`, `FormatTime`) are
+mirrored in `tests/choombox_ref.py`.
+
+**Open (owner test):** the game's radio station keeps its own idea of the song's progress for tuning in mid-song;
+whether it follows a seek (tune away and back after a seek) and whether the next song still starts when the sound
+ends is unverified. The bar for the Radioport and the metro is unverified too (same Wwise path expected).
+
+### B. Game-native look (issue #14)
+
+Studied the game's own widgets (WolvenKit CLI: `settings_main.inkwidget`, `settings.inkstyle`, `main_colors.inkstyle`,
+`dialogs_popups.inkstyle`, `vehicles_radio.inkwidget`, `atlas_shapes_sync.inkatlas`):
+
+- **Settings rows and selectors:** `cell_bg` fill bound to `Button.bgColor` / `Button.bgOpacity` and `cell_fg` frame
+  bound to `Button.frameColor` / `Button.frameOpacity` (style `settings.inkstyle`); labels `Button.textColorB`
+  (SupRed) / `Button.textColor` (Blue). States: Default (dark fill, red frame 0.3), Hover (FaintBlue fill, Blue
+  frame, label turns blue), Press (stronger), Selected (ActiveBlue frame), Disabled (grey).
+- **Slider** (`settingsSelectorInt`): thin line, knob = `cell_bg` (`Button.knobBgColor`) + `cell_fg`
+  (`Button.knobFrameColor`) with the value text inside; `arrow_rect_fg` / `arrow_rect_bg` arrows tinted
+  `MainColors.PanelBlue`.
+- **Category header** (`settingsCategory`): band `Fullscreen_PrimaryBackgroundDark` 0.4, 3 px `MildBlue` line on
+  top, white label at 0.6.
+- **Scrollbar:** 8 px track `DarkRed` 0.4, handle `Red`.
+- **Radio list item** (`vehicles_radio.inkwidget`): `rect_shape_fg` border in Blue at 0.5 and four 4x34 bars
+  (`IconPart1..4`, animated) next to the playing station.
+
+| Before (0.2.1) | After (0.3.0) |
+|---|---|
+| Flat `inkRectangle` boxes in Codeware theme colours, own hover (opacity +0.3) | The game's `cell_bg` / `cell_fg` atlas parts with the Settings style states (Default / Hover / Press / Selected / Disabled) |
+| One "now playing" text line | Receiver line, station (large, cyan), track (red), equaliser bars |
+| MODE button, NEXT / UP / DOWN buttons, position text | `<` MODE `>` selector, NEXT TRACK under PLAY / STOP, list header with position, Settings scrollbar (click = page) |
+| 20 volume cells, - / +, % text | Settings slider with the value in the knob, `<` `>` arrows (same 5 % steps, same mouse capture and deferred save) |
+| No seek | Track bar (Settings slider look) with the elapsed time in the knob and the total time |
+| Rows: flat red highlight on the cursor | Station = category band with accent line and expand arrow; track = indent line; cursor = Settings hover fill and frame; playing = Selected (cyan) title and equaliser |
+| Two fixed hint lines | The game's button hints (Select, Close) and one description line for the control under the cursor |
+
+Kept: F7 and the radio-key menu, PLAY / STOP, volume, track state cycle (ON green, VIP gold, OFF grey), weights,
+keyboard / gamepad navigation, the caches (a hover redraws two rows). The list shows 12 rows (was 14).
+
+**Not reused as library widgets, and why:** the Settings selectors and sliders (`settingsSelectorInt` etc.) come with
+controllers (`SettingsSelectorController*`) that bind to a `ConfigVar` and write user settings themselves (the issue
+#20 rule forbids settings writes inside menu callbacks), and their 900 px rows do not fit a popup. Instead the same
+atlas parts, style sheet, properties and states are used on our own widgets. Reused as they are: Codeware's
+`InGamePopupHeader` / `InGamePopupFooter` (the game's notification plate and vignette) and the game's
+`buttonhints.inkwidget` (through Codeware's `ButtonHintsManager`).
+
+**Unverified in game:** that style states set on a parent canvas reach the bound children (Codeware's `PopupButton`
+relies on it), the arrow mirroring (`inkBrushMirrorType.Horizontal`), the 90 degree rotation of the expand arrow, the
+equaliser animation while the game is paused, and the hint label `UI-UserActions-Select`.
+
+**Checked:** redscript 0.5.32 and 1.0.5, each with and without the plugin's `.reds`, with all repository mods
+(better-hacking, ssf and loot-and-crafting from the last commit) plus Codeware 1.22, ArchiveXL, TweakXL, Mod Settings:
+0.5.32 0 errors (warnings only in Codeware and netwatch-bypass), 1.0.5 48 errors, all in Codeware / Mod Settings
+sources (baseline), 0 in our files; a probe error in a Choombox file was reported (bodies are type-checked). 59
+Python tests.
+
+**In-game test checklist (0.3.0, Debug log on, plugin 0.2.4 deployed):**
+
+1. Log after loading a save: `track bar: CPRadio 0.2.4: ready; ... track events registered` with about 195-200
+   events, and `BreachSolverNative.log` shows `radio: hook on AK::SoundEngine::PostEvent installed`.
+2. Car radio: let a new song start, open the menu: the bar shows elapsed / total, the knob moves every half second.
+3. Drag the knob to the middle and release: the song jumps there (debug line `seek ... ok`). Click near the end: it
+   jumps to at most one second before the end; when the song ends, the next song starts as usual.
+4. After a seek, tune to another station and back (TUNE): at which position does the song continue? (Tells whether
+   the game's station clock follows a seek.)
+5. Radioport on foot: same as 2 and 3.
+6. A song that was already playing when the save loaded: grey bar, description "length not known yet"; the next song
+   works.
+7. Without the plugin (move `red4ext/plugins/BreachSolverNative` out): the menu opens, no bar, no errors.
+8. Look: buttons, rows and sliders look like the Settings menu (red at rest, cyan on hover), station headers have the
+   dark band, the scrollbar pages on click, the equaliser bounces next to the playing station and track, the hints at
+   the bottom show Select and Close, the description line follows the hovered control.
+9. Everything from the 0.2.0 checklist still works (radio key, PLAY / STOP, volume drag with capture, F7, weights,
+   track state cycle, keyboard / controller).
+
 ## Implementation notes (v0.2.0, issue #14 owner requests)
 
 Three requests after the first in-game test: the radio key opens Choombox, a PLAY / STOP button, a volume bar.
@@ -419,7 +540,7 @@ too wide. Changes in `Menu.reds`, `Director.reds`, `Service.reds`, `Codec.reds`:
   playlist calls (`RequestSongOnPlaylist`, `GetPlaylistSongs`, `GetPlaylistCurrentSong`), plus generic Wwise `Play`,
   `Stop`, `Switch`, `Parameter`, `GlobalParameter`. Nothing reads or sets a playback position or length. The position
   lives in the audio engine; a seek would need a native (RED4ext) plugin that calls Wwise. Not built; the UI is left
-  out on purpose.
+  out on purpose. **Superseded in 0.3.0:** the plugin route works, see "Implementation notes (v0.3.0)".
 - Checked: redscript 0.5.32 with all mods in the repository plus Codeware 1.22, Mod Settings 0.2.38, TweakXL,
   ArchiveXL (with and without Red File System): 0 errors; 1.0.5: 0 errors in mod paths (the dependency sources have
   their known errors, which do not stop body checks of the mod: a probe error was reported). 44 Python tests.

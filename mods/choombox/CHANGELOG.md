@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- **Track bar with seek (issue #21):** the menu shows the playing song's elapsed and total time; click or drag the bar
+  to jump within the song (the drag captures the mouse like the volume slider; one seek on release). Needs the
+  optional native plugin BreachSolverNative 0.2.4 (breach-solver mod), whose new module `CPRadio` asks the game's
+  sound engine (Wwise) for the position and length and seeks there. Without the plugin the bar is hidden; the mod
+  compiles and runs as before. The catalog registers every radio track with the plugin once it is built (log line
+  "track bar: ...").
+- **Game-native menu look:** rebuilt like the game's Settings menu. Buttons, rows, sliders and arrows use the game's
+  own atlas parts (`cell_bg` / `cell_fg`, `arrow_rect_*`) and the Settings style sheet with its states (red at rest,
+  cyan on hover / press, grey when disabled), the list header looks like a Settings category, the scrollbar like the
+  Settings scrollbar, and the playing station/track shows the game's equaliser bars. The bottom shows the game's
+  button hints (Select, Close) and a line that explains the control under the cursor (replaces the two fixed hint
+  lines).
+- Layout: now playing (receiver, station, track) with PLAY / STOP and NEXT TRACK at the top, then the track bar, then
+  the mode selector (< MODE >) and the volume slider (Settings-style knob with the value) side by side, then the list
+  (12 rows) with a scrollbar (the UP / DOWN buttons are gone; mouse wheel and scrollbar clicks scroll).
+- The volume bar's 20 cells became a slider (still in the setting's 5 % steps); the volume keeps the 0.2.1 mouse
+  capture and the deferred save.
+- Station weight uses < > arrows; the track state button keeps its colours (ON green, VIP gold, OFF grey).
+
 ## 0.2.1 (unreleased)
 
 - **Volume drag keeps control (mouse capture, issue #14):** once the mouse button is pressed on a volume cell, the bar
