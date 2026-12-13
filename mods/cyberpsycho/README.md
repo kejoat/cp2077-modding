@@ -7,10 +7,11 @@ cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and
 together with a melee arm, eight extra quickslot keys, healing items that no longer block each other, and automatic
 Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.1.4, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
-slider (the face always stays vanilla). 0.1.2 and 0.1.3 are **not yet tested in the game**.
+slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19).
+0.1.2 to 0.1.4 are **not yet tested in the game**.
 
 ## Features
 

@@ -50,7 +50,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.3 (session start)");
+    CPDebug(this.m_settings, "loaded v0.1.4 (session start)");
   }
 
   public func OnDetach() {
@@ -276,7 +276,7 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
   let result: Bool = wrappedMethod(evt);
   let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerReady(this);
+    CPPost(CPHandoff(this.GetGame(), CPHandOp.PlayerReady, this.GetEntityID()));
   }
   return result;
 }

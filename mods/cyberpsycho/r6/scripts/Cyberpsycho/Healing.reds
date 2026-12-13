@@ -377,6 +377,25 @@ public class CPHealing {
     ArrayPush(this.m_regenEffectors, e);
   }
 
+  // A Health regeneration effector ended (hand-over of RevertPoolModifier,
+  // next frame; vanilla already set the base regeneration). With "stack
+  // regenerations" on, the newest regeneration still active is set again.
+  public func OnRegenReverted(player: ref<PlayerPuppet>, s: ref<CPSettings>, e: ref<ModifyStatPoolModifierEffector>) {
+    let other: ref<ModifyStatPoolModifierEffector> = this.PopRegenEffector(e);
+    if !IsDefined(other) || !IsDefined(s) || !s.healStackRegen || !IsDefined(player) || !player.IsAttached() {
+      return;
+    }
+    GameInstance
+      .GetStatPoolsSystem(player.GetGame())
+      .RequestSettingModifierWithRecord(
+        Cast<StatsObjectID>(player.GetEntityID()),
+        gamedataStatPoolType.Health,
+        gameStatPoolModificationTypes.Regeneration,
+        other.m_recordId
+      );
+    CPDebug(s, "healing: another regeneration continues");
+  }
+
   // Removes `e` (and dead entries); returns the newest effector still active.
   public func PopRegenEffector(e: ref<ModifyStatPoolModifierEffector>) -> ref<ModifyStatPoolModifierEffector> {
     this.DropRegenEffector(e);
@@ -429,7 +448,7 @@ public func CompleteAction(gameInstance: GameInstance) {
   let sys: ref<CyberpsychoSystem> = CPHealSystemFor(executor);
   let itemData: wref<gameItemData> = this.GetItemData();
   if IsDefined(sys) && IsDefined(itemData) {
-    sys.GetHealing().OnHealUsed(executor as PlayerPuppet, sys.GetSettings(), itemData.GetID(), sys.Now());
+    CPHandHeal(gameInstance, CPHandOp.HealUsed, executor, itemData.GetID(), sys.Now());
   }
 }
 
@@ -445,7 +464,7 @@ public func StartAction(gameInstance: GameInstance) {
   let executor: ref<GameObject> = this.GetExecutor();
   let sys: ref<CyberpsychoSystem> = CPHealSystemFor(executor);
   if IsDefined(sys) {
-    sys.GetHealing().OnHealUsed(executor as PlayerPuppet, sys.GetSettings(), itemData.GetID(), sys.Now());
+    CPHandHeal(gameInstance, CPHandOp.HealUsed, executor, itemData.GetID(), sys.Now());
   }
 }
 
@@ -458,7 +477,7 @@ public final func AssignItemToHotkey(newID: ItemID, hotkey: EHotkey) {
   let player: ref<PlayerPuppet> = this.m_owner as PlayerPuppet;
   let sys: ref<CyberpsychoSystem> = CPHealSystemFor(player);
   if IsDefined(sys) {
-    sys.GetHealing().OnHealHotkeyChanged(player, sys.GetSettings(), sys.Now());
+    CPHandHeal(player.GetGame(), CPHandOp.HotkeyChanged, player, ItemID.None(), 0.0);
   }
 }
 
@@ -472,32 +491,24 @@ protected func ActionOn(owner: ref<GameObject>) {
     && Equals(this.m_modType, gameStatPoolModificationTypes.Regeneration) {
     let sys: ref<CyberpsychoSystem> = CPHealSystemFor(owner);
     if IsDefined(sys) {
-      sys.GetHealing().PushRegenEffector(this);
+      CPHandRegen(owner.GetGame(), CPHandOp.RegenOn, owner, this);
     }
   }
 }
 
+// 0.1.4 (issue #19): effectors run on the game's worker threads, so the end
+// of a regeneration is handed over: vanilla sets the base regeneration here,
+// and the callback sets the other regeneration again next frame
+// (CPHealing.OnRegenReverted).
 @wrapMethod(ModifyStatPoolModifierEffector)
 private final func RevertPoolModifier(gameInstance: GameInstance) {
+  wrappedMethod(gameInstance);
   if Equals(this.m_poolType, gamedataStatPoolType.Health)
     && Equals(this.m_modType, gameStatPoolModificationTypes.Regeneration) {
     let owner: ref<GameObject> = this.m_owner;
     let sys: ref<CyberpsychoSystem> = CPHealSystemFor(owner);
     if IsDefined(sys) {
-      let other: ref<ModifyStatPoolModifierEffector> = sys.GetHealing().PopRegenEffector(this);
-      if IsDefined(other) && sys.GetSettings().healStackRegen && owner.IsAttached() {
-        GameInstance
-          .GetStatPoolsSystem(gameInstance)
-          .RequestSettingModifierWithRecord(
-            Cast<StatsObjectID>(owner.GetEntityID()),
-            gamedataStatPoolType.Health,
-            gameStatPoolModificationTypes.Regeneration,
-            other.m_recordId
-          );
-        CPDebug(sys.GetSettings(), "healing: another regeneration continues");
-        return;
-      }
+      CPHandRegen(gameInstance, CPHandOp.RegenOff, owner, this);
     }
   }
-  wrappedMethod(gameInstance);
 }

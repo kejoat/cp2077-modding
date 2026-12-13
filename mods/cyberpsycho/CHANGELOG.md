@@ -2,6 +2,22 @@
 
 # Changelog
 
+## 0.1.4 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- The healing hooks (MaxDoc / Bounce Back completion, Blood Pump start, healing hotkey change), the Health
+  regeneration effector hooks and the player's spawn event may run on worker threads (effectors, item action
+  listeners, entity events). They changed the charges, the list of running regenerations and the regeneration stat
+  modifier right there. Now they hand the item, the time or the effector to a callback of their own
+  (`Handoff.reds`), which does the same work one frame later.
+- Overlapping regenerations: when one ends, vanilla now sets the base regeneration first and the mod sets the other
+  regeneration again one frame later (before: vanilla was skipped). "Keep the other healing effects" is unchanged
+  (that hook only reads the setting).
+- New `tests/test_thread_audit.py`. Session start line says `loaded v0.1.4`.
+
 ## 0.1.3 (unreleased)
 
 No eyes/face slot slider (owner decision 2026-12-13, issue #17). Compile-checked; not yet tested in the game.
