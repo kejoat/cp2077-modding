@@ -19,6 +19,10 @@ DLL contains as a code immediate and checks it against the game's database:
      in Addresses.hpp because the SDK has no constant for them) must exist in
      the database, in the right section (Func -> .text, Vtbl -> .rdata,
      Ptr -> not .text).
+  5. Every RADIO hash (optional Wwise functions for CPRadio, BSN_RADIO_HASHES)
+     must exist in the database, in .text, and its entry's "secondary hash"
+     must be the SHA-256 of the MSVC decorated name listed next to it: that
+     proves the hash is exactly that function with that signature.
 
 With --report-only (no lists) it just reports the SDK hashes of any DLL and
 which of them the database lacks, e.g. to vet a third-party plugin.
@@ -30,6 +34,7 @@ Standard library only. Run with: python -I check-addresses.py --help
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -120,23 +125,25 @@ def find_hashes(data: bytes, sections, hashes: dict[str, int]) -> tuple[dict[str
 
 # ---- address database ----
 
-def read_address_db(path: Path) -> dict[int, int]:
-    """Returns {hash: segment} from cyberpunk2077_addresses.json."""
+def read_address_db(path: Path) -> tuple[dict[int, int], dict[int, str]]:
+    """Returns {hash: segment} and {hash: secondary hash} from cyberpunk2077_addresses.json."""
     try:
         with path.open("r", encoding="utf-8") as handle:
             doc = json.load(handle)
     except (OSError, ValueError) as exc:
         fail_usage(f"cannot read {path}: {exc}")
     result: dict[int, int] = {}
+    secondary: dict[int, str] = {}
     for entry in doc.get("Addresses", []):
         try:
             segment = int(str(entry["offset"]).split(":", 1)[0], 16)
             result[int(entry["hash"])] = segment
+            secondary[int(entry["hash"])] = str(entry.get("secondary hash", "")).lower()
         except (KeyError, ValueError):
             continue
     if not result:
         fail_usage(f"no addresses in {path}")
-    return result
+    return result, secondary
 
 
 # ---- plugin lists ----
@@ -149,6 +156,18 @@ def read_own(path: Path) -> dict[str, tuple[int, str]]:
         fail_usage(f"BSN_OWN_HASHES not found in {path}")
     entries = re.findall(r"X\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(Func|Ptr|Vtbl)\s*\)", match.group(1))
     return {name: (int(value, 0), kind) for name, value, kind in entries}
+
+
+def read_radio(path: Path) -> dict[str, tuple[int, str, str]]:
+    """Parses the BSN_RADIO_HASHES X-macro: {name: (hash, kind, decorated name)}."""
+    text = path.read_text(encoding="utf-8")
+    match = re.search(r"#define\s+BSN_RADIO_HASHES\(X\)((?:[^\n]*\\\n)*[^\n]*)", text)
+    if not match:
+        return {}
+    body = match.group(1).replace("\\\n", " ")
+    entries = re.findall(
+        r'X\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(Func|Ptr|Vtbl)\s*,\s*"([^"]+)"\s*\)', body)
+    return {name: (int(value, 0), kind, decorated) for name, value, kind, decorated in entries}
 
 
 def read_lists(path: Path) -> dict[str, dict[str, str]]:
@@ -190,7 +209,7 @@ def main() -> int:
     hashes, kinds = read_sdk(args.sdk_include)
     data, sections = read_pe_sections(args.dll)
     in_text, elsewhere = find_hashes(data, sections, hashes)
-    db = read_address_db(addresses)
+    db, secondary = read_address_db(addresses)
 
     print(f"address check: {args.dll.name}")
     print(f"  SDK: {len(hashes)} hash constants; database: {len(db)} addresses ({addresses.name})")
@@ -268,6 +287,20 @@ def main() -> int:
         else:
             own_ok += 1
     print(f"  OWN hashes (game addresses used directly): {own_ok}/{len(own)} present in the right section")
+
+    radio = read_radio(args.lists)
+    radio_ok = 0
+    for name, (value, kind, decorated) in radio.items():
+        segment = db.get(value)
+        if segment is None:
+            errors.append(f"{name} ({value}): RADIO hash MISSING in the address database")
+        elif segment not in wanted[kind]:
+            errors.append(f"{name} ({value}): RADIO {kind} in {SEGMENT_NAMES.get(segment, segment)}")
+        elif secondary.get(value) != hashlib.sha256(decorated.encode("ascii")).hexdigest():
+            errors.append(f"{name} ({value}): the database entry is not {decorated} (secondary hash differs)")
+        else:
+            radio_ok += 1
+    print(f"  RADIO hashes (Wwise, optional at runtime): {radio_ok}/{len(radio)} present, signature-checked")
     print(f"  VTABLE routes used: {sum(1 for n in in_text if n in vtable)}, STUB routes used: "
           f"{sum(1 for n in in_text if n in stub)}")
     if errors:

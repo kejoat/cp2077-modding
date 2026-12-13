@@ -26,6 +26,8 @@
 //          build check verifies them against the database too. Kind Vtbl must
 //          point into .rdata, Ptr outside .text. They build native static
 //          functions the way the game does (see Main.cpp, CreateStaticNative).
+// RADIO:   like OWN, but optional (CPRadio only, see below): preflighted
+//          separately, a missing one disables CPRadio instead of the plugin.
 
 #pragma once
 
@@ -74,6 +76,22 @@
     X(RttiFunction_ctor, 3595897725, Func)                \
     X(NativeStaticFunction_vtbl, 3646229589, Vtbl)        \
     X(NativeHandlerCount, 4107604748, Ptr)
+
+// RADIO: Audiokinetic Wwise sound engine functions (linked statically into the
+// game) used by the CPRadio natives (Radio.cpp). Optional: when one is missing
+// or outside .text, only CPRadio is disabled (its natives then report
+// "unavailable"); the rest of the plugin loads as usual. The last field is the
+// function's MSVC decorated name. RED4ext's address database stores the
+// SHA-256 of that name as the entry's "secondary hash", and check-addresses.py
+// verifies it, so each hash is known to be exactly this function with exactly
+// this signature (a Wwise update that changes a signature changes the name,
+// hence the hash: the entry goes missing and CPRadio switches itself off).
+#define BSN_RADIO_HASHES(X)                                                                                        \
+    X(Wwise_PostEvent, 2586650354, Func,                                                                           \
+      "?PostEvent@SoundEngine@AK@@YAII_KIP6AXW4AkCallbackType@@PEAUAkCallbackInfo@@@ZPEAXIPEAUAkExternalSourceInfo@@I@Z") \
+    X(Wwise_SeekOnEvent, 63640013, Func, "?SeekOnEvent@SoundEngine@AK@@YA?AW4AKRESULT@@I_KH_NI@Z")               \
+    X(Wwise_GetSourcePlayPosition, 4166718949, Func, "?GetSourcePlayPosition@SoundEngine@AK@@YA?AW4AKRESULT@@IPEAH_N@Z") \
+    X(Wwise_GetIDFromString, 1161105019, Func, "?GetIDFromString@SoundEngine@AK@@YAIPEBD@Z")
 // clang-format on
 
 namespace bsn::addr
@@ -110,6 +128,17 @@ enum class Own : std::uint32_t
 #undef BSN_OWN_ENUM
 };
 std::uintptr_t ResolveOwn(Own aHash) noexcept;
+
+// RADIO hashes (optional group, see BSN_RADIO_HASHES). PreflightRadio checks
+// all of them without side effects; ResolveRadio returns 0 for a missing one.
+enum class Radio : std::uint32_t
+{
+#define BSN_RADIO_ENUM(aName, aValue, aKind, aDecorated) aName = aValue##u,
+    BSN_RADIO_HASHES(BSN_RADIO_ENUM)
+#undef BSN_RADIO_ENUM
+};
+bool PreflightRadio(std::string& aProblems) noexcept;
+std::uintptr_t ResolveRadio(Radio aHash) noexcept;
 
 // Optional sink for warnings from the resolver (set by Main.cpp).
 using LogSink = void (*)(const char* aText);

@@ -202,6 +202,15 @@ compilation by the DLL, so a mod detects it with `@if(ModuleExists("CPModLog"))`
 1.0.5) and keeps a fallback in an `@if(!ModuleExists("CPModLog"))` twin; without the DLL the module does not exist and
 only the fallback is compiled. See `red4ext/plugins/BreachSolverNative/CPModLog.reds` for an example.
 
+### CPRadio (radio track position and seek, plugin 0.2.4)
+
+Module `CPRadio`, class `CPRadioNative`: `Watch(eventName)`, `Position(eventName)` and `Duration(eventName)` in ms
+(-1 = unknown), `Seek(eventName, positionMs)`, `Status()` (0 = ready). It reads and sets the playback position of a
+Wwise event the game plays (used by the choombox mod for its track bar). Like CPModLog, the declarations
+(`red4ext/plugins/BreachSolverNative/CPRadio.reds`) are added by the DLL, so use `@if(ModuleExists("CPRadio"))`. Only
+events registered with `Watch` before they start are tracked. On a game version whose Wwise addresses RED4ext does
+not know, `Status()` is 1 and the calls return -1 / false.
+
 ## License
 
 AGPL-3.0-or-later (see the repository's `LICENSE`). Parts derived from Breach Protocol Autosolver are also under the

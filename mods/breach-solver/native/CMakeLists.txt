@@ -2,13 +2,14 @@
 # Copyright (C) 2026 Johannes Skalla
 #
 # BreachSolverNative: RED4ext plugin for breach-solver (auto-solve backend) plus
-# the generic CPModLog file logger. Build with native/build.ps1 (MSVC, x64).
+# the generic CPModLog file logger and the CPRadio natives (Wwise playback
+# position and seek, used by choombox). Build with native/build.ps1 (MSVC, x64).
 # RED4ext.SDK (MIT) is fetched at configure time; pass
 # -DFETCHCONTENT_SOURCE_DIR_RED4EXT_SDK=<checkout> to use a local checkout.
 
 cmake_minimum_required(VERSION 3.21)
 
-project(BreachSolverNative VERSION 0.2.3 LANGUAGES CXX)
+project(BreachSolverNative VERSION 0.2.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +46,8 @@ add_library(BreachSolverNative SHARED
   src/ModLog.hpp
   src/Pattern.cpp
   src/Pattern.hpp
+  src/Radio.cpp
+  src/Radio.hpp
   src/Signatures.hpp
 )
 

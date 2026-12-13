@@ -2,6 +2,15 @@
 
 # Changelog
 
+## Native plugin 0.2.4 (unreleased)
+
+- **New module `CPRadio`** (class `CPRadioNative`: `Watch`, `Position`, `Duration`, `Seek`, `Status`, `StatusText`,
+  `Version`) for the choombox track bar (issue #21): playback position, length and seek of Wwise events through one
+  hook on the sound engine's `PostEvent`. Optional: if the Wwise addresses are missing from RED4ext's database (another
+  game version), only CPRadio reports "unavailable"; auto-solve and CPModLog are unaffected.
+- Build guard: `check-addresses.py` also checks the four Wwise addresses against their decorated function names.
+- Self-tested in the main menu of 2.51 (position, length, seek forward and back). See DESIGN.md.
+
 ## 0.2.3 (unreleased)
 
 Native plugin 0.2.3: script calls now reach the plugin on 2.51 (issues #2, #18).

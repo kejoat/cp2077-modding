@@ -667,3 +667,35 @@ LOADER hashes (fail-soft unload if one is missing), and `check-addresses.py` che
 `SelectCell` was entered and refused the null controller ("object is not a gameuiHackingMinigameLogicController"),
 so the auto-solve native is reachable the same way. The other mods' CPModLog files appeared in the same run. A real
 breach with auto-solve is still to be tested.
+
+## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
+
+The plugin hosts a third script module, `CPRadio` (class `CPRadioNative`, `src/Radio.cpp`,
+`red4ext/plugins/BreachSolverNative/CPRadio.reds`): playback position, length and seek for Wwise events, used by the
+choombox mod's track bar. It lives in this plugin, not in a new DLL, because the plugin already has what any native
+for 2.51 needs: the static-native recipe that works on 2.51, the address resolver, the build-time address guard and
+the CPModLog file log. A second DLL would duplicate all of it (and the SDK's address pitfalls).
+
+**Addresses.** RED4ext's database stores the SHA-256 of each function's MSVC decorated name as `secondary hash`.
+The four Wwise functions (`AK::SoundEngine::PostEvent` by ID, `SeekOnEvent` (ms, by ID), `GetSourcePlayPosition`,
+`GetIDFromString`) are listed in `Addresses.hpp` as RADIO hashes together with their decorated names;
+`check-addresses.py` fails the build unless each hash exists, lies in `.text` and its secondary hash equals SHA-256 of
+that name (a negative test with one wrong parameter type failed as intended). At runtime RADIO hashes are optional:
+`PreflightRadio` runs after the main preflight; a missing one only sets CPRadio's status to 1 (unavailable), the
+natives are still registered (their `.reds` is always added) and return -1 / false.
+
+**Mechanism.** One RED4ext hook (`sdk->hooking->Attach`) on `PostEvent(ID)`. Events registered with `Watch(name)` (a
+lock-free 1024-slot set; the name is hashed with the game's `GetIDFromString`, cross-checked once against FNV-1 of
+the lower-case name) get `AK_EnableGetSourcePlayPosition` and `AK_Duration | AK_EndOfEvent`. The game's callback is
+replaced by one of eight forwarding wrappers (one per game callback and added-bit set) that records length and end and
+passes every callback type the game asked for to the game's function with the game's cookie; added types are not
+forwarded. With no game callback our own records only. Up to 64 live instances (playing ID, game object, length,
+ended) under an SRW lock. `Position` = `GetSourcePlayPosition(playingID)`, `Duration` = `fDuration`, `Seek` =
+`SeekOnEvent(event, gameObject, ms, false, playingID)`. Unwatched events cost one set lookup. The DLL pins itself
+(`GET_MODULE_HANDLE_EX_FLAG_PIN`) so a late Wwise callback never reaches unmapped code; the hook is detached at
+unload.
+
+**Self-test (main menu, 2.51, 2026-12-13):** watch `mus_radio_01_att_rock_heaven_ho`, `AudioSystem.Play`: position
+5.9 s, length 184.0 s after 6 s; `Seek(90 s)` = AKRESULT 1, position 92.9 s 3 s later; `Seek(10 s)` = 1, 11.9 s 2 s
+later; after `Stop` -1. Log: "watched event 4273305686 started: playing id 19, flags 25 -> 1048601, game callback
+wrapped". The game ran and shut down normally.

@@ -54,8 +54,11 @@ struct StubEntry
 #define BSN_VTABLE_ENTRY(aName, aSlot) {H::aName, #aName, aSlot},
 #define BSN_STUB_ENTRY(aName) {H::aName, #aName},
 #define BSN_OWN_ENTRY(aName, aValue, aKind) {aValue##u, #aName, Kind::aKind},
+#define BSN_RADIO_ENTRY(aName, aValue, aKind, aDecorated) {aValue##u, #aName, Kind::aKind},
 constexpr LoaderEntry kLoader[] = {BSN_LOADER_HASHES(BSN_LOADER_ENTRY)};
 constexpr LoaderEntry kOwn[] = {BSN_OWN_HASHES(BSN_OWN_ENTRY)};
+constexpr LoaderEntry kRadio[] = {BSN_RADIO_HASHES(BSN_RADIO_ENTRY)};
+#undef BSN_RADIO_ENTRY
 constexpr VtableEntry kVtable[] = {BSN_VTABLE_ROUTES(BSN_VTABLE_ENTRY)};
 constexpr StubEntry kStubs[] = {BSN_STUB_ROUTES(BSN_STUB_ENTRY)};
 #undef BSN_LOADER_ENTRY
@@ -317,6 +320,45 @@ std::uintptr_t ResolveOwn(Own aHash) noexcept
         return 0;
     const auto address = LoaderResolve(entry->hash);
     return address && OwnKindMatches(entry->kind, address) ? address : 0;
+}
+
+bool PreflightRadio(std::string& aProblems) noexcept
+{
+    try
+    {
+        aProblems.clear();
+        if (!LoaderResolver())
+        {
+            aProblems = "RED4ext_ResolveAddress not found";
+            return false;
+        }
+        for (const auto& entry : kRadio)
+        {
+            const auto address = LoaderResolve(entry.hash);
+            if (address == 0)
+                aProblems += std::string(aProblems.empty() ? "" : ", ") + entry.name + " missing";
+            else if (!OwnKindMatches(entry.kind, address))
+                aProblems += std::string(aProblems.empty() ? "" : ", ") + entry.name + " outside its section";
+        }
+        return aProblems.empty();
+    }
+    catch (...)
+    {
+        aProblems = "radio preflight failed";
+        return false;
+    }
+}
+
+std::uintptr_t ResolveRadio(Radio aHash) noexcept
+{
+    for (const auto& entry : kRadio)
+    {
+        if (entry.hash != static_cast<std::uint32_t>(aHash))
+            continue;
+        const auto address = LoaderResolve(entry.hash);
+        return address && OwnKindMatches(entry.kind, address) ? address : 0;
+    }
+    return 0;
 }
 
 std::string SelfTest() noexcept

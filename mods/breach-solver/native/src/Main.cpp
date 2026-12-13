@@ -6,6 +6,7 @@
 // compilation, so the declarations exist exactly when the natives do:
 //   module BreachSolver.Native: BreachSolverNative.Status/StatusText/Version/SelectCell
 //   module CPModLog:            CPLog.Write/Version (generic file log for all project mods)
+//   module CPRadio:             CPRadioNative.* (Wwise position/length/seek, Radio.cpp)
 // The plugin declares itself runtime-independent: it loads on every game
 // version. CPLog works everywhere; SelectCell fails closed unless the exact
 // supported game build is running (see BreachInput.cpp).
@@ -26,6 +27,7 @@
 #include "Addresses.hpp"
 #include "BreachInput.hpp"
 #include "ModLog.hpp"
+#include "Radio.hpp"
 
 #include <RED4ext/RED4ext.hpp>
 #include <RED4ext/RTTITypes.hpp>
@@ -45,6 +47,7 @@ namespace
 {
 constexpr const char* kNativeClassName = "BreachSolver.Native.BreachSolverNative";
 constexpr const char* kLogClassName = "CPModLog.CPLog";
+constexpr const char* kRadioClassName = "CPRadio.CPRadioNative";
 constexpr const char* kModLogName = "BreachSolverNative";
 
 // An abstract native script class with static functions only. Unlike the SDK's
@@ -85,8 +88,10 @@ struct AbstractNativeClass : RED4ext::CClass
 // preflight), not by a global constructor while the DLL loads, and never destroyed.
 alignas(AbstractNativeClass) unsigned char gNativeStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gLogStorage[sizeof(AbstractNativeClass)];
+alignas(AbstractNativeClass) unsigned char gRadioStorage[sizeof(AbstractNativeClass)];
 AbstractNativeClass* gNativeClass = nullptr;
 AbstractNativeClass* gLogClass = nullptr;
+AbstractNativeClass* gRadioClass = nullptr;
 
 RED4ext::v1::PluginHandle gHandle = nullptr;
 const RED4ext::v1::Sdk* gSdk = nullptr;
@@ -243,6 +248,78 @@ void Log_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::C
     NoteScriptCall("CPLog.Version");
     if (aOut)
         *aOut = RED4ext::CString(BSN_VERSION);
+}
+
+// ---- CPRadio (Wwise position, length, seek; see Radio.hpp) ----
+
+void Radio_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Version");
+    if (aOut)
+        *aOut = RED4ext::CString(BSN_VERSION);
+}
+
+void Radio_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Status");
+    if (aOut)
+        *aOut = static_cast<int32_t>(bsn::radio::GetStatus());
+}
+
+void Radio_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.StatusText");
+    if (aOut)
+        *aOut = RED4ext::CString(bsn::radio::GetStatusText().c_str());
+}
+
+void Radio_Watch(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString eventName;
+    RED4ext::GetParameter(aFrame, &eventName);
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Watch");
+    const bool ok = bsn::radio::Watch(eventName.c_str());
+    if (aOut)
+        *aOut = ok;
+}
+
+void Radio_Position(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    RED4ext::CString eventName;
+    RED4ext::GetParameter(aFrame, &eventName);
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Position");
+    const auto ms = bsn::radio::Position(eventName.c_str());
+    if (aOut)
+        *aOut = ms;
+}
+
+void Radio_Duration(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    RED4ext::CString eventName;
+    RED4ext::GetParameter(aFrame, &eventName);
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Duration");
+    const auto ms = bsn::radio::Duration(eventName.c_str());
+    if (aOut)
+        *aOut = ms;
+}
+
+void Radio_Seek(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString eventName;
+    int32_t positionMs = 0;
+    RED4ext::GetParameter(aFrame, &eventName);
+    RED4ext::GetParameter(aFrame, &positionMs);
+    aFrame->code++;
+    NoteScriptCall("CPRadioNative.Seek");
+    const bool ok = bsn::radio::Seek(eventName.c_str(), positionMs);
+    if (aOut)
+        *aOut = ok;
 }
 
 // ---- static functions ----
@@ -408,21 +485,25 @@ void RegisterTypes()
 
     RED4ext::CNamePool::Add(kNativeClassName);
     RED4ext::CNamePool::Add(kLogClassName);
+    RED4ext::CNamePool::Add(kRadioClassName);
     gNativeClass = new (gNativeStorage) AbstractNativeClass(kNativeClassName);
     gLogClass = new (gLogStorage) AbstractNativeClass(kLogClassName);
+    gRadioClass = new (gRadioStorage) AbstractNativeClass(kRadioClassName);
     rtti->RegisterType(gNativeClass);
     rtti->RegisterType(gLogClass);
+    rtti->RegisterType(gRadioClass);
 }
 
 void PostRegisterTypes()
 {
-    if (!gNativeClass || !gLogClass)
+    if (!gNativeClass || !gLogClass || !gRadioClass)
         return;
     auto rtti = RED4ext::CRTTISystem::Get();
     auto scriptable = rtti->GetClass("IScriptable");
     bsn::addr::SetClassVtableSource(scriptable);
     gNativeClass->parent = scriptable;
     gLogClass->parent = scriptable;
+    gRadioClass->parent = scriptable;
     LogInfo(bsn::addr::SelfTest());
 
     CheckStaticRecipe(rtti);
@@ -447,8 +528,37 @@ void PostRegisterTypes()
         Register(log, fn);
     }
     Register(log, AddStatic(log, "Version", &Log_Version, "String"));
+
+    // CPRadio: always registered (its .reds declares them); without the Wwise
+    // addresses or the hook they report "unavailable" (Status != 0).
+    auto& radio = *gRadioClass;
+    Register(radio, AddStatic(radio, "Version", &Radio_Version, "String"));
+    Register(radio, AddStatic(radio, "Status", &Radio_Status, "Int32"));
+    Register(radio, AddStatic(radio, "StatusText", &Radio_StatusText, "String"));
+    {
+        auto fn = AddStatic(radio, "Watch", &Radio_Watch, "Bool");
+        AddParam(fn, "String", "eventName");
+        Register(radio, fn);
+    }
+    {
+        auto fn = AddStatic(radio, "Position", &Radio_Position, "Int32");
+        AddParam(fn, "String", "eventName");
+        Register(radio, fn);
+    }
+    {
+        auto fn = AddStatic(radio, "Duration", &Radio_Duration, "Int32");
+        AddParam(fn, "String", "eventName");
+        Register(radio, fn);
+    }
+    {
+        auto fn = AddStatic(radio, "Seek", &Radio_Seek, "Bool");
+        AddParam(fn, "String", "eventName");
+        AddParam(fn, "Int32", "positionMs");
+        Register(radio, fn);
+    }
     LogInfo("registered statics: BreachSolver.Native " + std::to_string(native.staticFuncs.Size()) +
-            ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()));
+            ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()) + ", CPRadio.CPRadioNative " +
+            std::to_string(radio.staticFuncs.Size()) + "; CPRadio " + bsn::radio::GetStatusText());
 }
 
 std::filesystem::path PluginFolder()
@@ -505,10 +615,14 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         const auto folder = PluginFolder();
         AddScript(folder, L"BreachSolverNative.reds");
         AddScript(folder, L"CPModLog.reds");
+        AddScript(folder, L"CPRadio.reds");
+        // Optional: a missing Wwise address or a failed hook only turns CPRadio off.
+        bsn::radio::Install(aHandle, aSdk);
         LogInfo(std::string("BreachSolverNative ") + BSN_VERSION + " loaded (address preflight passed)");
         break;
     }
     case RED4ext::v1::EMainReason::Unload:
+        bsn::radio::Uninstall(gHandle, gSdk);
         if (const auto hits = bsn::addr::StubHits())
             LogWarn("fail-soft address stubs ran " + std::to_string(hits) + " time(s)");
         break;
@@ -520,7 +634,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"BreachSolverNative";
     aInfo->author = L"cp2077-modding";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 3);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 4);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
