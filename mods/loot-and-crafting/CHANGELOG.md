@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.4.2 (unreleased)
+
+- The eddy-fee tile in the crafting and upgrade screens shows the game's cash icon (`UIIcon.LootingShadow_Cash`; the
+  money record has no icon of its own, so the tile showed an empty "+") and short numbers: up to 999 as is, then 1K,
+  1.2K, 12K, 1.9M (always rounded down; hover shows the exact tooltip). Other ingredient tiles switch to the short form
+  only from 10,000 on, so component counts like 2794 stay exact.
+
 ## 0.4.1 (unreleased)
 
 Settings saves of other mods (issue #23). Compile-checked; not yet tested in the game.

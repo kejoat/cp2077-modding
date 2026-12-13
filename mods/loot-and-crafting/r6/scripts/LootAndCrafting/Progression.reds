@@ -379,14 +379,60 @@ public func LACUpgradeBlockedText() -> String {
   return "Only crafted weapons can be upgraded. Scrap this one to learn its recipe and craft a clean copy.";
 }
 
+// Short counts for the ingredient tiles: up to 999 as is, then 1K, 1.2K,
+// 12K, 999K, 1.9M, 12M, 1.2B (always rounded down, so an owned amount is never
+// shown larger than it is; the tile's colour still says available/missing).
+public func LACShortNumber(n: Int32) -> String {
+  if n < 0 {
+    return "-" + LACShortNumber(-n);
+  }
+  if n < 1000 {
+    return IntToString(n);
+  }
+  if n < 1000000 {
+    return LACShortUnit(n, 1000, "K");
+  }
+  if n < 1000000000 {
+    return LACShortUnit(n, 1000000, "M");
+  }
+  return LACShortUnit(n, 1000000000, "B");
+}
+
+public func LACShortUnit(n: Int32, unit: Int32, suffix: String) -> String {
+  let whole: Int32 = n / unit;
+  if whole >= 10 {
+    return IntToString(whole) + suffix;
+  }
+  let tenth: Int32 = (n % unit) / (unit / 10);
+  if tenth == 0 {
+    return IntToString(whole) + suffix;
+  }
+  return IntToString(whole) + "." + IntToString(tenth) + suffix;
+}
+
+// Other ingredient tiles keep exact numbers unless one reaches 10,000.
+public func LACIngredientCount(n: Int32) -> String {
+  return n >= 10000 ? LACShortNumber(n) : IntToString(n);
+}
+
+// The game's cash icon (the loot window uses it for Eurodollars); Items.money
+// has no icon path of its own, so the tile showed an empty "+".
+public func LACMoneyIcon() -> CName = n"UIIcon.LootingShadow_Cash"
+
 // The crafting screens' ingredient tile reads the quality of the ingredient's
 // record; Items.money has none. For the eddy fee the tile is set up here
-// (same steps as vanilla, rarity bar hidden).
+// (same steps as vanilla, rarity bar hidden, cash icon, short numbers).
 @wrapMethod(IngredientListItemLogicController)
 public final func SetupData(const data: script_ref<IngredientData>, tooltipsManager: wref<gameuiTooltipsManager>, itemAmount: Int32) {
   let d: IngredientData = Deref(data);
   if !IsDefined(d.id) || d.id.GetID() != LACMoneyID() {
     wrappedMethod(data, tooltipsManager, itemAmount);
+    let owned: Int32 = this.m_data.inventoryQuantity;
+    let needed: Int32 = this.m_data.quantity * this.m_itemAmount;
+    if owned >= 10000 || needed >= 10000 {
+      inkTextRef.SetText(this.m_inventoryQuantity, LACIngredientCount(owned));
+      inkTextRef.SetText(this.m_ingredientQuantity, LACIngredientCount(needed));
+    }
     return;
   }
   this.m_data = d;
@@ -397,11 +443,11 @@ public final func SetupData(const data: script_ref<IngredientData>, tooltipsMana
   this.m_root.SetState(this.m_data.hasEnoughQuantity ? n"Default" : n"Unavailable");
   inkWidgetRef.SetVisible(this.m_countWrapper, true);
   inkTextRef.SetLocalizedTextScript(this.m_itemName, this.m_data.id.DisplayName());
-  inkTextRef.SetText(this.m_inventoryQuantity, ToString(this.m_data.inventoryQuantity));
-  inkTextRef.SetText(this.m_ingredientQuantity, ToString(this.m_data.quantity * this.m_itemAmount));
+  inkTextRef.SetText(this.m_inventoryQuantity, LACShortNumber(this.m_data.inventoryQuantity));
+  inkTextRef.SetText(this.m_ingredientQuantity, LACShortNumber(this.m_data.quantity * this.m_itemAmount));
   inkTextRef.SetText(this.m_availability, this.m_data.hasEnoughQuantity ? "available" : "missing");
   inkWidgetRef.SetVisible(this.m_emptyIcon, false);
   inkWidgetRef.SetVisible(this.m_icon, true);
-  InkImageUtils.RequestSetImage(this, this.m_icon, "UIIcon." + this.m_data.id.IconPath());
+  InkImageUtils.RequestSetImage(this, this.m_icon, LACMoneyIcon());
   inkWidgetRef.SetVisible(this.m_itemRarity, false);
 }

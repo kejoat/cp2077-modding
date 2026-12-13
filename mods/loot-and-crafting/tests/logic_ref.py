@@ -584,3 +584,28 @@ def learns_installed_parts(learn_on: bool, parts_on: bool, weapon: bool) -> bool
 def snapshot_changed(last: str, now: str) -> bool:
     """LACSnapshotChanged (issue #23): the Mod Settings listener acts only when this mod's own values changed."""
     return last != now
+
+
+# Mirrors LACShortNumber / LACShortUnit / LACIngredientCount (Progression.reds).
+def short_unit(n: int, unit: int, suffix: str) -> str:
+    whole = n // unit
+    if whole >= 10:
+        return f"{whole}{suffix}"
+    tenth = (n % unit) // (unit // 10)
+    return f"{whole}{suffix}" if tenth == 0 else f"{whole}.{tenth}{suffix}"
+
+
+def short_number(n: int) -> str:
+    if n < 0:
+        return "-" + short_number(-n)
+    if n < 1000:
+        return str(n)
+    if n < 1_000_000:
+        return short_unit(n, 1000, "K")
+    if n < 1_000_000_000:
+        return short_unit(n, 1_000_000, "M")
+    return short_unit(n, 1_000_000_000, "B")
+
+
+def ingredient_count(n: int) -> str:
+    return short_number(n) if n >= 10000 else str(n)

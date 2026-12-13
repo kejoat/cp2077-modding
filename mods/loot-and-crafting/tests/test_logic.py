@@ -957,3 +957,30 @@ class CraftingFirst030(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShortNumberTests(unittest.TestCase):
+    def test_examples_from_the_owner(self):
+        from logic_ref import short_number
+        cases = {0: "0", 999: "999", 1000: "1K", 1250: "1.2K", 3906: "3.9K", 9999: "9.9K", 12345: "12K",
+                 999999: "999K", 1925443: "1.9M", 5000000: "5M", 12500000: "12M", 2100000000: "2.1B"}
+        for n, text in cases.items():
+            self.assertEqual(short_number(n), text, n)
+
+    def test_never_rounds_up(self):
+        from logic_ref import short_number
+        self.assertEqual(short_number(1999), "1.9K")
+        self.assertEqual(short_number(9_999_999), "9.9M")
+
+    def test_other_tiles_stay_exact_below_10000(self):
+        from logic_ref import ingredient_count
+        self.assertEqual(ingredient_count(2794), "2794")
+        self.assertEqual(ingredient_count(12000), "12K")
+
+    def test_reds_matches_reference(self):
+        import pathlib
+        src = (pathlib.Path(__file__).resolve().parents[1] / "r6/scripts/LootAndCrafting/Progression.reds").read_text(encoding="utf-8")
+        for needle in ("public func LACShortNumber(n: Int32) -> String", "if n < 1000 {", "LACShortUnit(n, 1000, \"K\")",
+                       "LACShortUnit(n, 1000000, \"M\")", "return n >= 10000 ? LACShortNumber(n) : IntToString(n);",
+                       "n\"UIIcon.LootingShadow_Cash\""):
+            self.assertIn(needle, src)
