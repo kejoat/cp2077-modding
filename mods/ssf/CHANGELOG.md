@@ -17,6 +17,10 @@ sat right on the box's frame. Compile-checked (redscript 0.5.32 and 1.0.5) and u
 - Crafting and upgrades: after a search change two cells could show the selection frame (the grid marks it by
   index, the recipe by its own flag). The frame now moves to the selected item's new position, or goes away when the
   item is filtered out. Owner report.
+- Type search: "smart" did not find the Ashura (Smart Sniper Rifle). The class word came from a UI helper that returns
+  the class's description ("Homes in on targets ..."), not its name. Now the name ("Smart", `Gameplay-RPG-Gameplay-
+  <Class>WeaponName`) and the tooltip's combined label (`UI-WeaponItemType-<type>_<Class>`, "Smart Sniper Rifle") are
+  searched. The white effect text ("Locks onto only one enemy at a time") is covered by the description fix above.
 
 ## 0.4.3 (unreleased)
 

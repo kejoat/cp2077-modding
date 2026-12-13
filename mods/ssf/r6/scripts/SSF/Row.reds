@@ -69,14 +69,39 @@ public abstract class SSFRowBuilder {
     if IsDefined(itemType) {
       out = GetLocalizedText(LocKeyToString(itemType.LocalizedType()));
     }
+    // 0.4.4 (owner report: "smart" did not find the Ashura): the class name
+    // comes from Gameplay-RPG-Gameplay-<Class>WeaponName ("Smart");
+    // the UI helper for the class returns its description text. The
+    // tooltip's combined label (UI-WeaponItemType-<type>_<Class>, "Smart
+    // Sniper Rifle") is added when the game has one.
     let weapon: wref<WeaponItem_Record> = record as WeaponItem_Record;
     if IsDefined(weapon) && IsDefined(weapon.Evolution()) {
-      let evo: String = UIItemsHelper.WeaponEvolutionText(weapon.Evolution().Type());
-      if StrLen(evo) > 0 {
-        out = GetLocalizedText(evo) + " " + out;
+      let evoName: String = EnumValueToString("gamedataWeaponEvolution", Cast<Int64>(EnumInt(weapon.Evolution().Type())));
+      if StrLen(evoName) > 0 && NotEquals(evoName, "Invalid") {
+        let evo: String = SSFRowBuilder.LocOrEmpty("Gameplay-RPG-Gameplay-" + evoName + "WeaponName");
+        if StrLen(evo) > 0 {
+          out = evo + " " + out;
+        }
+        if IsDefined(itemType) {
+          let typeName: String = EnumValueToString("gamedataItemType", Cast<Int64>(EnumInt(itemType.Type())));
+          let combined: String = SSFRowBuilder.LocOrEmpty("UI-WeaponItemType-" + typeName + "_" + evoName);
+          if StrLen(combined) > 0 {
+            out = out + " " + combined;
+          }
+        }
       }
     }
     return UTF8StrLower(out);
+  }
+
+  // A localized string by its key, or "" when the game has none (it returns
+  // the key itself or an empty string for unknown keys).
+  public static func LocOrEmpty(key: String) -> String {
+    let t: String = GetLocalizedText(key);
+    if StrLen(t) == 0 || Equals(t, key) {
+      return "";
+    }
+    return t;
   }
 
   public static func WithType(name: String, record: wref<Item_Record>) -> String {

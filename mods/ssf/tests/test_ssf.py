@@ -1237,6 +1237,15 @@ class ToolbarStableTests(unittest.TestCase):
         self.assertIn("pane.craftingLogic = this;", c)
         self.assertIn("this.craftingLogic.SSFSyncToggle();", p)
 
+    def test_weapon_class_names_not_descriptions(self):
+        # 0.4.4 owner report: "smart" did not find the Ashura; WeaponEvolutionText is a description
+        row = read_script("Row.reds")
+        body = row[row.index("public static func TypeText("):]
+        body = body[:body.index("\n  }\n")]
+        self.assertNotIn("WeaponEvolutionText", body)
+        self.assertIn('"Gameplay-RPG-Gameplay-" + evoName + "WeaponName"', body)
+        self.assertIn('"UI-WeaponItemType-" + typeName + "_" + evoName', body)
+
     def test_quest_toolbar_clears_the_tab_hints(self):
         # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
         def max_width(bar_right, tabs_right, fallback=760.0, gap=24.0):
@@ -1285,7 +1294,7 @@ class TypeSearchTests(unittest.TestCase):
     def test_scripts_use_the_record_type_and_evolution(self):
         row = read_script("Row.reds")
         self.assertIn("GetLocalizedText(LocKeyToString(itemType.LocalizedType()))", row)
-        self.assertIn("UIItemsHelper.WeaponEvolutionText(weapon.Evolution().Type())", row)
+        self.assertIn('SSFRowBuilder.LocOrEmpty("Gameplay-RPG-Gameplay-" + evoName + "WeaponName")', row)
         self.assertEqual(row.count("SSFRowBuilder.WithType("), 2)
         self.assertIn("SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()))", read_script("Cyberware.reds"))
         tr = read_script("TextRows.reds")
