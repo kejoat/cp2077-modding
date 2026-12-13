@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.2.3 (unreleased)
+
+Owner feedback (issue #10): the iguana and Nibbles messages repeated on every visit (log: the cat-food hint four times
+in five minutes). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- New settings "Repeat a hint after (in-game hours)" for the iguana and for Nibbles (0-72, default 24 = once a day).
+  The same room or cat-spot hint is shown again only after that time. A changed text (a new status, e.g. cat food
+  picked up or one day closer to hatching) and another save's clock are shown at once. The hatch message and the Heist
+  hints are unchanged.
+
 ## 0.2.2 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script

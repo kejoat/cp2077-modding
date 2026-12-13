@@ -45,6 +45,15 @@ public class ApcoSettings {
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Iguana")
+  @runtimeProperty("ModSettings.displayName", "Repeat a hint after (in-game hours)")
+  @runtimeProperty("ModSettings.description", "The same iguana hint is shown again only after this many in-game hours (24 = once a day). A changed status is shown at once. 0: every time you enter the room.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "72")
+  @runtimeProperty("ModSettings.step", "1")
+  public let iguanaHintRepeatHours: Int32 = 24;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Iguana")
   @runtimeProperty("ModSettings.displayName", "Status")
   @runtimeProperty("ModSettings.description", "Written by the mod when you open the pause menu (current save only). Your edits are overwritten.")
   @runtimeProperty("ModSettings.maxLength", "200")
@@ -77,6 +86,15 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.displayName", "Adoption hints")
   @runtimeProperty("ModSettings.description", "While Nibbles is not adopted: shows how to adopt the cat when you enter V's room or come to the spot outside the apartment door. Silent once the cat is adopted.")
   public let catHints: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Repeat a hint after (in-game hours)")
+  @runtimeProperty("ModSettings.description", "The same Nibbles hint is shown again only after this many in-game hours (24 = once a day). A changed status is shown at once. 0: every time you come by.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "72")
+  @runtimeProperty("ModSettings.step", "1")
+  public let catHintRepeatHours: Int32 = 24;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")

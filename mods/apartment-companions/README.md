@@ -7,7 +7,7 @@ for the iguana egg, status and "what to do next" hints for the iguana and for Ni
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
 through **Mod Settings**.
 
-Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.** Petting has no animation yet (see "Known limits" and "Planned").
 
 ## Features
@@ -82,6 +82,7 @@ In the main or pause menu: Mods > Apartment Companions.
 | Hatch duration (days) | 90 | 0 (instant, a few in-game minutes) to 90 (vanilla) in-game days after placing the egg |
 | Hatch now | off | One-shot: hatches the egg in the bowl after you leave the menu, then switches itself off |
 | On-screen hints | on | Status or next step when you enter V's room; a message when the iguana hatches |
+| Repeat a hint after (in-game hours) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
 | Status | (text) | Written by the mod when you open the pause menu. Your edits are overwritten |
 
 ### Iguana egg
@@ -97,6 +98,7 @@ In the main or pause menu: Mods > Apartment Companions.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Adoption hints | on | How to adopt Nibbles, until the cat is adopted |
+| Repeat a hint after (in-game hours) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
 | Petting | on | The "Pet" prompt near the adopted cat |
 | Petting: purr | on | Nibbles purrs when petted |
 | Petting: message | on | A short message after petting |

@@ -175,6 +175,23 @@ public abstract class ApcoLogic {
     return IntToString((m + perDay - 1) / perDay) + " d";
   }
 
+  // ---------------------------------------------------------------- hints
+
+  // Room / cat-spot hints (0.2.3, owner feedback: they repeated on every
+  // visit). Due when never shown (lastMinute < 0), when the text changed (a
+  // new status), when the clock went backwards (another save) or when the
+  // repeat time has passed. repeatHours 0 = every time.
+  public static func HintDue(lastText: String, text: String, lastMinute: Int32, nowMinutes: Int32, repeatHours: Int32) -> Bool {
+    if lastMinute < 0 || NotEquals(lastText, text) {
+      return true;
+    }
+    let elapsed: Int32 = nowMinutes - lastMinute;
+    if elapsed < 0 {
+      return true;
+    }
+    return elapsed >= Clamp(repeatHours, 0, 72) * 60;
+  }
+
   // ---------------------------------------------------------------- petting
 
   // Slider maximum of the petting cooldown (in-game minutes).

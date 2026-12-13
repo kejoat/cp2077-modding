@@ -126,6 +126,16 @@ PET_COOLDOWN_MAX = 120
 PET_LOOP_RANGE = 8.0
 
 
+def hint_due(last_text: str, text: str, last_minute: int, now_minutes: int, repeat_hours: int) -> bool:
+    """ApcoLogic.HintDue (0.2.3)."""
+    if last_minute < 0 or last_text != text:
+        return True
+    elapsed = now_minutes - last_minute
+    if elapsed < 0:
+        return True
+    return elapsed >= max(0, min(repeat_hours, 72)) * 60
+
+
 def pet_cooldown_left(last_pet: int, now_minutes: int, cooldown: int) -> int:
     if last_pet < 0:
         return 0

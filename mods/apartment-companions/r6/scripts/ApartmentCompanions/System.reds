@@ -59,6 +59,15 @@ public class ApcoSystem extends ScriptableSystem {
   private let m_highlightOn: Bool;
   private let m_eggSeenInWorld: Bool;
   private let m_queue: array<String>;
+  // last room / cat-spot hint per kind and the game minute it was shown
+  // (game thread only, from the visit tick; redscript 0.5.32 takes no
+  // negative field initializer, hence the flags)
+  private let m_iguanaHintShown: Bool;
+  private let m_iguanaHintText: String;
+  private let m_iguanaHintMinute: Int32;
+  private let m_catHintShown: Bool;
+  private let m_catHintText: String;
+  private let m_catHintMinute: Int32;
   private let m_queueWait: Int32;
 
   public static func Get(game: GameInstance) -> ref<ApcoSystem> {
@@ -408,7 +417,15 @@ public class ApcoSystem extends ScriptableSystem {
       if this.m_settings.iguanaHints {
         let stage: ApcoIguanaStage = this.IguanaStage();
         if NotEquals(stage, ApcoIguanaStage.Off) {
-          this.Queue(this.IguanaStatusText());
+          let text: String = this.IguanaStatusText();
+          let now: Int32 = this.NowMinutes();
+          let last: Int32 = this.m_iguanaHintShown ? this.m_iguanaHintMinute : -1;
+          if ApcoLogic.HintDue(this.m_iguanaHintText, text, last, now, this.m_settings.iguanaHintRepeatHours) {
+            this.m_iguanaHintShown = true;
+            this.m_iguanaHintText = text;
+            this.m_iguanaHintMinute = now;
+            this.Queue(text);
+          }
         }
       }
       this.QueueCatHint();
@@ -427,7 +444,15 @@ public class ApcoSystem extends ScriptableSystem {
   private func QueueCatHint() {
     let stage: ApcoCatStage = this.CatStage();
     if Equals(stage, ApcoCatStage.BeforePlayingForTime) || Equals(stage, ApcoCatStage.Ready) {
-      this.Queue(this.CatStatusText());
+      let text: String = this.CatStatusText();
+      let now: Int32 = this.NowMinutes();
+      let last: Int32 = this.m_catHintShown ? this.m_catHintMinute : -1;
+      if ApcoLogic.HintDue(this.m_catHintText, text, last, now, this.m_settings.catHintRepeatHours) {
+        this.m_catHintShown = true;
+        this.m_catHintText = text;
+        this.m_catHintMinute = now;
+        this.Queue(text);
+      }
     }
   }
 

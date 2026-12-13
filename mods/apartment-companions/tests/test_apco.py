@@ -427,3 +427,32 @@ class Headers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HintRepeat(unittest.TestCase):
+    """0.2.3: room / cat-spot hints repeated on every visit (owner feedback)."""
+
+    def test_due(self):
+        day = 24 * 60
+        self.assertTrue(R.hint_due("", "a", -1, 100, 24))            # never shown
+        self.assertFalse(R.hint_due("a", "a", 100, 100 + day - 1, 24))
+        self.assertTrue(R.hint_due("a", "a", 100, 100 + day, 24))     # once a day
+        self.assertTrue(R.hint_due("a", "b", 100, 101, 24))           # status changed: at once
+        self.assertTrue(R.hint_due("a", "a", 100, 50, 24))            # clock went back (other save)
+        self.assertTrue(R.hint_due("a", "a", 100, 100, 0))            # 0 = every time
+        self.assertFalse(R.hint_due("a", "a", 100, 100 + 72 * 60 - 1, 500))  # clamped to 72 h
+
+    def test_script(self):
+        logic = read_script("Logic.reds")
+        system = read_script("System.reds")
+        settings = read_script("Settings.reds")
+        self.assertIn("public static func HintDue(lastText: String, text: String, lastMinute: Int32, nowMinutes: Int32, repeatHours: Int32) -> Bool {", logic)
+        self.assertIn("return elapsed >= Clamp(repeatHours, 0, 72) * 60;", logic)
+        self.assertIn("public let iguanaHintRepeatHours: Int32 = 24;", settings)
+        self.assertIn("public let catHintRepeatHours: Int32 = 24;", settings)
+        self.assertEqual(settings.count('@runtimeProperty("ModSettings.max", "72")'), 2)
+        self.assertIn("this.m_settings.iguanaHintRepeatHours)", system)
+        self.assertIn("this.m_settings.catHintRepeatHours)", system)
+        # the two room hints go through HintDue; nothing else queues them
+        self.assertEqual(system.count("this.Queue(this.IguanaStatusText())"), 0)
+        self.assertEqual(system.count("this.Queue(this.CatStatusText())"), 0)
