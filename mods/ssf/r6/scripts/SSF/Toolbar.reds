@@ -227,6 +227,16 @@ public class SSFToolbar extends inkCustomController {
     return (m > 0.0 && m < 400.0) ? m : 0.0;
   }
 
+  // Overlay: room between the end of the tab row (plus a gap) and the
+  // scroll bar (0.4.4); the fallback when a measure looks wrong.
+  public static func OverlayMaxWidth(barRight: Float, tabsRight: Float, fallback: Float) -> Float {
+    let room: Float = barRight - tabsRight - SSFToolbar.Gap() * 2.0;
+    if tabsRight <= 0.0 || barRight <= tabsRight || room < 300.0 || room > 1600.0 {
+      return fallback;
+    }
+    return room;
+  }
+
   // Margins that put the toolbar (RowHeight high) over the row above it and
   // use no height: top + height + bottom = 0.
   public static func OverlayMargin(rowHeight: Float, right: Float) -> inkMargin {

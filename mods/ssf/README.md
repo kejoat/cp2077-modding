@@ -6,7 +6,7 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.3, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.4, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0
 changes (toolbar order, sort list position, filters panel look, four new screens), the 0.3.0 cyberware chooser, the
 0.4.0 screens (item chooser, wardrobe, messages), the 0.4.1 toolbar positions (on top of every list) and the 0.4.3

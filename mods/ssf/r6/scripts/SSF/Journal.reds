@@ -145,7 +145,9 @@ protected cb func OnInitialize() -> Bool {
     let place: ref<SSFPlacement> = SSFPlacement.Make(holder, SSFPlace.Overlay, this.GetRootCompoundWidget());
     place.index = index;
     place.maxWidth = 760.0;
-    place.countLeft = true;
+    // 0.4.4 (owner report): the counter stays right of the box with its gap
+    // (countLeft only moved its margin, so it sat on the box's frame).
+    place.countLeft = false;
     let tabs: wref<inkWidget> = inkWidgetRef.Get(this.m_filtersList);
     let climbs: Int32 = 0;
     while climbs < SSFLayout.MaxDepth() && IsDefined(tabs) && IsDefined(tabs.GetParentWidget()) && tabs.GetParentWidget() != holder {
@@ -158,6 +160,12 @@ protected cb func OnInitialize() -> Bool {
     let at: Vector2 = SSFLayout.Offset(slider, holder, found);
     if found {
       place.rightMargin = SSFToolbar.OverlayRightMargin(holder.GetWidth(), at.X + slider.GetWidth());
+      // 0.4.4: the box starts a gap after the tab row's last visible part
+      // (the D hint), not under it; 760 when a measure looks wrong.
+      let tabsRight: Float = SSFJournalTabsRight(tabs as inkCompoundWidget, holder);
+      place.maxWidth = SSFToolbar.OverlayMaxWidth(at.X + slider.GetWidth(), tabsRight, 760.0);
+      SSFDebug("journal toolbar: tabs end " + FloatToString(tabsRight) + ", scroll bar end "
+        + FloatToString(at.X + slider.GetWidth()) + ", width " + FloatToString(place.maxWidth));
     }
     let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
     toolbar.Attach(place);
@@ -166,6 +174,29 @@ protected cb func OnInitialize() -> Bool {
   }
   svc.EndSetup();
   return result;
+}
+
+// Right edge (holder space) of the tab row's visible parts: the type
+// buttons and the A / D hints (0.4.4). 0 if nothing could be measured.
+public func SSFJournalTabsRight(row: wref<inkCompoundWidget>, holder: wref<inkWidget>) -> Float {
+  if !IsDefined(row) {
+    return 0.0;
+  }
+  let right: Float = 0.0;
+  let n: Int32 = row.GetNumChildren();
+  let i: Int32 = 0;
+  while i < n && i < 32 {
+    let child: wref<inkWidget> = row.GetWidgetByIndex(i);
+    if IsDefined(child) && child.IsVisible() {
+      let found: Bool;
+      let at: Vector2 = SSFLayout.Offset(child, holder, found);
+      if found {
+        right = MaxF(right, at.X + child.GetWidth());
+      }
+    }
+    i += 1;
+  }
+  return right;
 }
 
 @wrapMethod(questLogGameController)

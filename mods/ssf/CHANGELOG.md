@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.4.4 (unreleased)
+
+Owner report (issue #15, screenshot): in the journal the search box slid under the tab row's [D] hint and the counter
+sat right on the box's frame. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- The box now starts a gap after the tab row's last visible part (type buttons and A / D hints, measured) and ends at
+  the list's scroll bar; 760 when a measure looks wrong. The measured values are in the debug log.
+- The counter stays right of the box with its normal gap. The old "counter left" option only moved its margin, so it
+  ended up on the box's frame.
+
 ## 0.4.3 (unreleased)
 
 Search in the vehicle call list (issue #24, the FindMyRide area; FindMyRide was consulted by its public description

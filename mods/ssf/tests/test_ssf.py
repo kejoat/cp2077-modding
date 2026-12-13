@@ -1217,6 +1217,22 @@ class ToolbarStableTests(unittest.TestCase):
         tb = read_script("Toolbar.reds")
         self.assertIn("return inkMargin(0.0, -(rowHeight + h) * 0.5, right, (rowHeight - h) * 0.5);", tb)
 
+    def test_quest_toolbar_clears_the_tab_hints(self):
+        # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
+        def max_width(bar_right, tabs_right, fallback=760.0, gap=24.0):
+            room = bar_right - tabs_right - gap * 2.0
+            if tabs_right <= 0.0 or bar_right <= tabs_right or room < 300.0 or room > 1600.0:
+                return fallback
+            return room
+        self.assertEqual(max_width(1730.0, 1115.0), 1730.0 - 1115.0 - 48.0)
+        self.assertEqual(max_width(1730.0, 0.0), 760.0)
+        self.assertEqual(max_width(1200.0, 1100.0), 760.0)
+        j = read_script("Journal.reds")
+        tb = read_script("Toolbar.reds")
+        self.assertIn("place.countLeft = false;", j)
+        self.assertIn("SSFJournalTabsRight(tabs as inkCompoundWidget, holder)", j)
+        self.assertIn("let room: Float = barRight - tabsRight - SSFToolbar.Gap() * 2.0;", tb)
+
 
 def item_search_text(name: str, type_label: str, evolution: str = "", description: str = "",
                      with_description: bool = False) -> str:
