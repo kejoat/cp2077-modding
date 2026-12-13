@@ -426,7 +426,8 @@ intentional shift.
 
 Owner decisions of 2026-12-13 (issue #12): the good stuff is crafted, not looted; scrap good weapons and craft clean
 ones; quickhack crafting matters; consumables, mods and attachments are re-crafted; components are scarce and money
-matters. Switches (all on by default): only crafted weapons can be upgraded, looted weapons at most Epic, recipes
+matters. Switches (all on by default): crafted Legendary weapons can be upgraded to 5+ (0.4.3; was "only crafted
+weapons can be upgraded"), looted weapons at most Epic, recipes
 instead of quickhacks, craft quickhacks from the tier below, netrunners drop quickhack components, no crafting
 components in loot, scrap yield, eddy costs, no item components for sale, mod and attachment recipes instead of
 pieces, the mod upgrade chain. 0.4.0 also replaces a 0.3.0 rule: grenades and health items in generic loot drop their
@@ -441,6 +442,7 @@ is the regression test `test_progression_nothing_lost`.
 - **Lost items: none. Lost recipes: none.** 665 recipe targets a new game can get (and the 42 new consumable recipes) all keep at least one source; CSV column `obtainable_040` lists them (never `lost`).
 - Quickhacks: all 78 craftable quickhack targets keep a recipe source (table below); every quickhack a new game could get as an item is craftable or keeps a non-loot source.
 - Legendary weapons: the loot cap applies only to weapons whose Legendary recipe stays obtainable: 66 recipes, every one from loot queries (weapon recipe queries are not gated), 44 also from vendors.
+- Weapon upgrades (0.4.3): the 2.51 Upgrade tab upgrades only iconic weapons, so no tier was ever obtainable by upgrading a normal weapon. The switch adds one path and removes none: a weapon crafted from a Legendary recipe can be raised once to Tier 5+, the tier a looted Legendary+ has. Iconic upgrades are unchanged (up to Tier 5++).
 - Weapon mods and attachments: every craftable quality is reachable and every chain step's lower piece is itself obtainable (table "Upgrade chains").
 - Components: item components from disassembly (every item gives at least 1) and the four component upgrade recipes of the starting craft book; quickhack components from breach rewards (script queries), quickhack disassembly and the netrunner drop.
 

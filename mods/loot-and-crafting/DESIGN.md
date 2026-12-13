@@ -978,7 +978,8 @@ Goals: (a) the good stuff is crafted, not looted; (b) scrap good weapons and cra
 matters; (d) consumables, mods and attachments are re-crafted; components scarce, money meaningful.
 
 1. Only crafted weapons are upgradable (Tier 5+/5++); looted weapons stay at their drop tier. Exempt: iconic and quest
-   weapons and weapons without an obtainable recipe.
+   weapons and weapons without an obtainable recipe. **Superseded in 0.4.3** (vanilla upgrades only iconic weapons):
+   crafted Legendary weapons upgrade once, to Tier 5+ (see "Item 1, upgrade rule").
 2. Loot tier cap: looted weapons drop at most Epic; Legendary from crafting. Exempt as above, and weapons without an
    obtainable Legendary recipe. Through loot generation, not by deleting items.
 3. Recipes instead of quickhacks: loot, breach bonuses and vendors hand out recipes, never quickhack items; loot
@@ -1004,15 +1005,46 @@ matters; (d) consumables, mods and attachments are re-crafted; components scarce
 `LootGateTweak.reds`, `LootGateTargets.reds`, `loot_gates.yaml`, `VendorRecipes.reds`, `CraftingCost.reds`,
 `Logic.reds`, `Settings.reds`, `System.reds`, `LearnRecipes.reds` (`HasFamily`). Data side: `tools/progression.py`.
 
-**Item 1, upgrade gate.** The game already marks crafted items: `CraftingSystem.CraftItem` calls `MarkItemAsCrafted`,
-a saved `IsItemCrafted` stat modifier on the item (`AddSavedModifier`), which the game itself reads in its rescaling
-code. It survives save/load, needs no tracking of our own and is bounded by definition; weapons crafted before the
-mod was installed count as crafted (the game marked them). Wraps: `CraftingSystem.CanItemBeUpgraded` (the Upgrade tab
-asks it), `OnUpgradeItemRequest` (authoritative: refuses a gated or unpaid request; item re-resolved by ID, #19),
-`UpgradingScreenController.IsUpgradable` (blocked text). `LACUpgradeAllowed` exempts iconic (`IsItemIconic`, tag
-`IconicWeapon`), quest (`Quest`, `UnequipBlocked`) and weapons whose family has no learnable recipe
-(`LACLearnableRecipeIndex.HasFamily`: display name + item type, gaps included). Bought weapons are not crafted, so
-they are gated too (judgement call: "looted" read as "not crafted").
+**Item 1, upgrade rule (0.4.3; replaces the 0.4.0 gate).** Finding: the 2.51 Upgrade tab lists only iconic weapons
+(`UpgradingScreenController.GetUpgradableList` -> `InventoryDataManagerV2.GetPlayerIconicWeaponsByType` per weapon
+type), so the 0.4.0 gate "only crafted weapons can be upgraded" restricted nothing. Owner decision (2026-12-13):
+weapons the player **crafted at Legendary** (Tier 5) appear in the Upgrade tab and upgrade **once, Tier 5 -> 5+** (the
+cap for them, even though the game would allow 5++); lower tiers are not upgradable (Legendary comes from Legendary
+recipes), looted and bought weapons stay non-upgradable, iconic weapons stay vanilla. Switch "Crafted Legendary weapons
+can be upgraded to 5+" (`upgradeCraftedLegendary`, default on; a new key, so old saved values of the 0.4.0 switch are
+ignored).
+
+- *Crafted marker.* `CraftingSystem.CraftItem` calls `MarkItemAsCrafted`, a saved `IsItemCrafted` stat modifier
+  (`RPGManager.IsItemCrafted`). It survives save/load, needs no tracking of our own, and weapons crafted before the mod
+  count as crafted.
+- *Tiers.* A normal weapon's tier is `EffectiveTier` = `Quality` x 2 + `IsItemPlus` (`base_values.tweak`; Legendary 8,
+  5+ 9, 5++ 10; `RPGManager.IsItemMaxTier` = `EffectiveTier` > 9.99). `IsItemPlus` is a single saved constant
+  (`PlayerPuppet.LockItemPlusOnNonIconicWeapons` on every weapon add). Iconic weapons keep their tier in
+  `WasItemUpgraded` (`SetIconicWeaponsTier`: `Quality` x 2 moved into it, `IsItemPlus` from the curve
+  `iconic_upgrades_amount_to_plus`); vanilla's upgrade code reads and raises only `WasItemUpgraded`.
+- *Rule* (`LACCraftedUpgradeTarget` / `LACUpgradeAllowed` in `Logic.reds`): owned by the rule = switch on, weapon, not
+  iconic / quest (`IsItemIconic`, tags `IconicWeapon`, `Quest`, `UnequipBlocked`), crafted, `Quality` 4. Allowed =
+  vanilla for everything the rule does not cover (iconic, quest, non-weapons, switch off); otherwise owned and
+  `EffectiveTier` < 9. The ownership check takes no rank, so the tooltip preview's +1 / -1 stays symmetric.
+- *List.* Wrap of `GetUpgradableList`: after vanilla, one `GetPlayerItemsByType` pass per weapon type (the same cached
+  inventory list vanilla's iconic pass reads), keep allowed items of the rule, skip IDs already listed, append through
+  vanilla's `FillInventoryData` (list tiles, "new" marker, sort data).
+- *Cost.* `GetItemFinalUpgradeCost` wrap: for the rule, vanilla's formula at the effective tier
+  (`GetItemBaseUpgradeCost(type, Legendary)` = 75 Legendary components, minus `UpgradingCostReduction`), also while
+  `UpgradeItem` runs, since it removes exactly that list. Vanilla would read `WasItemUpgraded` = 0 and ask for Common
+  components. The eddy fee uses the same rank (`LACUpgradeRankOf`): rank 9, Tier 5 fee.
+- *Step.* `CraftingSystem.UpgradeItem` wrap: vanilla takes the ingredients (perk retrieve chance), gives XP and raises
+  `WasItemUpgraded`; for the rule the wrap then puts `WasItemUpgraded` back (a crafted weapon's `ItemLevel` has a
+  combined modifier on it, so a lasting +1 would also add 10 item levels) and sets `IsItemPlus` + 1 (remove all, add one
+  saved constant, as vanilla's lock does). Same call, same re-resolved item (#19).
+- *Preview.* `ApplyQualityModifier` wrap: for the rule the comparison tooltip moves `IsItemPlus` +1 / -1 instead of
+  `WasItemUpgraded` (item re-resolved by ID).
+- *After the step.* `UpgradingScreenController.UpgradeItem` wrap: when the step reaches the cap, select the first entry
+  (`DispatchSelectDelayed(0u)`, vanilla's own path after an iconic's last upgrade).
+- *Authoritative.* `CanItemBeUpgraded` and `OnUpgradeItemRequest` apply `LACUpgradeAllowedFor` (request refused
+  otherwise); `IsUpgradable` sets the blocked text ("Tier 5+ is the highest tier ..." at the cap).
+- **[unverified in game]:** the UI shows the result as Legendary+ (quality name from `Quality` + `IsItemPlus`), and
+  the record's own `IsItemPlus` modifiers do not come back on load (vanilla's lock relies on the same).
 
 **Item 2, loot tier cap.** Looted weapon quality is a stat: `Items.QualityRandomization` / `NPCQualityRandomization`
 add a `CurveStatModifier` on `Quality` (curve `random_distributions.quality_distribution_new` of `RandomCurveInput`).

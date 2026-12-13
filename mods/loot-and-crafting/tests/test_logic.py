@@ -718,12 +718,67 @@ class Progression040(unittest.TestCase):
                 self.assertLessEqual(R.scrap_yield(q, pct), q)
 
     def test_upgrade_gate(self):
-        self.assertFalse(R.upgrade_allowed(True, True, False, False, True))  # looted weapon with a recipe
-        self.assertTrue(R.upgrade_allowed(True, True, False, True, True))  # crafted
-        self.assertTrue(R.upgrade_allowed(True, True, True, False, True))  # iconic / quest
-        self.assertTrue(R.upgrade_allowed(True, True, False, False, False))  # no recipe exists: never locked
-        self.assertTrue(R.upgrade_allowed(False, True, False, False, True))  # switch off
-        self.assertTrue(R.upgrade_allowed(True, False, False, False, True))  # not a weapon
+        # 0.4.3: crafted Legendary (quality 4, rank 8) may take one step, to 5+ (rank 9)
+        self.assertTrue(R.upgrade_allowed(True, True, False, True, 4, 8))
+        self.assertFalse(R.upgrade_allowed(True, True, False, True, 4, 9))  # 5+ is the cap
+        self.assertFalse(R.upgrade_allowed(True, True, False, True, 4, 10))
+        for tier in range(4):  # lower crafted tiers: never
+            for plus in (0, 1):
+                self.assertFalse(R.upgrade_allowed(True, True, False, True, tier, R.effective_rank(tier, plus)))
+        self.assertFalse(R.upgrade_allowed(True, True, False, False, 4, 8))  # looted / bought Legendary
+        self.assertTrue(R.upgrade_allowed(True, True, True, False, 0, 8))  # iconic / quest: vanilla
+        self.assertTrue(R.upgrade_allowed(False, True, False, False, 2, 4))  # switch off: vanilla
+        self.assertTrue(R.upgrade_allowed(True, False, False, False, 2, 4))  # not a weapon: vanilla
+
+    def test_crafted_upgrade_list_and_step(self):
+        """Owner decision (0.4.3): crafted Legendary weapons join the iconic-only Upgrade tab and stop at 5+."""
+        self.assertEqual(R.effective_rank(4, 0), 8)
+        self.assertEqual(R.effective_rank(4, 1), 9)
+        self.assertTrue(R.upgrade_listed(True, False, True, False, True, 4, 0))
+        self.assertFalse(R.upgrade_listed(True, False, True, False, True, 4, 1))  # already 5+
+        self.assertFalse(R.upgrade_listed(True, False, True, False, True, 3, 1))  # Epic+ crafted
+        self.assertFalse(R.upgrade_listed(True, False, True, False, False, 4, 0))  # looted Legendary
+        self.assertFalse(R.upgrade_listed(True, False, True, True, True, 4, 0))  # quest
+        self.assertFalse(R.upgrade_listed(False, False, True, False, True, 4, 0))  # switch off
+        self.assertTrue(R.upgrade_listed(False, True, True, False, False, 0, 0))  # iconic: always vanilla
+        # one step from Legendary reaches the cap; the iconic counter stays untouched
+        plus, was = R.upgrade_step(4, 0, 0.0)
+        self.assertEqual((plus, was), (1, 0.0))
+        self.assertEqual(R.effective_rank(4, plus), R.CRAFTED_UPGRADE_CAP)
+        self.assertFalse(R.upgrade_listed(True, False, True, False, True, 4, plus))
+        # the rule's owner check takes no rank, so the preview's +1 / -1 hits the same branch both ways
+        self.assertTrue(R.crafted_upgrade_target(True, True, False, True, 4))
+        self.assertNotIn("rank", R.crafted_upgrade_target.__code__.co_varnames)
+        # fee of the step: the tier the weapon reaches (rank 9 counts as Tier 5)
+        self.assertEqual(R.fee_tier(8 + 1), 4)
+
+    def test_crafted_upgrade_reds(self):
+        logic = read_script("Logic.reds")
+        prog = read_script("Progression.reds")
+        self.assertIn("public func LACCraftedUpgradeCap() -> Int32 {\n  return 9;", logic)
+        self.assertIn("return switchOn && weapon && !iconicOrQuest && crafted && qualityTier == 4;", logic)
+        self.assertIn("return crafted && qualityTier == 4 && rank < LACCraftedUpgradeCap();", logic)
+        # list wrap appends through vanilla's FillInventoryData, deduplicated
+        body = prog[prog.index("private final func GetUpgradableList()"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("wrappedMethod()", body)
+        self.assertIn("!ArrayContains(seen, item.ID)", body)
+        self.assertIn("this.FillInventoryData(extra, list);", body)
+        self.assertIn("LACUpgradeAllowedFor(data)", body)  # nothing at 5+
+        # cost replaced even while UpgradeItem runs (it removes exactly that list); the fee only outside it
+        body = prog[prog.index("public final const func GetItemFinalUpgradeCost("):]
+        body = body[:body.index("\n}\n")]
+        self.assertLess(body.index("this.LACCraftedUpgradeCost(itemData)"), body.index("this.m_lacSuppressExtras"))
+        # the step: WasItemUpgraded back, Plus + 1, on the item resolved in the same call
+        body = prog[prog.index("private final func UpgradeItem(owner"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("gamedataStatType.WasItemUpgraded, oldUpgraded);", body)
+        self.assertIn("gamedataStatType.IsItemPlus, oldPlus + 1.0);", body)
+        self.assertIn(".GetItemData(owner, itemID);", body)
+        # the preview re-resolves the item by ID
+        body = prog[prog.index("private final func ApplyQualityModifier("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn(".GetItemData(this.m_Player, this.m_selectedItemData.ID)", body)
 
     def test_loot_cap(self):
         self.assertTrue(R.caps_loot(True, True, False, False, False, 4, True))
@@ -745,7 +800,6 @@ class Progression040(unittest.TestCase):
         self.assertIn("base x (mult/100)^tier", logic)
         self.assertIn("PowF(Cast<Float>(multPct) / 100.0, Cast<Float>(tier))", logic)
         self.assertIn("return Max(1, v);", logic)
-        self.assertIn("return !switchOn || !weapon || iconicOrQuest || crafted || !hasRecipe;", logic)
         self.assertIn("tier >= 4 && hasLegendaryRecipe", logic)
         self.assertIn("return Max(1, Min(5, slider));", logic)
         body = logic[logic.index("public func LACFeeCategoryPct"):logic.index("public func LACScrapYield")]
@@ -756,7 +810,7 @@ class Progression040(unittest.TestCase):
         settings = read_script("Settings.reds")
         for line in ("public let noComponentLoot: Bool = true;", "public let quickhackRecipes: Bool = true;",
                      "public let quickhackChain: Bool = true;", "public let netrunnerComponents: Bool = true;",
-                     "public let upgradeOnlyCrafted: Bool = true;", "public let lootTierCap: Bool = true;",
+                     "public let upgradeCraftedLegendary: Bool = true;", "public let lootTierCap: Bool = true;",
                      "public let scrapYield: Int32 = 50;", "public let eddyCosts: Bool = true;",
                      "public let craftFeeBase: Int32 = 100;", "public let upgradeFeeBase: Int32 = 100;",
                      "public let feeMultiplier: Int32 = 250;", "public let vendorNoItemComponents: Bool = true;",

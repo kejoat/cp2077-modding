@@ -8,15 +8,15 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.4.1, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
-game; the 0.2.2 to 0.3.0 changes and the 0.4.0 progression package are **not yet tested in the game**.
+Status: **0.4.3, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+game; the 0.2.2 to 0.3.0 changes, the 0.4.0 progression package and the 0.4.x fixes are **not yet tested in the game**.
 [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
 ## Intended progression (0.4.0 defaults)
 
 Loot gives you **material and knowledge, not the best gear**. Looted weapons are at most Epic(+) and stay at their
 drop tier; scrap them (that teaches the weapon's recipe at its quality, and the recipes of its installed mods) and
-craft a clean copy, which you can then upgrade up to Tier 5++. Legendary weapons are crafted. Grenades, MaxDoc and
+craft a clean copy. Legendary weapons are crafted, and a crafted Legendary can be upgraded once, to Tier 5+. Grenades, MaxDoc and
 Bounce Back are crafted once (they recharge): loot drops their **recipes**. Quickhacks too: loot hands out recipes up
 to Rare, netrunner vendors and access-point breaches the Epic and Legendary ones, and each tier is crafted from the
 tier below plus quickhack components. Weapon mods and attachments are a chain: Common from components, each quality
@@ -42,9 +42,10 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
-  - *Only crafted weapons can be upgraded*: the Upgrade tab upgrades weapons the game marks as crafted (a saved stat
-    every crafted item carries, also those crafted before this mod). Looted and bought weapons stay at their tier.
-    Iconic and quest weapons, and weapons without any recipe (HMG, Hercules ...), stay upgradable.
+  - *Crafted Legendary weapons can be upgraded to 5+* (0.4.3): the base game's Upgrade tab upgrades only iconic
+    weapons. This adds the weapons you crafted at Legendary (Tier 5; the game marks crafted items with a saved stat,
+    also those crafted before this mod) and upgrades them once, to Tier 5+, their highest tier. Lower tiers, looted
+    and bought weapons are not upgradable; iconic weapons are unchanged.
   - *Looted weapons at most Epic*: a weapon that would drop as Legendary drops as Epic+; only weapons whose Legendary
     recipe the game hands out (66), never iconic or quest weapons.
   - *Recipes instead of quickhacks*: loot drops recipes (at most Rare) where it dropped quickhacks, vendors sell the
@@ -230,7 +231,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
 | Vendors | Mod and attachment recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
-| Weapons | Only crafted weapons can be upgraded | on | Looted and bought weapons stay at their tier; iconic, quest and recipe-less weapons exempt |
+| Weapons | Crafted Legendary weapons can be upgraded to 5+ | on | Weapons you crafted at Tier 5 join the Upgrade tab, one step to Tier 5+; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
 | Quickhacks | Recipes instead of quickhacks | on | Loot (at most Rare), vendors and breach bonuses hand out recipes |
 | Quickhacks | Craft from the tier below | on | Tier N+1 also uses one tier-N copy of the same quickhack |

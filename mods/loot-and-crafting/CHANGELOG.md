@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.3 (unreleased)
+
+Crafted Legendary weapons can be upgraded (owner decision 2026-12-13, issue #12). Compile-checked; not yet tested in
+the game.
+
+- Finding: the 2.51 Upgrade tab lists only iconic weapons (`UpgradingScreenController.GetUpgradableList` ->
+  `GetPlayerIconicWeaponsByType`), so the 0.4.0 switch "Only crafted weapons can be upgraded" restricted nothing.
+- The switch is now **"Crafted Legendary weapons can be upgraded to 5+"** (on by default; new setting key, so it starts
+  on): weapons you crafted at Legendary (Tier 5) join the Upgrade tab and upgrade once, Tier 5 -> Tier 5+, the highest
+  tier for them. Lower tiers are not upgradable (Legendary comes from Legendary recipes); looted and bought weapons
+  stay non-upgradable; iconic weapons are unchanged.
+- Cost: vanilla's upgrade cost at the weapon's real tier (`Upgrading.<type>` + `Upgrading.Legendary`, 75 Legendary
+  components, minus the perk reduction) plus the Tier 5 eddy fee. Vanilla read the iconic upgrade counter, which is 0 on
+  normal weapons, and would have asked for Common components.
+- The step raises the weapon's Plus (`IsItemPlus` + 1, a saved constant as the game keeps it for normal weapons) and
+  leaves the iconic upgrade counter `WasItemUpgraded` as it was; the comparison tooltip previews the same. After the
+  step the weapon leaves the list and the first entry is selected, as after an iconic's last upgrade.
+- Session start line says `loaded v0.4.3`.
+
 ## 0.4.2 (unreleased)
 
 - The eddy-fee tile in the crafting and upgrade screens shows the game's cash icon (`UIIcon.LootingShadow_Cash`; the

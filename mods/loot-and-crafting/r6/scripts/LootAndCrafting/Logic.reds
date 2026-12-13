@@ -772,11 +772,29 @@ public func LACScrapYield(quantity: Int32, pct: Int32) -> Int32 {
   return Max(1, v);
 }
 
-// Item 1: may this weapon be upgraded? Only crafted ones while the switch is
-// on; iconic and quest weapons, items that are not weapons, and weapons that
-// have no learnable recipe at any tier stay upgradable (no clean copy exists).
-public func LACUpgradeAllowed(switchOn: Bool, weapon: Bool, iconicOrQuest: Bool, crafted: Bool, hasRecipe: Bool) -> Bool {
-  return !switchOn || !weapon || iconicOrQuest || crafted || !hasRecipe;
+// Item 1 (0.4.3, owner decision 2026-12-13): the 2.51 Upgrade tab lists only
+// iconic weapons, so the 0.4.0 "only crafted" gate restricted nothing. With the
+// switch on, weapons the player crafted at Legendary (quality tier 4) join the
+// list and upgrade once, Tier 5 -> Tier 5+ (effective tier rank 8 -> 9). Iconic
+// and quest weapons and items that are not weapons stay vanilla.
+public func LACCraftedUpgradeCap() -> Int32 {
+  return 9;
+}
+
+// Does the crafted-Legendary rule own this item (list, cost, plus step)?
+// Independent of the current rank, so the preview's +1 / -1 stays symmetric.
+public func LACCraftedUpgradeTarget(switchOn: Bool, weapon: Bool, iconicOrQuest: Bool, crafted: Bool, qualityTier: Int32) -> Bool {
+  return switchOn && weapon && !iconicOrQuest && crafted && qualityTier == 4;
+}
+
+// May this weapon be upgraded one step now? rank = effective tier
+// (Quality x 2 + Plus). Vanilla rules for iconic / quest weapons, non-weapons
+// and while the switch is off; otherwise only crafted Legendary below the cap.
+public func LACUpgradeAllowed(switchOn: Bool, weapon: Bool, iconicOrQuest: Bool, crafted: Bool, qualityTier: Int32, rank: Int32) -> Bool {
+  if !switchOn || !weapon || iconicOrQuest {
+    return true;
+  }
+  return crafted && qualityTier == 4 && rank < LACCraftedUpgradeCap();
 }
 
 // Item 2: does the loot cap lower this weapon to Epic+? Looted (not crafted,

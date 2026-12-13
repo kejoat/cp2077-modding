@@ -83,9 +83,9 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
   @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Only crafted weapons can be upgraded")
-  @runtimeProperty("ModSettings.description", "The Upgrade tab upgrades only weapons you crafted (the game marks them). Looted and bought weapons stay at their tier: scrap them, learn the recipe and craft a clean one. Iconic and quest weapons and weapons without any recipe can still be upgraded.")
-  public let upgradeOnlyCrafted: Bool = true;
+  @runtimeProperty("ModSettings.displayName", "Crafted Legendary weapons can be upgraded to 5+")
+  @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary (Tier 5, the game marks crafted items) and upgrades them once, to Tier 5+, the highest tier for them. Lower tiers, looted and bought weapons cannot be upgraded (as in the base game, which upgrades only iconic weapons). Iconic weapons are not changed.")
+  public let upgradeCraftedLegendary: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
@@ -513,7 +513,7 @@ public class LACSettings {
     r += BoolToString(this.vendorNoQuickhackComponents) + ",";
     r += BoolToString(this.vendorNoItemComponents) + ",";
     r += BoolToString(this.vendorModRecipes) + ",";
-    r += BoolToString(this.upgradeOnlyCrafted) + ",";
+    r += BoolToString(this.upgradeCraftedLegendary) + ",";
     r += BoolToString(this.lootTierCap) + ",";
     r += BoolToString(this.quickhackRecipes) + ",";
     r += BoolToString(this.quickhackChain) + ",";

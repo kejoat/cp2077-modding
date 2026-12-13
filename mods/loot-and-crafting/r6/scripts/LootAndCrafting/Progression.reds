@@ -25,10 +25,17 @@
 // ingredients. OnCraftItemRequest / OnUpgradeItemRequest refuse a request the
 // player cannot pay (the screens never send one; other mods might).
 //
-// Upgrade gate (item 1): looted and bought weapons cannot be upgraded while
-// the switch is on. The game marks every crafted item with a saved stat
+// Upgrade rule (item 1, 0.4.3): the 2.51 Upgrade tab lists only iconic weapons
+// (GetUpgradableList -> GetPlayerIconicWeaponsByType). With the switch on,
+// weapons the player crafted at Legendary join the list and upgrade once, to
+// Legendary+ (the cap). The game marks every crafted item with a saved stat
 // modifier (CraftingSystem.MarkItemAsCrafted, IsItemCrafted = 1), which
-// survives save/load and needs no tracking by this mod.
+// survives save/load and needs no tracking by this mod. Iconic tiers live in
+// WasItemUpgraded (a curve turns it into IsItemPlus); a normal weapon's tier is
+// EffectiveTier = Quality x 2 + IsItemPlus, its IsItemPlus a single saved
+// constant (PlayerPuppet.LockItemPlusOnNonIconicWeapons). So for these weapons
+// the cost is read at their effective tier, and the upgrade (and the preview)
+// moves IsItemPlus by one while WasItemUpgraded stays as it was.
 //
 // Freeze rules: no settings writes; per cost lookup at most a few record
 // lookups and linear scans of generated lists (about 150 entries); nothing per
@@ -281,7 +288,7 @@ private final const func LACUpgradeExtras(itemData: wref<gameItemData>, s: ref<L
   if !IsDefined(itemData) || !s.eddyCosts {
     return out;
   }
-  let rank: Int32 = LACQualityRank(RPGManager.GetItemTierForUpgrades(itemData)) + 1;
+  let rank: Int32 = LACUpgradeRankOf(itemData, s) + 1;
   let fee: Int32 = LACFee(s.upgradeFeeBase, s.feeMultiplier, LACFeeTier(rank), LACFeeCategoryPct(itemData.GetItemType()));
   let money: wref<Item_Record> = TweakDBInterface.GetItemRecord(LACMoneyID());
   if fee > 0 && IsDefined(money) {
@@ -290,11 +297,42 @@ private final const func LACUpgradeExtras(itemData: wref<gameItemData>, s: ref<L
   return out;
 }
 
+// Vanilla's upgrade cost, read at the effective tier of a crafted Legendary
+// weapon (vanilla reads WasItemUpgraded, which is 0 on normal weapons):
+// Upgrading.<ItemType> + Upgrading.<Quality>, minus UpgradingCostReduction.
+@addMethod(CraftingSystem)
+private final const func LACCraftedUpgradeCost(itemData: wref<gameItemData>) -> array<IngredientData> {
+  let q: gamedataQuality = RPGManager.GetItemTierForUpgrades(Cast<Float>(LACItemEffectiveRank(itemData)));
+  let out: array<IngredientData> = this.GetItemBaseUpgradeCost(itemData.GetItemType(), q);
+  let reduction: Float = 0.0;
+  let owner: wref<GameObject> = this.m_playerCraftBook.GetOwner();
+  if IsDefined(owner) {
+    reduction = GameInstance.GetStatsSystem(this.GetGameInstance())
+      .GetStatValue(Cast<StatsObjectID>(owner.GetEntityID()), gamedataStatType.UpgradingCostReduction);
+  }
+  let i: Int32 = 0;
+  while i < ArraySize(out) {
+    out[i].baseQuantity = out[i].quantity;
+    if reduction > 0.0 {
+      out[i].quantity = Cast<Int32>(Cast<Float>(out[i].quantity) * (1.0 - reduction));
+    }
+    i += 1;
+  }
+  return out;
+}
+
 @wrapMethod(CraftingSystem)
 public final const func GetItemFinalUpgradeCost(itemData: wref<gameItemData>) -> array<IngredientData> {
   let cost: array<IngredientData> = wrappedMethod(itemData);
   let s: ref<LACSettings> = LACSettingsNow();
-  if !IsDefined(s) || this.m_lacSuppressExtras {
+  if !IsDefined(s) || !IsDefined(itemData) {
+    return cost;
+  }
+  // also while UpgradeItem runs (it removes exactly this list)
+  if LACCraftedUpgradeItem(itemData, s) {
+    cost = this.LACCraftedUpgradeCost(itemData);
+  }
+  if this.m_lacSuppressExtras {
     return cost;
   }
   for e in this.LACUpgradeExtras(itemData, s) {
@@ -317,7 +355,7 @@ private final func OnUpgradeItemRequest(request: ref<UpgradeItemRequest>) {
     let owner: wref<GameObject> = request.owner;
     let data: wref<gameItemData> = GameInstance.GetTransactionSystem(this.GetGameInstance()).GetItemData(owner, request.itemID);
     if IsDefined(data) && (!LACUpgradeAllowedFor(data) || !this.LACHasExtras(this.LACUpgradeExtras(data, s), 1)) {
-      LACDebug(s, "upgrade refused (looted weapon or eddies missing): " + LACItemName(request.itemID));
+      LACDebug(s, "upgrade refused (not a crafted Legendary weapon below 5+, or eddies missing): " + LACItemName(request.itemID));
       return;
     }
   }
@@ -333,50 +371,163 @@ private final func UpgradeItem(owner: wref<GameObject>, itemID: ItemID) {
   }
   let data: wref<gameItemData> = GameInstance.GetTransactionSystem(this.GetGameInstance()).GetItemData(owner, itemID);
   let extras: array<IngredientData> = this.LACUpgradeExtras(data, s);
+  let crafted: Bool = IsDefined(data) && LACCraftedUpgradeItem(data, s);
+  let oldUpgraded: Float = 0.0;
+  let oldPlus: Float = 0.0;
+  if crafted {
+    oldUpgraded = data.GetStatValueByType(gamedataStatType.WasItemUpgraded);
+    oldPlus = data.GetStatValueByType(gamedataStatType.IsItemPlus);
+  }
   this.m_lacSuppressExtras = true;
   wrappedMethod(owner, itemID);
   this.m_lacSuppressExtras = false;
+  if crafted {
+    // vanilla raised WasItemUpgraded (the iconic counter); a normal weapon's
+    // tier is its Plus: put the counter back, raise the Plus by one
+    LACSetSavedStat(this.GetGameInstance(), data, gamedataStatType.WasItemUpgraded, oldUpgraded);
+    LACSetSavedStat(this.GetGameInstance(), data, gamedataStatType.IsItemPlus, oldPlus + 1.0);
+  }
   this.LACTakeExtras(owner, extras, 1);
 }
 
-// The upgrade gate on an item (re-resolved data, no stored references).
+// Replaces every modifier of a stat on an item by one saved constant (the
+// same steps as vanilla's LockItemPlusOnNonIconicWeapons and UpgradeItem).
+public func LACSetSavedStat(game: GameInstance, data: wref<gameItemData>, stat: gamedataStatType, value: Float) {
+  if !IsDefined(data) {
+    return;
+  }
+  let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(game);
+  ss.RemoveAllModifiers(data.GetStatsObjectID(), stat, true);
+  if value != 0.0 {
+    ss.AddSavedModifier(data.GetStatsObjectID(), RPGManager.CreateStatModifier(stat, gameStatModifierType.Additive, value));
+  }
+}
+
+// Iconic, quest and quest-locked weapons: always vanilla.
+public func LACUpgradeExempt(data: wref<gameItemData>) -> Bool {
+  return RPGManager.IsItemIconic(data) || data.HasTag(n"IconicWeapon") || data.HasTag(n"Quest")
+    || data.HasTag(n"UnequipBlocked");
+}
+
+// Quality tier 0 (Common) .. 4 (Legendary) of the item's Quality stat.
+public func LACItemQualityTier(data: wref<gameItemData>) -> Int32 {
+  return RoundF(data.GetStatValueByType(gamedataStatType.Quality));
+}
+
+// Effective tier rank 0 .. 10 (Quality x 2 + Plus; Legendary 8, 5+ 9).
+public func LACItemEffectiveRank(data: wref<gameItemData>) -> Int32 {
+  return RoundF(data.GetStatValueByType(gamedataStatType.EffectiveTier));
+}
+
+// Does the crafted-Legendary rule own this item?
+public func LACCraftedUpgradeItem(data: wref<gameItemData>, s: ref<LACSettings>) -> Bool {
+  if !IsDefined(data) || !IsDefined(s) {
+    return false;
+  }
+  return LACCraftedUpgradeTarget(s.upgradeCraftedLegendary, RPGManager.IsItemWeapon(data.GetID()), LACUpgradeExempt(data),
+    RPGManager.IsItemCrafted(data), LACItemQualityTier(data));
+}
+
+// The tier an upgrade starts from (fee): effective tier for the crafted rule,
+// vanilla's upgrade counter otherwise.
+public func LACUpgradeRankOf(data: wref<gameItemData>, s: ref<LACSettings>) -> Int32 {
+  if LACCraftedUpgradeItem(data, s) {
+    return LACItemEffectiveRank(data);
+  }
+  return LACQualityRank(RPGManager.GetItemTierForUpgrades(data));
+}
+
+// The upgrade rule on an item (re-resolved data, no stored references).
 public func LACUpgradeAllowedFor(data: wref<gameItemData>) -> Bool {
   let s: ref<LACSettings> = LACSettingsNow();
   if !IsDefined(s) || !IsDefined(data) {
     return true;
   }
-  let id: ItemID = data.GetID();
-  let weapon: Bool = RPGManager.IsItemWeapon(id);
-  if !s.upgradeOnlyCrafted || !weapon {
-    return true;
-  }
-  let free: Bool = RPGManager.IsItemIconic(data) || data.HasTag(n"IconicWeapon") || data.HasTag(n"Quest")
-    || data.HasTag(n"UnequipBlocked");
-  let crafted: Bool = RPGManager.IsItemCrafted(data);
-  let hasRecipe: Bool = false;
-  if !free && !crafted {
-    let sys: ref<LACSystem> = LACSystem.Get(GetGameInstance());
-    let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(id));
-    if IsDefined(sys) && IsDefined(rec) {
-      hasRecipe = sys.LearnableRecipes().HasFamily(rec);
-    }
-  }
-  return LACUpgradeAllowed(true, weapon, free, crafted, hasRecipe);
+  return LACUpgradeAllowed(s.upgradeCraftedLegendary, RPGManager.IsItemWeapon(data.GetID()), LACUpgradeExempt(data),
+    RPGManager.IsItemCrafted(data), LACItemQualityTier(data), LACItemEffectiveRank(data));
 }
 
-// Upgrade tab: say why a looted weapon cannot be upgraded.
+// Upgrade tab list: vanilla's iconic weapons plus, with the switch on, the
+// crafted Legendary weapons below 5+ (one pass per weapon type over the
+// inventory list vanilla just built; no duplicates).
+@wrapMethod(UpgradingScreenController)
+private final func GetUpgradableList() -> array<ref<IScriptable>> {
+  let list: array<ref<IScriptable>> = wrappedMethod();
+  let s: ref<LACSettings> = LACSettingsNow();
+  if !IsDefined(s) || !s.upgradeCraftedLegendary {
+    return list;
+  }
+  let seen: array<ItemID>;
+  for entry in list {
+    let wrapper: ref<ItemCraftingData> = entry as ItemCraftingData;
+    if IsDefined(wrapper) {
+      ArrayPush(seen, wrapper.inventoryItem.ID);
+    }
+  }
+  let extra: array<InventoryItemData>;
+  for t in this.m_WeaponAreas {
+    for item in this.m_inventoryManager.GetPlayerItemsByType(t) {
+      let data: wref<gameItemData> = InventoryItemData.GetGameItemData(item);
+      if LACCraftedUpgradeItem(data, s) && LACUpgradeAllowedFor(data) && !ArrayContains(seen, item.ID) {
+        ArrayPush(extra, item);
+        ArrayPush(seen, item.ID);
+      }
+    }
+  }
+  if ArraySize(extra) > 0 {
+    this.FillInventoryData(extra, list);
+  }
+  return list;
+}
+
+// Comparison tooltip: vanilla previews the next tier by moving
+// WasItemUpgraded +1 / -1; for the crafted rule the Plus moves instead. The
+// item is re-resolved by its ID (no stored reference used for the change).
+@wrapMethod(UpgradingScreenController)
+private final func ApplyQualityModifier(multiplier: Float) {
+  let s: ref<LACSettings> = LACSettingsNow();
+  let data: wref<gameItemData>;
+  if IsDefined(s) && IsDefined(this.m_Player) {
+    data = GameInstance.GetTransactionSystem(this.m_Game).GetItemData(this.m_Player, this.m_selectedItemData.ID);
+  }
+  if !LACCraftedUpgradeItem(data, s) {
+    wrappedMethod(multiplier);
+    return;
+  }
+  LACSetSavedStat(this.m_Game, data, gamedataStatType.IsItemPlus,
+    data.GetStatValueByType(gamedataStatType.IsItemPlus) + multiplier);
+}
+
+// After the last step the item leaves the list: select the first entry, as
+// vanilla does after an iconic's last upgrade.
+@wrapMethod(UpgradingScreenController)
+private final func UpgradeItem(const selectedItemData: script_ref<InventoryItemData>) {
+  let s: ref<LACSettings> = LACSettingsNow();
+  let data: wref<gameItemData> = InventoryItemData.GetGameItemData(this.m_selectedItemData);
+  let last: Bool = LACCraftedUpgradeItem(data, s) && LACItemEffectiveRank(data) + 1 >= LACCraftedUpgradeCap();
+  wrappedMethod(selectedItemData);
+  if last && !this.IsEmptyData() {
+    this.DispatchSelectDelayed(0u);
+  }
+}
+
+// Upgrade tab: say why a weapon cannot be upgraded.
 @wrapMethod(UpgradingScreenController)
 private final func IsUpgradable(const item: script_ref<InventoryItemData>, sendNotification: Bool) -> Bool {
   let result: Bool = wrappedMethod(item, sendNotification);
-  if !result && sendNotification && !LACUpgradeAllowedFor(InventoryItemData.GetGameItemData(item)) {
-    inkTextRef.SetText(this.m_blockedText, LACUpgradeBlockedText());
+  let data: wref<gameItemData> = InventoryItemData.GetGameItemData(item);
+  if !result && sendNotification && !LACUpgradeAllowedFor(data) {
+    inkTextRef.SetText(this.m_blockedText, LACUpgradeBlockedText(LACCraftedUpgradeItem(data, LACSettingsNow())));
     this.m_notificationType = UIMenuNotificationType.InventoryActionBlocked;
   }
   return result;
 }
 
-public func LACUpgradeBlockedText() -> String {
-  return "Only crafted weapons can be upgraded. Scrap this one to learn its recipe and craft a clean copy.";
+public func LACUpgradeBlockedText(atCap: Bool) -> String {
+  if atCap {
+    return "Tier 5+ is the highest tier for weapons you craft.";
+  }
+  return "Only weapons you crafted at Legendary (Tier 5) can be upgraded, once, to Tier 5+.";
 }
 
 // Short counts for the ingredient tiles: up to 999 as is, then 1K, 1.2K,

@@ -532,9 +532,43 @@ def scrap_yield(quantity: int, pct: int) -> int:
     return max(1, int(math.floor(quantity * pct / 100.0 + 0.5)))
 
 
-def upgrade_allowed(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool, has_recipe: bool) -> bool:
-    """LACUpgradeAllowed (item 1)."""
-    return not switch_on or not weapon or iconic_or_quest or crafted or not has_recipe
+CRAFTED_UPGRADE_CAP = 9  # LACCraftedUpgradeCap: effective tier rank of Tier 5+
+
+
+def crafted_upgrade_target(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool,
+                           quality_tier: int) -> bool:
+    """LACCraftedUpgradeTarget (item 1, 0.4.3): the crafted-Legendary rule owns the item (rank independent)."""
+    return switch_on and weapon and not iconic_or_quest and crafted and quality_tier == 4
+
+
+def upgrade_allowed(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool, quality_tier: int,
+                    rank: int) -> bool:
+    """LACUpgradeAllowed (item 1, 0.4.3)."""
+    if not switch_on or not weapon or iconic_or_quest:
+        return True
+    return crafted and quality_tier == 4 and rank < CRAFTED_UPGRADE_CAP
+
+
+def effective_rank(quality_tier: int, plus: int) -> int:
+    """BaseStats.EffectiveTier = Quality x 2 + IsItemPlus (base_values.tweak)."""
+    return quality_tier * 2 + plus
+
+
+def upgrade_listed(switch_on: bool, iconic: bool, weapon: bool, quest: bool, crafted: bool, quality_tier: int,
+                   plus: int) -> bool:
+    """Upgrade tab list (0.4.3): vanilla lists iconic weapons (below max tier); the wrap adds crafted Legendary
+    weapons below 5+."""
+    if iconic:
+        return True
+    rank = effective_rank(quality_tier, plus)
+    return crafted_upgrade_target(switch_on, weapon, quest, crafted, quality_tier) \
+        and upgrade_allowed(switch_on, weapon, quest, crafted, quality_tier, rank)
+
+
+def upgrade_step(quality_tier: int, plus: int, was_upgraded: float) -> tuple[int, float]:
+    """CraftingSystem.UpgradeItem wrap for the crafted rule: vanilla raises WasItemUpgraded, the wrap restores it
+    and raises IsItemPlus by one. Returns (plus, was_upgraded) afterwards."""
+    return plus + 1, was_upgraded
 
 
 def caps_loot(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool, purchased: bool, tier: int,
