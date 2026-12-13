@@ -41,6 +41,13 @@ enum BSColor {
   White = 5,
 }
 
+// Sound on each confirmed auto-solve pick (AutoSettings.pickSound).
+enum BSPickSound {
+  Ding = 0,
+  Click = 1,
+  Off = 2,
+}
+
 public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "General")
@@ -89,16 +96,16 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Number size")
-  @runtimeProperty("ModSettings.description", "Font size of the order numbers on the grid cells.")
+  @runtimeProperty("ModSettings.description", "Font size of the order numbers in the bottom-right corner of each route cell.")
   @runtimeProperty("ModSettings.min", "24")
   @runtimeProperty("ModSettings.max", "96")
   @runtimeProperty("ModSettings.step", "4")
-  public let numberSize: Int32 = 52;
+  public let numberSize: Int32 = 36;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Frame thickness")
-  @runtimeProperty("ModSettings.description", "Thickness of the frame around route cells. The next cell to pick gets a frame twice as thick.")
+  @runtimeProperty("ModSettings.description", "Thickness of the angular frame around route cells and of the connecting arrows.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
@@ -107,7 +114,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Highlight color")
-  @runtimeProperty("ModSettings.description", "Color of the numbers, frames and summary line.")
+  @runtimeProperty("ModSettings.description", "Color of the frames, cell fill, numbers, arrows and summary line.")
   @runtimeProperty("ModSettings.displayValues.Cyan", "Cyan")
   @runtimeProperty("ModSettings.displayValues.Blue", "Blue")
   @runtimeProperty("ModSettings.displayValues.Green", "Green")
@@ -119,7 +126,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Show arrows")
-  @runtimeProperty("ModSettings.description", "Arrows from each route cell to the next, in the highlight color. Their thickness follows the frame thickness.")
+  @runtimeProperty("ModSettings.description", "A solid line with an arrowhead from each route cell to the next, in the highlight color. Its thickness follows the frame thickness.")
   public let showArrows: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")

@@ -6,13 +6,15 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.7, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
-0.2.6 adds the "H Auto-solve" hint and the auto-solve effects; both are compile-checked, not yet seen in a breach.
+Status: **0.2.8, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+0.2.8 restyles the overlay (angular frames, solid arrows) and adds a pick sound; it is compile-checked, not yet seen in
+a breach.
 
 ## Features
 
-- **Highlight mode:** the cells of the best route get a cyan frame and an order number, and arrows lead from each cell
-  to the next. The next cell is filled and pulses.
+- **Highlight mode:** the cells of the best route get an angular cyan frame in the game's style (cut corners, a soft
+  fill) with a small order number in the corner, and a solid line with an arrowhead leads from each cell to the next.
+  The next cell pulses.
 - **Auto-solve** (optional, needs the native plugin): press **H** in the breach screen, or let it start when the breach
   opens. The mod enters the route one cell at a time and waits for the game to confirm each pick before the next one.
   It stops and falls back to highlight on anything unexpected (see "Auto-solve" below).
@@ -72,10 +74,10 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 | Fastest when time is low | off | Plan for the fewest picks when the timer is below 25 % at a re-plan |
 | Show order numbers | on | Numbers on every route cell. Off: only the next cell is marked |
 | Show summary | on | The summary line at the top of the breach screen |
-| Number size | 52 | Font size of the order numbers (24-96) |
-| Frame thickness | 4 | Frame around route cells; the next cell gets twice the thickness |
-| Highlight color | Cyan | Color of numbers, frames, arrows and summary |
-| Show arrows | on | Arrows from each route cell to the next; their thickness follows the frame thickness |
+| Number size | 36 | Font size of the order numbers in the bottom-right corner of each route cell (24-96) |
+| Frame thickness | 4 | Thickness of the frame around route cells and of the arrow lines (1-10) |
+| Highlight color | Cyan | Color of frames, cell fill, numbers, arrows and summary |
+| Show arrows | on | A solid line with an arrowhead from each route cell to the next |
 | Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 Auto-solve (category "Auto-solve", shown only when the native plugin is installed):
@@ -85,12 +87,13 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 | Start | Only with the hotkey | The hotkey always enters the route for you. "Also on open": auto-solve also starts by itself when the breach begins and after a retry |
 | Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there. Shown as "H Auto-solve" in the screen's bottom hint row |
 | Step delay (ms) | 150 | Pause between two picks (0-1000), so you can follow them |
-| Auto-solve effects | on | A short lock-on pulse over the route before the first pick, a pulse and the breach click sound on each pick, and a pulse over the route when it is complete. Off: fast and silent |
+| Auto-solve effects | on | A short pulse on each cell as it is picked, and a pulse over the route when it is complete. Off: no pulses |
+| Pick sound | Ding | Sound on every confirmed pick: Ding (a short confirmation tone), Breach click (the grid's own press sound) or Off |
 
 ## Auto-solve
 
 - The plugin makes each pick through the game's own click path (the same checks and effects as a mouse click, without
-  the click sound; with "Auto-solve effects" on, the mod plays the click sound itself). One pick is in flight at a
+  the click sound; the mod plays the "Pick sound" instead). One pick is in flight at a
   time; the next one goes out only after the game confirmed the previous one and the step delay passed.
 - It stops and leaves the rest to you (highlight stays) when: the game does not confirm a pick within 1 second, the
   game confirms a different cell, you pick a cell yourself, a new board appears, the breach ends or is closed, the
@@ -103,9 +106,9 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 
 ## Known limits
 
-- **The arrows, the "H Auto-solve" hint and the auto-solve effects are not yet confirmed in the game.** The arrow
-  placement uses the cell size and margins as the layout reports them; if the arrows sit off the cells, the debug log
-  shows the values used ("arrow geometry"). With the debug log on, the hint row's widgets are logged ("hint probe").
+- **The 0.2.8 overlay style, the pick sound, the "H Auto-solve" hint and the auto-solve pulses are not yet confirmed
+  in the game.** The frames and arrows are placed relative to the cell edges, so they do not depend on the cell size.
+  With the debug log on, the hint row's widgets are logged ("hint probe").
 - The overlay draws inside the grid's cell widgets. If a game update changes the breach screen layout, the highlight
   may not appear; the mod then logs "grid widget not found" and otherwise stays out of the way.
 - Daemon matching is modelled conservatively: after a wrong symbol, a daemon's progress restarts (counting the symbol
@@ -162,7 +165,7 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 
 - `tests/solver_ref.py` is the reference implementation that `r6/scripts/BreachSolver/Solver.reds` mirrors step by
   step. Run the tests from the repository root: `python -I -m unittest discover -s mods/breach-solver/tests`.
-- `tests/autoinput_ref.py` and `tests/overlay_ref.py` mirror the auto-solve sequencer and the arrow geometry in
+- `tests/autoinput_ref.py` and `tests/overlay_ref.py` mirror the auto-solve sequencer and the frame and arrow geometry in
   `AutoInput.reds` and `Overlay.reds`; their tests run with the same command.
 - Design and research notes: [DESIGN.md](DESIGN.md).
 

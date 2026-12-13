@@ -98,8 +98,17 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
   @runtimeProperty("ModSettings.displayName", "Auto-solve effects")
-  @runtimeProperty("ModSettings.description", "A short lock-on pulse over the route before the first pick, a pulse and the breach click sound on every pick, and a pulse over the route when it is complete. Off: fast and silent.")
+  @runtimeProperty("ModSettings.description", "A short pulse on every cell as it is picked, and a pulse over the route when it is complete. Off: no pulses.")
   public let effects: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Auto-solve")
+  @runtimeProperty("ModSettings.displayName", "Pick sound")
+  @runtimeProperty("ModSettings.description", "Sound on every confirmed pick. Ding: a short confirmation tone. Breach click: the grid's own press sound. Off: silent.")
+  @runtimeProperty("ModSettings.displayValues.Ding", "Ding")
+  @runtimeProperty("ModSettings.displayValues.Click", "Breach click")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  public let pickSound: BSPickSound = BSPickSound.Ding;
 
   public static func Create() -> ref<AutoSettings> {
     let s: ref<AutoSettings> = new AutoSettings();
@@ -119,6 +128,7 @@ public class AutoSettings {
   public let bsAutoHotkey: EInputKey = EInputKey.IK_H;
   public let stepDelayMs: Int32 = 150;
   public let effects: Bool = true;
+  public let pickSound: BSPickSound = BSPickSound.Ding;
 
   public static func Create() -> ref<AutoSettings> {
     return new AutoSettings();
@@ -251,19 +261,21 @@ public func BSAutoDelaySeconds(stepDelayMs: Int32) -> Float {
   return Cast<Float>(ms) / 1000.0;
 }
 
-// Pause before the first pick, in ms: with effects on, the lock-on pulse
-// plays first.
-public func BSAutoStartDelayMs(effects: Bool) -> Int32 {
-  if effects {
-    return 450;
+// Sound event for a confirmed pick (setting "Pick sound"); n"None" = silent.
+// Ding: the world map's "pin created" confirmation (played by vanilla through
+// AudioSystem.Play) [unverified: chosen by name and use, not heard yet].
+// Click: the breach grid's own press sound (CName found in the 2.51 exe's
+// click handler, DESIGN.md 3.4), which the native pick skips.
+public func BSAutoPickSound(sound: BSPickSound) -> CName {
+  switch sound {
+    case BSPickSound.Click:
+      return n"ui_hacking_press";
+    case BSPickSound.Off:
+      return n"None";
+    default:
+      return n"ui_menu_map_pin_created";
   }
-  return 0;
-}
-
-// The breach grid's own press sound (CName found in the 2.51 exe's click
-// handler, DESIGN.md 3.4); the native pick skips it, so effects play it.
-public func BSAutoPickSound() -> CName {
-  return n"ui_hacking_press";
+  return n"ui_menu_map_pin_created";
 }
 
 // ---- sequencer ----
@@ -327,31 +339,33 @@ public class AutoSolver {
     return IsDefined(s) && IsDefined(s.auto) && s.auto.effects;
   }
 
-  // ---- effects (only with "Auto-solve effects" on) ----
-
-  // Lock-on: the cells still to pick pulse once, together.
-  private func LockOnCue(session: wref<Session>) {
-    let route: array<Int32> = session.GetRoute();
-    let picks: array<Int32> = session.GetPicks();
-    let k: Int32 = ArraySize(picks);
-    let rest: array<Int32>;
-    while k < ArraySize(route) {
-      ArrayPush(rest, route[k]);
-      k += 1;
+  private func PickSound() -> BSPickSound {
+    let s: wref<Settings> = this.m_settings;
+    if IsDefined(s) && IsDefined(s.auto) {
+      return s.auto.pickSound;
     }
-    session.Flash(rest, 0.85, 0.6);
+    return BSPickSound.Ding;
   }
 
-  // A confirmed pick: a pulse on the cell and the grid's press sound.
+  // ---- cues: pulses with "Auto-solve effects" on, the sound per "Pick sound" ----
+  // (0.2.8: no lock-on pulse over the route at the start any more; owner
+  // feedback: too noisy. The first pick goes out after the minimum delay.)
+
+  // A confirmed pick: a pulse on the cell and the pick sound.
   private func PickCue(cell: Int32) {
     let session: wref<Session> = this.m_session;
     if !IsDefined(session) {
       return;
     }
-    let one: array<Int32>;
-    ArrayPush(one, cell);
-    session.Flash(one, 1.0, 0.45);
-    session.PlayUISound(BSAutoPickSound());
+    if this.Effects() {
+      let one: array<Int32>;
+      ArrayPush(one, cell);
+      session.Flash(one, 1.0, 0.45);
+    }
+    let ev: CName = BSAutoPickSound(this.PickSound());
+    if NotEquals(ev, n"None") {
+      session.PlayUISound(ev);
+    }
   }
 
   // Route complete: every picked cell pulses once more, softer and longer.
@@ -428,11 +442,7 @@ public class AutoSolver {
     this.m_serialStart = session.GetCaptureSerial();
     this.m_sent = 0;
     BSLog("auto: start, route " + BSCellsToString(session.GetRoute(), session.GetGridN()));
-    let effects: Bool = this.Effects();
-    if effects {
-      this.LockOnCue(session);
-    }
-    this.StartTimer(1, BSAutoDelaySeconds(BSAutoStartDelayMs(effects)));
+    this.StartTimer(1, BSAutoDelaySeconds(0)); // first pick from a fresh UI timer
   }
 
   // ---- steps ----
@@ -509,9 +519,7 @@ public class AutoSolver {
     }
     this.m_inFlight = false;
     BSDebug(this.m_settings, "auto: confirmed cell " + IntToString(cell));
-    if this.Effects() {
-      this.PickCue(cell);
-    }
+    this.PickCue(cell);
     let session: wref<Session> = this.m_session;
     if IsDefined(session) {
       let route: array<Int32> = session.GetRoute();

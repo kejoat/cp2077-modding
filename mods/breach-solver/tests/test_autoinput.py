@@ -72,33 +72,28 @@ class PureFunctions(unittest.TestCase):
 
 
 class Effects(unittest.TestCase):
-    def test_start_delay(self):
-        self.assertEqual(A.start_delay_ms(True), 450)
-        self.assertEqual(A.start_delay_ms(False), 0)
-        self.assertEqual(A.delay_seconds(A.start_delay_ms(False)), 0.02)
+    def test_first_pick_without_pause(self):
+        # 0.2.8: the 450 ms start pause (it only served the lock-on pulse) is gone
+        for effects in (True, False):
+            s, nat, auto = make("async", effects=effects)
+            auto.on_hotkey()
+            self.assertAlmostEqual(auto.timer_seconds, 0.02)
         self.assertEqual(A.delay_seconds(A.DEFAULT_STEP_DELAY_MS), 0.15)
         self.assertEqual(A.delay_seconds(1000), 1.0)
 
     def test_cues_with_effects(self):
         s, nat, auto = make("async")
         auto.on_hotkey()
-        self.assertEqual(auto.cues, [("lockon", ROUTE)])
-        self.assertAlmostEqual(auto.timer_seconds, 0.45)
+        self.assertEqual(auto.cues, [])  # no lock-on pulse
         for _ in range(len(ROUTE)):
             auto.fire_timer()
             nat.deliver()
         self.assertEqual(auto.phase, A.DONE)
-        self.assertEqual(auto.cues[1:], [("pick", c) for c in ROUTE] + [("finish", ROUTE)])
+        self.assertEqual(auto.cues, [("pick", c) for c in ROUTE] + [("finish", ROUTE)])
         auto.on_state(A.SUCCEEDED)  # finish cue plays once
         self.assertEqual(sum(1 for c in auto.cues if c[0] == "finish"), 1)
 
-    def test_lockon_covers_only_cells_left(self):
-        s, nat, auto = make("async")
-        s.picks = [1]  # first route cell picked by hand before the hotkey
-        auto.on_hotkey()
-        self.assertEqual(auto.cues, [("lockon", ROUTE[1:])])
-
-    def test_effects_off_is_silent_and_fast(self):
+    def test_effects_off_has_no_pulses(self):
         s, nat, auto = make("sync", effects=False)
         auto.on_hotkey()
         self.assertAlmostEqual(auto.timer_seconds, 0.02)
@@ -112,7 +107,36 @@ class Effects(unittest.TestCase):
         auto.fire_timer()  # pick 1 sent, never confirmed
         auto.fire_timer()  # timeout
         self.assertEqual(auto.stops, [A.NO_CONFIRM])
-        self.assertEqual(auto.cues, [("lockon", ROUTE)])
+        self.assertEqual(auto.cues, [])
+        self.assertEqual(auto.sounds, [])
+
+
+class PickSound(unittest.TestCase):
+    def test_event_names(self):
+        self.assertEqual(A.pick_sound(A.DING), "ui_menu_map_pin_created")
+        self.assertEqual(A.pick_sound(A.CLICK), "ui_hacking_press")
+        self.assertIsNone(A.pick_sound(A.SOUND_OFF))
+
+    def test_one_ding_per_confirmed_pick(self):
+        s, nat, auto = make("sync")
+        auto.on_hotkey()
+        auto.run()
+        self.assertEqual(auto.sounds, ["ui_menu_map_pin_created"] * len(ROUTE))
+
+    def test_sound_independent_of_effects(self):
+        s, nat, auto = make("sync", effects=False, sound=A.CLICK)
+        auto.on_hotkey()
+        auto.run()
+        self.assertEqual(auto.cues, [])
+        self.assertEqual(auto.sounds, ["ui_hacking_press"] * len(ROUTE))
+
+    def test_off_is_silent(self):
+        s, nat, auto = make("sync", sound=A.SOUND_OFF)
+        auto.on_hotkey()
+        auto.run()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(auto.sounds, [])
+        self.assertEqual(len(auto.cues), len(ROUTE) + 1)
 
 
 class Sequencer(unittest.TestCase):

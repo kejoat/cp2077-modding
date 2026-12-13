@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.2.8 (unreleased)
+
+Owner request (issue #2): restyle the overlay after a mockup, a ding per pick, no lock-on pulse. Scripts only;
+compile-checked (redscript 0.5.32 and 1.0.5), not yet tested in the game.
+
+- **New cell look:** every route cell gets a square frame in the game's angular style, inset 7 units from the cell
+  edge, with cut corners at the top right and bottom left, thin darker corner accents inside those corners, and a soft
+  translucent fill in the highlight color (the game's own chamfered `status_cell_bg` shape). The order number is small
+  in the bottom-right corner. All route cells look the same; the next cell still pulses slowly (no double frame any
+  more).
+- **New arrows:** one solid line from the edge of one cell's frame (a small diamond dot there) to the next, ending in
+  the game's filled arrowhead (`arrow_down_bg`, rotated) whose tip touches the target frame. Between neighbouring
+  cells the arrowhead sits inside the target, its barbs on the frame edge.
+- **Fix: arrows were dashed and off-centre.** 0.2.7 sized them from the cell widget's `GetSize()`, which reports the
+  100 x 100 layout size of a cell that is drawn 128 x 128. Frames and arrows are now placed with anchors relative to
+  the cell edges and never need the cell size.
+- **Pick sound** (new auto-solve setting, default Ding): Ding (`ui_menu_map_pin_created`), Breach click
+  (`ui_hacking_press`, the 0.2.6 sound) or Off. Plays on every confirmed pick, also with "Auto-solve effects" off.
+  The ding event is chosen from the game scripts and not yet heard in the game.
+- **No lock-on pulse:** the flash over all route cells at the start is gone, and so is the 450 ms pause before the
+  first pick that existed for it. The pulse on each pick and the pulse when the route is complete stay; both now use
+  the chamfered cell shape.
+- **Number size** default 36 (was 52), to match the smaller corner number. An existing setting keeps its stored value;
+  change it under Mods > Breach Solver > Display > Number size.
+
 ## 0.2.7 (unreleased)
 
 Owner feedback (issue #2): no flashes seen during auto-solve, and 300 ms per pick felt slow. Scripts only;

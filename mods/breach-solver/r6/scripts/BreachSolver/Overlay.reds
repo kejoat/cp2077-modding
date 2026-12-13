@@ -5,13 +5,25 @@
 // widgets (named BreachSolver_*); vanilla cell states, tint and text are never
 // touched. Everything is removed on Clear().
 //
+// Look (0.2.8, owner mockup): each route cell gets a square frame in the
+// game's angular style, inset from the cell edge (BSCellInset): corners cut
+// at the top right and bottom left (BSChamfer), thin inner corner accents
+// there, a soft translucent fill (the game's own chamfered `status_cell_bg`
+// from atlas_shapes_sync, nine-sliced, so its cut corners match the frame),
+// and the order number small in the bottom-right corner. Frame strokes are
+// rectangles (so "Frame thickness" applies), the diagonals rotated 45 degrees.
+//
 // Arrows: each step of the route is straight (the route alternates row and
-// column), so an arrow is a horizontal or vertical bar plus a two-arm head.
-// The bar is cut into one piece per cell it crosses, each drawn inside that
-// cell (so no other cell is painted over it), and every piece reaches half the
-// gap into the neighbour cell. Arrow layers are added before the frames and
-// numbers, so the numbers stay on top. Geometry: BSArrowPieces (pure,
-// mirrored in tests/overlay_ref.py).
+// column). One solid line runs from the source frame's edge (a small diamond
+// dot there) to a filled arrowhead (the game's `arrow_down_bg`, rotated)
+// whose tip touches the target frame's edge; between neighbouring cells the
+// head sits inside the target.
+// Everything is placed with anchors relative to cell edges, so the real cell
+// size is never needed (0.2.7 read GetSize(), which reports the 100 x 100
+// layout size of a 128 x 128 cell: the arrows came out dashed and off-centre).
+// Pieces are drawn in an arrow layer per cell, added before the frames, so
+// frames and numbers stay on top. Geometry: BSArrowPieces / BSFramePieces
+// (pure, mirrored in tests/overlay_ref.py).
 
 module BreachSolver
 
@@ -55,11 +67,18 @@ public class Overlay {
     }
   }
 
+  // The inner corner accents: the highlight color, darker (opaque, so the
+  // overlapping joints do not show).
+  private func AccentDim() -> HDRColor {
+    let c: HDRColor = this.Accent();
+    return HDRColor(c.Red * 0.55, c.Green * 0.55, c.Blue * 0.55, 1.0);
+  }
+
   private func NumberSize() -> Int32 {
     if IsDefined(this.m_settings) && this.m_settings.numberSize >= 8 {
       return this.m_settings.numberSize;
     }
-    return 52;
+    return 36;
   }
 
   private func FrameThickness() -> Float {
@@ -190,30 +209,38 @@ public class Overlay {
       BSDebug(this.m_settings, "cell widget class: " + NameToString(host.GetClassName()));
     }
     let color: HDRColor = this.Accent();
+    let dim: HDRColor = this.AccentDim();
+    let t: Float = this.FrameThickness();
+    let inset: Float = BSCellInset();
+    // The mark is the frame's box: the cell (a flex widget) minus the inset.
     let mark: ref<inkCanvas> = new inkCanvas();
     mark.SetName(n"BreachSolver_Mark");
     mark.SetAnchor(inkEAnchor.Fill);
+    mark.SetHAlign(inkEHorizontalAlign.Fill);
+    mark.SetVAlign(inkEVerticalAlign.Fill);
+    mark.SetMargin(inset, inset, inset, inset);
     mark.SetInteractive(false);
     mark.Reparent(host);
     ArrayPush(this.m_marks, mark);
 
-    // Frames stay fully opaque in the highlight color (owner feedback: the thin, faded frames did not read as colored).
-    let thickness: Float = this.FrameThickness();
-    if isNext {
-      thickness = thickness * 2.0;
-      let fill: ref<inkRectangle> = new inkRectangle();
-      fill.SetName(n"BreachSolver_Fill");
-      fill.SetAnchor(inkEAnchor.Fill);
-      fill.SetTintColor(color);
-      fill.SetOpacity(0.18);
-      fill.SetInteractive(false);
-      fill.Reparent(mark);
-    }
-    this.AddEdge(mark, inkEAnchor.TopFillHorizontaly, 0.0, thickness, color);
-    this.AddEdge(mark, inkEAnchor.BottomFillHorizontaly, 0.0, thickness, color);
-    this.AddEdge(mark, inkEAnchor.LeftFillVerticaly, thickness, 0.0, color);
-    this.AddEdge(mark, inkEAnchor.RightFillVerticaly, thickness, 0.0, color);
+    this.AddChamferFill(mark, color, BSCellFillOpacity(), false);
 
+    // Frame (fully opaque in the highlight color; owner feedback 0.2.x) and accents.
+    let pieces: array<Float> = BSFramePieces(t);
+    let p: Int32 = 0;
+    while p + 6 < ArraySize(pieces) {
+      let pc: HDRColor = color;
+      let name: CName = n"BreachSolver_Frame";
+      if pieces[p] != 0.0 {
+        pc = dim;
+        name = n"BreachSolver_Accent";
+      }
+      this.AddPiece(mark, Cast<Int32>(pieces[p + 1]), pieces[p + 2], pieces[p + 3], pieces[p + 4], pieces[p + 5],
+        pieces[p + 6], pc, name);
+      p += 7;
+    }
+
+    // Order number, small, bottom right inside the frame [placement unverified in game].
     let badge: ref<inkText> = new inkText();
     badge.SetName(n"BreachSolver_Badge");
     badge.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
@@ -221,11 +248,14 @@ public class Overlay {
     badge.SetFontSize(this.NumberSize());
     badge.SetText(IntToString(order));
     badge.SetTintColor(color);
-    badge.SetAnchor(inkEAnchor.TopLeft);
-    badge.SetMargin(8.0, 4.0, 0.0, 0.0);
+    badge.SetAnchor(inkEAnchor.Fill);
+    badge.SetMargin(0.0, 0.0, t + 6.0, MaxF(0.0, t - 2.0));
+    badge.SetHorizontalAlignment(textHorizontalAlignment.Right);
+    badge.SetVerticalAlignment(textVerticalAlignment.Bottom);
     badge.SetInteractive(false);
     badge.Reparent(mark);
 
+    // The next cell to pick pulses slowly (the frames are the same for all cells, as in the mockup).
     if isNext {
       let anim: ref<inkAnimDef> = new inkAnimDef();
       let fade: ref<inkAnimTransparency> = new inkAnimTransparency();
@@ -240,6 +270,64 @@ public class Overlay {
     }
   }
 
+  // The game's chamfered cell shape (atlas_shapes_sync `status_cell_bg`, 50 x 51,
+  // corners cut top right and bottom left, nine-slice margins 15/16), stretched
+  // over the frame box with its corners kept at their size [nine-slice from
+  // script unverified in game: without it the cut corners would grow with the
+  // cell]. inCell: added straight into the cell (a flex widget), inset like
+  // the mark; else into a canvas that already is the frame box.
+  private func AddChamferFill(parent: wref<inkCompoundWidget>, color: HDRColor, opacity: Float, inCell: Bool)
+    -> ref<inkImage> {
+    let img: ref<inkImage> = new inkImage();
+    img.SetName(n"BreachSolver_Fill");
+    img.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
+    img.SetTexturePart(n"status_cell_bg");
+    img.useNineSliceScale = true; // native fields (what Codeware's SetNineSliceScale/-Grid write)
+    img.nineSliceScale = inkMargin(15.0, 16.0, 15.0, 16.0); // the atlas's own slice margins for this part
+    img.SetAnchor(inkEAnchor.Fill);
+    img.SetHAlign(inkEHorizontalAlign.Fill);
+    img.SetVAlign(inkEVerticalAlign.Fill);
+    if inCell {
+      let inset: Float = BSCellInset();
+      img.SetMargin(inset, inset, inset, inset);
+    }
+    img.SetTintColor(color);
+    img.SetOpacity(opacity);
+    img.SetInteractive(false);
+    img.Reparent(parent);
+    return img;
+  }
+
+  // One rectangle of a frame or an arrow (see BSFramePieces / BSArrowPieces for
+  // the encoding): fill anchors take margins, point anchors a centre offset.
+  private func AddPiece(parent: wref<inkCanvas>, anchor: Int32, x: Float, y: Float, w: Float, h: Float, angle: Float,
+                        color: HDRColor, name: CName) {
+    if !IsDefined(parent) {
+      return;
+    }
+    let r: ref<inkRectangle> = new inkRectangle();
+    r.SetName(name);
+    r.SetAnchor(IntEnum<inkEAnchor>(anchor));
+    r.SetSize(w, h);
+    if anchor >= 9 {
+      if anchor <= 11 {
+        r.SetMargin(x, 0.0, y, 0.0);
+      } else {
+        r.SetMargin(0.0, x, 0.0, y);
+      }
+    } else {
+      r.SetAnchorPoint(0.5, 0.5);
+      r.SetTranslation(x, y);
+    }
+    if angle != 0.0 {
+      r.SetRenderTransformPivot(Vector2(0.5, 0.5));
+      r.SetRotation(angle * BSArrowRotationSign());
+    }
+    r.SetTintColor(color);
+    r.SetInteractive(false);
+    r.Reparent(parent);
+  }
+
   // ---- arrows ----
 
   private func DrawArrows(grid: wref<inkCompoundWidget>, n: Int32, route: array<Int32>, picked: Int32) {
@@ -252,55 +340,54 @@ public class Overlay {
     if start + 1 >= ArraySize(route) {
       return;
     }
-    let sample: wref<inkWidget> = grid.GetWidgetByIndex(route[start]);
-    if !IsDefined(sample) {
-      return;
-    }
-    // Cell size and gap from the layout properties [unverified in game]:
-    // size = cell widget size; gap = cell margins + the grid's child margins.
-    let size: Vector2 = sample.GetSize();
-    let w: Float = size.X;
-    let h: Float = size.Y;
-    if w < 8.0 || h < 8.0 {
-      w = 80.0; // fallback when the cell reports no fixed size
-      h = 80.0;
-    }
-    let cm: inkMargin = sample.GetMargin();
-    let gm: inkMargin = grid.GetChildMargin();
-    let gapX: Float = MaxF(0.0, cm.left + cm.right + gm.left + gm.right);
-    let gapY: Float = MaxF(0.0, cm.top + cm.bottom + gm.top + gm.bottom);
     let t: Float = MaxF(2.0, this.FrameThickness());
     if !this.m_loggedGeometry {
       this.m_loggedGeometry = true;
-      BSDebug(this.m_settings, "arrow geometry: cell " + FloatToString(w) + "x" + FloatToString(h) + ", gap "
-        + FloatToString(gapX) + "/" + FloatToString(gapY) + ", thickness " + FloatToString(t));
+      BSDebug(this.m_settings, "arrow style: thickness " + FloatToString(t) + ", head " + FloatToString(BSHeadLength(t))
+        + ", inset " + FloatToString(BSCellInset()));
     }
     let color: HDRColor = this.Accent();
     let i: Int32 = start;
     while i + 1 < ArraySize(route) {
-      let pieces: array<Float> = BSArrowPieces(n, route[i], route[i + 1], w, h, gapX, gapY, t);
+      let pieces: array<Float> = BSArrowPieces(n, route[i], route[i + 1], t);
       let p: Int32 = 0;
-      while p + 5 < ArraySize(pieces) {
-        let cell: Int32 = Cast<Int32>(pieces[p]);
-        let layer: wref<inkCanvas> = this.ArrowLayer(grid, cell);
-        if IsDefined(layer) {
-          let bar: ref<inkRectangle> = new inkRectangle();
-          bar.SetName(n"BreachSolver_Arrow");
-          bar.SetAnchor(inkEAnchor.TopLeft);
-          bar.SetMargin(pieces[p + 1], pieces[p + 2], 0.0, 0.0);
-          bar.SetSize(pieces[p + 3], pieces[p + 4]);
-          bar.SetTintColor(color);
-          bar.SetInteractive(false);
-          if pieces[p + 5] != 0.0 {
-            bar.SetRenderTransformPivot(Vector2(0.5, 0.5));
-            bar.SetRotation(pieces[p + 5] * BSArrowRotationSign());
-          }
-          bar.Reparent(layer);
+      while p + 7 < ArraySize(pieces) {
+        let layer: wref<inkCanvas> = this.ArrowLayer(grid, Cast<Int32>(pieces[p]));
+        if pieces[p + 1] == 1.0 {
+          this.AddHead(layer, Cast<Int32>(pieces[p + 2]), pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6],
+            pieces[p + 7], color);
+        } else {
+          this.AddPiece(layer, Cast<Int32>(pieces[p + 2]), pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6],
+            pieces[p + 7], color, n"BreachSolver_Arrow");
         }
-        p += 6;
+        p += 8;
       }
       i += 1;
     }
+  }
+
+  // The arrowhead: the game's filled arrow (atlas_shapes_sync `arrow_down_bg`),
+  // stretched to w x h and rotated about its centre [look unverified in game].
+  private func AddHead(parent: wref<inkCanvas>, anchor: Int32, x: Float, y: Float, w: Float, h: Float, angle: Float,
+                       color: HDRColor) {
+    if !IsDefined(parent) {
+      return;
+    }
+    let img: ref<inkImage> = new inkImage();
+    img.SetName(n"BreachSolver_ArrowHead");
+    img.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
+    img.SetTexturePart(n"arrow_down_bg");
+    img.SetAnchor(IntEnum<inkEAnchor>(anchor));
+    img.SetAnchorPoint(0.5, 0.5);
+    img.SetSize(w, h);
+    img.SetTranslation(x, y);
+    if angle != 0.0 {
+      img.SetRenderTransformPivot(Vector2(0.5, 0.5));
+      img.SetRotation(angle * BSArrowRotationSign());
+    }
+    img.SetTintColor(color);
+    img.SetInteractive(false);
+    img.Reparent(parent);
   }
 
   private func ArrowLayer(grid: wref<inkCompoundWidget>, cell: Int32) -> wref<inkCanvas> {
@@ -317,21 +404,13 @@ public class Overlay {
     let layer: ref<inkCanvas> = new inkCanvas();
     layer.SetName(n"BreachSolver_ArrowLayer");
     layer.SetAnchor(inkEAnchor.Fill);
+    layer.SetHAlign(inkEHorizontalAlign.Fill);
+    layer.SetVAlign(inkEVerticalAlign.Fill);
     layer.SetInteractive(false);
     layer.Reparent(host);
     ArrayPush(this.m_marks, layer);
     this.m_layers[cell] = layer;
     return layer;
-  }
-
-  private func AddEdge(parent: ref<inkCanvas>, anchor: inkEAnchor, w: Float, h: Float, color: HDRColor) {
-    let edge: ref<inkRectangle> = new inkRectangle();
-    edge.SetName(n"BreachSolver_Edge");
-    edge.SetAnchor(anchor);
-    edge.SetSize(w, h);
-    edge.SetTintColor(color);
-    edge.SetInteractive(false);
-    edge.Reparent(parent);
   }
 
   // The summary line sits at the top of the minigame root [layout unverified].
@@ -396,9 +475,10 @@ public class Overlay {
 
   // ---- auto-solve flashes ----
 
-  // A short pulse on each cell: a fill in the highlight color that fades from
-  // peak opacity to 0 while growing slightly, then removes itself. Kept apart
-  // from the marks, so the redraw after a pick does not cut it off.
+  // A short pulse on each cell: the chamfered fill in the highlight color,
+  // fading from peak opacity to 0 while growing slightly, then removing
+  // itself. Kept apart from the marks, so the redraw after a pick does not cut
+  // it off.
   public func Flash(n: Int32, cells: array<Int32>, peak: Float, seconds: Float) {
     let grid: wref<inkCompoundWidget> = this.FindGrid(n);
     if !IsDefined(grid) || seconds <= 0.0 {
@@ -417,14 +497,9 @@ public class Overlay {
             + ", " + FloatToString(seconds) + " s, cell visible " + BoolToString(host.IsVisible()) + ", opacity "
             + FloatToString(host.GetOpacity()) + ", children " + IntToString(host.GetNumChildren()));
         }
-        let fx: ref<inkRectangle> = new inkRectangle();
+        let fx: ref<inkImage> = this.AddChamferFill(host, color, peak, true);
         fx.SetName(n"BreachSolver_Flash");
-        fx.SetAnchor(inkEAnchor.Fill);
-        fx.SetTintColor(color);
-        fx.SetOpacity(peak);
         fx.SetRenderTransformPivot(Vector2(0.5, 0.5));
-        fx.SetInteractive(false);
-        fx.Reparent(host);
         let anim: ref<inkAnimDef> = new inkAnimDef();
         let fade: ref<inkAnimTransparency> = new inkAnimTransparency();
         fade.SetStartTransparency(peak);
@@ -493,25 +568,122 @@ public class Overlay {
   }
 }
 
-// ---- arrow geometry (pure; mirrored in tests/overlay_ref.py) ----
+// ---- geometry (pure; mirrored in tests/overlay_ref.py) ----
+//
+// Units are ink units of the breach screen (designed at 3840 x 2160; a cell
+// is 128 x 128 there, measured from the 0.2.7 screenshot and the GridCell
+// library item). Anchor codes are the inkEAnchor values: 0..8 points
+// (TopLeft, TopCenter, TopRight, CenterLeft, Centered, CenterRight,
+// BottomLeft, BottomCenter, BottomRight), 9..11 fill horizontally (top,
+// centre, bottom), 12..14 fill vertically (left, centre, right). A piece is
+// (anchor, x, y, w, h, angle): for a point anchor x/y is the offset of the
+// rectangle's centre from the anchor point (anchorPoint 0.5/0.5, translation)
+// and the rectangle is rotated by angle degrees (clockwise on screen) about
+// its centre; for a fill anchor x/y are the margins before/after along the
+// fill axis (left/right or top/bottom) and w or h the thickness.
 
-// Sign of ink's SetRotation for "clockwise on screen" [unverified in game: if
-// the arrowheads look like an X instead of a chevron, flip this to -1.0].
+// Sign of ink's SetRotation for "clockwise on screen" (confirmed by the 0.2.7
+// screenshot: the arrowheads drawn with +1 were chevrons pointing the right way).
 public func BSArrowRotationSign() -> Float {
   return 1.0;
 }
 
+// Gap between the cell edge and the frame (the owner's mockup: the frame is
+// about 88 % of the cell pitch).
+public func BSCellInset() -> Float {
+  return 7.0;
+}
+
+// Size of the cut corners; the same as in the game's `status_cell_bg`, so
+// the frame matches the fill.
+public func BSChamfer() -> Float {
+  return 12.0;
+}
+
+// Opacity of the fill on every route cell.
+public func BSCellFillOpacity() -> Float {
+  return 0.18;
+}
+
+// Arrowhead length (tip to barbs) for line thickness t; drawn as wide as
+// long, as in the mockup.
+public func BSHeadLength(t: Float) -> Float {
+  return MaxF(22.0, 5.5 * t);
+}
+
+// The frame box's pieces (relative to the box, which is the cell minus the
+// inset): 7 floats each, kind (0 frame, 1 inner accent), anchor, x, y, w, h,
+// angle. Frame: four edges of thickness t, shortened by the chamfer c at the
+// top right and bottom left, and two diagonals whose outer edge runs from
+// corner to corner of the cut. Accents: an L with a cut corner inside each
+// cut corner, thickness max(2, t/2), centre line t + 3 from the outer edge.
+public func BSFramePieces(t: Float) -> array<Float> {
+  let out: array<Float>;
+  let c: Float = BSChamfer();
+  let k: Float = 0.35355339 * t; // t / (2 * sqrt 2): from the diagonal's outer edge to its centre line
+  let diag: Float = 1.41421356 * c;
+  BSPushFramePiece(out, 0.0, 9, 0.0, c, 0.0, t, 0.0); // top
+  BSPushFramePiece(out, 0.0, 14, c, 0.0, t, 0.0, 0.0); // right
+  BSPushFramePiece(out, 0.0, 11, c, 0.0, 0.0, t, 0.0); // bottom
+  BSPushFramePiece(out, 0.0, 12, 0.0, c, t, 0.0, 0.0); // left
+  BSPushFramePiece(out, 0.0, 2, -(c / 2.0 + k), c / 2.0 + k, diag, t, 45.0); // top-right cut
+  BSPushFramePiece(out, 0.0, 6, c / 2.0 + k, -(c / 2.0 + k), diag, t, 45.0); // bottom-left cut
+  let ta: Float = MaxF(2.0, 0.5 * t);
+  let dd: Float = t + 3.0;
+  let e: Float = MaxF(2.0, c - 0.58578644 * dd); // keeps the accent's diagonal parallel at distance dd
+  let a: Float = 16.0;
+  let ed: Float = 1.41421356 * e + 0.5 * ta;
+  BSPushFramePiece(out, 1.0, 2, -(dd + e + a / 2.0), dd, a, ta, 0.0);
+  BSPushFramePiece(out, 1.0, 2, -(dd + e / 2.0), dd + e / 2.0, ed, ta, 45.0);
+  BSPushFramePiece(out, 1.0, 2, -dd, dd + e + a / 2.0, ta, a, 0.0);
+  BSPushFramePiece(out, 1.0, 6, dd, -(dd + e + a / 2.0), ta, a, 0.0);
+  BSPushFramePiece(out, 1.0, 6, dd + e / 2.0, -(dd + e / 2.0), ed, ta, 45.0);
+  BSPushFramePiece(out, 1.0, 6, dd + e + a / 2.0, -dd, a, ta, 0.0);
+  return out;
+}
+
+public func BSPushFramePiece(out pieces: array<Float>, kind: Float, anchor: Int32, x: Float, y: Float, w: Float,
+                             h: Float, angle: Float) {
+  ArrayPush(pieces, kind);
+  ArrayPush(pieces, Cast<Float>(anchor));
+  ArrayPush(pieces, x);
+  ArrayPush(pieces, y);
+  ArrayPush(pieces, w);
+  ArrayPush(pieces, h);
+  ArrayPush(pieces, angle);
+}
+
+// The anchor code of the edge midpoint of a cell that faces direction (fx, fy).
+public func BSEdgeAnchor(fx: Float, fy: Float) -> Int32 {
+  if fx > 0.5 {
+    return 5; // CenterRight
+  }
+  if fx < -0.5 {
+    return 3; // CenterLeft
+  }
+  if fy > 0.5 {
+    return 7; // BottomCenter
+  }
+  return 1; // TopCenter
+}
+
 // Pieces of the arrow from cell fromCell to cell toCell (index = row * n +
-// column) on an n x n grid of cells w x h with gaps gapX/gapY between them;
-// t = bar thickness. Returns 6 floats per piece: cell, x, y, width, height,
-// rotation in degrees (0 or +-45, clockwise on screen), where x/y is the
-// top-left corner of the unrotated rectangle in that cell's own coordinates
-// (rotation is about the rectangle's centre). Empty when the cells are equal
-// or not on one row or column. The bar runs from a quarter cell after the
-// start cell's centre to a quarter cell before the target's centre; the head
-// (two arms of length max(3t, 0.18 cell)) is in the target cell.
-public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, w: Float, h: Float, gapX: Float, gapY: Float,
-                          t: Float) -> array<Float> {
+// column) on an n x n grid; t = line thickness. 8 floats each: cell, kind (0
+// line, 1 head image, 2 dot), then anchor, x, y, w, h, angle as above, relative to
+// that cell. Empty when the cells are equal or not on one row or column.
+// - Line: from the source frame's edge (BSCellInset inside the source cell)
+//   to half-way into the arrowhead; one piece in the source cell, one
+//   filling each cell in between (0.5 overlap at cell edges), one in the
+//   target when the line ends there.
+// - Dot: a diamond of side t + 4 centred on the source frame's edge.
+// - Head: the game's filled arrow `arrow_down_bg` (atlas_shapes_sync, 44 x 38,
+//   a triangle pointing down whose back corners end in two short barbs),
+//   drawn L x L (L = BSHeadLength(t)) and rotated to the direction of travel
+//   (0 down, 90 left, 180 up, -90 right). Its tip touches the target frame's
+//   edge; between neighbouring cells (no room outside) it sits L further in,
+//   so its barbs are on the frame edge. One piece: x/y is its centre.
+//   (Rectangles cannot make a tip narrower than 90 degrees, hence the image.)
+public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float) -> array<Float> {
   let out: array<Float>;
   if n <= 0 || fromCell < 0 || toCell < 0 || fromCell >= n * n || toCell >= n * n || fromCell == toCell {
     return out;
@@ -527,74 +699,99 @@ public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, w: Float, h:
   let a0: Int32 = r0;
   let a1: Int32 = r1;
   let fixed: Int32 = c0;
-  let size: Float = h;
-  let gap: Float = gapY;
-  let cross: Float = w;
   if horizontal {
     a0 = c0;
     a1 = c1;
     fixed = r0;
-    size = w;
-    gap = gapX;
-    cross = h;
   }
+  let step: Int32 = 1;
   let d: Float = 1.0;
   if a1 < a0 {
+    step = -1;
     d = -1.0;
   }
-  let pitch: Float = size + gap;
-  let inset: Float = 0.25 * size;
-  let startG: Float = Cast<Float>(a0) * pitch + size / 2.0 + d * inset;
-  let tipG: Float = Cast<Float>(a1) * pitch + size / 2.0 - d * inset;
-  let endG: Float = tipG - d * t / 2.0;
-  let lo: Float = MinF(startG, endG);
-  let hi: Float = MaxF(startG, endG);
-  let k: Int32 = Min(a0, a1);
-  let kEnd: Int32 = Max(a0, a1);
-  while k <= kEnd {
-    let base: Float = Cast<Float>(k) * pitch;
-    let x0: Float = MaxF(lo, base - gap / 2.0);
-    let x1: Float = MinF(hi, base + size + gap / 2.0);
-    if x1 - x0 > 0.01 {
-      let cell: Int32 = k * n + fixed;
-      if horizontal {
-        cell = fixed * n + k;
-        BSPushPiece(out, cell, x0 - base, cross / 2.0 - t / 2.0, x1 - x0, t, 0.0);
-      } else {
-        BSPushPiece(out, cell, cross / 2.0 - t / 2.0, x0 - base, t, x1 - x0, 0.0);
-      }
-    }
-    k += 1;
-  }
-  // head: two arms from the tip back at 45 degrees
-  let armLen: Float = MaxF(3.0 * t, 0.18 * size);
-  let tip: Float = tipG - Cast<Float>(a1) * pitch;
-  let half: Float = 0.35355339 * armLen; // armLen / 2 * cos(45)
-  let target: Int32 = a1 * n + fixed;
+  // f: direction of travel on screen (y down)
+  let fx: Float = 0.0;
+  let fy: Float = d;
   if horizontal {
-    target = fixed * n + a1;
+    fx = d;
+    fy = 0.0;
   }
-  let s: Float = -1.0;
-  while s < 2.0 {
-    let ca: Float = tip - d * half;
-    let cc: Float = cross / 2.0 + s * half;
-    // arm vector on screen: horizontal (-d, s), vertical (s, -d)
-    let angle: Float = -45.0;
-    if -d * s > 0.0 {
-      angle = 45.0;
+  let inset: Float = BSCellInset();
+  let lh: Float = BSHeadLength(t);
+  let lineEnd: Float = 0.5 * lh; // the arrow is about 0.28 L wide there, wider than the line
+  let adjacent: Bool = a1 - a0 == 1 || a0 - a1 == 1;
+  let tipDepth: Float = inset;
+  if adjacent {
+    tipDepth = inset + lh;
+  }
+  let srcAnchor: Int32 = BSEdgeAnchor(fx, fy);
+  let tgtAnchor: Int32 = BSEdgeAnchor(-fx, -fy);
+  let ov: Float = 0.5;
+  let endDepth: Float = tipDepth - lineEnd; // where the line ends, measured into the target (< 0: before it)
+
+  // line: source frame edge to the source cell's edge
+  let len: Float = inset + ov;
+  let mid: Float = (ov - inset) / 2.0;
+  if horizontal {
+    BSPushArrowPiece(out, fromCell, 0.0, srcAnchor, fx * mid, 0.0, len, t, 0.0);
+  } else {
+    BSPushArrowPiece(out, fromCell, 0.0, srcAnchor, 0.0, fy * mid, t, len, 0.0);
+  }
+  // line: every cell in between, full length (the last one stops at the line's end)
+  let k: Int32 = a0 + step;
+  while k != a1 {
+    let near: Float = -ov;
+    let far: Float = -ov;
+    if k + step == a1 && endDepth < 0.0 {
+      far = -endDepth;
+    }
+    let m1: Float = near;
+    let m2: Float = far;
+    if step < 0 {
+      m1 = far;
+      m2 = near;
     }
     if horizontal {
-      BSPushPiece(out, target, ca - armLen / 2.0, cc - t / 2.0, armLen, t, angle);
+      BSPushArrowPiece(out, fixed * n + k, 0.0, 10, m1, m2, 0.0, t, 0.0);
     } else {
-      BSPushPiece(out, target, cc - armLen / 2.0, ca - t / 2.0, armLen, t, angle);
+      BSPushArrowPiece(out, k * n + fixed, 0.0, 13, m1, m2, t, 0.0, 0.0);
     }
-    s += 2.0;
+    k += step;
   }
+  // line: into the target, when it ends there
+  if endDepth > 0.0 {
+    let tl: Float = endDepth + ov;
+    let tm: Float = (endDepth - ov) / 2.0;
+    if horizontal {
+      BSPushArrowPiece(out, toCell, 0.0, tgtAnchor, fx * tm, 0.0, tl, t, 0.0);
+    } else {
+      BSPushArrowPiece(out, toCell, 0.0, tgtAnchor, 0.0, fy * tm, t, tl, 0.0);
+    }
+  }
+  // dot on the source frame's edge
+  let dot: Float = t + 4.0;
+  BSPushArrowPiece(out, fromCell, 2.0, srcAnchor, -fx * inset, -fy * inset, dot, dot, 45.0);
+  // head, in the target cell: the game's filled arrow, rotated from "down" to f
+  let tipX: Float = fx * tipDepth;
+  let tipY: Float = fy * tipDepth;
+  let angle: Float = 0.0;
+  if horizontal {
+    angle = -90.0 * d;
+  } else {
+    if d < 0.0 {
+      angle = 180.0;
+    }
+  }
+  BSPushArrowPiece(out, toCell, 1.0, tgtAnchor, tipX - fx * lh / 2.0, tipY - fy * lh / 2.0, lh, lh, angle);
   return out;
 }
 
-public func BSPushPiece(out pieces: array<Float>, cell: Int32, x: Float, y: Float, w: Float, h: Float, angle: Float) {
+public func BSPushArrowPiece(out pieces: array<Float>, cell: Int32, kind: Float, anchor: Int32, x: Float, y: Float,
+                             w: Float, h: Float, angle: Float) {
   ArrayPush(pieces, Cast<Float>(cell));
+  ArrayPush(pieces, kind);
+  ArrayPush(pieces, Cast<Float>(anchor));
   ArrayPush(pieces, x);
   ArrayPush(pieces, y);
   ArrayPush(pieces, w);

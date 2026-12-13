@@ -4,7 +4,7 @@
 
 The pure functions mirror their redscript namesakes line by line
 (BSAutoGuard, BSAutoConfirm, BSAutoNextCell, BSAutoDelaySeconds,
-BSAutoStartDelayMs). ``AutoSolver``
+BSAutoPickSound). ``AutoSolver``
 mirrors the redscript class's state machine (phases, one pick in flight,
 timers, stop rules) against a fake session, so the abort logic can be tested
 offline. Keep both in sync with the .reds file.
@@ -74,9 +74,17 @@ def delay_seconds(step_delay_ms):
     return ms / 1000.0
 
 
-def start_delay_ms(effects):
-    """Pause before the first pick: the lock-on pulse plays first."""
-    return 450 if effects else 0
+# BSPickSound
+DING, CLICK, SOUND_OFF = 0, 1, 2
+
+
+def pick_sound(sound):
+    """BSAutoPickSound: event name per "Pick sound", None = silent (n"None")."""
+    if sound == CLICK:
+        return "ui_hacking_press"
+    if sound == SOUND_OFF:
+        return None
+    return "ui_menu_map_pin_created"
 
 
 DEFAULT_STEP_DELAY_MS = 150  # AutoSettings.stepDelayMs (0..1000)
@@ -140,7 +148,7 @@ class FakeNative:
 
 class AutoSolver:
     def __init__(self, session, native, enabled=True, auto_mode=True, on_open=False,
-                 step_delay_ms=DEFAULT_STEP_DELAY_MS, effects=True):
+                 step_delay_ms=DEFAULT_STEP_DELAY_MS, effects=True, sound=DING):
         self.s = session
         self.native = native
         session.auto = self
@@ -160,7 +168,9 @@ class AutoSolver:
         self.timer_seconds = 0.0
         self.stops = []  # stop codes logged while active
         self.effects = effects
-        self.cues = []  # effects played: ("lockon", cells), ("pick", cell), ("finish", cells)
+        self.cues = []  # effects played: ("pick", cell), ("finish", cells)
+        self.sound = sound
+        self.sounds = []  # sound events played, one per confirmed pick
 
     def is_active(self):
         return self.phase in (ARMED, RUNNING)
@@ -202,9 +212,7 @@ class AutoSolver:
         self.phase = RUNNING
         self.serial_start = s.serial
         self.sent = 0
-        if self.effects:
-            self.cues.append(("lockon", s.route[len(s.picks):]))
-        self.start_timer(TIMER_DELAY, delay_seconds(start_delay_ms(self.effects)))
+        self.start_timer(TIMER_DELAY, delay_seconds(0))  # 0.2.8: no lock-on pulse, no start pause
 
     def step(self):
         if self.phase != RUNNING or self.in_flight:
@@ -254,6 +262,9 @@ class AutoSolver:
         self.in_flight = False
         if self.effects:
             self.cues.append(("pick", cell))
+        ev = pick_sound(self.sound)
+        if ev is not None:
+            self.sounds.append(ev)
         if next_cell(self.s.route, self.s.picks) == -2:
             self.finish()
             return

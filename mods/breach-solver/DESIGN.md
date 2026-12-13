@@ -498,6 +498,9 @@ the decompiled 2.51 scripts. M1 Arc and Daemon's native parts were not read.
 
 ### Arrows (section 5 said "no line drawing"; superseded by issue #2)
 
+(0.2.8 replaced this geometry: anchors instead of the measured cell size, a solid line and an image arrowhead; see
+"Implementation notes (v0.2.8)".)
+
 - Each step is straight (the route alternates row/column). The bar is split into one piece per crossed cell, drawn in
   an arrow layer (`inkCanvas`, Fill) inside that cell, extended by half the gap into the neighbours, so no later cell
   paints over it; the layers are added before frames and numbers, so the numbers stay on top. The bar runs from a
@@ -696,6 +699,9 @@ breach with auto-solve is still to be tested.
 
 ### Auto-solve effects
 
+(0.2.8: the lock-on pulse and the 450 ms start pause are removed, the sound became its own setting; see "Implementation
+notes (v0.2.8)".)
+
 - Setting `effects` (default on). **Lock-on:** at start the cells still to pick pulse once together (0.6 s, peak 0.85) and the
   first pick waits 450 ms (`BSAutoStartDelayMs`). **Per pick:** on the game's confirmation, the cell pulses (0.45 s, peak 1.0) and
   `ui_hacking_press` plays through `AudioSystem.Play` (the native pick calls the click handler minus its press sound;
@@ -715,6 +721,87 @@ breach with auto-solve is still to be tested.
 3. Auto-solve with effects: lock-on pulse, then a pulse and click sound per pick at the step delay, a final pulse;
    success screen as usual. Effects off: no pulses or sound, as fast as 0.2.3.
 4. Debug log on: "hint probe:" lines list `autosolve` before `help`.
+
+## Implementation notes (v0.2.8, 2026-12-13): overlay restyle, pick sound (issue #2)
+
+Owner request with a mockup: angular frames, a translucent fill, the number bottom right, one solid line per step
+with a filled arrowhead and a dot at its start; a "ding" per solved cell; no lock-on pulse.
+
+### What the 0.2.7 screenshot showed
+
+- The arrows were **dashed** and sat left of / above the cell centres. Cause: `GetSize()` of a grid cell returns the
+  `GridCell` library item's layout size **100 x 100**, but the cell is drawn **128 x 128** (its `Background` border child
+  is 128 x 128 and the flex widget grows to it; the grid has no child margins). The pieces were computed for a 100 pitch,
+  so 28 units per cell stayed empty. Frames anchored `Fill` were right, because anchors follow the arranged size.
+- The arrowheads were chevrons pointing the right way: `SetRotation(+deg)` turns clockwise on screen
+  (`BSArrowRotationSign() = 1` confirmed).
+- Vanilla cell structure (`hacking_minigame.inkwidget`, library item `GridCell`, 2.51): `inkFlexWidget` 100 x 100 with
+  `Background` (border 128 x 128, opacity 0), `GridSelected` canvas (opacity bound to `cell.bgOpacity`) holding
+  `grid_highlight_fg` (plain `inkBorder` 105 x 110, `MainColors.Blue`), `glow_grid` (`frame_glow` of
+  `atlas_minigame.inkatlas`), `grid_flash_bg` and `grid_highlight_bg` (rectangles), then the `Element` text (size 55)
+  and a trap icon. The vanilla highlight is a plain rectangle, so it is not reused.
+
+### Cell look
+
+- Assets from `base\gameplay\gui\common\shapes\atlas_shapes_sync.inkatlas` (texture 1024 x 1344, designed for 4K):
+  `status_cell_bg` / `status_cell_fg` (50 x 51, corners cut top right and bottom left by about 12 texels, nine-slice
+  margins left/right 15, top/bottom 16; `_fg` is a 2-texel outline). Other parts looked at: `cell_bg/fg` (one cut,
+  bottom right), `cell_flip_*` (bottom left), `qh_cell_*`, `perk_cell_*`, `cell_fg_thick`.
+- Mark = `inkCanvas` inside the cell (a flex widget: `HAlign/VAlign Fill`, margin `BSCellInset()` = 7 on all sides, so
+  the frame is about 88 % of the pitch as in the mockup). Inside it:
+  - fill: `inkImage` `status_cell_bg`, `Fill`, `useNineSliceScale = true` and `nineSliceScale = (15, 16, 15, 16)` set
+    as native fields (what Codeware's `SetNineSliceScale` / `SetNineSliceGrid` do; the mod does not need Codeware),
+    highlight color, opacity 0.18;
+  - frame: four edges (`TopFillHorizontaly` etc. with a margin of `BSChamfer()` = 12 at the cut ends, thickness =
+    "Frame thickness") and two 45-degree rectangles anchored `TopRight` / `BottomLeft` whose outer edge runs exactly
+    from cut corner to cut corner. Rectangles, not `status_cell_fg`, so the thickness setting works;
+  - inner accents: an L with a cut corner in each cut corner (arms 16, thickness max(2, t/2), centre line t + 3 from
+    the outer edge, diagonal parallel to the cut), the highlight color at 55 % brightness and opaque, so overlapping
+    joints do not show;
+  - number: `inkText` `Fill` with margins (0, 0, t + 6, max(0, t - 2)), `textHorizontalAlignment.Right`,
+    `textVerticalAlignment.Bottom`, Rajdhani Semi-Bold, default size 36.
+- All route cells look the same (mockup); the next cell keeps the slow opacity pulse, the double frame is gone.
+
+### Arrows
+
+- No cell size needed: every piece is anchored to a cell edge. Point pieces: `anchorPoint (0.5, 0.5)`, centre offset
+  via `SetTranslation`, rotation about the centre. Line pieces in the cells between: `CenterFillHorizontaly` /
+  `CenterFillVerticaly` with margins (-0.5 for a 1-unit overlap at cell edges; the last one stops where the line
+  ends). Encoding and checks: `BSArrowPieces` / `BSFramePieces`, mirrored in `tests/overlay_ref.py`; the tests turn
+  pieces into polygons for 100 and 128 unit cells and check continuity, centring, tip and barb positions, coverage.
+- Line: from the source frame's edge to half-way into the arrowhead. Dot: a 45-degree square of side t + 4 on the
+  source frame's edge (angular instead of round; no circle primitive is used).
+- Head: `inkImage` `arrow_down_bg` from the same atlas (44 x 38 texels: a filled triangle pointing down whose back
+  corners end in two 4-texel barbs, close to the mockup's notched head), drawn L x L with L = max(22, 5.5 t) and
+  rotated (down 0, left 90, up 180, right -90). Tip on the target frame's edge; between neighbouring cells the head
+  sits inside the target with its barbs on the frame edge (no room outside, as in the mockup). Rectangles cannot form
+  a tip narrower than 90 degrees (a rectangle's corner never fits a 53-degree wedge), hence the image.
+- Draw order: the arrow layer of a cell is added before its mark, so frames and numbers cover the line, the dot sits
+  half under the source frame. The head can reach up to L - 7 units into the neighbouring cell (ink does not clip
+  children to their parent **[unverified]**).
+
+### Pick sound and effects
+
+- New `AutoSettings.pickSound` (`BSPickSound`: Ding, Click, Off; default Ding), independent of "Auto-solve effects"
+  (which now means pulses only). `BSAutoPickSound`: Ding = `ui_menu_map_pin_created` (vanilla plays it through
+  `AudioSystem.Play` when a custom map pin is placed: a short positive confirmation), Click = `ui_hacking_press`, Off =
+  `n"None"` (nothing played). **[unverified: the ding was chosen from the scripts, not heard.]** Fallbacks if it
+  sounds wrong, all played by vanilla through `AudioSystem.Play`: `ui_menu_value_up`, `ui_menu_item_bought`,
+  `ui_messenger_select`; `ui_menu_perk_buy` (perk purchase) is played by the perk screen's animation helper.
+- Lock-on pulse removed (owner: too noisy) together with `BSAutoStartDelayMs`; the first pick goes out after the
+  minimum 20 ms timer. Per-pick pulse (0.45 s, peak 1.0) and finish pulse (0.8 s, peak 0.7) stay and use the
+  chamfered fill (`status_cell_bg`, inset like the frame) instead of a full-cell rectangle.
+
+### To verify in game (0.2.8)
+
+1. Route cells: frame inset from the cell edge, cuts top right and bottom left, accents inside the cuts, fill with
+   the same cut corners (if the fill's cuts look much larger than the frame's, nine-slice did not apply), number
+   bottom right inside the frame.
+2. Arrows: one solid, centred line per step; the dot on the source frame edge; the head points the right way, its tip
+   on the target frame; between neighbours the head inside the target. Check vertical and horizontal, both directions.
+3. Settings: Frame thickness 1 and 10, Number size, colors, Show arrows / Show order numbers off.
+4. Auto-solve: no flash at the start, a ding per confirmed pick (Pick sound Ding), the click with Breach click,
+   silence with Off; pulses per pick and at the end with effects on, none with effects off.
 
 ## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
 
