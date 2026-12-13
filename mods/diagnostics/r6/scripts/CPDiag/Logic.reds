@@ -86,6 +86,62 @@ public abstract class CPDiagLogic {
   public static func DilationChanged(prev: Float, value: Float) -> Bool {
     return AbsF(prev - value) > 0.01;
   }
+
+  // Known time dilation reasons (2.51 scripts plus our mods), checked by name
+  // in the poll (0.1.2). Bit i of the mask = reason i is active.
+  public static func DilationReasons() -> array<CName> {
+    return [
+      n"focusMode", n"quickHackScreen", n"sandevistan", n"kereznikov", n"focusedStatePerkDilation", n"timeDilation",
+      n"photomode", n"ChoomboxMenu"
+    ];
+  }
+
+  public static func ReasonMask(ts: ref<TimeSystem>) -> Int32 {
+    let mask: Int32 = 0;
+    if !IsDefined(ts) {
+      return mask;
+    }
+    let names: array<CName> = CPDiagLogic.DilationReasons();
+    let bit: Int32 = 1;
+    let i: Int32 = 0;
+    while i < ArraySize(names) {
+      if ts.IsTimeDilationActive(names[i]) {
+        mask = mask | bit;
+      }
+      bit = bit * 2;
+      i += 1;
+    }
+    return mask;
+  }
+
+  public static func ReasonText(mask: Int32) -> String {
+    let names: array<CName> = CPDiagLogic.DilationReasons();
+    let out: String = "";
+    let bit: Int32 = 1;
+    let i: Int32 = 0;
+    while i < ArraySize(names) {
+      if (mask & bit) != 0 {
+        out += (StrLen(out) > 0 ? ", " : "") + NameToString(names[i]);
+      }
+      bit = bit * 2;
+      i += 1;
+    }
+    return "[" + out + "]";
+  }
+
+  // Frame meter: a line after every MeterPolls() polls (1 s real time), and
+  // the last (partial) one when the scanner went off.
+  public static func MeterPolls() -> Int32 {
+    return 4;
+  }
+
+  public static func MeterLineDue(polls: Int32, scanning: Bool) -> Bool {
+    return polls >= CPDiagLogic.MeterPolls() || (!scanning && polls > 0);
+  }
+
+  public static func PerSecond(count: Int32, seconds: Float) -> Float {
+    return seconds > 0.0 ? Cast<Float>(count) / seconds : 0.0;
+  }
 }
 
 // Write rate limit: a fixed one-second window.

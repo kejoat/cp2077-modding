@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+Instrumentation for an owner report: "while scanning, moving gets slower and slower" (slow motion or frame rate?).
+Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- `PSM Vision` (the scanner) is logged on and off.
+- Time dilation: besides the global value, V's own dilation and the active known reasons (`focusMode`,
+  `quickHackScreen`, `sandevistan`, `kereznikov`, `focusedStatePerkDilation`, `timeDilation`, `photomode`,
+  `ChoomboxMenu`) are logged when they change.
+- While the scanner is on: one `perf:` line per real second (frames counted by one pending next-frame callback, fps,
+  engine and sim time passed, global and V's dilation), plus a last line when it goes off. Low fps = frame rate, sim
+  time well below 1 s per second = slow motion.
+- Bounded: one frame callback at a time, only while the trace is on and the scanner is open; ends with `Stop`.
+
 ## 0.1.1 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script

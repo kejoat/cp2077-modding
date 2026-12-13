@@ -148,6 +148,46 @@ class ReferenceMatchesRedscript(unittest.TestCase):
         self.assertEqual(R.RING_CAPACITY, 256)
 
 
+class FrameMeter(unittest.TestCase):
+    """0.1.2: scanner perf lines (owner report: moving gets slower while scanning)."""
+
+    def test_one_line_per_second_while_scanning(self):
+        lines = 0
+        polls = 0
+        for _ in range(40):  # 10 s of polls at 4 Hz
+            polls += 1
+            if R.meter_line_due(polls, True):
+                lines += 1
+                polls = 0
+        self.assertEqual(lines, 10)
+
+    def test_last_partial_line_when_scanner_goes_off(self):
+        self.assertTrue(R.meter_line_due(1, False))
+        self.assertFalse(R.meter_line_due(0, False))
+        self.assertFalse(R.meter_line_due(3, True))
+
+    def test_fps(self):
+        self.assertAlmostEqual(R.per_second(60, 1.0), 60.0)
+        self.assertEqual(R.per_second(5, 0.0), 0.0)
+
+    def test_script_matches_reference(self):
+        text = read_script("Logic.reds")
+        self.assertRegex(text, r"func MeterPolls\(\) -> Int32 \{\s*return %d;" % R.METER_POLLS)
+        self.assertIn("polls >= CPDiagLogic.MeterPolls() || (!scanning && polls > 0)", text)
+        for reason in ("focusMode", "quickHackScreen", "sandevistan", "focusedStatePerkDilation", "ChoomboxMenu"):
+            self.assertIn('n"%s"' % reason, text)
+
+    def test_meter_chain_is_single_and_ends(self):
+        text = read_script("System.reds")
+        stop = text[text.index("private func Stop("):text.index("// ------------------------------------------------------------ events")]
+        self.assertIn("this.m_frameGeneration += 1;", stop)
+        on_frame = text[text.index("public func OnFrame("):]
+        self.assertIn("generation != this.m_frameGeneration", on_frame[:400])
+        # the frame chain only runs while the scanner meter is on
+        self.assertIn("!this.m_meterOn", on_frame[:400])
+        self.assertIn('RegisterListenerInt(d.Vision', text)
+
+
 class SafetyRules(unittest.TestCase):
     """Issue #20 / #22 lessons: no settings writes, bounded work, everything unregistered."""
 

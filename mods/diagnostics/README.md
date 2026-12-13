@@ -6,7 +6,7 @@ A debug tool for Cyberpunk 2077: an **input trace** that writes what the game di
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
 the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing.
 
-Status: **0.1.1, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.1.2, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.**
 
 ## What the trace records
@@ -22,7 +22,12 @@ Only while **Input trace** is on and you are in the game world (not in the main 
 - **Locomotion:** the player state machine values Locomotion, LocomotionDetailed, HighLevel, SceneTier, Vehicle,
   Stamina (rested / exhausted), TimeDilation and IsMovingHorizontally, with their names.
 - **Status effects** applied to and removed from V (record name and type).
-- **Time dilation** (slow motion, pauses), checked four times a second and logged when it changes.
+- **Time dilation** (slow motion, pauses), checked four times a second and logged when it changes: the global value,
+  V's own value and which known reasons are active (`focusMode`, `quickHackScreen`, `sandevistan`, `kereznikov`,
+  `focusedStatePerkDilation`, `timeDilation`, `photomode`, `ChoomboxMenu`).
+- **Scanner:** `PSM Vision` on and off, and while the scanner is on one `perf:` line per second with the frames
+  drawn in that real second (fps), how far engine and sim time moved, and the global and V's time dilation. Low fps
+  means a frame-rate problem, sim time far below 1 s per second means slow motion.
 - **Stamina** when the pool crosses 0 %, 10 % and 100 %.
 - **Mod Settings broadcasts:** every time any mod saves Mod Settings, every mod's settings code runs again. The trace
   logs it, and mods of this repository add a note when they change something in the game then (for example

@@ -16,7 +16,11 @@
 //     HighLevel, SceneTier, Vehicle, Stamina (rested / fatigue / exhausted),
 //     TimeDilation and IsMovingHorizontally;
 //   - status effects applied to / removed from V (record name and type);
-//   - global time dilation (checked 4 times a second, logged on change);
+//   - global time dilation (checked 4 times a second, logged on change),
+//     since 0.1.2 also V's own dilation and which known reasons are active;
+//   - scanner (PSM Vision, 0.1.2) and, while it is on, one "perf" line per
+//     second: frames counted, engine and sim time passed (frame-rate collapse
+//     vs. slow motion; owner report "moving gets slower while scanning");
 //   - the stamina pool when it crosses 0 %, 10 % and 100 %;
 //   - every Mod Settings change broadcast (AcceptChanges by any mod) and notes
 //     from other mods of this repository (CPDiagNote).
@@ -103,6 +107,10 @@ public class CPDiagWatcher {
 
   protected cb func OnTimeDilationState(value: Int32) -> Bool {
     this.RecordInt("PSM TimeDilation", n"gamePSMTimeDilation", value);
+  }
+
+  protected cb func OnVision(value: Int32) -> Bool {
+    this.RecordInt("PSM Vision", n"gamePSMVision", value);
   }
 
   protected cb func OnMoving(value: Bool) -> Bool {
@@ -192,6 +200,19 @@ public class CPDiagPollCallback extends DelayCallback {
   }
 }
 
+// Frame meter (0.1.2): one pending next-frame callback while the scanner is
+// on; a stale generation ends the chain.
+public class CPDiagFrameCallback extends DelayCallback {
+  public let system: wref<CPDiagSystem>;
+  public let generation: Int32;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.OnFrame(this.generation);
+    }
+  }
+}
+
 public class CPDiagSystem extends ScriptableSystem {
   private let m_settings: ref<CPDiagSettings>;
   private let m_player: wref<PlayerPuppet>;
@@ -214,6 +235,15 @@ public class CPDiagSystem extends ScriptableSystem {
   private let m_cbStaminaState: ref<CallbackHandle>;
   private let m_cbTimeDilation: ref<CallbackHandle>;
   private let m_cbMoving: ref<CallbackHandle>;
+  private let m_cbVision: ref<CallbackHandle>;
+  private let m_playerDilation: Float;
+  private let m_reasonMask: Int32;
+  private let m_frameGeneration: Int32;
+  private let m_meterOn: Bool;
+  private let m_frames: Int32;
+  private let m_meterPolls: Int32;
+  private let m_meterStart: Float;
+  private let m_meterSimStart: Float;
   private let m_cbInMenu: ref<CallbackHandle>;
   private let m_cbPopupShown: ref<CallbackHandle>;
   private let m_cbPopupModal: ref<CallbackHandle>;
@@ -337,7 +367,7 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_moveX = 0.0;
     this.m_moveY = 0.0;
     this.m_staminaBand = -1;
-    this.WriteNow("=== input trace on (diagnostics 0.1.1)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
+    this.WriteNow("=== input trace on (diagnostics 0.1.2)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
 
     this.m_input = new CPDiagInputListener();
     this.m_input.system = this;
@@ -362,6 +392,7 @@ public class CPDiagSystem extends ScriptableSystem {
       this.m_cbStaminaState = psm.RegisterListenerInt(d.Stamina, this.m_watcher, n"OnStaminaState", true);
       this.m_cbTimeDilation = psm.RegisterListenerInt(d.TimeDilation, this.m_watcher, n"OnTimeDilationState", true);
       this.m_cbMoving = psm.RegisterListenerBool(d.IsMovingHorizontally, this.m_watcher, n"OnMoving", true);
+      this.m_cbVision = psm.RegisterListenerInt(d.Vision, this.m_watcher, n"OnVision", true);
     }
     let bbs: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(player.GetGame());
     let ui: ref<IBlackboard> = bbs.Get(GetAllBlackboardDefs().UI_System);
@@ -397,6 +428,12 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_dilation = ts.GetActiveTimeDilation();
     this.Record("time dilation active " + BoolToString(this.m_dilationActive) + ", value "
       + FloatToStringPrec(this.m_dilation, 3));
+    this.m_playerDilation = player.GetTimeDilationValue();
+    this.m_reasonMask = CPDiagLogic.ReasonMask(ts);
+    this.Record("V's time dilation " + FloatToStringPrec(this.m_playerDilation, 3) + ", reasons "
+      + CPDiagLogic.ReasonText(this.m_reasonMask));
+    this.m_meterOn = false;
+    this.m_frameGeneration += 1;
     this.m_pollGeneration += 1;
     this.SchedulePoll();
   }
@@ -407,6 +444,8 @@ public class CPDiagSystem extends ScriptableSystem {
     }
     this.m_active = false;
     this.m_pollGeneration += 1;
+    this.m_frameGeneration += 1;
+    this.m_meterOn = false;
     let player: ref<PlayerPuppet> = this.m_player;
     if IsDefined(player) && IsDefined(this.m_input) {
       player.UnregisterInputListener(this.m_input);
@@ -423,6 +462,7 @@ public class CPDiagSystem extends ScriptableSystem {
       psm.UnregisterListenerInt(d.Stamina, this.m_cbStaminaState);
       psm.UnregisterListenerInt(d.TimeDilation, this.m_cbTimeDilation);
       psm.UnregisterListenerBool(d.IsMovingHorizontally, this.m_cbMoving);
+      psm.UnregisterListenerInt(d.Vision, this.m_cbVision);
     }
     let ui: ref<IBlackboard> = this.m_uiSystemBB;
     if IsDefined(ui) {
@@ -611,7 +651,84 @@ public class CPDiagSystem extends ScriptableSystem {
       this.m_dilation = value;
       this.Record("time dilation active " + BoolToString(active) + ", value " + FloatToStringPrec(value, 3));
     }
+    let player: ref<PlayerPuppet> = this.m_player;
+    let own: Float = player.GetTimeDilationValue();
+    if CPDiagLogic.DilationChanged(this.m_playerDilation, own) {
+      this.m_playerDilation = own;
+      this.Record("V's time dilation " + FloatToStringPrec(own, 3));
+    }
+    let mask: Int32 = CPDiagLogic.ReasonMask(ts);
+    if mask != this.m_reasonMask {
+      this.m_reasonMask = mask;
+      this.Record("time dilation reasons " + CPDiagLogic.ReasonText(mask));
+    }
+    this.PollMeter(ts);
     this.SchedulePoll();
+  }
+
+  // ------------------------------------------------------------ frame meter (0.1.2)
+
+  private func ScannerOn() -> Bool {
+    let psm: ref<IBlackboard> = this.m_psmBB;
+    return IsDefined(psm) && psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Vision) == 1;
+  }
+
+  private func SimNow(ts: ref<TimeSystem>) -> Float {
+    return EngineTime.ToFloat(ts.GetSimTime());
+  }
+
+  // From the poll: starts the meter when the scanner comes on, writes one line
+  // per second of engine time while it is on, and a last one when it goes off.
+  private func PollMeter(ts: ref<TimeSystem>) {
+    let scanning: Bool = this.ScannerOn();
+    if !this.m_meterOn {
+      if scanning {
+        this.m_meterOn = true;
+        this.m_frames = 0;
+        this.m_meterPolls = 0;
+        this.m_meterStart = this.Now();
+        this.m_meterSimStart = this.SimNow(ts);
+        this.m_frameGeneration += 1;
+        this.ScheduleFrame();
+      }
+      return;
+    }
+    this.m_meterPolls += 1;
+    if CPDiagLogic.MeterLineDue(this.m_meterPolls, scanning) {
+      // The polls run on real time (not slowed by time dilation): they are the
+      // clock of the fps value; engine and sim time are logged next to it.
+      let real: Float = Cast<Float>(this.m_meterPolls) * CPDiagLogic.PollInterval();
+      let now: Float = this.Now();
+      let sim: Float = this.SimNow(ts);
+      this.Record("perf" + (scanning ? "" : " (scanner off)") + ": " + IntToString(this.m_frames) + " frames in "
+        + FloatToStringPrec(real, 2) + " s real (" + FloatToStringPrec(CPDiagLogic.PerSecond(this.m_frames, real), 1)
+        + " fps), engine time +" + FloatToStringPrec(now - this.m_meterStart, 2) + " s, sim time +"
+        + FloatToStringPrec(sim - this.m_meterSimStart, 2) + " s, global dilation "
+        + FloatToStringPrec(ts.GetActiveTimeDilation(), 2) + ", V " + FloatToStringPrec(this.m_playerDilation, 2));
+      this.m_frames = 0;
+      this.m_meterPolls = 0;
+      this.m_meterStart = now;
+      this.m_meterSimStart = sim;
+    }
+    if !scanning {
+      this.m_meterOn = false;
+      this.m_frameGeneration += 1;
+    }
+  }
+
+  private func ScheduleFrame() {
+    let cb: ref<CPDiagFrameCallback> = new CPDiagFrameCallback();
+    cb.system = this;
+    cb.generation = this.m_frameGeneration;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+  }
+
+  public func OnFrame(generation: Int32) {
+    if !this.m_active || !this.m_meterOn || generation != this.m_frameGeneration {
+      return;
+    }
+    this.m_frames += 1;
+    this.ScheduleFrame();
   }
 
   // Mark key: the marker plus the buffered events of the last seconds. At

@@ -9,6 +9,7 @@ MAX_LINES_PER_SECOND = 40
 RING_CAPACITY = 256
 MARK_COOLDOWN = 1.0
 POLL_INTERVAL = 0.25
+METER_POLLS = 4
 
 NONE, START, STOP, REVERSE = 0, 1, 2, 3
 
@@ -96,3 +97,12 @@ class Ring:
             if self.times[k] >= start_time:
                 out.append((self.times[k], self.texts[k]))
         return out
+
+
+def meter_line_due(polls: int, scanning: bool) -> bool:
+    """Frame meter (0.1.2): a perf line every METER_POLLS polls, and a last partial one when the scanner went off."""
+    return polls >= METER_POLLS or (not scanning and polls > 0)
+
+
+def per_second(count: int, seconds: float) -> float:
+    return count / seconds if seconds > 0.0 else 0.0
