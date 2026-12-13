@@ -8,61 +8,71 @@
 //
 // Only recipes the game itself hands out to a new game are taught: the list
 // LACLearnableRecipeTargets (RecipeTargets.reds, generated from the game data,
-// see RECIPES.md). Recipe target:
-// - the item's own record when it is on that list (weapon mods, the craftable
-//   attachments, quickhacks from Tier 2 up, crafted weapons): the recipe has
-//   that record's quality;
+// see RECIPES.md). With "Fill tier gaps by scrapping" (0.2.5, P3) also the
+// list LACGapRecipeTargets: items whose quality has no recipe in the game
+// although other qualities of the same item have one (always the scrapped
+// quality, never the next one). Recipe target:
+// - the item's own record when it is on a list (weapon mods, attachments,
+//   quickhacks, crafted weapons): the recipe has that record's quality;
 // - any other weapon (looted, Quality.Random, or a crafted copy record such as
 //   an old Butcher's Knife): the listed weapon record with the same display
 //   name and item type at the scrapped weapon's tier (Plus ignored; weapon
 //   recipes exist only for the five base tiers).
-// 0.2.3 also taught recipes no new game can get (Common quickhacks, Common
-// Metel/Warden, knuckles, the copy records of Butcher's Knife, Pipe Wrench,
-// military katana and proficiency rewards); 0.2.4 does not. A crafted copy
-// record now teaches the real recipe of the same weapon and tier.
 // Never: what vanilla refuses to disassemble (iconic weapons, quest items),
 // tags Quest/UnequipBlocked/IconicWeapon/DeprecatedIconic/CraftingPart,
 // cyberware, ammo, consumables, grenades (vanilla manages their recipe tiers),
+// a target without crafting data (e.g. a gap record when TweakXL is missing),
 // and recipes the player already knows (also as a copy, e.g. a proficiency
-// reward). The craft book is changed through its own AddRecipe, like a
-// recipe bought or looted in vanilla. Messages are collected and shown once
-// per batch by the system (LACSystem.NoteLearnedRecipe).
+// reward). A known recipe that the game hid is shown again (0.2.5, P2),
+// unless "Hide lower-quality recipes" is on and a higher quality of the same
+// item is known (it would stay hidden in the list anyway). The craft book is
+// changed through its own AddRecipe / HideRecipe, like a recipe bought or
+// looted in vanilla. Messages are collected and shown once per batch by the
+// system (LACSystem.NoteLearnedRecipe).
 
 module LootAndCrafting
 
 // Learnable recipe targets keyed by ID, and for weapons by display name, item
-// type and rank; built once per session on the first scrap (536 record
-// lookups).
+// type and rank; built once per session on the first scrap (536 + 15 record
+// lookups). Gap entries (LACGapRecipeTargets) are flagged and only match when
+// the caller allows them.
 public class LACLearnableRecipeIndex {
   private let m_ids: array<TweakDBID>;
   private let m_names: array<CName>;
   private let m_types: array<Int32>;
   private let m_ranks: array<Int32>;
+  private let m_gaps: array<Bool>;
 
   public static func Build() -> ref<LACLearnableRecipeIndex> {
     let idx: ref<LACLearnableRecipeIndex> = new LACLearnableRecipeIndex();
-    for id in LACLearnableRecipeTargets() {
+    idx.AddAll(LACLearnableRecipeTargets(), false);
+    idx.AddAll(LACGapRecipeTargets(), true);
+    return idx;
+  }
+
+  private func AddAll(ids: array<TweakDBID>, gap: Bool) {
+    for id in ids {
       let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(id);
       if IsDefined(rec) && IsDefined(rec.ItemType()) && IsDefined(rec.Quality()) {
-        ArrayPush(idx.m_ids, id);
-        ArrayPush(idx.m_names, rec.DisplayName());
-        ArrayPush(idx.m_types, EnumInt(rec.ItemType().Type()));
-        ArrayPush(idx.m_ranks, rec.Quality().Value());
+        ArrayPush(this.m_ids, id);
+        ArrayPush(this.m_names, rec.DisplayName());
+        ArrayPush(this.m_types, EnumInt(rec.ItemType().Type()));
+        ArrayPush(this.m_ranks, rec.Quality().Value());
+        ArrayPush(this.m_gaps, gap);
       }
     }
-    return idx;
   }
 
   public func Size() -> Int32 {
     return ArraySize(this.m_ids);
   }
 
-  public func Contains(id: TweakDBID) -> Bool {
+  public func Contains(id: TweakDBID, allowGaps: Bool) -> Bool {
     let i: Int32 = 0;
     let n: Int32 = ArraySize(this.m_ids);
     while i < n {
       if this.m_ids[i] == id {
-        return true;
+        return LACLearnableAllowed(true, this.m_gaps[i], allowGaps);
       }
       i += 1;
     }
@@ -71,7 +81,7 @@ public class LACLearnableRecipeIndex {
 
   // The listed recipe of a weapon record at a rank, or an invalid ID. Only
   // weapon entries can match (the item type must be the scrapped weapon's).
-  public func Find(rec: wref<Item_Record>, rank: Int32) -> TweakDBID {
+  public func Find(rec: wref<Item_Record>, rank: Int32, allowGaps: Bool) -> TweakDBID {
     let name: CName = rec.DisplayName();
     let t: Int32 = EnumInt(rec.ItemType().Type());
     let label: String = GetLocalizedItemNameByCName(name);
@@ -79,6 +89,7 @@ public class LACLearnableRecipeIndex {
     let n: Int32 = ArraySize(this.m_ids);
     while i < n {
       if this.m_ranks[i] == rank && this.m_types[i] == t && Equals(this.m_names[i], name)
+          && LACLearnableAllowed(true, this.m_gaps[i], allowGaps)
           && Equals(GetLocalizedItemNameByCName(this.m_names[i]), label) {
         return this.m_ids[i];
       }
@@ -110,9 +121,10 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
   if !IsDefined(sys) {
     return;
   }
+  let gaps: Bool = s.fillTierGaps;
   let index: ref<LACLearnableRecipeIndex> = sys.LearnableRecipes();
   let source: LACLearnSource = LACLearnSourceFor(guarded, exempt, Equals(category, gamedataItemCategory.Cyberware),
-    index.Contains(rec.GetID()), Equals(category, gamedataItemCategory.Weapon));
+    index.Contains(rec.GetID(), gaps), Equals(category, gamedataItemCategory.Weapon));
   let target: TweakDBID;
   if Equals(source, LACLearnSource.Own) {
     target = rec.GetID();
@@ -125,7 +137,7 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     if rank < 0 {
       return;
     }
-    target = index.Find(rec, rank);
+    target = index.Find(rec, rank, gaps);
   } else {
     return;
   }
@@ -134,17 +146,34 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     return;
   }
   let book: ref<CraftBook> = crafting.GetPlayerCraftBook();
-  if !IsDefined(book) || book.KnowsRecipe(target) {
-    return;
-  }
   let targetRec: wref<Item_Record> = TweakDBInterface.GetItemRecord(target);
-  if !IsDefined(targetRec) || LACKnowsCopyOf(book, targetRec) {
+  if !IsDefined(book) || !IsDefined(targetRec) || !IsDefined(targetRec.CraftingData()) {
     return;
   }
-  book.AddRecipe(target);
+  let known: Bool = book.KnowsRecipe(target);
+  let entry: ItemRecipe = book.GetRecipeData(target);
+  let hidden: Bool = known && entry.isHidden;
+  let higher: Bool = hidden && s.hideLowerRecipes && LACKnowsHigherOf(book, targetRec);
+  let copy: Bool = !known && LACKnowsCopyOf(book, targetRec);
+  let action: LACLearnAction = LACLearnActionFor(known, hidden, s.hideLowerRecipes, higher, copy);
   let rank: Int32 = LACRecipeRankOf(targetRec);
   let label: String = GetLocalizedItemNameByCName(targetRec.DisplayName()) + " (" + LACTierLabel(rank) + ")";
-  LACDebug(s, "scrap " + LACItemName(itemID) + ": learned recipe " + TDBID.ToStringDEBUG(target));
+  if Equals(action, LACLearnAction.Add) {
+    book.AddRecipe(target);
+    LACDebug(s, "scrap " + LACItemName(itemID) + ": learned recipe " + TDBID.ToStringDEBUG(target));
+  } else if Equals(action, LACLearnAction.Unhide) {
+    book.HideRecipe(target, false);
+    if !ArrayContains(book.m_newRecipes, target) {
+      ArrayPush(book.m_newRecipes, target);
+    }
+    LACDebug(s, "scrap " + LACItemName(itemID) + ": hidden recipe shown again " + TDBID.ToStringDEBUG(target));
+  } else {
+    if hidden {
+      LACDebug(s, "scrap " + LACItemName(itemID) + ": hidden recipe stays hidden (higher quality known) "
+        + TDBID.ToStringDEBUG(target));
+    }
+    return;
+  }
   sys.NoteLearnedRecipe(label);
 }
 
@@ -161,6 +190,26 @@ public func LACKnowsCopyOf(book: ref<CraftBook>, target: wref<Item_Record>) -> B
   for known in book.GetCraftableItems() {
     if IsDefined(known) && Equals(known.DisplayName(), name) && IsDefined(known.CraftingData())
         && known.CraftingData().GetID() == pkgID && LACRecipeRankOf(known) == rank {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True if a visible recipe of the same item (the hide-lower family: display
+// name key, item type, iconic tag) has a higher quality than the target.
+public func LACKnowsHigherOf(book: ref<CraftBook>, target: wref<Item_Record>) -> Bool {
+  if !IsDefined(target.ItemType()) {
+    return false;
+  }
+  let name: CName = target.DisplayName();
+  let t: gamedataItemType = target.ItemType().Type();
+  let iconic: Bool = target.TagsContains(n"IconicWeapon");
+  let rank: Int32 = LACRecipeRankOf(target);
+  for known in book.GetCraftableItems() {
+    if IsDefined(known) && IsDefined(known.ItemType()) && Equals(known.DisplayName(), name)
+        && Equals(known.ItemType().Type(), t) && Equals(known.TagsContains(n"IconicWeapon"), iconic)
+        && LACRecipeRankOf(known) > rank {
       return true;
     }
   }

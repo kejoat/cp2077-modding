@@ -94,7 +94,8 @@ item teaches). Counts by obtainability; tiers and sources for the `new-game` one
 
 ## Game data bugs (2.51)
 
-Ordered by how much a player notices them. None of them is changed by this mod (see Proposals).
+Ordered by how much a player notices them. 0.2.5 fixes bug 1 (P1) and fills the gaps of bugs 3, 5 and 6 through
+scrapping (P3); see the owner decisions below.
 
 1. **Wrong crafting cost for recipes without a fixed quality** (script, `CraftingSystem.GetItemCraftingCost`). For a
    `Quality.Random` target the cost adds components by the player's expected quality, but compares
@@ -178,17 +179,118 @@ itself.
   `test_learnable_targets_match_game_data`), `tests/test_logic.py` (`LearnByScrapping.test_source`).
 - **README claimed cyberware mods teach their own recipe.** 2.51 has no obtainable cyberware-mod recipe; corrected.
 
-## Proposals (owner decisions)
+## Proposals and owner decisions (2026-12-13)
 
-| # | Proposal | Recommended default |
+| # | Proposal | Decision | Built in |
+| --- | --- | --- | --- |
+| P1 | Fix bug 1: cost of Random-quality recipes, cumulative by tier | **Yes**, switch "Fix the cost of old iconic recipes" (default on) | 0.2.5 |
+| P2 | Scrapping re-shows a recipe the game hid | **Yes**, except when a higher quality of the same item is known and "Hide lower-quality recipes" is on | 0.2.5 |
+| P3 | Fill the game's tier gaps through scrapping | **Yes**, switch "Fill tier gaps by scrapping" (default on); same tier only | 0.2.5 |
+| P4 | Common Metel / Warden at vendors | **No.** Instead a switch "Recipes only by scrapping" (default off): vendors stop selling the recipes scrapping teaches | 0.2.5 |
+| P5 | White iconic recipes (bug 2) | Leave as vanilla (they come from older game versions and old saves) | - |
+| P6 | Keep "Merge same-quality duplicates" | Keep | - |
+| P7 | Scrapping a weapon mod teaches the next tier | **No**: scrapping teaches the scrapped tier | - |
+
+### P1: cost of Random-quality recipes
+
+Wrapped vanilla function: `CraftingSystem.GetItemCraftingCost(itemRecord: wref<Item_Record>)`, the record overload.
+Every cost lookup passes it (the `gameItemData` overload, both `CanItemBeCrafted`, `CraftItem`, the crafting screen).
+After vanilla, for a `Quality.Random` target only, the vanilla component entries are replaced by the cumulative ones,
+by the quality `RPGManager.SetQualityBasedOnLevel` gives for the player's level (the curve
+`crafted_iconic_quality_to_level`, which vanilla uses for this cost):
+
+| Player's crafting quality | Vanilla 2.51 (bug) | 0.2.5 |
 | --- | --- | --- |
-| P1 | Fix bug 1: compute the cost of Random-quality recipes cumulatively by tier (Uncommon 75; Rare +55; Epic +35; Legendary +15 components), as a new switch "Fix the cost of old iconic recipes". A `@wrapMethod` of `CraftingSystem.GetItemCraftingCost(record, craftingData)` that replaces only the level-based part for `Quality.Random` records. | On |
-| P2 | Re-show a recipe that vanilla hid when scrapping would teach it (only for recipes on the 0.2.4 list), the same as vanilla does when the recipe item is looted again (bug 9: the Uncommon Knife). Today a hidden recipe counts as known and is not taught. | On |
-| P3 | Fill CDPR's gaps through "Learn recipes by scrapping" (teach Common Metel / Warden, the Ping Epic or Tier 1 quickhacks although the game never hands them out). | Off (keep vanilla's progression; the list stays "only what the game hands out") |
-| P4 | Add the missing Common Metel / Warden recipe items to Phantom Liberty vendors or loot with TweakXL (bug 3). | Off (low value; vendors sell the Uncommon tier) |
-| P5 | White iconic recipes (bug 2): leave as vanilla, or show them with the iconic colour in the crafting list. | Leave as vanilla |
-| P6 | "Merge same-quality duplicates" does nothing on 2.51 saves: keep the switch (harmless, helps if another mod un-hides old proficiency recipes) or remove it to simplify the page. | Keep |
-| P7 | Weapon mods: scrapping teaches the scrapped mod's own tier; vanilla teaches the next tier when a mod is looted. Optionally teach the next tier on scrapping too. | Keep own tier |
+| Common | nothing (free) | nothing (vanilla's code adds no Common block) |
+| Uncommon | 75 T2 + 55 T3 + 35 T4 + 15 T5 | 75 T2 |
+| Rare | 55 T3 + 35 T4 + 15 T5 | 75 T2 + 55 T3 |
+| Epic | 35 T4 | 75 T2 + 55 T3 + 35 T4 |
+| Legendary | 35 T4 + 15 T5 | 75 T2 + 55 T3 + 35 T4 + 15 T5 |
+
+The perk reduction (`CraftingCostReduction`) is applied as vanilla does. Which quality the crafted item really gets
+is decided by the engine for `Quality.Random` records; that it matches `SetQualityBasedOnLevel` is **[unverified]**
+(vanilla's own unused `SetItemQualityBasedOnPlayerSkill` assumes so). The white colour (P5) is unchanged.
+
+### P2: hidden recipes
+
+`CraftBook.KnowsRecipe` counts hidden recipes as known, so 0.2.4 taught nothing for them. 0.2.5: a scrap whose
+recipe is known but hidden calls `CraftBook.HideRecipe(target, false)` and marks it new, the same effect as vanilla
+looting the recipe item again (`AddRecipe` replaces the entry). Exception (owner): it stays hidden when "Hide
+lower-quality recipes" is on and a visible recipe of the same item (same hide-lower family) has a higher quality.
+
+### P3: tier gaps filled through scrapping
+
+Rule (`tools/recipe_review.py`, `scrap_gaps`): an item (fixed quality, can be disassembled, no learn guard tag, not
+deprecated) whose family (display name + item type) has learnable recipes, but none at the item's own tier. Scrapping
+it teaches that tier, never the next. 15 recipes (`LACGapRecipeTargets` in `RecipeTargets.reds`):
+
+| Item | Tier | Recipe record | Ingredients | Source of the ingredients |
+| --- | --- | --- | --- | --- |
+| Metel (Common) | Tier 1 | `Craftable_Common_Metel` | 30 Tier 1 components | existing vanilla record (bug 3) |
+| Warden (Common) | Tier 1 | `Craftable_Common_Warden` | 30 Tier 1 components | existing vanilla record (bug 3) |
+| Ping | Tier 1 | `PingProgram` | 25 Tier 2 quickhack components | existing vanilla record (bug 5) |
+| Bait | Tier 1 | `WhistleLvl0Program` | 25 Tier 2 quickhack components | existing vanilla record |
+| Reboot Optics | Tier 1 | `BlindProgram` | 25 Tier 2 quickhack components | existing vanilla record |
+| Short Circuit | Tier 1 | `EMPOverloadProgram` | 25 Tier 2 quickhack components | existing vanilla record |
+| Overheat | Tier 1 | `OverheatProgram` | 35 Tier 2 quickhack components | existing vanilla record |
+| Swiss Cheese | Tier 2 | `PowerMod2_Uncommon` | 20 Tier 1 components | new (bottom of the mod chain) |
+| Zero-G | Tier 3 | `ThrowMod2_Rare` | 20 Tier 2 components | new (bottom of the mod chain) |
+| Better Half | Tier 4 | `RangedMod1_Epic` | 20 Tier 3 components | new (bottom of the mod chain) |
+| Headhopper | Tier 4 | `SmartMod1_Epic` | 20 Tier 3 components | new (bottom of the mod chain) |
+| Barbarian | Tier 4 | `BluntMod3_Epic` | 20 Tier 3 components | new (bottom of the mod chain) |
+| RC-7 Strigoi (muzzle brake) | Tier 5 | `w_muzzle_brake_01_legendary` | 10 Tier 5 components | new (as its Common recipe) |
+| RC-7 Dybbuk (muzzle brake) | Tier 5 | `w_muzzle_brake_09_legendary` | 10 Tier 5 components | new (as its Common recipe) |
+| Handyman (short scope) | Tier 5 | `w_att_scope_short_06_legendary` | 10 Tier 5 components | new (as its Common recipe) |
+
+"New" records get their crafting data from `r6/tweaks/LootAndCrafting/gap_recipes.yaml` (TweakXL; generated). How
+the ingredients are derived from the neighbouring tiers:
+
+- **Weapon mods** are crafted from two of the tier below (every vanilla mod recipe). The five gap mods are the
+  bottom of their chain (no lower tier exists), so the two missing mods are replaced by their component value:
+  10 components of the tier below each, what a craftable attachment (the other weapon part with a recipe) costs.
+  Result: 20 components of the tier below.
+- **Attachments**: vanilla crafts each of these only as Common, from 10 Tier 1 components. The Legendary record gets
+  the same recipe with components of its own tier (as weapons, which cost 30 components of their tier at every tier).
+- **Weapons and quickhacks**: the records already have vanilla crafting data, used unchanged.
+
+Not filled (and why):
+
+- **Ping Epic** (bug 4): `PingLvl3Program` is deprecated, has `objectActions = []` (cannot be disassembled) and nothing
+  hands it out, so no Epic Ping exists to scrap.
+- **Common weapon mods**: no weapon mod has a Common recipe in vanilla; Common mods are the base material of every
+  mod chain (looting one teaches the Uncommon recipe).
+- **`BladeMod2_Legendary`, `ShotgunMod2_Legendary`, the Disjunctor** (bug 6): no recipe at any tier, so no gap.
+- **Random-quality loot attachments** (looted scopes, muzzles, silencers): no fixed-tier record exists to teach, and a
+  new record per tier would be a new item, not a recipe.
+- Knuckles, clothing, cyberware mods: no learnable recipe at any tier.
+
+Finding on the way: weapon mods, attachments and cyberware mods never set `objectActions`; the schema default of
+`Item.objectActions` is `[Drop, Disassemble]` (`items/schema.tweak`), so they can be disassembled. The review tool
+now applies that default (before, it treated them as not disassemblable; only the findings text used it).
+
+### P4: "Recipes only by scrapping"
+
+Option (default off, needs "Learn recipes by scrapping"): vendors stop selling the recipe items whose crafted item
+scrapping can teach (the learnable list). Wrapped vanilla functions: `Vendor.InitializeStock`, `Vendor.RegenerateStock`
+(the stock is built) and `Vendor.FillVendorInventory` (an older stock is cleaned before vanilla hands it to the vendor).
+The player's craft book is never touched: known recipes stay known.
+
+Analysis of all 293 recipe items that vendors sell in 2.51 (`vendor_recipe_plan`, column `vendor_scrap_only`):
+
+| Category | Recipe items | With the option | Why |
+| --- | ---: | --- | --- |
+| Weapons | 188 | removed | scrapping a weapon of that tier teaches it; every such weapon can be looted or bought |
+| Quickhacks | 66 | removed | scrapping the quickhack teaches it; every such quickhack can be obtained |
+| Grenades | 28 | kept | scrapping never teaches grenades (vanilla manages their tiers) |
+| Health items (MaxDoc, Bounce Back) | 8 | kept | as grenades |
+| Quickhack components | 3 | kept | component upgrades are never taught by scrapping |
+
+Recipes that would become **unobtainable** if vendors stopped selling them (no other new-game source, not learnable):
+`RecipeQuickHackRareMaterial1`, `RecipeQuickHackEpicMaterial1`, `RecipeQuickHackLegendaryMaterial1` (quickhack
+component upgrades, netrunner vendors only) and `RecipeGrenadeFragHoming` (Legendary frag grenade). All four are on
+the kept side. The other 35 kept recipes also drop as loot. No removed recipe depends on an item that cannot be
+obtained (`tests/test_data.py`, `test_vendor_plan`). Not affected: recipes from loot, access points, gig rewards and
+the starting craft book; weapon mods (their recipes come from looting); recipes added by other mods (not on the list).
 
 ## Appendix: the per-recipe table
 
@@ -207,7 +309,9 @@ itself.
 | `hidden_by_vanilla` | Script steps that hide it (`CraftingSystem.OnRestored` migrations, consumable rework) |
 | `ingredients`, `package` | Crafting ingredients (`record x amount`) and the crafting package identity |
 | `family_key`, `lac_filtered` | This mod's hide-lower family and whether the filter considers the entry |
-| `learn_by_scrap` | On the 0.2.4 "Learn recipes by scrapping" list |
+| `learn_by_scrap` | On the "Learn recipes by scrapping" list (0.2.4) |
+| `scrap_gap` | A tier gap that "Fill tier gaps by scrapping" teaches (0.2.5; the five weapon mods and three attachments that get new crafting data have no row: vanilla has no recipe for them) |
+| `vendor_scrap_only` | What "Recipes only by scrapping" does with the vendors' recipe items for this target: `remove`, `keep`, `keep (only source)` (0.2.5) |
 | `notes` | e.g. `no CraftingData` |
 
 Regenerate (standard library only; the game folder can also come from `CP2077_GAME_DIR`):
@@ -216,5 +320,7 @@ Regenerate (standard library only; the game folder can also come from `CP2077_GA
 python -I mods/loot-and-crafting/tools/recipe_review.py --game "<game folder>" --loc "<onscreens JSON folder>" --write-targets --findings "<scratch file>"
 ```
 
-`--scripts <decompiled final.redscripts>` refreshes `data/vanilla_script_recipes.json`. `tests/test_data.py` fails
-when `RecipeTargets.reds` or the CSV (all columns except `name`) no longer match the game data.
+`--scripts <decompiled final.redscripts>` refreshes `data/vanilla_script_recipes.json`. `--write-targets` also writes
+the gap list into `RecipeTargets.reds` and `r6/tweaks/LootAndCrafting/gap_recipes.yaml`. Without `--loc` the English
+names of the existing CSV are kept. `tests/test_data.py` fails when `RecipeTargets.reds`, `gap_recipes.yaml` or the
+CSV (all columns except `name`) no longer match the game data.

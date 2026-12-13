@@ -252,3 +252,20 @@ def write(d, rows, by_target, table, f):
     w(f"  family-path weapon records: {total}; no recipe per tier: {dict(miss)}")
     w("  no recipe at any tier:", ", ".join(f"{n or '(no name)'} {t} x{c}" for (n, t), c in
                                             sorted(nomatch.items(), key=lambda x: -x[1])))
+
+    # ---------------------------------------------------------------------------------------------------
+    gaps = RR.scrap_gaps(d, learnable)
+    w("\n== 0.2.5 P3: tier gaps that \"Fill tier gaps by scrapping\" teaches")
+    for g in gaps:
+        w(f"  {g['target']} {g['category']} {RR.tier_label(g['rank'])} {g['kind']}: "
+          f"{[(i.split('.', 1)[1], a) for i, a in g['ingredients']]} ({g['rule']})")
+
+    plan = RR.vendor_recipe_plan(d, rows, table, learnable)
+    w("\n== 0.2.5 P4: \"Recipes only by scrapping\": vendor recipe items")
+    w("  by action and category:", dict(collections.Counter((p["action"], p["category"]) for p in plan)))
+    w("  learnable but the scrap source is not obtainable:",
+      [p["recipe"] for p in plan if p["learnable"] and not p["scrap_ok"]])
+    for p in plan:
+        if p["action"] == "keep":
+            w(f"  keep {p['recipe']} -> {p['target']} {p['category']} {p['rank']}"
+              f"{' (only source)' if p['unobtainable'] else ''}")

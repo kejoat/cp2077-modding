@@ -429,11 +429,118 @@ class LearnByScrapping(unittest.TestCase):
         self.assertNotIn("SetFlat", code)
         self.assertIn("CanItemBeDisassembled", code)  # vanilla rules decide what can be scrapped
         # 0.2.4: own recipes only from the generated list of recipes the game hands out
-        self.assertIn("index.Contains(rec.GetID())", code)
+        self.assertIn("index.Contains(rec.GetID(), gaps)", code)
         self.assertNotIn("GetCraftingRecipeCount", code)
         self.assertIn("DelayCallback(cb, this.m_learnDelay, false)", system)
         settings = read_script("Settings.reds")
         self.assertIn("public let learnRecipesByScrapping: Bool = true;", settings)
+
+
+class RecipeDecisions025(unittest.TestCase):
+    """0.2.5, owner decisions on the recipe review (issue #12): P1 cost of Random-quality recipes, P2 re-show hidden
+    recipes, P3 tier gaps, P4 recipes only by scrapping."""
+
+    # -- P1 --
+    def test_vanilla_bug_reproduced(self):
+        # RECIPES.md, game data bug 1: the alphabetical enum makes these sets
+        self.assertEqual(R.vanilla_random_recipe_cost(0), {})
+        self.assertEqual(R.vanilla_random_recipe_cost(1), {"Uncommon": 75, "Rare": 55, "Epic": 35, "Legendary": 15})
+        self.assertEqual(R.vanilla_random_recipe_cost(2), {"Rare": 55, "Epic": 35, "Legendary": 15})
+        self.assertEqual(R.vanilla_random_recipe_cost(3), {"Epic": 35})
+        self.assertEqual(R.vanilla_random_recipe_cost(4), {"Epic": 35, "Legendary": 15})
+
+    def test_fixed_cost_is_cumulative(self):
+        self.assertEqual(R.fixed_random_recipe_cost(0), {})
+        self.assertEqual(R.fixed_random_recipe_cost(1), {"Uncommon": 75})
+        self.assertEqual(R.fixed_random_recipe_cost(2), {"Uncommon": 75, "Rare": 55})
+        self.assertEqual(R.fixed_random_recipe_cost(3), {"Uncommon": 75, "Rare": 55, "Epic": 35})
+        self.assertEqual(R.fixed_random_recipe_cost(4), {"Uncommon": 75, "Rare": 55, "Epic": 35, "Legendary": 15})
+        for tier in range(5):  # never cheaper in total component value than a lower tier
+            if tier:
+                self.assertGreater(len(R.fixed_random_recipe_cost(tier)), len(R.fixed_random_recipe_cost(tier - 1)))
+        self.assertEqual(R.random_recipe_extra(4, 0), 0)
+        self.assertEqual(R.random_recipe_extra(4, 5), 0)
+
+    def test_quality_names_and_reduction(self):
+        self.assertEqual([R.quality_name_tier(n) for n in R.TIER_NAMES], [0, 1, 2, 3, 4])
+        self.assertEqual(R.quality_name_tier("Bogus"), 0)  # SetQualityBasedOnLevel's default is Common
+        self.assertEqual(R.reduced_cost(75, 0.0), 75)
+        self.assertEqual(R.reduced_cost(75, 0.3), 53)  # ceil(52.5)
+        self.assertEqual(R.reduced_cost(1, 0.5), 1)  # vanilla reduces only amounts above 1
+
+    def test_p1_reds_mirror_and_hook(self):
+        logic = read_script("Logic.reds")
+        body = logic[logic.index("public func LACRandomRecipeExtra"):logic.index("public func LACQualityNameTier")]
+        self.assertEqual([int(x) for x in re.findall(r"return ([1-9]\d*);", body)], [75, 55, 35, 15])
+        names = logic[logic.index("public func LACQualityNameTier"):logic.index("public func LACReducedCost")]
+        self.assertEqual(re.findall(r'n"(\w+)"\) \{\s*return (\d);', names),
+                         [("Uncommon", "1"), ("Rare", "2"), ("Epic", "3"), ("Legendary", "4")])
+        cost = read_script("CraftingCost.reds")
+        code = "\n".join(line for line in cost.splitlines() if not line.lstrip().startswith("//"))
+        # the record overload, the one every cost lookup passes
+        self.assertIn("@wrapMethod(CraftingSystem)\npublic final const func GetItemCraftingCost(itemRecord: "
+                      "wref<Item_Record>) -> array<IngredientData>", code)
+        self.assertIn("wrappedMethod(itemRecord)", code)
+        # cheap path first: the quality check comes before the settings lookup
+        self.assertLess(code.index("gamedataQuality.Random"), code.index("LACSettingsNow()"))
+        self.assertIn("s.fixRandomRecipeCost", code)
+        self.assertIn("gamedataStatType.CraftingCostReduction", code)
+        self.assertIn("SetQualityBasedOnLevel", code)
+        self.assertNotIn("ModSettings", code)
+        self.assertIn("public let fixRandomRecipeCost: Bool = true;", read_script("Settings.reds"))
+
+    # -- P2 --
+    def test_learn_action(self):
+        A = R.learn_action_for
+        self.assertEqual(A(False, False, True, False, False), R.ACTION_ADD)
+        self.assertEqual(A(False, False, True, False, True), R.ACTION_NONE)  # a visible copy is known
+        self.assertEqual(A(True, False, True, True, False), R.ACTION_NONE)  # known and shown
+        self.assertEqual(A(True, True, False, False, False), R.ACTION_UNHIDE)
+        self.assertEqual(A(True, True, False, True, False), R.ACTION_UNHIDE)  # hide-lower off: show it
+        self.assertEqual(A(True, True, True, False, False), R.ACTION_UNHIDE)  # no higher quality known
+        self.assertEqual(A(True, True, True, True, False), R.ACTION_NONE)  # owner's exception
+        logic = read_script("Logic.reds")
+        enum = logic[logic.index("enum LACLearnAction"):logic.index("public func LACLearnActionFor")]
+        self.assertEqual(re.findall(r"(\w+) = (\d+),", enum), [("None", "0"), ("Add", "1"), ("Unhide", "2")])
+
+    def test_p2_uses_the_craft_book_api(self):
+        learn = read_script("LearnRecipes.reds")
+        code = "\n".join(line for line in learn.splitlines() if not line.lstrip().startswith("//"))
+        self.assertIn("book.HideRecipe(target, false)", code)
+        self.assertIn("s.hideLowerRecipes && LACKnowsHigherOf(book, targetRec)", code)
+        self.assertIn("LACLearnActionFor(known, hidden, s.hideLowerRecipes, higher, copy)", code)
+        self.assertIn("IsDefined(targetRec.CraftingData())", code)  # never a recipe without a cost
+        self.assertNotIn("RemoveRecipe", code)
+
+    # -- P3 --
+    def test_gap_switch(self):
+        self.assertTrue(R.learnable_allowed(True, False, False))
+        self.assertTrue(R.learnable_allowed(True, True, True))
+        self.assertFalse(R.learnable_allowed(True, True, False))
+        self.assertFalse(R.learnable_allowed(False, False, True))
+        learn = read_script("LearnRecipes.reds")
+        self.assertIn("idx.AddAll(LACGapRecipeTargets(), true);", learn)
+        self.assertIn("index.Find(rec, rank, gaps)", learn)
+        self.assertIn("public let fillTierGaps: Bool = true;", read_script("Settings.reds"))
+
+    # -- P4 --
+    def test_vendor_rule(self):
+        self.assertTrue(R.vendor_drops_recipe(True, True, True, True))
+        for args in itertools.product([False, True], repeat=4):
+            if not all(args):
+                self.assertFalse(R.vendor_drops_recipe(*args), args)
+
+    def test_p4_hooks(self):
+        v = read_script("VendorRecipes.reds")
+        code = "\n".join(line for line in v.splitlines() if not line.lstrip().startswith("//"))
+        for fn in ("private final func InitializeStock()", "private final func RegenerateStock()",
+                   "private final func FillVendorInventory(allowRegeneration: Bool)"):
+            self.assertIn("@wrapMethod(Vendor)\n" + fn, code)
+        self.assertIn("index.Contains(target, false)", code)  # never gap recipes, only the learnable list
+        self.assertIn("s.recipesOnlyByScrapping, s.learnRecipesByScrapping", code)
+        for forbidden in ("ModSettings", "AddRecipe", "HideRecipe", "CraftBook", "SetFlat"):
+            self.assertNotIn(forbidden, code)
+        self.assertIn("public let recipesOnlyByScrapping: Bool = false;", read_script("Settings.reds"))
 
 
 class CraftingScreen(unittest.TestCase):

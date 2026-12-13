@@ -554,3 +554,29 @@ public func LACLearnableRecipeTargets() -> array<TweakDBID> {
   ArrayPush(a, t"Items.w_silencer_01_Craftable");
   return a;
 }
+
+// Tier gaps (owner decision P3, 0.2.5): taught only with "Fill tier gaps by
+// scrapping". Items whose family has learnable recipes but none at the item's
+// own tier; the record is the recipe (weapons: the existing craftable record
+// of that tier). Records marked "new" get their crafting data from
+// r6/tweaks/LootAndCrafting/gap_recipes.yaml. See RECIPES.md.
+
+public func LACGapRecipeTargets() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"Items.Craftable_Common_Warden");
+  ArrayPush(a, t"Items.Craftable_Common_Metel");
+  ArrayPush(a, t"Items.BlindProgram");
+  ArrayPush(a, t"Items.BluntMod3_Epic"); // new
+  ArrayPush(a, t"Items.EMPOverloadProgram");
+  ArrayPush(a, t"Items.OverheatProgram");
+  ArrayPush(a, t"Items.PingProgram");
+  ArrayPush(a, t"Items.PowerMod2_Uncommon"); // new
+  ArrayPush(a, t"Items.RangedMod1_Epic"); // new
+  ArrayPush(a, t"Items.SmartMod1_Epic"); // new
+  ArrayPush(a, t"Items.ThrowMod2_Rare"); // new
+  ArrayPush(a, t"Items.WhistleLvl0Program");
+  ArrayPush(a, t"Items.w_att_scope_short_06_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_01_legendary"); // new
+  ArrayPush(a, t"Items.w_muzzle_brake_09_legendary"); // new
+  return a;
+}

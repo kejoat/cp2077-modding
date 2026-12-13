@@ -417,6 +417,8 @@ def recipe_item_sources(d: Data, rec, queries):
                 src.append(Source("debug", ref, "debug"))
         elif pkg in ("QuestRewards", "RPGActionRewards", "Rewards"):
             src.append(Source("reward", ref.split(".", 1)[1], "quest"))
+        elif pkg == "ControlledLoot":
+            src.append(Source("loot", ref.split(".", 1)[1]))
         else:
             src.append(Source("other", f"{ref}.{field}", "unknown"))
     if rec not in d.nq:
@@ -589,8 +591,9 @@ def learnable_targets(d: Data, table):
     return sorted(out)
 
 
-def lac_learn_source(d: Data, name, learnable):
-    """LACLearnSourceFor on a record: 'own', 'family' or ''."""
+def lac_learn_source(d: Data, name, learnable, gaps=()):
+    """LACLearnSourceFor on a record: 'own', 'family' or ''. `gaps`: the tier-gap list when "Fill tier gaps by
+    scrapping" is on (LACLearnableRecipeIndex.Contains(id, allowGaps))."""
     tags = d.tags(name)
     if any(x in tags for x in LEARN_GUARD_TAGS):
         return ""
@@ -598,25 +601,207 @@ def lac_learn_source(d: Data, name, learnable):
         return ""
     if (d.r(name).get("itemCategory") or "") == "ItemCategory.Cyberware":
         return ""
-    if name in learnable:
+    if name in learnable or name in gaps:
         return "own"
     if d.item_type(name).startswith("Wea_"):
         return "family"
     return ""
 
 
-def lac_learn_target(d: Data, name, tier, learnable):
+def lac_learn_target(d: Data, name, tier, learnable, gaps=()):
     """LACLearnFromScrap's choice of recipe (without the craft book): own record, or the first listed recipe of
-    the same weapon (display name, item type) at the scrapped tier."""
-    src = lac_learn_source(d, name, learnable)
+    the same weapon (display name, item type) at the scrapped tier (learnable list first, then the gap list)."""
+    src = lac_learn_source(d, name, learnable, gaps)
     if src == "own":
         return name
     if src == "family" and 0 <= tier <= 4:
         key = (d.r(name).get("displayName"), d.item_type(name), tier * 2)
-        for t in learnable:
+        for t in list(learnable) + list(gaps):
             if (d.r(t).get("displayName"), d.item_type(t), d.qvalue(t)) == key:
                 return t
     return None
+
+
+# -- 0.2.5: tier gaps (P3) and "Recipes only by scrapping" (P4) ------------------------------------------------------
+
+TIER_OF_RANK = {0: "Common", 2: "Uncommon", 4: "Rare", 6: "Epic", 8: "Legendary"}
+GAP_CATEGORIES = ("weapon mod", "quickhack", "attachment")
+# A weapon mod is crafted from two of the tier below. At the bottom of a chain the two missing lower-tier mods are
+# replaced by their component value: 10 components of that tier each, what a craftable attachment (the other weapon
+# part with a recipe) costs. So a bottom-tier gap costs 2 x 10 components of the tier below.
+GAP_MOD_COMPONENTS = 20
+
+
+def item_obtainable(d: Data, name):
+    """True if a new game can get the item itself (loot tables and queries, vendors, starting items)."""
+    cache = d.__dict__.setdefault("_item_ob", {})
+    if name not in cache:
+        srcs = recipe_item_sources(d, name, d.queries)
+        cache[name] = any(s.context in ("general", "activity") and s.kind != "onloot" for s in srcs)
+    return cache[name]
+
+
+def _gap_candidate(d: Data, name):
+    if not name.startswith("Items.") or d.root_type(name) == "ItemRecipe" or d.r(name).get("deprecated") is True:
+        return False
+    if any(x in d.tags(name) for x in LEARN_GUARD_TAGS) or d.item_type(name) in RECIPE_EXEMPT_TYPES:
+        return False
+    return bool(d.r(name).get("displayName")) and d.rank(name) >= 0 and disassemblable(d, name)
+
+
+def _component(tier_rank):
+    return f"Items.{TIER_OF_RANK[tier_rank]}Material1"
+
+
+def scrap_gaps(d: Data, learnable):
+    """P3 (owner, 2026-12-13): recipes scrapping teaches only with "Fill tier gaps by scrapping". An item whose
+    family (display name + item type) has learnable recipes, but none at the item's own tier. Each entry:
+    {target, category, rank, kind: 'existing' (the record already has crafting data) | 'new' (crafting data from
+    gap_recipes.yaml), ingredients: [(record, amount)], rule}. Not gaps: Common weapon mods (no mod has a Common
+    recipe; they are the base material of every chain), families without any learnable recipe, Random-quality loot
+    attachments (no fixed-tier record to teach)."""
+    ls = set(learnable)
+    fam_learn = collections.defaultdict(dict)
+    for t in learnable:
+        fam_learn[(d.r(t).get("displayName"), d.item_type(t))][d.rank(t)] = t
+    out = []
+    # weapons: a learnable weapon missing a base tier; only an existing craftable record can fill it
+    by_key = collections.defaultdict(list)
+    for n in d.db.raw:
+        if n.startswith("Items.") and d.item_type(n).startswith("Wea_") and d.ingredients(n):
+            by_key[(d.r(n).get("displayName"), d.item_type(n), d.qvalue(n))].append(n)
+    for key, ranks in sorted(fam_learn.items(), key=lambda x: str(x[0])):
+        if not key[1].startswith("Wea_"):
+            continue
+        for q in sorted(TIER_OF_RANK):
+            if q in ranks:
+                continue
+            cands = sorted(n for n in by_key.get((key[0], key[1], q), []) if n not in ls and _gap_candidate(d, n)
+                           and n.startswith("Items.Craftable_"))
+            if cands:
+                out.append({"target": cands[0], "category": "weapon", "rank": q, "kind": "existing",
+                            "ingredients": d.ingredients(cands[0]), "rule": "existing craftable record"})
+    # weapon mods, quickhacks, attachments: the record itself at its own tier
+    for n in sorted(d.db.raw):
+        if n in ls or d.category(n) not in GAP_CATEGORIES or not _gap_candidate(d, n):
+            continue
+        key = (d.r(n).get("displayName"), d.item_type(n))
+        learn_ranks = fam_learn.get(key)
+        rank = d.rank(n)
+        if not learn_ranks or rank in learn_ranks:
+            continue
+        cat = d.category(n)
+        if cat == "weapon mod" and rank == 0:
+            continue
+        ing = d.ingredients(n)
+        if ing:
+            out.append({"target": n, "category": cat, "rank": rank, "kind": "existing", "ingredients": ing,
+                        "rule": "existing crafting data"})
+            continue
+        if rank % 2 or rank > 8:
+            continue
+        neighbour = learn_ranks[min(learn_ranks, key=lambda r: abs(r - rank))]
+        n_ing = d.ingredients(neighbour)
+        if all(re.fullmatch(r"Items\.(Common|Uncommon|Rare|Epic|Legendary)Material1", i) for i, _a in n_ing):
+            ing = [(_component(rank), a) for _i, a in n_ing]
+            rule = f"as {neighbour.split('.', 1)[1]}, components of its own tier"
+        elif cat == "weapon mod" and rank >= 2:
+            ing = [(_component(rank - 2), GAP_MOD_COMPONENTS)]
+            rule = "bottom of the mod chain: 2 x 10 components of the tier below"
+        else:
+            continue
+        out.append({"target": n, "category": cat, "rank": rank, "kind": "new", "ingredients": ing, "rule": rule})
+    return out
+
+
+def scrap_source_obtainable(d: Data, target):
+    """Can a new game get an item whose scrapping teaches `target` (LACLearnFromScrap)? Own record for weapon mods,
+    attachments and quickhacks; any weapon of the same display name and item type for weapons (looted weapons have
+    Random quality and roll their tier)."""
+    if not d.item_type(target).startswith("Wea_"):
+        return item_obtainable(d, target)
+    cache = d.__dict__.setdefault("_weapon_keys", None)
+    if cache is None:
+        cache = collections.defaultdict(list)
+        for n in d.db.raw:
+            if n.startswith("Items.") and d.item_type(n).startswith("Wea_") and d.root_type(n) != "ItemRecipe" \
+                    and lac_learn_source(d, n, ()) == "family" and disassemblable(d, n):
+                cache[(d.r(n).get("displayName"), d.item_type(n))].append(n)
+        d._weapon_keys = cache
+    return any(item_obtainable(d, n) for n in cache.get((d.r(target).get("displayName"), d.item_type(target)), []))
+
+
+VENDOR_KINDS = ("vendor", "vendor-query")
+
+
+def vendor_recipe_plan(d: Data, rows, table, learnable):
+    """P4 (owner, 2026-12-13), option "Recipes only by scrapping": what happens to each recipe item a vendor sells.
+    Removed from the stock: recipes scrapping can teach (target on the learnable list) whose scrap source a new game
+    can obtain. Kept: everything else; `unobtainable` marks the ones that would have no other new-game source."""
+    ls = set(learnable)
+    byt = {r["target"]: r for r in table}
+    plan = []
+    for row in rows:
+        if row["missing"]:
+            continue
+        t = row["target"]
+        other = any(s.context in ("general", "activity") for s in row["direct"])
+        sold = []
+        for rec, srcs in row["rec_sources"].items():
+            if any(s.kind in VENDOR_KINDS for s in srcs):
+                sold.append(rec)
+            if any(s.kind not in VENDOR_KINDS and s.context in ("general", "activity") for s in srcs):
+                other = True
+        if not sold:
+            continue
+        learn = t in ls
+        scrap_ok = learn and scrap_source_obtainable(d, t)
+        for rec in sorted(sold):
+            plan.append({"recipe": rec, "target": t, "category": byt[t]["category"], "rank": byt[t]["rank"],
+                         "action": "remove" if scrap_ok else "keep", "learnable": learn, "scrap_ok": scrap_ok,
+                         "other_source": other, "unobtainable": not scrap_ok and not other})
+    return plan
+
+
+GAP_YAML_HEADER = """# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Crafting data for the tier gaps that "Fill tier gaps by scrapping" teaches
+# (owner decision P3, RECIPES.md). GENERATED by tools/recipe_review.py
+# --write-targets; tests/test_data.py fails on drift. These item records exist
+# in the game without crafting data; the recipe is only ever known if scrapping
+# taught it. Ingredients are derived from the neighbouring tiers (rule per
+# record in the comment; see RECIPES.md).
+"""
+
+
+def gap_yaml(gaps):
+    lines = [GAP_YAML_HEADER]
+    elems = {}
+    for g in gaps:
+        if g["kind"] != "new":
+            continue
+        for i, a in g["ingredients"]:
+            elems[(i, a)] = f"LootAndCrafting.GapIngredient_{i.split('.', 1)[1]}_x{a}"
+    for (i, a), name in sorted(elems.items(), key=lambda x: x[1]):
+        lines.append(f"{name}:\n  $type: RecipeElement\n  ingredient: {i}\n  amount: {a}\n")
+    for g in gaps:
+        if g["kind"] != "new":
+            continue
+        short = g["target"].split(".", 1)[1]
+        pkg = f"LootAndCrafting.GapCraft_{short}"
+        lines.append(f"# {short}: {g['rule']}")
+        lines.append(f"{pkg}:\n  $type: CraftingPackage\n  craftingRecipe:")
+        for i, a in g["ingredients"]:
+            lines.append(f"    - {elems[(i, a)]}")
+        lines.append(f"\n{g['target']}:\n  CraftingData: {pkg}\n")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_gap_yaml(gaps, path=None):
+    path = path or os.path.join(MOD, "r6", "tweaks", "LootAndCrafting", "gap_recipes.yaml")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(gap_yaml(gaps))
 
 
 TARGETS_HEADER = """// SPDX-License-Identifier: AGPL-3.0-or-later
@@ -640,13 +825,38 @@ public func LACLearnableRecipeTargets() -> array<TweakDBID> {
 """
 
 
-def write_targets_reds(targets, path=None):
+GAPS_HEADER = """
+// Tier gaps (owner decision P3, 0.2.5): taught only with "Fill tier gaps by
+// scrapping". Items whose family has learnable recipes but none at the item's
+// own tier; the record is the recipe (weapons: the existing craftable record
+// of that tier). Records marked "new" get their crafting data from
+// r6/tweaks/LootAndCrafting/gap_recipes.yaml. See RECIPES.md.
+
+public func LACGapRecipeTargets() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+"""
+
+
+def write_targets_reds(targets, gaps=(), path=None):
     path = path or os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "RecipeTargets.reds")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(TARGETS_HEADER)
         for t in targets:
             f.write(f'  ArrayPush(a, t"{t}");\n')
         f.write("  return a;\n}\n")
+        f.write(GAPS_HEADER)
+        for g in gaps:
+            note = " // new" if g["kind"] == "new" else ""
+            f.write(f'  ArrayPush(a, t"{g["target"]}");{note}\n')
+        f.write("  return a;\n}\n")
+
+
+def gaps_from_script():
+    """The gap list in RecipeTargets.reds, in file order."""
+    path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "RecipeTargets.reds")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    return re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text[text.index("LACGapRecipeTargets"):])
 
 
 def compute(game, loc=None, script_json=None):
@@ -655,14 +865,22 @@ def compute(game, loc=None, script_json=None):
         script = json.load(f)
     db, nq = load_db(game)
     d = Data(db, nq, load_loc(loc), script)
-    rows, by_target, _queries = analyse(d)
+    rows, by_target, queries = analyse(d)
+    d.queries = queries
     table = build_rows(d, rows)
     table.sort(key=lambda r: (r.get("category", ""), r["target"]))
     return d, rows, by_target, table
 
 
+# Schema default of Item.objectActions (items/schema.tweak). Records that never set the field (weapon mods,
+# attachments, cyberware mods) inherit it, so they can be disassembled; `objectActions = []` turns it off.
+DEFAULT_OBJECT_ACTIONS = ["ItemAction.Drop", "ItemAction.Disassemble"]
+
+
 def disassemblable(d: Data, name):
-    acts = d.r(name).get("objectActions") or []
+    acts = d.r(name).get("objectActions")
+    if acts is None:
+        acts = DEFAULT_OBJECT_ACTIONS
     return any(isinstance(a, str) and a.endswith("Disassemble") for a in acts)
 
 
@@ -670,7 +888,9 @@ def targets_from_script():
     """The list in RecipeTargets.reds, in file order."""
     path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "RecipeTargets.reds")
     with open(path, encoding="utf-8") as f:
-        return re.findall(r'ArrayPush\(a, t"([^"]+)"\);', f.read())
+        text = f.read()
+    end = text.find("LACGapRecipeTargets")
+    return re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text if end < 0 else text[:end])
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -679,7 +899,7 @@ def targets_from_script():
 
 COLUMNS = ["target", "name", "category", "item_type", "quality", "rank", "plus_plus", "iconic", "obtainable",
            "sources", "recipe_items", "hidden_by_vanilla", "ingredients", "package", "family_key", "lac_filtered",
-           "learn_by_scrap", "notes"]
+           "learn_by_scrap", "scrap_gap", "vendor_scrap_only", "notes"]
 
 
 def tier_label(rank):
@@ -725,6 +945,36 @@ def build_rows(d: Data, rows):
     return out
 
 
+def annotate(d: Data, rows, table):
+    """The 0.2.5 columns: learn_by_scrap, scrap_gap (P3) and vendor_scrap_only (P4: what "Recipes only by
+    scrapping" does with the vendor's recipe items for this target: remove, keep, or keep (the only source))."""
+    learnable = learnable_targets(d, table)
+    learn_set = set(learnable)
+    gaps = scrap_gaps(d, learnable)
+    gap_set = {g["target"] for g in gaps}
+    plan = vendor_recipe_plan(d, rows, table, learnable)
+    vendor = {}
+    for p in plan:
+        vendor[p["target"]] = "remove" if p["action"] == "remove" else ("keep (only source)" if p["unobtainable"]
+                                                                        else "keep")
+    for r in table:
+        r["learn_by_scrap"] = "yes" if r["target"] in learn_set else ""
+        r["scrap_gap"] = "yes" if r["target"] in gap_set else ""
+        r["vendor_scrap_only"] = vendor.get(r["target"], "")
+    return learnable, gaps, plan
+
+
+def keep_names(table, path):
+    """Without --loc: keep the English names of the existing CSV."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8", newline="") as f:
+        names = {r["target"]: r.get("name", "") for r in csv.DictReader(f)}
+    for r in table:
+        if not r.get("name"):
+            r["name"] = names.get(r["target"], "")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--game", default=os.environ.get("CP2077_GAME_DIR"))
@@ -744,13 +994,14 @@ def main(argv=None):
             json.dump(lists, f, indent=1, sort_keys=True)
             f.write("\n")
     d, rows, by_target, table = compute(args.game, args.loc, script_json)
-    learnable = learnable_targets(d, table)
-    learn_set = set(learnable)
-    for r in table:
-        r["learn_by_scrap"] = "yes" if r["target"] in learn_set else ""
+    learnable, gaps, _plan = annotate(d, rows, table)
+    if not args.loc:
+        keep_names(table, args.out)
     if args.write_targets:
-        write_targets_reds(learnable)
-        print(f"{len(learnable)} learnable recipe targets -> RecipeTargets.reds")
+        write_targets_reds(learnable, gaps)
+        write_gap_yaml(gaps)
+        print(f"{len(learnable)} learnable recipe targets, {len(gaps)} tier gaps -> RecipeTargets.reds, "
+              "gap_recipes.yaml")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")

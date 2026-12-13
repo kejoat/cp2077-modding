@@ -128,7 +128,7 @@ def script_texts() -> dict[str, str]:
 class Syntax(unittest.TestCase):
     def test_yaml_parses(self):
         files = load_yaml_files()
-        self.assertEqual(set(files), {"loot.yaml", "prices.yaml"})
+        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml"})
         for fn, data in files.items():
             for key, rec in data.items():
                 self.assertIn(".", key, (fn, key))
@@ -151,6 +151,35 @@ class Syntax(unittest.TestCase):
             if rec["$type"] == "CombinedStatModifier":
                 self.assertEqual((rec["refStat"], rec["refObject"], rec["opSymbol"]),
                                  ("BaseStats.Quality", "Item", "*"), key)
+
+    def test_gap_recipes_yaml(self):
+        # 0.2.5 (P3): named RecipeElement and CraftingPackage records, and item records that only get CraftingData
+        gap = load_yaml_files()["gap_recipes.yaml"]
+        elems = {k: v for k, v in gap.items() if k.startswith("LootAndCrafting.GapIngredient_")}
+        pkgs = {k: v for k, v in gap.items() if k.startswith("LootAndCrafting.GapCraft_")}
+        items = {k: v for k, v in gap.items() if k.startswith("Items.")}
+        self.assertEqual(len(elems) + len(pkgs) + len(items), len(gap))
+        for k, v in elems.items():
+            self.assertEqual(set(v), {"$type", "ingredient", "amount"}, k)
+            self.assertEqual(v["$type"], "RecipeElement", k)
+            self.assertRegex(v["ingredient"], r"^Items\.(Common|Uncommon|Rare|Epic|Legendary)Material1$", k)
+            self.assertGreater(v["amount"], 0, k)
+        used = set()
+        for k, v in pkgs.items():
+            self.assertEqual(v["$type"], "CraftingPackage", k)
+            self.assertTrue(v["craftingRecipe"], k)
+            for e in v["craftingRecipe"]:
+                self.assertIn(e, elems, k)
+                used.add(e)
+        self.assertEqual(used, set(elems))
+        self.assertEqual({v["CraftingData"] for v in items.values()}, set(pkgs))
+        for k, v in items.items():
+            self.assertEqual(set(v), {"CraftingData"}, k)
+            self.assertEqual(v["CraftingData"], "LootAndCrafting.GapCraft_" + k.split(".", 1)[1], k)
+        # the records marked "new" in RecipeTargets.reds are exactly the ones that get crafting data here
+        text = script_texts()["RecipeTargets.reds"]
+        new = set(re.findall(r'ArrayPush\(a, t"([^"]+)"\); // new', text))
+        self.assertEqual(new, set(items))
 
     def test_loot_yaml(self):
         loot = load_yaml_files()["loot.yaml"]
@@ -498,6 +527,7 @@ class GameData(unittest.TestCase):
     # -- learn recipes by scrapping (0.2.2, list rule 0.2.4) + the recipe review (RECIPES.md) ------------------
 
     _review_cache = None
+    _extra_cache = None
 
     @classmethod
     def review(cls):
@@ -508,17 +538,20 @@ class GameData(unittest.TestCase):
                 sys.path.insert(0, tools)
             import recipe_review as RR
             d, rows, by_target, table = RR.compute(GAME)
-            GameData._review_cache = (RR, d, rows, by_target, table, RR.learnable_targets(d, table))
+            learnable, gaps, plan = RR.annotate(d, rows, table)
+            GameData._review_cache = (RR, d, rows, by_target, table, learnable)
+            GameData._extra_cache = (gaps, plan)
         return GameData._review_cache
 
-    def _learn(self, name, tier=2):
+    def _learn(self, name, tier=2, gaps=False):
         RR, d, _rows, _bt, _table, learnable = self.review()
-        t = RR.lac_learn_target(d, "Items." + name, tier, learnable)
+        gap_list = [g["target"] for g in GameData._extra_cache[0]] if gaps else ()
+        t = RR.lac_learn_target(d, "Items." + name, tier, learnable, gap_list)
         return t.split(".", 1)[1] if t else None
 
     def test_learnable_targets_match_game_data(self):
         RR, d, _rows, _bt, table, learnable = self.review()
-        listed = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', script_texts()["RecipeTargets.reds"])
+        listed = RR.targets_from_script()
         self.assertEqual(len(listed), len(set(listed)))
         self.assertEqual(listed, learnable)  # regenerate: tools/recipe_review.py --write-targets
         byt = {r["target"]: r for r in table}
@@ -593,7 +626,7 @@ class GameData(unittest.TestCase):
         with open(path, encoding="utf-8", newline="") as f:
             committed = list(csv.DictReader(f))
         learn = set(learnable)
-        cols = [c for c in RR.COLUMNS if c not in ("name", "learn_by_scrap")]
+        cols = [c for c in RR.COLUMNS if c not in ("name", "learn_by_scrap")]  # scrap_gap, vendor: annotate()
         self.assertEqual([[r.get(c, "") for c in cols] for r in committed],
                          [[str(r.get(c, "")) for c in cols] for r in table])
         self.assertEqual({r["target"] for r in committed if r["learn_by_scrap"]}, learn)
@@ -641,6 +674,103 @@ class GameData(unittest.TestCase):
             self.assertEqual(byt[f"Items.Craftable_Common_{w}"]["obtainable"], "none", w)
             for q in TIERS[1:]:
                 self.assertEqual(byt[f"Items.Craftable_{q}_{w}"]["obtainable"], "new-game", (w, q))
+
+
+    # -- 0.2.5: owner decisions P2-P4 on the recipe review ------------------------------------------------------
+
+    GAPS = {"Craftable_Common_Metel", "Craftable_Common_Warden", "PingProgram", "WhistleLvl0Program", "BlindProgram",
+            "EMPOverloadProgram", "OverheatProgram", "PowerMod2_Uncommon", "ThrowMod2_Rare", "RangedMod1_Epic",
+            "SmartMod1_Epic", "BluntMod3_Epic", "w_muzzle_brake_01_legendary", "w_muzzle_brake_09_legendary",
+            "w_att_scope_short_06_legendary"}
+    NEW_CRAFT_DATA = {"PowerMod2_Uncommon", "ThrowMod2_Rare", "RangedMod1_Epic", "SmartMod1_Epic", "BluntMod3_Epic",
+                      "w_muzzle_brake_01_legendary", "w_muzzle_brake_09_legendary",
+                      "w_att_scope_short_06_legendary"}
+
+    def test_weapon_mods_can_be_disassembled(self):
+        # Item.objectActions defaults to Drop + Disassemble (items/schema.tweak); weapon mods never set it.
+        RR, d, *_ = self.review()
+        self.assertTrue(RR.disassemblable(d, "Items.GenericMod1_Rare"))
+        self.assertTrue(RR.disassemblable(d, "Items.w_muzzle_brake_01_legendary"))
+        self.assertTrue(RR.disassemblable(d, "Items.Preset_Copperhead_Default"))
+        self.assertFalse(RR.disassemblable(d, "Items.PingLvl3Program"))  # objectActions = []
+
+    def test_gap_list_matches_game_data(self):
+        RR, d, *_ = self.review()
+        gaps = GameData._extra_cache[0]
+        self.assertEqual(RR.gaps_from_script(), [g["target"] for g in gaps])  # regenerate: --write-targets
+        with open(os.path.join(TWEAKS, "gap_recipes.yaml"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), RR.gap_yaml(gaps))
+        self.assertEqual({g["target"].split(".", 1)[1] for g in gaps}, self.GAPS)
+        self.assertEqual({g["target"].split(".", 1)[1] for g in gaps if g["kind"] == "new"}, self.NEW_CRAFT_DATA)
+
+    def test_gap_records(self):
+        RR, d, _rows, _bt, table, learnable = self.review()
+        byt = {r["target"]: r for r in table}
+        for g in GameData._extra_cache[0]:
+            t = g["target"]
+            self.assertNotIn(t, learnable, t)
+            self.assertEqual(g["rank"], d.rank(t), t)  # the record's own tier: never the next one (P7)
+            self.assertTrue(RR.disassemblable(d, t) or t.startswith("Items.Craftable_"), t)
+            for i, a in g["ingredients"]:
+                self.assertTrue(self.db.exists(i), (t, i))
+                self.assertGreater(a, 0, t)
+            if g["kind"] == "new":
+                self.assertIsNone(d.ingredients(t), t)  # no vanilla crafting data: ours from gap_recipes.yaml
+                self.assertTrue(RR.item_obtainable(d, t), t)
+            else:
+                self.assertTrue(d.ingredients(t), t)
+                self.assertNotEqual(byt[t]["obtainable"], "new-game", t)
+        # the bottom of a mod chain: 2 x 10 components of the tier below; attachments like their Common recipe
+        ing = {g["target"]: g["ingredients"] for g in GameData._extra_cache[0]}
+        self.assertEqual(ing["Items.PowerMod2_Uncommon"], [("Items.CommonMaterial1", 20)])
+        self.assertEqual(ing["Items.ThrowMod2_Rare"], [("Items.UncommonMaterial1", 20)])
+        self.assertEqual(ing["Items.RangedMod1_Epic"], [("Items.RareMaterial1", 20)])
+        self.assertEqual(ing["Items.w_muzzle_brake_01_legendary"], [("Items.LegendaryMaterial1", 10)])
+        self.assertEqual(d.ingredients("Items.w_muzzle_brake_01_Craftable"), [("Items.CommonMaterial1", 10)])
+        self.assertEqual(d.ingredients("Items.PowerMod2_Rare"), [("Items.PowerMod2_Uncommon", 2)])
+
+    def test_gap_learning(self):
+        # off: as 0.2.4
+        for name, tier in (("Preset_Metel_Default", 0), ("PingProgram", 0), ("PowerMod2_Uncommon", 1)):
+            self.assertIsNone(self._learn(name, tier), name)
+        # on: the scrapped tier, never the next one
+        self.assertEqual(self._learn("Preset_Metel_Default", 0, True), "Craftable_Common_Metel")
+        self.assertEqual(self._learn("Preset_Warden_Default", 0, True), "Craftable_Common_Warden")
+        self.assertEqual(self._learn("Preset_Metel_Default", 1, True), "Craftable_Uncommon_Metel")
+        self.assertEqual(self._learn("PingProgram", 0, True), "PingProgram")
+        self.assertEqual(self._learn("PowerMod2_Uncommon", 1, True), "PowerMod2_Uncommon")
+        self.assertEqual(self._learn("PowerMod2_Rare", 2, True), "PowerMod2_Rare")
+        self.assertEqual(self._learn("RangedMod1_Epic", 3, True), "RangedMod1_Epic")
+        # still never: Common weapon mods, the deprecated Epic Ping, single-tier mods, knuckles
+        for name in ("GenericMod1_Common", "PowerMod1_Common", "PingLvl3Program", "BladeMod2_Legendary",
+                     "ShotgunMod2_Legendary", "Preset_Knuckles_Default"):
+            self.assertIsNone(self._learn(name, 0, True), name)
+
+    def test_ping_epic_cannot_be_filled(self):
+        # PingLvl3Program: deprecated, objectActions = [], referenced by nothing: no Epic Ping to scrap
+        RR, d, *_ = self.review()
+        self.assertTrue(d.r("Items.PingLvl3Program").get("deprecated"))
+        self.assertFalse(RR.item_obtainable(d, "Items.PingLvl3Program"))
+
+    def test_vendor_plan(self):
+        RR, d, _rows, _bt, table, learnable = self.review()
+        plan = GameData._extra_cache[1]
+        counts = collections.Counter((p["action"], p["category"]) for p in plan)
+        self.assertEqual(counts, {("remove", "weapon"): 188, ("remove", "quickhack"): 66, ("keep", "grenade"): 28,
+                                  ("keep", "consumable"): 8, ("keep", "component"): 3})
+        # the runtime rule (target on the learnable list) removes exactly the planned recipes:
+        # every learnable target sold by a vendor can be learned from an obtainable item
+        self.assertEqual([p for p in plan if p["learnable"] and not p["scrap_ok"]], [])
+        self.assertEqual({p["recipe"] for p in plan if p["action"] == "remove"},
+                         {p["recipe"] for p in plan if p["target"] in set(learnable)})
+        # kept recipes that have no other source (they would be lost without the vendors)
+        self.assertEqual(sorted(p["recipe"].split(".", 1)[1] for p in plan if p["unobtainable"]),
+                         ["RecipeGrenadeFragHoming", "RecipeQuickHackEpicMaterial1",
+                          "RecipeQuickHackLegendaryMaterial1", "RecipeQuickHackRareMaterial1"])
+        self.assertTrue(all(p["action"] == "keep" for p in plan if p["unobtainable"]))
+        # no tier-gap recipe is sold (the vendor filter only looks at the learnable list)
+        gaps = {g["target"] for g in GameData._extra_cache[0]}
+        self.assertEqual({p["target"] for p in plan} & gaps, set())
 
 
 TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]

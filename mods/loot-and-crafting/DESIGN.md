@@ -771,3 +771,72 @@ Owner's in-game checklist additions (0.2.4; debug log on):
 20. Scrap a Tier 1 quickhack (e.g. Ping): no recipe learned. Scrap a Tier 2 quickhack you have no recipe for: learned.
 21. Scrap knuckles: no recipe learned. Scrap a looted Common Metel: nothing; an Uncommon Metel: "Metel (Tier 2)".
 22. The debug log line "learnable recipe index: 536 records" appears on the first scrap of a session.
+
+### Implementation notes (0.2.5): owner decisions on the recipe review
+
+Owner decisions of 2026-12-13 (issue #12; table and data lists in [RECIPES.md](RECIPES.md)). Three new switches in
+the Recipes category: "Fill tier gaps by scrapping" (on), "Recipes only by scrapping" (off), "Fix the cost of old
+iconic recipes" (on). P2 is part of "Learn recipes by scrapping". P5, P6, P7: no change.
+
+**P1, cost of Random-quality recipes** (`CraftingCost.reds`). Smallest safe hook: `@wrapMethod(CraftingSystem)
+GetItemCraftingCost(itemRecord: wref<Item_Record>)`, the record overload. The `gameItemData` overload, both
+`CanItemBeCrafted`, `CraftItem` and the crafting screen reach the three-argument overload only through it, so one
+wrap covers what is shown and what is taken. Wrapping the three-argument overload itself was avoided (its
+`script_ref<array<...>>` parameter). After `wrappedMethod`: return at once unless the record's quality is
+`Quality.Random` and the option is on; then keep the first `CraftingData.GetCraftingRecipeCount()` entries (the
+recipe's own ingredients) and every entry that is not one of the four `RPGManager.GetCraftingMaterialRecord` records,
+drop vanilla's level entries, and append `LACRandomRecipeExtra(tier, 1..4)` for the tier from
+`RPGManager.SetQualityBasedOnLevel(owner)` (`LACQualityNameTier`), with `CraftingCostReduction` applied as vanilla
+does (`LACReducedCost`). No settings writes, no loops beyond the ingredient list.
+
+**P2, hidden recipes** (`LearnRecipes.reds`). `LACLearnActionFor(known, hidden, hideLower, higherKnown, copyKnown)`:
+not known -> Add (unless a visible copy is known); known and visible -> nothing; known and hidden -> Unhide, unless
+hide-lower is on and `LACKnowsHigherOf` finds a visible recipe of the same family (display-name key, item type,
+iconic tag) with a higher rank. Unhide = `CraftBook.HideRecipe(target, false)` plus the target in `m_newRecipes`
+(the "new" marker), the same visible result as vanilla's `AddRecipe` on a known recipe, without resetting its
+crafted amount. A target without crafting data is never taught (guards the TweakXL-made gap records).
+
+**P3, tier gaps** (`RecipeTargets.reds` `LACGapRecipeTargets`, `gap_recipes.yaml`, both generated). The learnable
+index holds both lists with a gap flag; `Contains(id, allowGaps)` and `Find(rec, rank, allowGaps)` match a gap entry
+only with the option on (`LACLearnableAllowed`), so switching it needs no rebuild. Weapon gaps (Common Metel and
+Warden) are found by the family lookup as before. Rule, derivation of the ingredients and what is not filled:
+RECIPES.md, P3. The YAML gives eight existing item records a `CraftingData` (named `CraftingPackage` and
+`RecipeElement` records); they stay unused unless the recipe is known.
+
+**P4, recipes only by scrapping** (`VendorRecipes.reds`). The stock is `Vendor.m_stock` (persistent). Wraps:
+`InitializeStock` and `RegenerateStock` (after vanilla built the stock) and `FillVendorInventory` (before vanilla gives
+the stock to the vendor object, only when `m_inventoryInit` is false, i.e. vanilla is about to do it; cleans stocks
+built before the option was turned on). `LACDropScrapRecipes` walks the stock once backwards and erases entries whose
+record is an `ItemRecipe_Record` with a crafted item on the learnable list (`Contains(target, false)`: never gap
+entries). Gate: option and "Learn recipes by scrapping" both on (`LACVendorDropsRecipe`). Never touches the craft
+book. Analysis and the kept list: RECIPES.md, P4; `tests/test_data.py` `test_vendor_plan` proves that the runtime
+rule equals the planned list and that every removed recipe stays learnable from an obtainable item.
+
+**Freeze rules.** No Mod Settings call in any new file; the cost wrap returns after one quality check for every
+fixed-quality recipe; the vendor filter runs once per stock build (no per-frame work, vendors exist only in a loaded
+game); the learnable index is built once per session (551 record lookups). Compiles with 0 errors on redscript
+0.5.32 and 1.0.5 (1.0.5: only Codeware's baseline errors).
+
+**Data finding.** Weapon mods, attachments and cyberware mods have no `objectActions` of their own; the schema
+default is `[ItemAction.Drop, ItemAction.Disassemble]` (`items/schema.tweak`), so they can be disassembled. The review
+tool now applies it.
+
+Owner's in-game checklist additions (0.2.5; debug log on):
+
+23. P1: at a low level, open the recipe of a white iconic (e.g. Butcher's Cleaver) if you have one: cost as in the
+    RECIPES.md P1 table for your level (Common level: free; Uncommon: 75 Tier 2 only). Craft it: the components shown
+    are the ones taken. Note the quality of the crafted item (does it match the cost tier?). Switch the option off
+    and reopen the crafting screen: vanilla's cost again.
+24. P2: on a save where the Uncommon Knife recipe is hidden, scrap an Uncommon knife: "Recipe learned: Knife (Tier 2)"
+    and the recipe is listed (marked new). With "Hide lower-quality recipes" on and a higher Knife recipe known:
+    no message, stays hidden (debug log: "hidden recipe stays hidden").
+25. P3: scrap a Tier 1 Ping (or Bait, Reboot Optics, Short Circuit, Overheat): "Ping (Tier 1)" learned and craftable
+    for 25 Tier 2 quickhack components. Scrap a Common Metel: "Metel (Tier 1)". Scrap an Uncommon Swiss Cheese:
+    learned at Tier 2, costs 20 Tier 1 components; crafting gives an Uncommon Swiss Cheese. Scrap a Rare Swiss
+    Cheese: Tier 3 (not Tier 4). With "Fill tier gaps by scrapping" off: none of these are learned.
+26. P3: the TweakXL log shows `gap_recipes.yaml` loaded without errors.
+27. P4: turn on "Recipes only by scrapping", leave and re-enter a gunsmith's area (or wait for a restock): no weapon
+    recipes on sale; debug log "vendor ...: N recipes taken off sale". A netrunner vendor: no quickhack recipes, but
+    the quickhack component recipes are still there. A medic or a vendor with grenade recipes: those are still there.
+    Known recipes stay in the crafting list. Turn it off and re-enter: the recipes are back.
+28. The debug log line "learnable recipe index: 551 records" appears on the first scrap or vendor visit of a session.

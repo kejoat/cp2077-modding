@@ -476,3 +476,94 @@ public func LACPersistStepFor(dirty: Bool, menuOpen: Bool, busy: Bool) -> LACPer
 public func LACNeutralIconApplies(option: Bool, craftingContext: Bool, hasRecipe: Bool) -> Bool {
   return option && craftingContext && hasRecipe;
 }
+
+// ----- recipe decisions of 0.2.5 (issue #12, owner decisions P1-P4) -----
+
+// P1: extra components of a recipe whose target has Quality.Random (the old
+// white iconic presets), by the quality the player would craft (0 Common ..
+// 4 Legendary, RPGManager.SetQualityBasedOnLevel). step 1 = Tier 2 (Uncommon)
+// components .. step 4 = Tier 5 (Legendary). Cumulative: Uncommon 75; Rare
+// also 55; Epic also 35; Legendary also 15. Common adds nothing (as vanilla's
+// code intends). Vanilla compares gamedataQuality values, whose enum order is
+// alphabetical, so it adds the wrong set (tests/logic_ref.py models both).
+public func LACRandomRecipeExtra(expectedTier: Int32, step: Int32) -> Int32 {
+  if step < 1 || step > 4 || expectedTier < step {
+    return 0;
+  }
+  switch step {
+    case 1:
+      return 75;
+    case 2:
+      return 55;
+    case 3:
+      return 35;
+    default:
+      break;
+  }
+  return 15;
+}
+
+// Quality name of RPGManager.SetQualityBasedOnLevel to a tier (0..4); unknown
+// names count as Common, like vanilla's default.
+public func LACQualityNameTier(name: CName) -> Int32 {
+  if Equals(name, n"Uncommon") {
+    return 1;
+  }
+  if Equals(name, n"Rare") {
+    return 2;
+  }
+  if Equals(name, n"Epic") {
+    return 3;
+  }
+  if Equals(name, n"Legendary") {
+    return 4;
+  }
+  return 0;
+}
+
+// The perk cost reduction exactly as vanilla applies it in GetItemCraftingCost.
+public func LACReducedCost(quantity: Int32, reduction: Float) -> Int32 {
+  if reduction > 0.0 && quantity > 1 {
+    return CeilF(Cast<Float>(quantity) * (1.0 - reduction));
+  }
+  return quantity;
+}
+
+// P2: what scrapping does with a recipe target.
+enum LACLearnAction {
+  None = 0,
+  Add = 1,     // not known: add it (CraftBook.AddRecipe)
+  Unhide = 2,  // known but hidden by the game: show it again
+}
+
+// known: in the craft book (hidden or not); hidden: its isHidden flag;
+// hideLower: the option "Hide lower-quality recipes"; higherKnown: a visible
+// recipe of the same item at a higher quality; copyKnown: a visible copy
+// record of the same item, quality and crafting package.
+public func LACLearnActionFor(known: Bool, hidden: Bool, hideLower: Bool, higherKnown: Bool, copyKnown: Bool) -> LACLearnAction {
+  if !known {
+    return copyKnown ? LACLearnAction.None : LACLearnAction.Add;
+  }
+  if !hidden {
+    return LACLearnAction.None;
+  }
+  if hideLower && higherKnown {
+    return LACLearnAction.None;
+  }
+  return LACLearnAction.Unhide;
+}
+
+// P3: a tier-gap recipe (LACGapRecipeTargets) is taught only with the option.
+public func LACLearnableAllowed(listed: Bool, gap: Bool, fillGaps: Bool) -> Bool {
+  if !listed {
+    return false;
+  }
+  return !gap || fillGaps;
+}
+
+// P4: a vendor stock entry is dropped when the option is on, scrapping can
+// teach (learn option on) and the entry is a recipe item whose target is on
+// the learnable list (never a tier gap: those are not sold anyway).
+public func LACVendorDropsRecipe(onlyByScrapping: Bool, learnOn: Bool, isRecipe: Bool, targetLearnable: Bool) -> Bool {
+  return onlyByScrapping && learnOn && isRecipe && targetLearnable;
+}

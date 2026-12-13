@@ -372,3 +372,73 @@ class PersistModel:
         if self.stored != self.wanted:
             self.stored = self.wanted
             self.writes += 1
+
+
+# ----- 0.2.5 recipe decisions (issue #12, owner decisions P1-P4) -----
+
+# gamedataQuality enum values of the 2.51 scripts (alphabetical order).
+GAMEDATA_QUALITY = {"Common": 0, "CommonPlus": 1, "Epic": 2, "EpicPlus": 3, "Iconic": 4, "Legendary": 5,
+                    "LegendaryPlus": 6, "LegendaryPlusPlus": 7, "Random": 8, "Rare": 9, "RarePlus": 10,
+                    "Uncommon": 11, "UncommonPlus": 12}
+TIER_NAMES = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+RANDOM_RECIPE_STEPS = [("Uncommon", 75), ("Rare", 55), ("Epic", 35), ("Legendary", 15)]
+
+
+def vanilla_random_recipe_cost(expected_tier: int) -> dict[str, int]:
+    """CraftingSystem.GetItemCraftingCost (2.51) for a Quality.Random target: `expectedQuality >= <Quality>` on the
+    alphabetical gamedataQuality values. Component tier -> amount."""
+    expected = GAMEDATA_QUALITY[TIER_NAMES[expected_tier]]
+    return {q: a for q, a in RANDOM_RECIPE_STEPS if expected >= GAMEDATA_QUALITY[q]}
+
+
+def random_recipe_extra(expected_tier: int, step: int) -> int:
+    """LACRandomRecipeExtra: step 1 Uncommon .. 4 Legendary components, cumulative by the expected tier."""
+    if step < 1 or step > 4 or expected_tier < step:
+        return 0
+    return RANDOM_RECIPE_STEPS[step - 1][1]
+
+
+def fixed_random_recipe_cost(expected_tier: int) -> dict[str, int]:
+    """The cost the 0.2.5 wrapper builds (before the perk reduction)."""
+    return {q: random_recipe_extra(expected_tier, i + 1) for i, (q, _a) in enumerate(RANDOM_RECIPE_STEPS)
+            if random_recipe_extra(expected_tier, i + 1) > 0}
+
+
+def quality_name_tier(name: str) -> int:
+    """LACQualityNameTier."""
+    return {"Uncommon": 1, "Rare": 2, "Epic": 3, "Legendary": 4}.get(name, 0)
+
+
+def reduced_cost(quantity: int, reduction: float) -> int:
+    """LACReducedCost = vanilla's CraftingCostReduction step."""
+    import math
+    if reduction > 0.0 and quantity > 1:
+        return math.ceil(quantity * (1.0 - reduction))
+    return quantity
+
+
+# LACLearnAction
+ACTION_NONE, ACTION_ADD, ACTION_UNHIDE = range(3)
+
+
+def learn_action_for(known: bool, hidden: bool, hide_lower: bool, higher_known: bool, copy_known: bool) -> int:
+    """LACLearnActionFor (P2)."""
+    if not known:
+        return ACTION_NONE if copy_known else ACTION_ADD
+    if not hidden:
+        return ACTION_NONE
+    if hide_lower and higher_known:
+        return ACTION_NONE
+    return ACTION_UNHIDE
+
+
+def learnable_allowed(listed: bool, gap: bool, fill_gaps: bool) -> bool:
+    """LACLearnableAllowed (P3)."""
+    if not listed:
+        return False
+    return not gap or fill_gaps
+
+
+def vendor_drops_recipe(only_by_scrapping: bool, learn_on: bool, is_recipe: bool, target_learnable: bool) -> bool:
+    """LACVendorDropsRecipe (P4)."""
+    return only_by_scrapping and learn_on and is_recipe and target_learnable

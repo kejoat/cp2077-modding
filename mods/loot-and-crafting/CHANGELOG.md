@@ -2,6 +2,39 @@
 
 # Changelog
 
+## 0.2.5 (unreleased)
+
+Owner decisions on the recipe review (issue #12, RECIPES.md "Proposals and owner decisions"):
+
+- New (P1): "Fix the cost of old iconic recipes" (default on). Iconic recipes without a fixed quality (the white
+  ones) cost components by the quality you would craft, cumulative: Uncommon 75 Tier 2; Rare also 55 Tier 3; Epic
+  also 35 Tier 4; Legendary also 15 Tier 5. Vanilla compares the alphabetical `gamedataQuality` values and adds the
+  wrong set (free at Common, all four at Uncommon, only Epic components at Epic). Wraps
+  `CraftingSystem.GetItemCraftingCost(itemRecord)` (the record overload every cost lookup passes); fixed-quality
+  recipes are untouched.
+- New (P2): "Learn recipes by scrapping" shows a known recipe again that the game had hidden
+  (`CraftBook.HideRecipe(id, false)`, marked new), unless "Hide lower-quality recipes" is on and a higher quality of
+  the same item is known.
+- New (P3): "Fill tier gaps by scrapping" (default on). Scrapping an item teaches its own quality where the game has
+  no recipe for it although other qualities have one: Tier 1 Ping, Bait, Reboot Optics, Short Circuit, Overheat;
+  Common Metel and Warden (the game's unused recipe records); Swiss Cheese Tier 2, Zero-G Tier 3, Better Half,
+  Headhopper and Barbarian Tier 4, and the Tier 5 RC-7 Strigoi, RC-7 Dybbuk and Handyman (crafting data added with
+  TweakXL, `gap_recipes.yaml`, ingredients derived from the neighbouring tiers). Same tier only (P7). The Epic Ping
+  cannot be filled (no Epic Ping item exists in 2.51).
+- New (P4): "Recipes only by scrapping" (default off). Vendors no longer sell the recipes scrapping teaches (188
+  weapon and 66 quickhack recipe items); grenade, health item and quickhack component recipes (39) stay on sale, four
+  of them have no other source. Filtered when a vendor's stock is built (`Vendor.InitializeStock`,
+  `RegenerateStock`, and before `FillVendorInventory` hands an older stock to the vendor). Known recipes are kept.
+- P5 (white iconic recipes stay white), P6 (merge switch stays) and P7 (scrapping teaches the scrapped tier): no
+  change.
+- Review tool: weapon mods, attachments and cyberware mods inherit the schema default `objectActions = [Drop,
+  Disassemble]`, so they can be disassembled (the tool treated a missing field as "no actions"; only the findings
+  text was affected). `ControlledLoot` references count as loot. New CSV columns `scrap_gap` and
+  `vendor_scrap_only`; without `--loc` the names of the existing CSV are kept. `--write-targets` also writes the gap
+  list and `gap_recipes.yaml`.
+- Tests: the cost model (vanilla bug and fix), the P2 action matrix, the gap switch, the vendor rule, the hooks, and
+  with game data the gap list, its ingredients, the vendor analysis and the "never unobtainable" check.
+
 ## 0.2.4 (unreleased)
 
 - Fix (issue #12, recipe review): "Learn recipes by scrapping" taught recipes that no new game can obtain, because

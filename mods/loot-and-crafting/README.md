@@ -6,9 +6,9 @@ Loot, selling and crafting quality-of-life for Cyberpunk 2077: no broken weapons
 optional auto-disassembly per item type, a tidier recipe list, fixes for a few duplicate quest items, and weapon mods
 that can be taken out again. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.2.4, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
-game; the 0.2.2 recipe changes, the 0.2.3 crafting-screen button and neutral icons and the 0.2.4 scrapping list are
-**not yet tested in the game**. [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod.
+Status: **0.2.5, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+game; the 0.2.2 recipe changes, the 0.2.3 crafting-screen button and neutral icons, the 0.2.4 scrapping list and the
+0.2.5 recipe options are **not yet tested in the game**. [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod.
 
 ## Features
 
@@ -53,11 +53,33 @@ game; the 0.2.2 recipe changes, the 0.2.3 crafting-screen button and neutral ico
   but **only recipes the game itself hands out in a new game** (536 recipes, see [RECIPES.md](RECIPES.md)): weapons,
   weapon mods, the seven craftable scopes and muzzles, and quickhacks from Tier 2 up. Weapons teach the weapon's
   recipe at the quality of the scrapped weapon (Plus counts as the base tier; weapon recipes exist only for the five
-  tiers). Weapon mods, scopes, muzzles and quickhacks teach their own recipe at their own quality. Never: quest items,
-  iconics (vanilla does not disassemble them), components, cyberware and cyberware mods, ammo, consumables and
-  grenades, Tier 1 quickhacks, and anything the game has no obtainable recipe for (e.g. looted scopes, clothing,
-  knuckles, Common Metel and Warden). Works for single items, "disassemble all" and the auto-disassembly; one short
-  message per batch lists what was learned.
+  tiers). Weapon mods, scopes, muzzles and quickhacks teach their own recipe at their own quality (never the next
+  one). Never: quest items, iconics (vanilla does not disassemble them), components, cyberware and cyberware mods,
+  ammo, consumables and grenades, and anything the game has no obtainable recipe for (e.g. looted scopes, clothing,
+  knuckles), apart from the tier gaps below. Works for single items, "disassemble all" and the auto-disassembly; one
+  short message per batch lists what was learned.
+  - **Hidden recipes come back** (0.2.5): if you know the recipe but the game has hidden it (e.g. the Uncommon Knife,
+    which the game adds and hides again on a save's first load), scrapping shows it again, as looting the recipe
+    again would. It stays hidden if "Hide lower-quality recipes" is on and you know a higher quality of the same item
+    (the list would hide it anyway).
+  - **Fill tier gaps by scrapping** (0.2.5, default on): some items exist at a quality for which the game has no
+    recipe, although other qualities of the same item have one. With this option, scrapping such an item teaches its
+    own quality: Tier 1 Ping, Bait, Reboot Optics, Short Circuit and Overheat; Common Metel and Warden; Swiss Cheese
+    Tier 2, Zero-G Tier 3, Better Half, Headhopper and Barbarian Tier 4; the Tier 5 RC-7 Strigoi, RC-7 Dybbuk and
+    Handyman attachments. The quickhacks and guns use the game's own unused recipes; the five weapon mods and three
+    attachments get crafting data from this mod (weapon mods: 20 components of the tier below; the attachments: 10
+    Tier 5 components; reasoning in RECIPES.md). The Epic Ping cannot be filled (the game has no Epic Ping item any
+    more), and Common weapon mods stay uncraftable as in vanilla.
+- **Recipes only by scrapping** (0.2.5, default off; needs "Learn recipes by scrapping"): vendors no longer sell the
+  weapon and quickhack recipes that scrapping teaches (254 of the 293 recipes vendors sell), so you learn them by
+  scrapping. Grenade, health item (MaxDoc, Bounce Back) and quickhack component recipes stay on sale: scrapping cannot
+  teach them, and four of them have no other source. Recipes you already know are kept. Applies when a vendor
+  restocks or is loaded again (leave the area and come back); turning it off brings the recipes back the same way.
+- **Fix the cost of old iconic recipes** (0.2.5, default on): iconic recipes without a fixed quality (the white
+  ones, e.g. Butcher's Cleaver, Black Unicorn, Blue Fang, Headhunter) cost components by the quality you would craft
+  at your level: Uncommon 75 Tier 2 components, Rare also 55 Tier 3, Epic also 35 Tier 4, Legendary also 15 Tier 5
+  (crafting perks still reduce it). The game compares the qualities in alphabetical order there: they are free at a
+  low level, cost all four component kinds at Uncommon, and only 35 Tier 4 at Epic. Their white colour stays.
 - **Duplicate items** (each a toggle, all on):
   - the prologue's tutorial Ping (a quest item that cannot be sold or disassembled) becomes the normal Ping after the
     prologue, or is removed if you already own a Ping;
@@ -83,7 +105,7 @@ game; the 0.2.2 recipe changes, the 0.2.3 crafting-screen button and neutral ico
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | RED4ext | 1.31.1 | Needed by TweakXL and Mod Settings |
-| TweakXL | 1.12.2 | **Required** for no broken loot, sell prices and the quest-tag fixes. Without it those features do nothing |
+| TweakXL | 1.12.2 | **Required** for no broken loot, sell prices, the quest-tag fixes and the crafting data of the weapon-mod and attachment tier gaps. Without it those features do nothing (those eight gap recipes are then never taught) |
 | Mod Settings | 0.2.38 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
 
@@ -113,7 +135,10 @@ scraps them on pickup).
 Delete `r6/scripts/LootAndCrafting/`, `r6/tweaks/LootAndCrafting/` and `r6/input/LootAndCrafting.xml` from the game
 folder.
 
-Effect on saves: the mod stores nothing in saves. Loot chances, prices, quest tags and the recipe list go back to
+Effect on saves: the mod stores nothing of its own in saves. Recipes it taught (scrapping, tier gaps) are normal
+craft book entries and stay known. The five weapon-mod and three attachment tier-gap recipes have their crafting
+data from this mod; without the mod the game has no cost for them, so they may show as free or uncraftable
+**[unverified]**. Loot chances, prices, quest tags and the recipe list go back to
 vanilla at the next game start. **Permanent** are only the item changes the features made on purpose: items that were
 auto-disassembled, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Settings stay in Mod
 Settings' own file until you remove them there.
@@ -139,7 +164,10 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
 | Recipes | Toggle button in the crafting screen | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates | on | Exact copies listed once; only with the option above |
-| Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes; one message per batch |
+| Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
+| Recipes | Fill tier gaps by scrapping | on | Also qualities the game has no recipe for (list above); needs the option above |
+| Recipes | Recipes only by scrapping | off | Vendors stop selling the weapon and quickhack recipes scrapping teaches; needs Learn recipes by scrapping |
+| Recipes | Fix the cost of old iconic recipes | on | White iconic recipes cost components by your crafting quality, cumulative |
 | Recipes | Neutral item icons in the crafting list | on | Untinted icon and blueprint background; quality bar stays coloured |
 | Duplicate items | Replace the tutorial Ping | on | After the prologue |
 | Duplicate items | Replace the quest Coronation | on | After its quest |
@@ -153,8 +181,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Known limits
 
-- The 0.2.2 recipe changes, the 0.2.3 crafting-screen changes and the 0.2.4 scrapping list are **not yet tested in
-  the game.** All hooks follow
+- The 0.2.2 recipe changes, the 0.2.3 crafting-screen changes, the 0.2.4 scrapping list and the 0.2.5 recipe options
+  are **not yet tested in the game.** All hooks follow
   the game's 2.51 scripts and data; what only the game can confirm is listed in DESIGN.md, "Implementation notes".
 - The crafting-screen button saves its value to Mod Settings about half a second of game time after you leave the
   crafting screen. If you open the Mod Settings page within that moment, it still shows the old value.
@@ -162,11 +190,13 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   has no bumper shortcut.
 - Some iconic recipes show white (Common) in the crafting list, e.g. Butcher's Cleaver, Black Unicorn, Blue Fang and
   Headhunter. That is vanilla: their recipe records are pre-2.0 iconic presets without a fixed quality. This mod
-  leaves them alone. (The game also miscalculates their crafting cost; see RECIPES.md, game data bugs.)
+  leaves the colour alone (owner decision); only their cost is fixed (option above). At the Common level they stay
+  free, as the game's code intends. That the crafted item gets the quality the cost assumes is not yet confirmed.
 - Learn recipes by scrapping uses a list made from the 2.51 data (base game and Phantom Liberty); items and weapons
   added by other mods teach nothing.
-- A recipe the game itself hid (e.g. the Uncommon Knife, which the game adds and hides again on a save's first
-  load) is not taught again by scrapping.
+- "Recipes only by scrapping" changes only what vendors sell; recipes from loot, access points and gig rewards keep
+  dropping. A stock built before the option was turned on keeps its recipes until the vendor is loaded again or
+  restocks.
 - Price and loot changes are written to the game's data when it starts and again when you change a setting. If the
   game turns out to read those values only at startup, a changed setting takes effect after a restart.
 - Weapons and clothing use a straight price line between the Common and Legendary values, not the three middle
@@ -181,7 +211,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml` and `prices.yaml`.
+- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `prices.yaml` and `gap_recipes.yaml`.
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/loot-and-crafting.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `loot-and-crafting.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/LootAndCrafting/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits
@@ -204,7 +234,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   scrapping list `r6/scripts/LootAndCrafting/RecipeTargets.reds`, come from `tools/recipe_review.py` (standard library
   only): `python -I mods/loot-and-crafting/tools/recipe_review.py --game "<game folder>" --write-targets`
   (`--loc <folder>` adds English names from a WolvenKit JSON export of `onscreens.json`; `--findings <file>` writes
-  the check results). The game-data tests fail when the list or the CSV drift from the game data.
+  the check results; `--write-targets` also writes the tier-gap list and `r6/tweaks/LootAndCrafting/gap_recipes.yaml`).
+  The game-data tests fail when the lists, the gap YAML or the CSV drift from the game data.
 
 ## License
 

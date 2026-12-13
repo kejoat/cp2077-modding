@@ -234,8 +234,26 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Learn recipes by scrapping")
-  @runtimeProperty("ModSettings.description", "Disassembling an item whose recipe you do not know yet teaches it: weapons at the quality of the scrapped weapon, weapon mods, quickhacks and cyberware mods at their own quality. Never quest items, iconics, components, consumables or grenades. One short message per batch.")
+  @runtimeProperty("ModSettings.description", "Disassembling an item whose recipe you do not know yet teaches it: weapons at the quality of the scrapped weapon, weapon mods, scopes, muzzles and quickhacks at their own quality, only recipes the game itself hands out. A known recipe the game has hidden is shown again (not if Hide lower-quality recipes would hide it anyway). Never quest items, iconics, components, consumables or grenades. One short message per batch.")
   public let learnRecipesByScrapping: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Fill tier gaps by scrapping")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game, although other qualities of it do, teaches its own quality too: Tier 1 quickhacks, Common Metel and Warden, Swiss Cheese Uncommon, Zero-G Rare, Better Half, Headhopper and Barbarian Epic, the Legendary Strigoi, Dybbuk and Handyman attachments. Only the scrapped quality, never the next one.")
+  public let fillTierGaps: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Recipes only by scrapping")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: vendors no longer sell the weapon and quickhack recipes that scrapping teaches. Grenade, health item and quickhack component recipes stay on sale. Recipes you know are kept. Applies when a vendor restocks or is loaded again.")
+  public let recipesOnlyByScrapping: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Fix the cost of old iconic recipes")
+  @runtimeProperty("ModSettings.description", "Iconic recipes without a fixed quality (white in the list, e.g. Butcher's Cleaver, Black Unicorn) cost components by the quality you will craft at your level: Uncommon 75 Tier 2 components, Rare also 55 Tier 3, Epic also 35 Tier 4, Legendary also 15 Tier 5. The game mixes up the qualities there (free at low level, odd sums later).")
+  public let fixRandomRecipeCost: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
