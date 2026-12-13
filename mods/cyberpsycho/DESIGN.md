@@ -1452,7 +1452,8 @@ m)". Tests model all split areas (frontal 5 + 4, skeleton 4 + 3, others) and Cyb
 - `CPLogic.MaxQuickslots()` = 6: slider 1 to 6, keys 5 6 7 8 9 0, actions `CyberpsychoSlot1..6` (7 and 8 removed
   from the input file and the settings; values Mod Settings stored for them are ignored). "Clear a slot" keeps the
   value 9 for "All slots".
-- Overclock and Berserk keys default to `IK_None` (input file `IK_None` too). Mod Settings has no "unbind" entry,
+- Overclock and Berserk keys default to `IK_F24` (input file too; v0.2.5: `IK_None` in the input file crashed the game at startup, so the
+  "unassigned" placeholder is F24, a key code no normal keyboard has; `CPLogic.KeyAssigned` treats None and F24 as unset). Mod Settings has no "unbind" entry,
   but its key row resets to the default on `unequip_item` (R / middle mouse, `SettingsSelectorControllerKeyBinding
   .ResetValue` -> `RestoreDefault`), so with a default of none the reset clears the key. No extra bool was needed.
 - Migration: Mod Settings keeps a stored value even when the class default changes, which is why the owner still had

@@ -431,9 +431,14 @@ OLD_KEY_DEFAULTS = {
     "cyberpsychoSlot4Key": ("IK_F6", "IK_8"),
     "cyberpsychoSlot5Key": ("IK_F10", "IK_9"),
     "cyberpsychoSlot6Key": ("IK_F4", "IK_0"),
-    "cyberpsychoOverclockKey": ("IK_NumPad3", "IK_None"),
-    "cyberpsychoBerserkKey": ("IK_NumPad4", "IK_None"),
+    "cyberpsychoOverclockKey": ("IK_NumPad3", "IK_F24"),
+    "cyberpsychoBerserkKey": ("IK_NumPad4", "IK_F24"),
 }
+
+
+def key_assigned(key: str) -> bool:
+    """CPLogic.KeyAssigned: none and the F24 placeholder count as unset (v0.2.5)."""
+    return key not in ("IK_None", "IK_F24")
 
 
 def migrated_key(field: str, current: str) -> str:

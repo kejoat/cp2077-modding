@@ -8,7 +8,7 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.4, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.5, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -288,8 +288,8 @@ back right after the throw or heal; the game's cell shows the borrowed item for 
 | --- | --- | --- |
 | Remove Overclock from the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold). Its HUD cell shows only while the Overclock key is set, with that key under it |
 | Remove Berserk from the ability key | off | On: E no longer starts Berserk (with Cyberware-EX: while blocking). Its HUD cell shows only while the Berserk key is set |
-| Overclock key | **none** | Starts or ends Overclock, whatever the options above say |
-| Berserk key | **none** | Starts Berserk when it is charged |
+| Overclock key | **none** (shown as F24) | Starts or ends Overclock, whatever the options above say |
+| Berserk key | **none** (shown as F24) | Starts Berserk when it is charged |
 
 Sandevistan always stays on E. With both options off the game's (or Cyberware-EX's) own key handling runs unchanged.
 **Keys unassigned by default (0.2.4):** to clear a key again, point at its row in Mod Settings and press the reset key

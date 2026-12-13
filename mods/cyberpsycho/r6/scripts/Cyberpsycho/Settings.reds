@@ -597,17 +597,19 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Overclock key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none.")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
   // v0.2.4 (owner): unassigned by default (was Num 3; a stored Num 3 is
   // cleared once per save by CPMigrateKeys).
-  public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_None;
+  public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_F24;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Berserk key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none.")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
   // v0.2.4 (owner): unassigned by default (was Num 4, migrated like above).
-  public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_None;
+  // v0.2.5: the "none" default is F24, a key no normal keyboard has: IK_None
+  // in the input mapping crashed the game at startup.
+  public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_F24;
 
   // ---------------------------------------------------------------- Arm switching (v0.2.2, Arms.reds)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")

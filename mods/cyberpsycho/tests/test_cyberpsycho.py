@@ -1615,8 +1615,8 @@ class AbilityKey(unittest.TestCase):
             self.assertEqual(s[field]["ModSettings.category"], "Ability key")
         self.assertEqual(s["osKeyRemoveOverclock"]["ModSettings.category.order"], "10")
         # v0.2.4 (owner): unassigned by default; Mod Settings' reset key restores the default = none
-        self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_None")
-        self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_None")
+        self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_F24")
+        self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_F24")
 
     def test_input_file(self):
         root = ET.parse(os.path.join(MOD, "r6", "input", "cyberpsycho.xml")).getroot()
@@ -1625,9 +1625,9 @@ class AbilityKey(unittest.TestCase):
         self.assertEqual(actions["CyberpsychoOverclock"], "CyberpsychoOverclock_Button")
         self.assertEqual(actions["CyberpsychoBerserk"], "CyberpsychoBerserk_Button")
         buttons = {m.get("name"): m.find("button") for m in root.findall("mapping")}
-        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("id"), "IK_None")
+        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("id"), "IK_F24")
         self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("overridableUI"), "cyberpsychoOverclockKey")
-        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("id"), "IK_None")
+        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("id"), "IK_F24")
         self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("overridableUI"), "cyberpsychoBerserkKey")
         # no other mod of this repository binds them
         mods = os.path.dirname(MOD)
@@ -2509,12 +2509,17 @@ class CellTarget024(unittest.TestCase):
 class Keys024(unittest.TestCase):
     """v0.2.4: six slots on 5-0; Overclock / Berserk keys unassigned; stored old defaults migrated once per save."""
 
+    def test_key_assigned_treats_f24_as_unset(self):
+        self.assertFalse(R.key_assigned("IK_None"))
+        self.assertFalse(R.key_assigned("IK_F24"))
+        self.assertTrue(R.key_assigned("IK_NumPad3"))
+
     def test_migration_only_moves_exact_old_defaults(self):
         self.assertEqual(R.migrated_key("cyberpsychoSlot4Key", "IK_F6"), "IK_8")
         self.assertEqual(R.migrated_key("cyberpsychoSlot5Key", "IK_F10"), "IK_9")
         self.assertEqual(R.migrated_key("cyberpsychoSlot6Key", "IK_F4"), "IK_0")
-        self.assertEqual(R.migrated_key("cyberpsychoOverclockKey", "IK_NumPad3"), "IK_None")
-        self.assertEqual(R.migrated_key("cyberpsychoBerserkKey", "IK_NumPad4"), "IK_None")
+        self.assertEqual(R.migrated_key("cyberpsychoOverclockKey", "IK_NumPad3"), "IK_F24")
+        self.assertEqual(R.migrated_key("cyberpsychoBerserkKey", "IK_NumPad4"), "IK_F24")
         # owner's own choices and already new values stay
         for field, value in (("cyberpsychoSlot4Key", "IK_F7"), ("cyberpsychoSlot4Key", "IK_8"),
                              ("cyberpsychoSlot5Key", "IK_F6"), ("cyberpsychoSlot1Key", "IK_5"),
@@ -2546,7 +2551,7 @@ class Keys024(unittest.TestCase):
         os_key = read_script("OsKey.reds")
         hide = os_key[os_key.index("private func CyberpsychoHideRemoved() {"):]
         hide = hide[:hide.index("\n}\n")]
-        self.assertIn("CPLogic.AbilityCellShown(removed, NotEquals(key, EInputKey.IK_None))", hide)
+        self.assertIn("CPLogic.AbilityCellShown(removed, CPLogic.KeyAssigned(key))", hide)
         self.assertIn("CPQsKeyIcon.Set(display, key);", hide)
         system = read_script("System.reds")
         self.assertIn("let state: Int32 = CPOsKey.CellState(s);", system)

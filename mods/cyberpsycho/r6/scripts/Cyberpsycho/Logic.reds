@@ -17,6 +17,13 @@ public class CPTrigger {
 }
 
 public abstract class CPLogic {
+  // v0.2.5: an own key counts as unassigned when it is none or F24, the
+  // placeholder no normal keyboard has (IK_None in an input mapping crashed
+  // the game at startup).
+  public static func KeyAssigned(key: EInputKey) -> Bool {
+    return NotEquals(key, EInputKey.IK_None) && NotEquals(key, EInputKey.IK_F24);
+  }
+
   // ------------------------------------------------------------ Capacity
   // Vanilla player base (player_base_stats.tweak): Humanity = 21 + 3 x Level.
   public static func VanillaCapacity(level: Int32) -> Float {
@@ -792,10 +799,10 @@ public abstract class CPLogic {
       return "IK_0";
     }
     if Equals(field, "cyberpsychoOverclockKey") && Equals(current, "IK_NumPad3") {
-      return "IK_None";
+      return "IK_F24";
     }
     if Equals(field, "cyberpsychoBerserkKey") && Equals(current, "IK_NumPad4") {
-      return "IK_None";
+      return "IK_F24";
     }
     return "";
   }

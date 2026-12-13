@@ -172,8 +172,8 @@ public abstract class CPOsKey {
   // refreshes the vanilla cells when it changes).
   public static func CellState(s: ref<CPSettings>) -> Int32 {
     return (s.osKeyRemoveOverclock ? 1 : 0) + (s.osKeyRemoveBerserk ? 2 : 0)
-      + (NotEquals(s.cyberpsychoOverclockKey, EInputKey.IK_None) ? 4 : 0)
-      + (NotEquals(s.cyberpsychoBerserkKey, EInputKey.IK_None) ? 8 : 0)
+      + (CPLogic.KeyAssigned(s.cyberpsychoOverclockKey) ? 4 : 0)
+      + (CPLogic.KeyAssigned(s.cyberpsychoBerserkKey) ? 8 : 0)
       + 16 * EnumInt(s.cyberpsychoOverclockKey) + 4096 * EnumInt(s.cyberpsychoBerserkKey);
   }
 }
@@ -261,7 +261,7 @@ private func CyberpsychoHideRemoved() {
   if !removed {
     return;
   }
-  if !CPLogic.AbilityCellShown(removed, NotEquals(key, EInputKey.IK_None)) {
+  if !CPLogic.AbilityCellShown(removed, CPLogic.KeyAssigned(key)) {
     this.GetRootWidget().SetVisible(false);
     return;
   }

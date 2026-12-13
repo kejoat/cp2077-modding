@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.2.5 (unreleased)
+
+- **Fix: the game crashed at the main menu with 0.2.4.** The input file used `IK_None` for the unassigned Overclock and
+  Berserk keys, which the game's input system does not take. "Unassigned" is now F24, a key code no normal keyboard
+  has; Mod Settings shows it as F24, and both None and F24 count as no key (the HUD cell stays hidden). The reset key
+  on the row still sets it back to unassigned. The log line names the right version again.
+
 ## 0.2.4 (unreleased)
 
 Owner test of 0.2.3 (issues #26 and #17) with screenshots and the log. Compile-checked (redscript 0.5.32: 0 errors,

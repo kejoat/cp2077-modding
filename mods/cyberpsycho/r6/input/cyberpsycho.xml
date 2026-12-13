@@ -5,7 +5,8 @@
   Cyberpsycho: quickslot keys, loaded by Input Loader (every xml file in r6/input).
   v0.1.7: actions CyberpsychoSlot1 .. 8 (the old CyberpsychoQS1 .. 8 are gone).
   v0.2.4: at most six slots (CyberpsychoSlot1 .. 6, keys 5 6 7 8 9 0); the Overclock
-  and Berserk keys are unassigned by default (IK_None, set them in Mod Settings).
+  and Berserk keys are unassigned by default (IK_F24, a key code no normal keyboard
+  has; v0.2.5: IK_None in a mapping crashed the game at startup). Set them in Mod Settings.
   - Combat context: using a slot in the world (every on-foot context, Exploration,
     Aiming, Vision, includes Combat).
   - UIMenu context (appended, like SSF): assigning the item under the cursor in the
@@ -63,10 +64,10 @@
     <button id="IK_0" overridableUI="cyberpsychoSlot6Key" />
   </mapping>
   <mapping name="CyberpsychoOverclock_Button" type="Button">
-    <button id="IK_None" overridableUI="cyberpsychoOverclockKey" />
+    <button id="IK_F24" overridableUI="cyberpsychoOverclockKey" />
   </mapping>
   <mapping name="CyberpsychoBerserk_Button" type="Button">
-    <button id="IK_None" overridableUI="cyberpsychoBerserkKey" />
+    <button id="IK_F24" overridableUI="cyberpsychoBerserkKey" />
   </mapping>
   <mapping name="CyberpsychoNextArm_Button" type="Button">
     <button id="IK_NumPad5" overridableUI="cyberpsychoNextArmKey" />
