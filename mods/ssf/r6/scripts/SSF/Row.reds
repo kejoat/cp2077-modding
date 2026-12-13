@@ -26,6 +26,8 @@ public class SSFRow {
   public let level: Int32;
   // Cyberware: capacity cost (the HumanityAvailable equip requirement).
   public let capacity: Float;
+  // Messages: time of the last message (game time in seconds).
+  public let time: Float;
   public let isNew: Bool;
   public let uid: Uint64;
   public let staticBits: Int32;
@@ -65,11 +67,13 @@ public abstract class SSFRowBuilder {
   }
 
   public static func Build(w: ref<WrappedInventoryItemData>, pane: ref<SSFPane>) -> ref<SSFRow> {
-    let row: ref<SSFRow> = new SSFRow();
     let item: ref<UIInventoryItem> = w.Item;
     if !IsDefined(item) {
-      return row;
+      // the inventory's item chooser and the wardrobe (0.4.0) fill only the
+      // old InventoryItemData part of the wrapper
+      return SSFRowBuilder.BuildFromData(w, pane);
     }
+    let row: ref<SSFRow> = new SSFRow();
     row.name = UTF8StrLower(item.GetName());
     row.search = row.name;
     if IsDefined(pane) && pane.searchDescriptions {
@@ -107,6 +111,96 @@ public abstract class SSFRowBuilder {
       row.staticBits = row.staticBits | SSFFacet.Sellable();
     }
     return row;
+  }
+
+  // Rows of the lists that only carry InventoryItemData (0.4.0): the same
+  // keys and static bits as above, read from the item data, its game item
+  // data and the sort data vanilla builds for the item chooser.
+  public static func BuildFromData(w: ref<WrappedInventoryItemData>, pane: ref<SSFPane>) -> ref<SSFRow> {
+    let row: ref<SSFRow> = new SSFRow();
+    if InventoryItemData.IsEmpty(w.ItemData) {
+      return row;
+    }
+    let id: ItemID = InventoryItemData.GetID(w.ItemData);
+    let gid: ref<gameItemData> = InventoryItemData.GetGameItemData(w.ItemData);
+    row.name = UTF8StrLower(InventoryItemData.GetName(w.ItemData));
+    row.search = row.name;
+    if IsDefined(pane) && pane.searchDescriptions {
+      let desc: String = InventoryItemData.GetDescription(w.ItemData);
+      if StrLen(desc) > 0 {
+        row.search = row.search + "\n" + UTF8StrLower(StrLeft(desc, SSFTextRows.MaxDescription()));
+      }
+    }
+    row.typeOrder = ItemCompareBuilder.GetItemTypeOrder(w.ItemData);
+    let q: gamedataQuality = UIItemsHelper.QualityNameToEnum(InventoryItemData.GetQuality(w.ItemData));
+    let plusStat: Float = 0.0;
+    if IsDefined(gid) {
+      q = RPGManager.GetItemDataQuality(gid);
+      plusStat = RPGManager.GetItemPlus(gid);
+      row.weight = SSFRow.Finite(RPGManager.GetItemWeight(gid));
+    }
+    row.tier = SSFQualityMap.Tier(q);
+    row.plus = Max(SSFQualityMap.PlusLevel(q), Cast<Int32>(plusStat + 0.5));
+    row.quality = SSFRow.QualityKey(row.tier, row.plus);
+    row.value = SSFRow.Finite(InventoryItemData.GetPrice(w.ItemData));
+    row.valuePerWeight = SSFRow.Finite(SSFRow.ValuePerWeight(row.value, row.weight));
+    let isWeapon: Bool = InventoryItemData.IsWeapon(w.ItemData);
+    row.stat = SSFRow.Finite(isWeapon ? InventoryItemData.GetDPSF(w.ItemData) : InventoryItemData.GetArmorF(w.ItemData));
+    row.level = InventoryItemData.GetRequiredLevel(w.ItemData);
+    row.isNew = w.IsNew || InventoryItemData.IsNew(w.ItemData);
+    row.uid = ItemID.GetCombinedHash(id);
+    row.staticBits = SSFRowBuilder.TypeBitFromData(w.ItemData, id, isWeapon) | SSFQualityMap.TierBit(row.tier);
+    if row.plus > 0 {
+      row.staticBits = row.staticBits | SSFFacet.Plus();
+    }
+    let quest: Bool = IsDefined(gid) && (gid.HasTag(n"Quest") || gid.HasTag(n"UnequipBlocked"));
+    if quest {
+      row.staticBits = row.staticBits | SSFFacet.Quest();
+    }
+    if IsDefined(gid) && RPGManager.IsItemIconic(gid) {
+      row.staticBits = row.staticBits | SSFFacet.Iconic();
+    }
+    if !quest && NotEquals(InventoryItemData.GetItemType(w.ItemData), gamedataItemType.Gen_CraftingMaterial) {
+      row.staticBits = row.staticBits | SSFFacet.Sellable();
+    }
+    return row;
+  }
+
+  public static func TypeBitFromData(data: InventoryItemData, id: ItemID, isWeapon: Bool) -> Int32 {
+    let category: gamedataItemCategory = RPGManager.GetItemCategory(id);
+    if isWeapon && NotEquals(category, gamedataItemCategory.Cyberware) {
+      switch RPGManager.GetWeaponEvolution(id) {
+        case gamedataWeaponEvolution.Power:
+          return SSFFacet.Power();
+        case gamedataWeaponEvolution.Tech:
+          return SSFFacet.Tech();
+        case gamedataWeaponEvolution.Smart:
+          return SSFFacet.Smart();
+        case gamedataWeaponEvolution.Blade:
+        case gamedataWeaponEvolution.Throwable:
+          return SSFFacet.Blade();
+        case gamedataWeaponEvolution.Blunt:
+          return SSFFacet.Blunt();
+        default:
+          return SSFFacet.OtherType();
+      }
+    }
+    if InventoryItemData.IsGarment(data) || Equals(category, gamedataItemCategory.Clothing) {
+      return SSFFacet.Clothing();
+    }
+    if Equals(InventoryItemData.GetItemType(data), gamedataItemType.Prt_Program) {
+      return SSFFacet.Programs();
+    }
+    if InventoryItemData.IsPart(data) || Equals(category, gamedataItemCategory.Part) {
+      return SSFFacet.Mods();
+    }
+    if Equals(category, gamedataItemCategory.Cyberware) {
+      return SSFFacet.Cyberware();
+    }
+    if Equals(category, gamedataItemCategory.Consumable) || Equals(category, gamedataItemCategory.Gadget) {
+      return SSFFacet.Consumables();
+    }
+    return SSFFacet.OtherType();
   }
 
   // Vendor stock shows the buy price; every other list the sell price.

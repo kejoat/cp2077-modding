@@ -11,6 +11,9 @@
   - r6/scripts/SSF/Journal.reds (nested list search: hook + level collection; 0.2.0)
   - r6/scripts/SSF/Types.reds   (cyberware facets, SSFFacetLayout; 0.3.0)
   - r6/scripts/SSF/Query.reds   (capacity sort key, cyberware sort list and labels; 0.3.0)
+  - r6/scripts/SSF/Types.reds   (item chooser, wardrobe, messages panes; messages facets; 0.4.0)
+  - r6/scripts/SSF/Query.reds   (time sort key, wardrobe mapping, messages sort list and labels; 0.4.0)
+  - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -68,10 +71,21 @@ def facet_layout(pane: str, vendor: bool) -> list[tuple[int, int]]:
         if vendor:
             out += [(28, 2), (26, 2), (27, 2)]
         return out
+    if pane == "messages":
+        return [(25, 0), (18, 0)]  # Unread (a group of its own), Quest
     return [(i, column(i)) for i in range(24) if i != 23 or pane == "vendor_stock"]
 
 
+def facet_label(pane: str, index: int) -> str:
+    """SSFFacetLayout.Label: the messages reuse two bits under their own names."""
+    if pane == "messages" and index in (25, 18):
+        return "Unread" if index == 25 else "Quest"
+    return FACET_LABELS[index]
+
+
 def facet_headers(pane: str) -> list[str]:
+    if pane == "messages":
+        return ["MESSAGES", "", ""]
     if pane == "cyberware":
         return ["QUALITY", "STATE", "AVAILABILITY"]
     return ["TYPE", "QUALITY", "STATE"]
@@ -213,8 +227,8 @@ class Query:
 # ---------------------------------------------------------------- sort ids
 
 BASE = 100
-KEY_COUNT = 10
-STAT, QUALITY, VALUE, VPW, WEIGHT, NAME, TYPE, NEWEST, LEVEL, CAPACITY = range(10)
+KEY_COUNT = 11
+STAT, QUALITY, VALUE, VPW, WEIGHT, NAME, TYPE, NEWEST, LEVEL, CAPACITY, TIME = range(11)
 
 
 def make(key: int, desc: bool) -> int:
@@ -263,7 +277,7 @@ CYBERWARE_ORDERED = [
 ]
 
 ENGLISH = ["DPS / Armor", "Quality", "Value", "Value / weight", "Weight", "Name", "Type", "Newest",
-           "Required level", "Capacity cost"]
+           "Required level", "Capacity cost", "Last message"]
 
 
 def cyberware_label(sort_id: int, compact: bool) -> str:
@@ -277,6 +291,38 @@ def cyberware_label(sort_id: int, compact: bool) -> str:
     if compact:
         return label + (" (high)" if desc else " (low)")
     return label + (" (highest first)" if desc else " (lowest first)")
+
+
+def from_wardrobe(mode: int) -> int:
+    """SSFSortIds.FromWardrobe: the wardrobe's vanilla list (vanilla ignores the mode there)."""
+    if mode == 1:
+        return make(NEWEST, True)
+    return from_vanilla(mode)
+
+
+# The messages' own list (0 = the game's order: quest, unread, newest).
+MESSAGES_ORDERED = [0, make(TIME, True), make(TIME, False), make(NAME, False), make(NAME, True)]
+
+
+def messages_label(sort_id: int, compact: bool) -> str:
+    if not is_ssf(sort_id):
+        return "Default order"
+    desc = is_desc(sort_id)
+    if key_of(sort_id) == TIME:
+        if compact:
+            return "Newest" if desc else "Oldest"
+        return "Newest first" if desc else "Oldest first"
+    if key_of(sort_id) == NAME:
+        return "Contact (Z-A)" if desc else "Contact (A-Z)"
+    return ENGLISH[key_of(sort_id)]
+
+
+def pane_ordered(pane: str) -> list[int]:
+    return MESSAGES_ORDERED if pane == "messages" else CYBERWARE_ORDERED
+
+
+def pane_label(pane: str, sort_id: int, compact: bool) -> str:
+    return messages_label(sort_id, compact) if pane == "messages" else cyberware_label(sort_id, compact)
 
 
 def arrow_down(sort_id: int) -> bool:
@@ -305,6 +351,7 @@ class Row:
     is_new: bool = False
     level: int = 0
     capacity: float = 0.0
+    time: float = 0.0
     uid: int = 0
 
 
@@ -337,6 +384,8 @@ def primary(a: Row, b: Row, key: int) -> int:
         return _cmp(a.level, b.level)
     if key == CAPACITY:
         return _cmp(a.capacity, b.capacity)
+    if key == TIME:
+        return _cmp(a.time, b.time)
     return 0
 
 
@@ -358,8 +407,8 @@ def less(a: Row, b: Row, key: int, desc: bool) -> bool:
 # ---------------------------------------------------------------- memory
 
 # Remembered-state key per pane slot (SSFPaneId order); None = no memory.
-PANE_KEYS = ["b", "vp", "vs", "sp", "ss", None, None, None, None, None, "cw"]
-SLOTS = 11
+PANE_KEYS = ["b", "vp", "vs", "sp", "ss", None, None, None, None, None, "cw", "ic", None, "ms"]
+SLOTS = 14
 
 
 def encode_memory(sorts: list[int], masks: list[int]) -> str:
@@ -460,16 +509,19 @@ def debounce(events: list[tuple[float, str, str]], delay_ms: int) -> list[tuple[
 
 # SSFPaneId order; the first MEMORY_PANES have a remembered sort and filters.
 PANES = ["backpack", "vendor_player", "vendor_stock", "stash_player", "stash_storage",
-         "crafting", "upgrading", "quests", "codex", "shards", "cyberware"]
+         "crafting", "upgrading", "quests", "codex", "shards", "cyberware",
+         "item_chooser", "wardrobe", "messages"]
 MEMORY_PANES = 5  # the item lists (SSFPanes.Count); the cyberware chooser has memory too
 # SSFViewKind order and the view of each pane (SSFPanes.Kind)
-VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards", "Cyberware"]
+VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards", "Cyberware", "ItemChooser",
+         "Wardrobe", "Messages"]
 PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards",
-             "Cyberware"]
+             "Cyberware", "ItemChooser", "Wardrobe", "Messages"]
+OWN_SORT_PANES = ("cyberware", "messages")
 
 
 def has_memory(pane: int) -> bool:
-    return 0 <= pane < MEMORY_PANES or PANES[pane] == "cyberware"
+    return 0 <= pane < MEMORY_PANES or PANES[pane] in ("cyberware", "item_chooser", "messages")
 
 
 def is_nested(pane: int) -> bool:
@@ -629,4 +681,22 @@ def cyberware_bits(t: int, plus: int, iconic: bool, is_new: bool, higher_tier: b
             bits |= bit(28)
     else:
         bits |= bit(26) | bit(28)  # owned items count as affordable
+    return bits
+
+
+# ---------------------------------------------------------------- 0.4.0: item chooser, wardrobe, messages
+
+CHOOSER_MAX_W = 1346.0
+WARDROBE_MAX_W = 1374.0
+MESSAGES_MAX_W = 1320.0
+VANILLA_SORT_W = 432.0
+
+
+def message_bits(unread: bool, quest: bool) -> int:
+    """SSFMessageRows.Build: Unread = bit 25, Quest = bit 18."""
+    bits = 0
+    if unread:
+        bits |= bit(25)
+    if quest:
+        bits |= bit(18)
     return bits

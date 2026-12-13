@@ -112,7 +112,7 @@ public class SSFService extends ScriptableService {
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.3.0";
+  public static func Version() -> String = "0.4.0";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -221,7 +221,7 @@ public class SSFService extends ScriptableService {
     let conflict: Int32 = SSFConflictOf(kind);
     if conflict != 0 && Equals(s.conflictMode, SSFConflictMode.StepAside) {
       if conflict == 1 && !this.m_loggedStepAside {
-        SSFLog("Clean Inventory detected: SSF steps aside in the backpack, vendor and stash screens");
+        SSFLog("Clean Inventory detected: SSF steps aside in the backpack, vendor, stash and item chooser screens");
         this.m_loggedStepAside = true;
       }
       if conflict == 2 && !this.m_loggedFindEx {
@@ -516,6 +516,24 @@ public class SSFService extends ScriptableService {
     return swallow;
   }
 
+  // For events that carry no key or button (a reply chosen in the messages,
+  // unequip requests of the item chooser's slots): while SSF captures input
+  // they are dropped, and typing ends (as a click outside the box would).
+  public func SwallowActivation(where: String) -> Bool {
+    if this.GuardIdle() {
+      return false;
+    }
+    let t: ref<SSFToolbar> = this.CapturingToolbar();
+    if !IsDefined(t) {
+      return false;
+    }
+    this.m_inGuard = true;
+    t.OnOutsideClick();
+    SSFDebug("blocked " + where);
+    this.m_inGuard = false;
+    return true;
+  }
+
   // For hub hotkeys (map, journal, inventory, perks, crafting, close).
   public func SwallowHotkey(where: String) -> Bool {
     if this.GuardIdle() {
@@ -543,6 +561,11 @@ public func SSFGuardPress(evt: ref<inkPointerEvent>, where: String) -> Bool {
 public func SSFGuardItem(action: ref<inkActionName>, where: String) -> Bool {
   let svc: ref<SSFService> = SSFService.Get();
   return IsDefined(svc) && svc.SwallowItemAction(action, where);
+}
+
+public func SSFGuardActivate(where: String) -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  return IsDefined(svc) && svc.SwallowActivation(where);
 }
 
 public func SSFGuardHotkey(where: String) -> Bool {

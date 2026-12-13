@@ -128,7 +128,10 @@ class HookReentrancyTests(unittest.TestCase):
     DATA_VIEW_HOOKS = (("Pane.reds", "BackpackDataView", "FilterItem"), ("Pane.reds", "BackpackDataView", "SortItem"),
                        ("Crafting.reds", "CraftingDataView", "FilterItem"),
                        ("Journal.reds", "QuestListVirtualDataView", "FilterItem"),
-                       ("Journal.reds", "VirtualNestedListDataView", "FilterItem"))
+                       ("Journal.reds", "VirtualNestedListDataView", "FilterItem"),
+                       # 0.4.0: the inventory's item chooser
+                       ("Chooser.reds", "ItemModeGridView", "FilterItem"),
+                       ("Chooser.reds", "ItemModeGridView", "SortItem"))
 
     def hook(self, name: str) -> str:
         return body_of("Pane.reds", name, "@wrapMethod(BackpackDataView)")
@@ -151,15 +154,67 @@ class HookReentrancyTests(unittest.TestCase):
     CYBERWARE_VIEW_HOOKS = ("FilterItem", "SortItem")
 
     def cyberware_override(self, name: str) -> str:
-        text = sources()["Cyberware.reds"]
-        start = text.index("public class SSFCyberwareDataView extends ScriptableDataView {")
+        return self.view_override("Cyberware.reds", "SSFCyberwareDataView extends ScriptableDataView", name)
+
+    def view_override(self, file: str, decl: str, name: str) -> str:
+        text = sources()[file]
+        start = text.index(f"public class {decl} {{")
         o, c = block_after(text, start)
         cls = text[o:c]
         for d, n, b in functions(cls):
             if n == name:
-                self.assertEqual(d, "", f"SSFCyberwareDataView.{name} must be an override, not a wrap")
+                self.assertEqual(d, "", f"{decl}.{name} must be an override, not a wrap")
                 return b
-        raise AssertionError(f"SSFCyberwareDataView.{name} not found")
+        raise AssertionError(f"{decl}.{name} not found")
+
+    # 0.4.0: SSF's own views for the wardrobe and the messages (swapped in like the cyberware one).
+    SWAPPED_VIEWS = (("Wardrobe.reds", "SSFWardrobeDataView extends WardrobeItemGridView"),
+                     ("Messages.reds", "SSFMessagesDataView extends SimpleMessengerContactDataView"))
+
+    def test_swapped_view_hooks_are_leaf_code_and_guarded(self):
+        for file, decl in self.SWAPPED_VIEWS:
+            for name in ("FilterItem", "SortItem"):
+                body = self.view_override(file, decl, name).replace(f"super.{name}(", "")
+                for bad in self.FORBIDDEN_IN_DATA_VIEW_HOOKS:
+                    self.assertNotIn(bad, body, f"{decl}.{name} calls {bad}")
+                self.assertIn("pane.EnterHook()", body, f"{decl}.{name}")
+                self.assertEqual(body.count("pane.EnterHook()"), body.count("pane.LeaveHook()"), f"{decl}.{name}")
+                self.assertRegex(body, r"if !?IsDefined\(pane\)", f"{decl}.{name}")
+                # the pane's own sort id is never touched from a pass
+                self.assertNotIn("SetSortId(", body, f"{decl}.{name}")
+
+    def test_view_swaps_are_idempotent_and_ordered(self):
+        for file, cls, source in (("Wardrobe.reds", "WardrobeSetEditorUIController", "this.m_itemGridDataSource"),
+                                  ("Messages.reds", "SimpleMessengerContactsVirtualListController",
+                                   "this.m_dataSource")):
+            swap = body_of(file, "SSFSwapDataView", f"@addMethod({cls})")
+            self.assertIn("if IsDefined(current) {", swap, cls)
+            self.assertLess(swap.index(f"view.SetSource({source});"), swap.index("old.SetSource(null);"), cls)
+            self.assertIn("SetSource(view);", swap, cls)
+
+    def test_message_rows_only_read(self):
+        text = sources()["Messages.reds"]
+        start = text.index("public abstract class SSFMessageRows {")
+        o, c = block_after(text, start)
+        rows = text[o:c]
+        for bad in ("Filter(", "Sort(", "SetSortMode(", "StartTimer(", "GetSettings(", "AcceptChanges(",
+                    "DelayCallback(", "SetEntryVisited", "ChangeEntryState", "Reset("):
+            self.assertNotIn(bad, rows, bad)
+        self.assertIn("Min(ArraySize(entries), SSFMessageRows.MaxEntries())", rows)
+        callers = sorted({(f, n) for f, d, n, b in all_functions() if "SSFMessageRows.Get(" in b})
+        self.assertEqual(callers, [("Messages.reds", "SortItem"), ("Pane.reds", "AcceptMessage")])
+
+    def test_data_rows_only_read(self):
+        body = body_of("Row.reds", "BuildFromData")
+        for bad in ("Filter(", "Sort(", "SetSortMode(", "StartTimer(", "GetSettings(", "Reset(", "SetGameItemData",
+                    "SetSortData", "AcceptChanges("):
+            self.assertNotIn(bad, body, bad)
+
+    def test_chooser_close_detaches_after_vanilla(self):
+        body = body_of("Chooser.reds", "RequestClose", "@wrapMethod(InventoryItemModeLogicController)")
+        self.assertLess(body.index("wrappedMethod();"), body.index("svc.DetachOwner(owner, true);"))
+        setup = body_of("Chooser.reds", "SetupMode", "@wrapMethod(InventoryItemModeLogicController)")
+        self.assertLess(setup.index("wrappedMethod(displayData"), setup.index("svc.IsViewActive("))
 
     def test_cyberware_view_hooks_are_leaf_code_and_guarded(self):
         for name in self.CYBERWARE_VIEW_HOOKS:
@@ -213,18 +268,31 @@ class HookReentrancyTests(unittest.TestCase):
     def test_sort_list_placement_only_from_click_wraps(self):
         callers = sorted((f, n) for f, d, n, b in all_functions() if "SSFPlaceUnder(" in b and n != "SSFPlaceUnder")
         self.assertEqual(callers, [("Backpack.reds", "OnSortingButtonClicked"),
+                                   ("Chooser.reds", "OnSortingButtonClicked"),
                                    ("Crafting.reds", "OnSortingButtonClicked"),
-                                   ("Vendor.reds", "SSFPlaceSortList")])
+                                   ("Vendor.reds", "SSFPlaceSortList"),
+                                   ("Wardrobe.reds", "OnSortingButtonClicked")])
         for file, name in (("Backpack.reds", "OnSortingButtonClicked"), ("Crafting.reds", "OnSortingButtonClicked")):
             body = body_of(file, name)
             self.assertLess(body.index("wrappedMethod(evt)"), body.index("SSFPlaceUnder("), file)
             self.assertIn("ssf_pane", body, file)
+        for file in ("Chooser.reds", "Wardrobe.reds"):
+            body = body_of(file, "OnSortingButtonClicked")
+            self.assertLess(body.index("wrappedMethod(evt)"), body.index("SSFPlaceUnder("), file)
+            self.assertRegex(body, r"if IsDefined\(this\.SSF\w*Pane\(\)\)", file)
         for name in ("OnPlayerSortingButtonClicked", "OnVendorSortingButtonClicked"):
             body = body_of("Vendor.reds", name)
             self.assertLess(body.index("wrappedMethod(evt)"), body.index("this.SSFPlaceSortList("), name)
             self.assertIn("ssf_pane", body, name)
 
     def test_apply_refuses_while_busy(self):
+        for name in ("ApplyGridSort", "ApplyOwnSort"):
+            body = body_of("Pane.reds", name)
+            busy = body.index("this.IsBusy()")
+            call = body.index("view.SetSortMode(" if name == "ApplyGridSort" else "view.Sort()")
+            self.assertLess(busy, call, name)
+            self.assertIn("this.m_applying = true;", body, name)
+            self.assertIn("this.m_applying = false;", body, name)
         for name in ("ApplyFilter", "ApplySort"):
             body = body_of("Pane.reds", name)
             busy = body.index("this.IsBusy()")
@@ -245,7 +313,11 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Journal.reds", "questLogGameController", "OnInitialize"),
                                 ("Journal.reds", "CodexGameController", "OnPlayerAttach"),
                                 ("Journal.reds", "ShardsMenuGameController", "OnPlayerAttach"),
-                                ("Cyberware.reds", "RipperDocGameController", "Init")):
+                                ("Cyberware.reds", "RipperDocGameController", "Init"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "SetupMode"),
+                                ("Chooser.reds", "gameuiInventoryGameController", "UpdateDropdownContext"),
+                                ("Wardrobe.reds", "WardrobeSetEditorUIController", "Initialize"),
+                                ("Messages.reds", "MessengerGameController", "OnPlayerAttach")):
             body = body_of(file, name, f"@wrapMethod({cls})")
             self.assertIn("svc.BeginSetup()", body, f"{cls}.{name}")
             self.assertIn("svc.EndSetup();", body, f"{cls}.{name}")
@@ -256,7 +328,10 @@ class HookReentrancyTests(unittest.TestCase):
                           ("Crafting.reds", "CraftingMainGameController"),
                           ("Journal.reds", "questLogGameController"), ("Journal.reds", "CodexGameController"),
                           ("Journal.reds", "ShardsMenuGameController"),
-                          ("Cyberware.reds", "RipperDocGameController")):
+                          ("Cyberware.reds", "RipperDocGameController"),
+                          ("Chooser.reds", "gameuiInventoryGameController"),
+                          ("Wardrobe.reds", "WardrobeUIGameController"),
+                          ("Messages.reds", "MessengerGameController")):
             body = body_of(file, "OnUninitialize", f"@wrapMethod({cls})")
             self.assertLess(body.index("svc.DetachOwner(this, false);"), body.index("return wrappedMethod();"), cls)
 
@@ -274,18 +349,35 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Cyberware.reds", "RipperDocGameController", "OnReleaseInput"),
                                 ("Cyberware.reds", "RipperDocGameController", "OnBack"),
                                 ("Cyberware.reds", "RipperdocSelectorController", "OnReleaseInput"),
-                                ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayClicked")):
+                                ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayClicked"),
+                                # 0.4.0: item chooser, wardrobe, messages
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemDisplayClick"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemDisplayHold"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemInventoryHold"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnPostOnRelease"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnFilterHotkeyPressed"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemChooserUnequipItem"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemChooserUnequipMod"),
+                                ("Chooser.reds", "InventoryItemModeLogicController", "OnItemChooserUnequipVisuals"),
+                                ("Chooser.reds", "gameuiInventoryGameController", "OnBack"),
+                                ("Chooser.reds", "gameuiInventoryGameController", "OnItemDisplayHold"),
+                                ("Chooser.reds", "gameuiInventoryGameController", "OnInventoryHold"),
+                                ("Wardrobe.reds", "WardrobeSetEditorUIController", "OnEquipmentClick"),
+                                ("Wardrobe.reds", "WardrobeUIGameController", "OnSetClick"),
+                                ("Wardrobe.reds", "WardrobeUIGameController", "OnBack"),
+                                ("Messages.reds", "MessengerGameController", "OnBack"),
+                                ("Messages.reds", "MessengerDialogViewController", "OnPlayerReplyActivated")):
             body = body_of(file, name, f"@wrapMethod({cls})").strip()
-            self.assertRegex(body, r"^if SSFGuard(Pointer|Press|Item|Hotkey)\(", f"{cls}.{name}")
+            self.assertRegex(body, r"^if SSFGuard(Pointer|Press|Item|Hotkey|Activate)\(", f"{cls}.{name}")
             # the guard returns at once; otherwise vanilla (and other mods' wraps) run unchanged
-            self.assertRegex(body, r"(return )?wrappedMethod\(\w*\);\s*$", f"{cls}.{name}")
+            self.assertRegex(body, r"(return )?wrappedMethod\([\w, ]*\);\s*$", f"{cls}.{name}")
 
     def test_search_is_not_nested(self):
         body = body_of("Toolbar.reds", "ApplySearch")
         self.assertIn("this.m_applyingSearch", body)
 
     def test_guards_have_a_fast_path(self):
-        for name in ("SwallowPointer", "SwallowItemAction", "SwallowHotkey"):
+        for name in ("SwallowPointer", "SwallowItemAction", "SwallowHotkey", "SwallowActivation"):
             body = body_of("Service.reds", name).strip()
             self.assertTrue(body.startswith("if this.GuardIdle() {"), name)
         idle = body_of("Service.reds", "GuardIdle")

@@ -244,9 +244,10 @@ class SortIdTests(unittest.TestCase):
         for i in ids:
             self.assertTrue(R.is_ssf(i))
             self.assertEqual(R.make(R.key_of(i), R.is_desc(i)), i)
-        for i in (0, 1, 12, 99, 120, -1):
+        for i in (0, 1, 12, 99, 122, -1):
             self.assertFalse(R.is_ssf(i))
         self.assertTrue(R.is_ssf(R.make(R.CAPACITY, True)))  # 119, 0.3.0
+        self.assertTrue(R.is_ssf(R.make(R.TIME, True)))  # 121, 0.4.0
 
     def test_vanilla_mapping(self):
         for mode in range(0, 13):
@@ -275,8 +276,8 @@ class SortIdTests(unittest.TestCase):
 
 class MemoryTests(unittest.TestCase):
     def test_round_trip(self):
-        sorts = [104, 0, 117, 0, 100] + [0] * 5 + [119]
-        masks = [2048 | 1, 0, 0, R.ALL_MASK, 0] + [0] * 5 + [R.bit(25)]
+        sorts = [104, 0, 117, 0, 100] + [0] * 5 + [119] + [0] * 3
+        masks = [2048 | 1, 0, 0, R.ALL_MASK, 0] + [0] * 5 + [R.bit(25)] + [0] * 3
         s = R.encode_memory(sorts, masks)
         self.assertEqual(s, "b=104.2049;vs=117.0;sp=0.536870911;ss=100.0;cw=119.33554432")
         self.assertEqual(R.decode_memory(s), (sorts, masks))
@@ -297,8 +298,8 @@ class MemoryTests(unittest.TestCase):
     def test_garbage_is_ignored(self):
         self.assertEqual(R.decode_memory(""), ([0] * R.SLOTS, [0] * R.SLOTS))
         sorts, masks = R.decode_memory("x=1.2;b=5.7;vp=104;vs=abc.def;ss=104.99999999;None=104.1")
-        self.assertEqual(sorts, [0, 0, 0, 0, 104] + [0] * 6)
-        self.assertEqual(masks, [7, 0, 0, 0, 99999999 & R.ALL_MASK] + [0] * 6)
+        self.assertEqual(sorts, [0, 0, 0, 0, 104] + [0] * (R.SLOTS - 5))
+        self.assertEqual(masks, [7, 0, 0, 0, 99999999 & R.ALL_MASK] + [0] * (R.SLOTS - 5))
 
     def test_fits_the_settings_field(self):
         s = R.encode_memory([119] * R.SLOTS, [R.ALL_MASK] * R.SLOTS)
@@ -362,9 +363,10 @@ class RedscriptConsistencyTests(unittest.TestCase):
     def test_sort_ids(self):
         q = read_script("Query.reds")
         self.assertIn("public static func Base() -> Int32 = 100;", q)
-        self.assertIn("public static func KeyCount() -> Int32 = 10;", q)
+        self.assertIn("public static func KeyCount() -> Int32 = 11;", q)
         self.assertIn("return mode >= 2 && mode <= 12;", q)
-        names = ["Stat", "Quality", "Value", "ValuePerWeight", "Weight", "Name", "Type", "Newest", "Level", "Capacity"]
+        names = ["Stat", "Quality", "Value", "ValuePerWeight", "Weight", "Name", "Type", "Newest", "Level", "Capacity",
+                 "Time"]
         push = r"ArrayPush\(out, SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\)\);"
         ordered = re.findall(push, func_body(q, "public static func Ordered()"))
         self.assertEqual([R.make(names.index(n), d == "true") for n, d in ordered], R.ORDERED)
@@ -372,10 +374,17 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("ArrayPush(out, 0);", cw)
         self.assertEqual([0] + [R.make(names.index(n), d == "true") for n, d in re.findall(push, cw)],
                          R.CYBERWARE_ORDERED)
+        ms = func_body(q, "public static func MessagesOrdered()")
+        self.assertIn("ArrayPush(out, 0);", ms)
+        self.assertEqual([0] + [R.make(names.index(n), d == "true") for n, d in re.findall(push, ms)],
+                         R.MESSAGES_ORDERED)
         types = read_script("Types.reds")
         enum = re.search(r"enum SSFSortKey \{(.*?)\}", types, re.S).group(1)
         self.assertEqual(re.findall(r"(\w+) = (\d+)", enum), [(n, str(i)) for i, n in enumerate(names)])
         mapping = re.findall(r"case (\d+): return SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\);", q)
+        wardrobe = func_body(q, "public static func FromWardrobe(")
+        self.assertIn("if mode == 1 {\n      return SSFSortIds.Make(EnumInt(SSFSortKey.Newest), true);", wardrobe)
+        self.assertIn("return SSFSortIds.FromVanilla(mode);", wardrobe)
         self.assertEqual({int(m): R.make(names.index(n), d == "true") for m, n, d in mapping}, R.VANILLA_TO_SSF)
 
     def test_comparator_shape(self):
@@ -422,6 +431,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
                      "public let backpackEnabled: Bool = true;", "public let vendorEnabled: Bool = true;",
                      "public let stashEnabled: Bool = true;", "public let debugLog: Bool = false;",
                      "public let cyberwareEnabled: Bool = true;",
+                     "public let itemChooserEnabled: Bool = true;", "public let wardrobeEnabled: Bool = true;",
+                     "public let messagesEnabled: Bool = true;",
                      "public let ssfFocusKey: EInputKey = EInputKey.IK_F;",
                      "public let focusNeedsCtrl: Bool = true;",
                      "public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;"):
@@ -440,7 +451,12 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "GenericCodexEntryData", "CodexGameController", "ShardsMenuGameController",
                    # 0.3.0: cyberware chooser (inventory Cyberware tab and ripperdocs)
                    "RipperdocWrappedUIInventoryItem", "RipperdocInventoryController", "RipperDocGameController",
-                   "RipperdocSelectorController", "InventoryItemDisplayController"}
+                   "RipperdocSelectorController", "InventoryItemDisplayController",
+                   # 0.4.0: item chooser, wardrobe, messages
+                   "ItemModeGridView", "InventoryItemModeLogicController", "gameuiInventoryGameController",
+                   "WardrobeSetEditorUIController", "WardrobeUIGameController", "ContactData",
+                   "SimpleMessengerContactsVirtualListController", "MessengerGameController",
+                   "MessengerDialogViewController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -468,6 +484,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertEqual(ours & replaced, set())
         self.assertEqual((ours & theirs) - chained, set())
 
+    # Script structs and enums are passed by value (both compilers accept them so in a wrap).
+    STRUCT_PARAMS = ("InventoryItemDisplayData", "DropdownDisplayContext")
+
     def test_portable_syntax(self):
         """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
         for name, text in all_scripts().items():
@@ -477,7 +496,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
             for m in re.finditer(r"@wrapMethod\(\w+\)\s*\n[^\n]*\(([^)]*)\)", code):
                 for param in filter(None, (p.strip() for p in m.group(1).split(","))):
                     ptype = param.split(":", 1)[1].strip()
-                    if ptype[0].isupper() and ptype not in ("Int32", "Bool", "Float", "String", "CName"):
+                    if ptype[0].isupper() and ptype not in ("Int32", "Bool", "Float", "String", "CName") \
+                            and ptype not in self.STRUCT_PARAMS:
                         self.assertRegex(ptype, r"^(ref|wref)<", f"{name}: {param}")
 
 
@@ -490,8 +510,9 @@ def func_body(text: str, signature: str) -> str:
 
 class PaneTests(unittest.TestCase):
     def test_memory_only_for_item_lists_and_cyberware(self):
-        self.assertEqual([R.has_memory(i) for i in range(len(R.PANES))], [True] * 5 + [False] * 5 + [True])
-        self.assertEqual([R.is_nested(i) for i in range(len(R.PANES))], [False] * 8 + [True] * 2 + [False])
+        self.assertEqual([R.has_memory(i) for i in range(len(R.PANES))],
+                         [True] * 5 + [False] * 5 + [True] + [True, False, True])
+        self.assertEqual([R.is_nested(i) for i in range(len(R.PANES))], [False] * 8 + [True] * 2 + [False] * 4)
         self.assertEqual(len(R.PANE_KEYS), R.SLOTS)
         self.assertEqual(len(R.PANES), R.SLOTS)
         self.assertEqual([k is not None for k in R.PANE_KEYS], [R.has_memory(i) for i in range(R.SLOTS)])
@@ -512,12 +533,14 @@ class PaneTests(unittest.TestCase):
             self.assertIn(f"SSFPaneId.{pane}:", block.group(1), pane)
         self.assertIn("public static func Count() -> Int32 = 5;", types)
         self.assertIn(f"public static func Slots() -> Int32 = {R.SLOTS};", types)
-        self.assertIn("return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware);", types)
+        self.assertIn("return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware)\n"
+                      "      || i == EnumInt(SSFPaneId.ItemChooser) || i == EnumInt(SSFPaneId.Messages);", types)
 
     def test_settings_have_a_switch_per_view(self):
         s = read_script("Settings.reds")
         for field in ("backpackEnabled", "vendorEnabled", "stashEnabled", "craftingEnabled", "questsEnabled",
-                      "codexEnabled", "shardsEnabled", "cyberwareEnabled"):
+                      "codexEnabled", "shardsEnabled", "cyberwareEnabled", "itemChooserEnabled", "wardrobeEnabled",
+                      "messagesEnabled"):
             self.assertIn(f"public let {field}: Bool = true;", s)
             self.assertIn(f"return this.{field};", s)
 
@@ -875,3 +898,133 @@ class RepoRuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- 0.4.0: item chooser, wardrobe, messages
+
+class Version040Tests(unittest.TestCase):
+    def test_messages_panel(self):
+        self.assertEqual(R.facet_layout("messages", False), [(25, 0), (18, 0)])
+        self.assertEqual([R.facet_label("messages", i) for i, _ in R.facet_layout("messages", False)],
+                         ["Unread", "Quest"])
+        self.assertEqual(R.facet_label("backpack", 25), "Can equip")  # other panes keep their labels
+        self.assertEqual(R.facet_headers("messages"), ["MESSAGES", "", ""])
+        types = read_script("Types.reds")
+        body = func_body(types, "public static func Entries(pane: SSFPaneId")
+        msg = body[body.index("if SSFPanes.IsMessages(pane) {"):]
+        msg = msg[:msg.index("return;")]
+        self.assertEqual([(int(i), int(c)) for i, c in
+                          re.findall(r"SSFFacetLayout\.Add\(indices, columns, (\d+), (\d+)\);", msg)],
+                         R.facet_layout("messages", False))
+        label = func_body(types, "public static func Label(pane: SSFPaneId, index: Int32)")
+        self.assertIn('if index == 25 {\n        return "Unread";', label)
+        self.assertIn('if index == 18 {\n        return "Quest";', label)
+        flyout = read_script("Flyout.reds")
+        self.assertIn("SSFFacetLayout.Label(this.m_toolbar.GetPane().id, index)", flyout)
+
+    def test_message_filters(self):
+        rows = {"plain": R.message_bits(False, False), "unread": R.message_bits(True, False),
+                "quest": R.message_bits(False, True), "both": R.message_bits(True, True)}
+        unread, quest = R.bit(25), R.bit(18)
+
+        def shown(active):
+            return sorted(n for n, b in rows.items() if R.facet_pass(active, b))
+        self.assertEqual(shown(0), sorted(rows))
+        self.assertEqual(shown(unread), ["both", "unread"])
+        self.assertEqual(shown(quest), ["both", "quest"])
+        self.assertEqual(shown(unread | quest), ["both"])  # two groups: AND
+        msg = read_script("Messages.reds")
+        build = func_body(msg, "public static func Build(c: ref<ContactData>")
+        self.assertIn("if ArraySize(c.unreadMessages) > 0 {\n      row.staticBits = row.staticBits | SSFFacet.CanEquip();",
+                      build)
+        self.assertIn("if c.questRelated {\n      row.staticBits = row.staticBits | SSFFacet.Quest();", build)
+
+    def test_messages_sort(self):
+        old = R.Row(name="judy", time=100.0, uid=1)
+        new = R.Row(name="panam", time=900.0, uid=2)
+        mid = R.Row(name="aaron", time=500.0, uid=3)
+        self.assertEqual(sort_rows([old, new, mid], R.TIME, True), [new, mid, old])
+        self.assertEqual(sort_rows([new, old, mid], R.TIME, False), [old, mid, new])
+        self.assertEqual(sort_rows([old, new, mid], R.NAME, False), [mid, old, new])
+        labels = [R.messages_label(i, False) for i in R.MESSAGES_ORDERED]
+        self.assertEqual(labels, ["Default order", "Newest first", "Oldest first", "Contact (A-Z)", "Contact (Z-A)"])
+        self.assertEqual(R.messages_label(R.make(R.TIME, True), True), "Newest")
+        q = read_script("Query.reds")
+        for text in ('return desc ? "Newest" : "Oldest";', 'return desc ? "Newest first" : "Oldest first";',
+                     'return desc ? "Contact (Z-A)" : "Contact (A-Z)";', 'case 10: return "Last message";',
+                     "case 10: return SSFCompare.CmpF(a.time, b.time);"):
+            self.assertIn(text, q)
+        self.assertEqual(R.pane_ordered("messages"), R.MESSAGES_ORDERED)
+        self.assertEqual(R.pane_ordered("cyberware"), R.CYBERWARE_ORDERED)
+        self.assertTrue(all(R.is_ssf(i) for i in R.MESSAGES_ORDERED[1:]))
+        self.assertFalse(R.is_ssf(R.make(R.TIME, True) + 2))  # ids stay inside KeyCount * 2
+
+    def test_old_ids_stay_valid(self):
+        # remembered ids of 0.1.0 - 0.3.0 (100 - 119) keep their meaning
+        self.assertEqual(R.make(R.CAPACITY, True), 119)
+        self.assertEqual(R.make(R.TIME, False), 120)
+        self.assertTrue(all(R.is_ssf(i) for i in range(100, 122)))
+
+    def test_wardrobe_mapping(self):
+        self.assertEqual(R.from_wardrobe(0), 0)  # Default: the game's order
+        self.assertEqual(R.from_wardrobe(1), R.make(R.NEWEST, True))
+        for mode in range(2, 10):  # the wardrobe list: name, quality, price both ways
+            self.assertEqual(R.from_wardrobe(mode), R.from_vanilla(mode))
+            self.assertTrue(R.is_ssf(R.from_wardrobe(mode)))
+
+    def test_memory_round_trip_with_new_panes(self):
+        sorts = [0] * R.SLOTS
+        masks = [0] * R.SLOTS
+        sorts[R.PANES.index("item_chooser")] = R.make(R.STAT, True)
+        masks[R.PANES.index("item_chooser")] = R.bit(0) | R.bit(15)
+        sorts[R.PANES.index("messages")] = R.make(R.TIME, False)
+        masks[R.PANES.index("messages")] = R.bit(25)
+        sorts[R.PANES.index("wardrobe")] = R.make(R.NAME, False)  # no memory: never written
+        text = R.encode_memory(sorts, masks)
+        self.assertIn("ic=", text)
+        self.assertIn("ms=120.", text)
+        self.assertNotIn("wd", text)
+        s2, m2 = R.decode_memory(text)
+        sorts[R.PANES.index("wardrobe")] = 0
+        self.assertEqual((s2, m2), (sorts, masks))
+        types = read_script("Types.reds")
+        for key, idx in (("ic", 11), ("ms", 13)):
+            self.assertIn(f'if Equals(key, "{key}") {{\n      return {idx};', types)
+            self.assertIn(f'return "{key}";', types)
+
+    def test_toolbars_fit(self):
+        chooser = R.box_width(R.CHOOSER_MAX_W, 450.0, R.VANILLA_SORT_W, True)
+        self.assertLessEqual(chooser + 3 * R.GAP + R.VANILLA_SORT_W + R.FILTER_W + R.COUNT_RESERVE, R.CHOOSER_MAX_W)
+        wardrobe = R.box_width(R.WARDROBE_MAX_W, 450.0, R.VANILLA_SORT_W, False)
+        self.assertLessEqual(wardrobe + 2 * R.GAP + R.VANILLA_SORT_W + R.COUNT_RESERVE, R.WARDROBE_MAX_W)
+        messages = R.box_width(R.MESSAGES_MAX_W, 450.0, R.OWN_SORT_W, True)
+        self.assertGreaterEqual(messages, R.MIN_BOX_W)
+        self.assertLessEqual(messages + 3 * R.GAP + R.OWN_SORT_W + R.FILTER_W + R.COUNT_RESERVE, R.MESSAGES_MAX_W)
+        for file, width in (("Chooser.reds", R.CHOOSER_MAX_W), ("Wardrobe.reds", R.WARDROBE_MAX_W),
+                            ("Messages.reds", R.MESSAGES_MAX_W)):
+            self.assertIn(f"place.maxWidth = {width};", read_script(file), file)
+
+    def test_pane_roles(self):
+        types = read_script("Types.reds")
+        own = func_body(types, "public static func HasOwnSort(")
+        for pane in R.OWN_SORT_PANES:
+            name = "".join(p.capitalize() for p in pane.split("_"))
+            self.assertIn(f"SSFPaneId.{name}", own)
+        pane = read_script("Pane.reds")
+        filters = func_body(pane, "public func HasFilters()")
+        self.assertIn("this.IsMessages()", filters)
+        self.assertIn("SSFPaneId.ItemChooser", filters)
+        self.assertNotIn("Wardrobe", filters)  # the wardrobe gets search and sort only
+
+    def test_settings_switches_and_conflicts(self):
+        s = read_script("Settings.reds")
+        for kind, field in (("ItemChooser", "itemChooserEnabled"), ("Wardrobe", "wardrobeEnabled"),
+                            ("Messages", "messagesEnabled")):
+            self.assertIn(f"case SSFViewKind.{kind}:\n        return this.{field};", s)
+        compat = read_script("Compat.reds")
+        clean = compat[compat.index("case SSFViewKind.Backpack:"):compat.index("return SSFCleanInventoryDetected() ? 1 : 0;")]
+        self.assertIn("case SSFViewKind.ItemChooser:", clean)
+        none = compat[compat.index("case SSFViewKind.Cyberware:"):]
+        none = none[:none.index("return 0;")]
+        self.assertIn("case SSFViewKind.Wardrobe:", none)
+        self.assertIn("case SSFViewKind.Messages:", none)

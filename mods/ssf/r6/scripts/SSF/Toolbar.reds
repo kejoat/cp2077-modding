@@ -7,9 +7,10 @@
 // dropdown); Sort is the menu's own vanilla sort button, moved into the
 // toolbar (and put back when the toolbar is removed while the menu stays
 // open); Filters is SSF's button for the filters panel. Text lists (crafting,
-// journal, database, shards) have no Filters button. The cyberware chooser
-// (0.3.0) has no vanilla sort button: the toolbar draws one in the same look
-// and opens SSF's own sort list under it (SSFSortList). One toolbar per pane.
+// journal, database, shards) and the wardrobe have no Filters button. The
+// cyberware chooser (0.3.0) and the messages (0.4.0) have no vanilla sort
+// button: the toolbar draws one in the same look and opens SSF's own sort
+// list under it (SSFSortList). One toolbar per pane.
 //
 // Timers (search debounce, count refresh, Esc handling) are ink animations
 // on invisible helper widgets, so they run in paused menus and need no game
@@ -100,6 +101,10 @@ public class SSFPlacement {
   // a vanilla widget whose top margin is changed while the toolbar is there
   public let push: wref<inkWidget>;
   public let pushTop: Float;
+  // a vanilla widget that gets this much shorter while the toolbar is there
+  // (wardrobe: the grid below the new row keeps its bottom edge)
+  public let shrink: wref<inkWidget>;
+  public let shrinkBy: Float;
   // > 0: the toolbar must fit this width (the search box gets narrower)
   public let maxWidth: Float;
 
@@ -131,6 +136,8 @@ public class SSFToolbar extends inkCustomController {
   private let m_sortVisible: Bool;
   private let m_push: wref<inkWidget>;
   private let m_pushMargin: inkMargin;
+  private let m_shrink: wref<inkWidget>;
+  private let m_shrinkHeight: Float;
   private let m_maxWidth: Float;
   private let m_filterButton: wref<inkCanvas>;
   private let m_filterFrame: wref<inkImage>;
@@ -300,7 +307,7 @@ public class SSFToolbar extends inkCustomController {
 
   public func UpdateSortLabel() {
     if IsDefined(this.m_ownSortLabel) {
-      this.m_ownSortLabel.SetText(SSFSortIds.CyberwareLabel(this.m_pane.query.sortId, true));
+      this.m_ownSortLabel.SetText(SSFSortIds.PaneLabel(this.m_pane.id, this.m_pane.query.sortId, true));
     }
   }
 
@@ -443,6 +450,11 @@ public class SSFToolbar extends inkCustomController {
       let m: inkMargin = this.m_pushMargin;
       place.push.SetMargin(inkMargin(m.left, place.pushTop, m.right, m.bottom));
     }
+    if IsDefined(place.shrink) && place.shrinkBy > 0.0 {
+      this.m_shrink = place.shrink;
+      this.m_shrinkHeight = place.shrink.GetHeight();
+      place.shrink.SetHeight(MaxF(this.m_shrinkHeight - place.shrinkBy, 100.0));
+    }
     this.m_maxWidth = place.maxWidth;
     this.FitWidth(place.maxWidth);
     panel.SetTranslation(Vector2(Cast<Float>(s.offsetX), Cast<Float>(s.offsetY)));
@@ -488,6 +500,10 @@ public class SSFToolbar extends inkCustomController {
       if IsDefined(this.m_push) {
         this.m_push.SetMargin(this.m_pushMargin);
         this.m_push = null;
+      }
+      if IsDefined(this.m_shrink) {
+        this.m_shrink.SetHeight(this.m_shrinkHeight);
+        this.m_shrink = null;
       }
       let root: wref<inkWidget> = this.GetRootWidget();
       if IsDefined(root) {
@@ -772,7 +788,7 @@ public class SSFToolbar extends inkCustomController {
       return;
     }
     this.EndTyping();
-    let ids: array<Int32> = SSFSortIds.CyberwareOrdered();
+    let ids: array<Int32> = SSFSortIds.PaneOrdered(this.m_pane.id);
     let found: Bool;
     let pos: Vector2 = SSFLayout.Offset(button, this.m_flyoutHost, found);
     let listH: Float = SSFDropdownMath.ListHeight(ArraySize(ids));

@@ -132,7 +132,7 @@ public class SSFQuery {
 // game's UIScriptableSystem (DESIGN.md §2).
 public abstract class SSFSortIds {
   public static func Base() -> Int32 = 100;
-  public static func KeyCount() -> Int32 = 10;
+  public static func KeyCount() -> Int32 = 11;
 
   public static func Make(key: Int32, desc: Bool) -> Int32 {
     return SSFSortIds.Base() + key * 2 + (desc ? 1 : 0);
@@ -236,6 +236,7 @@ public abstract class SSFSortIds {
       case 7: return "Newest";
       case 8: return "Required level";
       case 9: return "Capacity cost";
+      case 10: return "Last message";
       default: return "";
     }
     return "";
@@ -280,6 +281,60 @@ public abstract class SSFSortIds {
       return label + (desc ? " (high)" : " (low)");
     }
     return label + (desc ? " (highest first)" : " (lowest first)");
+  }
+
+  // The wardrobe's vanilla sort list (0.4.0): vanilla ignores the chosen
+  // mode there (always appearance names); SSF sorts by it. Default keeps the
+  // game's order; New items = newest first; the rest as in the backpack.
+  public static func FromWardrobe(mode: Int32) -> Int32 {
+    if mode == 1 {
+      return SSFSortIds.Make(EnumInt(SSFSortKey.Newest), true);
+    }
+    return SSFSortIds.FromVanilla(mode);
+  }
+
+  // The messages' own sort list (0.4.0): 0 = the game's order (quest, unread,
+  // newest), then last message both ways and contact name both ways.
+  public static func MessagesOrdered() -> array<Int32> {
+    let out: array<Int32>;
+    ArrayPush(out, 0);
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Time), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Time), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Name), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Name), true));
+    return out;
+  }
+
+  public static func MessagesLabel(id: Int32, compact: Bool) -> String {
+    if !SSFSortIds.IsSsf(id) {
+      return "Default order";
+    }
+    let desc: Bool = SSFSortIds.IsDesc(id);
+    if SSFSortIds.Key(id) == EnumInt(SSFSortKey.Time) {
+      if compact {
+        return desc ? "Newest" : "Oldest";
+      }
+      return desc ? "Newest first" : "Oldest first";
+    }
+    if SSFSortIds.Key(id) == EnumInt(SSFSortKey.Name) {
+      return desc ? "Contact (Z-A)" : "Contact (A-Z)";
+    }
+    return SSFSortIds.EnglishLabel(id);
+  }
+
+  // SSF's own sort list of a pane (panes without a vanilla sort button).
+  public static func PaneOrdered(pane: SSFPaneId) -> array<Int32> {
+    if SSFPanes.IsMessages(pane) {
+      return SSFSortIds.MessagesOrdered();
+    }
+    return SSFSortIds.CyberwareOrdered();
+  }
+
+  public static func PaneLabel(pane: SSFPaneId, id: Int32, compact: Bool) -> String {
+    if SSFPanes.IsMessages(pane) {
+      return SSFSortIds.MessagesLabel(id, compact);
+    }
+    return SSFSortIds.CyberwareLabel(id, compact);
   }
 
   public static func Label(id: Int32, marked: Bool) -> String {
@@ -352,6 +407,7 @@ public abstract class SSFCompare {
       case 7: return SSFCompare.CmpB(a.isNew, b.isNew);
       case 8: return SSFCompare.CmpI(a.level, b.level);
       case 9: return SSFCompare.CmpF(a.capacity, b.capacity);
+      case 10: return SSFCompare.CmpF(a.time, b.time);
       default: return 0;
     }
     return 0;

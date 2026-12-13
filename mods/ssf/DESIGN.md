@@ -4,8 +4,9 @@
 
 Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and tested in the game (0.1.1); the owner's
 feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0, the
-cyberware chooser (view 6) as 0.3.0; both compile-checked, not yet tested in the game; see "Implementation notes" at
-the end. Research date: 2026-12. The game scripts were checked against
+cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0; all
+compile-checked, not yet tested in the game; the vehicle call list (view 12) is not built (see "Implementation notes
+(0.4.0)"). See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -679,3 +680,142 @@ Debug log on. Inventory Cyberware tab first, then a ripperdoc.
    when not typing; its watermark is still shown.
 8. Mod Settings > Screens > Cyberware off: the next open of the screen is vanilla.
 9. No freeze opening or closing the screen; no new errors in the redscript log.
+
+## Implementation notes (0.4.0, item chooser, wardrobe, messages, 2026-12-13)
+
+The remaining views of §1 / §7 (owner decision 1: SSF replaces Clean Inventory, Find-EX and FindMyRide, each screen
+with its own switch, default on). Layouts from the 2.51 `inventory_screen.inkwidget`, `wardrobe_fullscreen.inkwidget`,
+`phone_quest_submenu_sms.inkwidget` and `vehicles_manager.inkwidget` (WolvenKit.CLI 9.1.1), code from the 2.51 bundle.
+Compiles with 0 SSF errors on redscript 0.5.32 and 1.0.5, together with every other mod of this repository and
+Cyberware-EX 1.7.2; not seen in the game.
+
+### New files
+
+| File | Content |
+| --- | --- |
+| `Chooser.reds` | Item chooser: `ItemModeGridView` wraps, attach / close, the sort list of `gameuiInventoryGameController`, guards |
+| `Wardrobe.reds` | `SSFWardrobeDataView` (subclass of `WardrobeItemGridView`), view swap, attach, guards |
+| `Messages.reds` | `SSFMessagesDataView` (subclass of `SimpleMessengerContactDataView`), `SSFMessageRows`, view swap, attach, guards |
+
+Shared changes: three views / panes (`ItemChooser` 8 / 11, `Wardrobe` 9 / 12, `Messages` 10 / 13; `Slots()` 14,
+memory keys `ic`, `ms`), sort key 10 = time (ids 120 / 121, `KeyCount` 11), `SSFSortIds.FromWardrobe`,
+`MessagesOrdered` / `MessagesLabel`, `PaneOrdered` / `PaneLabel` (own sort lists per pane), `SSFFacetLayout.Label`
+(per-pane facet names), `SSFRowBuilder.BuildFromData` (rows from `InventoryItemData` when the wrapper has no
+`UIInventoryItem`), `SSFPlacement.shrink` / `shrinkBy`, `SSFService.SwallowActivation` (`SSFGuardActivate`).
+
+### Item chooser (view 4)
+
+| Hook | Kind | What |
+| --- | --- | --- |
+| `ItemModeGridView.FilterItem` / `SortItem` | wrap | Leaf code with the pane guard, as the backpack's |
+| `InventoryItemModeLogicController.SetupMode` | wrap, after vanilla | Safe start (`IsViewActive(ItemChooser)`), setup guard; pane on `m_itemGridDataView`, remembered sort, SSF entries, toolbar |
+| `InventoryItemModeLogicController.RequestClose` | wrap, after vanilla | Toolbar removed (sort button back); vanilla releases the view here (`CleanupVirtualGrid`) whatever the result |
+| `gameuiInventoryGameController.UpdateDropdownContext` | wrap, after vanilla, setup guard | Re-adds SSF's entries after vanilla rebuilt the shared list (it does so when the context changes between weapons and the rest) and shows the pane's SSF sort on the button |
+| `gameuiInventoryGameController.OnDropdownItemClickedEvent` | wrap | SSF entry: SSF alone (`ApplyGridSort`); vanilla entry: pane sort 0, vanilla |
+| `gameuiInventoryGameController.OnSortingButtonClicked` | wrap, after vanilla | `SSFPlaceUnder` |
+| `gameuiInventoryGameController.OnUninitialize` | wrap | Detach; deferred settings write |
+| Guards (first statement) | wraps | `InventoryItemModeLogicController.OnItemDisplayClick` / `OnItemDisplayHold` / `OnItemInventoryHold` / `OnPostOnRelease` (Tab) / `OnFilterHotkeyPressed` / `OnItemChooserUnequip{Item,Mod,Visuals}`; `gameuiInventoryGameController.OnBack` / `OnItemDisplayHold` / `OnInventoryHold` |
+
+- The view is created in `SetupVirutalGrid` and released in `RequestClose`, so each opening of the item mode can
+  bring a new view; the pane and toolbar are made per view. Rows: `WrappedInventoryItemData` with `ItemData` only
+  (`Item` is null): name, description (setting), quality from `RPGManager.GetItemDataQuality(gameItemData)` + plus
+  stat, price, weight, DPS (weapons) or armor, required level, type order (`ItemCompareBuilder.GetItemTypeOrder`),
+  type bit from `RPGManager.GetItemCategory` / `GetWeaponEvolution`, quest / iconic / sellable bits.
+- Layout: `inventory_grid_wrapper` > VerticalPanel = [`filter_buttons` (category grid, `outfitsLabel`, sort button
+  432 x 74) | canvas (top margin 90: scroll area + grid)]. The toolbar is inserted between them (5 + 80 + 5), the
+  canvas margin becomes 5, so the grid does not move; width limit 1346 (the wrapper).
+
+### Wardrobe (view 7)
+
+| Hook | Kind | What |
+| --- | --- | --- |
+| `WardrobeSetEditorUIController.Initialize` | wrap, after vanilla | Safe start, setup guard; `SSFSwapDataView`, pane, toolbar |
+| `WardrobeSetEditorUIController.SSFSwapDataView` | addMethod | New `SSFWardrobeDataView` on the same source, same UI system binding, sorting switch, sort mode and filter type; `grid.SetSource(view)`, old view detached; idempotent |
+| `SSFWardrobeDataView.FilterItem` / `SortItem` | overrides | Search; sort by the vanilla list's mode (`FromWardrobe`), "Default" = vanilla (appearance names) |
+| `WardrobeSetEditorUIController.OnSortingButtonClicked` | wrap, after vanilla | `SSFPlaceUnder` |
+| `WardrobeUIGameController.OnUninitialize` | wrap | Detach |
+| Guards | wraps | `WardrobeSetEditorUIController.OnEquipmentClick`, `WardrobeUIGameController.OnSetClick` (delete set key), `OnBack` |
+
+- Vanilla sets the list up with `GeVisualsDropdownOptions` (Default, New items, Name, Quality, Price) and calls
+  `SetSortMode` on a click, but `WardrobeItemGridView.SortItem` ignores the mode. SSF keeps the vanilla list (no SSF
+  entries, no memory) and makes the modes work: New items = newest first; the others as `FromVanilla`.
+- Layout: `verticalContainer` = [`filter_buttons` (hidden, `affectsLayoutWhenHidden` 0) | slot name | line |
+  `gridContainer` 1348 x 1520]. The toolbar is inserted first (bottom margin 10), the sort button moves into it, and
+  `gridContainer` gets 90 px shorter (restored on removal) so the grid keeps its bottom edge above the Wear / Take off
+  buttons. Rows: `WardrobeWrappedInventoryItemData` (`ItemData` only), same builder as the item chooser.
+
+### Messages (view 11)
+
+| Hook | Kind | What |
+| --- | --- | --- |
+| `MessengerGameController.OnPlayerAttach` | wrap, before vanilla | Safe start, setup guard; `SSFSwapDataView` before vanilla's `PopulateData`, pane (journal for the text search), toolbar |
+| `SimpleMessengerContactsVirtualListController.SSFSwapDataView` | addMethod | New `SSFMessagesDataView` (`Setup()` for vanilla's compare builder) on `m_dataSource`, sorting switch, `SetSource(view)`, old view detached, `m_dataView` replaced (vanilla's `GetIndexByJournalHash` / `EnableSorting` use it); idempotent |
+| `SSFMessagesDataView.FilterItem` / `SortItem` | overrides | Search and filters; SSF sort or vanilla's (quest, unread, newest) |
+| `MessengerGameController.OnUninitialize` | wrap | Detach |
+| Guards | wraps | `MessengerGameController.OnBack`; `MessengerDialogViewController.OnPlayerReplyActivated` (`SSFGuardActivate`: a reply is not sent while SSF captures input, typing ends) |
+
+- Rows (`SSFMessageRows`, cached on `ContactData.ssf_row`): contact `localizedName`, thread title `localizedPreview`
+  (when `hasValidTitle`); with "Search descriptions too" the texts of `JournalPhoneMessage.GetText()` /
+  `JournalPhoneChoiceEntry.GetText()` of the thread (`GetMessagesAndChoices`, multi-thread contacts) or of the whole
+  contact (`GetFlattenedMessagesAndChoices`), at most 400 entries and 8000 characters; time =
+  `GameTime.GetSeconds(timeStamp)`; Unread (bit 25, a group of its own) and Quest (bit 18).
+- Vanilla sorts once when the list is filled (`SetData`: `Reset`, `EnableSorting`, `DisableSorting`); `ApplyOwnSort`
+  does the same (enable, `Sort()`, restore the switch). "Default order" re-sorts with vanilla's comparator.
+- Layout: contact > `holder` > `list` > canvas `container` 1320 x 1600 > `scrollarea` > `virtualList`. The toolbar
+  goes to the top left of `container`, the scroll area moves down 90 **[unverified: the gradient mask of the
+  container]**.
+
+### Vehicle call list (view 12): not built
+
+`VehiclesManagerPopupGameController` is a `BaseModalListPopupGameController`: a gameplay-context popup (time dilation,
+`UIGameContext.ModalPopup`) driven by **player input listeners** (`popup_moveUp/Down`, `proceed`, `cancel`,
+`secondaryAction` for favourites through `RegisterInputListener` / `OnAction`); the list items have no hover or click
+handlers (`VehiclesManagerListItemController` only `OnSelected`), so there is no mouse cursor to click a search box,
+and SSF's focus key is an Input Loader action in `UIMenu`, which does not fire in gameplay. Typed letters would reach
+the player's input listeners (movement, weapon keys) and the popup's own actions. A search there needs its own input
+model (capture keys through `PlayerPuppet.OnAction` / the popup's `OnAction` and draw the text without a focused
+widget), which is what FindMyRide does; that is a separate piece of work that must be tried in the game first. Data
+for a later version: `VehiclesManagerDataView.SortItem` (forced favourite, favourite index, localized name),
+`VehicleListItemData` (`m_displayName` loc key, `m_data: PlayerVehicle` with `vehicleType`, `uiFavoriteIndex`,
+`recordID`), manufacturer = `TweakDBInterface.GetVehicleRecord(recordID).Manufacturer().EnumName()`; layout
+`containerRoot` 1640 x 840 > `wrapper` (top right, top margin 165) > `container` = [vehicle image 583 x 528 |
+`vehicelsList` > `scrollArea` 980 x 504]; top bar `top_holder` (77 high at 32).
+
+### redscript portability findings (0.4.0)
+
+- `@wrapMethod` with a struct or enum parameter by value (`InventoryItemDisplayData`, `DropdownDisplayContext`)
+  compiles in both versions.
+- A script subclass of a vanilla data view (`WardrobeItemGridView`, `SimpleMessengerContactDataView`) can override
+  the public `FilterItem` / `SortItem` and call `super`; `super.FilterItem` reaches `ScriptableDataView`'s (true).
+- `@addMethod` on the native-based `gameuiInventoryGameController` reads its private `inkWidgetRef` fields.
+
+### In-game test plan (0.4.0)
+
+Debug log on.
+
+1. **Item chooser:** in the inventory, click a weapon slot. The toolbar (search, sort button, Filters, count) is a row
+   between the category buttons and the grid; the grid did not move down and is not cut off. Type a word: the grid
+   filters and the count shows "n / m". The category buttons still work together with the search.
+2. Sort button: the list opens under the button and has SSF's entries (name, DPS / armor, quality, value, ...); pick
+   one, then a vanilla entry; both sort. Go back and open a clothing slot, then a quick slot: the toolbar is there
+   each time, the button shows the chosen SSF sort, the entries are still there.
+3. Filters: Power / Tech / Legendary / + / ++ / Equipped / Favourite work; Reset.
+4. While typing with the mouse over an item: R, X, Z, V, F, Tab, Q / E (or the category keys), 1 / 3 do nothing; the
+   left (dual-wield) chooser slot is not unequipped by R. Esc clears the box; the next Esc leaves the item mode; the
+   sort button is back in its row on the paper doll screen (not visible there) and the toolbar is gone.
+5. Reopen the inventory and a slot: the sort and filters are remembered.
+6. **Wardrobe:** open the outfit editor and pick a slot. A row with the search box and the sort button sits above the
+   slot name; the grid's bottom does not cover the Wear / Take off / Reset buttons. Typing filters the appearances.
+   The sort list opens under the button; New items, Name both ways, Quality both ways, Price both ways sort;
+   Default returns to the game's order.
+7. While typing: the hovered appearance is not equipped, a slot is not unequipped by R, the delete-set key on a set
+   does nothing, Esc clears the box.
+8. **Messages:** open the phone messages. The toolbar is at the top of the contact list; the list starts below it.
+   Type a contact name or a thread title: the list filters. Turn on "Search descriptions too", reopen, search a word
+   from a message: the thread is found.
+9. Sort list: newest / oldest first, contact A-Z / Z-A, default; reopen: remembered. Filters: Unread, Quest, both.
+10. Reading a thread still works with a search active; a new message arriving while the list is open does not break
+    the selection. While typing, a reply is not sent by Enter / a key; Esc clears the box, the next Esc closes the
+    messages.
+11. Mod Settings > Screens: Item chooser, Wardrobe, Messages off: the next open of each is vanilla.
+12. No freeze opening or closing any of the screens; no new errors in the redscript log.

@@ -15,12 +15,16 @@ public enum SSFViewKind {
   Quests = 4,
   Codex = 5,
   Shards = 6,
-  Cyberware = 7
+  Cyberware = 7,
+  ItemChooser = 8,
+  Wardrobe = 9,
+  Messages = 10
 }
 
-// One list with its own query. The item lists (0-4) and the cyberware chooser
-// (10, 0.3.0) also have a remembered sort and filters; the text lists (5-9,
-// phase 2-3) have a search only.
+// One list with its own query. The item lists (0-4), the cyberware chooser
+// (10, 0.3.0), the inventory's item chooser and the messages (11 and 13,
+// 0.4.0) also have a remembered sort and filters; the text lists (5-9, phase
+// 2-3) have a search only; the wardrobe (12) uses its vanilla sort list.
 public enum SSFPaneId {
   Backpack = 0,
   VendorPlayer = 1,
@@ -32,7 +36,10 @@ public enum SSFPaneId {
   Quests = 7,
   Codex = 8,
   Shards = 9,
-  Cyberware = 10
+  Cyberware = 10,
+  ItemChooser = 11,
+  Wardrobe = 12,
+  Messages = 13
 }
 
 public enum SSFSortKey {
@@ -45,7 +52,8 @@ public enum SSFSortKey {
   Type = 6,
   Newest = 7,
   Level = 8,
-  Capacity = 9
+  Capacity = 9,
+  Time = 10
 }
 
 public enum SSFConflictMode {
@@ -56,19 +64,30 @@ public enum SSFConflictMode {
 public abstract class SSFPanes {
   // The item lists (0-4): backpack, vendor and stash panes.
   public static func Count() -> Int32 = 5;
-  // Size of the remembered-state arrays: one slot per pane id (0-10). Only
+  // Size of the remembered-state arrays: one slot per pane id (0-13). Only
   // the panes with HasMemory use theirs.
-  public static func Slots() -> Int32 = 11;
+  public static func Slots() -> Int32 = 14;
 
-  // Panes with a remembered sort and filters: the item lists and the
-  // cyberware chooser.
+  // Panes with a remembered sort and filters: the item lists, the cyberware
+  // chooser, the inventory's item chooser and the messages.
   public static func HasMemory(pane: SSFPaneId) -> Bool {
     let i: Int32 = EnumInt(pane);
-    return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware);
+    return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware)
+      || i == EnumInt(SSFPaneId.ItemChooser) || i == EnumInt(SSFPaneId.Messages);
   }
 
   public static func IsCyberware(pane: SSFPaneId) -> Bool {
     return Equals(pane, SSFPaneId.Cyberware);
+  }
+
+  public static func IsMessages(pane: SSFPaneId) -> Bool {
+    return Equals(pane, SSFPaneId.Messages);
+  }
+
+  // Lists without a vanilla sort button: SSF draws its own and opens its own
+  // sort list (SSFSortIds.PaneOrdered).
+  public static func HasOwnSort(pane: SSFPaneId) -> Bool {
+    return Equals(pane, SSFPaneId.Cyberware) || Equals(pane, SSFPaneId.Messages);
   }
 
   // Codex and shards: lists of headers with collapsible entries.
@@ -95,6 +114,12 @@ public abstract class SSFPanes {
         return SSFViewKind.Shards;
       case SSFPaneId.Cyberware:
         return SSFViewKind.Cyberware;
+      case SSFPaneId.ItemChooser:
+        return SSFViewKind.ItemChooser;
+      case SSFPaneId.Wardrobe:
+        return SSFViewKind.Wardrobe;
+      case SSFPaneId.Messages:
+        return SSFViewKind.Messages;
       default:
         return SSFViewKind.Backpack;
     }
@@ -114,6 +139,10 @@ public abstract class SSFPanes {
         return "ss";
       case SSFPaneId.Cyberware:
         return "cw";
+      case SSFPaneId.ItemChooser:
+        return "ic";
+      case SSFPaneId.Messages:
+        return "ms";
       default:
         return "b";
     }
@@ -138,6 +167,12 @@ public abstract class SSFPanes {
     }
     if Equals(key, "cw") {
       return 10;
+    }
+    if Equals(key, "ic") {
+      return 11;
+    }
+    if Equals(key, "ms") {
+      return 13;
     }
     return -1;
   }
@@ -164,6 +199,12 @@ public abstract class SSFPanes {
         return "shards";
       case SSFPaneId.Cyberware:
         return "cyberware";
+      case SSFPaneId.ItemChooser:
+        return "item chooser";
+      case SSFPaneId.Wardrobe:
+        return "wardrobe";
+      case SSFPaneId.Messages:
+        return "messages";
       default:
         return "backpack";
     }
@@ -334,10 +375,12 @@ public abstract class SSFFacet {
 }
 
 // Which facets the filters panel shows for a pane, in which column, and the
-// column headers. Item lists: type, quality, state (Affordable only for the
-// vendor stock). Cyberware chooser (0.3.0): quality, state, availability;
-// the vendor-only entries (New, Owned, For sale, Affordable) only at a
-// ripperdoc. Pure; tests mirror it.
+// column headers. Item lists and the inventory's item chooser: type, quality,
+// state (Affordable only for the vendor stock). Cyberware chooser (0.3.0):
+// quality, state, availability; the vendor-only entries (New, Owned, For
+// sale, Affordable) only at a ripperdoc. Messages (0.4.0): Unread (bit 25,
+// a group of its own) and Quest (bit 18), so the two narrow together. Pure;
+// tests mirror it.
 public abstract class SSFFacetLayout {
   public static func Entries(pane: SSFPaneId, vendor: Bool, out indices: array<Int32>, out columns: array<Int32>) {
     ArrayClear(indices);
@@ -362,6 +405,11 @@ public abstract class SSFFacetLayout {
       }
       return;
     }
+    if SSFPanes.IsMessages(pane) {
+      SSFFacetLayout.Add(indices, columns, 25, 0);
+      SSFFacetLayout.Add(indices, columns, 18, 0);
+      return;
+    }
     let showAffordable: Bool = Equals(pane, SSFPaneId.VendorStock);
     let k: Int32 = 0;
     while k < 24 {
@@ -379,6 +427,9 @@ public abstract class SSFFacetLayout {
   }
 
   public static func Header(pane: SSFPaneId, column: Int32) -> String {
+    if SSFPanes.IsMessages(pane) {
+      return column == 0 ? "MESSAGES" : "";
+    }
     if SSFPanes.IsCyberware(pane) {
       switch column {
         case 0: return "QUALITY";
@@ -395,7 +446,24 @@ public abstract class SSFFacetLayout {
     return "";
   }
 
+  // The label of a facet in this pane's panel (the messages reuse two bits
+  // under their own names).
+  public static func Label(pane: SSFPaneId, index: Int32) -> String {
+    if SSFPanes.IsMessages(pane) {
+      if index == 25 {
+        return "Unread";
+      }
+      if index == 18 {
+        return "Quest";
+      }
+    }
+    return SSFFacet.Label(index);
+  }
+
   public static func Hint(pane: SSFPaneId) -> String {
+    if SSFPanes.IsMessages(pane) {
+      return "Both narrow the list (AND).";
+    }
     if SSFPanes.IsCyberware(pane) {
       return "Within quality, state and source: OR. Everything else narrows (AND).";
     }

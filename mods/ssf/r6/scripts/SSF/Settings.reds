@@ -42,7 +42,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Remember sort")
-  @runtimeProperty("ModSettings.description", "Restore the last SSF sort of each list (backpack, vendor and stash panes) when the menu opens. Global for all saves.")
+  @runtimeProperty("ModSettings.description", "Restore the last SSF sort of each list (backpack, vendor and stash panes, item chooser, cyberware, messages) when the menu opens. Global for all saves.")
   public let rememberSort: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -107,6 +107,24 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Search, sort and filters in the list of cyberware that opens when you pick a body slot (inventory Cyberware tab and ripperdocs).")
   public let cyberwareEnabled: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Item chooser")
+  @runtimeProperty("ModSettings.description", "Search, sort and filters in the inventory list that opens when you pick an equipment slot (weapons, clothing, quick slots).")
+  public let itemChooserEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Wardrobe")
+  @runtimeProperty("ModSettings.description", "Search box in the wardrobe's outfit editor; its sort list (hidden in the vanilla screen) is shown and sorts.")
+  public let wardrobeEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Messages")
+  @runtimeProperty("ModSettings.description", "Search (contact and thread title; with 'Search descriptions too' also the message texts), sort and filters in the phone messages list.")
+  public let messagesEnabled: Bool = true;
+
   // ---------------------------------------------------------------- Layout
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Layout")
@@ -154,7 +172,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
-  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash; Find-EX: crafting, journal, database, shards), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
+  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash, item chooser; Find-EX: crafting, journal, database, shards), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
   @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
   @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
   public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
@@ -192,6 +210,12 @@ public class SSFSettings {
         return this.shardsEnabled;
       case SSFViewKind.Cyberware:
         return this.cyberwareEnabled;
+      case SSFViewKind.ItemChooser:
+        return this.itemChooserEnabled;
+      case SSFViewKind.Wardrobe:
+        return this.wardrobeEnabled;
+      case SSFViewKind.Messages:
+        return this.messagesEnabled;
       default:
         return this.backpackEnabled;
     }
@@ -215,7 +239,7 @@ public class SSFConflictNote {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.displayName", "Clean Inventory detected")
-  @runtimeProperty("ModSettings.description", "Clean Inventory changes the backpack, vendor and stash screens too. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
+  @runtimeProperty("ModSettings.description", "Clean Inventory changes the backpack, vendor, stash and item chooser screens too. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
   public let detected: Bool = true;
 }
 

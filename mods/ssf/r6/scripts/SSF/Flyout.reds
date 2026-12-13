@@ -133,6 +133,9 @@ public class SSFFlyout extends inkCustomController {
 
   // Column header with the thin line vanilla menus put under section titles.
   private func MakeHeader(parent: ref<inkCompoundWidget>, text: String, column: Int32) {
+    if StrLen(text) == 0 {
+      return;
+    }
     let x: Float = 60.0 + Cast<Float>(column) * SSFFlyout.ColumnWidth();
     let t: ref<inkText> = this.Place(SSFInk.Text(parent, text, 38, n"MainColors.Red"), x, 118.0);
     t.BindProperty(n"fontStyle", n"MainColors.HeaderFontWeight");
@@ -189,7 +192,7 @@ public class SSFFlyout extends inkCustomController {
     tick.SetMargin(inkMargin(8.0, 8.0, 8.0, 8.0));
     item.tick = tick;
 
-    let label: ref<inkText> = SSFInk.Text(canvas, SSFFacet.Label(index), 36, SSFFlyout.OffColor());
+    let label: ref<inkText> = SSFInk.Text(canvas, SSFFacetLayout.Label(this.m_toolbar.GetPane().id, index), 36, SSFFlyout.OffColor());
     label.SetAnchor(inkEAnchor.CenterLeft);
     label.SetAnchorPoint(Vector2(0.0, 0.5));
     label.SetMargin(inkMargin(16.0 + SSFFlyout.BoxSize() + 20.0, 0.0, 0.0, 0.0));
@@ -334,7 +337,7 @@ public class SSFFlyout extends inkCustomController {
 }
 
 // SSF's sort list for panes without a vanilla sort button (the cyberware
-// chooser, 0.3.0): a column of entries under the toolbar's sort button, drawn
+// chooser, 0.3.0; the messages, 0.4.0): a column of entries under the toolbar's sort button, drawn
 // with the Filters panel's parts. The chosen entry is blue, the others red;
 // hover and pad focus show the row frame. Click, or D-pad / arrows and
 // confirm; back closes it (the toolbar turns "back" into its own close).
@@ -387,7 +390,7 @@ public class SSFSortList extends SSFFlyout {
       item.row = i;
       let y: Float = 5.0 + Cast<Float>(i) * SSFSortList.RowHeight();
       let canvas: ref<inkCanvas> = this.MakeRow(root, item, 5.0, y, this.m_width - 10.0, SSFSortList.RowHeight() - 4.0);
-      let label: ref<inkText> = SSFInk.Text(canvas, SSFSortIds.CyberwareLabel(this.m_ids[i], false), 34, SSFFlyout.OffColor());
+      let label: ref<inkText> = SSFInk.Text(canvas, SSFSortIds.PaneLabel(this.m_toolbar.GetPane().id, this.m_ids[i], false), 34, SSFFlyout.OffColor());
       label.SetAnchor(inkEAnchor.CenterLeft);
       label.SetAnchorPoint(Vector2(0.0, 0.5));
       label.SetMargin(inkMargin(26.0, 0.0, 0.0, 0.0));

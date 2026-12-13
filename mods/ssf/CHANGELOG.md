@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.4.0 (unreleased)
+
+The remaining planned list views of DESIGN.md (owner decision 1: SSF replaces Clean Inventory, Find-EX and FindMyRide,
+with a switch per screen; issue #15). Compile-checked with redscript 0.5.32 and 1.0.5 together with all other mods of
+this repository and Cyberware-EX 1.7.2; not yet tested in the game.
+
+- **Inventory item chooser** (the list that opens when you pick a weapon, clothing or quick slot): toolbar **Search >
+  Sort > Filters** with the count, as a row between the category buttons and the grid. The sort dropdown gets SSF's
+  entries (as in the backpack, re-added when the game rebuilds the list for weapons / other slots), the Filters panel
+  has type, quality and state. Remembered sort and filters (key `ic`). Steps aside like the backpack when Clean
+  Inventory is detected.
+- **Wardrobe** (outfit editor): search box in a new row above the slot's appearances; the vanilla sort button and list
+  (hidden in the vanilla layout) move into it and now sort (vanilla ignored the chosen mode): default order, new items,
+  name, quality, price. SSF swaps the grid's data view for its own subclass.
+- **Messages** (phone): search by contact name and thread title, with "Search descriptions too" also the message and
+  reply texts; SSF sort list (default, newest / oldest first, contact A-Z / Z-A); filters Unread and Quest. Remembered
+  sort and filters (key `ms`). SSF swaps the list's data view for its own subclass before the list is filled.
+- Keys blocked while typing on the new screens: item actions and holds, Tab comparison, category switch keys,
+  unequip of the chooser's slots, wardrobe equip / unequip and "delete set", sending a message reply, and "back"
+  (it clears the box instead).
+- **Not built: the vehicle call list** (hold V). It is a gameplay popup without a mouse cursor and with player input
+  listeners; a search box there cannot be focused by click or by Ctrl+F (the `UIMenu` actions do not fire in
+  gameplay) and typed keys would reach the player controls. It needs an in-game spike first (see DESIGN.md).
+- New sort key **last message** (ids 120 / 121); new per-screen switches Item chooser, Wardrobe, Messages (default on).
+  Remembered strings of 0.1.0 - 0.3.0 stay valid.
+- Tests: the new hooks are in the loop audit (leaf data-view code, guards first, setup and close wraps, view swaps,
+  row builders only read); 125 tests.
+
 ## 0.3.0 (unreleased)
 
 Owner request (issue #15): search and filters in the cyberware screen. Compile-checked with redscript 0.5.32 and

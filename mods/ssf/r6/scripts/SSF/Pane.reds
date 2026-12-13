@@ -71,6 +71,12 @@ public class SSFPane {
   private let m_cwSortWasEnabled: Bool;
   private let m_source: wref<ScriptableDataSource>;
   private let m_toolbar: wref<SSFToolbar>;
+  // 0.4.0: the inventory's item chooser and the wardrobe (CommonItemsGridView
+  // subclasses with vanilla sort modes), the messages (SSF's own view, own
+  // sort list) and the journal for the messages' text search.
+  private let m_gridView: wref<CommonItemsGridView>;
+  private let m_ownView: wref<ScriptableDataView>;
+  private let m_journal: wref<JournalManager>;
   // Nested lists (codex, shards): the levels (header groups) that have a
   // matching entry for the current search, and the entry counts. Rebuilt from
   // the source when the search changes or the source was replaced.
@@ -122,6 +128,52 @@ public class SSFPane {
     return p;
   }
 
+  // The inventory's item chooser (0.4.0): search, the extended vanilla sort
+  // list and filters, like the backpack. Remembered sort and filters are
+  // restored by the adapter (it owns the sort button).
+  public static func CreateChooser(view: ref<ItemModeGridView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(SSFPaneId.ItemChooser, view, source);
+    p.m_gridView = view;
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) && svc.GetSettings().rememberFilters {
+      p.query.facets = svc.RememberedMask(SSFPaneId.ItemChooser);
+    }
+    view.ssf_pane = p;
+    SSFDebug("attached to the item chooser list");
+    return p;
+  }
+
+  // The wardrobe's item grid (0.4.0): search; its vanilla sort list now
+  // sorts (SSFWardrobeDataView.SortItem). No filters, no memory.
+  public static func CreateWardrobe(view: ref<SSFWardrobeDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(SSFPaneId.Wardrobe, view, source);
+    p.m_gridView = view;
+    view.ssf_pane = p;
+    SSFDebug("attached to the wardrobe list");
+    return p;
+  }
+
+  // The messages (0.4.0): search (contact and thread title; message texts
+  // with "Search descriptions too"), SSF's own sort list and two filters.
+  public static func CreateMessages(view: ref<SSFMessagesDataView>, source: ref<ScriptableDataSource>, journal: ref<JournalManager>) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(SSFPaneId.Messages, view, source);
+    p.m_ownView = view;
+    p.m_journal = journal;
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) {
+      let s: ref<SSFSettings> = svc.GetSettings();
+      if s.rememberFilters {
+        p.query.facets = svc.RememberedMask(SSFPaneId.Messages);
+      }
+      if s.rememberSort {
+        p.query.SetSortId(svc.RememberedSort(SSFPaneId.Messages));
+      }
+    }
+    view.ssf_pane = p;
+    SSFDebug("attached to the messages list");
+    return p;
+  }
+
   // A text list (crafting, journal, database, shards): search only. The
   // caller stores the pane on its data view's own ssf_pane field.
   public static func CreateText(id: SSFPaneId, view: ref<ScriptableDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
@@ -152,14 +204,40 @@ public class SSFPane {
     return SSFPanes.IsCyberware(this.id);
   }
 
-  // Lists with the Filters panel: the item lists and the cyberware chooser.
-  public func HasFilters() -> Bool {
-    return this.IsItemList() || this.IsCyberware();
+  // The item chooser and the wardrobe (vanilla sort modes on a
+  // CommonItemsGridView).
+  public func IsGridList() -> Bool {
+    return IsDefined(this.m_gridView);
   }
 
-  // The cyberware chooser has no vanilla sort button: the toolbar draws one.
+  public func IsMessages() -> Bool {
+    return SSFPanes.IsMessages(this.id);
+  }
+
+  // Crafting, journal, database, shards: search only, re-sorted after a
+  // filter pass like vanilla does.
+  public func IsTextList() -> Bool {
+    return !this.IsItemList() && !this.IsCyberware() && !this.IsGridList() && !this.IsMessages();
+  }
+
+  // Lists with the Filters panel: the item lists, the cyberware chooser, the
+  // item chooser and the messages (not the wardrobe and the text lists).
+  public func HasFilters() -> Bool {
+    return this.IsItemList() || this.IsCyberware() || this.IsMessages()
+      || Equals(this.id, SSFPaneId.ItemChooser);
+  }
+
+  // No vanilla sort button (cyberware chooser, messages): the toolbar draws one.
   public func OwnSort() -> Bool {
-    return this.IsCyberware();
+    return SSFPanes.HasOwnSort(this.id);
+  }
+
+  public func GetJournal() -> wref<JournalManager> {
+    return this.m_journal;
+  }
+
+  public func GetGridView() -> wref<CommonItemsGridView> {
+    return this.m_gridView;
   }
 
   public func GetPlayer() -> wref<GameObject> {
@@ -206,16 +284,22 @@ public class SSFPane {
     return ArrayContains(this.m_levels, level);
   }
 
-  // Facets first (cheap bit test), then the text tokens.
+  // Facets first (cheap bit test), then the text tokens. Rows with a
+  // UIInventoryItem (backpack, vendor, stash) or only InventoryItemData (item
+  // chooser, wardrobe; 0.4.0).
   public func Accept(w: ref<WrappedInventoryItemData>) -> Bool {
-    if !IsDefined(w) || !IsDefined(w.Item) {
+    if !IsDefined(w) {
+      return true;
+    }
+    let hasItem: Bool = IsDefined(w.Item);
+    if !hasItem && InventoryItemData.IsEmpty(w.ItemData) {
       return true;
     }
     let row: ref<SSFRow> = SSFRowBuilder.Get(w, this);
     if this.query.facets != 0 {
       let bits: Int32 = row.staticBits;
       if (this.query.facets & SSFFacet.VolatileMask()) != 0 {
-        bits = bits | SSFPane.VolatileBits(w);
+        bits = bits | (hasItem ? SSFPane.VolatileBits(w) : SSFPane.VolatileDataBits(w));
       }
       if !SSFFacet.Pass(this.query.facets, bits) {
         return false;
@@ -235,6 +319,34 @@ public class SSFPane {
       return false;
     }
     return this.query.MatchText(row.search);
+  }
+
+  // Messages: everything is in the row (the list is rebuilt with new
+  // objects when it changes).
+  public func AcceptMessage(c: ref<ContactData>) -> Bool {
+    if !IsDefined(c) {
+      return true;
+    }
+    let row: ref<SSFRow> = SSFMessageRows.Get(c, this);
+    if this.query.facets != 0 && !SSFFacet.Pass(this.query.facets, row.staticBits) {
+      return false;
+    }
+    return this.query.MatchText(row.search);
+  }
+
+  // Item chooser / wardrobe rows: the wrapper's flags and the item data.
+  public static func VolatileDataBits(w: ref<WrappedInventoryItemData>) -> Int32 {
+    let bits: Int32 = SSFFacet.Affordable();
+    if InventoryItemData.IsEquipped(w.ItemData) {
+      bits = bits | SSFFacet.Equipped();
+    }
+    if w.IsPlayerFavourite {
+      bits = bits | SSFFacet.Favourite();
+    }
+    if w.IsNew || InventoryItemData.IsNew(w.ItemData) {
+      bits = bits | SSFFacet.New();
+    }
+    return bits;
   }
 
   public static func VolatileBits(w: ref<WrappedInventoryItemData>) -> Int32 {
@@ -322,7 +434,7 @@ public class SSFPane {
     }
     this.m_applying = true;
     view.Filter();
-    if !this.IsItemList() && !this.IsCyberware() {
+    if this.IsTextList() {
       let wasSorting: Bool = view.IsSortingEnabled();
       if !wasSorting {
         view.EnableSorting();
@@ -344,6 +456,14 @@ public class SSFPane {
       this.ApplyCyberwareSort();
       return;
     }
+    if this.IsMessages() {
+      this.ApplyOwnSort();
+      return;
+    }
+    if this.IsGridList() {
+      this.ApplyGridSort();
+      return;
+    }
     let view: ref<BackpackDataView> = this.m_itemView;
     if !IsDefined(view) || this.IsBusy() {
       return;
@@ -351,6 +471,39 @@ public class SSFPane {
     this.m_applying = true;
     view.SetSortMode(view.GetSortMode());
     this.m_applying = false;
+  }
+
+  // Item chooser and wardrobe: vanilla's own re-sort (CommonItemsGridView.
+  // SetSortMode enables sorting for the call when it is off).
+  public func ApplyGridSort() {
+    let view: ref<CommonItemsGridView> = this.m_gridView;
+    if !IsDefined(view) || this.IsBusy() {
+      return;
+    }
+    this.m_applying = true;
+    view.SetSortMode(view.GetSortMode());
+    this.m_applying = false;
+  }
+
+  // Messages: vanilla sorts the list once when it is filled and then turns
+  // sorting off. SSF sorts once the same way (SSFMessagesDataView.SortItem
+  // gives SSF's order or, for "Default", vanilla's) and restores the switch.
+  public func ApplyOwnSort() {
+    let view: ref<ScriptableDataView> = this.m_ownView;
+    if !IsDefined(view) || this.IsBusy() {
+      return;
+    }
+    this.m_applying = true;
+    let wasSorting: Bool = view.IsSortingEnabled();
+    if !wasSorting {
+      view.EnableSorting();
+    }
+    view.Sort();
+    if !wasSorting {
+      view.DisableSorting();
+    }
+    this.m_applying = false;
+    this.countDirty = true;
   }
 
   // The chooser's plain data view has no sort modes: an SSF sort switches the
