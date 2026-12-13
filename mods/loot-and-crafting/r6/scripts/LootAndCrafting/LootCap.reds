@@ -25,6 +25,16 @@
 // Freeze rules: each hook handles one item (the drop object at most 8), reads
 // settings, never writes them; the holder hooks return after two cheap checks
 // for anything that is not a weapon or a quickhack.
+//
+// Thread safety (0.4.4, issue #19): ItemAddedEvent callbacks and the drop
+// object's attach may run on the game's worker threads, several at once, and
+// the cap and swap build the system's lazy recipe and progression indexes. So
+// the holder hooks only check the item's type and hand the holder's ID and the
+// item over (Handoff.reds); the cap or swap runs one frame later, still before
+// anyone can open the holder. The breach bonus hook must decide at once: it
+// only reads the settings and the progression index the game thread built
+// (vanilla reward while the index does not exist yet, i.e. in the first
+// seconds after a load before any loot).
 
 module LootAndCrafting
 
@@ -105,7 +115,29 @@ public func LACSwapQuickhack(holder: wref<GameObject>, data: wref<gameItemData>,
   return true;
 }
 
-// One item entered a loot holder (container, loot bag, dead NPC).
+// Hook side of the holder hooks: only weapons and quickhack items with a
+// switch on are handed over; nothing is written here.
+public func LACHandHolderAdd(holder: ref<GameObject>, id: ItemID) {
+  if !IsDefined(holder) || !ItemID.IsValid(id) {
+    return;
+  }
+  let sys: ref<LACSystem> = LACSystem.Get(holder.GetGame());
+  if !IsDefined(sys) {
+    return;
+  }
+  let s: ref<LACSettings> = sys.HookSettings();
+  if !IsDefined(s) {
+    return;
+  }
+  let weapon: Bool = s.lootTierCap && RPGManager.IsItemWeapon(id);
+  let program: Bool = s.quickhackRecipes && Equals(RPGManager.GetItemType(id), gamedataItemType.Prt_Program);
+  if weapon || program {
+    LACHand(holder.GetGame(), LACHandOp.HolderAdd, holder.GetEntityID(), id, false, 0.0);
+  }
+}
+
+// One item entered a loot holder (container, loot bag, dead NPC); from the
+// hand-over callback (game thread).
 public func LACOnLootHolderAdd(holder: wref<GameObject>, id: ItemID) {
   if !IsDefined(holder) || !ItemID.IsValid(id) {
     return;
@@ -130,7 +162,7 @@ public func LACOnLootHolderAdd(holder: wref<GameObject>, id: ItemID) {
 @wrapMethod(gameLootContainerBase)
 protected cb func OnItemAddedEvent(evt: ref<ItemAddedEvent>) -> Bool {
   if IsDefined(evt) {
-    LACOnLootHolderAdd(this, evt.itemID);
+    LACHandHolderAdd(this, evt.itemID);
   }
   return wrappedMethod(evt);
 }
@@ -138,7 +170,7 @@ protected cb func OnItemAddedEvent(evt: ref<ItemAddedEvent>) -> Bool {
 @wrapMethod(gameLootBag)
 protected cb func OnItemAddedEvent(evt: ref<ItemAddedEvent>) -> Bool {
   if IsDefined(evt) {
-    LACOnLootHolderAdd(this, evt.itemID);
+    LACHandHolderAdd(this, evt.itemID);
   }
   return wrappedMethod(evt);
 }
@@ -148,26 +180,38 @@ protected cb func OnItemAddedEvent(evt: ref<ItemAddedEvent>) -> Bool {
 @wrapMethod(ScriptedPuppet)
 protected cb func OnItemAddedEvent(evt: ref<ItemAddedEvent>) -> Bool {
   if IsDefined(evt) && !this.IsPlayer() && (this.IsDead() || ScriptedPuppet.IsDefeated(this)) {
-    LACOnLootHolderAdd(this, evt.itemID);
+    LACHandHolderAdd(this, evt.itemID);
   }
   return wrappedMethod(evt);
 }
 
 // A dropped weapon (an NPC's weapon when it dies): its item is already inside
-// when the drop object attaches. Idempotent (a capped weapon is Epic+).
+// when the drop object attaches. Idempotent (a capped weapon is Epic+). The
+// attach only hands the drop object's ID over; the cap runs next frame.
 @wrapMethod(gameItemDropObject)
 protected cb func OnGameAttached() -> Bool {
   let sys: ref<LACSystem> = LACSystem.Get(this.GetGame());
-  if IsDefined(sys) && sys.GetSettings().lootTierCap {
-    let items: array<wref<gameItemData>>;
-    GameInstance.GetTransactionSystem(this.GetGame()).GetItemList(this, items);
-    let i: Int32 = 0;
-    while i < ArraySize(items) && i < 8 {
-      LACCapLootWeapon(this, items[i], sys.GetSettings(), sys);
-      i += 1;
+  if IsDefined(sys) {
+    let s: ref<LACSettings> = sys.HookSettings();
+    if IsDefined(s) && s.lootTierCap {
+      LACHand(this.GetGame(), LACHandOp.DropAttached, this.GetEntityID(), ItemID.None(), false, 0.0);
     }
   }
   return wrappedMethod();
+}
+
+// Hand-over side of the drop object's attach (game thread).
+public func LACCapDropObject(drop: ref<GameObject>, sys: ref<LACSystem>) {
+  if !IsDefined(drop) || !IsDefined(sys) || !sys.GetSettings().lootTierCap {
+    return;
+  }
+  let items: array<wref<gameItemData>>;
+  GameInstance.GetTransactionSystem(drop.GetGame()).GetItemList(drop, items);
+  let i: Int32 = 0;
+  while i < ArraySize(items) && i < 8 {
+    LACCapLootWeapon(drop, items[i], sys.GetSettings(), sys);
+    i += 1;
+  }
 }
 
 // Access-point breach bonus: the recipe of the same tier instead of the
@@ -176,12 +220,18 @@ protected cb func OnGameAttached() -> Bool {
 @wrapMethod(AccessPointControllerPS)
 private final func AddHackReward(TS: ref<TransactionSystem>, itemTweakID: TweakDBID, opt amount: Uint32) {
   let sys: ref<LACSystem> = LACSystem.Get(this.GetGameInstance());
-  if !IsDefined(sys) || !sys.GetSettings().quickhackRecipes || amount == 0u
-      || !sys.Progression().IsPlayerQuickhack(itemTweakID) {
+  let s: ref<LACSettings>;
+  let index: ref<LACProgressionIndex>;
+  if IsDefined(sys) {
+    s = sys.HookSettings();
+    index = sys.HookProgression();
+  }
+  if !IsDefined(s) || !s.quickhackRecipes || amount == 0u || !IsDefined(index)
+      || !index.IsPlayerQuickhack(itemTweakID) {
     wrappedMethod(TS, itemTweakID, amount);
     return;
   }
-  let recipe: TweakDBID = sys.Progression().QuickhackRecipe(itemTweakID, false);
+  let recipe: TweakDBID = index.QuickhackRecipe(itemTweakID, false);
   if TDBID.IsValid(recipe) && !LACRecipeKnown(this.GetGameInstance(), recipe) {
     sys.Debug("breach bonus: recipe instead of " + TDBID.ToStringDEBUG(itemTweakID));
     wrappedMethod(TS, recipe, amount);

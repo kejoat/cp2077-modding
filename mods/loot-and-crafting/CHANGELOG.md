@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.4.4 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- Lead from issue #19: the loot holders' `ItemAddedEvent` callbacks (containers, loot bags, dead NPCs), the drop
+  object's attach, the player's item-added event and the player's attach may run on worker threads, several at once.
+  They grew the pickup queue and built the lazy recipe and progression indexes right there. Now they only check the
+  settings and the item type and hand the holder's ID and the item to a callback of their own (`Handoff.reds`); the
+  cap, the quickhack swap and the pickup queue run there, one frame later (still before the holder can be opened; the
+  pickup keeps the time of the add for the loot window).
+- The breach bonus hook (`AddHackReward`) must decide at once: it reads the settings and the progression index
+  without creating them. The index is built on the game thread (first loot, or the session scan 5 s after a load);
+  before that a breach gives the vanilla reward.
+- New `tests/test_thread_audit.py`. Session start line says `loaded v0.4.4`.
+
 ## 0.4.3 (unreleased)
 
 Crafted Legendary weapons can be upgraded (owner decision 2026-12-13, issue #12). Compile-checked; not yet tested in

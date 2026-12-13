@@ -118,7 +118,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.3 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.4 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -141,6 +141,22 @@ public class LACSystem extends ScriptableSystem {
       this.m_settings = LACSettings.Create();
     }
     return this.m_settings;
+  }
+
+  // ---- read by the hooks (worker threads, 0.4.4): plain reads only, nothing
+  //      created or written ----
+
+  public func HookSettings() -> ref<LACSettings> {
+    return this.m_settings;
+  }
+
+  // The progression index once the game thread built it (null before).
+  public func HookProgression() -> ref<LACProgressionIndex> {
+    return this.m_progression;
+  }
+
+  public func HookNow() -> Float {
+    return this.Now();
   }
 
   public func IsOtherScrapperInstalled() -> Bool {
@@ -202,7 +218,7 @@ public class LACSystem extends ScriptableSystem {
       + IntToString(prices) + ", License to Chrome flats changed " + IntToString(boosts));
   }
 
-  // Called from PlayerPuppet.OnGameAttached (Pickup.reds).
+  // PlayerPuppet.OnGameAttached, through the hand-over (Hooks.reds, Handoff.reds).
   public func OnPlayerAttached(player: ref<PlayerPuppet>) {
     this.m_lastLootTime = -1.0;
     ArrayClear(this.m_queue);
@@ -223,23 +239,23 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastBreachTime = this.Now();
   }
 
-  // Called after vanilla handled the add. Must stay cheap: most adds return
-  // after one type lookup.
-  public func OnItemAdded(player: ref<PlayerPuppet>, evt: ref<ItemAddedEvent>) {
-    let id: ItemID = evt.itemID;
+  // Called after vanilla handled the add, through the hand-over (next frame;
+  // `time` is the time of the add). Must stay cheap: most adds return after
+  // one type lookup.
+  public func OnItemAdded(player: ref<PlayerPuppet>, id: ItemID, silent: Bool, time: Float) {
     if !ItemID.IsValid(id) {
       return;
     }
     let s: ref<LACSettings> = this.GetSettings();
     if s.swapQuestPing && ItemID.GetTDBID(id) == LACQuestPingID() {
-      this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Swap, LACClass.None);
+      this.Enqueue(id, silent, LACPendingKind.Swap, LACClass.None, time);
       return;
     }
     // 0.4.0 fallback: a looted Legendary weapon or a looted / breach quickhack
     // that no loot holder hook saw (decided in Flush, after the loot window).
     if (s.lootTierCap && RPGManager.IsItemWeapon(id))
         || (s.quickhackRecipes && this.Progression().IsPlayerQuickhack(ItemID.GetTDBID(id))) {
-      this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Progression, LACClass.None);
+      this.Enqueue(id, silent, LACPendingKind.Progression, LACClass.None, time);
     }
     if this.m_otherScrapper {
       return;
@@ -248,13 +264,13 @@ public class LACSystem extends ScriptableSystem {
     if Equals(c, LACClass.None) || s.MaxFor(c) <= 0 {
       return;
     }
-    this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Scrap, c);
+    this.Enqueue(id, silent, LACPendingKind.Scrap, c, time);
   }
 
-  private func Enqueue(id: ItemID, silent: Bool, kind: LACPendingKind, c: LACClass) {
+  private func Enqueue(id: ItemID, silent: Bool, kind: LACPendingKind, c: LACClass, time: Float) {
     let p: ref<LACPending> = new LACPending();
     p.itemID = id;
-    p.time = this.Now();
+    p.time = time;
     p.silent = silent;
     p.kind = kind;
     p.cls = c;
@@ -390,6 +406,11 @@ public class LACSystem extends ScriptableSystem {
       return;
     }
     let s: ref<LACSettings> = this.GetSettings();
+    // 0.4.4: the breach-bonus hook (a worker-thread hook) only reads the
+    // progression index; it is built here on the game thread at the latest.
+    if s.quickhackRecipes {
+      this.Progression();
+    }
     // Facts are certainly restored by now; re-check the quest tags.
     LACApplyQuestTags(this, player);
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.GetGameInstance());
