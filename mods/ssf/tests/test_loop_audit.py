@@ -515,5 +515,17 @@ class SafeStartTests(unittest.TestCase):
         self.assertIn("PeekSettings()", body_of("SortMenu.reds", "Label"))
 
 
+
+class DebugLogRateTests(unittest.TestCase):
+    """0.4.5: a held key raised one blocked-input event per frame; the debug log coalesces the repeats."""
+
+    def test_blocked_input_is_coalesced(self):
+        self.assertIn("this.DebugBlocked(where)", body_of("Service.reds", "SwallowPointer"))
+        self.assertNotIn('SSFDebug("blocked input in " + where)', body_of("Service.reds", "SwallowPointer"))
+        body = body_of("Service.reds", "DebugBlocked")
+        self.assertIn("this.m_blockedRepeats < 100", body)
+        self.assertLess(body.index("this.m_blockedRepeats += 1"), body.index("SSFDebug("))
+
+
 if __name__ == "__main__":
     unittest.main()

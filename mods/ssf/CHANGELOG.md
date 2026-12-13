@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.4.5 (unreleased)
+
+Log audit (owner report of a slowdown while scanning; SSF is not involved there, its hooks are menu-only).
+Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- **Debug log: blocked inputs are coalesced.** While typing in the search box, a held key or mouse button raised one
+  "blocked input" event per frame, and each one was a log line (up to 243 lines in one second in the owner's log).
+  Repeats of the same place are now counted and written as one line (`...: N more`) when the place changes or after
+  100 repeats. Only the debug log changes; the input handling is the same.
+
 ## 0.4.4 (unreleased)
 
 Owner report (issue #15, screenshot): in the journal the search box slid under the tab row's [D] hint and the counter

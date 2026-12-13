@@ -111,13 +111,19 @@ public class SSFService extends ScriptableService {
   private let m_armed: Bool;
   private let m_inSetup: Bool;
   private let m_inGuard: Bool;
+  // Debug log of blocked inputs (0.4.5): a hold or key repeat raised one event
+  // per frame (225 lines in one second in the owner's log); repeats of the same
+  // place are counted and written as one line when the place changes or every
+  // 100 repeats.
+  private let m_blockedWhere: String;
+  private let m_blockedRepeats: Int32;
   private let m_toolbars: array<ref<SSFToolbar>>;
   private let m_typing: wref<SSFToolbar>;
   private let m_flyout: wref<SSFToolbar>;
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.4.4";
+  public static func Version() -> String = "0.4.5";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -503,6 +509,21 @@ public class SSFService extends ScriptableService {
     return this.m_inGuard || ArraySize(this.m_toolbars) == 0;
   }
 
+  private func DebugBlocked(where: String) {
+    if Equals(where, this.m_blockedWhere) && this.m_blockedRepeats < 100 {
+      this.m_blockedRepeats += 1;
+      return;
+    }
+    if this.m_blockedRepeats > 0 {
+      SSFDebug("blocked input in " + this.m_blockedWhere + ": " + IntToString(this.m_blockedRepeats) + " more");
+    }
+    this.m_blockedRepeats = 0;
+    if !Equals(where, this.m_blockedWhere) {
+      this.m_blockedWhere = where;
+      SSFDebug("blocked input in " + where);
+    }
+  }
+
   public func SwallowPointer(evt: ref<inkPointerEvent>, where: String, isRelease: Bool) -> Bool {
     if this.GuardIdle() {
       return false;
@@ -522,7 +543,7 @@ public class SSFService extends ScriptableService {
       if isRelease && IsDefined(evt) && evt.IsAction(n"back") {
         t.RequestEscape();
       }
-      SSFDebug("blocked input in " + where);
+      this.DebugBlocked(where);
     }
     this.m_inGuard = false;
     return swallow;
