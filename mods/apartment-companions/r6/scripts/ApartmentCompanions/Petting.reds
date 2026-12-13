@@ -388,14 +388,15 @@ public class ApcoPetting extends IScriptable {
   }
 }
 
-// Nibbles streams in with V's apartment; only the record is compared here.
+// Nibbles streams in with V's apartment; only the record is compared here,
+// the reference is kept by the hand-over callback (0.2.2, Handoff.reds).
 @wrapMethod(NPCPuppet)
 protected cb func OnGameAttached() -> Bool {
   let result: Bool = wrappedMethod();
   if this.GetRecordID() == ApcoPetting.CatRecord() {
     let sys: ref<ApcoSystem> = ApcoSystem.Get(this.GetGame());
     if IsDefined(sys) {
-      sys.OnCatAttached(this);
+      ApcoHand(this.GetGame(), ApcoHandOp.CatAttached, this.GetEntityID());
     }
   }
   return result;

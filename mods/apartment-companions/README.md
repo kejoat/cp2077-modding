@@ -7,7 +7,7 @@ for the iguana egg, status and "what to do next" hints for the iguana and for Ni
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
 through **Mod Settings**.
 
-Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.** Petting has no animation yet (see "Known limits" and "Planned").
 
 ## Features

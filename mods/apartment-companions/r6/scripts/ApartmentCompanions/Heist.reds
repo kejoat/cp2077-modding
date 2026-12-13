@@ -6,6 +6,11 @@
 // gameLootSlot -> gameLootContainerBase in the game's RTTI). These hooks
 // report every loot container that attaches or gets its items while "The
 // Heist" runs; ApcoSystem keeps the one that holds the egg.
+//
+// Thread safety (0.2.2, issue #19): attaches and container events may run on
+// the game's worker threads, so the hooks only read the setting and the quest
+// fact and hand the container's ID over (Handoff.reds); the system checks it
+// and keeps it next frame.
 
 module ApartmentCompanions
 
@@ -25,9 +30,17 @@ protected cb func OnInventoryFilledEvent(evt: ref<ContainerFilledEvent>) -> Bool
 
 public func ApcoReportLootContainer(container: ref<gameLootContainerBase>) {
   let sys: ref<ApcoSystem> = ApcoSystem.Get(container.GetGame());
-  if IsDefined(sys) {
-    sys.OnLootContainerReady(container);
+  if !IsDefined(sys) {
+    return;
   }
+  let s: ref<ApcoSettings> = sys.GetSettings();
+  if !IsDefined(s) || !s.iguanaEnabled {
+    return;
+  }
+  if GameInstance.GetQuestsSystem(container.GetGame()).GetFact(n"q005_active") <= 0 {
+    return;
+  }
+  ApcoHand(container.GetGame(), ApcoHandOp.ContainerReady, container.GetEntityID());
 }
 
 // Quest mark and loot glow, the same calls the game makes for containers with

@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- The loot container hooks (attach, filled), Nibbles' attach, the player's spawn event and the egg fact listener may
+  run on worker threads. They kept references (egg container, cat, player) and reset the message queue right there.
+  Now they only read the setting and the quest fact and hand the object's ID to a callback of their own
+  (`Handoff.reds`); the system keeps the reference and does its work there, one frame later.
+- New `tests/test_thread_audit.py`: these hooks only hand over; the system's entry points run only from the callback.
+- Session start line says `loaded v0.2.2`.
+
 ## 0.2.1 (unreleased)
 
 - Fix (found while tracing issue #22): while an egg was incubating, the status row text showed minutes, so it changed

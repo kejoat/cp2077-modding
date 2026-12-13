@@ -72,7 +72,7 @@ public class ApcoSystem extends ScriptableSystem {
     ApcoRegisterChangeListener(this);
     this.m_petting = new ApcoPetting();
     this.m_petting.Init(this);
-    ApcoDebug(this.m_settings, "loaded v0.2.1 (session start)");
+    ApcoDebug(this.m_settings, "loaded v0.2.2 (session start)");
   }
 
   public func OnDetach() {
@@ -98,8 +98,8 @@ public class ApcoSystem extends ScriptableSystem {
     return this.m_catAdopted;
   }
 
-  // From the NPCPuppet hook in Petting.reds (also before a player exists:
-  // only the reference is kept).
+  // From the NPCPuppet hook in Petting.reds, through the hand-over (also
+  // before a player exists: only the reference is kept).
   public func OnCatAttached(cat: ref<NPCPuppet>) {
     this.m_cat = cat;
   }
@@ -224,8 +224,17 @@ public class ApcoSystem extends ScriptableSystem {
   }
 
   // Fact listener: records the placement time without waiting for the poll.
+  // Quest facts can change on any thread: only the value is checked here, the
+  // state is read and written in the hand-over callback (0.2.2).
   public func OnEggPlacedFact(value: Int32) {
-    if value > 0 && IsDefined(this.m_player) {
+    if value > 0 {
+      let none: EntityID;
+      ApcoHand(this.GetGameInstance(), ApcoHandOp.EggPlaced, none);
+    }
+  }
+
+  public func OnEggPlaced() {
+    if IsDefined(this.m_player) {
       this.ReadState();
       this.TrackEgg();
     }
@@ -323,7 +332,7 @@ public class ApcoSystem extends ScriptableSystem {
 
   // ------------------------------------------------------------------ heist
 
-  // Called from the loot container hooks (Heist.reds).
+  // From the loot container hooks (Heist.reds), through the hand-over.
   public func OnLootContainerReady(container: ref<gameLootContainerBase>) {
     if !IsDefined(container) || !IsDefined(this.m_settings) || !this.m_settings.iguanaEnabled {
       return;
@@ -519,7 +528,7 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
   let result: Bool = wrappedMethod(evt);
   let sys: ref<ApcoSystem> = ApcoSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerReady(this);
+    ApcoHand(this.GetGame(), ApcoHandOp.PlayerReady, this.GetEntityID());
   }
   return result;
 }
