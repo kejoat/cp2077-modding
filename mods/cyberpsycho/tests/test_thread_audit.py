@@ -172,7 +172,9 @@ UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "Qui
                    # v0.2.0 Quick Access: the inventory screen, its item mode and its UI data manager
                    "gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2",
                    # v0.2.1: the inventory's gear cell (icon / name of our cells)
-                   "InventoryWeaponDisplayController"}
+                   "InventoryWeaponDisplayController",
+                   # v0.2.4: every item display (ink logic controller): the empty-cell icon of our cells
+                   "InventoryItemDisplayController"}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -252,7 +254,7 @@ class QuickslotThreadTests(unittest.TestCase):
         found = {(cls, name) for f, cls, name in wraps() if f == "InventoryQuickAccess.reds"}
         self.assertEqual({cls for cls, _ in found},
                          {"gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2",
-                          "InventoryWeaponDisplayController"})
+                          "InventoryWeaponDisplayController", "InventoryItemDisplayController"})
         # the display hook only reads
         body = wrap_body("InventoryQuickAccess.reds", "InventoryDataManagerV2", "GetEquippedItemIdInArea")
         self.assertIsNone(SHARED_WRITE.search(body))

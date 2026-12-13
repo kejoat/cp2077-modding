@@ -401,13 +401,15 @@ public class CyberpsychoSystem extends ScriptableSystem {
   // restored one shows again.
   private func RefreshAbilityCells() {
     let s: ref<CPSettings> = this.m_settings;
-    let state: Int32 = (s.osKeyRemoveOverclock ? 1 : 0) + (s.osKeyRemoveBerserk ? 2 : 0);
+    // v0.2.4: the own keys count too (a removed ability's cell shows only
+    // while its own key is set, with that key as its label).
+    let state: Int32 = CPOsKey.CellState(s);
     if state == this.m_osKeyState {
       return;
     }
     let first: Bool = this.m_osKeyState < 0;
     this.m_osKeyState = state;
-    if first && state == 0 {
+    if first && !CPOsKey.Filtering(s) {
       return;
     }
     let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Hotkeys);
@@ -415,7 +417,9 @@ public class CyberpsychoSystem extends ScriptableSystem {
       bb.SetVariant(GetAllBlackboardDefs().UI_Hotkeys.ModifiedHotkey, ToVariant(EHotkey.LBRB), true);
     }
     CPLog("ability key: Overclock " + (s.osKeyRemoveOverclock ? "removed" : "on it") + ", Berserk "
-      + (s.osKeyRemoveBerserk ? "removed" : "on it") + " (HUD cells refreshed)");
+      + (s.osKeyRemoveBerserk ? "removed" : "on it") + "; own keys Overclock "
+      + CPLogic.KeyLabel(EnumValueToString("EInputKey", Cast<Int64>(EnumInt(s.cyberpsychoOverclockKey)))) + ", Berserk "
+      + CPLogic.KeyLabel(EnumValueToString("EInputKey", Cast<Int64>(EnumInt(s.cyberpsychoBerserkKey)))) + " (HUD cells refreshed)");
   }
 
   private func UnregisterQuickslots() {

@@ -4,11 +4,11 @@
 
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
-together with a melee arm, switching between several melee arms, up to eight extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
+together with a melee arm, switching between several melee arms, up to six extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.4, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -23,8 +23,11 @@ fixes assigning through those cells (picks went to the game's grenade cell), lay
 Cyberware section, makes the HUD cells match the game's, uses 5 to 0 as default keys, can hide the faceplate cell
 without a faceplate and keeps the crosshair during Berserk with a gun; 0.2.2 switches between several melee arms
 (arm key 4 again, or an own key); 0.2.3 fixes skeleton slots 4 to 7 with License to Chrome (the screen waited for
-the boost) and keeps the full HUD during Berserk with ranged weapons allowed. 0.1.2 to 0.2.3 are **not yet tested in
-the game** (0.2.0 partly: see Known limits).
+the boost) and keeps the full HUD during Berserk with ranged weapons allowed; 0.2.4 puts a skeleton (or any) cyberware
+into the cell you clicked, limits the quickslots to six on 5 to 0 (old stored keys are moved once), adds filter
+buttons and Optical Camo to the slot chooser, drops the OS abilities from the slots, fires the Projectile Launcher
+from its slot at once, fixes the item icons in the HUD cells and adds a choice of empty-cell icons. 0.1.2 to 0.2.4 are
+**not yet tested in the game** (0.2.0 to 0.2.3 partly: see Known limits).
 
 ## Features
 
@@ -45,9 +48,10 @@ the game** (0.2.0 partly: see Known limits).
 - **Insta-swap:** equip, swap and unequip cyberware for free in the inventory's Cyberware tab, anywhere, but not in
   combat. Requirements (capacity, level, perks) stay.
 - **Ability key** (0.1.9, optional): take Overclock and/or Berserk off the ability key (E), so E is the Sandevistan
-  only; both then work through a quickslot or their own key (Num 3 / Num 4 by default).
-- **Quickslots** (0.1.7, native cells since 0.2.0): up to 8 own slots, each with its own key (5, 6, 7, 8, 9, 0,
-  Num 1, Num 2 by default), its own cell in the inventory's **Quick Access** panel after the game's grenade cell
+  only; both then work through their own keys (unassigned by default since 0.2.4: set them in Mod Settings; a removed
+  ability's HUD cell shows only while its key is set).
+- **Quickslots** (0.1.7, native cells since 0.2.0): up to 6 own slots, each with its own key (5, 6, 7, 8, 9, 0
+  by default), its own cell in the inventory's **Quick Access** panel after the game's grenade cell
   (click it and pick the item in the game's own list, like for the game's cells) and its own cell in a row on the HUD
   next to the game's quickslots (the game's item display: icon, count or charges; recharge bar, key, and the game's
   colours for ready / not available / active). See "Quickslots" below for assigning and using.
@@ -80,7 +84,7 @@ the game** (0.2.0 partly: see Known limits).
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
 | RED4ext | 1.31.1 (on 2.51: a build with the 2.51 fix) | Needed by TweakXL, Mod Settings and Input Loader |
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
-| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap (`r6/tweaks`) |
+| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap and adds one icon record (`r6/tweaks`) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
 | Input Loader | 0.2.6 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
@@ -226,28 +230,32 @@ slots 4 to 7 too (see Known limits).
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | **on** | Needs Input Loader |
-| Number of slots | **4** | 1 to 8 slots and keys |
+| Number of slots | **4** | 1 to 6 slots and keys (0.2.4: at most six) |
 | Cells in the inventory | **on** | The slots as extra cells in the inventory's Quick Access panel, after the game's healing and grenade cells. Off: no extra cells (and the game's layout). Read when the inventory opens |
 | Cells per row in the inventory | **4** | 2 to 9: cells side by side in Quick Access, the game's healing and grenade cells included, before a new row starts below (0.2.1; the 0.2.0 value is not taken over). Lower it if the cells reach the character preview |
 | Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
+| Empty quickslot icon | **Pill** | Icon of an empty slot cell, inventory and HUD (0.2.4): Pill (the backpack's Consumables filter icon), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Plus (the game's generic empty slot), Grenade (the game's empty grenade cell, the look before 0.2.4) |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
 | HUD scale | 100 % | 50 to 200 % |
 | Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
-| Slot 1 to 8 key | **5, 6, 7, 8, 9, 0, Num 1, Num 2** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game in the world (5 to 0 only feed UI number actions that no script reads); in menus 8 / 9 also switch sub-tabs, and slot keys pressed in a menu never use a slot. Since 0.2.1 (before: 5, 6, 7, F6, F10, F4): **a key you changed in Mod Settings stays**; to get the new defaults set them yourself or reset the page |
+| Slot 1 to 6 key | **5, 6, 7, 8, 9, 0** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game in the world (5 to 0 only feed UI number actions that no script reads); in menus 8 / 9 also switch sub-tabs, and slot keys pressed in a menu never use a slot. **Old defaults are moved once per save (0.2.4):** a slot 4 / 5 / 6 key still stored as F6 / F10 / F4 (the 0.1.7 to 0.2.0 defaults) becomes 8 / 9 / 0; any other key you set stays. Slots 7 and 8 are gone |
 | Assigned (this save) | | Read only: written by the mod after loading and after every change, e.g. `1 [5] MaxDoc Mk.3; 2 [6] empty` |
 | Clear a slot | No | Pick a slot (or all slots) and return to the game: that slot is emptied in the current save, the option goes back to No |
 
 **Assigning (in the inventory, 0.2.0, fixed in 0.2.1):** open the inventory. The **Quick Access** panel is one grid
 aligned with the Cyberware section above it: the game's healing cell, the game's grenade cell, then one cell per slot
-(key icon in the corner), 4 per row by default: `[healing][grenade][5][6]` / `[7][8][9][0]`. Empty slot cells show
-the grenade outline and are named "Quickslot n".
+(key icon in the top left corner of the frame), 4 per row by default: `[healing][grenade][5][6]` / `[7][8][9][0]`.
+Empty slot cells show the icon chosen under "Empty quickslot icon" (a pill by default) and are named "Quickslot n".
 
 - **Click a cell** (or select it with the controller's select button) and pick the item in the list that opens, just
   like for the game's healing and grenade cells. The list shows only what a slot can hold: MaxDoc, Bounce Back,
-  grenades, food, drinks, boosters, and the installed Sandevistan, Berserk, cyberdeck (for Overclock), Projectile
-  Launcher and Blood Pump. The cell and the HUD cell show the pick at once; the game's own two cells are not changed.
+  grenades, food, drinks, boosters, and the installed Projectile Launcher, Optical Camo and Blood Pump (0.2.4:
+  Sandevistan, Berserk and the cyberdeck are no longer slot items; a slot that still holds one is emptied on load).
+  Filter buttons above the list (0.2.4, the backpack's own): All items, Grenades, Consumables (healing items, food,
+  drinks, boosters), Cyberware; only the categories present are shown. The cell and the HUD cell show the pick at
+  once; the game's own two cells are not changed.
 - An item that is already in another slot moves. The item of the game's healing or grenade cell can be picked too.
 - **Empty a slot:** the unequip button in the list, or the unequip key on the cell (as for the game's cells), or
   "Clear a slot" in Mod Settings.
@@ -264,9 +272,8 @@ the grenade outline and are named "Quickslot n".
 | Food, drink, booster | Used at once (the backpack's own action); the count drops |
 | Grenade | Thrown at once (quick throw). Hold the key (0.4 s) to put the next grenade type you own into this slot |
 | MaxDoc, Bounce Back, Blood Pump | Used with the normal animation. Per-item charges as set under Healing items. The game's healing cell keeps its item (Blood Pump: see below) |
-| Sandevistan, Berserk | Activated (must be installed and charged) |
-| Cyberdeck | Overclock on / off |
-| Projectile Launcher | Put on the grenade key; press again to get the previous grenade back |
+| Projectile Launcher | Fired at once (0.2.4; one shot, needs a charge). The grenade key keeps its grenade |
+| Optical Camo | Activated (0.2.4), like with the game's gadget key; needs a full charge |
 
 What the game's own cells show during a use: a MaxDoc or Bounce Back from a slot goes through the game's own "use
 from a container" path (0.2.0), so the healing cell keeps its item; only the heal values of the slot's item are lent
@@ -279,13 +286,16 @@ back right after the throw or heal; the game's cell shows the borrowed item for 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Remove Overclock from the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold) and the Overclock cell is hidden from the game's HUD |
-| Remove Berserk from the ability key | off | On: E no longer starts Berserk (with Cyberware-EX: while blocking) and the Berserk cell is hidden |
-| Overclock key | **Num 3** | Starts or ends Overclock, whatever the options above say |
-| Berserk key | **Num 4** | Starts Berserk when it is charged |
+| Remove Overclock from the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold). Its HUD cell shows only while the Overclock key is set, with that key under it |
+| Remove Berserk from the ability key | off | On: E no longer starts Berserk (with Cyberware-EX: while blocking). Its HUD cell shows only while the Berserk key is set |
+| Overclock key | **none** | Starts or ends Overclock, whatever the options above say |
+| Berserk key | **none** | Starts Berserk when it is charged |
 
 Sandevistan always stays on E. With both options off the game's (or Cyberware-EX's) own key handling runs unchanged.
-Num 3 and Num 4 are bound neither by the game nor by any other mod of this repository. Not tested in the game yet.
+**Keys unassigned by default (0.2.4):** to clear a key again, point at its row in Mod Settings and press the reset key
+(R or the middle mouse button): the default is "none". A stored Num 3 / Num 4 (the 0.1.9 to 0.2.3 defaults) is
+cleared once per save; any other key you set stays. On the HUD the cells read: Sandevistan (E), then the Overclock and
+Berserk cells that are shown. Not tested in the game yet.
 
 ### Arm switching
 
@@ -392,7 +402,12 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   arm straight to another uses the game's normal weapon change, which the game never does between two melee arms
   itself (inferred to work like any weapon change, not seen yet).
 - **Ability key:** the filtered E key repeats Cyberware-EX's choice rules (Berserk while blocking, Sandevistan
-  otherwise); not tested in the game.
+  otherwise); not tested in the game. 0.2.4, not seen yet: clearing a key with Mod Settings' reset key, the own key
+  shown under a vanilla ability cell, Input Loader binding "none".
+- **0.2.4, not seen in the game yet:** the Projectile Launcher shot from a slot (the game's own left-hand cyberware
+  request; inferred to fire once because the gadget button is not held), Optical Camo from a slot, the filter
+  buttons in the slot chooser, the empty-cell icons (the game might set its own icon after ours), the key label inset
+  and the HUD item display layout, the key migration (needs Mod Settings to take a value written from a script).
 - **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the
   next load (the slot is kept and fills again when you have the item).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
@@ -415,7 +430,11 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   item gone from the list). The mod now starts the power-up itself after 20 frames (a third of a second at 60 fps) and refreshes the
   screen if it still waits (inferred from the scripts; why Cyberware-EX's own power-up does not run is not known).
   The log lines start with "equip:"; please send them if it still fails. Unequipping from slots 4 to 7 may leave the
-  boosted copy in the inventory next to the original (not verified).
+  boosted copy in the inventory next to the original (not verified). **0.2.4:** the 0.2.3 log showed the boost arrives
+  at once; the real fault was that the screen ignores the cell you click (the game puts an item into the lowest empty
+  slot of the body part, or a slot of the same kind). Now the item goes into the clicked cell, whatever row it is drawn
+  in; an item of the same kind already installed is still replaced in its own slot. The "equip:" line names the
+  clicked cell.
 - **Capacity** above 450 is untested by the game.
 - **Compact layout:** positions come from measurements of one 2.51 screenshot (16:9, Cyberware-EX 1.7.2); other
   aspect ratios, languages with much longer body-part names and gamepad navigation between the moved rows are

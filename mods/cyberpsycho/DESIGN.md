@@ -1414,3 +1414,144 @@ effector. The Berserk change is in the tick (game thread).
 - Unequip from slot 4 to 7: the original comes back to the list, the boosted copy is gone.
 - Berserk with "Allow ranged weapons" on: crosshair, ammo, loot markers, quest list visible with gun and with melee;
   option off during Berserk: reduced HUD back; Berserk ends: normal HUD, nothing stuck.
+
+## Implementation notes (v0.2.4): owner test of 0.2.3 (issues #26 and #17)
+
+Sources: the owner's screenshots and `cyberpsycho.log` of 0.2.3, the decompiled 2.51 scripts, Cyberware-EX 1.7.2
+source (MIT), `slots.inkwidget`, `dpad_hint.inkwidget`, `shadow_icons.inkatlas`, `mappin_icons.inkatlas` (WolvenKit
+CLI unbundle, serialize, export to PNG), REDmod tweaks (`ui/icons/*.tweak`, cyberware records), Mod Settings 0.2.38
+source (`SettingsSelectorControllerKeyBinding` wraps).
+
+### Cyberware screen: the item goes into the clicked cell (`Anywhere.reds`, `Face.reds`, issue #17)
+
+The 0.2.3 log disproved the "boost never comes" idea: every License to Chrome copy arrived after 1 to 3 frames. The
+picks landed in the wrong slot ("Spring Joints into skeleton slot 3 (empty)", "Bionic Joints into slot 4 (empty)",
+then two more "into slot 4 (holds an item)"). From the scripts:
+
+- a click on a cell only selects it: `OnPreviewCyberwareClick` -> private `SetMinigridSelection(controller)` ->
+  `grid.SelectSlot(grid.GetSlotIndex(controller))`, where `GetSlotIndex(controller)` is the cell's **position** in
+  `m_gridData`;
+- the equip asks `CyberwareInventoryMiniGrid.GetSlotToEquipe(item)`. Vanilla and Cyberware-EX's replacement both
+  return a cell of the same `cyberwareType`, else the **lowest empty unlocked** cell, and only when none is empty the
+  selection (a position, `m_selectedSlotIndex`), else 0. Every grid refresh (`UpdateData`) clears the selection.
+- So the clicked cell is ignored whenever any slot is empty. The compact layout's rows only reparent widgets;
+  `m_gridData` and each cell's own slot index (`InventoryItemDisplayController.GetSlotIndex()`, set in `Setup`) stay
+  as the game built them. Why the last two picks hit slot 4 exactly cannot be read from the scripts (a lower empty or
+  locked cell, or a selection left from an earlier click); the log line now names the clicked cell.
+
+Fix: `CPLogic.CellEquipTarget(sameType, picked, wrapped)`: the slot of an unlocked cell with the same
+`cyberwareType` (not "None") first (the game's replace rule), then the selected cell's **own** slot index if it is
+unlocked, else the game's answer. Applied in the existing `GetSlotToEquipe` wrap (before the face rule), so the
+ripperdoc, the inventory tab and insta-swap all use it. Every split also checks that position i holds the cell of
+slot i and logs a mismatch ("screen: ... position n holds the cell of slot m"). The 0.2.3 equip watcher stays (it
+only acts when the screen really waits; harmless otherwise) and its log line gains "clicked cell slot n (position
+m)". Tests model all split areas (frontal 5 + 4, skeleton 4 + 3, others) and Cyberware-EX's rule.
+
+### Keys: six slots, Overclock / Berserk unassigned, one-time migration (`Settings.reds`, `Quickslots.reds`)
+
+- `CPLogic.MaxQuickslots()` = 6: slider 1 to 6, keys 5 6 7 8 9 0, actions `CyberpsychoSlot1..6` (7 and 8 removed
+  from the input file and the settings; values Mod Settings stored for them are ignored). "Clear a slot" keeps the
+  value 9 for "All slots".
+- Overclock and Berserk keys default to `IK_None` (input file `IK_None` too). Mod Settings has no "unbind" entry,
+  but its key row resets to the default on `unequip_item` (R / middle mouse, `SettingsSelectorControllerKeyBinding
+  .ResetValue` -> `RestoreDefault`), so with a default of none the reset clears the key. No extra bool was needed.
+- Migration: Mod Settings keeps a stored value even when the class default changes, which is why the owner still had
+  F6 / F10 / F4 / Num 1 / Num 2 after 0.2.1. `CPMigrateKeys()` walks the mod's `ModConfigVarKeyBinding` vars and
+  moves a value only when it equals the exact old default of that field (`CPLogic.MigratedKey`: slot 4 F6 -> 8,
+  slot 5 F10 -> 9, slot 6 F4 -> 0, Overclock Num 3 -> none, Berserk Num 4 -> none); any other value is the owner's
+  choice and stays. It runs from the quickslot tick outside menus, never in a settings callback, compares before it
+  writes, skips while Mod Settings has unsaved changes, and marks the save with the fact `cyberpsycho_keys_v024` once
+  Mod Settings took the check, so it runs once per save.
+
+### Slot items: no OS cyberware, Optical Camo, the launcher fires (`Quickslots.reds`)
+
+- `CPLogic.QsKindFor(typeCode, area)`: heal items, grenades, launcher, food / drinks / boosters with a use action,
+  and `Cyb_Ability` outside the operating system and the face. That leaves Optical Camo (`OpticalCamo*`,
+  integumentary, `objectActions = CyberwareAction.UseOpticalCamo*`). Other `Cyb_Ability` records: KERS (operating
+  system) and the faceplate (`MaskCW*`, face; used with the ability key's hold in vehicles), both out. Sandevistan,
+  Berserk, cyberdeck are not accepted any more (owner); `Resolve` empties a slot that still holds one (log line).
+  Projectile Launcher and Blood Pump stay (single active cyberware, not OS; Blood Pump heals).
+- Optical Camo: `ItemActionsHelper.UseItem(player, item)` (the item's own custom action, as the ability key does for
+  Sandevistan / Berserk). HUD: pool `OpticalCamoCharges`, active from stat `OpticalCamoIsActive`.
+- Projectile Launcher fires at once: `EquipmentSystemWeaponManipulationRequest(RequestLeftHandCyberware)`. The
+  equipment system resolves it with `GetActiveCyberware()`, which returns the RB item if it is a launcher, else the
+  launcher in any arm slot, so the grenade key is not touched. The left-hand cyberware state machine then decides by
+  the gadget button: `LeftHandCyberwareQuickActionDecisions` enters when `UseCombatGadget` is 0 and the item has the
+  tag `QuickAction` (the launcher has `QuickAction` and `ChargeAction`), i.e. one quick shot [inferred, not seen].
+  Checks before: a charge (`GetProjectileLauncherCharges`) and the grenade-throw checks (`CanThrowNow`: left hand
+  free, no scene, gadget key not restricted). No script in 2.51 sends this request itself (the game's own path is
+  input-driven, native).
+
+### Chooser filters (`InventoryQuickAccess.reds`)
+
+The item mode's filter row is `ItemCategoryFliterManager` + `BackpackFilterButtonController` (library item
+`filterButtonItem`) + `ItemModeGridView.SetFilterTypeAndSortMode`. For the game's own grenade cell
+`SetupFiltersToCheck` clears the manager (no categories, so only the "All" fallback). For our cells the list builder
+now registers Grenades, Consumables, Cyberware (the game's tag tests: `Grenade`, `Consumable`, `Cyberware`),
+lets `UpdateAvailableItemsGrid` find the present ones, sorts, inserts All items in front and spawns the buttons. The
+active filter is the data view's (reset to All items by `SetupMode` whenever a chooser opens, so nothing leaks into
+the game's choosers) if it is still present (`CPLogic.ChooserFilter`). The game has no separate "healing" or "food"
+category: healing items, food, drinks and boosters are all Consumables (decision: keep the game's categories and
+icons rather than own buttons).
+
+### Key label in the inventory cell
+
+The cell (`slots.inkwidget` `itemDisplay`) is a 216 x 194 canvas with an hpanel `itemWrapper`: rarity stripe 23,
+padding 2, then the frame flex `container`. 0.2.0 to 0.2.3 put a 56 x 56 box at (10, 8) of the canvas (over the
+stripe) and centred the key icon in it, so wide icons (F10, Num Pad 1) stuck out and touched the frame. The box is
+now a child of `itemWrapper/container` (fallback: the canvas with the frame offset 25), fit to content, at 10 / 10
+from the frame's top and left edge, and the icon is pinned to its top left.
+
+### HUD item display (`QuickslotHud.reds`)
+
+`dpad_hint.inkwidget`: `HotkeyItem` root flex 100 x 100 (anchor TopLeft, HAlign / VAlign Center), its `container`
+flex has margin left / top 100, `CounterCanvas` margin top 110. The vanilla cell spawns it into `itemSlot` (a 100 x 100
+canvas, anchor Centered) inside `item_wrapper` (a flex) and leaves its layout alone. 0.2.3 put the slot into a canvas
+frame and called `SetAnchor(Fill)` on the spawned root; the owner's screenshot shows icon and badge shifted by about
+half a cell down and right. 0.2.4 copies the vanilla structure: the frame is an `inkFlex` (children centred by
+HAlign / VAlign, still sized to the largest vanilla image), `itemSlot` is centred in it, and the spawned root keeps the
+file's layout. Badge and icon then come from the vanilla display at the vanilla places [not seen yet].
+
+### Empty-cell icon
+
+The empty icon of every QuickSlot-area cell is `UIItemsHelper.GetSlotShadowIcon` -> `UIIcon.ItemShadow_Grenade`,
+requested in `InventoryItemDisplayController.UpdateIcon` / `NewUpdateIcon`. Wraps of both re-request the setting's
+icon into the same `m_itemEmptyImage` when it is visible: for our inventory cells (QuickSlot, index >= 1) and for the
+HUD displays our row marks (`cyberpsychoEmptyIcon`). Candidates (Mod Settings "Empty quickslot icon"):
+
+| Choice | Record | Atlas, part |
+| --- | --- | --- |
+| Pill (default) | `UIIcon.Filter_Consumables` | `base\gameplay\gui\common\icons\mappin_icons.inkatlas`, `medicine` (the backpack's Consumables filter) |
+| Food | `UIIcon.CyberpsychoQuickslotFood` (own TweakXL record, `r6/tweaks/Cyberpsycho/icons.yaml`) | `base\gameplay\gui\fullscreen\inventory\shadow_icons.inkatlas`, `consumable` (outline style, unused by the game) |
+| Inhaler | `UIIcon.ItemShadow_Consumable` | `shadow_icons.inkatlas`, `inhaler` (the game's empty healing cell) |
+| Plus | `UIIcon.ItemShadow_Default` | `base\gameplay\gui\fullscreen\inventory\inventory4_atlas.inkatlas`, `icon_add` |
+| Grenade | `UIIcon.ItemShadow_Grenade` | `shadow_icons.inkatlas`, `granade` (0.2.3 look) |
+
+Not chosen: `LootingShadow_Consumable` (`mappin_icons` `loot_consumable`, a filled burger), `health` (plus in a
+hexagon), `johnny_pills`. Both requests are asynchronous; that the mod's (issued second) wins is assumed, not seen.
+
+### Ability cells (`OsKey.reds`, `System.reds`)
+
+`CPLogic.AbilityCellShown(removedFromE, ownKeyAssigned)`: a cell of an ability taken off E shows only while it has
+an own key; then the cell's input display (first `inkInputDisplayController` under the cell) is set to that key. The
+check runs after every vanilla refresh of the cell (`UpdateCurrentItem`, perk and vehicle callbacks); the system tick
+sends the vanilla refresh signal when the options or the keys change (`CPOsKey.CellState`). Order: our row after the
+grenade cell, then Sandevistan, then Cyberdeck (Overclock), then Berserk (`SetSandeFirst`, unchanged).
+
+### Threads (v0.2.4)
+
+New hooks: `InventoryItemDisplayController.UpdateIcon` / `NewUpdateIcon` (ink logic controller, UI thread; request
+an image only). The cell-target code runs inside the existing `GetSlotToEquipe` wrap (ink controller). Key migration
+and the retired-slot clearing run from the system tick (DelaySystem, game thread); the launcher request is queued
+from the key listener like the grenade throw.
+
+### In-game test checklist (v0.2.4)
+
+- Skeleton 7: click cell 6 (overflow row), pick an item: it lands in slot 6; the "equip:" line says "clicked cell slot
+  6". Same for frontal cortex cells 6 to 9. An item of a kind already installed replaces that one.
+- Mod Settings after loading: slot keys 5 6 7 8 9 0, Overclock / Berserk keys empty; log "settings: ... was the old
+  default". Set Overclock to a key, reload: it stays. Reset a key with R: it is empty again.
+- Inventory: key labels at the same inset in every cell; chooser shows All / Grenades / Consumables / Cyberware and
+  filters; no Sandevistan, Berserk, cyberdeck; Optical Camo listed when installed; each empty-icon choice.
+- HUD: icons centred in our cells, count badge where the game's cells have it; launcher slot fires once; Optical Camo
+  slot cloaks; Overclock / Berserk cells hidden without keys, shown after Sandevistan with their keys.

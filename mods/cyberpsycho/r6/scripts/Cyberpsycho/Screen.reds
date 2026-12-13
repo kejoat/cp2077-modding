@@ -563,6 +563,12 @@ public func CyberpsychoUnfold() {
   if IsDefined(this.cpHolder) {
     this.cpHolder.SetVisible(true);
   }
+  // v0.2.4 (issue #17): the rows only move widgets; every cell keeps its own
+  // slot index. Logged if the grid's list and the indices ever disagree.
+  let mismatch: String = this.CyberpsychoCheckCellIndices();
+  if StrLen(mismatch) > 0 {
+    CPLog("screen: " + CPSlots.AreaName(this.m_equipArea) + ": " + mismatch);
+  }
   if this.cpHollow {
     inkWidgetRef.SetVisible(this.m_label, false);
   }

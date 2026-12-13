@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# v0.2.4: icon record for the Mod Settings choice "Empty quickslot icon" = Food.
+# The game's outline-style "consumable" part of the inventory shadow atlas (a
+# burger, in the style of the empty grenade and healing cells) has no UIIcon
+# record of its own in 2.51, so this adds one. New record only; no game
+# record is changed.
+UIIcon.CyberpsychoQuickslotFood:
+  $type: UIIcon
+  atlasResourcePath: base\gameplay\gui\fullscreen\inventory\shadow_icons.inkatlas
+  atlasPartName: consumable

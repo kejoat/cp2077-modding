@@ -19,6 +19,14 @@
 // the quickslots and two own keys (Input Loader actions CyberpsychoOverclock
 // and CyberpsychoBerserk, default Num 3 / Num 4).
 //
+// v0.2.4 (owner): the own keys are unassigned by default (Mod Settings key
+// fields default to none; a stored Num 3 / Num 4 is cleared once per save,
+// CPMigrateKeys). A removed ability's HUD cell shows only while its own key
+// is set (CPLogic.AbilityCellShown), with that key as the cell's key label;
+// without a key it stays hidden. Overclock and Berserk are no longer
+// quickslot items. Order on the HUD: Sandevistan (E), then the shown
+// Overclock and Berserk cells (QuickslotHud.SetSandeFirst).
+//
 // Threads: PlayerPuppet.OnAction (input) and the HUD controllers run on the
 // game thread; nothing here writes settings.
 
@@ -133,6 +141,41 @@ public abstract class CPOsKey {
   public static func BerserkAction() -> CName {
     return n"CyberpsychoBerserk";
   }
+
+  // v0.2.4: the first inkInputDisplayController below a vanilla HUD cell (the
+  // key under its frame, dpad_hint.inkwidget inputDisplayController);
+  // depth-limited.
+  public static func FindKeyDisplay(w: wref<inkWidget>, depth: Int32) -> wref<inkInputDisplayController> {
+    if !IsDefined(w) || depth > 5 {
+      return null;
+    }
+    let ctrl: wref<inkInputDisplayController> = w.GetController() as inkInputDisplayController;
+    if IsDefined(ctrl) {
+      return ctrl;
+    }
+    let box: wref<inkCompoundWidget> = w as inkCompoundWidget;
+    if !IsDefined(box) {
+      return null;
+    }
+    let i: Int32 = 0;
+    while i < box.GetNumChildren() {
+      let found: wref<inkInputDisplayController> = CPOsKey.FindKeyDisplay(box.GetWidgetByIndex(i), depth + 1);
+      if IsDefined(found) {
+        return found;
+      }
+      i += 1;
+    }
+    return null;
+  }
+
+  // State of the ability-key options and own keys (System.RefreshAbilityCells
+  // refreshes the vanilla cells when it changes).
+  public static func CellState(s: ref<CPSettings>) -> Int32 {
+    return (s.osKeyRemoveOverclock ? 1 : 0) + (s.osKeyRemoveBerserk ? 2 : 0)
+      + (NotEquals(s.cyberpsychoOverclockKey, EInputKey.IK_None) ? 4 : 0)
+      + (NotEquals(s.cyberpsychoBerserkKey, EInputKey.IK_None) ? 8 : 0)
+      + 16 * EnumInt(s.cyberpsychoOverclockKey) + 4096 * EnumInt(s.cyberpsychoBerserkKey);
+  }
 }
 
 @wrapMethod(PlayerPuppet)
@@ -194,9 +237,10 @@ public class CPAbilityKeyListener {
 }
 
 // ------------------------------------------------------------ HUD cells
-// The vanilla cell of a removed ability stays hidden: every place that
-// shows it again (item change, perk change, vehicle state) is followed by
-// this check.
+// The vanilla cell of a removed ability: every place that shows it again
+// (item change, perk change, vehicle state) is followed by this check.
+// v0.2.4: hidden only while the ability has no own key; with one, the
+// cell's key label shows that key.
 @addMethod(ChargedHotkeyItemCyberwareController)
 private func CyberpsychoHideRemoved() {
   let s: ref<CPSettings> = CPGetSettings(this.GetPlayerControlledObject().GetGame());
@@ -204,8 +248,26 @@ private func CyberpsychoHideRemoved() {
     return;
   }
   let kind: CName = this.GetItemType(this.m_currentItem.ID, n"None");
-  if (s.osKeyRemoveOverclock && Equals(kind, this.c_cyberdeckKey)) || (s.osKeyRemoveBerserk && Equals(kind, this.c_berserkKey)) {
+  let removed: Bool = false;
+  let key: EInputKey = EInputKey.IK_None;
+  if s.osKeyRemoveOverclock && Equals(kind, this.c_cyberdeckKey) {
+    removed = true;
+    key = s.cyberpsychoOverclockKey;
+  }
+  if s.osKeyRemoveBerserk && Equals(kind, this.c_berserkKey) {
+    removed = true;
+    key = s.cyberpsychoBerserkKey;
+  }
+  if !removed {
+    return;
+  }
+  if !CPLogic.AbilityCellShown(removed, NotEquals(key, EInputKey.IK_None)) {
     this.GetRootWidget().SetVisible(false);
+    return;
+  }
+  let display: wref<inkInputDisplayController> = CPOsKey.FindKeyDisplay(this.GetRootWidget(), 0);
+  if IsDefined(display) {
+    CPQsKeyIcon.Set(display, key);
   }
 }
 

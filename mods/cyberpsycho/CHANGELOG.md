@@ -2,6 +2,35 @@
 
 # Changelog
 
+## 0.2.4 (unreleased)
+
+Owner test of 0.2.3 (issues #26 and #17) with screenshots and the log. Compile-checked (redscript 0.5.32: 0 errors,
+with and without Cyberware-EX; 1.0.5: only the 48 known errors in other frameworks) and unit-tested (200 tests); **not
+yet seen in the game**.
+
+- **Fix: cyberware goes into the cell you click** (issue #17). The log showed that the skeleton boost arrives at once;
+  the picks for cells 5 to 7 landed in slot 3 or 4 because the Cyberware screen never uses the clicked cell: the game
+  (and Cyberware-EX) puts an item into the lowest empty slot of the body part, and only uses the selection when no
+  slot is empty (then as a list position). Now an item goes into the clicked cell's own slot, whatever row the compact
+  layout draws it in; an item of the same kind already installed is still replaced in its own slot. Works for every
+  body part, at a ripperdoc and in the inventory. The "equip:" log line names the clicked cell; a mismatch between a
+  cell's place and its slot would be logged. The 0.2.3 watcher stays (it only acts if the screen really waits).
+- **Quickslots: at most six, keys 5 6 7 8 9 0.** Stored old default keys (slot 4 to 6 on F6 / F10 / F4) are moved to
+  8 / 9 / 0 once per save; keys you chose yourself stay. Slots 7 and 8 are gone.
+- **Overclock and Berserk keys unassigned by default** (were Num 3 / Num 4; a stored Num 3 / Num 4 is cleared once
+  per save). Clear a key with Mod Settings' reset key (R or middle mouse). A cell of an ability taken off the ability
+  key shows on the HUD only while its key is set, with that key, after the Sandevistan cell.
+- **Slot items:** Sandevistan, Berserk and the cyberdeck are no longer quickslot items (a slot that holds one is
+  emptied on load); **Optical Camo** is new (activated like with the gadget key). The **Projectile Launcher fires at
+  once** from its slot (one shot; the grenade key keeps its grenade) instead of being put on the grenade key.
+  Blood Pump stays.
+- **Item chooser:** the backpack's filter buttons (All items, Grenades, Consumables, Cyberware; only those present).
+- **Inventory cells:** the key label sits at the same inset inside the top left of every cell's frame.
+- **HUD cells:** the item icon and count badge are drawn inside our cells like in the game's cells (they were shifted
+  half a cell down and right).
+- **New setting "Empty quickslot icon"** (Quickslots): Pill (default, the backpack's consumables icon), Food, Inhaler,
+  Plus, Grenade (the old look). One new icon record via TweakXL (`r6/tweaks/Cyberpsycho/icons.yaml`).
+
 ## 0.2.3 (unreleased)
 
 Owner reports (issue #17): skeleton slots 4 to 7 took no item; Berserk with ranged weapons allowed hid much more of

@@ -174,15 +174,108 @@ private func CyberpsychoSlotInfo(area: gamedataEquipmentArea, index: Int32) -> S
 private final func EquipCyberware(itemData: wref<gameItemData>) -> Bool {
   let area: gamedataEquipmentArea = this.m_hoverArea;
   let target: Int32 = -1;
+  let picked: String = "";
   let grid: wref<CyberwareInventoryMiniGrid> = this.GetMinigrid(area);
   if IsDefined(grid) && IsDefined(itemData) {
     target = grid.GetSlotToEquipe(itemData.GetID());
+    picked = grid.CyberpsychoPickedText();
   }
   let sent: Bool = wrappedMethod(itemData);
   if sent && IsDefined(itemData) && IsDefined(this.m_player) {
-    this.CyberpsychoWatchEquip(itemData.GetID(), area, target);
+    this.CyberpsychoWatchEquip(itemData.GetID(), area, target, picked);
   }
   return sent;
+}
+
+// ---------------------------------------------------------------- v0.2.4: the clicked cell's slot (issue #17)
+// Owner log of 0.2.3 (skeleton raised to 7): "Spring Joints into skeleton
+// slot 3 (empty)", "Bionic Joints into slot 4 (empty)", then Dense Marrow and
+// Universal Booster both "into slot 4 (holds an item)", although the owner
+// clicked cells further right; each replaced item went back to the
+// inventory. The 0.2.3 "the boost never comes" idea was wrong: every boost
+// arrived after 1 to 3 frames. Cause, from the scripts: the screen never
+// asks which cell was clicked. Clicking a cell only selects it
+// (SetMinigridSelection -> SelectSlot(position of the cell in m_gridData));
+// the equip then takes GetSlotToEquipe, which in the game and in
+// Cyberware-EX's replacement returns the slot of an item with the same
+// cyberwareType, else the LOWEST empty unlocked slot, and only when there is
+// none the selection, as a position in the widget list (m_gridData), not as
+// the cell's slot index (every grid refresh clears the selection, then slot
+// 0). So a pick for cell 5, 6 or 7 went to the lowest empty slot (3, then
+// 4), and later to a selected position. Why that position was 4 for the last
+// two picks cannot be read from the scripts (a lower empty or locked cell,
+// or a selection left from an earlier click; the new log line names the
+// clicked cell). Our split rows move widgets only, never m_gridData, so
+// positions and slot indices agree (checked and logged on every split).
+// Fix: when a cell of this body
+// part is selected, the equip goes to that cell's own slot index
+// (InventoryItemDisplayController.GetSlotIndex, set when the cell was set up,
+// whatever row it is drawn in); the game's "same kind replaces" rule stays
+// first (CPLogic.CellEquipTarget). Without a selection the game's choice
+// stands. Locked cells are never a target.
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoPickedSlot() -> Int32 {
+  let sel: Int32 = this.m_selectedSlotIndex;
+  if sel < 0 || sel >= ArraySize(this.m_gridData) {
+    return -1;
+  }
+  let cell: wref<InventoryItemDisplayController> = this.m_gridData[sel];
+  if !IsDefined(cell) || cell.IsLocked() {
+    return -1;
+  }
+  return cell.GetSlotIndex();
+}
+
+// The slot of an unlocked cell whose item has the same cyberwareType as the
+// item (not "None"), else -1.
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoSameTypeSlot(itemID: ItemID) -> Int32 {
+  let wanted: CName = TweakDBInterface.GetCName(ItemID.GetTDBID(itemID) + t".cyberwareType", n"None");
+  if Equals(wanted, n"None") {
+    return -1;
+  }
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    let cell: wref<InventoryItemDisplayController> = this.m_gridData[i];
+    if IsDefined(cell) && !cell.IsLocked() {
+      let held: wref<UIInventoryItem> = cell.GetUIInventoryItem();
+      if IsDefined(held) && Equals(TweakDBInterface.GetCName(held.GetTweakDBID() + t".cyberwareType", n"None"), wanted) {
+        return cell.GetSlotIndex();
+      }
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCellTarget(itemID: ItemID, wrapped: Int32) -> Int32 {
+  return CPLogic.CellEquipTarget(this.CyberpsychoSameTypeSlot(itemID), this.CyberpsychoPickedSlot(), wrapped);
+}
+
+// For the equip log line: the clicked cell (its position and slot index).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoPickedText() -> String {
+  let sel: Int32 = this.m_selectedSlotIndex;
+  if sel < 0 || sel >= ArraySize(this.m_gridData) {
+    return "no cell selected";
+  }
+  return "clicked cell slot " + IntToString(this.CyberpsychoPickedSlot() + 1) + " (position " + IntToString(sel + 1) + ")";
+}
+
+// Self-check after the split (Screen.reds): every cell's own slot index must
+// equal its place in the grid's list; one log line per body part if not.
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCheckCellIndices() -> String {
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    let cell: wref<InventoryItemDisplayController> = this.m_gridData[i];
+    if IsDefined(cell) && cell.GetSlotIndex() != i {
+      return "position " + IntToString(i + 1) + " holds the cell of slot " + IntToString(cell.GetSlotIndex() + 1);
+    }
+    i += 1;
+  }
+  return "";
 }
 
 @addMethod(RipperDocGameController)
@@ -195,7 +288,7 @@ private func CyberpsychoItemName(item: ItemID) -> String {
 }
 
 @addMethod(RipperDocGameController)
-private func CyberpsychoWatchEquip(item: ItemID, area: gamedataEquipmentArea, target: Int32) {
+private func CyberpsychoWatchEquip(item: ItemID, area: gamedataEquipmentArea, target: Int32, picked: String) {
   let check: ref<CPSwapCheck> = new CPSwapCheck();
   check.item = item;
   check.name = this.CyberpsychoItemName(item);
@@ -208,7 +301,7 @@ private func CyberpsychoWatchEquip(item: ItemID, area: gamedataEquipmentArea, ta
   check.waitsForBoost = Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW)
     && this.m_isMusculoskeletalUpgrade3Unlocked && TDBID.IsValid(check.boosted);
   let line: String = "equip: " + check.name + " into " + CPSlots.AreaName(area) + " slot " + IntToString(target + 1)
-    + " " + this.CyberpsychoSlotInfo(area, target)
+    + " " + this.CyberpsychoSlotInfo(area, target) + ", " + picked
     + (check.waitsForBoost ? ", License to Chrome boost expected" : "");
   // Logged always for the skeleton and for slots above the record (the
   // owner's test), else only with Debug log on.

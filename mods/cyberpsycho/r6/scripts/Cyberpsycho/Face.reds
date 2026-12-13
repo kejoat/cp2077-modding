@@ -252,9 +252,11 @@ private final func EquipItem(itemID: ItemID, slotIndex: Int32, opt blockActiveSl
 }
 
 // The Cyberware screen's slot choice (ripperdoc, inventory, insta-swap).
+// v0.2.4: first the clicked cell's own slot index (Anywhere.reds,
+// CyberpsychoCellTarget; issue #17), then the face rule.
 @wrapMethod(CyberwareInventoryMiniGrid)
 public final func GetSlotToEquipe(itemID: ItemID) -> Int32 {
-  let index: Int32 = wrappedMethod(itemID);
+  let index: Int32 = this.CyberpsychoCellTarget(itemID, wrappedMethod(itemID));
   if Equals(this.m_equipArea, gamedataEquipmentArea.EyesCW) && CPFace.Enforced(GetGameInstance()) {
     return CPLogic.FaceEquipSlot(true, CPFace.IsFaceplate(itemID), index, ArraySize(this.m_gridData));
   }

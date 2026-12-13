@@ -55,6 +55,20 @@
 // - the HUD item display is spawned from the host's own library first
 //   (HotkeysWidgetController is dpad_hint.inkwidget's controller), the
 //   external spawn stays as a fallback (0.2.0 logged "0 game HotkeyItem").
+//
+// v0.2.4 (owner screenshot of 0.2.3: the item icons and count badges of our
+// cells sat half a cell below and right of the cell):
+// - the frame is built like the vanilla frame (item_wrapper, a flex): an
+//   inkFlex holding the images, and the item display's slot is a 100 x 100
+//   canvas centred in it (the vanilla itemSlot). HotkeyItem is spawned into
+//   it with its own layout, as the vanilla HotkeyItemController does (0.2.3
+//   put the slot in a canvas frame and stretched the spawned root with
+//   SetAnchor(Fill), which drew its content from the slot's centre);
+// - an empty cell shows the icon of "Empty quickslot icon";
+// - the HUD cells of Overclock and Berserk taken off the ability key are
+//   shown only while their own key is set, with that key as the label
+//   (OsKey.reds); they sit right after the Sandevistan cell already
+//   (SetSandeFirst).
 
 module Cyberpsycho
 
@@ -75,6 +89,8 @@ public class CPQsCell {
   public let key: wref<inkText>;
   public let iconRecord: TweakDBID;
   public let lastState: Int32;
+  // v0.2.4: empty-cell icon last requested (none: not yet).
+  public let emptyIcon: CName;
 }
 
 public class CPQuickslotHud {
@@ -333,9 +349,12 @@ public class CPQuickslotHud {
     panel.SetVAlign(inkEVerticalAlign.Top);
     panel.Reparent(root);
 
-    let frame: ref<inkCanvas> = new inkCanvas();
+    // v0.2.4: a flex like the vanilla item_wrapper (children aligned to its
+    // centre), sized to the vanilla frame's largest image.
+    let frame: ref<inkFlex> = new inkFlex();
     frame.SetSize(this.m_frameSize);
     frame.SetHAlign(inkEHorizontalAlign.Center);
+    frame.SetVAlign(inkEVerticalAlign.Top);
     frame.Reparent(panel);
     this.FrameImage(frame, n"itemSlot_bg", Vector2(120.0, 113.0), n"DpadDefault.background", n"DpadDefault.backgroundOpacity",
       HDRColor(0.0549, 0.0549, 0.0902, 1.0), 0.85);
@@ -343,6 +362,8 @@ public class CPQuickslotHud {
     let charge: ref<inkRectangle> = new inkRectangle();
     charge.SetAnchor(inkEAnchor.BottomCenter);
     charge.SetAnchorPoint(Vector2(0.5, 1.0));
+    charge.SetHAlign(inkEHorizontalAlign.Center);
+    charge.SetVAlign(inkEVerticalAlign.Bottom);
     charge.SetMargin(inkMargin(0.0, 0.0, 0.0, -4.0));
     charge.SetSize(Vector2(108.0, 0.0));
     charge.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
@@ -362,6 +383,8 @@ public class CPQuickslotHud {
     let icon: ref<inkImage> = new inkImage();
     icon.SetAnchor(inkEAnchor.Centered);
     icon.SetAnchorPoint(Vector2(0.5, 0.5));
+    icon.SetHAlign(inkEHorizontalAlign.Center);
+    icon.SetVAlign(inkEVerticalAlign.Center);
     icon.SetSize(Vector2(84.0, 84.0));
     icon.SetFitToContent(false);
     icon.SetContentHAlign(inkEHorizontalAlign.Fill);
@@ -375,6 +398,8 @@ public class CPQuickslotHud {
     let counter: ref<inkCanvas> = new inkCanvas();
     counter.SetAnchor(inkEAnchor.BottomRight);
     counter.SetAnchorPoint(Vector2(1.0, 1.0));
+    counter.SetHAlign(inkEHorizontalAlign.Right);
+    counter.SetVAlign(inkEVerticalAlign.Bottom);
     counter.SetMargin(inkMargin(0.0, 0.0, -6.0, -8.0));
     counter.SetSize(Vector2(38.0, 36.0));
     counter.SetVisible(false);
@@ -424,8 +449,11 @@ public class CPQuickslotHud {
   }
 
   // v0.2.0: the vanilla cell's inner item display (HotkeyItem), centred in
-  // the frame like the vanilla itemSlot (100 x 100).
-  private func SpawnItemDisplay(frame: ref<inkCanvas>, cell: ref<CPQsCell>) {
+  // the frame like the vanilla itemSlot (100 x 100). v0.2.4: the spawned
+  // root keeps the layout of the file (top left of the slot, 100 x 100), as
+  // in the vanilla cell; its icon, empty icon and count badge then sit where
+  // the vanilla cell has them.
+  private func SpawnItemDisplay(frame: ref<inkFlex>, cell: ref<CPQsCell>) {
     let host: ref<inkGameController> = this.m_host;
     if !IsDefined(host) || !IsDefined(this.m_inventory) {
       return;
@@ -435,6 +463,8 @@ public class CPQuickslotHud {
     slot.SetSize(Vector2(100.0, 100.0));
     slot.SetAnchor(inkEAnchor.Centered);
     slot.SetAnchorPoint(Vector2(0.5, 0.5));
+    slot.SetHAlign(inkEHorizontalAlign.Center);
+    slot.SetVAlign(inkEVerticalAlign.Center);
     slot.Reparent(frame);
     let w: wref<inkWidget> = host.SpawnFromLocal(slot, n"HotkeyItem");
     if !IsDefined(w) {
@@ -449,7 +479,6 @@ public class CPQuickslotHud {
       frame.RemoveChild(slot);
       return;
     }
-    w.SetAnchor(inkEAnchor.Fill);
     cell.item = ctrl;
     cell.itemWidget = slot;
     cell.itemShown = ItemID.None();
@@ -457,13 +486,15 @@ public class CPQuickslotHud {
     cell.itemMode = -1;
   }
 
-  private func FrameImage(frame: ref<inkCanvas>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
+  private func FrameImage(frame: ref<inkFlex>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
     alpha: Float) -> ref<inkImage> {
     let img: ref<inkImage> = new inkImage();
     img.SetAtlasResource(CPQuickslotHud.Atlas());
     img.SetTexturePart(part);
     img.SetAnchor(inkEAnchor.Centered);
     img.SetAnchorPoint(Vector2(0.5, 0.5));
+    img.SetHAlign(inkEHorizontalAlign.Center);
+    img.SetVAlign(inkEVerticalAlign.Center);
     img.SetSize(size);
     img.SetTintColor(color);
     img.SetOpacity(alpha);
@@ -560,8 +591,18 @@ public class CPQuickslotHud {
           data = this.m_inventory.GetItemDataFromIDInLoadout(v.item);
           InventoryItemData.SetQuantity(data, count);
         }
+        display.cyberpsychoEmptyIcon = v.emptyIcon;
+        cell.emptyIcon = v.emptyIcon;
         display.Setup(data, ItemDisplayContext.DPAD_RADIAL);
+        display.CyberpsychoApplyEmptyIcon();
         cell.itemWidget.SetVisible(mode != 2);
+      } else {
+        if mode == 0 && NotEquals(cell.emptyIcon, v.emptyIcon) {
+          // The setting changed while the cell stays empty.
+          cell.emptyIcon = v.emptyIcon;
+          display.cyberpsychoEmptyIcon = v.emptyIcon;
+          display.CyberpsychoApplyEmptyIcon();
+        }
       }
     }
     // Icon: requested only when the record changes (own icon: no item
@@ -639,6 +680,7 @@ public class CPQuickslotHud {
       cell.icon.SetVisible(false);
     }
   }
+
 }
 
 // The game's input icon: ButtonHintListItem (buttonhints.inkwidget) is

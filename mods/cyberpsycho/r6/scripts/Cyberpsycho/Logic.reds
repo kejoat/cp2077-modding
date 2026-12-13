@@ -308,8 +308,13 @@ public abstract class CPLogic {
 
   // ------------------------------------------------------------ Quickslots (v0.1.7)
   // The number of slots the settings ask for, 1 .. 8.
+  // v0.2.4 (owner): at most six own quickslots (keys 5 6 7 8 9 0).
+  public static func MaxQuickslots() -> Int32 {
+    return 6;
+  }
+
   public static func ClampSlotCount(n: Int32) -> Int32 {
-    return Min(Max(n, 1), 8);
+    return Min(Max(n, 1), CPLogic.MaxQuickslots());
   }
 
   // An item record saved in two quest facts (facts are Int32). TDBID.ToNumber
@@ -747,5 +752,101 @@ public abstract class CPLogic {
   // crosshair, ammo, mappins / loot markers, quest list; prototype_hud.inkhud).
   public static func BerserkHudWanted(active: Bool, allowed: Bool) -> Bool {
     return active && allowed;
+  }
+
+  // ------------------------------------------------------------ v0.2.4
+  // Cyberware screen: the slot an equip goes to (issue #17, owner log: picks
+  // for skeleton cells 5-7 went to slot 4 or 3). The game (and Cyberware-EX,
+  // which replaces GetSlotToEquipe) ignores the clicked cell whenever any slot
+  // of the body part is empty (the lowest empty slot wins) and otherwise
+  // returns the clicked cell's position in the grid's widget list instead of
+  // its slot index. sameType: the slot holding an item of the same
+  // cyberwareType (the game's "replace the same kind" rule, kept), -1 none.
+  // picked: the true slot index of the clicked cell (its controller's own
+  // index, whatever row the cell is drawn in), -1 none. wrapped: the game's
+  // answer.
+  public static func CellEquipTarget(sameType: Int32, picked: Int32, wrapped: Int32) -> Int32 {
+    if sameType >= 0 {
+      return sameType;
+    }
+    if picked >= 0 {
+      return picked;
+    }
+    return wrapped;
+  }
+
+  // Key migration (once per save): a stored key equal to an old default is
+  // moved to the new default; any other value is the owner's own choice and
+  // stays. Returns the new key's EInputKey name, or "" (no change).
+  // 0.1.7 to 0.2.0 defaults: slots 5 6 7 F6 F10 F4 Num1 Num2, Overclock Num3,
+  // Berserk Num4. 0.2.4: slots 5 6 7 8 9 0 (six slots), Overclock and
+  // Berserk keys unassigned.
+  public static func MigratedKey(field: String, current: String) -> String {
+    if Equals(field, "cyberpsychoSlot4Key") && Equals(current, "IK_F6") {
+      return "IK_8";
+    }
+    if Equals(field, "cyberpsychoSlot5Key") && Equals(current, "IK_F10") {
+      return "IK_9";
+    }
+    if Equals(field, "cyberpsychoSlot6Key") && Equals(current, "IK_F4") {
+      return "IK_0";
+    }
+    if Equals(field, "cyberpsychoOverclockKey") && Equals(current, "IK_NumPad3") {
+      return "IK_None";
+    }
+    if Equals(field, "cyberpsychoBerserkKey") && Equals(current, "IK_NumPad4") {
+      return "IK_None";
+    }
+    return "";
+  }
+
+  // HUD cell of an ability taken off the ability key (E): shown only while
+  // it has an own key. Abilities still on E keep the game's cell.
+  public static func AbilityCellShown(removedFromE: Bool, ownKeyAssigned: Bool) -> Bool {
+    return !removedFromE || ownKeyAssigned;
+  }
+
+  // What a quickslot accepts (v0.2.4). typeCode: 1 MaxDoc / Bounce Back /
+  // Blood Pump, 2 grenade, 3 Projectile Launcher, 4 food, drink or booster
+  // with a use action, 5 active cyberware (Cyb_Ability), 0 anything else.
+  // area: 1 operating system, 2 face (the faceplate), 0 other. OS cyberware
+  // (cyberdeck, Sandevistan, Berserk) is no longer accepted (owner); the
+  // faceplate is used only in vehicles with the ability key and stays out.
+  // Returns the CPQsKind value (0 None, 1 Heal, 2 Grenade, 3 Consumable,
+  // 7 Launcher, 8 Ability).
+  public static func QsKindFor(typeCode: Int32, area: Int32) -> Int32 {
+    if area == 1 {
+      return 0;
+    }
+    switch typeCode {
+      case 1: return 1;
+      case 2: return 2;
+      case 3: return 7;
+      case 4: return 3;
+      case 5: return area == 2 ? 0 : 8;
+      default: return 0;
+    }
+  }
+
+  // Empty quickslot icon (setting): the UIIcon record for each choice.
+  // 0 pill (the backpack's Consumables filter), 1 food (own record of the
+  // game's shadow-style "consumable" part), 2 inhaler (the game's healing
+  // cell), 3 plus (the game's generic empty slot), 4 grenade (the game's
+  // grenade cell, the 0.2.3 look).
+  public static func EmptyIconRecord(choice: Int32) -> String {
+    switch choice {
+      case 1: return "UIIcon.CyberpsychoQuickslotFood";
+      case 2: return "UIIcon.ItemShadow_Consumable";
+      case 3: return "UIIcon.ItemShadow_Default";
+      case 4: return "UIIcon.ItemShadow_Grenade";
+      default: return "UIIcon.Filter_Consumables";
+    }
+  }
+
+  // Chooser filters (v0.2.4): the active filter after the list was rebuilt.
+  // saved: the filter picked last (ItemFilterCategory value), present: it is
+  // among this list's filters. AllItems = 14.
+  public static func ChooserFilter(saved: Int32, present: Bool) -> Int32 {
+    return present ? saved : 14;
   }
 }

@@ -218,8 +218,15 @@ def sandevistan_flat_action(off: bool, list_is_ours: bool, dilation_active: bool
 
 
 # ---------------------------------------------------------------- quickslots (v0.1.7)
+MAX_QUICKSLOTS = 6  # v0.2.4 (owner): keys 5 6 7 8 9 0
+
+
+def max_quickslots() -> int:
+    return MAX_QUICKSLOTS
+
+
 def clamp_slot_count(n: int) -> int:
-    return min(max(n, 1), 8)
+    return min(max(n, 1), MAX_QUICKSLOTS)
 
 
 def _int64(v: int) -> int:
@@ -407,6 +414,63 @@ def swap_watch_action(hop: int, in_slot: int, waits_for_boost: bool, extra_slot:
 def berserk_hud_wanted(active: bool, allowed: bool) -> bool:
     """v0.2.3: lift the Berserk HUD context for the whole Berserk while ranged weapons are allowed."""
     return active and allowed
+
+
+# ---------------------------------------------------------------- v0.2.4
+def cell_equip_target(same_type: int, picked: int, wrapped: int) -> int:
+    """Slot an equip from the Cyberware screen goes to: same cyberwareType first (the game's replace rule), then
+    the clicked cell's own slot index (whatever row it is drawn in), else the game's answer."""
+    if same_type >= 0:
+        return same_type
+    if picked >= 0:
+        return picked
+    return wrapped
+
+
+OLD_KEY_DEFAULTS = {
+    "cyberpsychoSlot4Key": ("IK_F6", "IK_8"),
+    "cyberpsychoSlot5Key": ("IK_F10", "IK_9"),
+    "cyberpsychoSlot6Key": ("IK_F4", "IK_0"),
+    "cyberpsychoOverclockKey": ("IK_NumPad3", "IK_None"),
+    "cyberpsychoBerserkKey": ("IK_NumPad4", "IK_None"),
+}
+
+
+def migrated_key(field: str, current: str) -> str:
+    """Once per save: an exact old default moves to the new default; "" = keep (the owner's own choice)."""
+    old_new = OLD_KEY_DEFAULTS.get(field)
+    if old_new and current == old_new[0]:
+        return old_new[1]
+    return ""
+
+
+def ability_cell_shown(removed_from_e: bool, own_key_assigned: bool) -> bool:
+    return not removed_from_e or own_key_assigned
+
+
+def qs_kind_for(type_code: int, area: int) -> int:
+    """type_code: 1 heal, 2 grenade, 3 launcher, 4 food/drink/booster, 5 active cyberware; area: 1 OS, 2 face.
+    Returns CPQsKind: 0 None, 1 Heal, 2 Grenade, 3 Consumable, 7 Launcher, 8 Ability."""
+    if area == 1:
+        return 0
+    if type_code == 5:
+        return 0 if area == 2 else 8
+    return {1: 1, 2: 2, 3: 7, 4: 3}.get(type_code, 0)
+
+
+EMPTY_ICONS = ["UIIcon.Filter_Consumables", "UIIcon.CyberpsychoQuickslotFood", "UIIcon.ItemShadow_Consumable",
+               "UIIcon.ItemShadow_Default", "UIIcon.ItemShadow_Grenade"]
+
+
+def empty_icon_record(choice: int) -> str:
+    return EMPTY_ICONS[choice] if 0 < choice < len(EMPTY_ICONS) else EMPTY_ICONS[0]
+
+
+ALL_ITEMS_FILTER = 14
+
+
+def chooser_filter(saved: int, present: bool) -> int:
+    return saved if present else ALL_ITEMS_FILTER
 
 
 def heal_path(kind: int, swap_option: bool) -> int:

@@ -32,6 +32,14 @@
 // icon on cells 3+ (IsLeftWeapon); "Quickslot n" as cell name and chooser
 // title; one grid [X][M][5][6] / [7][8][9][0] like the Cyberware section.
 //
+// v0.2.4 (owner test of 0.2.3): the key label sits at the same inset from the
+// top and left edge of the cell's frame (it was centred in a box placed over
+// the rarity stripe, so wide keys touched the frame); the chooser shows the
+// backpack's filter buttons (All items, Grenades, Consumables, Cyberware:
+// the game's own filter categories, buttons and icons) and filters the list;
+// installed OS cyberware is no longer listed, Optical Camo is; an empty cell
+// shows the icon chosen in "Empty quickslot icon".
+//
 // Defensive: every hook falls back to vanilla when the panel is off, the
 // system or player is missing, or the cell is not ours; failures are logged.
 // The HUD cells and the keys do not depend on any of this.
@@ -111,7 +119,8 @@ public abstract class CPQuickAccess {
   }
 
   // Item types the chooser lists for our cells (owned items); installed
-  // cyberware (abilities, launcher, Blood Pump) is added from the equip slots.
+  // cyberware (launcher, Optical Camo, Blood Pump) is added from the equip
+  // slots.
   public static func ChooserTypes() -> array<gamedataItemType> {
     let types: array<gamedataItemType>;
     ArrayPush(types, gamedataItemType.Con_Inhaler);
@@ -124,10 +133,19 @@ public abstract class CPQuickAccess {
 
   public static func ChooserCyberwareAreas() -> array<gamedataEquipmentArea> {
     let areas: array<gamedataEquipmentArea>;
-    ArrayPush(areas, gamedataEquipmentArea.SystemReplacementCW);
+    // v0.2.4: no operating system (Sandevistan, Berserk, cyberdeck are not
+    // slot items any more); the integumentary system for Optical Camo.
     ArrayPush(areas, gamedataEquipmentArea.ArmsCW);
     ArrayPush(areas, gamedataEquipmentArea.CardiovascularSystemCW);
+    ArrayPush(areas, gamedataEquipmentArea.IntegumentarySystemCW);
     return areas;
+  }
+
+  // v0.2.4: the UIIcon record of the empty-cell icon (setting).
+  public static func EmptyIcon(game: GameInstance) -> CName {
+    let s: ref<CPSettings> = CPGetSettings(game);
+    let choice: Int32 = IsDefined(s) ? EnumInt(s.quickslotEmptyIcon) : 0;
+    return StringToName(CPLogic.EmptyIconRecord(choice));
   }
 
   // Name of our cell (hover, chooser title).
@@ -295,25 +313,51 @@ private func CyberpsychoLayoutQuickAccess() {
 
 // The slot's key in the top left corner of the cell: the game's own input
 // icon (as on the HUD), text if that cannot be spawned.
+// v0.2.4 (owner: labels at uneven places, touching the frame): the key box
+// is a child of the cell's frame (itemWrapper/container of slots.inkwidget,
+// the flex right of the rarity stripe) at a fixed inset from its top and
+// left edge, and the icon is pinned to the box's top left (it was centred
+// in a 56 x 56 box over the stripe, so its place depended on the key's
+// width). Fallback without that widget: the frame's offset in the cell
+// (rarity stripe 23 + gap 2) plus the inset.
 @addMethod(gameuiInventoryGameController)
 private func CyberpsychoKeyIcon(ctrl: ref<InventoryItemDisplayController>, key: EInputKey) -> Bool {
   let root: ref<inkCompoundWidget> = ctrl.GetRootWidget() as inkCompoundWidget;
   if !IsDefined(root) {
     return false;
   }
-  let old: wref<inkWidget> = root.GetWidget(n"cyberpsycho_key");
+  let inset: Float = CPQuickAccessLayout.KeyInset();
+  let frame: ref<inkCompoundWidget> = root.GetWidget(n"itemWrapper/container") as inkCompoundWidget;
+  let host: ref<inkCompoundWidget> = root;
+  let offset: Float = CPQuickAccessLayout.FrameLeft();
+  if IsDefined(frame) {
+    host = frame;
+    offset = 0.0;
+  }
+  let old: wref<inkWidget> = host.GetWidget(n"cyberpsycho_key");
   if IsDefined(old) {
-    root.RemoveChild(old);
+    host.RemoveChild(old);
   }
   let box: ref<inkCanvas> = new inkCanvas();
   box.SetName(n"cyberpsycho_key");
-  box.SetSize(Vector2(56.0, 56.0));
+  box.SetFitToContent(true);
   box.SetAnchor(inkEAnchor.TopLeft);
-  box.SetMargin(inkMargin(10.0, 8.0, 0.0, 0.0));
+  box.SetAnchorPoint(Vector2(0.0, 0.0));
+  box.SetHAlign(inkEHorizontalAlign.Left);
+  box.SetVAlign(inkEVerticalAlign.Top);
+  box.SetMargin(inkMargin(offset + inset, inset, 0.0, 0.0));
   box.SetInteractive(false);
-  box.Reparent(root);
+  box.Reparent(host);
   let icon: wref<inkInputDisplayController> = CPQsKeyIcon.Spawn(this, box);
   if IsDefined(icon) {
+    let w: wref<inkWidget> = icon.GetRootWidget();
+    if IsDefined(w) {
+      w.SetAnchor(inkEAnchor.TopLeft);
+      w.SetAnchorPoint(Vector2(0.0, 0.0));
+      w.SetHAlign(inkEHorizontalAlign.Left);
+      w.SetVAlign(inkEVerticalAlign.Top);
+      w.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+    }
     CPQsKeyIcon.Set(icon, key);
     return true;
   }
@@ -322,12 +366,25 @@ private func CyberpsychoKeyIcon(ctrl: ref<InventoryItemDisplayController>, key: 
   label.SetFontStyle(n"Semi-Bold");
   label.SetFontSize(30);
   label.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
-  label.SetAnchor(inkEAnchor.Fill);
+  label.SetAnchor(inkEAnchor.TopLeft);
   label.SetHorizontalAlignment(textHorizontalAlignment.Left);
   label.SetVerticalAlignment(textVerticalAlignment.Top);
   label.SetText(CPLogic.KeyLabel(EnumValueToString("EInputKey", Cast<Int64>(EnumInt(key)))));
   label.Reparent(box);
   return false;
+}
+
+// Geometry of the Quick Access cell (slots.inkwidget, library item
+// itemDisplay: container 216 x 194 > itemWrapper hpanel > rarityContainer 23,
+// padding 2, container flex = the frame).
+public abstract class CPQuickAccessLayout {
+  public static func KeyInset() -> Float {
+    return 10.0;
+  }
+
+  public static func FrameLeft() -> Float {
+    return 25.0;
+  }
 }
 
 @wrapMethod(gameuiInventoryGameController)
@@ -444,8 +501,8 @@ private func CyberpsychoChooserSlot() -> Int32 {
 }
 
 // The list for one of our cells: owned grenades, MaxDoc, Bounce Back, food,
-// drinks, boosters, and installed Sandevistan, Berserk, cyberdeck,
-// Projectile Launcher, Blood Pump (CPQuickslots.KindOf decides); without the
+// drinks, boosters, and installed Projectile Launcher, Optical Camo, Blood
+// Pump (CPQuickslots.KindOf decides; v0.2.4: no OS cyberware); without the
 // slot's own item (it is the chooser's main item), without items queued to
 // be dropped.
 @addMethod(InventoryItemModeLogicController)
@@ -496,11 +553,31 @@ private func CyberpsychoUpdateSlotItems(slot: Int32) {
       }
     }
   }
+  // v0.2.4: the backpack's filter buttons. The categories found in this list
+  // (Grenades, Consumables, Cyberware: the game's own tests, item tags) plus
+  // All items in front; the vanilla buttons, icons and data-view filter. The
+  // filter picked last stays while the list is rebuilt (a pick, an unequip);
+  // the game resets it to All items whenever a chooser opens (SetupMode).
+  this.m_filterManager.Clear(true);
+  this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Grenades);
+  this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Consumables);
+  this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Cyberware);
   this.UpdateAvailableItemsGrid(items);
+  this.m_filterManager.GetSortedFiltersList();
+  this.m_filterManager.InsertFilter(0, ItemFilterCategory.AllItems);
+  let current: ItemFilterCategory = this.m_itemGridDataView.GetFilterType();
+  let filter: ItemFilterCategory = IntEnum<ItemFilterCategory>(CPLogic.ChooserFilter(EnumInt(current),
+    this.m_filterManager.Contains(current)));
+  this.m_savedFilter = filter;
+  this.m_activeFilter = null;
+  ArrayClear(this.m_filters);
   let filters: inkCompoundRef = this.m_itemGridContainerController.GetFiltersGrid();
   this.CreateFilterButtons(filters);
+  this.m_currentFilter = filter;
+  this.m_itemGridDataView.SetFilterTypeAndSortMode(filter, this.m_itemGridDataView.GetSortMode());
   CPDebug(CPGetSettings(game), "quick access: chooser for slot " + IntToString(slot + 1) + " lists "
-    + IntToString(ArraySize(items)) + " items");
+    + IntToString(ArraySize(items)) + " items, " + IntToString(this.m_filterManager.GetFiltersListSize())
+    + " filters, active " + ToString(filter));
 }
 
 @wrapMethod(InventoryItemModeLogicController)
@@ -521,7 +598,6 @@ private final func UpdateAvailableHotykeyItems(hotkey: EHotkey, opt itemsToSkip:
 @addMethod(InventoryItemModeLogicController)
 private func CyberpsychoAfterSlotChange() {
   this.m_viewMode = ItemViewModes.Item;
-  this.m_currentFilter = ItemFilterCategory.Invalid;
   this.RefreshAvailableItems();
   this.NotifyItemUpdate();
   let chooser: wref<InventoryGenericItemChooser> = this.m_selectedItemChooser;
@@ -598,4 +674,43 @@ public final func GetCategoryHeader(displayData: InventoryItemDisplayData) -> St
     }
   }
   return wrappedMethod(displayData);
+}
+
+// ---------------------------------------------------------------- empty-cell icon (v0.2.4)
+// Owner: our empty cells showed the game's grenade outline (the icon of every
+// empty QuickSlot cell, UIItemsHelper.GetSlotShadowIcon). After the game set
+// the empty icon, our cells (inventory: area QuickSlot, index >= 1; HUD: the
+// HotkeyItem displays of our row, marked by the HUD) request the icon of the
+// setting "Empty quickslot icon" into the same image. Only when the empty
+// image is shown; a filled cell is untouched.
+@addField(InventoryItemDisplayController)
+public let cyberpsychoEmptyIcon: CName;
+
+@addMethod(InventoryItemDisplayController)
+public func CyberpsychoApplyEmptyIcon() {
+  if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) {
+    return;
+  }
+  let icon: CName = this.cyberpsychoEmptyIcon;
+  if Equals(icon, n"") && Equals(this.GetEquipmentArea(), gamedataEquipmentArea.QuickSlot) {
+    let game: GameInstance = GetGameInstance();
+    if CPQuickAccess.SlotOfCell(game, gamedataEquipmentArea.QuickSlot, this.GetSlotIndex()) >= 0 {
+      icon = CPQuickAccess.EmptyIcon(game);
+    }
+  }
+  if NotEquals(icon, n"") {
+    InkImageUtils.RequestSetImage(this, this.m_itemEmptyImage, icon);
+  }
+}
+
+@wrapMethod(InventoryItemDisplayController)
+protected func UpdateIcon() {
+  wrappedMethod();
+  this.CyberpsychoApplyEmptyIcon();
+}
+
+@wrapMethod(InventoryItemDisplayController)
+public func NewUpdateIcon(itemData: ref<UIInventoryItem>) {
+  wrappedMethod(itemData);
+  this.CyberpsychoApplyEmptyIcon();
 }

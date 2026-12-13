@@ -18,9 +18,16 @@ enum CPQuickslotClear {
   Slot4 = 4,
   Slot5 = 5,
   Slot6 = 6,
-  Slot7 = 7,
-  Slot8 = 8,
   All = 9,
+}
+
+// v0.2.4: the icon of an empty quickslot cell (inventory and HUD).
+enum CPEmptyIcon {
+  Pill = 0,
+  Food = 1,
+  Inhaler = 2,
+  Plus = 3,
+  Grenade = 4,
 }
 
 enum CPChargeModel {
@@ -211,15 +218,15 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells after the game's healing and grenade cells in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Sandevistan, Berserk, cyberdeck (Overclock), Projectile Launcher or Blood Pump. The unequip key on a cell empties it. Assignments are saved with your save game.")
+  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells after the game's healing and grenade cells in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Projectile Launcher, Optical Camo or Blood Pump (the filter buttons above the list narrow it down). The unequip key on a cell empties it. Sandevistan, Berserk and Overclock are not quickslot items: use the ability key (E) or the own keys under Ability key. Assignments are saved with your save game.")
   public let quickslotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Number of slots")
-  @runtimeProperty("ModSettings.description", "How many slots (and keys) are used.")
+  @runtimeProperty("ModSettings.description", "How many slots (and keys) are used, up to 6 (keys 5 to 0).")
   @runtimeProperty("ModSettings.min", "1")
-  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
   public let quickslotCount: Int32 = 4;
 
@@ -259,6 +266,18 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Hide empty slots")
   @runtimeProperty("ModSettings.description", "Empty slots are not drawn; with no slot filled the row disappears.")
   public let quickslotHideEmpty: Bool = false;
+
+  // v0.2.4 (owner): own empty-cell icon instead of the grenade outline.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Empty quickslot icon")
+  @runtimeProperty("ModSettings.description", "The icon an empty quickslot cell shows, in the inventory and on the HUD. Pill: the backpack's Consumables filter icon. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Plus: the game's generic empty slot. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). Takes effect the next time the inventory opens or a cell changes.")
+  @runtimeProperty("ModSettings.displayValues.Pill", "Pill")
+  @runtimeProperty("ModSettings.displayValues.Food", "Food")
+  @runtimeProperty("ModSettings.displayValues.Inhaler", "Inhaler")
+  @runtimeProperty("ModSettings.displayValues.Plus", "Plus")
+  @runtimeProperty("ModSettings.displayValues.Grenade", "Grenade")
+  public let quickslotEmptyIcon: CPEmptyIcon = CPEmptyIcon.Pill;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -315,7 +334,8 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Slot 4 key")
   @runtimeProperty("ModSettings.description", "Default 8. Uses the item in slot 4. With the backpack shortcut on, it also assigns the item under the cursor to slot 4.")
   // v0.2.1: slots 4-6 default to 8, 9, 0 (were F6, F10, F4), so six slots
-  // read 5 6 7 8 9 0. A key you set yourself (saved by Mod Settings) stays.
+  // read 5 6 7 8 9 0. v0.2.4: a stored old default (F6, F10, F4) is moved to
+  // the new one once per save (CPMigrateKeys); any other key you set stays.
   public let cyberpsychoSlot4Key: EInputKey = EInputKey.IK_8;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -329,18 +349,8 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Slot 6 key")
   @runtimeProperty("ModSettings.description", "Default 0. Uses the item in slot 6. With the backpack shortcut on, it also assigns the item under the cursor to slot 6.")
   public let cyberpsychoSlot6Key: EInputKey = EInputKey.IK_0;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 7 key")
-  @runtimeProperty("ModSettings.description", "Default Num 1. Uses the item in slot 7. With the backpack shortcut on, it also assigns the item under the cursor to slot 7.")
-  public let cyberpsychoSlot7Key: EInputKey = EInputKey.IK_NumPad1;
-
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Slot 8 key")
-  @runtimeProperty("ModSettings.description", "Default Num 2. Uses the item in slot 8. With the backpack shortcut on, it also assigns the item under the cursor to slot 8.")
-  public let cyberpsychoSlot8Key: EInputKey = EInputKey.IK_NumPad2;
+  // v0.2.4: slots 7 and 8 are gone (at most six); values Mod Settings saved
+  // for cyberpsychoSlot7Key / 8Key are ignored.
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -360,8 +370,6 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayValues.Slot4", "Slot 4")
   @runtimeProperty("ModSettings.displayValues.Slot5", "Slot 5")
   @runtimeProperty("ModSettings.displayValues.Slot6", "Slot 6")
-  @runtimeProperty("ModSettings.displayValues.Slot7", "Slot 7")
-  @runtimeProperty("ModSettings.displayValues.Slot8", "Slot 8")
   @runtimeProperty("ModSettings.displayValues.All", "All slots")
   public let quickslotClear: CPQuickslotClear = CPQuickslotClear.Off;
 
@@ -577,26 +585,29 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.displayName", "Remove Overclock from the ability key")
-  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Overclock alone or on hold). On: the ability key (E) no longer starts Overclock and its HUD cell is hidden; use a quickslot or the Overclock key below. Sandevistan stays on the ability key.")
+  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Overclock alone or on hold). On: the ability key (E) no longer starts Overclock; use the Overclock key below. Its HUD cell shows only while that key is set (right after the Sandevistan cell, with that key). Sandevistan stays on the ability key.")
   public let osKeyRemoveOverclock: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Remove Berserk from the ability key")
-  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Berserk while blocking). On: the ability key (E) no longer starts Berserk and its HUD cell is hidden; use a quickslot or the Berserk key below. Sandevistan stays on the ability key.")
+  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Berserk while blocking). On: the ability key (E) no longer starts Berserk; use the Berserk key below. Its HUD cell shows only while that key is set (after the Sandevistan and Overclock cells, with that key). Sandevistan stays on the ability key.")
   public let osKeyRemoveBerserk: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Overclock key")
-  @runtimeProperty("ModSettings.description", "Default Num 3. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say.")
-  public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_NumPad3;
+  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none.")
+  // v0.2.4 (owner): unassigned by default (was Num 3; a stored Num 3 is
+  // cleared once per save by CPMigrateKeys).
+  public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_None;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Berserk key")
-  @runtimeProperty("ModSettings.description", "Default Num 4. Starts Berserk when it is charged, whatever the options above say.")
-  public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_NumPad4;
+  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none.")
+  // v0.2.4 (owner): unassigned by default (was Num 4, migrated like above).
+  public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_None;
 
   // ---------------------------------------------------------------- Arm switching (v0.2.2, Arms.reds)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -697,7 +708,7 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot3Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot4Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot5Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot6Key))
-      + CPSnapI(EnumInt(this.cyberpsychoSlot7Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot8Key));
+      + CPSnapI(EnumInt(this.quickslotEmptyIcon));
     s += CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
       + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
       + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)
@@ -726,8 +737,6 @@ public class CPSettings {
       case 3: return this.cyberpsychoSlot4Key;
       case 4: return this.cyberpsychoSlot5Key;
       case 5: return this.cyberpsychoSlot6Key;
-      case 6: return this.cyberpsychoSlot7Key;
-      case 7: return this.cyberpsychoSlot8Key;
       default: return EInputKey.IK_None;
     }
   }
@@ -851,4 +860,47 @@ public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {
 @if(!ModuleExists("ModSettingsModule"))
 public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {
   return false;
+}
+
+// v0.2.4 key migration (owner test of 0.2.3: the stored keys were still the
+// 0.2.0 defaults F6 / F10 / F4, Num 3 / Num 4). Every key field whose stored
+// value is exactly an old default gets the new default (CPLogic.MigratedKey);
+// a key the owner chose (any other value) is never touched. Called only from
+// the tick, outside menus and never inside a settings callback (issue #20);
+// compares before it writes. Returns the number of keys moved, -1 when Mod
+// Settings is busy (unsaved changes on a page: try again later).
+@if(ModuleExists("ModSettingsModule"))
+public func CPMigrateKeys() -> Int32 {
+  let ms: ref<ModSettings> = ModSettings.GetInstance();
+  if !IsDefined(ms) || ms.changesRequested {
+    return -1;
+  }
+  let mod: CName = n"Cyberpsycho";
+  let categories: array<CName> = ModSettings.GetCategories(mod);
+  let moved: Int32 = 0;
+  for category in categories {
+    let vars: array<ref<ConfigVar>> = ModSettings.GetVars(mod, category);
+    for v in vars {
+      let kv: ref<ModConfigVarKeyBinding> = v as ModConfigVarKeyBinding;
+      if IsDefined(kv) {
+        let field: String = NameToString(v.GetName());
+        let current: String = EnumValueToString("EInputKey", Cast<Int64>(EnumInt(kv.GetValue())));
+        let target: String = CPLogic.MigratedKey(field, current);
+        if StrLen(target) > 0 {
+          kv.SetValue(IntEnum<EInputKey>(Cast<Int32>(EnumValueFromName(n"EInputKey", StringToName(target)))));
+          CPLog("settings: " + field + " was the old default " + current + ", now " + target);
+          moved += 1;
+        }
+      }
+    }
+  }
+  if moved > 0 {
+    ModSettings.AcceptChanges();
+  }
+  return moved;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func CPMigrateKeys() -> Int32 {
+  return 0;
 }

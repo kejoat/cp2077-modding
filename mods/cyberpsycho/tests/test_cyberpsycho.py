@@ -416,11 +416,22 @@ class SlotRepair(unittest.TestCase):
             text = read_script(name)
             for call in ("RejectChanges", "RestoreDefaults"):
                 self.assertNotIn(call, text, name)
-        # v0.1.7: the only Mod Settings write is the quickslot row writer (from the tick, outside menus)
+        # v0.1.7: the only Mod Settings writes are the quickslot row writer and (v0.2.4) the key migration, both
+        # from the tick, outside menus
         for name in os.listdir(SCRIPTS):
             text = read_script(name)
             n = text.count("AcceptChanges(")
-            self.assertEqual(n, 1 if name == "Settings.reds" else 0, name)
+            self.assertEqual(n, 2 if name == "Settings.reds" else 0, name)
+        quick = read_script("Quickslots.reds")
+        tick = quick[quick.index("  public func Tick("):]
+        tick = tick[:tick.index("\n  }\n")]
+        self.assertIn("if !inMenu {\n      this.MigrateKeys(player);", tick)
+        migrate = read_script("Settings.reds")
+        migrate = migrate[migrate.index("public func CPMigrateKeys() -> Int32 {"):]
+        migrate = migrate[:migrate.index("\n}\n")]
+        self.assertIn("ms.changesRequested", migrate)
+        self.assertIn("CPLogic.MigratedKey(field, current)", migrate)
+        self.assertLess(migrate.index("if StrLen(target) > 0"), migrate.index("kv.SetValue("))  # compare first
         settings = read_script("Settings.reds")
         writer = settings[settings.index("public func CPWriteQuickslotRows(status: String, resetClear: Bool) -> Bool {"):]
         self.assertIn("AcceptChanges()", writer[:writer.index("\n}\n")])
@@ -568,9 +579,12 @@ class Quickslots(unittest.TestCase):
     def test_slot_count_and_keys(self):
         s = settings_fields()
         count = s["quickslotCount"]
-        self.assertEqual((count["ModSettings.min"], count["ModSettings.max"], count["default"]), ("1", "8", "4"))
+        # v0.2.4 (owner): at most six slots
+        self.assertEqual((count["ModSettings.min"], count["ModSettings.max"], count["default"]), ("1", "6", "4"))
+        self.assertEqual(R.MAX_QUICKSLOTS, 6)
+        self.assertIn("return 6;", read_script("Logic.reds")[read_script("Logic.reds").index("func MaxQuickslots"):][:80])
         keys = sorted(k for k in s if re.fullmatch(r"cyberpsychoSlot\d+Key", k))
-        self.assertEqual(len(keys), 8)
+        self.assertEqual(len(keys), 6)
         for k in ("quickslotsEnabled", "quickslotHideEmpty", "quickslotHudX", "quickslotHudY", "quickslotHudScale",
                   "quickslotMessages", "quickslotStatus", "quickslotClear"):
             self.assertIn(k, s)
@@ -597,13 +611,14 @@ class Quickslots(unittest.TestCase):
         body = text[text.index("enum CPQuickslotClear {"):]
         body = body[:body.index("}")]
         values = re.findall(r"(\w+) = (\d+),", body)
-        self.assertEqual([int(v) for _, v in values], list(range(10)))
+        # v0.2.4: slots 7 and 8 gone; All keeps its value 9 (stored settings stay valid)
+        self.assertEqual([int(v) for _, v in values], [0, 1, 2, 3, 4, 5, 6, 9])
         self.assertEqual(values[0][0], "Off")
-        self.assertEqual(values[9][0], "All")
+        self.assertEqual(values[-1][0], "All")
         for name, _ in values:
             self.assertIn("ModSettings.displayValues." + name, s)
         self.assertEqual(s["default"], "CPQuickslotClear.Off")
-        for i in range(8):
+        for i in range(6):
             self.assertTrue(R.clears_slot(i + 1, i))
             self.assertTrue(R.clears_slot(9, i))
             self.assertFalse(R.clears_slot(0, i))
@@ -620,7 +635,7 @@ class Quickslots(unittest.TestCase):
         accepted = {a.get("action"): {e.get("name") for e in a.iter("event")} for a in root.iter("acceptedEvents")}
         quick = read_script("Quickslots.reds")
         keys = []
-        for i in range(1, 9):
+        for i in range(1, 7):
             name = f"CyberpsychoSlot{i}"
             self.assertIn(f'n"{name}"', quick)
             self.assertEqual(contexts["Combat"][name], contexts["UIMenu"][name])
@@ -630,9 +645,12 @@ class Quickslots(unittest.TestCase):
             self.assertEqual(s[field]["default"], "EInputKey." + button.get("id"))
             self.assertEqual(accepted[name], {"BUTTON_PRESSED", "BUTTON_RELEASED"})
             keys.append(button.get("id"))
-        self.assertEqual(len(set(keys)), 8)
-        # v0.2.1 (owner): six slots read 5 6 7 8 9 0; slots 7 and 8 keep Num1 / Num2.
-        self.assertEqual(keys, ["IK_5", "IK_6", "IK_7", "IK_8", "IK_9", "IK_0", "IK_NumPad1", "IK_NumPad2"])
+        self.assertEqual(len(set(keys)), 6)
+        # v0.2.1 (owner): six slots read 5 6 7 8 9 0; v0.2.4: slots 7 and 8 are gone.
+        self.assertEqual(keys, ["IK_5", "IK_6", "IK_7", "IK_8", "IK_9", "IK_0"])
+        for gone in ("CyberpsychoSlot7", "CyberpsychoSlot8"):
+            self.assertNotIn(gone, contexts["Combat"])
+            self.assertNotIn(f'n"{gone}"', quick)
         # Not bound by the game in its on-foot or menu contexts (2.51 r6/config, UI_Keyboard_Numbers aside),
         # never quick save / quick load. Exception (checked 2026-12-13 in inputUserMappings.xml /
         # inputContexts.xml): 8 / 9 also map prior_sub_menu / next_sub_menu (UIShared, included by UIExploration),
@@ -863,7 +881,9 @@ class QuickslotStore(unittest.TestCase):
 
     def test_facts_written_only_by_the_store(self):
         quick = read_script("Quickslots.reds")
-        self.assertEqual(quick.count("SetFact("), 2)
+        # the two slot facts, plus (v0.2.4) the once-per-save key migration mark
+        self.assertEqual(quick.count("SetFact("), 3)
+        self.assertIn("qs.SetFact(CPQuickslots.KeysFact(), 1);", quick)
         self.assertIn('"cyberpsycho_qs" + IntToString(index + 1) + "_a"', quick)
         self.assertIn('"cyberpsycho_qs" + IntToString(index + 1) + "_b"', quick)
         for name in os.listdir(SCRIPTS):
@@ -877,13 +897,13 @@ class QuickslotHud(unittest.TestCase):
         self.assertFalse(R.slot_shown(0, 4, False, True))
         self.assertTrue(R.slot_shown(3, 4, True, True))
         self.assertFalse(R.slot_shown(4, 4, True, False))
-        self.assertFalse(R.slot_shown(7, 99, True, False) is False)  # count clamps to 8
-        self.assertFalse(R.slot_shown(8, 99, True, False))
+        self.assertTrue(R.slot_shown(5, 99, True, False))  # count clamps to 6 (v0.2.4)
+        self.assertFalse(R.slot_shown(6, 99, True, False))
         self.assertTrue(R.row_shown(True, False, False, False))
         self.assertFalse(R.row_shown(True, False, True, False))
         self.assertFalse(R.row_shown(False, True, False, False))
         self.assertFalse(R.row_shown(True, True, False, True))  # Johnny
-        self.assertEqual([R.clamp_slot_count(n) for n in (-3, 0, 1, 4, 8, 9)], [1, 1, 1, 4, 8, 8])
+        self.assertEqual([R.clamp_slot_count(n) for n in (-3, 0, 1, 4, 6, 8, 9)], [1, 1, 1, 4, 6, 6, 6])
 
     def test_charges(self):
         self.assertEqual(R.charge_count(56.0, 28.0), 2)
@@ -972,10 +992,13 @@ class QuickslotUse(unittest.TestCase):
 
     def test_every_old_content_is_still_supported(self):
         quick = read_script("Quickslots.reds")
-        for kind in ("Heal", "Grenade", "Consumable", "Sandevistan", "Berserk", "Overclock", "Launcher"):
+        # v0.2.4: Sandevistan, Berserk, Overclock retired (owner); Optical Camo added as Ability
+        for kind in ("Heal", "Grenade", "Consumable", "Ability", "Launcher"):
             self.assertIn(f"case CPQsKind.{kind}:", quick)
+        for kind in ("Sandevistan", "Berserk", "Overclock"):
+            self.assertNotIn(f"case CPQsKind.{kind}:", quick)
         for item_type in ("Con_Inhaler", "Con_Injector", "Cyb_HealingAbility", "Gad_Grenade", "Cyb_Launcher",
-                          "Con_Edible", "Con_LongLasting"):
+                          "Con_Edible", "Con_LongLasting", "Cyb_Ability"):
             self.assertIn(f"gamedataItemType.{item_type}", quick)
         self.assertIn("state.CycleGrenade(player, s, index)", quick)  # hold = next grenade type (old cycling)
 
@@ -1591,8 +1614,9 @@ class AbilityKey(unittest.TestCase):
             self.assertEqual(s[field]["default"], "false", field)  # off = vanilla
             self.assertEqual(s[field]["ModSettings.category"], "Ability key")
         self.assertEqual(s["osKeyRemoveOverclock"]["ModSettings.category.order"], "10")
-        self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_NumPad3")
-        self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_NumPad4")
+        # v0.2.4 (owner): unassigned by default; Mod Settings' reset key restores the default = none
+        self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_None")
+        self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_None")
 
     def test_input_file(self):
         root = ET.parse(os.path.join(MOD, "r6", "input", "cyberpsycho.xml")).getroot()
@@ -1601,9 +1625,9 @@ class AbilityKey(unittest.TestCase):
         self.assertEqual(actions["CyberpsychoOverclock"], "CyberpsychoOverclock_Button")
         self.assertEqual(actions["CyberpsychoBerserk"], "CyberpsychoBerserk_Button")
         buttons = {m.get("name"): m.find("button") for m in root.findall("mapping")}
-        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("id"), "IK_NumPad3")
+        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("id"), "IK_None")
         self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("overridableUI"), "cyberpsychoOverclockKey")
-        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("id"), "IK_NumPad4")
+        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("id"), "IK_None")
         self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("overridableUI"), "cyberpsychoBerserkKey")
         # no other mod of this repository binds them
         mods = os.path.dirname(MOD)
@@ -1753,11 +1777,11 @@ class QuickAccess(unittest.TestCase):
 
     def test_cells_and_slots(self):
         self.assertEqual(R.qa_cell_count(True, True, 4, 1), 5)
-        self.assertEqual(R.qa_cell_count(True, True, 99, 1), 9)
+        self.assertEqual(R.qa_cell_count(True, True, 99, 1), 7)  # v0.2.4: six slots at most
         self.assertEqual(R.qa_cell_count(True, False, 4, 1), 1)  # panel off: vanilla
         self.assertEqual(R.qa_cell_count(False, True, 4, 1), 1)  # quickslots off: vanilla
         self.assertEqual(R.qa_cell_count(True, True, 4, 0), 5)  # never below the game's own cell
-        for count in range(1, 9):
+        for count in range(1, 7):
             self.assertEqual(R.qa_slot_of(True, 0, count), -1)  # the game's grenade cell
             self.assertEqual([R.qa_slot_of(True, c, count) for c in range(1, count + 1)], list(range(count)))
             self.assertEqual(R.qa_slot_of(True, count + 1, count), -1)
@@ -1819,7 +1843,10 @@ class QuickAccess(unittest.TestCase):
                                  # v0.2.1: cell icon / name and the chooser title
                                  ("InventoryWeaponDisplayController", "IsLeftWeapon"),
                                  ("InventoryWeaponDisplayController", "GetSlotName"),
-                                 ("gameuiInventoryGameController", "GetCategoryHeader")})
+                                 ("gameuiInventoryGameController", "GetCategoryHeader"),
+                                 # v0.2.4: the empty-cell icon of our cells
+                                 ("InventoryItemDisplayController", "UpdateIcon"),
+                                 ("InventoryItemDisplayController", "NewUpdateIcon")})
         # every hook falls back to vanilla for the game's cells
         for name in ("GetEquippedItemIdInArea", "UpdateAvailableHotykeyItems", "EquipItem",
                      "OnItemChooserUnequipItem", "OnEquipmentClick", "IsLeftWeapon", "GetSlotName", "GetCategoryHeader"):
@@ -1842,8 +1869,12 @@ class QuickAccess(unittest.TestCase):
         self.assertIn("NotEquals(CPQuickslots.KindOf(id), CPQsKind.None)", text)
         for item_type in ("Con_Inhaler", "Con_Injector", "Gad_Grenade", "Con_Edible", "Con_LongLasting"):
             self.assertIn(f"gamedataItemType.{item_type}", text)
-        for area in ("SystemReplacementCW", "ArmsCW", "CardiovascularSystemCW"):
-            self.assertIn(f"gamedataEquipmentArea.{area}", text)
+        # v0.2.4: no OS cyberware in the list; Optical Camo (integumentary) added
+        chooser = text[text.index("public static func ChooserCyberwareAreas()"):]
+        chooser = chooser[:chooser.index("\n  }\n")]
+        for area in ("ArmsCW", "CardiovascularSystemCW", "IntegumentarySystemCW"):
+            self.assertIn(f"gamedataEquipmentArea.{area}", chooser)
+        self.assertNotIn("ArrayPush(areas, gamedataEquipmentArea.SystemReplacementCW)", chooser)
         self.assertIn("InventoryItemData.SetIsEquipped(fresh[k], false);", text)
 
     def test_pick_never_toggles_and_shortcut_is_gated(self):
@@ -2380,3 +2411,244 @@ class ArmSwitching(unittest.TestCase):
             self.assertNotIn(bad, text, bad)
         self.assertIn("new DrawItemRequest()", text)
 
+
+
+class CellTarget024(unittest.TestCase):
+    """v0.2.4 (issue #17, owner log of 0.2.3): picks for skeleton cells 5-7 landed in slot 3 or 4. The game and
+    Cyberware-EX's GetSlotToEquipe ignore the clicked cell when any slot is empty (lowest empty wins) and return the
+    selection as a widget-list position otherwise. Now the clicked cell's own slot index wins (after the game's
+    same-kind rule), whatever row the compact layout draws the cell in."""
+
+    @staticmethod
+    def cwex_rule(cells, item_type, selected_pos):
+        """Cyberware-EX 1.7.2 GetSlotToEquipe (read from its source): cells = [(slot, held_type or None, locked)]."""
+        empty = -1
+        for slot, held, locked in reversed(cells):
+            if locked:
+                continue
+            if held is None:
+                empty = slot
+            elif held == item_type:
+                empty = slot
+                break
+        return empty if empty != -1 else (selected_pos if selected_pos != -1 else 0)
+
+    @staticmethod
+    def rows(counts):
+        """Split rows of a body part: drawn cell n goes to the row that holds it (Screen.reds CyberpsychoRowFor)."""
+        out, first = [], 0
+        for c in counts:
+            out.append(list(range(first, first + c)))
+            first += c
+        return out
+
+    def target(self, cells, item_type, selected_pos):
+        wrapped = self.cwex_rule(cells, item_type, selected_pos)
+        same = next((s for s, held, locked in cells if not locked and item_type != "None" and held == item_type), -1)
+        picked = -1
+        if 0 <= selected_pos < len(cells) and not cells[selected_pos][2]:
+            picked = cells[selected_pos][0]
+        return R.cell_equip_target(same, picked, wrapped)
+
+    def test_owner_case_skeleton_seven(self):
+        # skeleton 7 = 4 left + an overflow row of 3; slots 1-2 filled, 3-7 empty; the owner clicks cells 5, 6, 7
+        cells = [(i, t, False) for i, t in enumerate(["EnhancedTissue", "Endoskeleton", None, None, None, None, None])]
+        layout = self.rows([4, 3])
+        for row, col, item in ((1, 0, "DenseMarrow"), (1, 1, "AgileJoints"), (1, 2, "BoneMarrowCells")):
+            pos = layout[row][col]  # the cell's position in m_gridData = its slot index (rows only move widgets)
+            self.assertEqual(self.cwex_rule(cells, item, pos), 2)  # the old behaviour: the lowest empty slot
+            slot = self.target(cells, item, pos)
+            self.assertEqual(slot, pos)
+            cells[slot] = (slot, item, False)
+        self.assertEqual([c[1] for c in cells][4:], ["DenseMarrow", "AgileJoints", "BoneMarrowCells"])
+
+    def test_every_split_area_maps_every_cell(self):
+        # frontal cortex 9 = 5 + 4, skeleton 7 = 4 + 3, integumentary / circulatory 7, and any other split
+        for counts in ([5, 4], [4, 3], [6, 1], [3, 4], [4, 4, 1]):
+            total = sum(counts)
+            for row in self.rows(counts):
+                for pos in row:
+                    cells = [(i, None, False) for i in range(total)]
+                    self.assertEqual(self.target(cells, "X", pos), pos, (counts, pos))
+
+    def test_same_kind_still_replaced_and_locked_cells_ignored(self):
+        cells = [(0, "A", False), (1, None, False), (2, "B", False), (3, None, True)]
+        self.assertEqual(self.target(cells, "B", 1), 2)       # same cyberwareType: replace it (game rule)
+        self.assertEqual(self.target(cells, "C", 3), 1)       # a locked cell is no target: the game's answer
+        self.assertEqual(self.target(cells, "C", -1), 1)      # nothing clicked: the game's answer
+        self.assertEqual(self.target(cells, "None", 2), 2)    # "None" type never counts as the same kind
+        self.assertEqual(R.cell_equip_target(-1, -1, 4), 4)
+        self.assertEqual(R.cell_equip_target(3, 6, 4), 3)
+        self.assertEqual(R.cell_equip_target(-1, 6, 4), 6)
+
+    def test_code(self):
+        face = read_script("Face.reds")
+        wrap = face[face.index("public final func GetSlotToEquipe(itemID: ItemID) -> Int32 {"):]
+        wrap = wrap[:wrap.index("\n}\n")]
+        self.assertIn("this.CyberpsychoCellTarget(itemID, wrappedMethod(itemID))", wrap)
+        any_ = read_script("Anywhere.reds")
+        picked = any_[any_.index("public func CyberpsychoPickedSlot() -> Int32 {"):]
+        picked = picked[:picked.index("\n}\n")]
+        self.assertIn("this.m_selectedSlotIndex", picked)
+        self.assertIn("return cell.GetSlotIndex();", picked)  # the cell's own index, not its position
+        self.assertIn("cell.IsLocked()", picked)
+        self.assertIn("CPLogic.CellEquipTarget(this.CyberpsychoSameTypeSlot(itemID), this.CyberpsychoPickedSlot(), wrapped)",
+                      any_)
+        screen = read_script("Screen.reds")
+        unfold = screen[screen.index("public func CyberpsychoUnfold() {"):]
+        unfold = unfold[:unfold.index("\n}\n")]
+        self.assertIn("this.CyberpsychoCheckCellIndices()", unfold)
+        # rows move widgets only: m_gridData is never reordered or rebuilt by the mod
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            for bad in ("ArrayInsert(this.m_gridData", "ArrayErase(this.m_gridData", "ArrayPush(this.m_gridData",
+                        "this.m_gridData = "):
+                self.assertNotIn(bad, text, name)
+
+
+class Keys024(unittest.TestCase):
+    """v0.2.4: six slots on 5-0; Overclock / Berserk keys unassigned; stored old defaults migrated once per save."""
+
+    def test_migration_only_moves_exact_old_defaults(self):
+        self.assertEqual(R.migrated_key("cyberpsychoSlot4Key", "IK_F6"), "IK_8")
+        self.assertEqual(R.migrated_key("cyberpsychoSlot5Key", "IK_F10"), "IK_9")
+        self.assertEqual(R.migrated_key("cyberpsychoSlot6Key", "IK_F4"), "IK_0")
+        self.assertEqual(R.migrated_key("cyberpsychoOverclockKey", "IK_NumPad3"), "IK_None")
+        self.assertEqual(R.migrated_key("cyberpsychoBerserkKey", "IK_NumPad4"), "IK_None")
+        # owner's own choices and already new values stay
+        for field, value in (("cyberpsychoSlot4Key", "IK_F7"), ("cyberpsychoSlot4Key", "IK_8"),
+                             ("cyberpsychoSlot5Key", "IK_F6"), ("cyberpsychoSlot1Key", "IK_5"),
+                             ("cyberpsychoOverclockKey", "IK_NumPad4"), ("cyberpsychoBerserkKey", "IK_None"),
+                             ("cyberpsychoNextArmKey", "IK_NumPad5"), ("cyberpsychoSlot7Key", "IK_NumPad1")):
+            self.assertEqual(R.migrated_key(field, value), "", (field, value))
+        # the owner's 0.2.3 screen (53.png): 5 6 7 F6 F10 F4 -> 5 6 7 8 9 0
+        stored = ["IK_5", "IK_6", "IK_7", "IK_F6", "IK_F10", "IK_F4"]
+        moved = [R.migrated_key(f"cyberpsychoSlot{i + 1}Key", k) or k for i, k in enumerate(stored)]
+        self.assertEqual(moved, ["IK_5", "IK_6", "IK_7", "IK_8", "IK_9", "IK_0"])
+        # new defaults are what the settings declare
+        s = settings_fields()
+        for i, k in enumerate(moved):
+            self.assertEqual(s[f"cyberpsychoSlot{i + 1}Key"]["default"], "EInputKey." + k)
+
+    def test_logic_mirrors_reference(self):
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func MigratedKey("):]
+        body = body[:body.index("\n  }\n")]
+        for field, (old, new) in R.OLD_KEY_DEFAULTS.items():
+            self.assertIn(f'Equals(field, "{field}") && Equals(current, "{old}")', body)
+            self.assertIn(f'return "{new}";', body)
+
+    def test_ability_cells(self):
+        self.assertTrue(R.ability_cell_shown(False, False))   # still on E: the game's cell
+        self.assertTrue(R.ability_cell_shown(False, True))
+        self.assertFalse(R.ability_cell_shown(True, False))   # off E, no own key: hidden
+        self.assertTrue(R.ability_cell_shown(True, True))     # off E with a key: shown with that key
+        os_key = read_script("OsKey.reds")
+        hide = os_key[os_key.index("private func CyberpsychoHideRemoved() {"):]
+        hide = hide[:hide.index("\n}\n")]
+        self.assertIn("CPLogic.AbilityCellShown(removed, NotEquals(key, EInputKey.IK_None))", hide)
+        self.assertIn("CPQsKeyIcon.Set(display, key);", hide)
+        system = read_script("System.reds")
+        self.assertIn("let state: Int32 = CPOsKey.CellState(s);", system)
+        # order on the HUD: Sandevistan moves in front of the Cyberdeck (Overclock) cell, Berserk follows
+        self.assertTrue(R.hud_sande_first(3, 4))
+
+
+class Items024(unittest.TestCase):
+    """v0.2.4: what a slot accepts, the chooser's filters, the empty-cell icon, the launcher and Optical Camo."""
+
+    def test_kinds(self):
+        self.assertEqual(R.qs_kind_for(1, 0), 1)   # MaxDoc, Bounce Back, Blood Pump
+        self.assertEqual(R.qs_kind_for(2, 0), 2)   # grenade
+        self.assertEqual(R.qs_kind_for(3, 0), 7)   # Projectile Launcher
+        self.assertEqual(R.qs_kind_for(4, 0), 3)   # food, drink, booster
+        self.assertEqual(R.qs_kind_for(5, 0), 8)   # Optical Camo
+        self.assertEqual(R.qs_kind_for(5, 2), 0)   # faceplate (face, vehicles only)
+        for t in range(6):
+            self.assertEqual(R.qs_kind_for(t, 1), 0)  # nothing from the operating system
+        self.assertEqual(R.qs_kind_for(0, 0), 0)
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func QsKindFor("):]
+        body = body[:body.index("\n  }\n")]
+        for frag in ("if area == 1 {\n      return 0;", "case 1: return 1;", "case 2: return 2;", "case 3: return 7;",
+                     "case 4: return 3;", "case 5: return area == 2 ? 0 : 8;"):
+            self.assertIn(frag, body)
+        quick = read_script("Quickslots.reds")
+        self.assertIn("Ability = 8,", quick)
+        self.assertIn("IntEnum<CPQsKind>(CPLogic.QsKindFor(typeCode, areaCode))", quick)
+        # retired OS slots are emptied on load
+        self.assertIn("if retired[i] && !found[i] {", quick)
+
+    def test_launcher_fires_and_camo_uses_its_action(self):
+        quick = read_script("Quickslots.reds")
+        fire = quick[quick.index("private func FireLauncher("):]
+        fire = fire[:fire.index("\n  }\n")]
+        self.assertIn("EquipmentManipulationAction.RequestLeftHandCyberware", fire)
+        self.assertIn("GetProjectileLauncherCharges()", fire)
+        self.assertIn("CPQuickslots.CanThrowNow(player)", fire)
+        self.assertNotIn("AssignItemToHotkey", fire)  # the grenade key keeps its item
+        self.assertNotIn("ToggleLauncher", quick)
+        camo = quick[quick.index("private func UseAbility("):]
+        camo = camo[:camo.index("\n  }\n")]
+        self.assertIn("ItemActionsHelper.UseItem(player, item)", camo)
+        self.assertIn("data.IsEquipped(item)", camo)
+
+    def test_chooser_filters(self):
+        self.assertEqual(R.chooser_filter(4, True), 4)
+        self.assertEqual(R.chooser_filter(0, False), R.ALL_ITEMS_FILTER)  # e.g. a weapon filter left from before
+        text = read_script("InventoryQuickAccess.reds")
+        body = text[text.index("private func CyberpsychoUpdateSlotItems("):]
+        body = body[:body.index("\n}\n")]
+        for frag in ("this.m_filterManager.Clear(true);", "AddFilterToCheck(ItemFilterCategory.Grenades)",
+                     "AddFilterToCheck(ItemFilterCategory.Consumables)", "AddFilterToCheck(ItemFilterCategory.Cyberware)",
+                     "this.m_filterManager.InsertFilter(0, ItemFilterCategory.AllItems);",
+                     "this.CreateFilterButtons(filters);", "SetFilterTypeAndSortMode(filter,"):
+            self.assertIn(frag, body)
+        self.assertLess(body.index("AddFilterToCheck(ItemFilterCategory.Grenades)"), body.index("this.UpdateAvailableItemsGrid(items);"))
+        self.assertLess(body.index("this.UpdateAvailableItemsGrid(items);"), body.index("InsertFilter(0, ItemFilterCategory.AllItems)"))
+
+    def test_empty_icon(self):
+        s = settings_fields()["quickslotEmptyIcon"]
+        self.assertEqual(s["default"], "CPEmptyIcon.Pill")
+        self.assertEqual(s["ModSettings.category"], "Quickslots")
+        settings = read_script("Settings.reds")
+        enum = settings[settings.index("enum CPEmptyIcon {"):]
+        enum = enum[:enum.index("}")]
+        values = re.findall(r"(\w+) = (\d+),", enum)
+        self.assertEqual([int(v) for _, v in values], list(range(len(R.EMPTY_ICONS))))
+        for name, v in values:
+            self.assertIn("ModSettings.displayValues." + name, s)
+        self.assertEqual([R.empty_icon_record(i) for i in range(5)], R.EMPTY_ICONS)
+        self.assertEqual(R.empty_icon_record(99), R.EMPTY_ICONS[0])
+        logic = read_script("Logic.reds")
+        for rec in R.EMPTY_ICONS:
+            self.assertIn(f'"{rec}"', logic)
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "icons.yaml"), encoding="utf-8") as f:
+            yaml = f.read()
+        self.assertIn("UIIcon.CyberpsychoQuickslotFood:\n  $type: UIIcon", yaml)
+        self.assertIn("atlasResourcePath: base\\gameplay\\gui\\fullscreen\\inventory\\shadow_icons.inkatlas", yaml)
+        self.assertIn("atlasPartName: consumable", yaml)
+        qa = read_script("InventoryQuickAccess.reds")
+        apply = qa[qa.index("public func CyberpsychoApplyEmptyIcon() {"):]
+        apply = apply[:apply.index("\n}\n")]
+        self.assertIn("if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) {", apply)  # filled cells untouched
+        self.assertIn("CPQuickAccess.SlotOfCell(game, gamedataEquipmentArea.QuickSlot, this.GetSlotIndex()) >= 0", apply)
+
+    def test_hud_item_display_like_vanilla(self):
+        hud = read_script("QuickslotHud.reds")
+        spawn = hud[hud.index("private func SpawnItemDisplay("):]
+        spawn = spawn[:spawn.index("\n  }\n")]
+        self.assertNotIn("SetAnchor(inkEAnchor.Fill)", spawn)  # 0.2.3 bug: drew the item from the slot's centre
+        self.assertIn("slot.SetSize(Vector2(100.0, 100.0));", spawn)
+        build = hud[hud.index("private func BuildCell("):]
+        build = build[:build.index("\n  }\n")]
+        self.assertIn("let frame: ref<inkFlex> = new inkFlex();", build)
+
+    def test_inventory_key_label_inset(self):
+        qa = read_script("InventoryQuickAccess.reds")
+        icon = qa[qa.index("private func CyberpsychoKeyIcon("):]
+        icon = icon[:icon.index("\n}\n")]
+        self.assertIn('root.GetWidget(n"itemWrapper/container")', icon)
+        self.assertIn("box.SetMargin(inkMargin(offset + inset, inset, 0.0, 0.0));", icon)
+        self.assertIn("w.SetAnchor(inkEAnchor.TopLeft);", icon)
+        self.assertNotIn("SetAnchor(inkEAnchor.Centered)", icon)
