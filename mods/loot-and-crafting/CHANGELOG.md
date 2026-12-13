@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.4.7 (unreleased)
+
+Owner request (issue #12): an old save knew no healing or grenade recipes, so MaxDoc and Bounce Back could not be
+tested. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- New cheat "Know all healing and grenade recipes" (Recipes, default off): after loading a save and right after
+  switching it on, teaches every MaxDoc, Bounce Back, health booster and grenade recipe (79 targets generated from
+  `data/recipes.csv`; debug-only and quest-only records left out; targets without crafting data skipped). Learned
+  recipes stay when it is switched off again.
+
 ## 0.4.6 (unreleased)
 
 Owner test and decision (issue #12, 2026-12-13): a crafted Legendary weapon upgraded to Tier 5+ but stopped there.

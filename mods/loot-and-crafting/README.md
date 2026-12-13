@@ -8,7 +8,7 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.4.6, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+Status: **0.4.7, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
 game; the 0.2.2 to 0.3.0 changes, the 0.4.0 progression package and the 0.4.x fixes are **not yet tested in the game**.
 [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
@@ -259,6 +259,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Recipes | Toggle button in the crafting screen | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
+| Recipes | Know all healing and grenade recipes (cheat) | off | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe after loading and when switched on; learned recipes stay |
 | Recipes | Fill tier gaps by scrapping | on | Also qualities the game has no recipe for, incl. every weapon mod and attachment quality (list above); needs the option above |
 | Recipes | Learn installed mods by scrapping | on | Scrapping a weapon also teaches its installed mods and attachments at their quality |
 | Recipes | Recipes only by scrapping | off | Vendors stop selling the weapon and quickhack recipes scrapping teaches; needs Learn recipes by scrapping |

@@ -1125,3 +1125,31 @@ TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheatRecipes(unittest.TestCase):
+    """0.4.7: "Know all healing and grenade recipes" teaches exactly the generated list."""
+
+    def test_list_matches_the_csv(self):
+        import csv
+        with open(os.path.join(MOD, "data", "recipes.csv"), encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        types = {"Gad_Grenade", "Con_Inhaler", "Con_Injector", "Con_LongLasting"}
+        want = sorted({r["target"] for r in rows if r["item_type"] in types
+                       and r["category"] in ("grenade", "consumable")
+                       and r["obtainable"] not in ("debug-only", "quest-only")})
+        with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
+            src = f.read()
+        got = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', src)
+        self.assertEqual(got, want)
+        self.assertTrue(any("FirstAidWhiff" in t for t in got))  # MaxDoc
+        self.assertTrue(any("BonesMcCoy" in t for t in got))  # Bounce Back
+
+    def test_wiring(self):
+        with open(os.path.join(SCRIPTS, "Settings.reds"), encoding="utf-8") as f:
+            settings = f.read()
+        with open(os.path.join(SCRIPTS, "System.reds"), encoding="utf-8") as f:
+            system = f.read()
+        self.assertIn("public let learnAllHealingGrenadeRecipes: Bool = false;", settings)
+        self.assertIn("r += BoolToString(this.learnAllHealingGrenadeRecipes)", settings)
+        self.assertIn("LACTeachCheatRecipes(this.GetGameInstance())", system)

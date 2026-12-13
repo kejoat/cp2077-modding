@@ -401,6 +401,12 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
+  @runtimeProperty("ModSettings.displayName", "Know all healing and grenade recipes (cheat)")
+  @runtimeProperty("ModSettings.description", "For testing or old saves: teaches every MaxDoc, Bounce Back, health booster and grenade recipe, after loading a save and right after switching this on. Learned recipes stay when you switch it off.")
+  public let learnAllHealingGrenadeRecipes: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fill tier gaps by scrapping")
   @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game teaches its own quality too. Every quality of every weapon mod and attachment that exists in the game becomes craftable this way (Common mods, the Epic and Legendary scopes, muzzles and silencers, the tiered sniper scopes), plus Tier 1 quickhacks and Common Metel and Warden. Only the scrapped quality, never the next one.")
   public let fillTierGaps: Bool = true;
@@ -555,6 +561,7 @@ public class LACSettings {
     r += BoolToString(this.showHideButton) + ",";
     r += BoolToString(this.collapseSameTier) + ",";
     r += BoolToString(this.learnRecipesByScrapping) + ",";
+    r += BoolToString(this.learnAllHealingGrenadeRecipes) + ",";
     r += BoolToString(this.fillTierGaps) + ",";
     r += BoolToString(this.learnInstalledParts) + ",";
     r += BoolToString(this.recipesOnlyByScrapping) + ",";
