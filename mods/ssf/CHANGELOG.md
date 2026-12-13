@@ -2,6 +2,32 @@
 
 # Changelog
 
+## 0.4.3 (unreleased)
+
+Search in the vehicle call list (issue #24, the FindMyRide area; FindMyRide was consulted by its public description
+only). Compile-checked with redscript 0.5.32 and 1.0.5 together with all other mods of this repository and
+Cyberware-EX 1.7.2 (our files: 0 errors); not yet tested in the game.
+
+- **Vehicle call list** (hold the call-vehicle key): a status line above the list ("[INSERT] Search"). The popup has
+  no mouse cursor and its letter keys move (Q / W / E / S), call (F, Enter), close (C, Esc) and favourite (R), so
+  there is no always-on search box: the **vehicle list search key** (default **Insert**) starts typing. While typing,
+  every popup action is swallowed (consumed, its release suppressed) and the characters come from Codeware's raw key
+  event: letters, digits, space, `-`, Backspace, Delete (clear). Up / Down move in the list, Tab / Shift+Tab change
+  the sort, Left / Right the vehicle type. Enter ends typing and keeps the search, Esc clears it; typing ends only
+  after that key is released (one extra 0.1 s tick, at most 2 s), so its release cannot call a vehicle or close the
+  popup.
+- Search by name and manufacturer; sorts: default (the game's order), name A-Z / Z-A, manufacturer, type (cars,
+  armed, bikes); type filter: all, cars, bikes, armed (mounted weapons). The first match is selected after every
+  change; with an empty list, call and favourite do nothing.
+- Mod Settings: Screens > "Vehicle call list" (on), "Vehicle call list: default sort"; Hotkeys > "Vehicle list search
+  key" (Insert, Input Loader action `SSFVehicleSearch` appended to the `UINotifications` context, also read from
+  Codeware's raw key event, so it works without Input Loader). The sort chosen with Tab is kept until the game is
+  closed (with "Remember sort"); nothing is written to Mod Settings.
+- FindMyRide is detected by its module name (`FindMyRide`, unconfirmed); SSF then steps aside on the vehicle list
+  (setting "On a conflicting mod"), with a note under Compatibility.
+- Tests: `tests/test_vehicles.py` (sorts, type filter, key codes, status line, the typing state machine incl. the
+  Enter / Esc release, script consistency, a static audit of the popup hooks, the input key).
+
 ## 0.4.2 (unreleased)
 
 Owner feedback (issue #15). Compile-checked with redscript 0.5.32 and 1.0.5 (our files, 0 errors); not yet tested in

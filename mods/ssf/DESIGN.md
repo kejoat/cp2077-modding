@@ -5,8 +5,8 @@
 Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and tested in the game (0.1.1); the owner's
 feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0, the
 cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0, the toolbar on
-top of every list (owner feedback) as 0.4.1; all compile-checked, not yet tested in the game; the vehicle call list (view 12) is not built (see "Implementation notes
-(0.4.0)"). See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
+"Implementation notes (0.4.3)"); all compile-checked, not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -42,7 +42,7 @@ The full class map is in the project skill (`references/ui-lists.md`). Summary:
 | 9 | Codex | `CodexGameController` → `CodexListVirtualNestedDataView` | Category buttons; new first, then title | Search; unread filter | `VirtualNestedListDataView.FilterItem` (private, wrappable), `FilterItems`; expand-all while searching | Medium (Find-EX) |
 | 10 | Shards | `ShardsMenuGameController` → `ShardsNestedListDataView` | None; new first, then time | Search; title sort; unread filter | As #9 | Medium (Find-EX) |
 | 11 | Messages | `MessengerGameController` → `SimpleMessengerContactDataView` | None; quest, unread, time | Search contact; name sort; unread/quest filter | base `FilterItem`, `SortItem`; `OnInitialize` | Medium |
-| 12 | Vehicle call list | `VehiclesManagerPopupGameController` → `VehiclesManagerDataView` | Favourites first, name | Search, type/maker filter | base `FilterItem`, `SortItem`; `SetupVirtualList`; input runs in **gameplay** context | High (FindMyRide) |
+| 12 | Vehicle call list | `VehiclesManagerPopupGameController` → `VehiclesManagerDataView` | Favourites first, name | Search (name, manufacturer), sort (name, manufacturer, type), type filter (0.4.3) | view swapped for a subclass in `SetupVirtualList`; popup `OnAction`; a search key + Codeware raw key event, because the input runs in a **gameplay popup** (0.4.3) | High (FindMyRide) |
 | 13 | Phone contacts, radio stations | `PhoneDialerLogicController`, `VehicleRadioPopupGameController` | Contacts: time/name | Low value (short lists) | `DialerContactDataView`, `RadioStationsDataView` | Not planned |
 | 14 | Gallery (Smart Frame) | `GalleryMenuGameController` (own sort) | Filters | Covered by Gallery Custom Filters | - | Not planned |
 
@@ -227,7 +227,7 @@ code from any of these mods.
 | 1 | Backpack, vendor (both panes, buyback), stash | Most use; one data type (`WrappedInventoryItemData`/`UIInventoryItem`) and one data view family; vanilla already has the sort/filter plumbing |
 | 2 | Item chooser, crafting/upgrade, wardrobe, ripperdoc | Same row model (items); new hosts; wardrobe and crafting gain the hidden sort controls |
 | 3 | Quests/gigs, codex, shards, messages; focus keybind (Input Loader) | Nested lists need expand-while-searching; Find-EX coexistence |
-| 4 (optional) | Vehicle call list | Gameplay-context popup: typing must block player input; FindMyRide already covers it |
+| 4 (optional) | Vehicle call list | Gameplay-context popup: typing must block player input; FindMyRide already covers it. Built as 0.4.3 (search key, raw key capture) |
 
 ## 8. Dependencies (minimum versions)
 
@@ -251,7 +251,7 @@ TweakXL, CET and Native Settings UI are not needed.
 | 4, 5, 7 | Feasible. Crafting and wardrobe unhide vanilla widgets that exist in the layout |
 | 6 | Feasible. It needs the gated base-class wrap, and its lists are short, so search there is low value |
 | 8-11 | Feasible. Find-EX proves search works there; SSF adds sort and filters |
-| 12 | Hard. The popup runs during gameplay, so key input reaches the player controls; it needs input blocking like FindMyRide's `PlayerPuppet.OnAction` wrap |
+| 12 | Hard. The popup runs during gameplay, so key input reaches the player controls. 0.4.3: a search key starts typing; the popup's own actions are swallowed in its `OnAction`, characters come from Codeware's raw key event (see "Implementation notes (0.4.3)") |
 
 ## 10. Test plan
 
@@ -767,7 +767,7 @@ memory keys `ic`, `ms`), sort key 10 = time (ids 120 / 121, `KeyCount` 11), `SSF
   goes to the top left of `container`, the scroll area moves down 90 **[unverified: the gradient mask of the
   container]**.
 
-### Vehicle call list (view 12): not built
+### Vehicle call list (view 12): not built in 0.4.0 (built in 0.4.3, see "Implementation notes (0.4.3)")
 
 `VehiclesManagerPopupGameController` is a `BaseModalListPopupGameController`: a gameplay-context popup (time dilation,
 `UIGameContext.ModalPopup`) driven by **player input listeners** (`popup_moveUp/Down`, `proceed`, `cancel`,
@@ -912,3 +912,116 @@ Debug log on; check at the usual resolution and, if possible, at 16:9.
 8. Database: expand "Vehicles", search a word, delete the text (backspace key by key and select-all + delete): the list
    is intact (no blank frames, no stray labels), starts at the top, and the groups are expanded / collapsed as before
    the search. Same in shards.
+
+## Implementation notes (0.4.3, vehicle call list, 2026-12-13)
+
+Issue #24, phase 4. Research in the decompiled 2.51 bundle and the game's `r6/config/inputContexts.xml` /
+`inputUserMappings.xml`; FindMyRide was only consulted by its public description (clean room). Compiles with 0 SSF
+errors on redscript 0.5.32 and 1.0.5 together with every other mod of this repository and Cyberware-EX 1.7.2; nothing
+of it has been seen in the game.
+
+### How the popup works (verified in the scripts)
+
+- Opened by `PopupsManager.OnQuickSlotButtonHoldStartEvent` (`EDPadSlot.VehicleWheel`, i.e. holding the call-vehicle
+  key, `CallVehicle` = V / D-pad right) → `SpawnVehiclesManagerPopup`: a game notification
+  (`base\gameplay\gui\widgets\vehicle_control\vehicles_manager.inkwidget`, queue `VehiclesManager`, not blocking, no
+  cursor), blackboard `UIGameData.Popup_VehiclesManager_IsShown` (the HUD hides itself on it).
+- The player's state machine is in `QuickSlotsHold` (`UI_QuickSlotsData.UIRadialContextRequest` = true →
+  `OnUIRadialContextActive`, the radial input context; which input context that is exactly, presumably
+  `UI_DPad_Wheel` = `UI_DPad` + `UINotifications` + wheel actions, is **[unverified]**).
+- `BaseModalListPopupGameController.OnPlayerAttach`: `UIGameContext.ModalPopup`, time dilation, and
+  `RegisterInputListener` on the player for `popup_moveUp/Down`, `popup_moveUp_left_stick_up/down`, `OpenPauseMenu`,
+  `proceed`, `touch_popup`, `cancel`; the vehicle popup adds `secondaryAction`. Everything arrives in `OnAction`:
+  press of `proceed` / `touch_popup` → `Activate` (call), release of `proceed` → `Activate` again (guarded by the
+  select animation), `cancel` / `OpenPauseMenu` press → `Close` (with `DontSendReleaseEvent` for the pause key),
+  `secondaryAction` just pressed → `ToggleFavorite`, `REPEAT` / press of the move actions → `Navigate`.
+- Keyboard keys of these actions (2.51 `inputUserMappings.xml`): `UI_MoveUp_Ext` Q, W, Up, wheel up;
+  `UI_MoveDown_Ext` E, S, Down, wheel down; `proceed_popup` F, Enter; `cancel_popup` C, Esc, right mouse;
+  `action2_popup` R; `OpenPauseMenu_Button` Esc. All popup actions live in the `UINotifications` context.
+- Data: `SetupVirtualList` (from `OnInitialize`) creates `m_dataView: VehiclesManagerDataView` (only `SortItem`:
+  forced favourite, favourite index, `GetLocalizedTextByKey(m_displayName)`) over `m_dataSource`;
+  `SetupData` (from `OnPlayerAttach`) = `EnableSorting` + `Reset(VehiclesManagerDataHelper.GetVehicles(player))`;
+  `SelectActiveVehicle` looks the active vehicle up by **view** index (`m_dataView.GetItem(i)` for
+  `i < m_dataSource.GetArraySize()`), `OnShowAnimFinished` selects it. `Select(previous, next)` and `Activate` read the
+  selected item's data without null checks. `CleanVirtualList` (from `OnUninitialize`) releases the view.
+- Rows `VehicleListItemData`: `m_displayName` (loc key CName), `m_data: PlayerVehicle` (`recordID`, `vehicleType`
+  Bike / Car / Panzer, `uiFavoriteIndex`, `forcedFavorite`, ...), `m_icon`, `m_repairTimeRemaining`, `m_canBeActive`.
+  Manufacturer: `Vehicle_Record.Manufacturer().EnumName()` (what the scanner shows, e.g. "Quadra"); armed:
+  `VehDataPackageHandle().DriverCombat().Type() == MountedWeapons` (the list item's `vehicle_weaponized` icon).
+
+### Input approach (decided)
+
+| Option | Verdict |
+| --- | --- |
+| Type-to-search (every letter filters) | Rejected: Q / W / E / S move, F calls, C closes, R favourites; the popup would act on every word |
+| A focused Codeware `TextInput` in the popup | Rejected: no cursor to click it, the focus path in the notifications layer without a cursor is unknown, and it does not stop the player listener actions anyway |
+| **A search key, then capture** | **Chosen.** Default Insert (rebindable). While typing, SSF swallows every popup action in the wrapped `OnAction` (`Consume`, and `DontSendReleaseEvent` on presses) and reads characters from Codeware's raw `Input/Key` event (`KeyInputEvent.GetKey/GetAction/IsShiftDown`), which does not depend on focus or input context |
+
+- The key is an Input Loader action (`SSFVehicleSearch`, appended to `UINotifications`: whatever context the popup
+  runs in must include it, or vanilla's own popup actions would not work) that the popup registers as one more input
+  listener; the same key is also matched in the raw key event (setting value), so it works without Input Loader.
+  Opening is idempotent, and the key types nothing while typing, so both paths together never toggle.
+- Default key: Insert. Bound nowhere in 2.51 (`inputUserMappings.xml`), not used by any mod of this repository; it is
+  not a character and not one of the typing keys. F-keys were considered: F2 / F3 are free in vanilla but commonly
+  taken by other mods' on-foot hotkeys, F4 / F6 / F7 / F8 / F10 / F11 are used by this repository, F12 is a common
+  overlay screenshot key.
+- Keys while typing (raw key codes = Windows virtual-key codes, so letters follow the keyboard layout's key labels but
+  there are no umlauts or symbols): A-Z, 0-9, numpad 0-9, space, `-` (main and numpad) type; Backspace, Delete
+  (clear); Up / Down navigate (SSF calls the list's `Navigate`); Tab / Shift+Tab sort; Left / Right type filter;
+  Enter / Esc end. Press events only.
+- **Ending without side effects:** Enter / Esc switch to an "ending" state at once (popup actions still swallowed); the
+  state ends one 0.1 s timer tick after the raw release of that key was seen (at most 20 ticks = 2 s if no release
+  arrives). So neither the release of Enter (`proceed` released → `Activate`) nor that of Esc reaches the popup,
+  whatever order the raw event and the action listener have. Esc also clears the search.
+- **Empty list:** when the search or type matches nothing, `proceed`, `touch_popup` and `secondaryAction` are
+  swallowed even outside typing: the list controller may still report the last (now hidden) selection.
+- Not blocked: keys that act outside the popup's own listener while it is open (e.g. `CycleObjectives` T through the
+  state machine, the radial wheel's Q / E listeners if active) **[unverified whether any of them act there]**.
+
+### Hooks (`Vehicles.reds`)
+
+| Hook | Kind | What |
+| --- | --- | --- |
+| `VehiclesManagerPopupGameController.SetupVirtualList` | wrap, after vanilla | Safe start (`IsViewActive(Vehicles)`), setup guard; swaps the view for `SSFVehicleDataView` (same source, sorting switch copied, `m_listController.SetSource`, old view released, `m_dataView` replaced) before vanilla fills it, so the first sort and `SelectActiveVehicle` already use SSF's sort; creates `SSFVehicleSearch` |
+| `SSFVehicleDataView.FilterItem` / `SortItem` | overrides | Leaf code with the query's re-entrancy guard; only read the row cache (`VehicleListItemData.ssf_vrow`) |
+| `...OnPlayerAttach` | wrap, after vanilla | Registers the `SSFVehicleSearch` listener on the player, adds the status line and the timer widget, registers the raw key callback |
+| `...OnAction` | wrap, first statement | `SSFVehicleSearch.OnPopupAction`: our key opens typing; while typing / ending everything is swallowed; empty list: call / favourite swallowed; else vanilla |
+| `...Select` | wrap | With SSF attached: no vanilla call for a null selection (vanilla dereferences it) |
+| `...CleanVirtualList` | wrap, before vanilla | Detach: raw key callback unregistered, timer stopped |
+
+- Thread: all of it runs on the UI thread (input dispatch, ink timer, popup callbacks); the raw key event is
+  dispatched from the input system **[assumed main thread, as input listeners]**. No Mod Settings writes; the sort
+  chosen with Tab lives in `SSFService` for the game run only (setting "Remember sort").
+- The type filter and the search start empty each time the popup opens, so vanilla's `SelectActiveVehicle` (view
+  index over the source size) always sees an unfiltered view.
+- After every search, sort or type change the first entry is selected (`SelectItem(0)`, `ScrollToIndex(0)`).
+- Status line: an `inkText` (Rajdhani 34, `MainColors.Blue`, opacity 0.75 idle / 1.0 typing) in `containerRoot`
+  (1640 x 840), anchor TopRight, top margin 112 (between the top bar at 32-109 and the list wrapper at 165), right 10
+  **[position unverified]**. Text (pure, `SSFVehicleText.Line`): idle `[INSERT] Search` (+ search, sort, type, count
+  when set); typing `Search: kus_  |  Name A-Z [Tab]  |  Bikes [Left/Right]  |  1 / 25`. Without `containerRoot` the
+  search works without the line.
+- FindMyRide: `@if(ModuleExists("FindMyRide"))` (module name **[unverified]**) → conflict 3, step aside by default.
+
+### In-game test plan (0.4.3)
+
+Debug log on. Have at least one bike, one armed car and several cars of the same manufacturer.
+
+1. Hold V: the list opens as usual; the line "[INSERT] Search" sits between the popup's top bar and the list, right
+   aligned with it, not overlapping anything. The active vehicle is preselected as in vanilla.
+2. Without pressing Insert: Q / E / W / S / arrows move, F calls, R favourites, C / Esc close: all vanilla.
+3. Press Insert, type `quadra`: the line shows `Search: quadra_` and the count; the list shows only Quadra vehicles,
+   the first one is selected; no letter moved, called, favourited or closed anything (c, r, e, s, w, q, f are in
+   test words: type `car`, `west`, `fq`).
+4. Backspace removes a letter, Delete clears; Up / Down move in the filtered list; Tab cycles the sort (watch the
+   order), Shift+Tab back; Left / Right cycle all / cars / bikes / armed.
+5. Enter: typing ends, the filter stays, nothing was called. Then F calls the selected vehicle. Repeat with a long
+   press of Enter (hold 1 s): still nothing called.
+6. Insert, type something, Esc: the search is cleared, the popup stays open; the pause menu did not open. The next
+   Esc closes the popup as usual.
+7. A search with no match (`zzz`, Enter): F and R do nothing; the image shows the last vehicle (cosmetic).
+8. While typing, does any other key act (T cycles the objective? Q / E? the HUD)? Report what does.
+9. Mod Settings: default sort Manufacturer → the list opens sorted that way; Tab to Name A-Z, close, reopen: Name A-Z
+   (Remember sort on). Rebind the search key, reopen the popup: the line shows the new key and it works. Screens >
+   Vehicle call list off: vanilla popup, no line.
+10. Without Input Loader (or with the action unbound): Insert still starts typing (raw key path).
+11. No freeze opening or closing the popup; no new errors in the redscript log.

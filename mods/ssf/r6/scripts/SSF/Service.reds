@@ -96,6 +96,11 @@ public class SSFService extends ScriptableService {
   private let m_defaults: ref<SSFSettings>;
   private let m_note: ref<SSFConflictNote>;
   private let m_findExNote: ref<SSFFindExNote>;
+  private let m_findMyRideNote: ref<SSFFindMyRideNote>;
+  // The vehicle list's last sort (0.4.3): this game run only, never written.
+  private let m_vehicleSort: Int32;
+  private let m_vehicleSortSet: Bool;
+  private let m_loggedFindMyRide: Bool;
   private let m_sorts: array<Int32>;
   private let m_masks: array<Int32>;
   private let m_memoryDirty: Bool;
@@ -112,7 +117,7 @@ public class SSFService extends ScriptableService {
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.4.2";
+  public static func Version() -> String = "0.4.3";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -132,6 +137,9 @@ public class SSFService extends ScriptableService {
     }
     if IsDefined(this.m_findExNote) {
       SSFUnregisterSettings(this.m_findExNote);
+    }
+    if IsDefined(this.m_findMyRideNote) {
+      SSFUnregisterSettings(this.m_findMyRideNote);
     }
   }
 
@@ -184,9 +192,14 @@ public class SSFService extends ScriptableService {
         this.m_findExNote = new SSFFindExNote();
         SSFRegisterSettings(this.m_findExNote);
       }
+      if SSFFindMyRideDetected() {
+        this.m_findMyRideNote = new SSFFindMyRideNote();
+        SSFRegisterSettings(this.m_findMyRideNote);
+      }
       SSFDebug("loaded v" + SSFService.Version() + ", settings ready: enabled " + BoolToString(this.m_settings.enabled)
         + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : "")
-        + (SSFFindExDetected() ? ", Find-EX detected" : ""));
+        + (SSFFindExDetected() ? ", Find-EX detected" : "")
+        + (SSFFindMyRideDetected() ? ", FindMyRide detected" : ""));
     }
     return this.m_settings;
   }
@@ -228,9 +241,30 @@ public class SSFService extends ScriptableService {
         SSFLog("Find-EX detected: SSF steps aside in crafting, the journal, the database and shards");
         this.m_loggedFindEx = true;
       }
+      if conflict == 3 && !this.m_loggedFindMyRide {
+        SSFLog("FindMyRide detected: SSF steps aside in the vehicle call list");
+        this.m_loggedFindMyRide = true;
+      }
       return false;
     }
     return true;
+  }
+
+  // ------------------------------------------------------------ vehicle list
+
+  // The sort the vehicle list opens with: the last one chosen with Tab in
+  // this game run (with "Remember sort"), else the Mod Settings default.
+  public func VehicleSort() -> Int32 {
+    let s: ref<SSFSettings> = this.GetSettings();
+    if this.m_vehicleSortSet && s.rememberSort {
+      return this.m_vehicleSort;
+    }
+    return SSFVehicleSort.Clamp(EnumInt(s.vehicleSort));
+  }
+
+  public func RememberVehicleSort(mode: Int32) {
+    this.m_vehicleSort = SSFVehicleSort.Clamp(mode);
+    this.m_vehicleSortSet = true;
   }
 
   // ------------------------------------------------------------ memory

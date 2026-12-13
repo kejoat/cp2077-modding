@@ -456,7 +456,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "ItemModeGridView", "InventoryItemModeLogicController", "gameuiInventoryGameController",
                    "WardrobeSetEditorUIController", "WardrobeUIGameController", "ContactData",
                    "SimpleMessengerContactsVirtualListController", "MessengerGameController",
-                   "MessengerDialogViewController"}
+                   "MessengerDialogViewController",
+                   # 0.4.3: vehicle call list
+                   "VehiclesManagerPopupGameController", "VehicleListItemData"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -485,7 +487,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertEqual((ours & theirs) - chained, set())
 
     # Script structs and enums are passed by value (both compilers accept them so in a wrap).
-    STRUCT_PARAMS = ("InventoryItemDisplayData", "DropdownDisplayContext")
+    STRUCT_PARAMS = ("InventoryItemDisplayData", "DropdownDisplayContext",
+                     # 0.4.3: native structs of the input listener (OnAction)
+                     "ListenerAction", "ListenerActionConsumer")
 
     def test_portable_syntax(self):
         """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
@@ -991,7 +995,8 @@ class InputXmlTests(unittest.TestCase):
             ref = ET.parse(REFERENCE_XML).getroot()
             self.assertEqual({c.tag for c in ref}, {c.tag for c in ours})
         contexts = ours.findall("context")
-        self.assertEqual(len(contexts), 1)
+        # UIMenu (menus) and, since 0.4.3, UINotifications (vehicle call list; test_vehicles.py)
+        self.assertEqual([c.get("name") for c in contexts], ["UIMenu", "UINotifications"])
         ctx = contexts[0]
         self.assertEqual(ctx.get("name"), "UIMenu")
         self.assertEqual(ctx.get("append"), "true")
@@ -1002,7 +1007,7 @@ class InputXmlTests(unittest.TestCase):
             self.assertIn(mapping, mappings)
             self.assertEqual(mappings[mapping].get("type"), "Button")
         accepted = {a.get("action") for a in ours.findall("acceptedEvents")}
-        self.assertEqual(accepted, set(actions))
+        self.assertEqual(accepted, set(actions) | {"SSFVehicleSearch"})
         focus = mappings[actions["SSFFocusSearch"]].findall("button")
         self.assertEqual([(b.get("id"), b.get("overridableUI")) for b in focus], [("IK_F", "ssfFocusKey")])
         settings = read_script("Settings.reds")

@@ -15,6 +15,7 @@
   - r6/scripts/SSF/Query.reds   (time sort key, wardrobe mapping, messages sort list and labels; 0.4.0)
   - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
   - r6/scripts/SSF/Types.reds   (SSFRowMath: the toolbar row on top of a list; 0.4.1)
+  - r6/scripts/SSF/Vehicles.reds (vehicle call list: sort, type filter, key codes, status line; 0.4.3)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -516,7 +517,7 @@ PANES = ["backpack", "vendor_player", "vendor_stock", "stash_player", "stash_sto
 MEMORY_PANES = 5  # the item lists (SSFPanes.Count); the cyberware chooser has memory too
 # SSFViewKind order and the view of each pane (SSFPanes.Kind)
 VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards", "Cyberware", "ItemChooser",
-         "Wardrobe", "Messages"]
+         "Wardrobe", "Messages", "Vehicles"]  # Vehicles (0.4.3) has no pane
 PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards",
              "Cyberware", "ItemChooser", "Wardrobe", "Messages"]
 OWN_SORT_PANES = ("cyberware", "messages")
@@ -769,3 +770,198 @@ def message_bits(unread: bool, quest: bool) -> int:
     if quest:
         bits |= bit(18)
     return bits
+
+
+# ---------------------------------------------------------------- 0.4.3: vehicle call list
+
+VEHICLE_SORT_COUNT = 5
+VEHICLE_SORT_LABELS = ["Default order", "Name A-Z", "Name Z-A", "Manufacturer", "Type"]
+VEHICLE_TYPE_COUNT = 4
+VEHICLE_TYPE_LABELS = ["All types", "Cars", "Bikes", "Armed"]
+VEHICLE_MAX_TEXT = 40
+KEY_BACKSPACE, KEY_TAB, KEY_ENTER, KEY_ESCAPE = 8, 9, 13, 27
+KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_DELETE = 37, 38, 39, 40, 46
+
+
+@dataclass
+class VehicleRow:
+    name: str = ""
+    maker: str = ""
+    is_bike: bool = False
+    is_armed: bool = False
+    uid: int = 0
+
+    @property
+    def search(self) -> str:
+        return self.name + "\n" + self.maker
+
+
+def vehicle_sort_clamp(mode: int) -> int:
+    return mode if 0 <= mode < VEHICLE_SORT_COUNT else 0
+
+
+def vehicle_sort_next(mode: int, back: bool) -> int:
+    m = vehicle_sort_clamp(mode)
+    return (m + VEHICLE_SORT_COUNT - 1) % VEHICLE_SORT_COUNT if back else (m + 1) % VEHICLE_SORT_COUNT
+
+
+def vehicle_sort_label(mode: int) -> str:
+    return VEHICLE_SORT_LABELS[mode] if 0 < mode < VEHICLE_SORT_COUNT else VEHICLE_SORT_LABELS[0]
+
+
+def vehicle_type_order(is_bike: bool, is_armed: bool) -> int:
+    return 2 if is_bike else (1 if is_armed else 0)
+
+
+def vehicle_compare(a: VehicleRow, b: VehicleRow, mode: int) -> int:
+    c = 0
+    if mode == 2:
+        c = cmp_s(b.name, a.name)
+    elif mode == 3:
+        c = cmp_s(a.maker, b.maker)
+    elif mode == 4:
+        c = _cmp(vehicle_type_order(a.is_bike, a.is_armed), vehicle_type_order(b.is_bike, b.is_armed))
+        if c == 0:
+            c = cmp_s(a.maker, b.maker)
+    if c != 0:
+        return c
+    c = cmp_s(a.name, b.name)
+    if c != 0:
+        return c
+    return _cmp(a.uid, b.uid)
+
+
+def vehicle_type_next(f: int, back: bool) -> int:
+    if f < 0 or f >= VEHICLE_TYPE_COUNT:
+        f = 0
+    return (f + VEHICLE_TYPE_COUNT - 1) % VEHICLE_TYPE_COUNT if back else (f + 1) % VEHICLE_TYPE_COUNT
+
+
+def vehicle_type_pass(f: int, is_bike: bool, is_armed: bool) -> bool:
+    if f == 1:
+        return not is_bike
+    if f == 2:
+        return is_bike
+    if f == 3:
+        return is_armed
+    return True
+
+
+def vehicle_type_label(f: int) -> str:
+    return VEHICLE_TYPE_LABELS[f] if 0 < f < VEHICLE_TYPE_COUNT else VEHICLE_TYPE_LABELS[0]
+
+
+def vehicle_char(key: int) -> str:
+    if 65 <= key <= 90:
+        return chr(key + 32)
+    if 48 <= key <= 57:
+        return str(key - 48)
+    if 96 <= key <= 105:
+        return str(key - 96)
+    if key == 32:
+        return " "
+    if key in (189, 109):
+        return "-"
+    return ""
+
+
+def vehicle_edit(text: str, key: int) -> str:
+    if key == KEY_BACKSPACE:
+        return text[:-1] if text else text
+    if key == KEY_DELETE:
+        return ""
+    c = vehicle_char(key)
+    if not c or len(text) >= VEHICLE_MAX_TEXT:
+        return text
+    return text + c
+
+
+def vehicle_key_label(enum_name: str) -> str:
+    s = enum_name
+    if s.startswith("IK_"):
+        s = s[3:]
+    if s.startswith("NumPad"):
+        s = "Num" + s[6:]
+    return s.upper() if s else "?"
+
+
+def vehicle_line(typing: bool, text: str, sort: int, filt: int, shown: int, total: int, key: str) -> str:
+    if typing:
+        s = "Search: " + text + "_"
+    elif text:
+        s = "[" + key + "] Search: " + text
+    else:
+        s = "[" + key + "] Search"
+    if typing or sort != 0:
+        s += "  |  " + vehicle_sort_label(sort) + (" [Tab]" if typing else "")
+    if typing or filt != 0:
+        s += "  |  " + vehicle_type_label(filt) + (" [Left/Right]" if typing else "")
+    if typing or text or filt != 0:
+        s += "  |  " + str(shown) + " / " + str(total)
+    return s
+
+
+def vehicle_accept(q: Query, type_filter: int, row: VehicleRow) -> bool:
+    """SSFVehicleQuery.Accept."""
+    return vehicle_type_pass(type_filter, row.is_bike, row.is_armed) and q.match_text(row.search)
+
+
+class VehicleSearchModel:
+    """SSFVehicleSearch's input state machine (OnPopupAction, OnKeyInput, OnEndTick).
+
+    state 0 idle, 1 typing, 2 ending. Returns of popup(): True = the popup action is swallowed."""
+
+    END_MAX_TICKS = 20
+
+    def __init__(self, search_key: int, empty=lambda: False):
+        self.state = 0
+        self.text = ""
+        self.end_key = 0
+        self.end_released = False
+        self.end_grace = False
+        self.end_ticks = 0
+        self.search_key = search_key
+        self.empty = empty
+
+    def popup(self, name: str, pressed: bool) -> bool:
+        if name == "SSFVehicleSearch":
+            if self.state == 0 and pressed:
+                self.state = 1
+            return True
+        if self.state != 0:
+            return True
+        return self.empty() and name in ("proceed", "touch_popup", "secondaryAction")
+
+    def key(self, code: int, press: bool) -> None:
+        if self.state == 0:
+            if press and code == self.search_key:
+                self.state = 1
+            return
+        if self.state == 2:
+            if not press and code == self.end_key:
+                self.end_released = True
+            return
+        if not press:
+            return
+        if code in (KEY_ENTER, KEY_ESCAPE):
+            self.state, self.end_key = 2, code
+            self.end_released = self.end_grace = False
+            self.end_ticks = 0
+            if code == KEY_ESCAPE:
+                self.text = ""
+            return
+        if code in (KEY_UP, KEY_DOWN, KEY_TAB, KEY_LEFT, KEY_RIGHT):
+            return
+        self.text = vehicle_edit(self.text, code)
+
+    def tick(self) -> None:
+        if self.state != 2:
+            return
+        self.end_ticks += 1
+        if self.end_released:
+            if self.end_grace:
+                self.state = 0
+                return
+            self.end_grace = True
+        if self.end_ticks >= self.END_MAX_TICKS:
+            self.state = 0

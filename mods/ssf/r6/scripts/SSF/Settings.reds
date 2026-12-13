@@ -125,6 +125,23 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Search (contact and thread title; with 'Search descriptions too' also the message texts), sort and filters in the phone messages list.")
   public let messagesEnabled: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Vehicle call list")
+  @runtimeProperty("ModSettings.description", "Search (name and manufacturer), sort and a type filter in the list of your vehicles (hold the call-vehicle key). Press the vehicle list search key there to type; Enter or Esc ends typing.")
+  public let vehiclesEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Vehicle call list: default sort")
+  @runtimeProperty("ModSettings.description", "Order of the vehicle list when it opens. Default order = the game's (favourites first, then name). With 'Remember sort' on, the last sort chosen with Tab is kept until the game is closed.")
+  @runtimeProperty("ModSettings.displayValues.Default", "Default order")
+  @runtimeProperty("ModSettings.displayValues.NameAZ", "Name A-Z")
+  @runtimeProperty("ModSettings.displayValues.NameZA", "Name Z-A")
+  @runtimeProperty("ModSettings.displayValues.Manufacturer", "Manufacturer")
+  @runtimeProperty("ModSettings.displayValues.Type", "Type (cars, armed, bikes)")
+  public let vehicleSort: SSFVehicleSortMode = SSFVehicleSortMode.Default;
+
   // ---------------------------------------------------------------- Layout
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Layout")
@@ -167,12 +184,18 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "On: Ctrl + the key above. Off: the key alone (then it can no longer be used for anything else in these menus).")
   public let focusNeedsCtrl: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Vehicle list search key")
+  @runtimeProperty("ModSettings.description", "In the vehicle call list: starts typing a search (default Insert). While typing every key goes to the search: Up / Down move in the list, Tab = next sort, Left / Right = vehicle type, Enter = done, Esc = clear. Works without Input Loader too.")
+  public let ssfVehicleSearchKey: EInputKey = EInputKey.IK_Insert;
+
   // ---------------------------------------------------------------- Compatibility
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
-  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash, item chooser; Find-EX: crafting, journal, database, shards), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
+  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash, item chooser; Find-EX: crafting, journal, database, shards; FindMyRide: vehicle call list), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
   @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
   @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
   public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
@@ -216,6 +239,8 @@ public class SSFSettings {
         return this.wardrobeEnabled;
       case SSFViewKind.Messages:
         return this.messagesEnabled;
+      case SSFViewKind.Vehicles:
+        return this.vehiclesEnabled;
       default:
         return this.backpackEnabled;
     }
@@ -249,6 +274,15 @@ public class SSFFindExNote {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.displayName", "Find-EX detected")
   @runtimeProperty("ModSettings.description", "Find-EX adds its own search to crafting, the journal, the database and shards. With 'Step aside' SSF stays off there; use the Screens toggles or uninstall one of the two mods.")
+  public let detected: Bool = true;
+}
+
+// Shown on the settings page only when FindMyRide was detected at compile time.
+public class SSFFindMyRideNote {
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Compatibility")
+  @runtimeProperty("ModSettings.displayName", "FindMyRide detected")
+  @runtimeProperty("ModSettings.description", "FindMyRide adds its own search to the vehicle call list. With 'Step aside' SSF stays off there; use the Screens toggle or uninstall one of the two mods.")
   public let detected: Bool = true;
 }
 

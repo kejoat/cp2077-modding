@@ -18,7 +18,18 @@ public enum SSFViewKind {
   Cyberware = 7,
   ItemChooser = 8,
   Wardrobe = 9,
-  Messages = 10
+  Messages = 10,
+  // 0.4.3: the vehicle call list (no pane; its own query, Vehicles.reds)
+  Vehicles = 11
+}
+
+// Sort of the vehicle call list (Mod Settings default; SSFVehicleSort).
+public enum SSFVehicleSortMode {
+  Default = 0,
+  NameAZ = 1,
+  NameZA = 2,
+  Manufacturer = 3,
+  Type = 4
 }
 
 // One list with its own query. The item lists (0-4), the cyberware chooser

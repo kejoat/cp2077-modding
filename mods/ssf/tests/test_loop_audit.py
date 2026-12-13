@@ -423,7 +423,9 @@ class SettingsWriteTests(unittest.TestCase):
 
 class TimerTests(unittest.TestCase):
     CONSTANTS = {"SSFToolbar.CountPoll()": ("Toolbar.reds", "CountPoll"),
-                 "SSFService.PersistDelay()": ("Service.reds", "PersistDelay")}
+                 "SSFService.PersistDelay()": ("Service.reds", "PersistDelay"),
+                 # 0.4.3: the vehicle list's end-of-typing tick (bounded, test_vehicles.py)
+                 "SSFVehicleSearch.EndTick()": ("Vehicles.reds", "EndTick")}
 
     def constant(self, expr: str) -> float:
         file, name = self.CONSTANTS[expr]
