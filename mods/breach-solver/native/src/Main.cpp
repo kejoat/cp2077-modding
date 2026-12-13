@@ -11,7 +11,7 @@
 // supported game build is running (see BreachInput.cpp).
 //
 // What RED4ext treats as fatal, and how this file stays clear of it (details in
-// DESIGN.md, "Implementation notes v0.2.1"):
+// DESIGN.md, "Implementation notes"):
 //   1. An SDK address hash that RED4ext's address database lacks: the SDK shows
 //      the "Address Resolver" dialog and terminates the game. Every hash goes
 //      through our resolver (AddressResolver.hpp); the ones it asks RED4ext for
@@ -34,6 +34,8 @@
 
 #include <Windows.h>
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <new>
@@ -125,6 +127,16 @@ void LogStatusOnce()
     LogInfo("auto-solve backend: " + bsn::GetStatusText());
 }
 
+// Health line: the first native that scripts actually reach says so once in
+// BreachSolverNative.log. Its absence after script use means calls are lost.
+std::atomic<bool> gScriptCallSeen{false};
+
+void NoteScriptCall(const char* aName)
+{
+    if (!gScriptCallSeen.exchange(true))
+        LogInfo(std::string("script calls OK (first: ") + aName + ")");
+}
+
 // A handle parameter read without RED4ext::Handle: the script VM writes a
 // strong reference (instance + ref count) into it. Releasing it through
 // Handle's destructor could run the game's destruction path (one SDK hash of
@@ -164,6 +176,7 @@ bool ReleaseParam(RawHandle& aHandle) noexcept
 void Native_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
 {
     aFrame->code++;
+    NoteScriptCall("BreachSolverNative.Status");
     const auto status = bsn::GetStatus();
     LogStatusOnce();
     if (aOut)
@@ -173,6 +186,7 @@ void Native_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t*
 void Native_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
 {
     aFrame->code++;
+    NoteScriptCall("BreachSolverNative.StatusText");
     const auto text = bsn::GetStatusText();
     LogStatusOnce();
     if (aOut)
@@ -182,6 +196,7 @@ void Native_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4
 void Native_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
 {
     aFrame->code++;
+    NoteScriptCall("BreachSolverNative.Version");
     if (aOut)
         *aOut = RED4ext::CString(BSN_VERSION);
 }
@@ -195,6 +210,7 @@ void Native_SelectCell(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool
     RED4ext::GetParameter(aFrame, &row);
     RED4ext::GetParameter(aFrame, &col);
     aFrame->code++;
+    NoteScriptCall("BreachSolverNative.SelectCell");
 
     std::string why;
     const bool ok = bsn::SelectCell(logic.instance, row, col, why);
@@ -216,6 +232,7 @@ void Log_Write(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, 
     RED4ext::GetParameter(aFrame, &line);
     aFrame->code++;
     const bool ok = bsn::modlog::Write(mod.c_str(), line.c_str());
+    NoteScriptCall("CPLog.Write");
     if (aOut)
         *aOut = ok;
 }
@@ -223,35 +240,67 @@ void Log_Write(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, 
 void Log_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
 {
     aFrame->code++;
+    NoteScriptCall("CPLog.Version");
     if (aOut)
         *aOut = RED4ext::CString(BSN_VERSION);
 }
 
 // ---- static functions ----
 //
-// RED4ext.SDK's CClassStaticFunction::Create calls the game's static-function
-// constructor by hash 2920426135, which 2.51's address database does not have:
-// 2.51 has no separate static-function class any more. Its native static
-// functions are rtti::NativeMemberFunction objects (CClassFunction in the SDK,
-// constructor hash present) with flags.isStatic set. So we create those, and
-// as a guard against a future layout change we look at the game's own native
-// static functions: if they use a different vtable with the same field layout,
-// ours get that vtable too.
+// How the game runs a native static function (verified in game 2.51, 0.2.3):
+// the script VM does not call through the function object's vtable. It takes
+// the function's regIndex and calls the handler stored in the global native
+// handler table, which starts after the 255 opcode handlers (OpcodeHandlers
+// + 255). The game's own static natives are rtti::Function objects with the
+// NativeClassStaticFunction vtable, flags native+static, their class as parent
+// and a regIndex into that table.
+//
+// RED4ext.SDK cannot build that on 2.51: CClassStaticFunction::Create needs
+// hash 2920426135, which RED4ext's 2.51 address database lacks. 0.2.1/0.2.2
+// used CClassFunction::Create (rtti::NativeMemberFunction) with the static
+// flag instead. That object compiles and links (the class lists it under
+// staticFuncs), but its constructor files the handler in the member-function
+// handler table, so the regIndex the VM looks up for a static call does not
+// lead to our handler: no call ever arrived.
+//
+// So we build static natives like the game does (and like Codeware and Mod
+// Settings on 2.51): base constructor, static vtable, parent, and a handler
+// slot appended to the native handler table. The three addresses are the OWN
+// hashes in Addresses.hpp, preflighted at load.
 
-const void* gStaticVtable = nullptr; // vtable the game's native static functions use (nullptr: as created)
+constexpr std::uint32_t kOpcodeCount = 255;
+// Slots after the opcodes. The 2.51 table is followed 0x40000 bytes later by
+// the next known table, i.e. 32768 slots in all; stay well below that.
+constexpr std::uint32_t kMaxHandlerSlot = 0x7F00;
 
-const void* VtableOf(const void* aObject)
+bool gStaticRecipe = false; // all addresses for CreateStaticNative resolved
+
+void* const* OpcodeTable()
 {
-    return *static_cast<const void* const*>(aObject);
+    static RED4ext::UniversalRelocPtr<void*> table(RED4ext::Detail::AddressHashes::OpcodeHandlers);
+    return table.GetAddr();
 }
 
-void DetectStaticFunctionVtable(RED4ext::CRTTISystem* aRtti)
+void CheckStaticRecipe(RED4ext::CRTTISystem* aRtti)
 {
-    // Classes with many native static functions in every game version since 1.x.
+    using bsn::addr::Own;
+    const auto ctor = bsn::addr::ResolveOwn(Own::RttiFunction_ctor);
+    const auto vtbl = bsn::addr::ResolveOwn(Own::NativeStaticFunction_vtbl);
+    const auto count = bsn::addr::ResolveOwn(Own::NativeHandlerCount);
+    gStaticRecipe = ctor && vtbl && count && OpcodeTable();
+    if (!gStaticRecipe)
+    {
+        LogError("static-native addresses unavailable; natives are registered but script calls will not arrive");
+        return;
+    }
+
+    // Diagnostic: do the game's own static natives use that vtable and the
+    // native handler table? (Sample classes with many static natives.)
     constexpr const char* kSamples[] = {"ScriptGameInstance", "inkWidgetRef", "gameObject", "IScriptable"};
-    std::map<const void*, int> statics;
-    std::map<const void*, int> members;
-    const RED4ext::CClassFunction* sample = nullptr;
+    int sampled = 0;
+    int onVtable = 0;
+    int inTable = 0;
+    const auto handlers = *reinterpret_cast<const std::uint32_t*>(count);
     for (const char* name : kSamples)
     {
         auto cls = aRtti->GetClass(RED4ext::CName(name));
@@ -259,72 +308,84 @@ void DetectStaticFunctionVtable(RED4ext::CRTTISystem* aRtti)
             continue;
         for (auto fn : cls->staticFuncs)
         {
-            const auto vtbl = reinterpret_cast<std::uintptr_t>(fn ? VtableOf(fn) : nullptr);
-            if (fn && fn->flags.isNative && fn->flags.isStatic && bsn::addr::InGameImage(vtbl))
-            {
-                ++statics[VtableOf(fn)];
-                if (!sample)
-                    sample = fn;
-            }
+            if (!fn || !fn->flags.isNative)
+                continue;
+            ++sampled;
+            if (*reinterpret_cast<const std::uintptr_t*>(fn) == vtbl)
+                ++onVtable;
+            if (fn->regIndex >= kOpcodeCount && fn->regIndex < kOpcodeCount + handlers)
+                ++inTable;
         }
-        for (auto fn : cls->funcs)
-            if (fn && fn->flags.isNative && !fn->flags.isStatic)
-                ++members[VtableOf(fn)];
     }
-    const void* bestStatic = nullptr;
-    int bestCount = 0;
-    for (const auto& [vtbl, count] : statics)
-        if (count > bestCount)
-            bestStatic = vtbl, bestCount = count;
-    const void* bestMember = nullptr;
-    int bestMemberCount = 0;
-    for (const auto& [vtbl, count] : members)
-        if (count > bestMemberCount)
-            bestMember = vtbl, bestMemberCount = count;
+    LogInfo("game static natives sampled: " + std::to_string(sampled) + ", on the static vtable: " +
+            std::to_string(onVtable) + ", handler in the native table: " + std::to_string(inTable) +
+            " (table holds " + std::to_string(handlers) + ")");
+}
 
-    if (!bestStatic)
+// Appends aHandler to the game's native handler table; returns its regIndex,
+// or 0 when the table looks wrong.
+std::uint32_t AddNativeHandler(void* aHandler)
+{
+    using bsn::addr::Own;
+    auto count = reinterpret_cast<std::uint32_t*>(bsn::addr::ResolveOwn(Own::NativeHandlerCount));
+    auto table = const_cast<void**>(OpcodeTable());
+    if (!count || !table || *count >= kMaxHandlerSlot)
+        return 0;
+    const auto index = kOpcodeCount + *count;
+    if (table[index] != nullptr)
+        return 0; // slot taken: the count does not describe this table
+    table[index] = aHandler;
+    ++*count;
+    return index;
+}
+
+template<typename T>
+RED4ext::CClassFunction* CreateStaticNative(AbstractNativeClass& aClass, const char* aName,
+                                            RED4ext::ScriptingFunction_t<T> aFn)
+{
+    RED4ext::CBaseFunction::Flags flags = {.isNative = true, .isStatic = true};
+    if (!gStaticRecipe)
+        return RED4ext::CClassFunction::Create(&aClass, aName, aName, aFn, flags); // links, never called
+
+    using ctor_t = RED4ext::CBaseFunction* (*)(RED4ext::CBaseFunction*, RED4ext::CName, RED4ext::CName,
+                                               RED4ext::CBaseFunction::Flags);
+    const auto ctor = reinterpret_cast<ctor_t>(bsn::addr::ResolveOwn(bsn::addr::Own::RttiFunction_ctor));
+    const auto vtbl = bsn::addr::ResolveOwn(bsn::addr::Own::NativeStaticFunction_vtbl);
+
+    RED4ext::Memory::RTTIFunctionAllocator allocator;
+    auto fn = allocator.Alloc<RED4ext::CClassStaticFunction>();
+    if (!fn)
+        return nullptr;
+    const auto index = AddNativeHandler(reinterpret_cast<void*>(aFn));
+    if (!index)
     {
-        LogWarn("no native static function found in the sample classes; using the member-function vtable");
-        return;
+        LogError(std::string("native handler table rejected ") + aName + "; it will not be callable");
+        return RED4ext::CClassFunction::Create(&aClass, aName, aName, aFn, flags);
     }
-    if (bestStatic == bestMember)
-    {
-        LogInfo("native static functions use the member-function vtable (" + std::to_string(bestCount) +
-                " sampled), as expected for 2.5x");
-        return;
-    }
-    // Same field layout as CClassFunction? (parent at 0xF0, registration index at 0xF8)
-    auto fn = const_cast<RED4ext::CClassFunction*>(sample);
-    if (fn->GetParent() == fn->parent && fn->GetRegIndex() == fn->regIndex)
-    {
-        gStaticVtable = bestStatic;
-        LogInfo("native static functions use their own vtable with the member layout; using it");
-    }
-    else
-    {
-        LogWarn("native static functions use a different layout; using the member-function vtable");
-    }
+    ctor(fn, RED4ext::CNamePool::Add(aName), RED4ext::CNamePool::Add(aName), flags);
+    *reinterpret_cast<std::uintptr_t*>(fn) = vtbl;
+    fn->flags = flags;
+    fn->parent = &aClass;
+    fn->regIndex = index;
+    return fn;
 }
 
 template<typename T>
 RED4ext::CClassFunction* AddStatic(AbstractNativeClass& aClass, const char* aName, RED4ext::ScriptingFunction_t<T> aFn,
                                    const char* aReturnType)
 {
-    RED4ext::CBaseFunction::Flags flags = {.isNative = true, .isStatic = true};
-    auto fn = RED4ext::CClassFunction::Create(&aClass, aName, aName, aFn, flags);
+    auto fn = CreateStaticNative(aClass, aName, aFn);
     if (!fn)
     {
         LogError(std::string("could not create native ") + aName);
         return nullptr;
     }
-    fn->flags = flags;
-    if (gStaticVtable)
-        *reinterpret_cast<const void**>(fn) = gStaticVtable;
     if (aReturnType && !fn->SetReturnType(aReturnType))
         LogWarn(std::string("return type of ") + aName + " not set");
     return fn;
 }
 
+// CClass::RegisterFunction files static-flagged functions under staticFuncs.
 void Register(AbstractNativeClass& aClass, RED4ext::CClassFunction* aFn)
 {
     if (aFn)
@@ -364,7 +425,7 @@ void PostRegisterTypes()
     gLogClass->parent = scriptable;
     LogInfo(bsn::addr::SelfTest());
 
-    DetectStaticFunctionVtable(rtti);
+    CheckStaticRecipe(rtti);
 
     auto& native = *gNativeClass;
     Register(native, AddStatic(native, "Status", &Native_Status, "Int32"));
@@ -386,6 +447,8 @@ void PostRegisterTypes()
         Register(log, fn);
     }
     Register(log, AddStatic(log, "Version", &Log_Version, "String"));
+    LogInfo("registered statics: BreachSolver.Native " + std::to_string(native.staticFuncs.Size()) +
+            ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()));
 }
 
 std::filesystem::path PluginFolder()
@@ -457,7 +520,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"BreachSolverNative";
     aInfo->author = L"cp2077-modding";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 1);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 3);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }

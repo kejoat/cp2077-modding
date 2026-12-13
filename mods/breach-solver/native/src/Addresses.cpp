@@ -53,12 +53,15 @@ struct StubEntry
 #define BSN_LOADER_ENTRY(aName, aKind) {H::aName, #aName, Kind::aKind},
 #define BSN_VTABLE_ENTRY(aName, aSlot) {H::aName, #aName, aSlot},
 #define BSN_STUB_ENTRY(aName) {H::aName, #aName},
+#define BSN_OWN_ENTRY(aName, aValue, aKind) {aValue##u, #aName, Kind::aKind},
 constexpr LoaderEntry kLoader[] = {BSN_LOADER_HASHES(BSN_LOADER_ENTRY)};
+constexpr LoaderEntry kOwn[] = {BSN_OWN_HASHES(BSN_OWN_ENTRY)};
 constexpr VtableEntry kVtable[] = {BSN_VTABLE_ROUTES(BSN_VTABLE_ENTRY)};
 constexpr StubEntry kStubs[] = {BSN_STUB_ROUTES(BSN_STUB_ENTRY)};
 #undef BSN_LOADER_ENTRY
 #undef BSN_VTABLE_ENTRY
 #undef BSN_STUB_ENTRY
+#undef BSN_OWN_ENTRY
 
 std::atomic<LogSink> gSink{nullptr};
 std::atomic<const std::uintptr_t*> gClassVtable{nullptr};
@@ -143,6 +146,20 @@ std::uintptr_t LoaderResolve(std::uint32_t aHash) noexcept
 bool KindMatches(Kind aKind, std::uintptr_t aAddress) noexcept
 {
     return aKind == Kind::Func ? InGameText(aAddress) : InGameImage(aAddress);
+}
+
+// Stricter for OWN entries: data and vtables must not lie in .text.
+bool OwnKindMatches(Kind aKind, std::uintptr_t aAddress) noexcept
+{
+    return aKind == Kind::Func ? InGameText(aAddress) : InGameImage(aAddress) && !InGameText(aAddress);
+}
+
+const LoaderEntry* FindOwn(std::uint32_t aHash) noexcept
+{
+    for (const auto& entry : kOwn)
+        if (entry.hash == aHash)
+            return &entry;
+    return nullptr;
 }
 
 // ---- stubs ----
@@ -276,6 +293,14 @@ bool Preflight(std::string& aProblems) noexcept
             else if (!KindMatches(entry.kind, address))
                 aProblems += std::string(aProblems.empty() ? "" : ", ") + entry.name + " outside its section";
         }
+        for (const auto& entry : kOwn)
+        {
+            const auto address = LoaderResolve(entry.hash);
+            if (address == 0)
+                aProblems += std::string(aProblems.empty() ? "" : ", ") + entry.name + " missing";
+            else if (!OwnKindMatches(entry.kind, address))
+                aProblems += std::string(aProblems.empty() ? "" : ", ") + entry.name + " outside its section";
+        }
         return aProblems.empty();
     }
     catch (...)
@@ -283,6 +308,15 @@ bool Preflight(std::string& aProblems) noexcept
         aProblems = "preflight failed";
         return false;
     }
+}
+
+std::uintptr_t ResolveOwn(Own aHash) noexcept
+{
+    const auto entry = FindOwn(static_cast<std::uint32_t>(aHash));
+    if (!entry)
+        return 0;
+    const auto address = LoaderResolve(entry->hash);
+    return address && OwnKindMatches(entry->kind, address) ? address : 0;
 }
 
 std::string SelfTest() noexcept

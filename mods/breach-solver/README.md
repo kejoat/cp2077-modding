@@ -6,9 +6,9 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.2, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
-compile-checked, but not yet tested in the game. 0.2.1 fixes the plugin's startup failure on 2.51 (see
-Troubleshooting).
+Status: **0.2.3, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
+compile-checked, but not yet tested in a breach. 0.2.1 fixes the plugin's startup failure on 2.51; 0.2.3 makes script
+calls reach the plugin (checked in the game's main menu; see Troubleshooting).
 
 ## Features
 
@@ -36,7 +36,7 @@ Troubleshooting).
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.1 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
+| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 
 Codeware and Cyber Engine Tweaks are not needed.
@@ -136,6 +136,10 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
   list). Install 0.2.1 or later. If the dialog names another plugin, that plugin has the same kind of problem (for
   example Red File System 0.16.1 on 2.51); update or remove it. To check any plugin DLL against your game, see
   "Building the native plugin" (`check-addresses.py --report-only`).
+- **Auto-solve never starts and no files appear in `red4ext/logs/cp2077-modding/`, although the plugin loaded:**
+  plugin 0.2.1 and 0.2.2 registered their functions in a way that 2.51 accepts but never calls. Install 0.2.3 or
+  later. Check `red4ext/logs/cp2077-modding/BreachSolverNative.log`: after the first use from a script it contains
+  "script calls OK". If that line is missing while a mod uses the plugin, the calls are lost; report it with that log.
 - **The plugin "disabled itself":** from 0.2.1 the plugin checks at startup that RED4ext can resolve every game address
   it needs. If not (typically right after a game patch, before RED4ext or the plugin is updated), it unloads itself
   and logs which addresses are missing; the game starts normally, breach-solver keeps highlight mode and the logs fall

@@ -539,7 +539,8 @@ post-register callback).
   (`rtti::NativeMemberFunction`, SDK `CClassFunction_ctor`, present in the database) is inlined about 13,500 times,
   for member and static natives alike. Codeware 1.22, ArchiveXL 1.29, TweakXL 1.13 and Mod Settings 0.2.38 (all
   2.51 builds) do not contain the static constructor hash. So a static native is a `CClassFunction` with
-  `flags.isStatic`.
+  `flags.isStatic`. **Wrong conclusion, corrected in 0.2.3:** such a function links but is never called (see
+  "Implementation notes (v0.2.3)").
 - The SDK is out of step with the 2.51 database in 25 of its 131 hashes. Our old DLL contained seven of them plus one
   wrong one: CClass `sub_80`/`sub_88` (the ClassType vtable slots 0x80/0x88 now have other hashes), `Handle_DecWeakRef`
   (handle destructor), `ISerializable_Unregister` (destructor of our C++ script-object types),
@@ -585,7 +586,8 @@ skipped).
 - Classes: `AbstractNativeClass` (a `CClass` with no-op construct/destruct hooks) instead of `TTypedClass<T>`, built
   by placement new inside the register callback (not by a global constructor at DLL load). No C++ `IScriptable` type
   exists any more, so none of its/`ISerializable`'s forwarders are compiled.
-- Static natives: `CClassFunction::Create` with `{isNative, isStatic}`. The post-register callback samples the native
+- Static natives (superseded in 0.2.3): `CClassFunction::Create` with `{isNative, isStatic}`. The post-register
+  callback samples the native
   static functions of a few game classes; if they used a vtable other than the member one with the same layout
   (parent 0xF0, index 0xF8), ours would get it too. Expected on 2.51 and logged: "native static functions use the
   member-function vtable".
@@ -614,3 +616,54 @@ routes (both missing in the DB). `--report-only --dll <x.dll>` vets any SDK-buil
    functions use the member-function vtable".
 2. `CPLog.Write` works (other mods' log files appear) and auto-solve status is "ready (game 3.0.88.65183)".
 3. Then the v0.2.0 list above.
+
+## Implementation notes (v0.2.3, 2026-12-13)
+
+### Script calls never reached the plugin (issues #2, #18)
+
+0.2.1/0.2.2 loaded on 2.51, the scripts compiled, the compiled bundle contained the calls
+(`CPModLog.CPLog.Write(...)`), yet no native was ever entered: no CPModLog file appeared, and a trace in `Log_Write`
+never fired. Filing the functions under `CClass::staticFuncs` changed nothing (the SDK's `RegisterFunction` already
+does that for static-flagged functions).
+
+**How 2.51 runs a native static function.** Script compilation and linking only need a function with the right name
+in the class's `staticFuncs`, so a wrong object type is not reported anywhere. At call time the VM does not go
+through the function object's vtable: it takes the function's `regIndex` and calls the handler stored in the global
+native handler table, which follows the 255 opcode handlers (`OpcodeHandlers[255 + n]`, with a counter of
+registered handlers next to it). The game's own static natives are `rtti::Function` objects with the static-function
+vtable, flags native + static, their class as parent and a `regIndex` into that table: the plugin's post-register log
+samples 111 static natives of four game classes, and all 111 are on that vtable with an index in the table (which
+holds 15,393 handlers on 2.51).
+
+**Root cause.** `CClassFunction::Create` runs the game's `rtti::NativeMemberFunction` constructor, which files the
+handler for member calls. With `flags.isStatic` set by hand, the object's `regIndex` did not point to our handler in
+the table the VM uses for static calls, so the calls never arrived. The 0.2.1 sampling that found "static natives use
+the member-function vtable" did not test this (it compared vtables, not handler slots).
+
+**Fix (the recipe Codeware 1.22 and Mod Settings 0.2.38 use on 2.51).** `CreateStaticNative` in `src/Main.cpp`:
+
+1. allocate the function with the SDK's RTTI function allocator (size 0x100);
+2. call the base constructor `rtti::Function::Function(this, fullName, shortName, flags)` with `{isNative, isStatic}`;
+3. set the static-function vtable, `parent` = our class, and `regIndex` = a new slot: write the handler to
+   `OpcodeHandlers[255 + count]`, then increment the counter (refused if the slot is not empty or the counter is
+   implausible: then the old path is used, which links but is not called, so scripts still compile);
+4. set the return type and parameters, and register it with `CClass::RegisterFunction` (into `staticFuncs`).
+
+Learned from the MIT sources of jackhumbert's RED4ext.SDK fork (`CClassStaticFunction::Create` there) and confirmed in
+the shipped binaries: Codeware.dll and mod_settings.dll contain the hashes of the base constructor, the static vtable
+and the handler counter, and neither contains 2920426135. No code was copied.
+
+**Addresses.** RED4ext.SDK 1.1.0 has no constants for these three, so `src/Addresses.hpp` got a fourth list, OWN
+(name, hash value, kind): `RttiFunction_ctor` 3595897725 (Func), `NativeStaticFunction_vtbl` 3646229589 (Vtbl, must
+be in `.rdata`), `NativeHandlerCount` 4107604748 (Ptr, not in `.text`). The load-time preflight checks them like the
+LOADER hashes (fail-soft unload if one is missing), and `check-addresses.py` checks them against the database
+("OWN hashes: 3/3 present in the right section"). The handler table itself is the SDK's `OpcodeHandlers` (LOADER).
+
+**Health line.** The first native that a script actually reaches logs `script calls OK (first: <name>)` once in
+`BreachSolverNative.log`. If scripts use CPModLog or auto-solve and this line is missing, calls are lost again.
+
+**Verified in game (2.51, RED4ext `f4e4ea7`, main-menu self-test).** `CPLog.Write` wrote
+`CPLog.Version=0.2.3 Native.Version=0.2.3 Status=0 StatusText=ready (game 3.0.88.65183) SelectCell(null)=false`;
+`SelectCell` was entered and refused the null controller ("object is not a gameuiHackingMinigameLogicController"),
+so the auto-solve native is reachable the same way. The other mods' CPModLog files appeared in the same run. A real
+breach with auto-solve is still to be tested.

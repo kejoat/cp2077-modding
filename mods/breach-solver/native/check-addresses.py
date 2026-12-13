@@ -15,6 +15,10 @@ DLL contains as a code immediate and checks it against the game's database:
   2. Every LOADER hash must exist in the address database, and point into the
      right section (Func -> code segment 1).
   3. VTABLE/STUB hashes are never asked from RED4ext; they are reported only.
+  4. Every OWN hash (game addresses the plugin uses directly, with the value
+     in Addresses.hpp because the SDK has no constant for them) must exist in
+     the database, in the right section (Func -> .text, Vtbl -> .rdata,
+     Ptr -> not .text).
 
 With --report-only (no lists) it just reports the SDK hashes of any DLL and
 which of them the database lacks, e.g. to vet a third-party plugin.
@@ -137,6 +141,16 @@ def read_address_db(path: Path) -> dict[int, int]:
 
 # ---- plugin lists ----
 
+def read_own(path: Path) -> dict[str, tuple[int, str]]:
+    """Parses the BSN_OWN_HASHES X-macro: {name: (hash, kind)}."""
+    text = path.read_text(encoding="utf-8")
+    match = re.search(r"#define\s+BSN_OWN_HASHES\(X\)((?:[^\n]*\\\n)*[^\n]*)", text)
+    if not match:
+        fail_usage(f"BSN_OWN_HASHES not found in {path}")
+    entries = re.findall(r"X\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(Func|Ptr|Vtbl)\s*\)", match.group(1))
+    return {name: (int(value, 0), kind) for name, value, kind in entries}
+
+
 def read_lists(path: Path) -> dict[str, dict[str, str]]:
     """Parses the BSN_LOADER_HASHES / BSN_VTABLE_ROUTES / BSN_STUB_ROUTES X-macros."""
     text = path.read_text(encoding="utf-8")
@@ -239,6 +253,21 @@ def main() -> int:
 
     found = sum(1 for name in loader if name in hashes and db_state(name) == "ok")
     print(f"  LOADER hashes (asked from RED4ext): {found}/{checked} present in the address database")
+
+    own = read_own(args.lists)
+    own_ok = 0
+    wanted = {"Func": (1,), "Vtbl": (2,), "Ptr": (2, 3)}
+    for name, (value, kind) in own.items():
+        if name in hashes and hashes[name] != value:
+            errors.append(f"{name}: OWN value {value} differs from the SDK constant {hashes[name]}")
+        segment = db.get(value)
+        if segment is None:
+            errors.append(f"{name} ({value}): OWN hash MISSING in the address database")
+        elif segment not in wanted[kind]:
+            errors.append(f"{name} ({value}): OWN {kind} in {SEGMENT_NAMES.get(segment, segment)}")
+        else:
+            own_ok += 1
+    print(f"  OWN hashes (game addresses used directly): {own_ok}/{len(own)} present in the right section")
     print(f"  VTABLE routes used: {sum(1 for n in in_text if n in vtable)}, STUB routes used: "
           f"{sum(1 for n in in_text if n in stub)}")
     if errors:

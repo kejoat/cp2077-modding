@@ -20,6 +20,12 @@
 // STUB:    allocator error paths whose 2.51 hash is missing. Served by local
 //          fail-soft stubs: Free leaks the block, OOM returns an empty result
 //          (the SDK callers then return nullptr, which we handle).
+// OWN:     game addresses the plugin uses directly (not through the SDK), with
+//          the hash value, because RED4ext.SDK 1.1.0 has no constant for them.
+//          Asked from RED4ext and preflighted exactly like LOADER hashes; the
+//          build check verifies them against the database too. Kind Vtbl must
+//          point into .rdata, Ptr outside .text. They build native static
+//          functions the way the game does (see Main.cpp, CreateStaticNative).
 
 #pragma once
 
@@ -60,6 +66,14 @@
 #define BSN_STUB_ROUTES(X)                 \
     X(Memory_Vault_Free)                   \
     X(Memory_PoolStorage_OOM)
+
+// rtti::Function::Function(this, fullName, shortName, flags): base constructor
+// rtti::NativeClassStaticFunction vtable (the game's static-native object type)
+// count of native handlers registered after the 255 opcode handlers
+#define BSN_OWN_HASHES(X)                                 \
+    X(RttiFunction_ctor, 3595897725, Func)                \
+    X(NativeStaticFunction_vtbl, 3646229589, Vtbl)        \
+    X(NativeHandlerCount, 4107604748, Ptr)
 // clang-format on
 
 namespace bsn::addr
@@ -86,6 +100,16 @@ bool InGameImage(std::uintptr_t aAddress) noexcept;
 
 // Number of times a STUB route ran (should stay 0).
 std::uint32_t StubHits() noexcept;
+
+// Address of an OWN hash (Addresses.hpp), 0 when it is not on that list or
+// RED4ext cannot resolve it. Only valid after Preflight passed.
+enum class Own : std::uint32_t
+{
+#define BSN_OWN_ENUM(aName, aValue, aKind) aName = aValue##u,
+    BSN_OWN_HASHES(BSN_OWN_ENUM)
+#undef BSN_OWN_ENUM
+};
+std::uintptr_t ResolveOwn(Own aHash) noexcept;
 
 // Optional sink for warnings from the resolver (set by Main.cpp).
 using LogSink = void (*)(const char* aText);

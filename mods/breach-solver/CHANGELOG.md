@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.2.3 (unreleased)
+
+Native plugin 0.2.3: script calls now reach the plugin on 2.51 (issues #2, #18).
+
+- **Cause:** 0.2.1/0.2.2 loaded and the scripts compiled, but no native was ever called: auto-solve never started and
+  no CPModLog file was written. The static natives were built as the game's member-function type with a "static"
+  flag. That links, but the game runs static natives through its native handler table, where our handlers were
+  never filed.
+- **Fix:** static natives are now built the way the game builds its own (and the way Codeware and Mod Settings do on
+  2.51): the game's function base constructor, its static-function vtable, the class as parent, and a slot in the
+  native handler table. The three game addresses this needs are checked at load (fail-soft) and at build time.
+- **Health line:** the first native call from a script logs "script calls OK" once in `BreachSolverNative.log`.
+- Verified in game: `CPLog.Write`, `CPLog.Version`, `BreachSolverNative.Version/Status/StatusText` return values from
+  scripts, and `SelectCell` is entered.
+
 ## 0.2.2 (unreleased)
 
 - **The hotkey always starts auto-solve.** Before, H was silently ignored unless the separate "Mode" setting was
