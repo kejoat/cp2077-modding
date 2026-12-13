@@ -39,11 +39,11 @@ public abstract class ApcoTexts {
       return "The iguana egg is hatching now.";
     }
     if exact {
-      return "Iguana egg placed " + ApcoLogic.FormatDuration(elapsed) + " ago. Hatches in about "
-        + ApcoLogic.FormatDuration(remaining) + ".";
+      return "Iguana egg placed " + ApcoLogic.FormatDuration(elapsed) + " ago. Hatches within "
+        + ApcoLogic.FormatDaysUp(remaining) + ".";
     }
-    return "Iguana egg placed before the mod was installed, at least " + ApcoLogic.FormatDuration(elapsed)
-      + " ago. Hatches in at most " + ApcoLogic.FormatDuration(remaining) + ".";
+    return "Iguana egg placed before the mod was installed (tracked for " + ApcoLogic.FormatDuration(elapsed)
+      + "). Hatches within " + ApcoLogic.FormatDaysUp(remaining) + ".";
   }
 
   public static func CatStatus(stage: ApcoCatStage, hasFood: Bool) -> String {

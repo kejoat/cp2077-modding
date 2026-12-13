@@ -213,16 +213,28 @@ class Stages(unittest.TestCase):
 class Format(unittest.TestCase):
     def test_cases(self):
         cases = {
-            -5: "0 min", 0: "0 min", 1: "1 min", 59: "59 min", 60: "1 h", 61: "1 h 1 min", 125: "2 h 5 min",
-            DAY - 1: "23 h 59 min", DAY: "1 d", DAY + 59: "1 d", DAY + 60: "1 d 1 h", 12 * DAY + 5 * 60: "12 d 5 h",
-            90 * DAY: "90 d",
+            -5: "under 1 d", 0: "under 1 d", 1: "under 1 d", DAY - 1: "under 1 d", DAY: "1 d", DAY + 60: "1 d",
+            12 * DAY + 5 * 60: "12 d", 90 * DAY: "90 d",
         }
         for minutes, text in cases.items():
             self.assertEqual(R.format_duration(minutes), text, minutes)
+        up = {-5: "1 d", 0: "1 d", 1: "1 d", DAY: "1 d", DAY + 1: "2 d", 17 * DAY + 19 * 60: "18 d", 90 * DAY: "90 d"}
+        for minutes, text in up.items():
+            self.assertEqual(R.format_days_up(minutes), text, minutes)
+
+    def test_status_row_changes_at_most_once_per_day(self):
+        """0.2.1 (issue #22): every text change is a Mod Settings write (AcceptChanges); minute steps
+        made it one write per in-game minute. Now the incubation text changes once per in-game day."""
+        start = R.encode_start(1000)
+        for days in (1, 3, 30, 90):
+            texts = [R.status_texts_for(True, True, False, True, True, False, start, 1000 + m, days, True, False)
+                     for m in range(0, days * DAY + 1, 7)]
+            changes = sum(1 for a, b in zip(texts, texts[1:]) if a != b)
+            self.assertLessEqual(changes, days + 1, days)
 
     def test_reds_uses_same_units(self):
         lits = reds_literals("Logic.reds")
-        for unit in (" d ", " d", " h ", " h", " min"):
+        for unit in ("under 1 d", " d"):
             self.assertIn(unit, lits)
 
 
@@ -255,8 +267,8 @@ class Texts(unittest.TestCase):
             self.assertIn(text, self.lits)
 
     def test_incubating_fragments_match_reds(self):
-        for fragment in ("Iguana egg placed ", " ago. Hatches in about ", ".",
-                         "Iguana egg placed before the mod was installed, at least ", " ago. Hatches in at most "):
+        for fragment in ("Iguana egg placed ", " ago. Hatches within ", ".",
+                         "Iguana egg placed before the mod was installed (tracked for ", "). Hatches within "):
             self.assertIn(fragment, self.lits)
 
     def test_settings_placeholder_matches(self):
@@ -268,11 +280,11 @@ class Texts(unittest.TestCase):
         now = 1000 + 12 * DAY + 5 * 60
         self.assertEqual(
             R.status_texts_for(True, True, False, True, True, False, start, now, 30, True, False),
-            "Iguana egg placed 12 d 5 h ago. Hatches in about 17 d 19 h.",
+            "Iguana egg placed 12 d ago. Hatches within 18 d.",
         )
         self.assertEqual(
             R.status_texts_for(True, True, False, True, True, False, start, 1000 + 3 * DAY + 2 * 60, 90, False, False),
-            "Iguana egg placed before the mod was installed, at least 3 d 2 h ago. Hatches in at most 86 d 22 h.",
+            "Iguana egg placed before the mod was installed (tracked for 3 d). Hatches within 87 d.",
         )
         self.assertEqual(
             R.status_texts_for(True, True, False, True, True, False, start, now, 10, True, False),

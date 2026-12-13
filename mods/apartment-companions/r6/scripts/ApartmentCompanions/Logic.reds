@@ -152,27 +152,27 @@ public abstract class ApcoLogic {
     return ApcoCatStage.BeforePlayingForTime;
   }
 
-  // "12 d 5 h", "3 h 20 min", "45 min". Whole units, rounded down.
+  // Whole in-game days, rounded down: "12 d", or "under 1 d". Day steps on
+  // purpose (0.2.1): the status row is rewritten whenever its text changes,
+  // and every rewrite is a ModSettings.AcceptChanges, which re-runs the input
+  // overrides and every mod's settings callback. With hours and minutes that
+  // happened once per in-game minute (every 7.5 s); with days once per
+  // in-game day.
   public static func FormatDuration(minutes: Int32) -> String {
     let m: Int32 = Max(minutes, 0);
     let perDay: Int32 = ApcoLogic.MinutesPerDay();
-    if m >= perDay {
-      let days: Int32 = m / perDay;
-      let hours: Int32 = (m % perDay) / 60;
-      if hours > 0 {
-        return IntToString(days) + " d " + IntToString(hours) + " h";
-      }
-      return IntToString(days) + " d";
+    if m < perDay {
+      return "under 1 d";
     }
-    if m >= 60 {
-      let h: Int32 = m / 60;
-      let rest: Int32 = m % 60;
-      if rest > 0 {
-        return IntToString(h) + " h " + IntToString(rest) + " min";
-      }
-      return IntToString(h) + " h";
-    }
-    return IntToString(m) + " min";
+    return IntToString(m / perDay) + " d";
+  }
+
+  // Whole in-game days, rounded up (at least 1): "within N d" is never too
+  // short.
+  public static func FormatDaysUp(minutes: Int32) -> String {
+    let perDay: Int32 = ApcoLogic.MinutesPerDay();
+    let m: Int32 = Max(minutes, 1);
+    return IntToString((m + perDay - 1) / perDay) + " d";
   }
 
   // ---------------------------------------------------------------- petting

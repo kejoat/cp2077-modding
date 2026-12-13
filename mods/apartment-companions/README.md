@@ -7,16 +7,16 @@ for the iguana egg, status and "what to do next" hints for the iguana and for Ni
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
 through **Mod Settings**.
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.** Petting has no animation yet (see "Known limits" and "Planned").
 
 ## Features
 
 - **Hatch duration:** a slider from instant to 90 days (vanilla). The game itself hatches the egg 90 in-game days
   after you place it; the mod can only make that shorter. Changes apply to an egg that is already incubating.
-- **Iguana status** in two places: a status row on the Mod Settings page (kept current every few seconds while you play) and
-  a short on-screen message when you enter V's room, where the egg bowl is. Examples: "Iguana egg placed 12 d 5 h
-  ago. Hatches in about 17 d 19 h." or "The iguana has hatched."
+- **Iguana status** in two places: a status row on the Mod Settings page (in whole in-game days, updated while you play
+  when the text changes, at most once per in-game day) and a short on-screen message when you enter V's room, where
+  the egg bowl is. Examples: "Iguana egg placed 12 d ago. Hatches within 18 d." or "The iguana has hatched."
 - **Eggs placed before you installed the mod:** the game does not reveal when the egg was placed, so the mod starts
   its own clock at the first load. The status then says "at least … ago", and the hatch duration counts from that
   load. A one-shot **Hatch now** switch hatches such an egg right away.

@@ -102,13 +102,14 @@ def cat_stage(enabled: bool, adopted: bool, pft_done: bool) -> int:
 
 def format_duration(minutes: int) -> str:
     m = max(minutes, 0)
-    if m >= MINUTES_PER_DAY:
-        days, hours = m // MINUTES_PER_DAY, (m % MINUTES_PER_DAY) // 60
-        return f"{days} d {hours} h" if hours > 0 else f"{days} d"
-    if m >= 60:
-        h, rest = m // 60, m % 60
-        return f"{h} h {rest} min" if rest > 0 else f"{h} h"
-    return f"{m} min"
+    if m < MINUTES_PER_DAY:
+        return "under 1 d"
+    return f"{m // MINUTES_PER_DAY} d"
+
+
+def format_days_up(minutes: int) -> str:
+    m = max(minutes, 1)
+    return f"{(m + MINUTES_PER_DAY - 1) // MINUTES_PER_DAY} d"
 
 
 def next_inside(was_inside: bool, distance: float, height_diff: float, enter: float, leave: float,
@@ -207,9 +208,9 @@ def incubating(elapsed: int, remaining: int, exact: bool) -> str:
     if remaining <= 0:
         return HATCHING_NOW_TEXT
     if exact:
-        return f"Iguana egg placed {format_duration(elapsed)} ago. Hatches in about {format_duration(remaining)}."
-    return (f"Iguana egg placed before the mod was installed, at least {format_duration(elapsed)} ago. "
-            f"Hatches in at most {format_duration(remaining)}.")
+        return f"Iguana egg placed {format_duration(elapsed)} ago. Hatches within {format_days_up(remaining)}."
+    return (f"Iguana egg placed before the mod was installed (tracked for {format_duration(elapsed)}). "
+            f"Hatches within {format_days_up(remaining)}.")
 
 
 def iguana_status(stage: int, elapsed: int, remaining: int, exact: bool, by_mod: bool) -> str:

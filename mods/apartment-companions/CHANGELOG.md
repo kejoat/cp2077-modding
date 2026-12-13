@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- Fix (found while tracing issue #22): while an egg was incubating, the status row text showed minutes, so it changed
+  every in-game minute and the mod rewrote it every ~7.5 s. Each rewrite is a `ModSettings.AcceptChanges()`, which
+  rewrites Mod Settings' `user.ini`, re-runs the game's input overrides and calls every mod's settings callback (other
+  mods re-applied their settings every 7.5 s). The incubation text now uses whole in-game days ("placed 12 d ago.
+  Hatches within 18 d."), so the row is rewritten at most once per in-game day.
+
 ## 0.2.0 (unreleased)
 
 Petting Nibbles, without an animation (the game only plays its petting clips inside scenes; see DESIGN.md, "Cat

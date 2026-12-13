@@ -132,8 +132,8 @@ One `ScriptableSystem` (`ApartmentCompanions.System`) holds the state machine.
 
 The status text is built from facts and the stored start:
 
-- "Egg placed 12 d 5 h ago, hatches in about 18 d".
-- "Tracking since load: ≥ 3 d 2 h" (when `exact` = 0).
+- "Iguana egg placed 12 d ago. Hatches within 18 d." (whole in-game days since 0.2.1, so the row is rewritten at most once per in-game day).
+- "Iguana egg placed before the mod was installed (tracked for 3 d). Hatches within 87 d." (when `exact` = 0).
 - "Hatched".
 
 Two outputs:
