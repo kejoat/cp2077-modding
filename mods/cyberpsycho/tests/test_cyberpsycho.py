@@ -1509,8 +1509,9 @@ class ScreenEffects(unittest.TestCase):
             self.assertIn("ModSettings.displayValues.Vanilla", f)
             self.assertIn("ModSettings.displayValues.Off", f)
             self.assertEqual("ModSettings.displayValues.Short" in f, enum == "CPScreenFx", field)
-        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "11")
-        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "12")
+        # v0.2.2: "Arm switching" took order 11
+        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "12")
+        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "13")
         text = read_script("ScreenFx.reds")
         self.assertRegex(text, r"enum CPScreenFx \{\s*Vanilla = 0,\s*Short = 1,\s*Off = 2,\s*\}")
         self.assertRegex(text, r"enum CPScreenFxSandevistan \{\s*Vanilla = 0,\s*Off = 1,\s*\}")
@@ -2116,3 +2117,138 @@ class InstaSwapDiagnostics(unittest.TestCase):
         self.assertIn("this.CyberpsychoSlotInfo(area, target)", text)
         self.assertIn("data.GetSlotIndex(evt.item, evt.area)", text)
         self.assertIn("did NOT land", text)
+
+
+class ArmSwitching(unittest.TestCase):
+    """v0.2.2 (issue #17): switching between several melee arms. Pure cycle rules (cp_ref), the settings, the
+    input file and the hook code."""
+
+    def test_cycle_applies_only_with_two_arms_and_one_in_hand(self):
+        self.assertFalse(R.arm_cycle_applies(0, -1))
+        self.assertFalse(R.arm_cycle_applies(1, 0))   # one arm: the key holsters as in the game
+        self.assertFalse(R.arm_cycle_applies(2, -1))  # nothing (or a gun) in the hand: vanilla draw
+        self.assertTrue(R.arm_cycle_applies(2, 0))
+        self.assertTrue(R.arm_cycle_applies(4, 3))
+        self.assertFalse(R.arm_cycle_applies(2, 2))
+
+    def test_key_cycle_visits_every_arm_and_wraps(self):
+        for count in range(2, 5):
+            seen, cur = [], 0
+            for _ in range(count):
+                cur = R.next_usable(count, R.arm_candidate(count, cur, 1), cur, lambda i: True)
+                seen.append(cur)
+            self.assertEqual(sorted(seen), list(range(count)), count)
+            self.assertEqual(seen[-1], 0, count)  # back at the start after count presses
+
+    def test_cycle_never_returns_the_arm_in_hand(self):
+        for count in range(1, 5):
+            for in_hand in range(count):
+                start = R.arm_candidate(count, in_hand, 1)
+                for mask in range(1 << count):
+                    got = R.next_usable(count, start, in_hand, lambda i: bool(mask >> i & 1))
+                    self.assertNotEqual(got, in_hand)
+                    if got >= 0:
+                        self.assertTrue(mask >> got & 1)
+                    else:
+                        self.assertFalse(mask & ~(1 << in_hand))  # nothing else usable
+
+    def test_restricted_arm_is_skipped(self):
+        # Mantis (0), Gorilla (1), Monowire (2); a restriction blocks Gorilla: 0 -> 2
+        self.assertEqual(R.next_usable(3, R.arm_candidate(3, 0, 1), 0, lambda i: i != 1), 2)
+
+    def test_owner_case_gorilla_plus_mantis(self):
+        """Slot order Gorilla (0), Mantis (1). Vanilla key 4 always drew slot 0. Now: Gorilla drawn + 4 ->
+        Mantis; Mantis drawn + 4 -> Gorilla; after holstering, 4 draws the last used one (vanilla lastUsedMelee,
+        see the GetActiveMeleeWare hook)."""
+        self.assertEqual(R.next_usable(2, R.arm_candidate(2, 0, 1), 0, lambda i: True), 1)
+        self.assertEqual(R.next_usable(2, R.arm_candidate(2, 1, 1), 1, lambda i: True), 0)
+
+    def test_next_arm_key_start(self):
+        self.assertEqual(R.arm_key_start(0, -1, -1), -1)  # no arm
+        self.assertEqual(R.arm_key_start(1, 0, 0), -1)    # the only arm is already out
+        self.assertEqual(R.arm_key_start(1, -1, 0), 0)    # holstered: draw it
+        self.assertEqual(R.arm_key_start(2, -1, -1), 0)   # never used: the first
+        self.assertEqual(R.arm_key_start(3, -1, 1), 2)    # holstered: the one after the last used
+        self.assertEqual(R.arm_key_start(3, -1, 2), 0)
+        self.assertEqual(R.arm_key_start(3, 2, 0), 0)     # in the hand wins over the last used
+        self.assertEqual(R.arm_key_start(3, 1, 0), 2)
+
+    def test_switch_state(self):
+        idle = dict(upper_body=0, melee=2, high_level=1, mounted=False, gadget=0, consumable=0, left_cyberware=0,
+                    takedown=0, carrying=False)
+        self.assertEqual(R.arm_switch_state(**idle), 0)
+        self.assertEqual(R.arm_switch_state(**dict(idle, high_level=0)), 0)
+        self.assertEqual(R.arm_switch_state(**dict(idle, upper_body=6)), 0)       # aiming
+        for melee in (0, 2, 3, 4, 9, 22):                                         # not attacking
+            self.assertEqual(R.arm_switch_state(**dict(idle, melee=melee)), 0, melee)
+        for melee in (1, 5, 6, 7, 8, 10, 11, 15, 21):                             # equipping, hold, block, attacks
+            self.assertEqual(R.arm_switch_state(**dict(idle, melee=melee)), 1, melee)
+        for ub in (1, 2, 3, 4, 5):                                                # switching, reload, forced
+            self.assertEqual(R.arm_switch_state(**dict(idle, upper_body=ub)), 1, ub)
+        for key in ("gadget", "consumable", "takedown"):
+            self.assertEqual(R.arm_switch_state(**dict(idle, **{key: 1})), 1, key)
+        for lh in (2, 5, 8, 12):
+            self.assertEqual(R.arm_switch_state(**dict(idle, left_cyberware=lh)), 1, lh)
+        for lh in (1, 3, 4):
+            self.assertEqual(R.arm_switch_state(**dict(idle, left_cyberware=lh)), 0, lh)
+        self.assertEqual(R.arm_switch_state(**dict(idle, mounted=True)), 2)
+        self.assertEqual(R.arm_switch_state(**dict(idle, carrying=True)), 2)
+        self.assertEqual(R.arm_switch_state(**dict(idle, high_level=2)), 2)    # scene tier 2+
+        self.assertEqual(R.arm_switch_state(**dict(idle, high_level=6)), 2)    # swimming
+
+    def test_pending_wait(self):
+        self.assertFalse(R.arm_pending_expired(10.0, 9.0, 2.0))
+        self.assertTrue(R.arm_pending_expired(11.0, 9.0, 2.0))
+        text = read_script("Arms.reds")
+        self.assertIn("return 2.0;", text[text.index("func PendingTimeout()"):])
+
+    def test_settings(self):
+        s = settings_fields()
+        for field, default in (("armSwitching", "true"), ("armCycleOnKey", "true"), ("armShowName", "true"),
+                               ("cyberpsychoNextArmKey", "EInputKey.IK_NumPad5")):
+            self.assertEqual(s[field]["default"], default, field)
+            self.assertEqual(s[field]["ModSettings.category"], "Arm switching", field)
+        self.assertEqual(s["armSwitching"]["ModSettings.category.order"], "11")
+
+    def test_input_file(self):
+        root = ET.parse(INPUT_XML).getroot()
+        contexts = {c.get("name"): {a.get("name"): a.get("map") for a in c.iter("action")} for c in root.iter("context")}
+        self.assertEqual(contexts["Combat"]["CyberpsychoNextArm"], "CyberpsychoNextArm_Button")
+        self.assertNotIn("CyberpsychoNextArm", contexts["UIMenu"])  # world only (0.1.9 menu lesson)
+        button = {m.get("name"): m.find("button") for m in root.iter("mapping")}["CyberpsychoNextArm_Button"]
+        self.assertEqual(button.get("id"), "IK_NumPad5")
+        self.assertEqual(button.get("overridableUI"), "cyberpsychoNextArmKey")
+        self.assertIn('n"CyberpsychoNextArm"', read_script("Arms.reds"))
+        # free: not a vanilla key, unique in this file, not used by another mod of this repository
+        self.assertNotIn("IK_NumPad5", VANILLA_GAMEPLAY_KEYS | VANILLA_MENU_KEYS)
+        ids = [b.get("id") for b in root.iter("button")]
+        self.assertEqual(ids.count("IK_NumPad5"), 1)
+        mods = os.path.normpath(os.path.join(MOD, ".."))
+        for other in os.listdir(mods):
+            folder = os.path.join(mods, other, "r6", "input")
+            if other == "cyberpsycho" or not os.path.isdir(folder):
+                continue
+            for f in os.listdir(folder):
+                if f.endswith(".xml"):
+                    used = {b.get("id") for b in ET.parse(os.path.join(folder, f)).getroot().iter("button")}
+                    self.assertNotIn("IK_NumPad5", used, f"{other}/{f}")
+
+    def test_hooks_fall_back_to_vanilla(self):
+        text = read_script("Arms.reds")
+        active = text[text.index("public const final func GetActiveMeleeWare() -> ItemID {"):]
+        active = active[:active.index("\n}\n")]
+        self.assertIn("let first: ItemID = wrappedMethod();", active)
+        self.assertIn("this.m_lastUsedStruct.lastUsedMelee", active)  # the game's own record, nothing of ours
+        self.assertIn("this.IsEquipped(last, gamedataEquipmentArea.ArmsCW)", active)
+        slot = text[text.index("public final func GetWeaponSlotItem(weaponSlot: WeaponSlot, out unequip: Bool) -> ItemID {"):]
+        slot = slot[:slot.index("\n}\n")]
+        self.assertIn("Equals(weaponSlot, WeaponSlot.MeleeSlot)", slot)
+        self.assertIn("return wrappedMethod(weaponSlot, unequip);", slot)
+        # the launcher never counts: same category test as vanilla GetActiveMeleeWare
+        self.assertIn("gamedataItemCategory.Weapon", text[text.index("func IsMeleeArmItem("):])
+        # the draw is the weapon wheel's request; no equip-slot changes of our own
+        for bad in ("EquipItem(", "UnequipItem(", "AssignItemToHotkey(", "SetLastUsedItem(", "activeIndex =",
+                    "SetFact(", "@replaceMethod"):
+            self.assertNotIn(bad, text, bad)
+        self.assertIn("new DrawItemRequest()", text)
+

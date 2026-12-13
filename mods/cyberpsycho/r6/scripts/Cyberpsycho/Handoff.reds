@@ -23,6 +23,7 @@ enum CPHandOp {
   HotkeyChanged = 2,
   RegenOn = 3,
   RegenOff = 4,
+  ArmSwitched = 5,
 }
 
 public class CPHandoffCallback extends DelayCallback {
@@ -73,6 +74,17 @@ public func CPHandRegen(game: GameInstance, op: CPHandOp, player: ref<GameObject
   CPPost(hand);
 }
 
+// v0.2.2: the arm key switched to the next arm (EquipmentSystemPlayerData
+// .GetWeaponSlotItem hook); the name message is shown from the callback.
+public func CPHandArm(game: GameInstance, player: ref<GameObject>, item: ItemID) {
+  if !IsDefined(player) {
+    return;
+  }
+  let hand: ref<CPHandoffCallback> = CPHandoff(game, CPHandOp.ArmSwitched, player.GetEntityID());
+  hand.item = item;
+  CPPost(hand);
+}
+
 // Callback side (delay system update): system and player are looked up again.
 public func CPRunHandoff(hand: ref<CPHandoffCallback>) {
   if !IsDefined(hand) {
@@ -100,6 +112,9 @@ public func CPRunHandoff(hand: ref<CPHandoffCallback>) {
       break;
     case CPHandOp.RegenOff:
       sys.GetHealing().OnRegenReverted(player, sys.GetSettings(), hand.effector);
+      break;
+    case CPHandOp.ArmSwitched:
+      sys.GetArms().OnSwitched(player, sys.GetSettings(), hand.item);
       break;
     default:
       break;

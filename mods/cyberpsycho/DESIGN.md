@@ -1228,3 +1228,98 @@ the UI thread at screen open / close (faceplate) or from the tick (Berserk conte
   open; an equipped faceplate always shows it.
 - Berserk with a gun: crosshair visible; switch to melee: Berserk HUD back; Berserk ends: no stuck HUD state.
 - Skeleton slots 4-7: send the "insta-swap: ..." lines.
+
+## Implementation notes (v0.2.2): arm switching (issue #17)
+
+Owner report: Arms at 2+ slots with Gorilla Arms plus Mantis Blades (or plus a Projectile Launcher): equipping an arm
+while not holstered draws it; after holstering, key 4 drew the Gorilla Arms and there was no way to switch.
+
+### How the game picks the arm (2.51 scripts, Cyberware-EX 1.7.2 source)
+
+- Key 4 = input action `WeaponSlot4` (`IK_4`, `overridableUI="weapon4"`). The upper-body state machine reads it in
+  `ProcessWeaponSlotInput` (tap, or hold = `FirstEquip` animation), only in states where weapon switching is allowed,
+  and queues `EquipmentSystemWeaponManipulationRequest(RequestWeaponSlot4)`.
+- `EquipmentSystemPlayerData.GetItemIDfromEquipmentManipulationAction` -> `GetWeaponSlotItem(WeaponSlot.MeleeSlot)`:
+  wanted = `GetMeleewareOrFistsItemID()` = `GetActiveMeleeWare()` or the fists. If wanted is the item in
+  `AttachmentSlots.WeaponRight`, `unequip = true` (holster). The request is ignored while the left hand uses a healing
+  item or gadget (`ConsumableItem_Record` / `Gadget_Record` in the left active slot).
+- `GetActiveMeleeWare()` = the **first** ArmsCW slot whose item has category `Weapon`. Mantis Blades, Gorilla Arms and
+  Monowire are category Weapon (records inherit `MeleeWeapon` / `Base_Fists`; tags `MeleeWeapon`, `Meleeware`); the
+  Projectile Launcher is category `Cyberware`, type `Cyb_Launcher`, tag `ProjectileLauncher`. So with two melee arms
+  the first slot always wins: the owner's report.
+- The Projectile Launcher is used from the grenade key: `GetActiveCyberware()` returns the RB hotkey item when it is a
+  `Cyb_Launcher` (else the first launcher in ArmsCW); the left-hand cyberware state machine draws it. Cyberware-EX's
+  `UpdateQuickWheel` wrap keeps an equipped launcher in the RB hotkey. That is the only way Cyberware-EX exposes it;
+  the mod leaves it there and never cycles into it.
+- Cyberware-EX does not change the pick: `GetActiveMeleeWare` stays vanilla (its `RadialWheelController
+  .GetValidCombatCyberware` replacement uses it), its `UpdateArmSlot` replacement takes the first non-launcher arm in
+  slot order for the holstered-arm look (`HolsteredItem` in `AttachmentSlots.RightArm`), and its glam-doc code uses
+  `GetActiveItem(ArmsCW)` (the area's `activeIndex`).
+- How a melee arm becomes the active weapon: `WeaponManipulation(Right, arm)` -> `SetSlotActiveItem`,
+  `UpdateEquipAreaActiveIndex`, `SetLastUsedItem` (for `MeleeWeapon` items: persistent `m_lastUsedStruct
+  .lastUsedMelee` and `lastUsedWeapon`) -> `SendPSMWeaponManipulationRequest(Equip)`; the state machine does the
+  animation. The weapon wheel instead queues `DrawItemRequest {itemID}` -> `DrawItem`: ArmsCW `activeIndex`,
+  `SetSlotActiveItem(Right)` if `CheckWeaponAgainstGameplayRestrictions`, `SetLastUsedItem`, then
+  `RequestSlotActiveWeapon` (same `WeaponManipulation`). Before queuing, the wheel refuses on the status tags
+  `NoCombat`, `FirearmsNoSwitch`, `ShootingRangeCompetition`, `Fists`, `FirearmsNoUnequipNoSwitch`, and `NoArmsCW` for
+  every arm except Gorilla Arms.
+- Holster = action `HolsterWeapon` (`IK_B`), independent of key 4.
+
+### What the mod does (`Arms.reds`)
+
+1. **The remembered arm:** a wrap of `GetActiveMeleeWare` returns the game's own `lastUsedMelee` when that item is a
+   melee arm still equipped in ArmsCW, else the vanilla first arm. Nothing of the mod's is stored: the game writes
+   `lastUsedMelee` on every draw and keeps it in the save. Key 4, Berserk's melee draw
+   (`RequestLastUsedOrFirstAvailableMeleeWeapon` already uses `lastUsedMelee`), scrolling and the weapon wheel then
+   agree.
+2. **Cycle on key 4:** a wrap of `GetWeaponSlotItem(MeleeSlot)`: with the option on, the left hand free, 2+ melee arms
+   and one of them in the right hand, it returns the next arm in slot order that passes
+   `CheckWeaponAgainstGameplayRestrictions(arm, true)` (skips e.g. Mantis Blades under `NoArmsCW`) with `unequip =
+   false`. Otherwise vanilla. The request is still the game's key-4 request from the state machine, so the game's own
+   gating and buffering of weapon switches apply. A switch posts a Handoff callback (op `ArmSwitched`) that shows the
+   name next frame.
+3. **Next-arm key** (`CyberpsychoNextArm`, Combat context only, default Num 5): start = after the arm in the hand, else
+   after the remembered arm, else the first (`CPLogic.ArmKeyStart`); the wheel's refusals and the restriction check;
+   then the wheel's `DrawItemRequest`. Safe moment (`CPLogic.ArmSwitchState` on the player state machine blackboard):
+   draw now when upper body is Default or Aim, no melee attack / block / hold / equip, no grenade, no healing item, no
+   launcher action, no takedown; wait (retried from the 0.25 s tick, up to 2 s) while busy; give up in a vehicle,
+   scene tier 2+, swimming or while carrying a body. One press = at most one draw.
+4. **Notice:** `CPToastPlain` = the HUD's message line (`UI_Notifications.OnscreenMessage`) with the arm's localized
+   name only, 1.5 s, no mod prefix.
+
+Decisions: cycling replaces holster-on-4 only while 2+ melee arms are equipped (B still holsters); the own key from
+empty hands draws the arm after the last used one (its name is "next arm"); the launcher is not part of it; option
+off = every hook returns the vanilla value. Not wrapped: Cyberware-EX's `UpdateArmSlot` (a replaced method; its
+holstered look comes from the first arm slot, cosmetic).
+
+### Save safety
+
+No `EquipItem`, `UnequipItem`, hotkey, fact or slot-array change. The only state the game writes is what it writes
+whenever the player draws an arm (`lastUsedMelee`, ArmsCW `activeIndex`, the hands' active items), by the game's own
+request. Removing the mod: `GetActiveMeleeWare` is vanilla again (first arm); nothing to clean up.
+
+### Threads (v0.2.2)
+
+`GetActiveMeleeWare` and `GetWeaponSlotItem` run wherever the equipment system runs (requests, UI, state machine): they
+only read (settings, slots, the right-hand item, restriction checks) and change their own return value; the name
+message goes through the Handoff. The own key's waiting draw (`CPArmState.m_pending`) is written only by the input
+listener and the tick. Audited in `tests/test_thread_audit.py` (`ArmThreadTests`).
+
+### Unverified (needs the game)
+
+- A direct switch from one melee arm to another (the game never does this itself): expected to play the normal
+  unequip + equip like any weapon change.
+- The holstered-arm look with Cyberware-EX after using the second arm (likely the first arm's look until drawn).
+- Whether `CheckWeaponAgainstGameplayRestrictions` queues its "action blocked" notice during the candidate scan under
+  `NoWeapons` (vanilla key 4 does the same once).
+
+### In-game test checklist (v0.2.2)
+
+- Arms 2 with Gorilla Arms (slot 1) and Mantis Blades (slot 2): 4 draws Gorilla, 4 again Mantis (notice "Mantis
+  Blades"), 4 again Gorilla; B holsters; 4 draws the last one used.
+- Same with a Projectile Launcher instead of a second melee arm: 4 draws/holsters the melee arm as in the game; the
+  launcher stays on the grenade key.
+- Num 5 with a gun out: draws the arm after the last used; during a melee combo it switches right after the combo;
+  in a car nothing happens (fail sound).
+- Option off: 4 always draws the first melee arm and holsters on the second press.
+- Berserk with two melee arms: Berserk draws the last used arm; 4 cycles during Berserk.

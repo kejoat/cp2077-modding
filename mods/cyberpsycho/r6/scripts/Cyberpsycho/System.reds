@@ -29,6 +29,9 @@ public class CyberpsychoSystem extends ScriptableSystem {
   // v0.1.9: own Overclock / Berserk keys, and the ability-key options the
   // vanilla HUD cells were last refreshed for.
   private let m_abilityKeys: ref<CPAbilityKeyListener>;
+  // v0.2.2: own "next arm" key and its waiting draw (Arms.reds).
+  private let m_armKeys: ref<CPArmKeyListener>;
+  private let m_arms: ref<CPArmState>;
   private let m_osKeyState: Int32;
   // v0.1.7: slot assignment (per save) and the HUD row.
   private let m_quick: ref<CPQuickslotState>;
@@ -61,9 +64,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_auto = new CPAuto();
     this.m_quick = new CPQuickslotState();
     this.m_screenFx = new CPScreenEffects();
+    this.m_arms = new CPArmState();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.2.1 (session start)");
+    CPDebug(this.m_settings, "loaded v0.2.2 (session start)");
   }
 
   public func OnDetach() {
@@ -74,6 +78,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     }
     this.UnregisterQuickslots();
     this.UnregisterAbilityKeys();
+    this.UnregisterArmKey();
     CPUnregisterChangeListener(this);
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
@@ -99,6 +104,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
 
   public func GetQuickslots() -> ref<CPQuickslotState> {
     return this.m_quick;
+  }
+
+  public func GetArms() -> ref<CPArmState> {
+    return this.m_arms;
   }
 
   // The HUD row registers itself when the game's quickslot widget gets the
@@ -322,6 +331,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_auto.Tick(player, this.m_settings, now);
       this.m_quick.Tick(player, this, now, this.IsInMenu());
       this.m_screenFx.Tick(player, this.m_settings);
+      this.m_arms.Tick(player, this.m_settings, now, this.IsInMenu());
       CPBerserkHud.Tick(player, this);
       this.RefreshAbilityCells();
     }
@@ -354,6 +364,25 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_player.RegisterInputListener(this.m_abilityKeys, CPOsKey.OverclockAction());
       this.m_player.RegisterInputListener(this.m_abilityKeys, CPOsKey.BerserkAction());
     }
+    // v0.2.2: the next-arm key, always listened to (the setting is read on press).
+    if IsDefined(this.m_armKeys) && this.m_armKeys.player != this.m_player {
+      this.UnregisterArmKey();
+    }
+    if !IsDefined(this.m_armKeys) && IsDefined(this.m_player) {
+      this.m_armKeys = new CPArmKeyListener();
+      this.m_armKeys.player = this.m_player;
+      this.m_player.RegisterInputListener(this.m_armKeys, CPArms.NextArmAction());
+    }
+  }
+
+  private func UnregisterArmKey() {
+    if IsDefined(this.m_armKeys) {
+      let player: ref<PlayerPuppet> = this.m_armKeys.player;
+      if IsDefined(player) {
+        player.UnregisterInputListener(this.m_armKeys, CPArms.NextArmAction());
+      }
+    }
+    this.m_armKeys = null;
   }
 
   private func UnregisterAbilityKeys() {

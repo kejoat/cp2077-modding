@@ -18,6 +18,9 @@ callbacks. These static checks keep it that way:
   unequip key; the heal packages and the container item change only in the healing state (input listener, tick).
 - v0.1.8 screen effects: the effector and status-effect VFX hooks only read the settings and post a new delay
   callback; the TweakDB flat and running overlays are changed only from the tick.
+- v0.2.2 arm switching: the two equipment-data hooks (GetActiveMeleeWare, GetWeaponSlotItem) only read and change
+  their return value; a key-4 switch posts a Handoff callback for the name message. The own key's waiting draw is
+  written only by the input listener and the tick.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests
@@ -196,6 +199,11 @@ SCREEN_FX_HOOKS = {("PlayVFXEffector", "ActionOn"), ("GameObject", "StartStatusE
 OS_KEY_HOOKS = {("PlayerPuppet", "ActivateIconicCyberware"), ("PlayerPuppet", "ExecuteCWMask")}
 
 
+# v0.2.2 arm switching: equipment-data hooks that run wherever the equipment system runs (requests, UI, the state
+# machine); read-only, the key-4 message goes through the Handoff.
+ARM_HOOKS = {("EquipmentSystemPlayerData", "GetActiveMeleeWare"), ("EquipmentSystemPlayerData", "GetWeaponSlotItem")}
+
+
 def wraps() -> list[tuple[str, str, str]]:
     out = []
     for f, d, n, b in all_functions():
@@ -211,7 +219,8 @@ class QuickslotThreadTests(unittest.TestCase):
         for f, cls, name in wraps():
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
                      or (cls, name) in BERSERK_HUD_HOOKS
-                     or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or cls in UI_HOOK_CLASSES)
+                     or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or (cls, name) in ARM_HOOKS
+                     or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
     def test_os_key_hooks(self):
@@ -340,3 +349,37 @@ class RegenTests(unittest.TestCase):
         body = wrap_body("Healing.reds", "ModifyStatPoolModifierEffector", "RevertPoolModifier")
         self.assertLess(body.index("wrappedMethod(gameInstance)"), body.index("CPHandRegen("))
         self.assertNotIn("return;", body)
+
+
+class ArmThreadTests(unittest.TestCase):
+    # helpers the hooks call; they must only read
+    READ_HELPERS = ("CycleTarget", "NextUsable", "MeleeArms", "IndexOf", "ItemInRightHand", "Settings", "Enabled",
+                    "LeftHandBusy", "IsMeleeArmItem", "PostSwitched")
+
+    def test_hooks_are_the_arm_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "Arms.reds"}
+        self.assertEqual(found, ARM_HOOKS)
+
+    def test_hooks_only_read_and_hand_over(self):
+        bodies = [wrap_body("Arms.reds", cls, name) for cls, name in ARM_HOOKS]
+        bodies += [body_of("Arms.reds", n) for n in self.READ_HELPERS]
+        for text in bodies:
+            self.assertIsNone(SHARED_WRITE.search(text))
+            for bad in ("CPToast", "CPLog(", "CPDebug(", "SetFact(", "QueueRequest(", "GetArms()", "m_pending",
+                        "Settings.Create(", "SetVariant(", "EquipItem(", "UnequipItem("):
+                self.assertNotIn(bad, text, bad)
+        self.assertIn("CPArms.PostSwitched(", wrap_body("Arms.reds", "EquipmentSystemPlayerData", "GetWeaponSlotItem"))
+        self.assertIn("CPHandArm(", body_of("Arms.reds", "PostSwitched"))
+        self.assertIn("CPHandOp.ArmSwitched", body_of("Handoff.reds", "CPHandArm"))
+        self.assertIn("CPPost(hand)", body_of("Handoff.reds", "CPHandArm"))
+
+    def test_writes_only_from_listener_tick_and_handoff(self):
+        self.assertEqual(callers(r"\.OnSwitched\("), {"CPRunHandoff"})
+        self.assertEqual(callers(r"\.OnNextArmKey\("), {"OnAction"})
+        self.assertEqual(callers(r"this\.m_arms\.Tick\("), {"OnTick"})
+        self.assertEqual(callers(r"this\.TryDraw\("), {"OnNextArmKey", "Tick"})
+        self.assertEqual(callers(r"CPArms\.Draw\("), {"TryDraw"})
+        self.assertEqual(callers(r"CPArms\.Announce\("), {"TryDraw", "OnSwitched"})
+        self.assertEqual(callers(r"\bCPToastPlain\("), {"Announce", "OnNextArmKey"})
+        self.assertEqual(callers(r"this\.m_pending = "), {"OnNextArmKey", "TryDraw"})
+

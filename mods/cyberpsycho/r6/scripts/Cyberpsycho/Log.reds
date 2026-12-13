@@ -107,3 +107,18 @@ public func CPToast(game: GameInstance, msg: String) {
     .Get(GetAllBlackboardDefs().UI_Notifications)
     .SetVariant(GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, ToVariant(m), true);
 }
+
+// v0.2.2: the same message line without the mod's name, shorter (the arm's
+// name on an arm switch, like a game notice).
+public func CPToastPlain(game: GameInstance, msg: String, duration: Float) {
+  let m: SimpleScreenMessage;
+  m.isShown = true;
+  m.isInstant = true;
+  m.duration = duration;
+  m.message = msg;
+  m.type = SimpleMessageType.Undefined;
+  GameInstance
+    .GetBlackboardSystem(game)
+    .Get(GetAllBlackboardDefs().UI_Notifications)
+    .SetVariant(GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, ToVariant(m), true);
+}

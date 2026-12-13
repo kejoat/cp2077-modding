@@ -4,11 +4,11 @@
 
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
-together with a melee arm, up to eight extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
+together with a melee arm, switching between several melee arms, up to eight extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -21,8 +21,9 @@ key; 0.2.0 makes the quickslots cells of the inventory's Quick Access panel, ass
 puts the game's own item display into the HUD cells and heals from a slot without touching the healing key; 0.2.1
 fixes assigning through those cells (picks went to the game's grenade cell), lays Quick Access out like the
 Cyberware section, makes the HUD cells match the game's, uses 5 to 0 as default keys, can hide the faceplate cell
-without a faceplate and keeps the crosshair during Berserk with a gun. 0.1.2 to 0.2.1 are **not yet tested in the
-game** (0.2.0 partly: see Known limits).
+without a faceplate and keeps the crosshair during Berserk with a gun; 0.2.2 switches between several melee arms
+(arm key 4 again, or an own key). 0.1.2 to 0.2.2 are **not yet tested in the game** (0.2.0 partly: see Known
+limits).
 
 ## Features
 
@@ -36,6 +37,10 @@ game** (0.2.0 partly: see Known limits).
   installed left in the save; the cyberware in them goes to your inventory. See "Old saves" below.
 - **Cyberdeck + Sandevistan + Berserk** at the same time (OS slots 3 or more; one of each type).
 - **Projectile Launcher + melee arm** at the same time (arm slots 2 or more).
+- **Arm switching** (0.2.2): with two or more melee arms installed (Mantis Blades, Gorilla Arms, Monowire), the arm
+  key (4) draws the arm you used last; pressing it again while an arm is out draws the next one; an own key (Num 5)
+  does the same from any weapon. A short notice shows the arm's name. The Projectile Launcher stays on the grenade
+  key.
 - **Insta-swap:** equip, swap and unequip cyberware for free in the inventory's Cyberware tab, anywhere, but not in
   combat. Requirements (capacity, level, perks) stay.
 - **Ability key** (0.1.9, optional): take Overclock and/or Berserk off the ability key (E), so E is the Sandevistan
@@ -76,8 +81,8 @@ game** (0.2.0 partly: see Known limits).
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
 | TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap (`r6/tweaks`) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
-| Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys (using the slots, and the optional backpack shortcut) |
-| Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk and launcher + melee arm. Needs Codeware and TweakXL |
+| Input Loader | 0.2.6 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
+| Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
 
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
 the slot sliders do nothing. Cyber Engine Tweaks is not needed.
@@ -276,6 +281,25 @@ back right after the throw or heal; the game's cell shows the borrowed item for 
 Sandevistan always stays on E. With both options off the game's (or Cyberware-EX's) own key handling runs unchanged.
 Num 3 and Num 4 are bound neither by the game nor by any other mod of this repository. Not tested in the game yet.
 
+### Arm switching
+
+For two or more arm slots (slot sliders, needs Cyberware-EX) with several **melee arms** installed: Mantis Blades,
+Gorilla Arms, Monowire. In the game the arm key (4) always draws the melee arm in the first arm slot and puts it away
+when it is already out, so a second melee arm could never be used.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Enabled | on | The arm key draws the melee arm you used last (the game itself remembers it in your save) instead of always the first one. Off: the game's behaviour, all options below do nothing |
+| Cycle arms with the arm key | on | While a melee arm is out, pressing 4 again draws the next installed melee arm instead of putting it away. Put arms away with the holster key (**B**). With only one melee arm, 4 works as in the game |
+| Show the arm's name | on | A short notice with the arm's name on every switch |
+| Next arm key | **Num 5** | Draws the next melee arm: with an arm out the one after it, otherwise (gun or empty hands) the one after the arm you used last. While you attack, block, reload, switch, throw or heal, it waits up to 2 s for a free moment; in a vehicle, a scene, while swimming or carrying a body it does nothing |
+
+Every switch is the game's own weapon draw: the arm key's own request, or for the Num 5 key the request the weapon
+wheel sends. The game's animations and rules apply (for example the restriction that allows only Gorilla Arms in
+some fights). The mod changes no cyberware slot and saves nothing. The **Projectile Launcher** is not a melee arm: it
+stays on the grenade key as before (Cyberware-EX keeps it there) and is never part of the cycle. Num 5 is bound
+neither by the game nor by any other mod of this repository. Not tested in the game yet.
+
 ### Healing items
 
 | Setting | Default | Meaning |
@@ -357,6 +381,10 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   display (0.2.0 in the game: the item display did not spawn; 0.2.1 spawns it from the HUD's own library). Not seen in
   the game yet: the 0.2.1 size and key line, the order (row after the grenade cell, Sandevistan cell first among the
   ability cells with Cyberware-EX), the item display.
+- **Arm switching:** with Cyberware-EX the arm you put away may look like the first melee arm while holstered
+  (Cyberware-EX chooses the holstered look from the first arm slot); drawing shows the right arm. A switch from one
+  arm straight to another uses the game's normal weapon change, which the game never does between two melee arms
+  itself (inferred to work like any weapon change, not seen yet).
 - **Ability key:** the filtered E key repeats Cyberware-EX's choice rules (Berserk while blocking, Sandevistan
   otherwise); not tested in the game.
 - **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the

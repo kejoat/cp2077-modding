@@ -598,13 +598,39 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Default Num 4. Starts Berserk when it is charged, whatever the options above say.")
   public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_NumPad4;
 
+  // ---------------------------------------------------------------- Arm switching (v0.2.2, Arms.reds)
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Arm switching")
+  @runtimeProperty("ModSettings.category.order", "11")
+  @runtimeProperty("ModSettings.displayName", "Enabled")
+  @runtimeProperty("ModSettings.description", "For two or more arm slots (Cyberware-EX) with several melee arms installed (Mantis Blades, Gorilla Arms, Monowire): the arm key (4) draws the arm you used last instead of always the first one, and the options below switch between them. A switch is the game's own weapon draw (same animation and rules). The Projectile Launcher is not a melee arm and stays on the grenade key. Off: the game's behaviour (the arm key always draws the first melee arm). Nothing is saved by the mod.")
+  public let armSwitching: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Arm switching")
+  @runtimeProperty("ModSettings.displayName", "Cycle arms with the arm key")
+  @runtimeProperty("ModSettings.description", "While a melee arm is drawn and two or more are installed, pressing the arm key (4) again draws the next one instead of putting it away. Put arms away with the holster key (B). With one melee arm the key works as in the game. Off: the arm key draws or holsters as in the game.")
+  public let armCycleOnKey: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Arm switching")
+  @runtimeProperty("ModSettings.displayName", "Show the arm's name")
+  @runtimeProperty("ModSettings.description", "A short notice with the arm's name when you switch arms.")
+  public let armShowName: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Arm switching")
+  @runtimeProperty("ModSettings.displayName", "Next arm key")
+  @runtimeProperty("ModSettings.description", "Default Num 5. Draws the next installed melee arm: with an arm drawn the one after it, otherwise the one after the arm you used last. While you attack, block, reload, switch, throw or heal, the switch waits up to 2 seconds for a free moment. Needs Input Loader.")
+  public let cyberpsychoNextArmKey: EInputKey = EInputKey.IK_NumPad5;
+
   // ---------------------------------------------------------------- Screen effects (v0.1.8, issue #25)
   // Owner asked for a 0-100 % slider per ability. The game's effects have no
   // strength parameter (ScreenFx.reds, DESIGN.md), so these are honest modes
   // instead: Vanilla / Short flash / Off, and Vanilla / Off for Sandevistan.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
-  @runtimeProperty("ModSettings.category.order", "11")
+  @runtimeProperty("ModSettings.category.order", "12")
   @runtimeProperty("ModSettings.displayName", "Overclock screen effect")
   @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs (vignette, colour shift, brighter image). Vanilla: as in the game. Short flash: plays once when Overclock starts (about a second), then fades. Off: not shown. Overclock itself works as always. There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
@@ -632,7 +658,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "12")
+  @runtimeProperty("ModSettings.category.order", "13")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;
@@ -687,6 +713,8 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.screenFxSandevistan));
     s += CPSnapB(this.osKeyRemoveOverclock) + CPSnapB(this.osKeyRemoveBerserk)
       + CPSnapI(EnumInt(this.cyberpsychoOverclockKey)) + CPSnapI(EnumInt(this.cyberpsychoBerserkKey));
+    s += CPSnapB(this.armSwitching) + CPSnapB(this.armCycleOnKey) + CPSnapB(this.armShowName)
+      + CPSnapI(EnumInt(this.cyberpsychoNextArmKey));
     return s;
   }
 

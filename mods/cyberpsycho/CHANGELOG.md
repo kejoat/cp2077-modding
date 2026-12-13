@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
+Owner report (issue #17): with two or more arm slots and several arm cyberwares (Gorilla Arms plus Mantis Blades, or
+plus a Projectile Launcher) there was no way to switch: after holstering, the arm key 4 always drew the Gorilla Arms.
+Compile-checked (redscript 0.5.32: 0 errors, with and without Cyberware-EX; 1.0.5: only the 48 known errors in other
+frameworks) and unit-tested (175 tests); **not yet seen in the game**.
+
+- **Cause:** the game's arm key asks for "the active melee arm", which is always the first arm slot holding a melee
+  arm, and puts it away when it is already out. Cyberware-EX adds arm slots but keeps that rule. So a second melee arm
+  could never be drawn. (The Projectile Launcher is not affected: it is used from the grenade key.)
+- **New: Arm switching** (Mod Settings category "Arm switching", on by default):
+  - the arm key draws the melee arm you **used last** (the game keeps that record in the save itself) instead of
+    always the first;
+  - **Cycle arms with the arm key** (on): while a melee arm is out, pressing 4 again draws the next installed melee
+    arm instead of putting it away; put arms away with the holster key (B). With one melee arm, 4 works as before;
+  - **Next arm key** (default **Num 5**, Mod Settings keybind + Input Loader): draws the next melee arm from any
+    weapon or empty hands; while you attack, block, reload, switch, throw or heal it waits up to 2 s for a free moment;
+  - **Show the arm's name** (on): a short notice with the arm's name.
+- Every switch is the game's own weapon draw (the arm key's own request, or the request the weapon wheel sends), so
+  the game's animations and restrictions apply. No cyberware slot is changed and the mod saves nothing; turning the
+  option off gives the game's behaviour back at once.
+- The Projectile Launcher stays on the grenade key and is never part of the cycle (that is also how Cyberware-EX
+  exposes it).
+- Mod Settings: "Screen effects" and "Debug" moved one place down (category order 12 and 13).
+
 ## 0.2.1 (unreleased)
 
 Owner test of 0.2.0 (issue #26) plus two requests and a bug report (issue #17). Compile-checked (redscript 0.5.32: 0

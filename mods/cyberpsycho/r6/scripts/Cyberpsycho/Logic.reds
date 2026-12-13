@@ -646,4 +646,65 @@ public abstract class CPLogic {
     }
     return 3;
   }
+  // ---------------------------------------------------------------- arm switching (v0.2.2, Arms.reds)
+  // The arm key cycles only with 2+ melee arms and one of them in the hand.
+  public static func ArmCycleApplies(count: Int32, inHand: Int32) -> Bool {
+    return count >= 2 && inHand >= 0 && inHand < count;
+  }
+
+  // k-th candidate from start, wrapping around (-1 without arms).
+  public static func ArmCandidate(count: Int32, start: Int32, k: Int32) -> Int32 {
+    if count <= 0 {
+      return -1;
+    }
+    let i: Int32 = (start + k) % count;
+    if i < 0 {
+      i += count;
+    }
+    return i;
+  }
+
+  // Where the next-arm key starts looking: after the arm in the hand, else
+  // after the arm used last (selected), else the first. -1: nothing to do
+  // (no arm, or the only arm is already in the hand).
+  public static func ArmKeyStart(count: Int32, inHand: Int32, selected: Int32) -> Int32 {
+    if count <= 0 {
+      return -1;
+    }
+    if inHand >= 0 {
+      return count < 2 ? -1 : CPLogic.ArmCandidate(count, inHand, 1);
+    }
+    if selected < 0 || count == 1 {
+      return 0;
+    }
+    return CPLogic.ArmCandidate(count, selected, 1);
+  }
+
+  // Player state machine values (gamePSM*) -> 0 switch now, 1 wait (a short
+  // busy state: switching, reload, melee attack/block, gadget, healing,
+  // launcher, takedown), 2 not here (vehicle, scene tier 2+, swimming,
+  // carrying a body).
+  public static func ArmSwitchState(upperBody: Int32, melee: Int32, highLevel: Int32, mounted: Bool, gadget: Int32,
+      consumable: Int32, leftCyberware: Int32, takedown: Int32, carrying: Bool) -> Int32 {
+    if mounted || carrying || highLevel >= 2 {
+      return 2;
+    }
+    if upperBody != 0 && upperBody != 6 {
+      return 1;
+    }
+    if melee == 1 || (melee >= 5 && melee <= 8) || (melee >= 10 && melee <= 21) {
+      return 1;
+    }
+    if gadget != 0 || consumable != 0 || takedown != 0 {
+      return 1;
+    }
+    if leftCyberware == 2 || leftCyberware >= 5 {
+      return 1;
+    }
+    return 0;
+  }
+
+  public static func ArmPendingExpired(now: Float, since: Float, timeout: Float) -> Bool {
+    return now - since >= timeout;
+  }
 }

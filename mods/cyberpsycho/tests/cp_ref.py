@@ -415,6 +415,55 @@ def key_label(enum_name: str) -> str:
     return s.upper()
 
 
+# ---------------------------------------------------------------- arm switching (v0.2.2)
+def arm_cycle_applies(count: int, in_hand: int) -> bool:
+    return count >= 2 and 0 <= in_hand < count
+
+
+def arm_candidate(count: int, start: int, k: int) -> int:
+    if count <= 0:
+        return -1
+    return (start + k) % count
+
+
+def arm_key_start(count: int, in_hand: int, selected: int) -> int:
+    if count <= 0:
+        return -1
+    if in_hand >= 0:
+        return -1 if count < 2 else arm_candidate(count, in_hand, 1)
+    if selected < 0 or count == 1:
+        return 0
+    return arm_candidate(count, selected, 1)
+
+
+def arm_switch_state(upper_body: int, melee: int, high_level: int, mounted: bool, gadget: int, consumable: int,
+                     left_cyberware: int, takedown: int, carrying: bool) -> int:
+    if mounted or carrying or high_level >= 2:
+        return 2
+    if upper_body not in (0, 6):
+        return 1
+    if melee == 1 or 5 <= melee <= 8 or 10 <= melee <= 21:
+        return 1
+    if gadget != 0 or consumable != 0 or takedown != 0:
+        return 1
+    if left_cyberware == 2 or left_cyberware >= 5:
+        return 1
+    return 0
+
+
+def arm_pending_expired(now: float, since: float, timeout: float) -> bool:
+    return now - since >= timeout
+
+
+def next_usable(count: int, start: int, skip: int, usable) -> int:
+    """Arms.reds CPArms.NextUsable over indices: first usable candidate from start, never skip."""
+    for k in range(count):
+        i = arm_candidate(count, start, k)
+        if i >= 0 and i != skip and usable(i):
+            return i
+    return -1
+
+
 # ---------------------------------------------------------------- charges
 def recharge(charges: float, max_charges: float, recharge_seconds: float, dt: float) -> float:
     if recharge_seconds <= 0.0:

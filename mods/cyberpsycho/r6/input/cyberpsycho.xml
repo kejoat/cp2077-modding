@@ -17,6 +17,10 @@
   in a menu (or right after menu input) is ignored by the mod's key guard (0.1.9).
   Not quick save / quick load (F5 / F9). None is used by the other mods of this
   repository. A key set in Mod Settings is kept.
+  v0.2.2: CyberpsychoNextArm (Combat only, field cyberpsychoNextArmKey), default
+  Num 5: not in the game's merged inputUserMappings.xml / inputContexts.xml (2.51 +
+  every installed Input Loader file, checked 2026-12-13) nor in any xml of this
+  repository.
 -->
 <bindings>
   <context name="Combat" append="true">
@@ -30,6 +34,7 @@
     <action name="CyberpsychoSlot8" map="CyberpsychoSlot8_Button" />
     <action name="CyberpsychoOverclock" map="CyberpsychoOverclock_Button" />
     <action name="CyberpsychoBerserk" map="CyberpsychoBerserk_Button" />
+    <action name="CyberpsychoNextArm" map="CyberpsychoNextArm_Button" />
   </context>
   <context name="UIMenu" append="true">
     <action name="CyberpsychoSlot1" map="CyberpsychoSlot1_Button" priority="-1" />
@@ -71,6 +76,9 @@
   <mapping name="CyberpsychoBerserk_Button" type="Button">
     <button id="IK_NumPad4" overridableUI="cyberpsychoBerserkKey" />
   </mapping>
+  <mapping name="CyberpsychoNextArm_Button" type="Button">
+    <button id="IK_NumPad5" overridableUI="cyberpsychoNextArmKey" />
+  </mapping>
   <acceptedEvents action="CyberpsychoSlot1">
     <event name="BUTTON_PRESSED" />
     <event name="BUTTON_RELEASED" />
@@ -108,6 +116,10 @@
     <event name="BUTTON_RELEASED" />
   </acceptedEvents>
   <acceptedEvents action="CyberpsychoBerserk">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoNextArm">
     <event name="BUTTON_PRESSED" />
     <event name="BUTTON_RELEASED" />
   </acceptedEvents>
