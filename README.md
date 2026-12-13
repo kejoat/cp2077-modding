@@ -12,22 +12,23 @@
 Mods and tooling for **Cyberpunk 2077** (PC), built with the community modding frameworks (redscript, Cyber Engine
 Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
-> Status: early. Nothing here is ready to use yet.
+> Status: in testing. All mods run on game version 2.51 (with Phantom Liberty) and are tested in the game step by step.
+> There are no releases yet; until then, install from source with `scripts/deploy-mod.ps1`.
 
 ## Mods
 
 | Mod | What it does | Status |
 |---|---|---|
-| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path, or enters it for you (switch in Mod Settings) | 0.2.1: highlight + arrows tested in game; auto-solve (native RED4ext plugin) loads on 2.51, auto-solve itself not yet tested |
-| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit | 0.2.0: tagging + trace/suspicion options; in testing |
-| [choombox](mods/choombox/) | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, skip key, news/DJ toggles, native in-game menu (vehicle radio + Radioport) | 0.2.1: track switching tested in game; menu volume bar (mouse capture), PLAY / STOP and radio-key menu in testing |
-| [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation) | 0.2.0, in testing |
-| [cyberpsycho](mods/cyberpsycho/) | Cyberware capacity above 450, configurable slots (with Cyberware-EX), insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, quickslots, healing items that no longer block each other, Berserk/Overclock auto-triggers | 0.1.1 (adds a slot repair for saves with leftover slots), in testing |
-| [diagnostics](mods/diagnostics/) | Debug input trace: movement input, menu and popup states, locomotion states, status effects, time dilation, stamina and Mod Settings broadcasts to a log, plus a mark key that repeats the last seconds | 0.1.0 built, not yet tested in game |
-| [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.0 built, not yet tested in game |
-| [loot-and-crafting](mods/loot-and-crafting/) | No broken loot, sell value by quality, opt-in auto-disassemble per type and quality, recipe cleanup, duplicate-item fixes, unequip weapon mods without scrapping | 0.1.0 built, not yet tested in game |
-| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.x: damage scaling tested in game; in testing |
-| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors and stash, plus search in crafting/upgrades, quests, database and shards | 0.2.0: backpack tested in game; in testing |
+| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (native RED4ext plugin; switch in Mod Settings) | 0.2.7: highlight, arrows and auto-solve tested in game; faster default step and stronger pick effects in testing |
+| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking | 0.3.3: ping tagging and suspicion-mode trace decay tested in game; rest in testing |
+| [choombox](mods/choombox/) | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, skip key, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) | 0.3.2: menu in the car, track switching and seek bar tested in game; volume drag and menu toggles in testing |
+| [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day | 0.2.3, in testing |
+| [cyberpsycho](mods/cyberpsycho/) | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers | 0.1.6: slot counts and slot repair tested in game; layout and faceplate slot in testing; HUD quickslots with own hotkeys in progress |
+| [diagnostics](mods/diagnostics/) | Debug input trace: movement input, menu and popup states, locomotion states, status effects, time dilation, stamina and Mod Settings broadcasts to a log, plus a mark key that repeats the last seconds | 0.1.1, in testing |
+| [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.2 built, not yet tested in game |
+| [loot-and-crafting](mods/loot-and-crafting/) | Crafting-first progression: loot drops recipes, weapon mods and quickhacks are crafted up tier by tier, crafted Legendary weapons upgrade to Tier 5++, looted weapons capped at Epic, eddy fees; plus no broken loot, sell value by quality, auto-disassemble, recipe cleanup, duplicate-item fixes | 0.4.6: mod and quickhack chains, recipe filter and the Tier 5+ upgrade tested in game; rest in testing |
+| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.5: damage scaling and Immortal mode tested in game; rest in testing |
+| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors, stash, item chooser, wardrobe, cyberware chooser and messages, plus search in crafting/upgrades, quests, database and shards | 0.4.2: backpack tested in game; other screens in testing |
 
 Each mod folder has its own README with requirements and install steps.
 
