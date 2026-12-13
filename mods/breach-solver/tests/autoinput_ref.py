@@ -79,7 +79,7 @@ def start_delay_ms(effects):
     return 450 if effects else 0
 
 
-DEFAULT_STEP_DELAY_MS = 300  # AutoSettings.stepDelayMs (0..1000)
+DEFAULT_STEP_DELAY_MS = 150  # AutoSettings.stepDelayMs (0..1000)
 
 
 # ---- state machine (AutoSolver) ----

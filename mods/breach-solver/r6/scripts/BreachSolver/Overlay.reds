@@ -405,9 +405,18 @@ public class Overlay {
       return;
     }
     let color: HDRColor = this.Accent();
+    let logged: Bool = false;
     for cell in cells {
       let host: wref<inkCompoundWidget> = grid.GetWidgetByIndex(cell) as inkCompoundWidget;
       if IsDefined(host) {
+        if !logged {
+          // 0.2.7: the owner saw no flashes; this tells whether they run and
+          // whether the cell hides them (visibility, opacity).
+          logged = true;
+          BSDebug(this.m_settings, "flash: " + IntToString(ArraySize(cells)) + " cells, peak " + FloatToString(peak)
+            + ", " + FloatToString(seconds) + " s, cell visible " + BoolToString(host.IsVisible()) + ", opacity "
+            + FloatToString(host.GetOpacity()) + ", children " + IntToString(host.GetNumChildren()));
+        }
         let fx: ref<inkRectangle> = new inkRectangle();
         fx.SetName(n"BreachSolver_Flash");
         fx.SetAnchor(inkEAnchor.Fill);

@@ -76,7 +76,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(A.start_delay_ms(True), 450)
         self.assertEqual(A.start_delay_ms(False), 0)
         self.assertEqual(A.delay_seconds(A.start_delay_ms(False)), 0.02)
-        self.assertEqual(A.delay_seconds(A.DEFAULT_STEP_DELAY_MS), 0.3)
+        self.assertEqual(A.delay_seconds(A.DEFAULT_STEP_DELAY_MS), 0.15)
         self.assertEqual(A.delay_seconds(1000), 1.0)
 
     def test_cues_with_effects(self):

@@ -696,11 +696,11 @@ breach with auto-solve is still to be tested.
 
 ### Auto-solve effects
 
-- Setting `effects` (default on). **Lock-on:** at start the cells still to pick pulse once together (0.4 s) and the
-  first pick waits 450 ms (`BSAutoStartDelayMs`). **Per pick:** on the game's confirmation, the cell pulses (0.3 s) and
+- Setting `effects` (default on). **Lock-on:** at start the cells still to pick pulse once together (0.6 s, peak 0.85) and the
+  first pick waits 450 ms (`BSAutoStartDelayMs`). **Per pick:** on the game's confirmation, the cell pulses (0.45 s, peak 1.0) and
   `ui_hacking_press` plays through `AudioSystem.Play` (the native pick calls the click handler minus its press sound;
   the event name is the CName the handler uses, see 3.4 notes above). **Finish:** the picked cells pulse once more
-  (0.6 s, softer). No extra success sound: the game's own state change runs as for a manual pick.
+  (0.8 s, peak 0.7). No extra success sound: the game's own state change runs as for a manual pick.
 - A pulse is an `inkRectangle` in the highlight color inside the cell widget, one ink animation (transparency peak to
   0 and scale 1.0 to 1.12, quadratic ease-out). It is kept outside the overlay's marks so the redraw after a pick does
   not cut it off; on `OnFinish` every faded pulse is removed; `Overlay.Reset()` (new board, session end) removes the

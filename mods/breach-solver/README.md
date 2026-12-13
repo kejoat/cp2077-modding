@@ -6,7 +6,7 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.6, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+Status: **0.2.7, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
 0.2.6 adds the "H Auto-solve" hint and the auto-solve effects; both are compile-checked, not yet seen in a breach.
 
 ## Features
@@ -84,7 +84,7 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 | --- | --- | --- |
 | Start | Only with the hotkey | The hotkey always enters the route for you. "Also on open": auto-solve also starts by itself when the breach begins and after a retry |
 | Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there. Shown as "H Auto-solve" in the screen's bottom hint row |
-| Step delay (ms) | 300 | Pause between two picks (0-1000), so you can follow them |
+| Step delay (ms) | 150 | Pause between two picks (0-1000), so you can follow them |
 | Auto-solve effects | on | A short lock-on pulse over the route before the first pick, a pulse and the breach click sound on each pick, and a pulse over the route when it is complete. Off: fast and silent |
 
 ## Auto-solve

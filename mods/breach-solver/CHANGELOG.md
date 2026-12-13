@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.2.7 (unreleased)
+
+Owner feedback (issue #2): no flashes seen during auto-solve, and 300 ms per pick felt slow. Scripts only;
+compile-checked (redscript 0.5.32 and 1.0.5), not yet tested in the game.
+
+- Step delay default 150 ms (was 300). An existing setting keeps its stored value; change it under Mods > Breach
+  Solver > Auto-solve > Step delay (0-1000 ms).
+- Stronger pulses: lock-on 0.85 for 0.6 s (was 0.55 / 0.4 s), each pick 1.0 for 0.45 s (was 0.7 / 0.3 s), finish 0.7
+  for 0.8 s (was 0.45 / 0.6 s).
+- Debug log: one line per pulse with the cell's visibility, opacity and child count, to find out in the game whether
+  the pulses run and whether the cell hides them.
+
 ## 0.2.6 (unreleased)
 
 Scripts only; works with native plugin 0.2.3 or later (issue #2).

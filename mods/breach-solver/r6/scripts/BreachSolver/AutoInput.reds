@@ -93,7 +93,7 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
-  public let stepDelayMs: Int32 = 300;
+  public let stepDelayMs: Int32 = 150;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
@@ -117,7 +117,7 @@ public class AutoSettings {
 public class AutoSettings {
   public let trigger: BSTrigger = BSTrigger.OnHotkey;
   public let bsAutoHotkey: EInputKey = EInputKey.IK_H;
-  public let stepDelayMs: Int32 = 300;
+  public let stepDelayMs: Int32 = 150;
   public let effects: Bool = true;
 
   public static func Create() -> ref<AutoSettings> {
@@ -339,7 +339,7 @@ public class AutoSolver {
       ArrayPush(rest, route[k]);
       k += 1;
     }
-    session.Flash(rest, 0.55, 0.4);
+    session.Flash(rest, 0.85, 0.6);
   }
 
   // A confirmed pick: a pulse on the cell and the grid's press sound.
@@ -350,7 +350,7 @@ public class AutoSolver {
     }
     let one: array<Int32>;
     ArrayPush(one, cell);
-    session.Flash(one, 0.7, 0.3);
+    session.Flash(one, 1.0, 0.45);
     session.PlayUISound(BSAutoPickSound());
   }
 
@@ -358,7 +358,7 @@ public class AutoSolver {
   private func FinishCue() {
     let session: wref<Session> = this.m_session;
     if IsDefined(session) {
-      session.Flash(session.GetPicks(), 0.45, 0.6);
+      session.Flash(session.GetPicks(), 0.7, 0.8);
     }
   }
 
@@ -521,7 +521,7 @@ public class AutoSolver {
         return;
       }
     }
-    let delayMs: Int32 = 300;
+    let delayMs: Int32 = 150;
     if IsDefined(this.m_settings) && IsDefined(this.m_settings.auto) {
       delayMs = this.m_settings.auto.stepDelayMs;
     }
