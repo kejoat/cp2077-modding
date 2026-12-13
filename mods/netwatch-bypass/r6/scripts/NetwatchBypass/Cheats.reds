@@ -49,7 +49,9 @@ public class NWBStaminaListener extends ScriptStatPoolsListener {
 }
 
 // Fires on every Health pool change; only drops (and only low values) are
-// forwarded to the system, which verifies the god mode.
+// forwarded to the system, which verifies the god mode. Stat pool listeners
+// may run on the game's worker threads (0.2.3, issue #19): the value is handed
+// over (Handoff.reds), the check runs next frame.
 public class NWBHealthListener extends ScriptStatPoolsListener {
   public let player: wref<PlayerPuppet>;
 
@@ -58,8 +60,8 @@ public class NWBHealthListener extends ScriptStatPoolsListener {
       return;
     }
     let sys: ref<NetwatchBypassSystem> = NWBSystemOf(this.player);
-    if IsDefined(sys) {
-      sys.RecheckHealth(newValue);
+    if IsDefined(sys) && sys.HookNeedsHealthCheck(newValue) {
+      NWBHand(this.player.GetGame(), NWBHandOp.HealthDrop, this.player.GetEntityID(), newValue);
     }
   }
 }

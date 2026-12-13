@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.2.3 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- The player's attach and spawn events and the Health pool listener may run on worker threads; they set the player
+  reference, listeners and stat modifiers right there. Now they hand the player's ID (and the health value) to a
+  callback of their own (`Handoff.reds`); the system applies its settings and re-checks the god mode there, one frame
+  later.
+- Checked and unchanged: the damage, loot-shard and perk hooks only read the settings and change their own hit or
+  inventory; the XP, perk and point hooks run in the development system's requests (game thread).
+- New `tests/test_thread_audit.py`. Session start line says `loaded v0.2.3`.
+
 ## 0.2.2 (unreleased)
 
 - Fix (issue #16, coordinator report from the owner's log, linked to #22): god mode, stat modifiers and the stamina

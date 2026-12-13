@@ -45,7 +45,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_settings = NWBSettings.Create();
     NWBRegisterChangeListener(this);
     NWBTweaks.Apply(this.m_settings);
-    NWBDebug(this.m_settings, "loaded v0.2.2 (session start)");
+    NWBDebug(this.m_settings, "loaded v0.2.3 (session start)");
   }
 
   public func OnDetach() {
@@ -194,6 +194,13 @@ public class NetwatchBypassSystem extends ScriptableSystem {
 
   // From the Health listener when health drops low: re-adds the god mode if
   // something removed it. The damage clamp covers the gap in the meantime.
+  // Read by the Health listener (worker threads, 0.2.3): plain reads only.
+  public func HookNeedsHealthCheck(healthPercent: Float) -> Bool {
+    let s: ref<NWBSettings> = this.m_settings;
+    return IsDefined(s) && NWBMath.NeedsGodModeCheck(EnumInt(s.healthMode), healthPercent);
+  }
+
+  // From the Health listener, through the hand-over (next frame).
   public func RecheckHealth(healthPercent: Float) {
     if !IsDefined(this.m_player) || !IsDefined(this.m_settings) {
       return;
@@ -478,12 +485,13 @@ public func NWBGetSettings(game: GameInstance) -> ref<NWBSettings> {
 }
 
 // Player in the world: after loading a save and after the new-game spawn.
+// Both player hooks hand the player's ID over (Handoff.reds, 0.2.3).
 @wrapMethod(PlayerPuppet)
 protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpawn>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   let sys: ref<NetwatchBypassSystem> = NetwatchBypassSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerReady(this);
+    NWBHand(this.GetGame(), NWBHandOp.PlayerReady, this.GetEntityID(), 0.0);
   }
   return result;
 }
@@ -494,7 +502,7 @@ protected cb func OnGameAttached() -> Bool {
   let result: Bool = wrappedMethod();
   let sys: ref<NetwatchBypassSystem> = NetwatchBypassSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerAttached(this);
+    NWBHand(this.GetGame(), NWBHandOp.PlayerAttached, this.GetEntityID(), 0.0);
   }
   return result;
 }

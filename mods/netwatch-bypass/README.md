@@ -6,7 +6,7 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
-Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
+Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
 tested in the game.**
 
 ## Features
