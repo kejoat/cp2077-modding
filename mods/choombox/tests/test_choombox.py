@@ -488,9 +488,34 @@ class RedscriptConsistencyTests(unittest.TestCase):
             self.assertNotIn(needle, menu)
         director = read_script("Director.reds")
         self.assertIn("new CBXVolumeCallback()", director)
-        self.assertIn("new CBXUserSettingsSaveCallback()", director)
+        # 0.3.2: no per-step save; one save after the menu closed (SaveFromDelay).
+        self.assertNotIn("CBXUserSettingsSaveCallback", director)
+        self.assertIn("this.SaveVolumeAtClose();", director)
         self.assertIn("DelayCallback(cb, 0.05, false)", director)
         self.assertIn("DelayCallback(cb, 0.5, false)", director)
+
+    def test_segment_toggles(self):
+        # 0.3.2: header toggles apply at once, persist once after the menu closed.
+        menu = read_script("Menu.reds")
+        service = read_script("Service.reds")
+        settings = read_script("Settings.reds")
+        self.assertIn("this.m_service.ToggleSegment(action - 30);", menu)
+        self.assertRegex(service, r"public func ToggleSegment\(kind: Int32\) \{[\s\S]*this\.m_dirty = true;[\s\S]*this\.ApplySegments\(\);")
+        self.assertNotIn("SetValue(", service)
+        self.assertIn("CBXStoreSettings(s, fields, s.mode, CBXStoreLogic.Segments(s));", service)
+        for name in ("newsOn", "adsOn", "djTalkOn"):
+            self.assertIn('n"%s"' % name, settings)
+        self.assertIn("CBXStoreLogic.BoolDiffers(bv.GetValue(), segments[which])", settings)
+
+    def test_store_logic(self):
+        self.assertEqual(R.segments_to_save([True, True, True], [True, True, True]), [])
+        self.assertEqual(R.segments_to_save([True, True, True], [False, True, False]), [0, 2])
+        self.assertEqual(R.segments_to_save([False, False, False], [True, True, True]), [0, 1, 2])
+
+    def test_arrows_are_rotated_not_mirrored(self):
+        menu = read_script("Menu.reds")
+        self.assertIn("img.SetRotation(left ? -90.0 : 90.0);", menu)
+        self.assertNotIn("SetBrushMirrorType", menu)
 
     def test_codec_constants(self):
         codec = read_script("Codec.reds")

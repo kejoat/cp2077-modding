@@ -610,3 +610,24 @@ audio engine reads `blips`, `tracks` and the questphase events again after loadi
 `RequestSongOnRadioStation` (immediate switch, effect on announcement pacing); the reported track-name form; Mod
 Settings writes from gameplay; the popup's look, size and input handling, and whether the radio keeps playing at
 time dilation 0; the delivery of `PlayerAttachRequest` to the system (a `Session/Ready` fallback exists).
+
+## Implementation notes (v0.3.2)
+
+- **Header toggles.** Actions 30 / 31 / 32 -> `CBXService.ToggleSegment(kind)`: flips `newsOn` / `adsOn` / `djTalkOn` in
+  memory, sets the dirty flag and calls `ApplySegments()` (the path `OnModSettingsChange` uses). The write to Mod
+  Settings is the existing deferred save (`CBXSystem.RequestSave` after the menu closed, `CBXSaveCallback`):
+  `CBXStoreSettings` now also takes the three values and writes a `ModConfigVarBool` only when it differs
+  (`CBXStoreLogic.BoolDiffers`). `m_saving` still suppresses the echo callback.
+- **Arrow cause.** `arrow_rect_fg` / `arrow_rect_bg` are up arrows. 0.3.0 mirrored the left ones
+  (`SetBrushMirrorType`), a no-op for a symmetric up arrow. Fix: `SetRotation(-90 / +90)` about the centre pivot.
+- **Volume flash / hitch cause.** The 0.2.x design saved after every step (`RequestSaveUserSettings`, 0.5 s after each
+  - / + or drag release). That call writes UserSettings.json and re-applies the settings set, which flashes the screen
+  and stalls briefly. The vanilla popup (`RadioVolumeSettingsController.ChangeValue`) only calls
+  `ConfigVarInt.SetValue` (confirmed in the 2.51 scripts). Now: live `SetValue` only (deferred one frame as before),
+  the save happens once from `SaveFromDelay` after the menu closed (`SaveVolumeAtClose`, only if a value was applied;
+  `SaveUserSettings` additionally checks `WasModifiedSinceLastSave()`).
+- **Volume drag.** The press/drag/release path is the same global-callback pattern vanilla controllers use
+  (`OnPostOnRelative` + `GetScreenSpacePosition()`); the cause of "cannot slide" could not be determined offline.
+  Hardening: any relative event with a non-zero screen position moves the knob (the axis name was the only
+  filter that could silently reject events), and `drag: first move event` is logged (Debug log) once per drag.
+  **Unverified in the game.**

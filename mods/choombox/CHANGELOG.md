@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.3.2 (unreleased)
+
+Owner feedback on the 0.3.x menu. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the
+game.
+
+- **News / Ads & jingles / DJ talk toggles** in the menu header (left of PLAY / STOP and NEXT TRACK, three compact
+  buttons "News: ON" / "OFF", green / grey). A click flips the Mod Settings value in memory and applies it at once
+  through the existing segment path; Mod Settings is written once, 0.5 s after the menu closed, together with the
+  playlist (compare before write; never inside the click callback, issue #20). Hover text at the bottom. Mouse only,
+  like PLAY / STOP (the keyboard moves the list cursor).
+- **Arrow glyphs fixed.** Cause: the atlas part `arrow_rect_fg` / `arrow_rect_bg` points **up**; 0.3.0 only mirrored
+  it horizontally for the left arrows, which does nothing to an up arrow, so MODE, VOLUME and WEIGHT showed up-
+  pointing triangles on both sides. Now rotated (-90 / +90 degrees). The station expand arrow follows (right when
+  collapsed, down when expanded).
+- **Volume flash and hitch fixed.** Cause: every - / + step and every drag release scheduled
+  `RequestSaveUserSettings()`, which writes and re-applies the whole user settings (graphics included): a screen
+  flash and a short stall per step. Now a step only sets the one `ConfigVarInt` live (what the vanilla popup does);
+  the settings are saved once after the menu closed, and only if the volume changed.
+- **Volume drag.** The drag handler now accepts any relative input event with a screen position (not only
+  `mouse_x` / `mouse_y`) and writes a debug log line on the first move event of a drag, so a remaining problem can be
+  located from the log. **Unverified in the game**: the 0.2.1 capture code was never confirmed to work; if the bar
+  still cannot be dragged, the log shows whether move events arrive.
+- Menu text "Pick a station with TUNE or click a track" shortened (it ran into the toggles).
+- Tests: toggle wiring, store logic (which values get written), arrow rotation, no per-step settings save.
+
 ## 0.3.1 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script

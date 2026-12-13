@@ -69,18 +69,6 @@ public class CBXVolumeCallback extends DelayCallback {
   }
 }
 
-// Saves the game's user settings 0.5 s after the last volume change that was
-// meant to persist (slider released, - / +, menu closed).
-public class CBXUserSettingsSaveCallback extends DelayCallback {
-  public let system: wref<CBXSystem>;
-
-  public func Call() {
-    if IsDefined(this.system) {
-      this.system.SaveUserSettingsFromDelay();
-    }
-  }
-}
-
 // One redraw of the menu's now-playing line shortly after PLAY / STOP (the
 // radio events are queued, so the state changes a frame later).
 public class CBXMenuRefreshCallback extends DelayCallback {
@@ -147,8 +135,9 @@ public class CBXSystem extends ScriptableSystem {
   private let m_volumeName: CName;
   private let m_volumeValue: Int32;
   private let m_volumeApplyPending: Bool;
-  private let m_volumePersist: Bool;
-  private let m_userSavePending: Bool;
+  // 0.3.2: the volume was changed in the menu; the game's user settings are
+  // written once, after the menu closed (never per step).
+  private let m_volumeChanged: Bool;
   private let m_menuRefreshPending: Bool;
   private let m_requests: wref<inkISystemRequestsHandler>;
 
@@ -816,13 +805,14 @@ public class CBXSystem extends ScriptableSystem {
   // ------------------------------------------------------------ volume
 
   // Called by the menu (inside its ink callbacks): only stores the request.
-  // The value is applied by a one-shot delay callback a frame later; with
-  // persist, the game's user settings are saved 0.5 s after that.
+  // The value is applied by a one-shot delay callback a frame later. The game's
+  // user settings are saved once after the menu closed (0.3.2).
   public func RequestVolume(name: CName, value: Int32, persist: Bool) {
     this.m_volumeName = name;
     this.m_volumeValue = value;
+    // persist only marks the value as one to keep; nothing is saved per step.
     if persist {
-      this.m_volumePersist = true;
+      this.m_volumeChanged = true;
     }
     if this.m_volumeApplyPending {
       return;
@@ -839,30 +829,19 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     if CBXRadioControl.SetVolume(this.m_player, this.m_volumeName, this.m_volumeValue) {
+      this.m_volumeChanged = true;
       CBXDebug(this.Settings(), "volume: " + NameToString(this.m_volumeName) + " = " + IntToString(this.m_volumeValue));
     }
-    if this.m_volumePersist {
-      this.m_volumePersist = false;
-      this.RequestUserSettingsSave();
-    }
   }
 
-  private func RequestUserSettingsSave() {
-    if this.m_userSavePending {
+  // Once, after the menu closed (0.3.2): the game's volume setting is written
+  // to UserSettings.json (compared by the game: nothing is written unless a
+  // setting changed). Per-step saves made the screen flash and hitch.
+  private func SaveVolumeAtClose() {
+    if !this.m_volumeChanged || this.m_volumeApplyPending {
       return;
     }
-    this.m_userSavePending = true;
-    let cb: ref<CBXUserSettingsSaveCallback> = new CBXUserSettingsSaveCallback();
-    cb.system = this;
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.5, false);
-  }
-
-  public func SaveUserSettingsFromDelay() {
-    this.m_userSavePending = false;
-    // A drag that is still being applied saves with its own request.
-    if this.m_volumeApplyPending {
-      return;
-    }
+    this.m_volumeChanged = false;
     let saved: Bool = CBXRadioControl.SaveUserSettings(this.m_player, this.m_requests);
     CBXDebug(this.Settings(), "volume: user settings " + (saved ? "saved" : "not saved (unchanged or other changes pending)"));
   }
@@ -904,5 +883,6 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     this.m_service.SavePlaylist();
+    this.SaveVolumeAtClose();
   }
 }

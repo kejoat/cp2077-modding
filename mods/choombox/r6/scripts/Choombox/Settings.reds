@@ -182,11 +182,23 @@ public func CBXUnregisterChangeListener(listener: ref<IScriptable>) {
 @if(!ModuleExists("ModSettingsModule"))
 public func CBXUnregisterChangeListener(listener: ref<IScriptable>) {}
 
-// Writes the playlist code and the mode back to Mod Settings (global, saved
+public abstract class CBXStoreLogic {
+  // Compare before write: a stored value is rewritten only when it differs.
+  public static func BoolDiffers(stored: Bool, wanted: Bool) -> Bool {
+    return NotEquals(stored, wanted);
+  }
+
+  // The values of the three menu toggles, in the order news, ads, DJ talk.
+  public static func Segments(s: ref<CBXSettings>) -> array<Bool> {
+    return [s.newsOn, s.adsOn, s.djTalkOn];
+  }
+}
+
+// Writes the playlist code, the mode and the segment toggles back to Mod Settings (global, saved
 // to Mod Settings' user.ini by AcceptChanges) [unverified from gameplay: the
 // design's risk 4; the debug log shows whether each field was found].
 @if(ModuleExists("ModSettingsModule"))
-public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: CBXMode) -> Bool {
+public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: CBXMode, segments: array<Bool>) -> Bool {
   let found: Int32 = 0;
   let changed: Bool = false;
   for mod in ModSettings.GetMods() {
@@ -212,6 +224,19 @@ public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: C
                 changed = true;
               }
             }
+          } else if Equals(name, n"newsOn") || Equals(name, n"adsOn") || Equals(name, n"djTalkOn") {
+            // 0.3.2: the menu's News / Ads / DJ talk toggles; written only when they differ.
+            let bv: ref<ModConfigVarBool> = v as ModConfigVarBool;
+            let which: Int32 = 2;
+            if Equals(name, n"newsOn") {
+              which = 0;
+            } else if Equals(name, n"adsOn") {
+              which = 1;
+            }
+            if IsDefined(bv) && which < ArraySize(segments) && CBXStoreLogic.BoolDiffers(bv.GetValue(), segments[which]) {
+              bv.SetValue(segments[which]);
+              changed = true;
+            }
           } else if Equals(name, n"mode") {
             let ev: ref<ModConfigVarEnum> = v as ModConfigVarEnum;
             if IsDefined(ev) && ev.GetValue() != EnumInt(mode) {
@@ -231,7 +256,7 @@ public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: C
 }
 
 @if(!ModuleExists("ModSettingsModule"))
-public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: CBXMode) -> Bool {
+public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: CBXMode, segments: array<Bool>) -> Bool {
   CBXDebug(s, "store: Mod Settings not installed, playlist kept for this session only");
   return false;
 }

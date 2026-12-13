@@ -327,3 +327,12 @@ def intercept_radio_hold(radio_slot: bool, vehicle_slot: bool, enabled: bool, re
     if vehicle_slot and not radio_enabled:
         return False
     return True
+
+
+# ------------------------------------------------------------- store (0.3.2)
+
+
+def segments_to_save(stored: list[bool], wanted: list[bool]) -> list[int]:
+    """Indices (news, ads, DJ talk) whose Mod Settings value must be rewritten
+    (CBXStoreLogic.BoolDiffers per value: compare before write)."""
+    return [i for i, (a, b) in enumerate(zip(stored, wanted)) if a != b]

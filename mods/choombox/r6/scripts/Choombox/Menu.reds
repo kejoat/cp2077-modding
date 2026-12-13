@@ -422,6 +422,10 @@ public class CBXMenu extends InGamePopup {
   private let m_eq: ref<CBXEqualizer>;
   private let m_power: ref<CBXButton>;
   private let m_skip: ref<CBXButton>;
+  // Segment toggles (0.3.2): News, Ads and jingles, DJ talk.
+  private let m_news: ref<CBXButton>;
+  private let m_ads: ref<CBXButton>;
+  private let m_dj: ref<CBXButton>;
   // Track bar (issue #21).
   private let m_track: ref<CBXSlider>;
   private let m_trackTotal: wref<inkText>;
@@ -449,6 +453,7 @@ public class CBXMenu extends InGamePopup {
   private let m_drag: Int32;
   private let m_dragFraction: Float;
   private let m_dragHooked: Bool;
+  private let m_dragLogged: Bool;
   private let m_dragUnhookPending: Bool;
   // List.
   private let m_position: wref<inkText>;
@@ -595,11 +600,21 @@ public class CBXMenu extends InGamePopup {
     this.m_title = CBXUI.Text(body, "", 38, n"Medium", 52.0, 94.0, CBXUI.Red(), CBXUI.ColorStyle(), n"MainColors.Red");
     this.m_power = this.MakeButton(body, -1, 26, "PLAY", 1268.0, 6.0, 240.0, 64.0, true);
     this.m_skip = this.MakeButton(body, -1, 21, "NEXT TRACK", 1268.0, 80.0, 240.0, 64.0, false);
+    this.m_news = this.MakeToggle(body, 30, 6.0);
+    this.m_ads = this.MakeToggle(body, 31, 54.0);
+    this.m_dj = this.MakeToggle(body, 32, 102.0);
     this.m_track = this.MakeSlider(body, 51, 52.0, 154.0, 1100.0, 44.0, 140.0);
     this.m_trackTotal = CBXUI.Text(body, "", 32, n"Medium", 1170.0, 158.0, CBXUI.Blue(), CBXUI.ColorStyle(),
       n"MainColors.Blue");
     this.m_track.button.root.SetVisible(false);
     this.m_trackTotal.SetVisible(false);
+  }
+
+  // A compact header toggle, left of PLAY / STOP and NEXT TRACK.
+  private func MakeToggle(body: ref<inkCanvas>, action: Int32, y: Float) -> ref<CBXButton> {
+    let b: ref<CBXButton> = this.MakeButton(body, -1, action, "", 990.0, y, 260.0, 42.0, true);
+    b.label.SetFontSize(22);
+    return b;
   }
 
   // Mode selector (Settings list selector: arrows around the value) and the
@@ -706,9 +721,10 @@ public class CBXMenu extends InGamePopup {
       img.SetTintColor(CBXUI.Blue());
       img.SetStyle(CBXUI.ColorStyle());
       img.BindProperty(n"tintColor", n"MainColors.PanelBlue");
-      if left {
-        img.SetBrushMirrorType(inkBrushMirrorType.Horizontal);
-      }
+      // 0.3.2: arrow_rect_* points up; turn it left or right (a mirror does
+      // nothing to an up arrow, which made both arrows point up).
+      img.SetRenderTransformPivot(Vector2(0.5, 0.5));
+      img.SetRotation(left ? -90.0 : 90.0);
       img.Reparent(b.root);
       i += 1;
     }
@@ -930,6 +946,7 @@ public class CBXMenu extends InGamePopup {
     this.ReadPlaying();
     this.UpdateNowPlaying();
     this.UpdatePower();
+    this.UpdateToggles();
     this.UpdateTrackBar();
     this.DrawVolume();
     let s: ref<CBXSettings> = this.m_service.GetSettings();
@@ -978,6 +995,30 @@ public class CBXMenu extends InGamePopup {
       this.m_power.SetAccent(CBXUI.Green(), 42);
     }
     this.m_skip.SetBaseState(this.m_playOn ? n"Default" : n"Disabled");
+  }
+
+  // ON = green, OFF = grey (cached look and text).
+  private func UpdateToggle(b: ref<CBXButton>, name: String, on: Bool, id: Int32) {
+    if !IsDefined(b) {
+      return;
+    }
+    b.SetText(CBXMenu.ToggleLabel(name, on));
+    if on {
+      b.SetAccent(CBXUI.Green(), id);
+    } else {
+      b.SetAccent(CBXUI.Grey(), id + 100);
+    }
+  }
+
+  public static func ToggleLabel(name: String, on: Bool) -> String {
+    return name + ": " + (on ? "ON" : "OFF");
+  }
+
+  private func UpdateToggles() {
+    let s: ref<CBXSettings> = this.m_service.GetSettings();
+    this.UpdateToggle(this.m_news, "News", s.newsOn, 51);
+    this.UpdateToggle(this.m_ads, "Ads & jingles", s.adsOn, 52);
+    this.UpdateToggle(this.m_dj, "DJ talk", s.djTalkOn, 53);
   }
 
   // ------------------------------------------------------------ track bar
@@ -1135,6 +1176,7 @@ public class CBXMenu extends InGamePopup {
 
   // Registered from the slider's own OnPress callback (not from a global one).
   private func HookDrag() {
+    this.m_dragLogged = false;
     if this.m_dragHooked {
       return;
     }
@@ -1181,8 +1223,15 @@ public class CBXMenu extends InGamePopup {
     if this.m_drag == 0 {
       return false;
     }
-    if !evt.IsAction(n"mouse_x") && !evt.IsAction(n"mouse_y") {
+    // 0.3.2: any relative event counts (the axis name differs between mouse
+    // modes); events without a screen position (zero) are ignored.
+    let pos: Vector2 = evt.GetScreenSpacePosition();
+    if pos.X == 0.0 && pos.Y == 0.0 {
       return false;
+    }
+    if !this.m_dragLogged {
+      this.m_dragLogged = true;
+      CBXDebug(this.m_service.GetSettings(), "drag: first move event, x " + FloatToString(pos.X));
     }
     if this.m_drag == 1 {
       this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.FractionAt(evt.GetScreenSpacePosition()), this.m_volStep,
@@ -1243,7 +1292,7 @@ public class CBXMenu extends InGamePopup {
     if !this.m_playOn {
       receiver = "Radio off";
       station = "No station";
-      title = "Pick a station with TUNE, or click a track to play it";
+      title = "Pick a station with TUNE or click a track";
     } else {
       let catalog: ref<CBXCatalog> = this.Catalog();
       let st: ref<CBXStation> = catalog.GetStationByEnum(this.m_playEnum);
@@ -1342,7 +1391,7 @@ public class CBXMenu extends InGamePopup {
       let expanded: Int32 = this.m_expanded[st.index] ? 1 : 0;
       if expanded != row.expandedShown {
         row.expandedShown = expanded;
-        row.arrow.SetRotation(expanded == 1 ? 90.0 : 0.0);
+        row.arrow.SetRotation(expanded == 1 ? 180.0 : 90.0);
       }
       let on: Int32;
       let vip: Int32;
@@ -1412,6 +1461,12 @@ public class CBXMenu extends InGamePopup {
       case 20:
       case 27:
         return "Vanilla: the game picks songs.  Station shuffle / cross-station: Choombox picks by your choices.";
+      case 30:
+        return "News: Stanley, N54 and WNS broadcasts between songs. Click to switch on or off (applies at once).";
+      case 31:
+        return "Ads & jingles: short spots and idents between songs. Click to switch on or off (applies at once).";
+      case 32:
+        return "DJ talk: host chatter between songs (Stanley, Maximum Mike, Ash, Kurtz). Click to switch on or off.";
       case 21:
         return "Skip to the next song (the selected mode decides which).";
       case 24:
@@ -1490,6 +1545,12 @@ public class CBXMenu extends InGamePopup {
         return;
       case 26:
         this.m_system.ToggleRadio();
+        return;
+      case 30:
+      case 31:
+      case 32:
+        this.m_service.ToggleSegment(action - 30);
+        this.Refresh();
         return;
       case 20:
         this.CycleMode(1);

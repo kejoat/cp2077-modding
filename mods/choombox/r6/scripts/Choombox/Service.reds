@@ -84,7 +84,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.1, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.2, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -329,6 +329,26 @@ public class CBXService extends ScriptableService {
     CBXDebug(s, "menu: mode " + ToString(mode));
   }
 
+  // The menu's News / Ads / DJ talk toggles (kind 0, 1, 2): flips the value in
+  // memory and applies it at once through the segment path; Mod Settings gets
+  // it with the deferred save after the menu closed (0.3.2).
+  public func ToggleSegment(kind: Int32) {
+    let s: ref<CBXSettings> = this.GetSettings();
+    if kind == 0 {
+      s.newsOn = !s.newsOn;
+    } else if kind == 1 {
+      s.adsOn = !s.adsOn;
+    } else if kind == 2 {
+      s.djTalkOn = !s.djTalkOn;
+    } else {
+      return;
+    }
+    this.m_dirty = true;
+    CBXDebug(s, "menu: news " + BoolToString(s.newsOn) + ", ads " + BoolToString(s.adsOn) + ", DJ talk "
+      + BoolToString(s.djTalkOn));
+    this.ApplySegments();
+  }
+
   // Writes the playlist code (and a mode picked in the menu) to Mod Settings.
   public func SavePlaylist() {
     if !this.m_dirty || this.m_saving {
@@ -346,7 +366,7 @@ public class CBXService extends ScriptableService {
     s.states1 = fields[0];
     s.states2 = fields[1];
     s.states3 = fields[2];
-    CBXStoreSettings(s, fields, s.mode);
+    CBXStoreSettings(s, fields, s.mode, CBXStoreLogic.Segments(s));
     this.m_saving = false;
   }
 
