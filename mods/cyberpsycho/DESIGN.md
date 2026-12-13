@@ -1098,3 +1098,133 @@ in `tests/test_thread_audit.py`.
    still shows the Bounce Back; then the healing key heals like a Bounce Back again. Blood Pump from a slot: as 0.1.9.
 8. Grenade from a slot: quick throw, grenade key restored. Num 3 / Num 4, the menu key guard: as 0.1.9.
 9. Save, load, check the cells.
+
+## Implementation notes (v0.2.1): owner test of 0.2.0 (issue #26) and issue #17 items
+
+Sources: the 0.2.0 log, six screenshots (Quick Access, the item list opened from slot 5, the HUD row), decompiled
+2.51 scripts, `inventory_screen.inkwidget`, `slots.inkwidget`, `dpad_hint.inkwidget`, REDmod tweaks, Cyberware-EX
+1.7.2 sources.
+
+### Picks in our cells went to the game's grenade cell (root cause)
+
+The log said "the game opened the item chooser for a quickslot cell itself", so the chooser was bound to (QuickSlot,
+i). Our hooks find "our" chooser through `CPQuickAccess.SlotOfCell(area, index)`. 0.2.0 took the area from
+`InventoryGenericItemChooser.GetEquipmentArea()`, which returns `InventoryItemData.GetEquipmentArea(GetModifiedItemData())`:
+the area of the **item in the cell**, Invalid for an empty cell (Consumable for a MaxDoc). So no hook recognised its
+cell: `UpdateAvailableHotykeyItems` ran vanilla (the RB list: grenades + equipped abilities, title "GADGET"), and
+`EquipItem` ran vanilla: `GetHotkeyTypeForItemID` -> `AssignItemToHotkey(item, RB)`, then `RefreshAvailableItems`
+skips the RB item (10 -> 9 entries). Reopening skips only the chooser's own (empty) item, so the list is full again.
+Fix: an `@addMethod(InventoryGenericItemChooser)` returns the protected field `equipmentArea` (the area the chooser
+was bound to); the chooser's slot index is already the bound one. A pick in our chooser never calls the vanilla
+`EquipItem` (logged once: "chooser pick for slot n stored in the slot").
+
+### Cell icon and name
+
+The gear cell (`itemDisplay` of `slots.inkwidget`) is an `InventoryWeaponDisplayController`. Its
+`IsLeftWeapon()` is `slotIndex >= 3 && slotIndex <= 5` regardless of the area; `UpdateIcon` then sets
+`UIIcon.ItemShadow_DualWield` and `GetSlotName` "Secondary weapon". Our cells 3 and 4 (indices 3, 4) hit it. The wrap
+returns false for the QuickSlot and Consumable areas. All our empty cells now show the QuickSlot shadow
+(`UIIcon.ItemShadow_Grenade`, the same as the game's grenade cell: decision for one consistent icon over a new
+neutral asset). `GetSlotName` (hover) and `gameuiInventoryGameController.GetCategoryHeader` (chooser title) return
+"Quickslot n" for our cells (plain text, not localised).
+
+### Quick Access grid like the Cyberware section
+
+`cyberware_slots/slots` is an inkHorizontalPanel with childMargin right 8 at x 600; `quickslots/gridWrapper` holds
+`consumableGrid` and `quickslotGrid` (inkUniformGrid, childMargin right 8, `affectsLayoutWhenHidden` 0), also at x
+600. Cells are 216 x 194 (the empty cell keeps the rarity stripe's space, so filled and empty cells line up). The
+owner's arrangement `[X][M][5][6] / [7][8][9][0]` needs X in the same grid: after vanilla populated both areas, the
+healing cell's root widget is reparented into the grenade grid at index 0 (`Reparent(grid, 0)`) and the healing grid is
+hidden (collapses). Its controller stays in the Consumable `EquipmentAreaDisplays`, so `OnItemModeItemChanged` and
+the hotkey refresh still reach it. Grid: horizontal, `quickslotInventoryPerRow` (default 4, renamed from
+`quickslotInventoryColumns` so the 0.2.0 default 3 is not kept) cells per row, childMargin (0, 0, 8, 8). Only when our
+cells exist; the inventory is rebuilt on every open, so turning the option off restores the vanilla layout.
+
+### HUD cells: size, gap, key line, order
+
+The vanilla cell (`gadget`): HotkeyMainFlex 100 x 100 > wrapper_RB (vertical panel, childMargin top 17) >
+item_wrapper (**flex** 100 x 100 whose images are bg 120 x 113, fg 123 x 116, ...) + inputDisplayController (75 x
+75). A flex grows to its largest child, so the vanilla frame is 123 x 116 and the cell 123 x 208. Ours used a 100 x
+100 **canvas** (fixed): 23 units narrower (pitch 110 instead of 133 in the screenshot), 16 lower in total, so frame and
+key sat 8 units off. The frame canvas now has the size of the largest child of the vanilla item_wrapper (measured,
+123 x 116 fallback). Gaps: the row has no child margin; each visible cell but the first gets the vanilla gap (10) on its
+left, the vanilla panel adds its own after the row. Order: the row is `ReorderChild`ed right after `gadget`. Vanilla
+spawns consumable, gadget, cyberware, leeroy, timeBank; Cyberware-EX renames cyberware to Cyberdeck and adds
+Sandevistan and Berserk after it. With both present the Sandevistan cell is moved to the Cyberdeck's index; the old
+index is kept and restored when the row is hidden (`SetRowVisible(false)`: quickslots off, hide empty) and in
+`Destroy`. The leeroy / timeBank cells are not moved. HotkeyItem: 0.2.0 logged "0 game HotkeyItem" with
+`SpawnFromExternal`; the host is `dpad_hint.inkwidget`'s own controller, so `SpawnFromLocal` is tried first
+[unverified].
+
+### Default keys 5 6 7 8 9 0
+
+Checked in `r6/config/inputUserMappings.xml` / `inputContexts.xml` (2.51): IK_5 .. IK_0 map `Keyboard_5 ..
+Keyboard_0` (context UI_Keyboard_Numbers, included by UIExploration; no script reads them). IK_8 / IK_9 also map
+`prior_sub_menu` / `next_sub_menu` (UIShared, `SIEJADependent`), IK_9 / IK_0 `thumb_press_left/right` (UIMenu): menu
+actions; the 0.1.9 key guard ignores slot keys in menus. No other mod of the repository binds them. Mod Settings keeps
+a stored value, so a user who saved the page keeps F6 / F10 / F4 (README).
+
+### Faceplate cell only when owned (issue #17)
+
+The minigrid asks `InventoryDataManagerV2.IsSlotLocked(area, i, out visibleWhenLocked)` (UI data manager) for each
+cell; a locked cell with `visibleWhenLocked` false is not shown (Cyberware-EX's `UpdateLocked` wrap hides it, vanilla
+does the same for the quest-locked mask slot). That UI method is wrapped: EyesCW index 1, the system flag set, the slot
+empty -> locked, not visible. The flag is decided once in `SpawnMinigrids` (option on, faceplate slot on, no item
+with `cyberwareType` CWMask in the inventory or equipped) and cleared in `OnUninitialize`. The compact layout's counts
+and its "drawn" test apply the same check. `EquipmentSystemPlayerData.IsSlotLocked` (equip choice, slot pass, load) is
+not touched, so data and save stay; an equip into slot 1 (our face equip rule) still works.
+
+### Crosshair during Berserk with a gun (issue #17)
+
+The crosshair controllers (`gameuiCrosshairContainerController` and the per-weapon `gameuiCrosshairBaseGameController`
+subclasses) never check Berserk in script. The Berserk status effects carry gameplay tag "Berserk", and
+`PlayerPuppet`'s status-effect callbacks then set `UIGameData.BerserkActive` and `PushGameContext(UIGameContext.Berserk)`
+(pop on removal). HUD entries are shown per game context by native HUD data, so the crosshair hides with that context
+[inferred]. From the tick: Berserk active, option allowed (`CPBerserkRanged.Allowed`) and a ranged weapon in the hands
+(`GameObject.GetActiveWeapon` + `WeaponObject.IsRanged`) -> `PopGameContext(Berserk)`, flag set; melee again or option
+off -> `PushGameContext(Berserk)`, flag cleared. When Berserk ends while lifted, the wrap of `UISystem.PopGameContext`
+skips vanilla's pop (reads the flag only) and the next tick clears the flag. Assumption: Berserk cannot restart within
+one tick (0.25 s) of its end (charge, cooldown); the model test covers the sequences under that rule. Other HUD parts
+that only show in the Berserk context hide while a gun is held.
+
+### Skeleton slots 4 to 7 take no item (issue #17, open)
+
+Owner: with skeleton raised to 7 through Cyberware-EX, an item picked for slots 4 to 7 does not go in and drops out of
+the list until the slot is reopened; frontal 9, integumentary 7, circulatory 7 work at their high indices. Checked:
+- The equip path is the same for every area: insta-swap -> `EquipCyberware` -> Cyberware-EX's `GetSlotToEquipe`
+  (lowest unlocked empty cell, index 3 here) -> `EquipRequest` -> `EquipItem(item, 3)`. `IsEquippable` /
+  `CheckEquipPrereqs` (attribute prereqs) do not depend on the index. The placement slot comes from the item, not the
+  index. `UnequipItem(area, 3)` treats index 3 as "left weapon" in every area (no effect for cyberware).
+- Skeleton-only: vanilla skeleton slot records carry an `OnInsertion` package with a `PowerUpCyberwareEffector`
+  (`targetEquipSlotIndex` 0..2); Cyberware-EX creates `EquipmentArea.MusculoskeletalSystemCW_Slot_<i>` at run time
+  with a cloned power-up effector per index (`CreatePowerUpRecord`). `EquipItem` applies it after setting the slot
+  (`ApplySlotGLPs`); with `Tech_Central_Milestone_3` level 3 the effector sends a `ReplaceEquipmentRequest` to swap
+  in the item's side upgrade, and its `Uninitialize` removes the item in its slot from the inventory when that item has
+  no side upgrade. This is the most likely place, not proven.
+- Layout: skeleton is the only body part split across the two sides (slots 1-4 left, 5-7 right), but slot 4 is in the
+  vanilla grid and fails too, and the pick goes to the lowest empty index anyway.
+0.2.1 logs per equip: item name, target slot, array size, the slot's record (present, number of OnInsertion
+packages), lock state, and two event hops later whether the item landed (`did NOT land` with the same details). The
+0.2.0 lines had no item name because `TDBID.ToStringDEBUG` returns an empty string in the release game. The spacing of
+the 7-cell skeleton row ("a bit off") was not reproduced from the scripts (no screenshot); unverified.
+
+### Threads (v0.2.1)
+
+New hooks: `InventoryWeaponDisplayController.IsLeftWeapon` / `GetSlotName`, `gameuiInventoryGameController
+.GetCategoryHeader`, `InventoryDataManagerV2.IsSlotLocked`, `RipperDocGameController.OnUninitialize` (UI thread, only
+read); `UISystem.PopGameContext` (may run from a status-effect event: only reads the flag). Flags are written only on
+the UI thread at screen open / close (faceplate) or from the tick (Berserk context).
+
+### In-game test checklist (v0.2.1)
+
+- Click an empty quickslot cell: list titled "Quickslot n" with healing items, grenades, food, drinks, abilities;
+  pick -> the cell and the HUD cell show it, the game's grenade cell is unchanged; reopen: the list skips it.
+- Quick Access: `[healing][grenade][5][6] / [7][8][9][0]`, aligned with the Cyberware section; no pistol icons;
+  with the option off the vanilla layout.
+- HUD: our cells the same size and gap as the game's, keys on one line; order healing, grenade, ours, Sandevistan,
+  Overclock, Berserk; with quickslots off the Cyberware-EX order is back. HUD item display inside our cells.
+- Keys 8, 9, 0 use slots 4 to 6 in the world; in the inventory they do not use a slot.
+- Faceplate option: no faceplate owned -> no Faceplate cell, layout without it; own one -> the cell is back on the next
+  open; an equipped faceplate always shows it.
+- Berserk with a gun: crosshair visible; switch to melee: Berserk HUD back; Berserk ends: no stuck HUD state.
+- Skeleton slots 4-7: send the "insta-swap: ..." lines.

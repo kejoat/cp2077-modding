@@ -9,10 +9,14 @@
   - UIMenu context (appended, like SSF): assigning the item under the cursor in the
     backpack and the Cyberware screen.
   Each key is rebound in Mod Settings (fields cyberpsychoSlot1Key .. 8Key, matched
-  through overridableUI). Keyboard only. Defaults 5 6 7 F6 F10 F4 Num1 Num2: none of
-  them is bound by the game in its on-foot or menu contexts (2.51 inputContexts.xml /
-  inputUserMappings.xml; 5-7 only feed a UI number action no script reads), and
-  none is used by the other mods of this repository.
+  through overridableUI). Keyboard only. Defaults 5 6 7 8 9 0 Num1 Num2 (v0.2.1; 0.2.0:
+  5 6 7 F6 F10 F4 Num1 Num2). In the game's on-foot contexts 5-0 only feed the UI
+  number actions Keyboard_5 .. Keyboard_0 (UI_Keyboard_Numbers) that no script reads;
+  8 and 9 also feed prior_sub_menu / next_sub_menu (UIShared, menu tab switching) and
+  9 / 0 thumb_press_left / right (UIMenu): menu-only actions, and a slot key pressed
+  in a menu (or right after menu input) is ignored by the mod's key guard (0.1.9).
+  Not quick save / quick load (F5 / F9). None is used by the other mods of this
+  repository. A key set in Mod Settings is kept.
 -->
 <bindings>
   <context name="Combat" append="true">
@@ -47,13 +51,13 @@
     <button id="IK_7" overridableUI="cyberpsychoSlot3Key" />
   </mapping>
   <mapping name="CyberpsychoSlot4_Button" type="Button">
-    <button id="IK_F6" overridableUI="cyberpsychoSlot4Key" />
+    <button id="IK_8" overridableUI="cyberpsychoSlot4Key" />
   </mapping>
   <mapping name="CyberpsychoSlot5_Button" type="Button">
-    <button id="IK_F10" overridableUI="cyberpsychoSlot5Key" />
+    <button id="IK_9" overridableUI="cyberpsychoSlot5Key" />
   </mapping>
   <mapping name="CyberpsychoSlot6_Button" type="Button">
-    <button id="IK_F4" overridableUI="cyberpsychoSlot6Key" />
+    <button id="IK_0" overridableUI="cyberpsychoSlot6Key" />
   </mapping>
   <mapping name="CyberpsychoSlot7_Button" type="Button">
     <button id="IK_NumPad1" overridableUI="cyberpsychoSlot7Key" />

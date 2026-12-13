@@ -2,6 +2,51 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+Owner test of 0.2.0 (issue #26) plus two requests and a bug report (issue #17). Compile-checked (redscript 0.5.32: 0
+errors, with and without Cyberware-EX; 1.0.5: only the 48 known errors in other frameworks) and unit-tested (161
+tests); **not yet seen in the game**.
+
+- **Fix: picking an item for a quickslot cell did nothing** (the item left the list, the cell stayed empty). Cause:
+  the mod asked the item list which area it belongs to, but the list answers with the area of the item already in the
+  cell, which is "none" for an empty cell. So the mod did not recognise its own cell: the game's grenade list was
+  shown and the pick went into the **game's grenade cell**. The mod now uses the area the list was opened for: our
+  cells show their own list (healing items, grenades, food, drinks, boosters, installed abilities) and a pick goes
+  only into the slot. The game's hotkeys are never touched from our cells. If a grenade landed in your grenade cell
+  with 0.2.0, put back the one you want there.
+- **Fix: secondary-weapon icon on the 3rd and 4th cell.** The game's inventory cell treats cell numbers 4 to 6 as the
+  left-hand weapon slots in every area. The mod limits that to the weapon area; all quickslot cells now show the same
+  empty icon (the game's grenade outline). Empty cells are named "Quickslot n" on hover, and the item list of a cell
+  is titled "Quickslot n" instead of "Gadget".
+- **Quick Access layout like the Cyberware section above it:** one grid, same cell size and gap (8), same left edge,
+  4 cells per row: healing, grenade, slot 1, slot 2 in the first row, slots 3 to 6 in the second. The game's healing
+  cell is moved into that grid (only while the inventory cells are on; the inventory is rebuilt every time it opens).
+  The setting "Cells per row in the inventory" now counts the healing and grenade cells too (default 4; the 0.2.0 value
+  is not taken over).
+- **HUD cells exactly like the game's cells:** the game's frame grows to its largest image (123 x 116), ours had the
+  smaller layout size (100 x 100), so our cells were smaller, closer together, lower and their keys higher. Now the
+  same size, gap and key line (sizes read from the game's grenade cell, logged once).
+- **HUD order:** healing, grenade, our slots, then the ability cells. With Cyberware-EX the Sandevistan cell is moved
+  in front of the Cyberdeck (Overclock) and Berserk cells; it goes back to its place when the quickslot row is hidden
+  or removed.
+- **Default keys 5 6 7 8 9 0** for slots 1 to 6 (were 5 6 7 F6 F10 F4), so the keys match the labels; slots 7 and 8
+  keep Num 1 / Num 2. 8, 9 and 0 are not bound by the game in the world (in menus 8 / 9 switch sub-tabs; slot keys are
+  ignored in menus). **A key you changed in Mod Settings stays as you set it**; to get the new defaults, set them in
+  Mod Settings or reset the Cyberpsycho page.
+- **New option "Show the faceplate slot only when you own a faceplate"** (on, under "Faceplate slot", issue #17): the
+  Faceplate cell is shown on the Cyberware screen only while you own a faceplate (or one is equipped). Hidden means
+  not drawn and not counted by the compact layout; the slot and the save are unchanged. Checked when the screen opens.
+- **Berserk with ranged weapons keeps the crosshair** (issue #17): while Berserk runs, the option is on and a gun is in
+  your hands, the mod lifts Berserk's HUD mode, which hid the crosshair; with a melee weapon or fists it comes back.
+  Inferred from the scripts (the crosshair code has no Berserk check; Berserk switches the HUD to its own mode);
+  unverified in the game.
+- **Insta-swap diagnostics** (issue #17, owner report: skeleton slots 4 to 7 take no item, the other raised body
+  parts work): the log now names the item, the target slot, the slot's record and lock state, and two event hops later
+  whether the item landed. The cause is **not found yet** (see DESIGN); this version does not change the equip path.
+- HUD: the game's item display inside our cells is now spawned from the HUD's own library first (0.2.0 logged
+  "0 game HotkeyItem", so the cells showed only the fallback).
+
 ## 0.2.0 (unreleased)
 
 Quickslots as native Quick Access cells (issue #26, owner goal: they should feel like the game's own, not like an

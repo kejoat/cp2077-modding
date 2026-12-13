@@ -631,10 +631,18 @@ class Quickslots(unittest.TestCase):
             self.assertEqual(accepted[name], {"BUTTON_PRESSED", "BUTTON_RELEASED"})
             keys.append(button.get("id"))
         self.assertEqual(len(set(keys)), 8)
+        # v0.2.1 (owner): six slots read 5 6 7 8 9 0; slots 7 and 8 keep Num1 / Num2.
+        self.assertEqual(keys, ["IK_5", "IK_6", "IK_7", "IK_8", "IK_9", "IK_0", "IK_NumPad1", "IK_NumPad2"])
         # Not bound by the game in its on-foot or menu contexts (2.51 r6/config, UI_Keyboard_Numbers aside),
-        # never quick save / quick load.
+        # never quick save / quick load. Exception (checked 2026-12-13 in inputUserMappings.xml /
+        # inputContexts.xml): 8 / 9 also map prior_sub_menu / next_sub_menu (UIShared, included by UIExploration),
+        # 9 / 0 thumb_press_left / right (UIMenu): UI-only actions no script reads; the mod's key guard ignores
+        # slot keys in menus.
+        ui_only = {"IK_8", "IK_9", "IK_0"}
         for k in keys:
-            self.assertNotIn(k, VANILLA_GAMEPLAY_KEYS | VANILLA_MENU_KEYS | {"IK_F5", "IK_F9"}, k)
+            if k not in ui_only:
+                self.assertNotIn(k, VANILLA_GAMEPLAY_KEYS | VANILLA_MENU_KEYS | {"IK_F5", "IK_F9"}, k)
+        self.assertEqual({k for k in keys if k in VANILLA_GAMEPLAY_KEYS | VANILLA_MENU_KEYS}, ui_only)
         # Not used by another mod of this repository.
         mods = os.path.normpath(os.path.join(MOD, ".."))
         for other in os.listdir(mods):
@@ -1660,7 +1668,8 @@ class HudGeometry(unittest.TestCase):
         self.assertIn("parent.GetChildMargin()", measure)
         self.assertIn('this.FindChild(parent, n"gadget")', measure)
         self.assertIn("inner.GetChildMargin()", measure)
-        for fallback in ("Vector2(100.0, 100.0)", "this.m_gap = 10.0;", "this.m_keyGap = 17.0;", "Vector2(75.0, 75.0)"):
+        for fallback in ("Vector2(100.0, 100.0)", "this.m_gap = 10.0;", "this.m_keyGap = 17.0;", "Vector2(75.0, 75.0)",
+                         "this.m_frameSize = Vector2(123.0, 116.0);"):
             self.assertIn(fallback, measure)
         self.assertIn('CPLog("quickslot HUD: " + report', text)
         cell = text[text.index("private func BuildCell("):]
@@ -1670,7 +1679,12 @@ class HudGeometry(unittest.TestCase):
         self.assertIn("root.SetVAlign(inkEVerticalAlign.Center);", cell)
         self.assertIn("panel.SetChildMargin(inkMargin(0.0, this.m_keyGap, 0.0, 0.0));", cell)
         self.assertIn("keyBox.SetSize(this.m_keySize);", cell)
-        self.assertIn("row.SetChildMargin(inkMargin(0.0, 0.0, this.m_gap, 0.0));", text)
+        # v0.2.1: the frame has the size of the vanilla frame's largest image (the vanilla flex grows to it)
+        self.assertIn("frame.SetSize(this.m_frameSize);", cell)
+        self.assertIn("this.LargestChild(frame)", measure)
+        # v0.2.1: no row margin; the vanilla gap left of every visible cell but the first
+        self.assertIn("row.SetChildMargin(inkMargin(0.0, 0.0, 0.0, 0.0));", text)
+        self.assertIn("root.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));", text)
         self.assertIn('r"base\\\\gameplay\\\\gui\\\\common\\\\buttonhints.inkwidget"', text)
         self.assertIn("ctrl.SetInputKey(data);", text)
         self.assertIn("CPQsKeyIcon.Set(hint, v.keyCode);", text)
@@ -1782,12 +1796,14 @@ class QuickAccess(unittest.TestCase):
     def test_settings(self):
         s = settings_fields()
         self.assertEqual(s["quickslotInventoryPanel"]["default"], "true")
-        self.assertEqual(s["quickslotInventoryColumns"]["default"], "3")
-        self.assertEqual((s["quickslotInventoryColumns"]["ModSettings.min"], s["quickslotInventoryColumns"]["ModSettings.max"]),
+        # v0.2.1: renamed (0.2.0's value counted from the grenade cell), default 4 with the healing cell
+        self.assertNotIn("quickslotInventoryColumns", s)
+        self.assertEqual(s["quickslotInventoryPerRow"]["default"], "4")
+        self.assertEqual((s["quickslotInventoryPerRow"]["ModSettings.min"], s["quickslotInventoryPerRow"]["ModSettings.max"]),
                          ("2", "9"))
         self.assertEqual(s["quickslotHoverAssign"]["default"], "false")  # the 0.1.9 shortcut is an option now
         self.assertEqual(s["quickslotHealSwap"]["default"], "false")
-        for k in ("quickslotInventoryPanel", "quickslotInventoryColumns", "quickslotHoverAssign", "quickslotHealSwap"):
+        for k in ("quickslotInventoryPanel", "quickslotInventoryPerRow", "quickslotHoverAssign", "quickslotHealSwap"):
             self.assertEqual(s[k]["ModSettings.category"], "Quickslots", k)
 
     def test_hooks(self):
@@ -1798,10 +1814,14 @@ class QuickAccess(unittest.TestCase):
                                  ("InventoryDataManagerV2", "GetEquippedItemIdInArea"),
                                  ("InventoryItemModeLogicController", "UpdateAvailableHotykeyItems"),
                                  ("InventoryItemModeLogicController", "EquipItem"),
-                                 ("InventoryItemModeLogicController", "OnItemChooserUnequipItem")})
+                                 ("InventoryItemModeLogicController", "OnItemChooserUnequipItem"),
+                                 # v0.2.1: cell icon / name and the chooser title
+                                 ("InventoryWeaponDisplayController", "IsLeftWeapon"),
+                                 ("InventoryWeaponDisplayController", "GetSlotName"),
+                                 ("gameuiInventoryGameController", "GetCategoryHeader")})
         # every hook falls back to vanilla for the game's cells
         for name in ("GetEquippedItemIdInArea", "UpdateAvailableHotykeyItems", "EquipItem",
-                     "OnItemChooserUnequipItem", "OnEquipmentClick"):
+                     "OnItemChooserUnequipItem", "OnEquipmentClick", "IsLeftWeapon", "GetSlotName", "GetCategoryHeader"):
             body = text[text.index(f"func {name}("):]
             body = body[:body.index("\n}\n")]
             self.assertIn("wrappedMethod(", body, name)
@@ -1922,3 +1942,177 @@ class QuickslotMenuGuard(unittest.TestCase):
         logic = read_script("Logic.reds")
         self.assertIn("return menuAt < 0.0 || now - menuAt >= guard;", logic)
         self.assertIn("return !inMenu && pressedAt > 0.0;", logic)
+
+
+class QuickAccess021(unittest.TestCase):
+    """v0.2.1 (issue #26, owner test of 0.2.0): picks in our cells, cell look, layout, HUD order, keys."""
+
+    def test_chooser_uses_the_bound_area(self):
+        """Root cause of "assigning does not work": InventoryGenericItemChooser.GetEquipmentArea() is the area of
+        the chooser's main item (Invalid for an empty cell), so 0.2.0 never recognised its own cells and the pick
+        went to the game's grenade hotkey. The bound area (the chooser's own field) decides now."""
+        text = read_script("InventoryQuickAccess.reds")
+        slot = text[text.index("private func CyberpsychoChooserSlot()"):]
+        slot = slot[:slot.index("\n}\n")]
+        self.assertIn("chooser.CyberpsychoBoundArea()", slot)
+        self.assertNotIn("chooser.GetEquipmentArea()", slot)
+        self.assertIn("return this.equipmentArea;", text)
+        pick = text[text.index("private final func EquipItem("):]
+        pick = pick[:pick.index("\n}\n")]
+        # our cells never reach the vanilla equip (hotkey assignment)
+        self.assertLess(pick.index("wrappedMethod("), pick.index("CPQuickAccess.Assign("))
+        self.assertEqual(pick.count("wrappedMethod("), 1)
+
+    def test_no_left_weapon_outside_the_weapon_area(self):
+        text = read_script("InventoryQuickAccess.reds")
+        body = text[text.index("public final func IsLeftWeapon()"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("gamedataEquipmentArea.QuickSlot", body)
+        self.assertIn("gamedataEquipmentArea.Consumable", body)
+        self.assertIn("return false;", body)
+
+    def test_grid_order(self):
+        self.assertEqual(R.qa_grid_order(4, 6), [["X", "M", "1", "2"], ["3", "4", "5", "6"]])
+        self.assertEqual(R.qa_grid_order(4, 2), [["X", "M", "1", "2"]])
+        self.assertEqual(R.qa_grid_order(4, 8), [["X", "M", "1", "2"], ["3", "4", "5", "6"], ["7", "8"]])
+        self.assertEqual(R.qa_gap(), 8.0)
+        text = read_script("InventoryQuickAccess.reds")
+        layout = text[text.index("private func CyberpsychoLayoutQuickAccess()"):]
+        layout = layout[:layout.index("\n}\n")]
+        self.assertIn("xRoot.Reparent(grid, 0);", layout)
+        self.assertIn("xGrid.SetVisible(false);", layout)
+        self.assertIn("CPLogic.QaColumns(s.quickslotInventoryPerRow)", layout)
+        self.assertIn("grid.SetChildMargin(inkMargin(0.0, 0.0, CPLogic.QaGap(), CPLogic.QaGap()));", layout)
+        # only with our cells (option on): the healing cell is moved inside the "ours > 0" branch
+        self.assertLess(layout.index("ours > 0"), layout.index("xRoot.Reparent("))
+
+    def test_hud_order(self):
+        self.assertTrue(R.hud_sande_first(2, 3))
+        self.assertFalse(R.hud_sande_first(3, 2))
+        self.assertFalse(R.hud_sande_first(-1, 3))
+        self.assertFalse(R.hud_sande_first(2, -1))
+        text = read_script("QuickslotHud.reds")
+        self.assertIn('this.IndexOf(parent, n"gadget")', text)
+        self.assertIn("parent.ReorderChild(row, gadget + 1);", text)
+        # reversible: the Sandevistan cell goes back with the row's visibility and on removal
+        self.assertIn("this.SetSandeFirst(visible);", text)
+        destroy = text[text.index("public func Destroy()"):]
+        destroy = destroy[:destroy.index("\n  }\n")]
+        self.assertIn("this.SetSandeFirst(false);", destroy)
+        # the HUD item display from the host's own library first
+        self.assertLess(text.index('host.SpawnFromLocal(slot, n"HotkeyItem")'),
+                        text.index('host.SpawnFromExternal(slot, CPQuickslotHud.DpadHint(), n"HotkeyItem")'))
+
+
+class FaceplateWhenOwned(unittest.TestCase):
+    """v0.2.1 (owner request, issue #17): the faceplate cell only while a faceplate is owned."""
+
+    def test_rule(self):
+        self.assertTrue(R.faceplate_cell_hidden(True, True, False, False))
+        self.assertFalse(R.faceplate_cell_hidden(True, True, True, False))   # owned
+        self.assertFalse(R.faceplate_cell_hidden(True, True, False, True))   # something in the slot
+        self.assertFalse(R.faceplate_cell_hidden(True, False, False, False))  # option off
+        self.assertFalse(R.faceplate_cell_hidden(False, True, False, False))  # faceplate slot off: vanilla
+
+    def test_setting(self):
+        s = settings_fields()
+        f = s["faceplateOnlyWhenOwned"]
+        self.assertEqual((f["default"], f["ModSettings.category"]), ("true", "Cyberware screen"))
+        text = read_script("Settings.reds")
+        self.assertLess(text.index("public let faceplateSlot: Bool"), text.index("public let faceplateOnlyWhenOwned: Bool"))
+
+    def test_screen_only_and_no_game_state(self):
+        face = read_script("Face.reds")
+        part = face[face.index("v0.2.1: faceplate cell only when owned"):]
+        # only the UI data manager's lock query is wrapped, not the equipment data's
+        self.assertIn("@wrapMethod(InventoryDataManagerV2)\npublic final func IsSlotLocked(", part)
+        for bad in ("SetFact(", "UnequipItem(", "EquipItem(", "ArrayResize", "CyberpsychoClearSlot(", "QueueRequest("):
+            self.assertNotIn(bad, part, bad)
+        # decided when the screen opens, cleared when it closes; no tick polling
+        screen = read_script("Screen.reds")
+        spawn = screen[screen.index("private final func SpawnMinigrids()"):]
+        self.assertLess(spawn.index("CPFaceCell.Decide(this.m_player)"), spawn.index("this.CyberpsychoComputeLayout()"))
+        self.assertIn("CPFaceCell.Clear(", part)
+        self.assertNotIn("CPFaceCell", read_script("System.reds").replace("(Face.reds, CPFaceCell)", ""))
+        # not counted in the compact layout, not drawn
+        self.assertIn("CPFaceCell.Hidden(data, this.m_player.GetGame(), CPScreen.AreaOf(i), 1)", screen)
+        self.assertIn("CPFaceCell.Hidden(data, this.m_player.GetGame(), this.m_equipArea, index)", screen)
+        # an item in the slot keeps the cell
+        self.assertIn("return !ItemID.IsValid(data.CyberpsychoItemInSlot(area, index));", part)
+
+
+class BerserkCrosshair(unittest.TestCase):
+    """v0.2.1 (owner report): with ranged weapons allowed the crosshair is hidden during Berserk (the Berserk
+    HUD context). The mod lifts the context while a ranged weapon is in the hands and puts it back after."""
+
+    def test_rule(self):
+        self.assertEqual(R.berserk_hud_action(True, True, False), 1)
+        self.assertEqual(R.berserk_hud_action(True, True, True), 0)
+        self.assertEqual(R.berserk_hud_action(True, False, True), 2)
+        self.assertEqual(R.berserk_hud_action(True, False, False), 0)
+        self.assertEqual(R.berserk_hud_action(False, False, True), 3)
+        self.assertEqual(R.berserk_hud_action(False, False, False), 0)
+
+    def test_sequence_balances_the_context(self):
+        """Model: the context stack count stays balanced for any sequence of weapon draws and Berserk end."""
+        rnd = random.Random(7)
+        for _ in range(300):
+            stack, popped, active = 0, False, False
+            for _ in range(30):
+                ev = rnd.choice(["start", "end", "gun", "melee", "tick", "tick"])
+                if ev == "start" and not active and popped:
+                    # Berserk cannot start again within one tick (0.25 s) of its end (charge and cooldown):
+                    # the tick in between forgets the lifted context first.
+                    self.assertEqual(R.berserk_hud_action(False, False, popped), 3)
+                    popped = False
+                if ev == "start" and not active:
+                    active, stack = True, stack + 1
+                    gun = rnd.random() < 0.5
+                elif ev == "end" and active:
+                    active = False
+                    if not popped:  # vanilla pop, skipped by the wrap while lifted
+                        stack -= 1
+                elif ev == "gun":
+                    gun = True
+                elif ev == "melee":
+                    gun = False
+                elif ev == "tick":
+                    a = R.berserk_hud_action(active, active and gun, popped)
+                    if a == 1:
+                        stack, popped = stack - 1, True
+                    elif a == 2:
+                        stack, popped = stack + 1, False
+                    elif a == 3:
+                        popped = False
+                self.assertIn(stack, (0, 1))
+            # after Berserk and a tick nothing is left over
+            if active:
+                active = False
+                if not popped:
+                    stack -= 1
+            if R.berserk_hud_action(False, False, popped) == 3:
+                popped = False
+            self.assertEqual((stack, popped), (0, False))
+
+    def test_code(self):
+        text = read_script("Berserk.reds")
+        tick = text[text.index("public static func Tick("):]
+        tick = tick[:tick.index("\n  }\n")]
+        self.assertIn("CPBerserkRanged.Allowed(player) && CPBerserkHud.RangedInHands(player)", tick)
+        self.assertIn("CPLogic.BerserkHudAction(active, want, popped)", tick)
+        # our own pop passes the wrap: it runs before the flag is set
+        self.assertLess(tick.index("ui.PopGameContext(UIGameContext.Berserk);"), tick.index("sys.SetBerserkContextPopped(true);"))
+        self.assertIn("CPBerserkHud.Tick(player, this);", read_script("System.reds"))
+
+
+class InstaSwapDiagnostics(unittest.TestCase):
+    """v0.2.1: the insta-swap log named no item (TDBID.ToStringDEBUG is empty in the release game); the target
+    slot and its record are logged now, and whether the item landed."""
+
+    def test_log(self):
+        text = read_script("Anywhere.reds")
+        self.assertNotIn("ToStringDEBUG", text)
+        self.assertIn("item.GetName()", text)
+        self.assertIn("this.CyberpsychoSlotInfo(area, target)", text)
+        self.assertIn("data.GetSlotIndex(evt.item, evt.area)", text)
+        self.assertIn("did NOT land", text)

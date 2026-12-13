@@ -187,6 +187,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Opens the second face slot that a Phantom Liberty quest normally unlocks, for the Behavioral Imprint-synced Faceplate. Face slot 1 then takes optics only and slot 2 the faceplate only. The quest's own progress is not changed. Off: a faceplate in slot 2 goes back to your inventory (unless the quest has unlocked the slot). Applied a few seconds after closing the menu, out of combat. Turn it off before uninstalling the mod.")
   public let faceplateSlot: Bool = false;
 
+  // v0.2.1 (owner request, issue #17).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Show the faceplate slot only when you own a faceplate")
+  @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell (Faceplate) appears on the Cyberware screen (inventory and ripperdoc) only while you own a Behavioral Imprint-synced Faceplate (in the inventory or equipped). An equipped faceplate always keeps it visible. Only the cell is hidden; the slot itself and your save are not changed. Checked when the screen opens.")
+  public let faceplateOnlyWhenOwned: Bool = true;
+
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
@@ -204,7 +211,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells right of the grenade cell in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Sandevistan, Berserk, cyberdeck (Overclock), Projectile Launcher or Blood Pump. The unequip key on a cell empties it. Assignments are saved with your save game.")
+  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells after the game's healing and grenade cells in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Sandevistan, Berserk, cyberdeck (Overclock), Projectile Launcher or Blood Pump. The unequip key on a cell empties it. Assignments are saved with your save game.")
   public let quickslotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -221,17 +228,19 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Cells in the inventory")
-  @runtimeProperty("ModSettings.description", "On: the slots appear as extra cells in the inventory's Quick Access panel, right of the game's grenade cell, with their key in the corner. Click a cell and pick the item from the game's list, which shows only what the slot can hold; the unequip key empties the cell. Off: no extra cells (use the backpack shortcut below). Takes effect the next time the inventory opens.")
+  @runtimeProperty("ModSettings.description", "On: the slots appear as extra cells in the inventory's Quick Access panel after the game's healing and grenade cells, with their key in the corner. Click a cell and pick the item from the game's list, which shows only what the slot can hold; the unequip key empties the cell. Off: no extra cells (use the backpack shortcut below). Takes effect the next time the inventory opens.")
   public let quickslotInventoryPanel: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Cells per row in the inventory")
-  @runtimeProperty("ModSettings.description", "How many cells the grenade column of Quick Access shows side by side (the game's grenade cell included) before it starts a new row below. Lower it if the cells reach the character preview. Takes effect the next time the inventory opens.")
+  @runtimeProperty("ModSettings.description", "How many cells of Quick Access stand side by side, the game's healing and grenade cells included, before a new row starts below (aligned with the Cyberware section above). Default 4: healing, grenade, slot 1, slot 2 in the first row, slots 3 to 6 in the second. Takes effect the next time the inventory opens.")
   @runtimeProperty("ModSettings.min", "2")
   @runtimeProperty("ModSettings.max", "9")
   @runtimeProperty("ModSettings.step", "1")
-  public let quickslotInventoryColumns: Int32 = 3;
+  // v0.2.1: new name (0.2.0's quickslotInventoryColumns counted from the
+  // grenade cell, default 3); a value saved for the old name is ignored.
+  public let quickslotInventoryPerRow: Int32 = 4;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -304,20 +313,22 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 4 key")
-  @runtimeProperty("ModSettings.description", "Default F6. Uses the item in slot 4. With the backpack shortcut on, it also assigns the item under the cursor to slot 4.")
-  public let cyberpsychoSlot4Key: EInputKey = EInputKey.IK_F6;
+  @runtimeProperty("ModSettings.description", "Default 8. Uses the item in slot 4. With the backpack shortcut on, it also assigns the item under the cursor to slot 4.")
+  // v0.2.1: slots 4-6 default to 8, 9, 0 (were F6, F10, F4), so six slots
+  // read 5 6 7 8 9 0. A key you set yourself (saved by Mod Settings) stays.
+  public let cyberpsychoSlot4Key: EInputKey = EInputKey.IK_8;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 5 key")
-  @runtimeProperty("ModSettings.description", "Default F10. Uses the item in slot 5. With the backpack shortcut on, it also assigns the item under the cursor to slot 5.")
-  public let cyberpsychoSlot5Key: EInputKey = EInputKey.IK_F10;
+  @runtimeProperty("ModSettings.description", "Default 9. Uses the item in slot 5. With the backpack shortcut on, it also assigns the item under the cursor to slot 5.")
+  public let cyberpsychoSlot5Key: EInputKey = EInputKey.IK_9;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 6 key")
-  @runtimeProperty("ModSettings.description", "Default F4. Uses the item in slot 6. With the backpack shortcut on, it also assigns the item under the cursor to slot 6.")
-  public let cyberpsychoSlot6Key: EInputKey = EInputKey.IK_F4;
+  @runtimeProperty("ModSettings.description", "Default 0. Uses the item in slot 6. With the backpack shortcut on, it also assigns the item under the cursor to slot 6.")
+  public let cyberpsychoSlot6Key: EInputKey = EInputKey.IK_0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -443,7 +454,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Allow ranged weapons")
-  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). Takes effect at once, also during a running Berserk.")
+  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). While a gun is in your hands the crosshair stays (Berserk's HUD mode is lifted until you switch to melee). Takes effect at once, also during a running Berserk.")
   public let berserkAllowRanged: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -652,8 +663,8 @@ public class CPSettings {
 
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
-      + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
-      + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryColumns)
+      + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryPerRow)
       + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)
       + CPSnapI(this.quickslotHudY) + CPSnapI(this.quickslotHudScale) + CPSnapI(EnumInt(this.quickslotClear))

@@ -18,6 +18,14 @@
 
 module Cyberpsycho
 
+public class CPSwapCheck extends Event {
+  public let item: ItemID;
+  public let name: String;
+  public let area: gamedataEquipmentArea;
+  public let slot: Int32;
+  public let hops: Int32;
+}
+
 // "" when insta-swap may run now, else the reason (for the debug log).
 @addMethod(RipperDocGameController)
 private func CyberpsychoSwapBlockReason() -> String {
@@ -76,8 +84,23 @@ private func CyberpsychoInventorySwap(evt: ref<ItemDisplayClickEvent>, equip: Bo
     }
     this.m_audioSystem.Play(n"ui_menu_onpress");
     this.m_isInEquipPopup = true;
-    CPTrace(game, "insta-swap: equip " + TDBID.ToStringDEBUG(ItemID.GetTDBID(item.GetID())));
-    return this.EquipCyberware(item.GetItemData());
+    // v0.2.1: the debug TDBID string is empty in the release game (the 0.2.0 log
+    // lines were "insta-swap: equip " with nothing after it); the item's
+    // name, the target slot and the slot's record now go to the log, and a
+    // check two event hops later logs whether the item landed in the slot.
+    let target: Int32 = IsDefined(grid) ? grid.GetSlotToEquipe(item.GetID()) : -1;
+    CPLog("insta-swap: equip " + item.GetName() + " into " + CPSlots.AreaName(area) + " slot " + IntToString(target + 1)
+      + " " + this.CyberpsychoSlotInfo(area, target));
+    let sent: Bool = this.EquipCyberware(item.GetItemData());
+    if sent {
+      let check: ref<CPSwapCheck> = new CPSwapCheck();
+      check.item = item.GetID();
+      check.name = item.GetName();
+      check.area = area;
+      check.slot = target;
+      this.QueueEvent(check);
+    }
+    return sent;
   }
   if !item.IsEquipped() {
     return false;
@@ -92,8 +115,62 @@ private func CyberpsychoInventorySwap(evt: ref<ItemDisplayClickEvent>, equip: Bo
     return false;
   }
   this.m_isInEquipPopup = true;
-  CPTrace(game, "insta-swap: unequip " + TDBID.ToStringDEBUG(ItemID.GetTDBID(item.GetID())));
+  CPTrace(game, "insta-swap: unequip " + item.GetName());
   return this.UnequipCyberware(item.GetItemData());
+}
+
+// v0.2.1 diagnostics (owner report: skeleton slots 4-7 took no item while
+// every other raised body part worked). Slot array size, whether the slot
+// has a record, its unlock state and its OnInsertion packages (the skeleton's
+// power-up package; Cyberware-EX creates one per extra slot at run time).
+@addMethod(RipperDocGameController)
+private func CyberpsychoSlotInfo(area: gamedataEquipmentArea, index: Int32) -> String {
+  let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
+  if !IsDefined(data) {
+    return "(no equipment data)";
+  }
+  let size: Int32 = data.CyberpsychoSlotCount(area);
+  if index < 0 || index >= size {
+    return "(of " + IntToString(size) + ": OUT OF RANGE)";
+  }
+  let visibleWhenLocked: Bool = false;
+  let locked: Bool = data.IsSlotLocked(area, index, visibleWhenLocked);
+  let record: ref<EquipSlot_Record> = TweakDBInterface.GetEquipSlotRecord(data.CyberpsychoSlotRecord(area, index));
+  let held: ItemID = data.CyberpsychoItemInSlot(area, index);
+  return "(of " + IntToString(size) + ", record " + (IsDefined(record) ? "ok, on-insertion packages "
+    + IntToString(record.GetOnInsertionCount()) : "MISSING") + (locked ? ", LOCKED" : ", unlocked")
+    + (ItemID.IsValid(held) ? ", holds an item" : ", empty") + ")";
+}
+
+// Two event hops after an insta-swap equip: did the item land?
+@addMethod(RipperDocGameController)
+protected cb func OnCyberpsychoSwapCheck(evt: ref<CPSwapCheck>) -> Bool {
+  if !IsDefined(evt) || !IsDefined(this.m_player) {
+    return false;
+  }
+  if evt.hops < 2 {
+    let again: ref<CPSwapCheck> = new CPSwapCheck();
+    again.item = evt.item;
+    again.name = evt.name;
+    again.area = evt.area;
+    again.slot = evt.slot;
+    again.hops = evt.hops + 1;
+    this.QueueEvent(again);
+    return false;
+  }
+  let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
+  if !IsDefined(data) {
+    return false;
+  }
+  let landed: Int32 = data.GetSlotIndex(evt.item, evt.area);
+  if landed >= 0 {
+    CPTrace(this.m_player.GetGame(), "insta-swap: " + evt.name + " is in " + CPSlots.AreaName(evt.area) + " slot "
+      + IntToString(landed + 1));
+  } else {
+    CPLog("insta-swap: " + evt.name + " did NOT land in " + CPSlots.AreaName(evt.area) + " slot " + IntToString(evt.slot + 1)
+      + " (checked two event hops after the request) " + this.CyberpsychoSlotInfo(evt.area, evt.slot));
+  }
+  return false;
 }
 
 @wrapMethod(RipperDocGameController)

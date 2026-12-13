@@ -34,6 +34,27 @@
 // empty-slot icon and the count look like the vanilla cell's. The count is
 // the slot's own (charges, grenade charges, quantity), passed as the item's
 // quantity. If HotkeyItem cannot be spawned the 0.1.9 icon and badge are used.
+//
+// v0.2.1 (owner report with a screenshot: our cells smaller, closer together,
+// lower, the keys higher than the vanilla ones):
+// - the frame had the vanilla cell's flex size (100 x 100), but the vanilla
+//   frame (item_wrapper) is a flex that grows to its largest image (fg 123 x
+//   116), so vanilla cells are 123 wide and 208 high (frame, gap 17, key box
+//   75). Our frame now has the size of the largest image of the vanilla
+//   grenade cell's item_wrapper (read at run time, 123 x 116 fallback), so
+//   width, height, gap and the key line match.
+// - order (owner): [healing][grenade][our slots][Sandevistan][other ability
+//   cells]. Our row is placed right after the game's grenade cell in the
+//   vanilla panel (ReorderChild on our own row only). With Cyberware-EX's
+//   three ability cells (Cyberdeck, Sandevistan, Berserk) the Sandevistan
+//   cell is moved in front of the Cyberdeck cell; its old place is kept and
+//   restored when the row is removed (option off, HUD rebuilt).
+// - spacing: the row has no child margin of its own; every visible cell but
+//   the first gets the vanilla gap on its left, and the vanilla panel's gap
+//   follows the row, so all gaps are the vanilla one.
+// - the HUD item display is spawned from the host's own library first
+//   (HotkeysWidgetController is dpad_hint.inkwidget's controller), the
+//   external spawn stays as a fallback (0.2.0 logged "0 game HotkeyItem").
 
 module Cyberpsycho
 
@@ -78,7 +99,12 @@ public class CPQuickslotHud {
   // Geometry of the vanilla cells (2.51 file values, replaced by what Measure
   // reads from the live widgets).
   private let m_cellSize: Vector2;
+  private let m_frameSize: Vector2;
   private let m_gap: Float;
+  // v0.2.1: the Sandevistan cell moved in front of the Cyberdeck cell (its
+  // old index, -1: not moved).
+  private let m_sandeMoved: wref<inkWidget>;
+  private let m_sandeOldIndex: Int32;
   private let m_keyGap: Float;
   private let m_keySize: Vector2;
 
@@ -99,12 +125,13 @@ public class CPQuickslotHud {
     let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     row.SetName(n"cyberpsycho_quickslots");
     row.SetFitToContent(true);
-    row.SetChildMargin(inkMargin(0.0, 0.0, this.m_gap, 0.0));
+    row.SetChildMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
     row.SetHAlign(inkEHorizontalAlign.Left);
     row.SetVAlign(inkEVerticalAlign.Center);
     row.SetRenderTransformPivot(Vector2(0.0, 0.0));
     row.Reparent(parent);
     this.m_row = row;
+    let order: String = this.PlaceRow(parent, row);
     ArrayClear(this.m_cells);
     let icons: Int32 = 0;
     let displays: Int32 = 0;
@@ -120,7 +147,8 @@ public class CPQuickslotHud {
       ArrayPush(this.m_cells, cell);
       i += 1;
     }
-    CPLog("quickslot HUD: " + report + "; key labels: " + IntToString(icons) + " of "
+    this.Respace();
+    CPLog("quickslot HUD: " + report + "; " + order + "; key labels: " + IntToString(icons) + " of "
       + IntToString(CPQuickslots.MaxSlots()) + " as game input icons (else text); item displays: " + IntToString(displays)
       + " game HotkeyItem (else own icon)" + (IsDefined(this.m_inventory) ? "" : ", no inventory data"));
   }
@@ -130,6 +158,7 @@ public class CPQuickslotHud {
   // and key, and the key box (inputDisplayController > container).
   private func Measure(parent: ref<inkCompoundWidget>) -> String {
     this.m_cellSize = Vector2(100.0, 100.0);
+    this.m_frameSize = Vector2(123.0, 116.0);
     this.m_gap = 10.0;
     this.m_keyGap = 17.0;
     this.m_keySize = Vector2(75.0, 75.0);
@@ -152,6 +181,13 @@ public class CPQuickslotHud {
         if IsDefined(inner) {
           let innerMargin: inkMargin = inner.GetChildMargin();
           this.m_keyGap = innerMargin.top;
+          let frame: wref<inkCompoundWidget> = inner.GetWidgetByIndex(0) as inkCompoundWidget;
+          if IsDefined(frame) {
+            let biggest: Vector2 = this.LargestChild(frame);
+            if biggest.X > 10.0 && biggest.Y > 10.0 {
+              this.m_frameSize = biggest;
+            }
+          }
           if inner.GetNumChildren() > 1 {
             let keyPanel: wref<inkCompoundWidget> = inner.GetWidgetByIndex(1) as inkCompoundWidget;
             if IsDefined(keyPanel) && keyPanel.GetNumChildren() > 0 {
@@ -165,9 +201,103 @@ public class CPQuickslotHud {
       }
     }
     return "vanilla cell " + found + " " + FloatToStringPrec(this.m_cellSize.X, 0) + "x"
-      + FloatToStringPrec(this.m_cellSize.Y, 0) + ", gap " + FloatToStringPrec(this.m_gap, 0) + ", key gap "
+      + FloatToStringPrec(this.m_cellSize.Y, 0) + ", frame " + FloatToStringPrec(this.m_frameSize.X, 0) + "x"
+      + FloatToStringPrec(this.m_frameSize.Y, 0) + ", gap " + FloatToStringPrec(this.m_gap, 0) + ", key gap "
       + FloatToStringPrec(this.m_keyGap, 0) + ", key box " + FloatToStringPrec(this.m_keySize.X, 0) + "x"
       + FloatToStringPrec(this.m_keySize.Y, 0) + ", panel children " + IntToString(parent.GetNumChildren());
+  }
+
+  // The largest child of the vanilla frame (its images; the flex grows to it).
+  private func LargestChild(frame: ref<inkCompoundWidget>) -> Vector2 {
+    let w: Float = 0.0;
+    let h: Float = 0.0;
+    let i: Int32 = 0;
+    while i < frame.GetNumChildren() {
+      let child: wref<inkWidget> = frame.GetWidgetByIndex(i);
+      if IsDefined(child) {
+        let size: Vector2 = child.GetSize();
+        w = MaxF(w, size.X);
+        h = MaxF(h, size.Y);
+      }
+      i += 1;
+    }
+    return Vector2(w, h);
+  }
+
+  private func IndexOf(parent: ref<inkCompoundWidget>, name: CName) -> Int32 {
+    let i: Int32 = 0;
+    while i < parent.GetNumChildren() {
+      let w: wref<inkWidget> = parent.GetWidgetByIndex(i);
+      if IsDefined(w) && Equals(w.GetName(), name) {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  // Our row right after the game's grenade cell; with Cyberware-EX's
+  // ability cells the Sandevistan cell in front of the Cyberdeck cell
+  // (restored in Destroy). Only reorders within the vanilla panel.
+  private func PlaceRow(parent: ref<inkCompoundWidget>, row: ref<inkHorizontalPanel>) -> String {
+    this.m_sandeOldIndex = -1;
+    let gadget: Int32 = this.IndexOf(parent, n"gadget");
+    let text: String = "row at the end";
+    if gadget >= 0 {
+      parent.ReorderChild(row, gadget + 1);
+      text = "row after the grenade cell (index " + IntToString(gadget + 1) + ")";
+    }
+    if this.SetSandeFirst(true) {
+      text += ", Sandevistan cell moved before the Cyberdeck cell";
+    }
+    return text;
+  }
+
+  // On: Cyberware-EX's Sandevistan cell in front of its Cyberdeck cell (old
+  // index kept). Off: back to the old index. Called with the row's
+  // visibility, so with the quickslots off (or the row hidden) the vanilla
+  // order is back.
+  private func SetSandeFirst(on: Bool) -> Bool {
+    let parent: ref<inkCompoundWidget> = this.m_parent;
+    if !IsDefined(parent) {
+      return false;
+    }
+    let moved: wref<inkWidget> = this.m_sandeMoved;
+    if !on {
+      if IsDefined(moved) && this.m_sandeOldIndex >= 0 {
+        parent.ReorderChild(moved, Min(this.m_sandeOldIndex, parent.GetNumChildren() - 1));
+      }
+      this.m_sandeMoved = null;
+      this.m_sandeOldIndex = -1;
+      return false;
+    }
+    if IsDefined(moved) {
+      return true;
+    }
+    let deck: Int32 = this.IndexOf(parent, n"Cyberdeck");
+    let sande: Int32 = this.IndexOf(parent, n"Sandevistan");
+    if !CPLogic.HudSandeFirst(deck, sande) {
+      return false;
+    }
+    let cell: wref<inkWidget> = parent.GetWidgetByIndex(sande);
+    parent.ReorderChild(cell, deck);
+    this.m_sandeMoved = cell;
+    this.m_sandeOldIndex = sande;
+    return true;
+  }
+
+  // Gaps: the vanilla gap left of every visible cell but the first.
+  private func Respace() {
+    let first: Bool = true;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_cells) {
+      let root: ref<inkFlex> = this.m_cells[i].root;
+      if IsDefined(root) && root.IsVisible() {
+        root.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+        first = false;
+      }
+      i += 1;
+    }
   }
 
   private func FindChild(parent: ref<inkCompoundWidget>, name: CName) -> wref<inkWidget> {
@@ -204,7 +334,7 @@ public class CPQuickslotHud {
     panel.Reparent(root);
 
     let frame: ref<inkCanvas> = new inkCanvas();
-    frame.SetSize(this.m_cellSize);
+    frame.SetSize(this.m_frameSize);
     frame.SetHAlign(inkEHorizontalAlign.Center);
     frame.Reparent(panel);
     this.FrameImage(frame, n"itemSlot_bg", Vector2(120.0, 113.0), n"DpadDefault.background", n"DpadDefault.backgroundOpacity",
@@ -306,7 +436,10 @@ public class CPQuickslotHud {
     slot.SetAnchor(inkEAnchor.Centered);
     slot.SetAnchorPoint(Vector2(0.5, 0.5));
     slot.Reparent(frame);
-    let w: wref<inkWidget> = host.SpawnFromExternal(slot, CPQuickslotHud.DpadHint(), n"HotkeyItem");
+    let w: wref<inkWidget> = host.SpawnFromLocal(slot, n"HotkeyItem");
+    if !IsDefined(w) {
+      w = host.SpawnFromExternal(slot, CPQuickslotHud.DpadHint(), n"HotkeyItem");
+    }
     if !IsDefined(w) {
       frame.RemoveChild(slot);
       return;
@@ -361,6 +494,7 @@ public class CPQuickslotHud {
     if IsDefined(parent) && IsDefined(row) {
       parent.RemoveChild(row);
     }
+    this.SetSandeFirst(false);
     ArrayClear(this.m_cells);
   }
 
@@ -379,6 +513,7 @@ public class CPQuickslotHud {
     let row: ref<inkHorizontalPanel> = this.m_row;
     if IsDefined(row) && NotEquals(row.IsVisible(), visible) {
       row.SetVisible(visible);
+      this.SetSandeFirst(visible);
     }
   }
 
@@ -393,6 +528,7 @@ public class CPQuickslotHud {
     }
     if NotEquals(root.IsVisible(), v.shown) {
       root.SetVisible(v.shown);
+      this.Respace();
     }
     if !v.shown {
       return;

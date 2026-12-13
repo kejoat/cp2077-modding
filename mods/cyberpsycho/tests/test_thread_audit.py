@@ -167,7 +167,9 @@ UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "Qui
                    "HotkeysWidgetController", "BackpackMainGameController", "RipperdocMetersCapacity",
                    "RipperdocMetersArmor", "ChargedHotkeyItemCyberwareController",
                    # v0.2.0 Quick Access: the inventory screen, its item mode and its UI data manager
-                   "gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2"}
+                   "gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2",
+                   # v0.2.1: the inventory's gear cell (icon / name of our cells)
+                   "InventoryWeaponDisplayController"}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -178,6 +180,9 @@ FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPl
 READ_ONLY_HOOKS = {("PlayerGameplayRestrictions", "RequestMeleeWeapon"),
                    ("EquipmentSystemPlayerData", "CheckWeaponAgainstGameplayRestrictions"),
                    ("QuickSlotsManager", "ChooseWeaponsWheel")}
+# v0.2.1 crosshair during Berserk: vanilla pops the Berserk HUD context from the status-effect event (possibly a
+# worker). The hook only reads the system's flag and skips the pop; the flag is written only from the tick.
+BERSERK_HUD_HOOKS = {("UISystem", "PopGameContext")}
 
 
 # v0.1.8 screen effects: the Overclock effector and the status-effect VFX start (effector / status-effect event,
@@ -205,6 +210,7 @@ class QuickslotThreadTests(unittest.TestCase):
         worker = {(cls, name) for _, cls, name, _ in WORKER_HOOKS}
         for f, cls, name in wraps():
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
+                     or (cls, name) in BERSERK_HUD_HOOKS
                      or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
@@ -236,7 +242,8 @@ class QuickslotThreadTests(unittest.TestCase):
     def test_quick_access_hooks(self):
         found = {(cls, name) for f, cls, name in wraps() if f == "InventoryQuickAccess.reds"}
         self.assertEqual({cls for cls, _ in found},
-                         {"gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2"})
+                         {"gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2",
+                          "InventoryWeaponDisplayController"})
         # the display hook only reads
         body = wrap_body("InventoryQuickAccess.reds", "InventoryDataManagerV2", "GetEquippedItemIdInArea")
         self.assertIsNone(SHARED_WRITE.search(body))
@@ -270,7 +277,15 @@ class QuickslotThreadTests(unittest.TestCase):
 
     def test_berserk_hooks_only_read(self):
         found = {(cls, name) for f, cls, name in wraps() if f == "Berserk.reds"}
-        self.assertEqual(found, READ_ONLY_HOOKS)
+        self.assertEqual(found, READ_ONLY_HOOKS | BERSERK_HUD_HOOKS)
+        for cls, name in BERSERK_HUD_HOOKS:
+            body = wrap_body("Berserk.reds", cls, name)
+            self.assertIsNone(SHARED_WRITE.search(body), name)
+            for bad in ("SetBerserkContextPopped(", "SetFact(", "CPLog(", "CPTrace(", "PushGameContext(", "QueueRequest("):
+                self.assertNotIn(bad, body, f"{name}: {bad}")
+        # the flag and the context changes only from the tick
+        self.assertEqual(callers(r"SetBerserkContextPopped\("), {"Tick"})
+        self.assertEqual(callers(r"CPBerserkHud\.Tick\("), {"OnTick"})
         allowed = body_of("Berserk.reds", "Allowed")
         for cls, name in READ_ONLY_HOOKS:
             body = wrap_body("Berserk.reds", cls, name)

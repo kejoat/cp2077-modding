@@ -101,3 +101,77 @@ public const final func ChooseWeaponsWheel(out weaponsWheel: array<QuickSlotComm
   }
   wrappedMethod(weaponsWheel);
 }
+
+// ---------------------------------------------------------------- v0.2.1: crosshair during Berserk
+// Owner report (in game): with "Allow ranged weapons" V keeps the gun, but the
+// crosshair is gone during Berserk. How vanilla (2.51 scripts) hides it:
+// nothing in the crosshair controllers (gameuiCrosshairContainerController,
+// gameuiCrosshairBaseGameController and its subclasses) checks Berserk. The
+// only UI hook of the Berserk status effects is their gameplay tag "Berserk"
+// (status_effect\berserk.tweak, breserk_advanced.tweak): PlayerPuppet's
+// status-effect callbacks set UIGameData.BerserkActive and push
+// UIGameContext.Berserk on apply (pop on removal). The HUD layer shows or
+// hides its entries per game context (native HUD data, not in the scripts),
+// so the crosshair goes with the Berserk context [inferred; unverified in
+// game]. BerserkActive is read only by the quickslot HUD (healing and
+// grenade cells hide; untouched here).
+//
+// Reversible filter, from the tick (0.25 s): while the option is on, Berserk
+// runs (tag "Berserk") and a ranged weapon is in the hands, the Berserk
+// context is popped (UISystem.PopGameContext); with a melee weapon or fists
+// again, the option off or another melee-only effect, it is pushed back.
+// When Berserk ends while it is popped, vanilla's own pop is skipped (the
+// wrap below only reads the flag) and the flag is cleared on the next tick.
+// Everything else of Berserk stays. Threads: the tick runs on the game
+// thread; the wrap only reads.
+public abstract class CPBerserkHud {
+  public static func RangedInHands(player: ref<PlayerPuppet>) -> Bool {
+    let weapon: ref<WeaponObject> = GameObject.GetActiveWeapon(player);
+    return IsDefined(weapon) && WeaponObject.IsRanged(weapon.GetItemID());
+  }
+
+  public static func Tick(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>) {
+    if !IsDefined(player) || !IsDefined(sys) {
+      return;
+    }
+    let active: Bool = StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"Berserk");
+    let popped: Bool = sys.BerserkContextPopped();
+    if !active && !popped {
+      return;
+    }
+    let want: Bool = active && CPBerserkRanged.Allowed(player) && CPBerserkHud.RangedInHands(player);
+    let ui: ref<UISystem> = GameInstance.GetUISystem(player.GetGame());
+    switch CPLogic.BerserkHudAction(active, want, popped) {
+      case 1:
+        // Pop first: the wrap below skips Berserk pops while the flag is set.
+        ui.PopGameContext(UIGameContext.Berserk);
+        sys.SetBerserkContextPopped(true);
+        CPTrace(player.GetGame(), "berserk HUD: ranged weapon in hands, Berserk HUD context lifted (crosshair shown)");
+        break;
+      case 2:
+        sys.SetBerserkContextPopped(false);
+        ui.PushGameContext(UIGameContext.Berserk);
+        CPTrace(player.GetGame(), "berserk HUD: no ranged weapon (or option off), Berserk HUD context back");
+        break;
+      case 3:
+        sys.SetBerserkContextPopped(false);
+        CPTrace(player.GetGame(), "berserk HUD: Berserk ended, its context was already lifted");
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+// Berserk ended while its context is lifted by the mod: vanilla's pop is
+// skipped (the context is not on the stack). Read-only.
+@wrapMethod(UISystem)
+public final func PopGameContext(context: UIGameContext, opt invalidate: Bool) {
+  if Equals(context, UIGameContext.Berserk) {
+    let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(this.GetGameInstance());
+    if IsDefined(sys) && sys.BerserkContextPopped() {
+      return;
+    }
+  }
+  wrappedMethod(context, invalidate);
+}

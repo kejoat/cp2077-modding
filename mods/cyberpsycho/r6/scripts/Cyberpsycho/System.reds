@@ -63,7 +63,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_screenFx = new CPScreenEffects();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.2.0 (session start)");
+    CPDebug(this.m_settings, "loaded v0.2.1 (session start)");
   }
 
   public func OnDetach() {
@@ -118,6 +118,30 @@ public class CyberpsychoSystem extends ScriptableSystem {
     if this.m_quick.GetHud() == hud {
       this.m_quick.SetHud(null);
     }
+  }
+
+  // v0.2.1: the face's second cell hidden on the open Cyberware screen
+  // (Face.reds, CPFaceCell). Written on screen open and close (UI thread).
+  private let m_faceplateCellHidden: Bool;
+
+  public func SetFaceplateCellHidden(hidden: Bool) {
+    this.m_faceplateCellHidden = hidden;
+  }
+
+  public func FaceplateCellHidden() -> Bool {
+    return this.m_faceplateCellHidden;
+  }
+
+  // v0.2.1: the Berserk HUD context lifted by the mod (Berserk.reds,
+  // CPBerserkHud); written only from the tick.
+  private let m_berserkContextPopped: Bool;
+
+  public func SetBerserkContextPopped(popped: Bool) {
+    this.m_berserkContextPopped = popped;
+  }
+
+  public func BerserkContextPopped() -> Bool {
+    return this.m_berserkContextPopped;
   }
 
   // True once per distinct layout (the screen logs it only then).
@@ -298,6 +322,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_auto.Tick(player, this.m_settings, now);
       this.m_quick.Tick(player, this, now, this.IsInMenu());
       this.m_screenFx.Tick(player, this.m_settings);
+      CPBerserkHud.Tick(player, this);
       this.RefreshAbilityCells();
     }
     this.ScheduleTick();

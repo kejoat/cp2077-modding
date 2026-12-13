@@ -8,7 +8,7 @@ together with a melee arm, up to eight extra quickslots (cells in the inventory'
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -18,8 +18,11 @@ allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandev
 missing legs row at ripperdocs, keeps a body part in its own row (nervous system 6 in one row), raises the frontal
 cortex maximum to 9, lines the quickslot cells up with the game's and can take Overclock and Berserk off the ability
 key; 0.2.0 makes the quickslots cells of the inventory's Quick Access panel, assigned through the game's item chooser,
-puts the game's own item display into the HUD cells and heals from a slot without touching the healing key. 0.1.2 to
-0.2.0 are **not yet tested in the game**.
+puts the game's own item display into the HUD cells and heals from a slot without touching the healing key; 0.2.1
+fixes assigning through those cells (picks went to the game's grenade cell), lays Quick Access out like the
+Cyberware section, makes the HUD cells match the game's, uses 5 to 0 as default keys, can hide the faceplate cell
+without a faceplate and keeps the crosshair during Berserk with a gun. 0.1.2 to 0.2.1 are **not yet tested in the
+game** (0.2.0 partly: see Known limits).
 
 ## Features
 
@@ -37,8 +40,8 @@ puts the game's own item display into the HUD cells and heals from a slot withou
   combat. Requirements (capacity, level, perks) stay.
 - **Ability key** (0.1.9, optional): take Overclock and/or Berserk off the ability key (E), so E is the Sandevistan
   only; both then work through a quickslot or their own key (Num 3 / Num 4 by default).
-- **Quickslots** (0.1.7, native cells since 0.2.0): up to 8 own slots, each with its own key (5, 6, 7, F6, F10, F4,
-  Num 1, Num 2 by default), its own cell in the inventory's **Quick Access** panel right of the game's grenade cell
+- **Quickslots** (0.1.7, native cells since 0.2.0): up to 8 own slots, each with its own key (5, 6, 7, 8, 9, 0,
+  Num 1, Num 2 by default), its own cell in the inventory's **Quick Access** panel after the game's grenade cell
   (click it and pick the item in the game's own list, like for the game's cells) and its own cell in a row on the HUD
   next to the game's quickslots (the game's item display: icon, count or charges; recharge bar, key, and the game's
   colours for ready / not available / active). See "Quickslots" below for assigning and using.
@@ -194,6 +197,7 @@ read, the slots drawn, the setting, the target and the action).
 | --- | --- | --- |
 | Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part fills its own row outward as far as the meters allow and continues in another row with the same label only when that row is full (a part and the row directly below it are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units outward (0.1.7) and 100 units up (0.1.9); when it saves a row, the left nervous and integumentary rows move down a little so the nervous row lies below the meter and may reach the screen margin. At the maxima: frontal cortex 5 + 4 on the left, skeleton 4 left + 3 right, nervous system 6 in one row, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
+| Show the faceplate slot only when you own a faceplate | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -212,20 +216,22 @@ animations keep their targets). Send it with a screenshot if something overlaps.
 | --- | --- | --- |
 | Enabled | **on** | Needs Input Loader |
 | Number of slots | **4** | 1 to 8 slots and keys |
-| Cells in the inventory | **on** | The slots as extra cells in the inventory's Quick Access panel, right of the game's grenade cell. Off: no extra cells. Read when the inventory opens |
-| Cells per row in the inventory | **3** | 2 to 9: cells side by side in the grenade column (the game's cell included) before a new row starts below. Lower it if the cells reach the character preview |
+| Cells in the inventory | **on** | The slots as extra cells in the inventory's Quick Access panel, after the game's healing and grenade cells. Off: no extra cells (and the game's layout). Read when the inventory opens |
+| Cells per row in the inventory | **4** | 2 to 9: cells side by side in Quick Access, the game's healing and grenade cells included, before a new row starts below (0.2.1; the 0.2.0 value is not taken over). Lower it if the cells reach the character preview |
 | Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
 | HUD scale | 100 % | 50 to 200 % |
 | Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
-| Slot 1 to 8 key | **5, 6, 7, F6, F10, F4, Num 1, Num 2** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game on foot or in menus (5 to 7 only feed a UI number action that no script reads) |
+| Slot 1 to 8 key | **5, 6, 7, 8, 9, 0, Num 1, Num 2** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game in the world (5 to 0 only feed UI number actions that no script reads); in menus 8 / 9 also switch sub-tabs, and slot keys pressed in a menu never use a slot. Since 0.2.1 (before: 5, 6, 7, F6, F10, F4): **a key you changed in Mod Settings stays**; to get the new defaults set them yourself or reset the page |
 | Assigned (this save) | | Read only: written by the mod after loading and after every change, e.g. `1 [5] MaxDoc Mk.3; 2 [6] empty` |
 | Clear a slot | No | Pick a slot (or all slots) and return to the game: that slot is emptied in the current save, the option goes back to No |
 
-**Assigning (in the inventory, 0.2.0):** open the inventory. In the **Quick Access** panel, right of the game's
-grenade cell, sit one extra cell per slot (key icon in the corner; rows of 3 by default).
+**Assigning (in the inventory, 0.2.0, fixed in 0.2.1):** open the inventory. The **Quick Access** panel is one grid
+aligned with the Cyberware section above it: the game's healing cell, the game's grenade cell, then one cell per slot
+(key icon in the corner), 4 per row by default: `[healing][grenade][5][6]` / `[7][8][9][0]`. Empty slot cells show
+the grenade outline and are named "Quickslot n".
 
 - **Click a cell** (or select it with the controller's select button) and pick the item in the list that opens, just
   like for the game's healing and grenade cells. The list shows only what a slot can hold: MaxDoc, Bounce Back,
@@ -236,7 +242,7 @@ grenade cell, sit one extra cell per slot (key icon in the corner; rows of 3 by 
   "Clear a slot" in Mod Settings.
 - **Backpack shortcut** (option, off by default): the 0.1.7 to 0.1.9 way: point at an item in the backpack (or at an
   installed ability in the Cyberware tab) and press a slot's key; pressing it again on the same item empties the slot.
-  A button hint "Quickslot (5 6 7 F6)" shows on assignable items.
+  A button hint "Quickslot (5 6 7 8)" shows on assignable items.
 - A slot key pressed in a menu never uses the slot, also not right after the menu closes (0.1.9 guard).
 - Assignments belong to the save (quest facts), not to Mod Settings.
 
@@ -285,7 +291,7 @@ Num 3 and Num 4 are bound neither by the game nor by any other mod of this repos
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
+| Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. While a gun is in your hands the crosshair stays (0.2.1: Berserk's HUD mode is lifted, back with a melee weapon). Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
 | Automatic Berserk at low health | off | Starts an installed, charged Berserk in combat |
 | Health threshold | 30 % | Fires at or below |
 | Re-arm above health | 50 % | At least threshold + 5 |
@@ -342,19 +348,23 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   restrictions). Not seen in the game yet: the grenade quick throw from a script request, the container path for
   healing (0.2.0: animation, heal amount of a slot item that differs from the healing cell's item), the HUD row
   (position next to the game's cells, icon size).
-- **Quick Access cells** (0.2.0) are not seen in the game yet. Which code opens the item list for a gear cell is not
-  in the game's scripts: if a click on an extra cell does not open the list by itself, the mod opens it (the log says
-  which happened). The row layout (cells per row), the key icon and the position next to the character preview are
-  unverified. If the cells do not work, turn on "Backpack shortcut" and assign as in 0.1.9.
+- **Quick Access cells:** seen in the game in 0.2.0 (the game opens the item list for our cells itself; assigning
+  did not work then, fixed in 0.2.1). Not seen yet: the 0.2.1 pick, the grid with the healing cell moved in, the gap
+  between rows (8, like across), the "Quickslot n" names, gamepad navigation in the moved grid. If the cells do not
+  work, turn on "Backpack shortcut" and assign as in 0.1.9.
 - **Quickslot HUD cells** take their size and gaps from the game's grenade cell at run time; the key icon is the game's
   own (a button hint's key display moved into the cell), and since 0.2.0 the item inside is the game's own HUD item
-  display. Not seen in the game yet: the alignment, the item display inside our frame and its count.
+  display (0.2.0 in the game: the item display did not spawn; 0.2.1 spawns it from the HUD's own library). Not seen in
+  the game yet: the 0.2.1 size and key line, the order (row after the grenade cell, Sandevistan cell first among the
+  ability cells with Cyberware-EX), the item display.
 - **Ability key:** the filtered E key repeats Cyberware-EX's choice rules (Berserk while blocking, Sandevistan
   otherwise); not tested in the game.
 - **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the
   next load (the slot is kept and fills again when you have the item).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
-  (the game sends it before the mod lets the weapon through; not verified).
+  (the game sends it before the mod lets the weapon through; not verified). The crosshair (0.2.1) comes back up to
+  0.25 s after a gun is drawn; any other HUD element the game shows only during Berserk is hidden while a gun is in
+  your hands. That the crosshair hides through Berserk's HUD mode is inferred from the scripts, not verified.
 - **Raised slot maxima** need Cyberware-EX and conflict with Cyberware-EX customization add-ons (see Requirements).
 - **Buying slots at a ripperdoc** (Cyberware-EX's buy/reset hints) is blocked by switching the screen mode for one
   frame; the hints are still shown.
@@ -364,12 +374,17 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   never fills them; run the slot repair. Cyberware-EX in its expansion mode (slot records changed in TweakDB) is
   treated as vanilla counts by the repair.
 - **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
+  **Open bug (0.2.0 owner report):** skeleton slots 4 to 7 (raised through Cyberware-EX) take no item, while the
+  other raised body parts work; the cause is not found. 0.2.1 logs the target slot, its record and whether the item
+  landed ("insta-swap: ... did NOT land ..."): please send that log line.
 - **Capacity** above 450 is untested by the game.
 - **Compact layout:** positions come from measurements of one 2.51 screenshot (16:9, Cyberware-EX 1.7.2); other
   aspect ratios, languages with much longer body-part names and gamepad navigation between the moved rows are
   untested. With slot counts far above Cyberware-EX's maxima a body part may not fit anywhere; it then stays in one
   long row (the log says "CRAMMED").
 - **Faceplate slot:** the face's item list still shows optics and the faceplate together; each goes to its own slot.
+  With "only when you own a faceplate" (0.2.1) the cell is checked when the Cyberware screen opens: a faceplate
+  bought while the ripperdoc screen is open shows its cell the next time the screen opens.
 - **Screen effects:** no gradual strength (see Settings > Screen effects). The Sandevistan option changes a TweakDB
   list that the game reads itself; whether it takes effect at once, after loading or only after a restart is not
   verified, nor whether anything besides the look depends on that list.

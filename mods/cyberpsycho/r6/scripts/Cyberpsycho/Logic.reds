@@ -449,9 +449,45 @@ public abstract class CPLogic {
     return cellIndex - 1;
   }
 
-  // Cells per row of the grenade grid (the game's grenade cell included).
+  // Cells per row of the Quick Access grid (v0.2.1: the game's healing and
+  // grenade cells included; default 4: [X][M][5][6] / [7][8][9][0]).
   public static func QaColumns(setting: Int32) -> Int32 {
     return Min(Max(setting, 2), 9);
+  }
+
+  // v0.2.1: the face's second cell (Faceplate) is hidden on the Cyberware
+  // screen when the faceplate slot is on, the "only when owned" option is on,
+  // the player owns no faceplate and the slot is empty.
+  public static func FaceplateCellHidden(slotOption: Bool, onlyWhenOwned: Bool, ownsFaceplate: Bool, slotFilled: Bool) -> Bool {
+    return slotOption && onlyWhenOwned && !ownsFaceplate && !slotFilled;
+  }
+
+  // v0.2.1 crosshair during Berserk: 0 nothing, 1 lift the Berserk HUD
+  // context, 2 put it back, 3 forget (Berserk ended while lifted; vanilla's
+  // pop was skipped).
+  public static func BerserkHudAction(active: Bool, want: Bool, popped: Bool) -> Int32 {
+    if active && want && !popped {
+      return 1;
+    }
+    if active && !want && popped {
+      return 2;
+    }
+    if !active && popped {
+      return 3;
+    }
+    return 0;
+  }
+
+  // HUD order (v0.2.1): move Cyberware-EX's Sandevistan cell in front of its
+  // Cyberdeck cell when both exist and it stands behind it.
+  public static func HudSandeFirst(deckIndex: Int32, sandeIndex: Int32) -> Bool {
+    return deckIndex >= 0 && sandeIndex > deckIndex;
+  }
+
+  // Gap between the Quick Access cells, across and down: the Cyberware
+  // section's (its slot panel, childMargin right 8 in inventory_screen.inkwidget).
+  public static func QaGap() -> Float {
+    return 8.0;
   }
 
   // Healing from a quickslot (v0.2.0): 0 the game's container path (the

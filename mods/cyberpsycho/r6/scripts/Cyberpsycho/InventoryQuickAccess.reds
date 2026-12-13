@@ -26,6 +26,12 @@
 //   If it does not open for our cells, OnEquipmentClick queues a check that
 //   opens it with the cell's data (OpenItemMode) [unverified in game].
 //
+// v0.2.1 (owner test of 0.2.0): the chooser is recognised by the area it was
+// bound to (0.2.0 asked its main item's area, Invalid for an empty cell, so
+// picks went the vanilla way into the grenade hotkey); no secondary-weapon
+// icon on cells 3+ (IsLeftWeapon); "Quickslot n" as cell name and chooser
+// title; one grid [X][M][5][6] / [7][8][9][0] like the Cyberware section.
+//
 // Defensive: every hook falls back to vanilla when the panel is off, the
 // system or player is missing, or the cell is not ours; failures are logged.
 // The HUD cells and the keys do not depend on any of this.
@@ -124,6 +130,11 @@ public abstract class CPQuickAccess {
     return areas;
   }
 
+  // Name of our cell (hover, chooser title).
+  public static func SlotTitle(slot: Int32) -> String {
+    return "Quickslot " + IntToString(slot + 1);
+  }
+
   public static func Log(game: GameInstance, key: String, line: String) {
     let state: ref<CPQuickslotState> = CPQuickAccess.State(game);
     if !IsDefined(state) || state.TakeQaLog(key) {
@@ -204,7 +215,7 @@ private func CyberpsychoRaiseQuickAccess(e: ref<EquipmentAreaCategoryCreated>) -
 }
 
 @addMethod(gameuiInventoryGameController)
-private func CyberpsychoQuickSlotDisplays() -> ref<EquipmentAreaDisplays> {
+private func CyberpsychoAreaDisplays(area: gamedataEquipmentArea) -> ref<EquipmentAreaDisplays> {
   let i: Int32 = 0;
   while i < ArraySize(this.m_equipmentAreaCategories) {
     let category: ref<EquipmentAreaCategory> = this.m_equipmentAreaCategories[i];
@@ -212,8 +223,7 @@ private func CyberpsychoQuickSlotDisplays() -> ref<EquipmentAreaDisplays> {
       let j: Int32 = 0;
       while j < ArraySize(category.areaDisplays) {
         let displays: ref<EquipmentAreaDisplays> = category.areaDisplays[j];
-        if IsDefined(displays) && ArraySize(displays.equipmentAreas) == 1
-          && Equals(displays.equipmentAreas[0], gamedataEquipmentArea.QuickSlot) {
+        if IsDefined(displays) && ArraySize(displays.equipmentAreas) == 1 && Equals(displays.equipmentAreas[0], area) {
           return displays;
         }
         j += 1;
@@ -224,12 +234,21 @@ private func CyberpsychoQuickSlotDisplays() -> ref<EquipmentAreaDisplays> {
   return null;
 }
 
-// After vanilla populated it: rows of N cells, key icons on our cells, one
-// log line per distinct result.
+// After vanilla populated it. v0.2.1 (owner): one grid like the Cyberware
+// section above it (cells 216 wide, gap 8, left edge of the panel):
+//   [X][M][5][6]
+//   [7][8][9][0]
+// X = the game's healing cell, M = the game's grenade cell, then ours. The
+// healing cell's widget is moved into the grenade grid as its first child
+// (its controller, binding and refresh stay with the healing area; only the
+// widget's parent changes) and the then empty healing grid is hidden (it
+// does not take space when hidden). The screen is rebuilt every time the
+// inventory opens, so with the option off nothing is moved. Key icons on our
+// cells; one log line per distinct result.
 @addMethod(gameuiInventoryGameController)
 private func CyberpsychoLayoutQuickAccess() {
   let player: ref<PlayerPuppet> = this.CyberpsychoPlayer();
-  let displays: ref<EquipmentAreaDisplays> = this.CyberpsychoQuickSlotDisplays();
+  let displays: ref<EquipmentAreaDisplays> = this.CyberpsychoAreaDisplays(gamedataEquipmentArea.QuickSlot);
   if !IsDefined(displays) || !IsDefined(player) {
     return;
   }
@@ -238,11 +257,24 @@ private func CyberpsychoLayoutQuickAccess() {
   let cells: Int32 = ArraySize(displays.displayControllers);
   let ours: Int32 = IsDefined(s) ? Min(cells - 1, s.SlotCount()) : 0;
   let gridText: String = "no grid";
+  let healText: String = "healing cell in its own column";
   let grid: ref<inkUniformGrid> = displays.displaysRoot as inkUniformGrid;
   if IsDefined(grid) && ours > 0 {
-    let columns: Int32 = CPLogic.QaColumns(s.quickslotInventoryColumns);
+    let healing: ref<EquipmentAreaDisplays> = this.CyberpsychoAreaDisplays(gamedataEquipmentArea.Consumable);
+    let columns: Int32 = CPLogic.QaColumns(s.quickslotInventoryPerRow);
+    if IsDefined(healing) && ArraySize(healing.displayControllers) == 1 && IsDefined(healing.displayControllers[0]) {
+      let xRoot: wref<inkWidget> = healing.displayControllers[0].GetRootWidget();
+      let xGrid: wref<inkWidget> = healing.displaysRoot;
+      if IsDefined(xRoot) && IsDefined(xGrid) {
+        xRoot.Reparent(grid, 0);
+        xGrid.SetVisible(false);
+        healText = "healing cell first in the grid (" + IntToString(grid.GetNumChildren()) + " children)";
+      }
+    }
     grid.SetOrientation(inkEOrientation.Horizontal);
     grid.SetWrappingWidgetCount(Cast<Uint32>(columns));
+    // The Cyberware section's gap (its slot panel: childMargin right 8), also between rows.
+    grid.SetChildMargin(inkMargin(0.0, 0.0, CPLogic.QaGap(), CPLogic.QaGap()));
     gridText = "rows of " + IntToString(columns);
   }
   let icons: Int32 = 0;
@@ -255,9 +287,9 @@ private func CyberpsychoLayoutQuickAccess() {
     i += 1;
   }
   if IsDefined(s) {
-    CPQuickAccess.Log(game, "cells " + IntToString(cells) + " " + gridText + " " + IntToString(icons),
+    CPQuickAccess.Log(game, "cells " + IntToString(cells) + " " + gridText + " " + IntToString(icons) + healText,
       "quick access: grenade column has " + IntToString(cells) + " cells (" + IntToString(ours) + " quickslots, wanted "
-      + IntToString(s.SlotCount()) + "), " + gridText + ", key icons " + IntToString(icons));
+      + IntToString(s.SlotCount()) + "), " + gridText + ", " + healText + ", key icons " + IntToString(icons));
   }
 }
 
@@ -390,6 +422,17 @@ public final func GetEquippedItemIdInArea(equipArea: gamedataEquipmentArea, opt 
 }
 
 // ---------------------------------------------------------------- item chooser (item mode)
+// v0.2.1: the area the chooser was opened for. The chooser's own
+// GetEquipmentArea() returns the area of its main item (the item in the cell),
+// which is Invalid for an empty cell and Consumable for a MaxDoc: 0.2.0 asked
+// that, so every pick in an empty quickslot cell went the vanilla way
+// (the vanilla hotkey assignment, RB: into the game's grenade cell) and the vanilla
+// grenade list was shown.
+@addMethod(InventoryGenericItemChooser)
+public func CyberpsychoBoundArea() -> gamedataEquipmentArea {
+  return this.equipmentArea;
+}
+
 @addMethod(InventoryItemModeLogicController)
 private func CyberpsychoChooserSlot() -> Int32 {
   let chooser: wref<InventoryGenericItemChooser> = this.itemChooser;
@@ -397,7 +440,7 @@ private func CyberpsychoChooserSlot() -> Int32 {
   if !IsDefined(chooser) || !IsDefined(player) {
     return -1;
   }
-  return CPQuickAccess.SlotOfCell(player.GetGame(), chooser.GetEquipmentArea(), chooser.GetSlotIndex());
+  return CPQuickAccess.SlotOfCell(player.GetGame(), chooser.CyberpsychoBoundArea(), chooser.GetSlotIndex());
 }
 
 // The list for one of our cells: owned grenades, MaxDoc, Bounce Back, food,
@@ -468,6 +511,10 @@ private final func UpdateAvailableHotykeyItems(hotkey: EHotkey, opt itemsToSkip:
     return;
   }
   this.CyberpsychoUpdateSlotItems(slot);
+  let player: ref<PlayerPuppet> = this.m_player;
+  if IsDefined(player) {
+    CPQuickAccess.Log(player.GetGame(), "own list", "quick access: the chooser of a quickslot cell shows the slot's own list");
+  }
 }
 
 // After a pick or an unequip in one of our choosers: list, cell and main item.
@@ -490,7 +537,14 @@ private final func EquipItem(const itemData: script_ref<InventoryItemData>, slot
     wrappedMethod(itemData, slotIndex);
     return;
   }
-  if CPQuickAccess.Assign(this.m_player, slot, InventoryItemData.GetID(itemData)) {
+  // Never the vanilla equip for our cells (it would assign the game's hotkey).
+  let player: ref<PlayerPuppet> = this.m_player;
+  let ok: Bool = CPQuickAccess.Assign(player, slot, InventoryItemData.GetID(itemData));
+  if IsDefined(player) {
+    CPQuickAccess.Log(player.GetGame(), ok ? "pick ok" : "pick refused", "quick access: chooser pick for slot "
+      + IntToString(slot + 1) + (ok ? " stored in the slot (the game's hotkeys untouched)" : " refused: the item cannot go into a slot"));
+  }
+  if ok {
     this.CyberpsychoAfterSlotChange();
   }
 }
@@ -505,4 +559,43 @@ protected cb func OnItemChooserUnequipItem(evt: ref<ItemChooserUnequipItem>) -> 
     this.CyberpsychoAfterSlotChange();
   }
   return true;
+}
+
+// ---------------------------------------------------------------- cell look (v0.2.1)
+// The inventory's gear cell (library item itemDisplay of slots.inkwidget) is
+// an InventoryWeaponDisplayController. Its IsLeftWeapon() is "slot index 3 to
+// 5" whatever the area (the weapon area's dual-wield slots), so our cells 3
+// and 4 showed the secondary-weapon empty icon (UpdateIcon) and name
+// (GetSlotName). For the healing and grenade areas there is no left weapon.
+@wrapMethod(InventoryWeaponDisplayController)
+public final func IsLeftWeapon() -> Bool {
+  let area: gamedataEquipmentArea = this.GetEquipmentArea();
+  if Equals(area, gamedataEquipmentArea.QuickSlot) || Equals(area, gamedataEquipmentArea.Consumable) {
+    return false;
+  }
+  return wrappedMethod();
+}
+
+// The empty cell's name (hover) for our cells: "Quickslot n" instead of
+// "Combat Gadgets"; the game's own cells keep theirs.
+@wrapMethod(InventoryWeaponDisplayController)
+public func GetSlotName() -> String {
+  let slot: Int32 = CPQuickAccess.SlotOfCell(GetGameInstance(), this.GetEquipmentArea(), this.GetSlotIndex());
+  if slot >= 0 {
+    return CPQuickAccess.SlotTitle(slot);
+  }
+  return wrappedMethod();
+}
+
+// The chooser's title for our cells ("GADGET" in vanilla).
+@wrapMethod(gameuiInventoryGameController)
+public final func GetCategoryHeader(displayData: InventoryItemDisplayData) -> String {
+  let player: ref<PlayerPuppet> = this.CyberpsychoPlayer();
+  if IsDefined(player) {
+    let slot: Int32 = CPQuickAccess.SlotOfCell(player.GetGame(), displayData.m_equipmentArea, displayData.m_slotIndex);
+    if slot >= 0 {
+      return CPQuickAccess.SlotTitle(slot);
+    }
+  }
+  return wrappedMethod(displayData);
 }

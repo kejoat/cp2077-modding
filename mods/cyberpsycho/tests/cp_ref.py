@@ -348,6 +348,38 @@ def qa_columns(setting: int) -> int:
     return min(max(setting, 2), 9)
 
 
+def qa_gap() -> float:
+    """v0.2.1: the Cyberware section's gap (its slot panel, childMargin right 8)."""
+    return 8.0
+
+
+def qa_grid_order(per_row: int, slots: int) -> list[list[str]]:
+    """v0.2.1 model of the Quick Access grid: the healing cell X moved first into the grenade grid (M, then our
+    slots 1..n), laid out left to right in rows of `per_row`. Not in Logic.reds (layout by the game's grid)."""
+    cells = ["X", "M"] + [str(i + 1) for i in range(slots)]
+    n = qa_columns(per_row)
+    return [cells[i:i + n] for i in range(0, len(cells), n)]
+
+
+def hud_sande_first(deck_index: int, sande_index: int) -> bool:
+    return deck_index >= 0 and sande_index > deck_index
+
+
+def faceplate_cell_hidden(slot_option: bool, only_when_owned: bool, owns_faceplate: bool, slot_filled: bool) -> bool:
+    return slot_option and only_when_owned and not owns_faceplate and not slot_filled
+
+
+def berserk_hud_action(active: bool, want: bool, popped: bool) -> int:
+    """0 nothing, 1 lift the Berserk HUD context, 2 put it back, 3 forget (Berserk ended while lifted)."""
+    if active and want and not popped:
+        return 1
+    if active and not want and popped:
+        return 2
+    if not active and popped:
+        return 3
+    return 0
+
+
 def heal_path(kind: int, swap_option: bool) -> int:
     if swap_option or kind < 0 or kind > 1:
         return 1

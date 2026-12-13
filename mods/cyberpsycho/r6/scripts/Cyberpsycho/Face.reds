@@ -144,6 +144,17 @@ public func CyberpsychoItemInSlot(areaType: gamedataEquipmentArea, slotIndex: In
   return this.m_equipment.equipAreas[idx].equipSlots[slotIndex].itemID;
 }
 
+// The slot's record (v0.2.1, diagnostics).
+@addMethod(EquipmentSystemPlayerData)
+public func CyberpsychoSlotRecord(areaType: gamedataEquipmentArea, slotIndex: Int32) -> TweakDBID {
+  let idx: Int32 = this.GetEquipAreaIndex(areaType);
+  if idx < 0 || idx >= ArraySize(this.m_equipment.equipAreas) || slotIndex < 0
+    || slotIndex >= ArraySize(this.m_equipment.equipAreas[idx].equipSlots) {
+    return TDBID.None();
+  }
+  return this.m_equipment.equipAreas[idx].equipSlots[slotIndex].slotID;
+}
+
 // Moves the item of one slot to the inventory (same steps as the slot
 // shrink). 0 slot empty, 1 emptied, 2 kept (quest-locked or not removable).
 @addMethod(EquipmentSystemPlayerData)
@@ -248,4 +259,93 @@ public final func GetSlotToEquipe(itemID: ItemID) -> Int32 {
     return CPLogic.FaceEquipSlot(true, CPFace.IsFaceplate(itemID), index, ArraySize(this.m_gridData));
   }
   return index;
+}
+
+// ---------------------------------------------------------------- v0.2.1: faceplate cell only when owned
+// Option "Show the faceplate slot only when you own a faceplate" (owner
+// request, issue #17). When a Cyberware screen opens (SpawnMinigrids, before
+// the layout is computed) the mod checks once whether the player owns a
+// faceplate (any item with cyberwareType CWMask: Items.MaskCW* in the
+// inventory or equipped). If not, the face's second cell is reported as
+// locked and not visible while locked to the screen only: the grid's lock
+// query goes through InventoryDataManagerV2.IsSlotLocked (the UI data
+// manager), which is wrapped here; EquipmentSystemPlayerData.IsSlotLocked
+// (equip choice, slot pass, load) is not touched. The compact layout counts
+// the face the same way. The flag is cleared when the screen closes. Slot
+// data, the own fact and the save stay as they are; an item in the slot
+// always keeps the cell visible (checked on every query, from the slot).
+public abstract class CPFaceCell {
+  public static func OwnsFaceplate(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let items: array<wref<gameItemData>>;
+    GameInstance.GetTransactionSystem(player.GetGame()).GetItemList(player, items);
+    for item in items {
+      if IsDefined(item) && CPFace.IsFaceplate(item.GetID()) {
+        return true;
+      }
+    }
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if IsDefined(data) {
+      return CPFace.IsFaceplate(data.CyberpsychoItemInSlot(gamedataEquipmentArea.EyesCW, 0))
+        || CPFace.IsFaceplate(data.CyberpsychoItemInSlot(gamedataEquipmentArea.EyesCW, 1));
+    }
+    return false;
+  }
+
+  // At screen open (UI thread): decide and store the flag on the system.
+  public static func Decide(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(player.GetGame());
+    if !IsDefined(sys) {
+      return false;
+    }
+    let s: ref<CPSettings> = sys.GetSettings();
+    let hide: Bool = IsDefined(s) && CPLogic.FaceplateCellHidden(s.faceplateSlot, s.faceplateOnlyWhenOwned,
+      CPFaceCell.OwnsFaceplate(player), false);
+    sys.SetFaceplateCellHidden(hide);
+    return hide;
+  }
+
+  public static func Clear(game: GameInstance) {
+    let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(game);
+    if IsDefined(sys) {
+      sys.SetFaceplateCellHidden(false);
+    }
+  }
+
+  // Read-only: is this cell hidden now? (EyesCW, index 1, flag set, slot empty)
+  public static func Hidden(data: ref<EquipmentSystemPlayerData>, game: GameInstance, area: gamedataEquipmentArea, index: Int32) -> Bool {
+    if index != 1 || NotEquals(area, gamedataEquipmentArea.EyesCW) || !IsDefined(data) {
+      return false;
+    }
+    let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(game);
+    if !IsDefined(sys) || !sys.FaceplateCellHidden() {
+      return false;
+    }
+    return !ItemID.IsValid(data.CyberpsychoItemInSlot(area, index));
+  }
+}
+
+@wrapMethod(InventoryDataManagerV2)
+public final func IsSlotLocked(equipmentArea: gamedataEquipmentArea, slotIndex: Int32, out visibleWhenLocked: Bool) -> Bool {
+  let player: ref<PlayerPuppet> = this.m_Player;
+  if IsDefined(player) && Equals(equipmentArea, gamedataEquipmentArea.EyesCW) {
+    if CPFaceCell.Hidden(EquipmentSystem.GetData(player), player.GetGame(), equipmentArea, slotIndex) {
+      visibleWhenLocked = false;
+      return true;
+    }
+  }
+  return wrappedMethod(equipmentArea, slotIndex, visibleWhenLocked);
+}
+
+@wrapMethod(RipperDocGameController)
+protected cb func OnUninitialize() -> Bool {
+  if IsDefined(this.m_player) {
+    CPFaceCell.Clear(this.m_player.GetGame());
+  }
+  return wrappedMethod();
 }

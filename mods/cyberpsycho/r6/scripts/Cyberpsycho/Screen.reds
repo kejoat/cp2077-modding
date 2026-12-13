@@ -160,6 +160,11 @@ public abstract class CPScreen {
 // ------------------------------------------------------------ controller
 @wrapMethod(RipperDocGameController)
 private final func SpawnMinigrids() {
+  // v0.2.1: decided once per screen opening, before the layout counts.
+  let hideFace: Bool = CPFaceCell.Decide(this.m_player);
+  if hideFace && IsDefined(this.m_player) {
+    CPTrace(this.m_player.GetGame(), "screen: no faceplate owned, the faceplate cell is hidden");
+  }
   this.CyberpsychoComputeLayout();
   wrappedMethod();
 }
@@ -170,7 +175,12 @@ private func CyberpsychoCounts() -> array<Int32> {
   let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
   let i: Int32 = 0;
   while i < 10 {
-    ArrayPush(counts, IsDefined(data) ? Max(data.CyberpsychoVisibleCount(CPScreen.AreaOf(i)), 0) : 0);
+    let n: Int32 = IsDefined(data) ? Max(data.CyberpsychoVisibleCount(CPScreen.AreaOf(i)), 0) : 0;
+    // v0.2.1: a hidden faceplate cell is not counted (it is drawn when unlocked).
+    if n > 1 && CPFaceCell.Hidden(data, this.m_player.GetGame(), CPScreen.AreaOf(i), 1) {
+      n -= 1;
+    }
+    ArrayPush(counts, n);
     i += 1;
   }
   return counts;
@@ -509,6 +519,9 @@ private func CyberpsychoSlotDrawn(index: Int32) -> Bool {
   let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(this.m_player);
   if !IsDefined(data) {
     return true;
+  }
+  if CPFaceCell.Hidden(data, this.m_player.GetGame(), this.m_equipArea, index) {
+    return false;
   }
   let visibleWhenLocked: Bool = false;
   return !data.IsSlotLocked(this.m_equipArea, index, visibleWhenLocked) || visibleWhenLocked;
