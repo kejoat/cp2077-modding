@@ -532,7 +532,7 @@ def scrap_yield(quantity: int, pct: int) -> int:
     return max(1, int(math.floor(quantity * pct / 100.0 + 0.5)))
 
 
-CRAFTED_UPGRADE_CAP = 9  # LACCraftedUpgradeCap: effective tier rank of Tier 5+
+CRAFTED_UPGRADE_CAP = 10  # LACCraftedUpgradeCap: effective tier rank of Tier 5++ (0.4.6; was 9 = 5+)
 
 
 def crafted_upgrade_target(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool,
@@ -557,7 +557,7 @@ def effective_rank(quality_tier: int, plus: int) -> int:
 def upgrade_listed(switch_on: bool, iconic: bool, weapon: bool, quest: bool, crafted: bool, quality_tier: int,
                    plus: int) -> bool:
     """Upgrade tab list (0.4.3): vanilla lists iconic weapons (below max tier); the wrap adds crafted Legendary
-    weapons below 5+."""
+    weapons below 5++ (0.4.6)."""
     if iconic:
         return True
     rank = effective_rank(quality_tier, plus)

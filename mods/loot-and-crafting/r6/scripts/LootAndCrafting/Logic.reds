@@ -775,10 +775,11 @@ public func LACScrapYield(quantity: Int32, pct: Int32) -> Int32 {
 // Item 1 (0.4.3, owner decision 2026-12-13): the 2.51 Upgrade tab lists only
 // iconic weapons, so the 0.4.0 "only crafted" gate restricted nothing. With the
 // switch on, weapons the player crafted at Legendary (quality tier 4) join the
-// list and upgrade once, Tier 5 -> Tier 5+ (effective tier rank 8 -> 9). Iconic
+// list and upgrade up to Tier 5++ (effective tier rank 8 -> 9 -> 10; owner
+// decision 2026-12-13, 0.4.6, was 5+ only). Iconic
 // and quest weapons and items that are not weapons stay vanilla.
 public func LACCraftedUpgradeCap() -> Int32 {
-  return 9;
+  return 10;
 }
 
 // Does the crafted-Legendary rule own this item (list, cost, plus step)?

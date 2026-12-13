@@ -83,8 +83,8 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
   @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Crafted Legendary weapons can be upgraded to 5+")
-  @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary (Tier 5, the game marks crafted items) and upgrades them once, to Tier 5+, the highest tier for them. Lower tiers, looted and bought weapons cannot be upgraded (as in the base game, which upgrades only iconic weapons). Iconic weapons are not changed.")
+  @runtimeProperty("ModSettings.displayName", "Crafted Legendary weapons can be upgraded to 5++")
+  @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary (Tier 5, the game marks crafted items) and upgrades them in two steps, to Tier 5+ and Tier 5++ (as iconic weapons). Lower tiers, looted and bought weapons cannot be upgraded (as in the base game, which upgrades only iconic weapons). Iconic weapons are not changed.")
   public let upgradeCraftedLegendary: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")

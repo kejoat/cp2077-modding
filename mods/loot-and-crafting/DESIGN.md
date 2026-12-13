@@ -1009,7 +1009,7 @@ matters; (d) consumables, mods and attachments are re-crafted; components scarce
 (`UpgradingScreenController.GetUpgradableList` -> `InventoryDataManagerV2.GetPlayerIconicWeaponsByType` per weapon
 type), so the 0.4.0 gate "only crafted weapons can be upgraded" restricted nothing. Owner decision (2026-12-13):
 weapons the player **crafted at Legendary** (Tier 5) appear in the Upgrade tab and upgrade **once, Tier 5 -> 5+** (the
-cap for them, even though the game would allow 5++); lower tiers are not upgradable (Legendary comes from Legendary
+cap for them in 0.4.3; **0.4.6, owner decision after testing: two steps, up to 5++**, rank 10, like iconic weapons); lower tiers are not upgradable (Legendary comes from Legendary
 recipes), looted and bought weapons stay non-upgradable, iconic weapons stay vanilla. Switch "Crafted Legendary weapons
 can be upgraded to 5+" (`upgradeCraftedLegendary`, default on; a new key, so old saved values of the 0.4.0 switch are
 ignored).

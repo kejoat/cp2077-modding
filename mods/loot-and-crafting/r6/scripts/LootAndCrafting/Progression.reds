@@ -27,8 +27,8 @@
 //
 // Upgrade rule (item 1, 0.4.3): the 2.51 Upgrade tab lists only iconic weapons
 // (GetUpgradableList -> GetPlayerIconicWeaponsByType). With the switch on,
-// weapons the player crafted at Legendary join the list and upgrade once, to
-// Legendary+ (the cap). The game marks every crafted item with a saved stat
+// weapons the player crafted at Legendary join the list and upgrade up to
+// Legendary++ (the cap; 0.4.3: once, to Legendary+). The game marks every crafted item with a saved stat
 // modifier (CraftingSystem.MarkItemAsCrafted, IsItemCrafted = 1), which
 // survives save/load and needs no tracking by this mod. Iconic tiers live in
 // WasItemUpgraded (a curve turns it into IsItemPlus); a normal weapon's tier is
@@ -355,7 +355,7 @@ private final func OnUpgradeItemRequest(request: ref<UpgradeItemRequest>) {
     let owner: wref<GameObject> = request.owner;
     let data: wref<gameItemData> = GameInstance.GetTransactionSystem(this.GetGameInstance()).GetItemData(owner, request.itemID);
     if IsDefined(data) && (!LACUpgradeAllowedFor(data) || !this.LACHasExtras(this.LACUpgradeExtras(data, s), 1)) {
-      LACDebug(s, "upgrade refused (not a crafted Legendary weapon below 5+, or eddies missing): " + LACItemName(request.itemID));
+      LACDebug(s, "upgrade refused (not a crafted Legendary weapon below 5++, or eddies missing): " + LACItemName(request.itemID));
       return;
     }
   }
@@ -448,7 +448,7 @@ public func LACUpgradeAllowedFor(data: wref<gameItemData>) -> Bool {
 }
 
 // Upgrade tab list: vanilla's iconic weapons plus, with the switch on, the
-// crafted Legendary weapons below 5+ (one pass per weapon type over the
+// crafted Legendary weapons below 5++ (one pass per weapon type over the
 // inventory list vanilla just built; no duplicates).
 @wrapMethod(UpgradingScreenController)
 private final func GetUpgradableList() -> array<ref<IScriptable>> {
@@ -525,9 +525,9 @@ private final func IsUpgradable(const item: script_ref<InventoryItemData>, sendN
 
 public func LACUpgradeBlockedText(atCap: Bool) -> String {
   if atCap {
-    return "Tier 5+ is the highest tier for weapons you craft.";
+    return "Tier 5++ is the highest tier for weapons you craft.";
   }
-  return "Only weapons you crafted at Legendary (Tier 5) can be upgraded, once, to Tier 5+.";
+  return "Only weapons you crafted at Legendary (Tier 5) can be upgraded, up to Tier 5++.";
 }
 
 // Short counts for the ingredient tiles: up to 999 as is, then 1K, 1.2K,

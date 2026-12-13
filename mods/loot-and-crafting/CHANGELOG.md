@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.4.6 (unreleased)
+
+Owner test and decision (issue #12, 2026-12-13): a crafted Legendary weapon upgraded to Tier 5+ but stopped there.
+Crafted Legendary weapons now go up to **Tier 5++**, like iconic weapons. Compile-checked (redscript 0.5.32 and
+1.0.5) and unit-tested; the 5+ -> 5++ step is not yet tested in the game.
+
+- Cap `LACCraftedUpgradeCap` = effective tier rank 10 (was 9). Each step costs vanilla's Legendary upgrade cost at the
+  weapon's real tier plus the eddy fee of the tier it reaches (5++ counts as fee tier 5).
+- Setting renamed "Crafted Legendary weapons can be upgraded to 5++" (same key, so a stored value stays); the
+  Upgrade tab texts say 5++.
+- Answered, no change: weapon mod slots come from the weapon's quality when it is created (blueprint elements with
+  `ItemQualityPrereq`: mod slot 1 from Uncommon, slot 2 from Rare; iconic blueprints have all). Crafted Rare and
+  better weapons get the same slots as dropped ones.
+
 ## 0.4.5 (unreleased)
 
 Owner report (issue #12): a looted Legendary weapon lowered to Epic+ by "Looted weapons at most Epic" still showed

@@ -718,10 +718,10 @@ class Progression040(unittest.TestCase):
                 self.assertLessEqual(R.scrap_yield(q, pct), q)
 
     def test_upgrade_gate(self):
-        # 0.4.3: crafted Legendary (quality 4, rank 8) may take one step, to 5+ (rank 9)
+        # 0.4.6: crafted Legendary (quality 4, rank 8) may take two steps, to 5+ (9) and 5++ (10)
         self.assertTrue(R.upgrade_allowed(True, True, False, True, 4, 8))
-        self.assertFalse(R.upgrade_allowed(True, True, False, True, 4, 9))  # 5+ is the cap
-        self.assertFalse(R.upgrade_allowed(True, True, False, True, 4, 10))
+        self.assertTrue(R.upgrade_allowed(True, True, False, True, 4, 9))
+        self.assertFalse(R.upgrade_allowed(True, True, False, True, 4, 10))  # 5++ is the cap
         for tier in range(4):  # lower crafted tiers: never
             for plus in (0, 1):
                 self.assertFalse(R.upgrade_allowed(True, True, False, True, tier, R.effective_rank(tier, plus)))
@@ -731,19 +731,22 @@ class Progression040(unittest.TestCase):
         self.assertTrue(R.upgrade_allowed(True, False, False, False, 2, 4))  # not a weapon: vanilla
 
     def test_crafted_upgrade_list_and_step(self):
-        """Owner decision (0.4.3): crafted Legendary weapons join the iconic-only Upgrade tab and stop at 5+."""
+        """Owner decisions (0.4.3, 0.4.6): crafted Legendary weapons join the iconic-only Upgrade tab, stop at 5++."""
         self.assertEqual(R.effective_rank(4, 0), 8)
         self.assertEqual(R.effective_rank(4, 1), 9)
         self.assertTrue(R.upgrade_listed(True, False, True, False, True, 4, 0))
-        self.assertFalse(R.upgrade_listed(True, False, True, False, True, 4, 1))  # already 5+
+        self.assertTrue(R.upgrade_listed(True, False, True, False, True, 4, 1))  # 5+: one more step
+        self.assertFalse(R.upgrade_listed(True, False, True, False, True, 4, 2))  # already 5++
         self.assertFalse(R.upgrade_listed(True, False, True, False, True, 3, 1))  # Epic+ crafted
         self.assertFalse(R.upgrade_listed(True, False, True, False, False, 4, 0))  # looted Legendary
         self.assertFalse(R.upgrade_listed(True, False, True, True, True, 4, 0))  # quest
         self.assertFalse(R.upgrade_listed(False, False, True, False, True, 4, 0))  # switch off
         self.assertTrue(R.upgrade_listed(False, True, True, False, False, 0, 0))  # iconic: always vanilla
-        # one step from Legendary reaches the cap; the iconic counter stays untouched
+        # two steps from Legendary reach the cap; the iconic counter stays untouched
         plus, was = R.upgrade_step(4, 0, 0.0)
         self.assertEqual((plus, was), (1, 0.0))
+        plus, was = R.upgrade_step(4, plus, was)
+        self.assertEqual((plus, was), (2, 0.0))
         self.assertEqual(R.effective_rank(4, plus), R.CRAFTED_UPGRADE_CAP)
         self.assertFalse(R.upgrade_listed(True, False, True, False, True, 4, plus))
         # the rule's owner check takes no rank, so the preview's +1 / -1 hits the same branch both ways
@@ -755,7 +758,7 @@ class Progression040(unittest.TestCase):
     def test_crafted_upgrade_reds(self):
         logic = read_script("Logic.reds")
         prog = read_script("Progression.reds")
-        self.assertIn("public func LACCraftedUpgradeCap() -> Int32 {\n  return 9;", logic)
+        self.assertIn("public func LACCraftedUpgradeCap() -> Int32 {\n  return 10;", logic)
         self.assertIn("return switchOn && weapon && !iconicOrQuest && crafted && qualityTier == 4;", logic)
         self.assertIn("return crafted && qualityTier == 4 && rank < LACCraftedUpgradeCap();", logic)
         # list wrap appends through vanilla's FillInventoryData, deduplicated
