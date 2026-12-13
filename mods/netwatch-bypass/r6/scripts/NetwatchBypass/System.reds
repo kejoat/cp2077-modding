@@ -45,7 +45,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_settings = NWBSettings.Create();
     NWBRegisterChangeListener(this);
     NWBTweaks.Apply(this.m_settings);
-    NWBDebug(this.m_settings, "loaded v0.2.3 (session start)");
+    NWBDebug(this.m_settings, "loaded v0.2.5 (session start)");
   }
 
   public func OnDetach() {
