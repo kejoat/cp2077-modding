@@ -2,6 +2,32 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+Slot counts with Cyberware-EX installed (issue #17) and settings saves of other mods (issue #23). Compile-checked; not
+yet tested in the game.
+
+- **Finding (slot counts vs. sliders):** in its override mode Cyberware-EX keeps no slot state of its own. Its
+  `OverrideManager`, the Cyberware screen and this mod all read the size of the saved slot array, so there is nothing
+  to sync. The 0.1.1 log shows the pass setting arms 3 -> 2, nervous system 4 -> 3 and legs 3 -> 4 a few seconds
+  after the save loaded; the counts reported from the screen (3 / 4 / 3) were the state before that pass. Later
+  passes found everything matching ("nothing to repair").
+- **Eyes slider counts what the screen shows:** the eyes' second vanilla slot is the mask slot, hidden until a quest
+  unlocks it. The slider used to count it (vanilla 2, so "2" showed one slot). It now counts drawn slots only:
+  range 1 to 4, default 1 (vanilla); record slots that stay hidden while locked are added on top. If you had set
+  the eyes slider to 2 to keep vanilla, set it to 1.
+- **Per-area slot log:** with Debug log on, every slot pass logs one line per body part: record count, hidden slots,
+  the saved array, Cyberware-EX's own view (current / default / max), drawn slots, setting, target and the action
+  (matches, raise through Cyberware-EX, shrink, left alone). Raises are now always logged, and the toast reports
+  added slots too ("slots set: N added, M removed, K cyberware moved to the inventory").
+- **Settings saves of other mods are ignored (issue #23):** Mod Settings calls every mod's listener whenever any mod
+  saves. The listener now only compares snapshots of this mod's own values (slots separately) and sets flags; the
+  tick applies capacity, quickslots and healing once the game runs again, and the slot pass only when a slot value
+  or the repair option changed. No work in the listener itself.
+- **Nothing runs for the main menu's player puppet** (record `Character.Player_Puppet_Menu`): 0.1.1 applied capacity,
+  registered the quickslot listener and started its tick in the main menu.
+- Session start line now says `loaded v0.1.2`.
+
 ## 0.1.1 (unreleased)
 
 Fixes from the first in-game test (issue #17, old saves that used Cyberware-EX before, Cyberware-EX not installed).

@@ -101,8 +101,11 @@ public abstract class CPLogic {
     return backend && slotsEnabled ? 2 : 0;
   }
 
-  // Target slot count of an area for a plan; -1 = leave the area alone.
-  public static func PlanTarget(plan: Int32, vanillaCount: Int32, setting: Int32, maxCount: Int32) -> Int32 {
+  // Target size of an area's saved slot array for a plan; -1 = leave the
+  // area alone. `hidden` = record slots that stay invisible while locked
+  // (the eyes' quest-gated mask slot): the sliders count only slots the
+  // Cyberware screen draws, so the array needs `hidden` more entries (v0.1.2).
+  public static func PlanTarget(plan: Int32, vanillaCount: Int32, setting: Int32, maxCount: Int32, hidden: Int32) -> Int32 {
     if vanillaCount <= 0 {
       return -1;
     }
@@ -110,9 +113,31 @@ public abstract class CPLogic {
       return vanillaCount;
     }
     if plan == 2 {
-      return CPLogic.ClampSlotTarget(setting, vanillaCount, maxCount);
+      return CPLogic.ClampSlotTarget(setting + Max(hidden, 0), vanillaCount, maxCount);
     }
     return -1;
+  }
+
+  // What the slot pass does with an area: 0 nothing, 1 raise (Cyberware-EX),
+  // 2 shrink (own unequip + cut), -1 left alone (no target, unknown size, or
+  // a raise without Cyberware-EX).
+  public static func SlotAction(plan: Int32, target: Int32, current: Int32, backend: Bool) -> Int32 {
+    if target < 0 || current < 0 {
+      return -1;
+    }
+    if target > current {
+      return plan == 2 && backend ? 1 : -1;
+    }
+    if target < current {
+      return 2;
+    }
+    return 0;
+  }
+
+  // The main menu spawns its own player puppet (record
+  // Character.Player_Puppet_Menu); nothing may run for it (issue #20 rule).
+  public static func IsGameplayPlayer(recordIsMenuPuppet: Bool, isReplacer: Bool) -> Bool {
+    return !recordIsMenuPuppet && !isReplacer;
   }
 
   // Slots this mod may read or fill. Without Cyberware-EX every saved slot

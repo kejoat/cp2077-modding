@@ -2,9 +2,9 @@
 
 # cyberpsycho: design
 
-Status: v0.1.1 implemented (issue #17), compile-checked; v0.1.0 had a first in-game test on old saves (insta-swap and
-leftover Cyberware-EX slots failed, fixed in 0.1.1, not yet re-tested). Deviations from this design are listed in
-"Implementation notes" (v0.1.0, v0.1.1) at the end. Research date: 2026-12, against game 2.51 +
+Status: v0.1.2 implemented (issues #17, #23), compile-checked; v0.1.0 and v0.1.1 had in-game tests on old saves
+(v0.1.2 is not yet tested). Deviations from this design are listed in "Implementation notes" (v0.1.0, v0.1.1,
+v0.1.2) at the end. Research date: 2026-12, against game 2.51 +
 Phantom Liberty. **[unverified]** marks what needs a prototype or an in-game test before it is built on.
 
 ## Goal
@@ -167,7 +167,7 @@ Defaults are vanilla except where the owner's request implies otherwise (marked 
 | Slots | `slotsEnabled` | bool (needs Cyberware-EX) | | true * |
 | Slots | `slotsOS`, `slotsArms` | int | 1 .. 4 | 3 *, 2 * |
 | Slots | `slotsFrontal`, `slotsCardio`, `slotsNervous`, `slotsIntegumentary`, `slotsSkeleton` | int | 3 .. 6 | 3 |
-| Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 2 .. 5 | 2 |
+| Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 1 .. 4 (v0.1.2: drawn slots, mask slot not counted) | 2 / 1 |
 | Slots | `slotsHands` / `slotsLegs` | int | 2 .. 4 / 1 .. 4 | 2 / 1 |
 | Ripperdoc | `equipAnywhere` / `equipAnywhereInCombat` | bool | | false / false |
 | Quickslots | `quickslotsEnabled` | bool | | true * |
@@ -445,3 +445,72 @@ block) and with Cyberware-EX; the remaining errors are Codeware's known 25 and f
 7. **With Cyberware-EX (override):** repair Off or Current settings applies the sliders (raise and lower); repair
    Vanilla counts shrinks to vanilla and blocks the ripperdoc slot purchase.
 8. Debug log on: refusals and slot passes appear in the log file.
+
+## Implementation notes (v0.1.2)
+
+Prompted by the second in-game test (issue #17): Cyberware-EX 1.7.2 now installed, old save that used it before. The
+owner reported screen counts Arms 3, Nervous 4, Legs 3, Face 1 against sliders 2 / 3 / 4 / 2, while the log showed
+`slots: plan 2, nothing to repair`. And issue #23: the Mod Settings listener redid all apply work on every save of
+any mod.
+
+**Findings (Cyberware-EX source + 2.51 scripts + the 0.1.1 log).**
+
+1. **No separate Cyberware-EX state.** In override mode Cyberware-EX stores nothing per save besides the slot array
+   itself: `OverrideManager.GetOverrideState` computes `currentSlots = ArraySize(equipSlots)`, `defaultSlots` = the
+   area record's slot count, `maxSlots` from `OverrideConfig.SlotOverrides()`; on load its replaced
+   `InitializeEquipSlotsFromRecords` keeps `max(records, saved)` entries. The Cyberware screen's grid is
+   `GetPlayerAreaItems` -> `GetRawEquippedItems` -> `GetNumberOfSlots(area, true)` = the same array size, minus
+   widgets hidden by `UpdateLocked` (locked and not `visibleWhenLocked`). `CyberpsychoSlotCount` reads the same array
+   (`m_equipAreaIndexCache` index = Cyberware-EX's linear search). So raise through `CyberwareEx.UpgradeSlot` plus our
+   own shrink needs no state sync, and Cyberware-EX's `ResetSlot` (index bug, see v0.1.0 notes) stays unused.
+2. **The log shows the pass working.** 17 s after the load: `ArmsCW 3 -> 2`, `NervousSystemCW 4 -> 3`,
+   `LegsCW 3 -> 4`; every later pass: nothing to repair. The reported screen counts are exactly the pre-pass values,
+   so the screenshot predates the pass (the pass waits for 3 s in the world with no menu open; a Cyberware screen
+   opened earlier shows the old counts). `PlanTarget` never returned -1 for these areas (it does so only for a missing
+   record); the maximum came from `OverrideConfig` (Arms 4, Legs 4, Nervous 6).
+3. **Eyes: a real mismatch.** The eyes record has 2 slots; the second is the mask slot (unlock prereq on a quest fact,
+   `visibleWhenLocked = false`). Cyberware-EX's `IsSlotLocked` wrap opens only `visibleWhenLocked` slots, so it stays
+   hidden, and the slider (which counted array entries, min 2) showed one slot at "2".
+4. **Main menu.** The log shows `OnMakePlayerVisibleAfterSpawn` for the main menu's puppet (level 1, capacity 24) in
+   every game start: 0.1.1 applied capacity, registered quickslots and started its tick there.
+
+**Changes.**
+
+1. `CPLogic.PlanTarget(plan, record, setting, max, hidden)`: plan 2 = `ClampSlotTarget(setting + hidden, record,
+   max)`; `CPSlots.HiddenCount` counts record slots with an unlock prereq and `visibleWhenLocked = false` (eyes: 1).
+   Eyes slider 1 .. 4, default 1. Plan 1 (vanilla counts) is unchanged.
+2. `CPLogic.SlotAction(plan, target, current, backend)` (0 matches, 1 raise, 2 shrink, -1 left alone) drives the pass.
+   One debug line per area: record, hidden, array, Cyberware-EX `current (default, max)` via one `OverrideManager`
+   per pass (`CPSlotsBackend.Read`), drawn slots (`CyberpsychoVisibleCount`: unlocked or `visibleWhenLocked`, the
+   grid's own test), setting, target, action. A disagreement between Cyberware-EX's count and ours is logged (should
+   never happen). Raises are logged with `CPLog`; the toast counts added slots too. The maximum now comes from
+   Cyberware-EX's override state (`isOverridable`), not a separate config read.
+3. **Issue #23:** `CPSettings.Snapshot()` (all general values) and `SlotSnapshot()` (sliders, enabled, repair mode);
+   a Python test checks that every field is in exactly one of them. `OnModSettingsChange` compares both with the last
+   seen strings, stores them and sets `m_applyPending` / `m_slotsPending`; no other work, no Mod Settings writes. The
+   tick runs `TryApplyGeneral` (capacity, quickslot listener, healing) and `TryApplySlots` (unchanged gate). The load
+   path (`OnPlayerReady` -> `ApplyAll`) applies at once and records the snapshots, so the broadcast Mod Settings sends
+   right after loading is skipped.
+4. `OnPlayerReady` ignores the puppet with record `Character.Player_Puppet_Menu` (vanilla's own test in
+   `InitialStateDecisions.ToUiContext`) and replacers (`CPLogic.IsGameplayPlayer`).
+
+Compile: redscript 0.5.32: 0 errors and 0 warnings in this mod, alone and combined with all project mods (committed
+copies of loot-and-crafting, ssf, better-hacking), Codeware 1.22.0, TweakXL 1.13.0, ArchiveXL 1.29.0, Mod Settings
+0.2.38, Red File System, BreachSolverNative, each with and without Cyberware-EX 1.7.2. redscript 1.0.5: no diagnostic
+in any project file in the same four sets; the remaining ones are in Codeware (26), Mod Settings `packed.reds` (23)
+and Cyberware-EX (13). Python: 55 tests.
+
+### In-game test checklist (v0.1.2)
+
+1. Debug log on. Load the save, stay in the world about 5 s (no menu, no combat). The log has one
+   `slots: <area> record ...` line per body part; for each, `array` equals the Cyberware-EX current count, and `drawn`
+   equals the slider (eyes: one more array entry than drawn slots while the mask slot is locked).
+2. Open the Cyberware screen: per body part the number of slots equals the slider.
+3. Change one slider (e.g. Legs 4 -> 2) in the pause menu, close it: after about 3 s the log shows `shrink` for that
+   area only and a toast; cyberware from the removed slots is in the backpack. Raise it again: `raise`, toast "added".
+4. Save another mod's settings (any other mod page, Apply): the cyberpsycho log shows `settings saved, none of ours
+   changed: skipped` and no `capacity:` or `slots:` lines follow.
+5. Change a non-slot value (e.g. MaxDoc charges): `settings changed (general)`, then `applying changed settings` once
+   the menu is closed; no slot pass.
+6. Start the game to the main menu only: the log has `loaded v0.1.2` and at most `player ready ignored (main menu
+   puppet or replacer)`, no `capacity:` or `quickslot listener` lines.

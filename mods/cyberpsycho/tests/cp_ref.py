@@ -65,14 +65,28 @@ def slot_plan(repair_mode: int, slots_enabled: bool, backend: bool) -> int:
     return 2 if backend and slots_enabled else 0
 
 
-def plan_target(plan: int, vanilla_count: int, setting: int, max_count: int) -> int:
+def plan_target(plan: int, vanilla_count: int, setting: int, max_count: int, hidden: int) -> int:
     if vanilla_count <= 0:
         return -1
     if plan == 1:
         return vanilla_count
     if plan == 2:
-        return clamp_slot_target(setting, vanilla_count, max_count)
+        return clamp_slot_target(setting + max(hidden, 0), vanilla_count, max_count)
     return -1
+
+
+def slot_action(plan: int, target: int, current: int, backend: bool) -> int:
+    if target < 0 or current < 0:
+        return -1
+    if target > current:
+        return 1 if plan == 2 and backend else -1
+    if target < current:
+        return 2
+    return 0
+
+
+def is_gameplay_player(record_is_menu_puppet: bool, is_replacer: bool) -> bool:
+    return not record_is_menu_puppet and not is_replacer
 
 
 def usable_slots(size: int, record_count: int, backend: bool) -> int:

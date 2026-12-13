@@ -32,6 +32,9 @@ VANILLA_SLOTS = {"OS": 1, "Arms": 1, "Frontal": 3, "Eyes": 2, "Cardio": 3, "Nerv
                  "Integumentary": 3, "Skeleton": 3, "Hands": 2, "Legs": 1}
 CWEX_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
             "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
+# Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
+# sliders count drawn slots only (v0.1.2), so their range is shifted down by these.
+HIDDEN = {"Eyes": 1}
 
 
 def read_script(name: str) -> str:
@@ -144,14 +147,17 @@ class Slots(unittest.TestCase):
         s = settings_fields()
         for area, vanilla in VANILLA_SLOTS.items():
             f = s["slots" + area]
-            self.assertEqual(int(f["ModSettings.min"]), vanilla, area)
-            self.assertLessEqual(int(f["ModSettings.max"]), CWEX_MAX[area], area)
+            hidden = HIDDEN.get(area, 0)
+            self.assertEqual(int(f["ModSettings.min"]), vanilla - hidden, area)
+            self.assertLessEqual(int(f["ModSettings.max"]), CWEX_MAX[area] - hidden, area)
+            # the slider minimum is exactly the vanilla array, never more
+            self.assertEqual(R.plan_target(2, vanilla, int(f["ModSettings.min"]), CWEX_MAX[area], hidden), vanilla)
         # decision 1: OS 3, Arms 2, rest vanilla
         self.assertEqual(s["slotsOS"]["default"], "3")
         self.assertEqual(s["slotsArms"]["default"], "2")
         for area, vanilla in VANILLA_SLOTS.items():
             if area not in ("OS", "Arms"):
-                self.assertEqual(int(s["slots" + area]["default"]), vanilla, area)
+                self.assertEqual(int(s["slots" + area]["default"]), vanilla - HIDDEN.get(area, 0), area)
 
     def test_every_slider_is_applied(self):
         text = read_script("Slots.reds")
@@ -208,11 +214,56 @@ class SlotRepair(unittest.TestCase):
                 self.assertEqual(R.slot_plan(mode, enabled, False), 1)
 
     def test_plan_target(self):
-        self.assertEqual(R.plan_target(0, 1, 3, 4), -1)
-        self.assertEqual(R.plan_target(1, 1, 3, 4), 1)
-        self.assertEqual(R.plan_target(2, 1, 3, 4), 3)
-        self.assertEqual(R.plan_target(2, 2, 0, 2), 2)  # immune system: no slider, stays vanilla
-        self.assertEqual(R.plan_target(1, 0, 3, 4), -1)  # missing record: never shrink to 0
+        self.assertEqual(R.plan_target(0, 1, 3, 4, 0), -1)
+        self.assertEqual(R.plan_target(1, 1, 3, 4, 0), 1)
+        self.assertEqual(R.plan_target(2, 1, 3, 4, 0), 3)
+        self.assertEqual(R.plan_target(2, 2, 0, 2, 0), 2)  # immune system: no slider, stays vanilla
+        self.assertEqual(R.plan_target(1, 0, 3, 4, 0), -1)  # missing record: never shrink to 0
+        # eyes: record 2 incl. the hidden mask slot; the slider counts drawn slots
+        self.assertEqual(R.plan_target(2, 2, 1, 5, 1), 2)
+        self.assertEqual(R.plan_target(2, 2, 2, 5, 1), 3)
+        self.assertEqual(R.plan_target(2, 2, 4, 5, 1), 5)
+        self.assertEqual(R.plan_target(2, 2, 9, 5, 1), 5)
+        self.assertEqual(R.plan_target(1, 2, 4, 5, 1), 2)  # vanilla repair ignores the slider
+
+    def test_slot_action(self):
+        self.assertEqual(R.slot_action(2, 3, 2, True), 1)
+        self.assertEqual(R.slot_action(2, 3, 2, False), -1)  # no raise without Cyberware-EX
+        self.assertEqual(R.slot_action(1, 3, 2, True), -1)  # vanilla plan never raises
+        self.assertEqual(R.slot_action(1, 1, 3, False), 2)
+        self.assertEqual(R.slot_action(2, 2, 2, True), 0)
+        self.assertEqual(R.slot_action(2, -1, 2, True), -1)
+        self.assertEqual(R.slot_action(2, 2, -1, True), -1)
+
+    def test_owner_case_cwex_save_matches_log(self):
+        """Issue #17 (2026-12-13): old Cyberware-EX save, Cyberware-EX 1.7.2 installed, sliders Arms 2,
+        Nervous 3, Legs 4, Eyes 2. Saved arrays before the pass: Arms 3, Nervous 4, Legs 3, Eyes 2
+        (what the screen showed). The 0.1.1 log: Arms 3 -> 2, Nervous 4 -> 3, Legs 3 -> 4; eyes stayed at
+        2 (one drawn: the mask slot is hidden). 0.1.2 counts drawn slots, so eyes go to 3 (2 drawn)."""
+        rec = {"Arms": 1, "Nervous": 3, "Legs": 1, "Eyes": 2}
+        setting = {"Arms": 2, "Nervous": 3, "Legs": 4, "Eyes": 2}
+        before = {"Arms": 3, "Nervous": 4, "Legs": 3, "Eyes": 2}
+        want = {"Arms": (2, 2), "Nervous": (3, 2), "Legs": (4, 1), "Eyes": (3, 1)}
+        for area, (target_want, action_want) in want.items():
+            hidden = HIDDEN.get(area, 0)
+            target = R.plan_target(2, rec[area], setting[area], CWEX_MAX[area], hidden)
+            self.assertEqual(target, target_want, area)
+            self.assertEqual(R.slot_action(2, target, before[area], True), action_want, area)
+            # drawn slots after the pass == slider
+            self.assertEqual(target - hidden, setting[area], area)
+            # second pass: nothing to do
+            self.assertEqual(R.slot_action(2, R.plan_target(2, rec[area], setting[area], CWEX_MAX[area], hidden),
+                                           target, True), 0, area)
+
+    def test_menu_puppet_is_ignored(self):
+        self.assertTrue(R.is_gameplay_player(False, False))
+        self.assertFalse(R.is_gameplay_player(True, False))
+        self.assertFalse(R.is_gameplay_player(False, True))
+        system = read_script("System.reds")
+        ready = system[system.index("public func OnPlayerReady"):]
+        ready = ready[:ready.index("\n  }\n")]
+        self.assertIn('t"Character.Player_Puppet_Menu"', ready)
+        self.assertLess(ready.index("IsGameplayPlayer"), ready.index("this.m_player = player"))
 
     def test_usable_slots_and_orphans(self):
         self.assertEqual(R.usable_slots(4, 1, False), 1)
@@ -302,6 +353,13 @@ class SlotRepair(unittest.TestCase):
         self.assertNotIn("CPSlots.Run", cb)
         self.assertNotIn("TryApplySlots", cb)
         self.assertIn("m_inSettingsChange", cb)  # re-entrancy guard
+        # issue #23: the listener only compares snapshots and sets flags; no apply work in it
+        for call in ("ApplyAll", "ApplyGeneral", "m_capacity", "m_healing", "UpdateQuickslots", "CPToast",
+                     "GetPlayer", "EquipmentSystem"):
+            self.assertNotIn(call, cb, call)
+        self.assertIn("this.m_settings.Snapshot()", cb)
+        self.assertIn("this.m_settings.SlotSnapshot()", cb)
+        self.assertIn("TryApplyGeneral", system[system.index("public func OnTick"):])
         apply_all = system[system.index("public func ApplyAll"):]
         apply_all = apply_all[:apply_all.index("\n  }\n")]
         self.assertNotIn("TryApplySlots", apply_all)
@@ -310,6 +368,41 @@ class SlotRepair(unittest.TestCase):
             text = read_script(name)
             for call in ("AcceptChanges", "RejectChanges", "RestoreDefaults"):
                 self.assertNotIn(call, text, name)
+
+    def test_snapshots_cover_every_setting_once(self):
+        text = read_script("Settings.reds")
+        fields = re.findall(r"^\s*public let (\w+):", text, re.M)
+        self.assertGreater(len(fields), 50)
+
+        def body(name):
+            b = text[text.index("public func " + name + "() -> String"):]
+            return b[:b.index("\n  }\n")]
+
+        snap, slot_snap = body("Snapshot"), body("SlotSnapshot")
+        for field in fields:
+            n_general = len(re.findall(r"this\." + field + r"\b", snap))
+            n_slots = len(re.findall(r"this\." + field + r"\b", slot_snap))
+            self.assertEqual(n_general + n_slots, 1, field)
+            if field.startswith("slots") or field == "slotRepair":
+                self.assertEqual(n_slots, 1, field)
+
+    def test_listener_skip_model(self):
+        """Model of OnModSettingsChange + tick: another mod's save changes nothing of ours -> no work."""
+        state = {"own": "a", "slots": "s", "apply": False, "slots_pending": False}
+
+        def listener(own, slots):
+            own_changed, slots_changed = own != state["own"], slots != state["slots"]
+            state["own"], state["slots"] = own, slots
+            state["apply"] |= own_changed
+            state["slots_pending"] |= slots_changed
+
+        listener("a", "s")  # other mod saved
+        self.assertEqual((state["apply"], state["slots_pending"]), (False, False))
+        listener("b", "s")  # our general value changed
+        self.assertEqual((state["apply"], state["slots_pending"]), (True, False))
+        state["apply"] = False  # tick applied
+        listener("b", "t")  # our slider changed
+        self.assertEqual((state["apply"], state["slots_pending"]), (False, True))
 
     def test_insta_swap_does_not_depend_on_vendor_panel(self):
         text = read_script("Anywhere.reds")

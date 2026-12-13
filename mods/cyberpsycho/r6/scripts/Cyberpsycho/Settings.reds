@@ -101,11 +101,11 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Eyes")
-  @runtimeProperty("ModSettings.description", "Vanilla: 2 (the second is the mask slot).")
-  @runtimeProperty("ModSettings.min", "2")
-  @runtimeProperty("ModSettings.max", "5")
+  @runtimeProperty("ModSettings.description", "Vanilla: 1. Counts the slots the Cyberware screen shows. The mask slot (hidden until a quest unlocks it) is not counted and always stays.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "4")
   @runtimeProperty("ModSettings.step", "1")
-  public let slotsEyes: Int32 = 2;
+  public let slotsEyes: Int32 = 1;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
@@ -572,6 +572,43 @@ public class CPSettings {
     CPUnregisterSettings(this);
   }
 
+  // Snapshots of this mod's own values (issue #23): Mod Settings calls every
+  // mod's change listener whenever any mod saves, so the listener compares
+  // these and only flags work when something of ours changed. Every field
+  // above is in exactly one of the two (checked by the Python tests).
+  public func SlotSnapshot() -> String {
+    return CPSnapB(this.slotsEnabled) + CPSnapI(this.slotsOS) + CPSnapI(this.slotsArms)
+      + CPSnapI(this.slotsFrontal) + CPSnapI(this.slotsEyes) + CPSnapI(this.slotsCardio)
+      + CPSnapI(this.slotsNervous) + CPSnapI(this.slotsIntegumentary) + CPSnapI(this.slotsSkeleton)
+      + CPSnapI(this.slotsHands) + CPSnapI(this.slotsLegs) + CPSnapI(EnumInt(this.slotRepair));
+  }
+
+  public func Snapshot() -> String {
+    let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
+      + CPSnapI(this.capacityBonus) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapB(this.quickslotMessages);
+    s += CPSnapI(EnumInt(this.slot1Content)) + CPSnapI(EnumInt(this.cyberpsychoQS1Key))
+      + CPSnapI(EnumInt(this.slot2Content)) + CPSnapI(EnumInt(this.cyberpsychoQS2Key))
+      + CPSnapI(EnumInt(this.slot3Content)) + CPSnapI(EnumInt(this.cyberpsychoQS3Key))
+      + CPSnapI(EnumInt(this.slot4Content)) + CPSnapI(EnumInt(this.cyberpsychoQS4Key))
+      + CPSnapI(EnumInt(this.slot5Content)) + CPSnapI(EnumInt(this.cyberpsychoQS5Key))
+      + CPSnapI(EnumInt(this.slot6Content)) + CPSnapI(EnumInt(this.cyberpsychoQS6Key))
+      + CPSnapI(EnumInt(this.slot7Content)) + CPSnapI(EnumInt(this.cyberpsychoQS7Key))
+      + CPSnapI(EnumInt(this.slot8Content)) + CPSnapI(EnumInt(this.cyberpsychoQS8Key));
+    s += CPSnapB(this.healRestorePrevious) + CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
+      + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
+      + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)
+      + CPSnapI(this.bounceBackCharges) + CPSnapF(this.bounceBackRecharge)
+      + CPSnapI(this.bloodPumpCharges) + CPSnapF(this.bloodPumpRecharge);
+    s += CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
+      + CPSnapF(this.berserkMinInterval) + CPSnapB(this.overclockOnDeniedHack) + CPSnapB(this.overclockOnRamLow)
+      + CPSnapI(this.overclockRamBelow) + CPSnapI(this.overclockMinHealth) + CPSnapI(this.overclockRearmRamAbove)
+      + CPSnapB(this.overclockOnCrowd) + CPSnapI(this.overclockCrowdRamBelow) + CPSnapI(this.overclockCrowdEnemies)
+      + CPSnapB(this.overclockAutoCancel) + CPSnapI(this.overclockCancelBelowHealth)
+      + CPSnapF(this.overclockMinInterval) + CPSnapB(this.debugLog);
+    return s;
+  }
+
   public func SlotContent(index: Int32) -> CPSlotContent {
     switch index {
       case 0: return this.slot1Content;
@@ -608,6 +645,18 @@ public class CPSettings {
       default: return 28.0;
     }
   }
+}
+
+public func CPSnapB(v: Bool) -> String {
+  return v ? "1," : "0,";
+}
+
+public func CPSnapI(v: Int32) -> String {
+  return IntToString(v) + ",";
+}
+
+public func CPSnapF(v: Float) -> String {
+  return FloatToString(v) + ",";
 }
 
 // Mod Settings is optional: these compile to no-ops without it.

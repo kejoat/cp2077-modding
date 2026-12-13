@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // One scriptable system per game session. It owns the settings, listens for
-// Mod Settings changes, re-applies capacity and slots, owns the quickslot
-// input listener and runs a 0.25 s tick for healing charges, deferred slot
-// changes and the automatic triggers.
+// Mod Settings changes (only flags work when our own values changed, issue
+// #23), re-applies capacity and slots, owns the quickslot input listener and
+// runs a 0.25 s tick for deferred settings and slot changes, healing charges
+// and the automatic triggers. Nothing runs for the main menu's puppet.
 
 module Cyberpsycho
 
@@ -32,6 +33,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_readyAt: Float;
   private let m_inSettingsChange: Bool;
   private let m_inSlotWork: Bool;
+  // Issue #23: last seen values of our own settings and the deferred apply.
+  private let m_ownSnapshot: String;
+  private let m_slotSnapshot: String;
+  private let m_applyPending: Bool;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
     return GameInstance
@@ -45,7 +50,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.1 (session start)");
+    CPDebug(this.m_settings, "loaded v0.1.2 (session start)");
   }
 
   public func OnDetach() {
@@ -82,24 +87,48 @@ public class CyberpsychoSystem extends ScriptableSystem {
     return EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
   }
 
-  // Mod Settings callback (by name), after the user applied changes. Runs
-  // inside the settings menu: capacity, quickslots and healing are applied
-  // at once (no Mod Settings writes); slot changes only set a flag for the
-  // tick, which runs them once the menu is closed. Guarded against
-  // re-entrancy.
+  // Mod Settings callback (by name). Mod Settings calls it synchronously for
+  // every save of any mod (issue #23), inside the settings menu. It only
+  // compares snapshots of our own values and sets flags; the tick does the
+  // work once the game runs again (capacity, quickslots, healing) or, for
+  // slots, once no menu is open. No Mod Settings writes, no game-state calls
+  // (only a debug log line).
+  // Guarded against re-entrancy.
   public func OnModSettingsChange() -> Void {
-    if this.m_inSettingsChange {
+    if this.m_inSettingsChange || !IsDefined(this.m_settings) {
       return;
     }
     this.m_inSettingsChange = true;
-    CPDebug(this.m_settings, "settings changed");
-    this.ApplyAll();
+    let own: String = this.m_settings.Snapshot();
+    let slots: String = this.m_settings.SlotSnapshot();
+    let ownChanged: Bool = NotEquals(own, this.m_ownSnapshot);
+    let slotsChanged: Bool = NotEquals(slots, this.m_slotSnapshot);
+    this.m_ownSnapshot = own;
+    this.m_slotSnapshot = slots;
+    if ownChanged {
+      this.m_applyPending = true;
+    }
+    if slotsChanged {
+      this.m_slotsPending = true;
+    }
+    if ownChanged || slotsChanged {
+      CPDebug(this.m_settings, "settings changed (" + (ownChanged ? "general" : "") + (ownChanged && slotsChanged ? " + " : "")
+        + (slotsChanged ? "slots" : "") + "), applied on the next tick");
+    } else {
+      CPDebug(this.m_settings, "settings saved, none of ours changed: skipped");
+    }
     this.m_inSettingsChange = false;
   }
 
-  // Called once the player is in the world (new game or loaded save).
+  // Called once the player is in the world (new game or loaded save). The
+  // main menu has its own player puppet; it is ignored (nothing runs in the
+  // main menu).
   public func OnPlayerReady(player: ref<PlayerPuppet>) {
-    if !IsDefined(player) || player.IsReplacer() {
+    if !IsDefined(player) {
+      return;
+    }
+    if !CPLogic.IsGameplayPlayer(player.GetRecordID() == t"Character.Player_Puppet_Menu", player.IsReplacer()) {
+      CPDebug(this.m_settings, "player ready ignored (main menu puppet or replacer)");
       return;
     }
     this.m_player = player;
@@ -109,15 +138,35 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.StartTick();
   }
 
+  // Load path: everything at once (not called from the settings listener).
   public func ApplyAll() {
     let player: ref<PlayerPuppet> = this.m_player;
-    if !IsDefined(player) {
+    if !IsDefined(player) || !IsDefined(this.m_settings) {
       return;
     }
-    this.m_capacity.Apply(player, this.m_settings);
+    this.m_ownSnapshot = this.m_settings.Snapshot();
+    this.m_slotSnapshot = this.m_settings.SlotSnapshot();
+    this.m_applyPending = false;
+    this.ApplyGeneral(player);
     this.m_slotsPending = true;
+  }
+
+  // Capacity, quickslot listener, healing charges.
+  private func ApplyGeneral(player: ref<PlayerPuppet>) {
+    this.m_capacity.Apply(player, this.m_settings);
     this.UpdateQuickslots();
     this.m_healing.OnSettingsChanged(player, this.m_settings);
+  }
+
+  // Deferred apply after a settings change of ours (from the tick).
+  private func TryApplyGeneral() {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !this.m_applyPending || !IsDefined(player) || !IsDefined(this.m_settings) {
+      return;
+    }
+    this.m_applyPending = false;
+    CPDebug(this.m_settings, "applying changed settings");
+    this.ApplyGeneral(player);
   }
 
   // Slot changes and the slot repair run only from the tick: player in the
@@ -175,6 +224,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_lastTick = now;
     let player: ref<PlayerPuppet> = this.m_player;
     if IsDefined(player) && player.IsAttached() {
+      this.TryApplyGeneral();
       this.TryApplySlots();
       this.m_healing.Tick(player, this.m_settings, now, dt);
       this.m_auto.Tick(player, this.m_settings, now);

@@ -24,6 +24,11 @@
 //   their slot and are reported.
 // What runs is CPLogic.SlotPlan: the repair option, else the sliders (with
 // Cyberware-EX), else nothing. Repairing a clean save changes nothing.
+// v0.1.2: in override mode Cyberware-EX keeps no slot state of its own; its
+// OverrideManager, the Cyberware screen (GetNumberOfSlots(area, true)) and
+// this file all read the size of the saved array, so raising through its
+// UpgradeSlot and shrinking here need no sync. The sliders count drawn
+// slots: record slots hidden while locked (the eyes' mask slot) come on top.
 
 module Cyberpsycho
 
@@ -129,8 +134,33 @@ public abstract class CPSlots {
     return CPLogic.IsOrphanSlot(index, CPSlots.VanillaCount(area), CPSlotsBackend.IsAvailable());
   }
 
+  // Record slots that the Cyberware screen does not draw while they are
+  // locked: an unlock prereq and visibleWhenLocked = false. In 2.51 that is
+  // the eyes' mask slot (quest fact). Cyberware-EX opens only slots with
+  // visibleWhenLocked, so these stay hidden; the sliders do not count them.
+  public static func HiddenCount(area: gamedataEquipmentArea) -> Int32 {
+    let record: ref<EquipmentArea_Record> = TweakDBInterface.GetEquipmentAreaRecord(TDBID.Create("EquipmentArea." + ToString(area)));
+    if !IsDefined(record) {
+      return 0;
+    }
+    let n: Int32 = record.GetEquipSlotsCount();
+    let hidden: Int32 = 0;
+    let i: Int32 = 0;
+    while i < n {
+      let slot: wref<EquipSlot_Record> = record.GetEquipSlotsItem(i);
+      if IsDefined(slot) && IsDefined(slot.UnlockPrereqRecord()) && !slot.VisibleWhenLocked() {
+        hidden += 1;
+      }
+      i += 1;
+    }
+    return hidden;
+  }
+
   // One pass over all areas. Idempotent: a save that already matches the
-  // plan is left alone (no toast, one debug line).
+  // plan is left alone (no toast). With Debug log on, one line per area:
+  // record count, hidden slots, the saved array (what this mod, the
+  // Cyberware screen and Cyberware-EX all read), Cyberware-EX's own view,
+  // drawn slots, setting, target and the action.
   public static func Run(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
     if !IsDefined(player) || !IsDefined(s) {
       return;
@@ -145,52 +175,96 @@ public abstract class CPSlots {
     if !IsDefined(data) {
       return;
     }
+    let areas: array<gamedataEquipmentArea> = CPSlots.Areas();
+    let cwex: array<ref<CPCwexArea>> = CPSlotsBackend.Read(player, areas);
     let moved: Int32 = 0;
     let forced: Int32 = 0;
     let blocked: Int32 = 0;
     let removed: Int32 = 0;
+    let added: Int32 = 0;
     let blockedArea: String = "";
-    for area in CPSlots.Areas() {
+    let k: Int32 = 0;
+    while k < ArraySize(areas) {
+      let area: gamedataEquipmentArea = areas[k];
       let vanilla: Int32 = CPSlots.VanillaCount(area);
-      let maxCount: Int32 = CPSlotsBackend.MaxCount(area, vanilla);
-      let target: Int32 = CPLogic.PlanTarget(plan, vanilla, CPSlots.Setting(s, area), maxCount);
-      let current: Int32 = data.CyberpsychoSlotCount(area);
-      if target >= 0 && current >= 0 {
-        if target > current {
-          if plan == 2 && backend {
-            CPSlotsBackend.Raise(player, area, target - current);
-            CPDebug(s, "slots: " + ToString(area) + " " + IntToString(current) + " -> "
-              + IntToString(data.CyberpsychoSlotCount(area)));
-          }
-        } else if target < current {
-          let result: ref<CPShrinkResult> = data.CyberpsychoShrinkArea(area, target);
-          moved += result.moved;
-          forced += result.forced;
-          blocked += result.blocked;
-          removed += result.oldSize - result.newSize;
-          if result.blocked > 0 {
-            blockedArea = CPSlots.AreaName(area);
-          }
-          CPLog("slot repair: " + ToString(area) + " (record " + IntToString(vanilla) + ", target "
-            + IntToString(target) + ") " + IntToString(result.oldSize) + " -> " + IntToString(result.newSize)
-            + " slots, moved " + IntToString(result.moved) + " (detached by hand " + IntToString(result.forced)
-            + "), locked " + IntToString(result.blocked));
-        }
+      let hidden: Int32 = CPSlots.HiddenCount(area);
+      let ext: ref<CPCwexArea>;
+      if k < ArraySize(cwex) {
+        ext = cwex[k];
       }
+      let maxCount: Int32 = vanilla;
+      if IsDefined(ext) && ext.overridable {
+        maxCount = ext.maxSlots;
+      }
+      let setting: Int32 = CPSlots.Setting(s, area);
+      let target: Int32 = CPLogic.PlanTarget(plan, vanilla, setting, maxCount, hidden);
+      let current: Int32 = data.CyberpsychoSlotCount(area);
+      let action: Int32 = CPLogic.SlotAction(plan, target, current, backend);
+      CPDebug(s, "slots: " + ToString(area) + " record " + IntToString(vanilla) + " (hidden " + IntToString(hidden)
+        + "), array " + IntToString(current) + ", Cyberware-EX " + CPSlotsBackend.Describe(ext)
+        + ", drawn " + IntToString(data.CyberpsychoVisibleCount(area)) + ", setting " + IntToString(setting)
+        + " -> target " + IntToString(target) + ": " + CPSlots.ActionName(action));
+      if IsDefined(ext) && ext.currentSlots >= 0 && ext.currentSlots != current {
+        CPLog("slots: " + ToString(area) + " Cyberware-EX reads " + IntToString(ext.currentSlots)
+          + " slots, this mod " + IntToString(current) + " (unexpected: both read the saved array)");
+      }
+      if action == 1 {
+        CPSlotsBackend.Raise(player, area, target - current);
+        let now: Int32 = data.CyberpsychoSlotCount(area);
+        added += Max(now - current, 0);
+        CPLog("slots: " + ToString(area) + " raised through Cyberware-EX " + IntToString(current) + " -> "
+          + IntToString(now) + " (target " + IntToString(target) + "), drawn "
+          + IntToString(data.CyberpsychoVisibleCount(area)));
+      } else if action == 2 {
+        let result: ref<CPShrinkResult> = data.CyberpsychoShrinkArea(area, target);
+        moved += result.moved;
+        forced += result.forced;
+        blocked += result.blocked;
+        removed += result.oldSize - result.newSize;
+        if result.blocked > 0 {
+          blockedArea = CPSlots.AreaName(area);
+        }
+        CPLog("slot repair: " + ToString(area) + " (record " + IntToString(vanilla) + ", target "
+          + IntToString(target) + ") " + IntToString(result.oldSize) + " -> " + IntToString(result.newSize)
+          + " slots, moved " + IntToString(result.moved) + " (detached by hand " + IntToString(result.forced)
+          + "), locked " + IntToString(result.blocked) + ", drawn " + IntToString(data.CyberpsychoVisibleCount(area)));
+      }
+      k += 1;
     }
-    if removed > 0 || moved > 0 || blocked > 0 {
-      CPLog("slot repair done: plan " + IntToString(plan) + ", removed " + IntToString(removed) + " slots, moved "
-        + IntToString(moved) + " cyberware to the inventory, " + IntToString(blocked) + " locked");
-      let msg: String = "slots repaired: " + IntToString(removed) + " removed, "
+    if added > 0 || removed > 0 || moved > 0 || blocked > 0 {
+      CPLog("slot pass done: plan " + IntToString(plan) + ", added " + IntToString(added) + ", removed "
+        + IntToString(removed) + " slots, moved " + IntToString(moved) + " cyberware to the inventory, "
+        + IntToString(blocked) + " locked");
+      let msg: String = "slots set: " + IntToString(added) + " added, " + IntToString(removed) + " removed, "
         + IntToString(moved) + " cyberware moved to the inventory";
       if blocked > 0 {
         msg += ", " + IntToString(blocked) + " locked kept (" + blockedArea + ")";
       }
       CPToast(player.GetGame(), msg);
     } else {
-      CPDebug(s, "slots: plan " + IntToString(plan) + ", nothing to repair");
+      CPDebug(s, "slots: plan " + IntToString(plan) + ", every body part matches");
     }
   }
+
+  public static func ActionName(action: Int32) -> String {
+    switch action {
+      case 0: return "matches";
+      case 1: return "raise";
+      case 2: return "shrink";
+      default: return "left alone";
+    }
+  }
+}
+
+// Cyberware-EX's view of one area (OverrideManager.GetOverrideState); only
+// created when Cyberware-EX is installed. defaultSlots/maxSlots are valid
+// only when overridable. (0.5.32 accepts only constant initializers, so no
+// -1 here; currentSlots is always set.)
+public class CPCwexArea {
+  public let currentSlots: Int32;
+  public let defaultSlots: Int32;
+  public let maxSlots: Int32;
+  public let overridable: Bool;
 }
 
 @addMethod(EquipmentSystemPlayerData)
@@ -200,6 +274,23 @@ public func CyberpsychoSlotCount(areaType: gamedataEquipmentArea) -> Int32 {
     return -1;
   }
   return ArraySize(this.m_equipment.equipAreas[idx].equipSlots);
+}
+
+// Slots the Cyberware screen draws: unlocked or visible while locked (the
+// same test as the grid; Cyberware-EX's IsSlotLocked wrap applies).
+@addMethod(EquipmentSystemPlayerData)
+public func CyberpsychoVisibleCount(areaType: gamedataEquipmentArea) -> Int32 {
+  let size: Int32 = this.CyberpsychoSlotCount(areaType);
+  let n: Int32 = 0;
+  let i: Int32 = 0;
+  while i < size {
+    let visibleWhenLocked: Bool = false;
+    if !this.IsSlotLocked(areaType, i, visibleWhenLocked) || visibleWhenLocked {
+      n += 1;
+    }
+    i += 1;
+  }
+  return n;
 }
 
 // Lowering: unequip from the top down, then cut the array above the last
@@ -352,15 +443,49 @@ public abstract class CPSlotsBackend {
     return IsOverrideMode();
   }
 
-  public static func MaxCount(area: gamedataEquipmentArea, vanilla: Int32) -> Int32 {
-    for o in OverrideConfig.SlotOverrides() {
-      if Equals(o.areaType, area) {
-        return o.maxSlots;
-      }
+  // One OverrideManager for the whole pass. In override mode Cyberware-EX
+  // keeps no state of its own: currentSlots is the size of the saved slot
+  // array, defaultSlots the record count, maxSlots its config maximum.
+  public static func Read(player: ref<PlayerPuppet>, areas: array<gamedataEquipmentArea>) -> array<ref<CPCwexArea>> {
+    let result: array<ref<CPCwexArea>>;
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) {
+      return result;
     }
-    return vanilla;
+    let manager: ref<OverrideManager> = new OverrideManager();
+    manager.Initialize(data);
+    let i: Int32 = 0;
+    while i < ArraySize(areas) {
+      let state: ref<OverrideState> = manager.GetOverrideState(areas[i]);
+      let info: ref<CPCwexArea> = new CPCwexArea();
+      info.currentSlots = -1;
+      if IsDefined(state) {
+        info.currentSlots = state.currentSlots;
+        info.overridable = state.isOverridable;
+        if state.isOverridable {
+          info.defaultSlots = state.defaultSlots;
+          info.maxSlots = state.maxSlots;
+        }
+      }
+      ArrayPush(result, info);
+      i += 1;
+    }
+    return result;
   }
 
+  public static func Describe(info: ref<CPCwexArea>) -> String {
+    if !IsDefined(info) {
+      return "n/a";
+    }
+    if !info.overridable {
+      return IntToString(info.currentSlots) + " (not overridable)";
+    }
+    return IntToString(info.currentSlots) + " (default " + IntToString(info.defaultSlots) + ", max "
+      + IntToString(info.maxSlots) + ")";
+  }
+
+  // Free upgrade through Cyberware-EX's facade (one OverrideManager.UpgradeSlot
+  // per slot; it stops at its maximum).
   public static func Raise(player: ref<PlayerPuppet>, area: gamedataEquipmentArea, count: Int32) {
     if count > 0 {
       CyberwareEx.UpgradeSlot(player.GetGame(), area, count);
@@ -374,8 +499,13 @@ public abstract class CPSlotsBackend {
     return false;
   }
 
-  public static func MaxCount(area: gamedataEquipmentArea, vanilla: Int32) -> Int32 {
-    return vanilla;
+  public static func Read(player: ref<PlayerPuppet>, areas: array<gamedataEquipmentArea>) -> array<ref<CPCwexArea>> {
+    let result: array<ref<CPCwexArea>>;
+    return result;
+  }
+
+  public static func Describe(info: ref<CPCwexArea>) -> String {
+    return "not installed";
   }
 
   public static func Raise(player: ref<PlayerPuppet>, area: gamedataEquipmentArea, count: Int32) {}
