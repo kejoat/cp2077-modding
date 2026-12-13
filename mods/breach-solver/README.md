@@ -34,7 +34,7 @@ calls reach the plugin (checked in the game's main menu; see Troubleshooting).
 | What | Minimum | Notes |
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
 | BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
