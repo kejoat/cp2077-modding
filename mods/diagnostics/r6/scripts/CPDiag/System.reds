@@ -53,8 +53,9 @@ public class CPDiagStaminaListener extends ScriptStatPoolsListener {
   public let system: wref<CPDiagSystem>;
 
   public func OnStatPoolValueChanged(oldValue: Float, newValue: Float, percToPoints: Float) {
-    if IsDefined(this.system) {
-      this.system.OnStamina(newValue);
+    if IsDefined(this.system) && this.system.IsTracing() {
+      let none: EntityID;
+      CPDiagHand(this.system, CPDiagHandOp.Stamina, none, 0.0, newValue, "");
     }
   }
 }
@@ -131,6 +132,52 @@ public class CPDiagWatcher {
   protected cb func OnQuickhackPanel(value: Bool) -> Bool {
     this.RecordBool("UI_QuickSlotsData.quickhackPanelOpen", value);
   }
+}
+
+// Thread safety (0.1.1, issue #19): status effect events, stat pool listeners
+// and blackboard callbacks may run on the game's worker threads, several at
+// once, and other mods' notes come from their hooks. Two threads writing the
+// ring buffer (strings) at once can corrupt the game's heap. So Record only
+// posts a DelaySystem callback of its own (a new object per line, nothing
+// shared) with the time and the text; the ring and the file are written in
+// those callbacks, one after the other. The player's spawn and detach and the
+// stamina value are handed over the same way.
+enum CPDiagHandOp {
+  Record = 0,
+  Stamina = 1,
+  PlayerReady = 2,
+  PlayerDetach = 3,
+}
+
+public class CPDiagHandoffCallback extends DelayCallback {
+  public let system: wref<CPDiagSystem>;
+  public let op: CPDiagHandOp;
+  public let id: EntityID;
+  public let time: Float;
+  public let value: Float;
+  public let text: String;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.RunHandoff(this);
+    }
+  }
+}
+
+// Hook side: one new callback per event, handed to the (native) delay system.
+public func CPDiagHand(system: ref<CPDiagSystem>, op: CPDiagHandOp, id: EntityID, time: Float, value: Float,
+    text: String) {
+  if !IsDefined(system) {
+    return;
+  }
+  let hand: ref<CPDiagHandoffCallback> = new CPDiagHandoffCallback();
+  hand.system = system;
+  hand.op = op;
+  hand.id = id;
+  hand.time = time;
+  hand.value = value;
+  hand.text = text;
+  GameInstance.GetDelaySystem(system.GetGameInstance()).DelayCallbackNextFrame(hand);
 }
 
 // One pending time-dilation check at a time; a stale generation ends the chain.
@@ -236,10 +283,35 @@ public class CPDiagSystem extends ScriptableSystem {
     }
   }
 
-  public func OnPlayerDetach(player: ref<PlayerPuppet>) {
-    if IsDefined(this.m_player) && this.m_player == player {
+  // From the PlayerPuppet wrap, through the hand-over (next frame): `id` is
+  // the detached player; a player that is gone by now counts as that one.
+  public func OnPlayerDetach(id: EntityID) {
+    if !IsDefined(this.m_player) || this.m_player.GetEntityID() == id {
       this.Stop("player detached");
       this.m_player = null;
+    }
+  }
+
+  // Hand-over callbacks (delay system update, game thread).
+  public func RunHandoff(hand: ref<CPDiagHandoffCallback>) {
+    switch hand.op {
+      case CPDiagHandOp.Record:
+        this.RecordAt(hand.time, hand.text);
+        break;
+      case CPDiagHandOp.Stamina:
+        this.OnStamina(hand.value);
+        break;
+      case CPDiagHandOp.PlayerReady:
+        let player: ref<PlayerPuppet> = GameInstance.FindEntityByID(this.GetGameInstance(), hand.id) as PlayerPuppet;
+        if IsDefined(player) {
+          this.OnPlayerReady(player);
+        }
+        break;
+      case CPDiagHandOp.PlayerDetach:
+        this.OnPlayerDetach(hand.id);
+        break;
+      default:
+        break;
     }
   }
 
@@ -265,7 +337,7 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_moveX = 0.0;
     this.m_moveY = 0.0;
     this.m_staminaBand = -1;
-    this.WriteNow("=== input trace on (diagnostics 0.1.0)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
+    this.WriteNow("=== input trace on (diagnostics 0.1.1)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
 
     this.m_input = new CPDiagInputListener();
     this.m_input.system = this;
@@ -395,12 +467,20 @@ public class CPDiagSystem extends ScriptableSystem {
     CPDiagWriteLine("[t=" + FloatToStringPrec(this.Now(), 3) + "] " + text);
   }
 
-  // One trace event: into the ring, and into the file within the rate limit.
+  // One trace event, from any thread: only handed over with its time (0.1.1).
   public func Record(text: String) {
     if !this.m_active {
       return;
     }
-    let now: Float = this.Now();
+    let none: EntityID;
+    CPDiagHand(this, CPDiagHandOp.Record, none, this.Now(), 0.0, text);
+  }
+
+  // Hand-over side: into the ring, and into the file within the rate limit.
+  private func RecordAt(now: Float, text: String) {
+    if !this.m_active {
+      return;
+    }
     this.m_ring.Push(now, text);
     let dropped: Int32 = this.m_rate.Roll(now);
     if dropped > 0 {
@@ -470,6 +550,7 @@ public class CPDiagSystem extends ScriptableSystem {
     this.Record("input " + NameToString(name) + " " + kind + note);
   }
 
+  // From the stamina pool listener, through the hand-over (next frame).
   public func OnStamina(percent: Float) {
     if !this.m_active {
       return;

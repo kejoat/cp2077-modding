@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.1.1 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- Status effect events, the stamina pool listener, the blackboard callbacks and other mods' notes may run on worker
+  threads; all of them wrote the ring buffer (strings) and the rate limiter at once. `Record` now only posts a
+  callback with the time and the text, and the ring and the file are written there, one after the other (lines keep
+  the time of the event). The player's spawn and detach events and the stamina value are handed over the same way.
+- New `tests/test_thread_audit.py`. The trace start line says `diagnostics 0.1.1`.
+
 ## 0.1.0 (unreleased)
 
 First version (issue #22). Compile-checked with redscript 0.5.32 and 1.0.5; not yet tested in the game.

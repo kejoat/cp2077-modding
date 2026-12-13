@@ -3,7 +3,9 @@
 //
 // PlayerPuppet hooks: player ready / detach for the trace's lifetime, and the
 // player's status effect callbacks. Each wrap calls the original first and
-// does nothing else unless the trace is on.
+// does nothing else unless the trace is on. Entity events may run on the
+// game's worker threads (0.1.1, issue #19): ready and detach hand the player's
+// ID over, and status effects only build a line that Record hands over.
 
 module CPDiag
 
@@ -14,7 +16,7 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
   let result: Bool = wrappedMethod(evt);
   let sys: ref<CPDiagSystem> = CPDiagSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerReady(this);
+    CPDiagHand(sys, CPDiagHandOp.PlayerReady, this.GetEntityID(), 0.0, 0.0, "");
   }
   return result;
 }
@@ -23,7 +25,7 @@ protected cb func OnMakePlayerVisibleAfterSpawn(evt: ref<EndGracePeriodAfterSpaw
 protected cb func OnDetach() -> Bool {
   let sys: ref<CPDiagSystem> = CPDiagSystem.Get(this.GetGame());
   if IsDefined(sys) {
-    sys.OnPlayerDetach(this);
+    CPDiagHand(sys, CPDiagHandOp.PlayerDetach, this.GetEntityID(), 0.0, 0.0, "");
   }
   return wrappedMethod();
 }
