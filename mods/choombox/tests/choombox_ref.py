@@ -265,6 +265,13 @@ def volume_for_cell(cell: int, cells: int, min_value: int, max_value: int) -> in
     return min_value + _idiv((c + 1) * (max_value - min_value), cells)
 
 
+def volume_for_drag(local_x: float, pitch: float, cells: int, min_value: int, max_value: int) -> int:
+    if cells <= 0 or max_value <= min_value or pitch <= 0.0 or local_x < 0.0:
+        return min_value
+    cell = int(local_x / pitch)  # Cast<Int32> truncates; local_x >= 0 here
+    return volume_for_cell(min(cell, cells - 1), cells, min_value, max_value)
+
+
 def lit_cells(value: int, cells: int, min_value: int, max_value: int) -> int:
     if cells <= 0 or max_value <= min_value:
         return 0

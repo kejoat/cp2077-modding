@@ -7,9 +7,9 @@ stations by weight, skip songs with a key, and mute news, ads and DJ talk. It wo
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.2.1, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
-the 0.2.0 additions (radio-key menu, PLAY / STOP, volume) are **not yet tested in the game**.
+the 0.2.x additions (radio-key menu, PLAY / STOP, volume bar with mouse capture) are **not yet tested in the game**.
 
 ## Features
 
@@ -105,7 +105,8 @@ playlist; clear all three to reset. Entries for tracks a patch removed are kept,
 **Radio volume.** The menu's volume bar is not a Choombox setting: it changes the game's own setting, the same one
 as Settings > Audio and the game's radio menu. In a vehicle (also the metro) it is *Car radio volume*
 (`/audio/volume` `CarRadioVolume`), on foot *Radioport volume* (`/audio/volume` `RadioportVolume`); 0 to 100 % in
-steps of 5. The menu shows which one it changes. A change is applied at once; the game's settings file is saved
+steps of 5. The menu shows which one it changes. Press on the bar and drag: it keeps following the mouse until
+you release the button, even outside the bar (far left = 0 %, far right = 100 %). A change is applied at once; the game's settings file is saved
 half a second after you release the bar (not while dragging), unless another game setting is waiting for a
 confirmation in the settings menu.
 

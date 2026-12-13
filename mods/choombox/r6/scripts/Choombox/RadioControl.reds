@@ -32,6 +32,18 @@ public abstract class CBXRadioLogic {
     return minValue + (c + 1) * (maxValue - minValue) / cells;
   }
 
+  // Value for a drag position (0.2.1, mouse capture): localX is the cursor's
+  // x in the first cell's local space (0 = its left edge), pitch the distance
+  // between cell starts. Left of the bar = minimum, right of it = maximum,
+  // over a cell = that cell's value (VolumeForCell).
+  public static func VolumeForDrag(localX: Float, pitch: Float, cells: Int32, minValue: Int32, maxValue: Int32) -> Int32 {
+    if cells <= 0 || maxValue <= minValue || pitch <= 0.0 || localX < 0.0 {
+      return minValue;
+    }
+    let cell: Int32 = Cast<Int32>(localX / pitch);
+    return CBXRadioLogic.VolumeForCell(Min(cell, cells - 1), cells, minValue, maxValue);
+  }
+
   // Number of lit cells for a value (rounded down, so a lit cell never shows
   // more than the value).
   public static func LitCells(value: Int32, cells: Int32, minValue: Int32, maxValue: Int32) -> Int32 {

@@ -341,6 +341,36 @@ class RadioLogicTests(unittest.TestCase):
         self.assertEqual(R.lit_cells(250, self.CELLS, self.MIN, self.MAX), self.CELLS)
         self.assertEqual(R.lit_cells(-4, self.CELLS, self.MIN, self.MAX), 0)
 
+    def test_drag_position(self):
+        pitch = 46.0  # Menu.reds: cells start every 46 units, 40 wide
+        f = R.volume_for_drag
+        # Left of the bar (cursor dragged out to the left) = minimum.
+        self.assertEqual(f(-1.0, pitch, self.CELLS, self.MIN, self.MAX), 0)
+        self.assertEqual(f(-500.0, pitch, self.CELLS, self.MIN, self.MAX), 0)
+        # Over a cell (including the 6-unit gap after it) = that cell's value.
+        self.assertEqual(f(0.0, pitch, self.CELLS, self.MIN, self.MAX), 5)
+        self.assertEqual(f(45.9, pitch, self.CELLS, self.MIN, self.MAX), 5)
+        self.assertEqual(f(46.0, pitch, self.CELLS, self.MIN, self.MAX), 10)
+        self.assertEqual(f(19 * pitch + 1.0, pitch, self.CELLS, self.MIN, self.MAX), 100)
+        # Right of the bar = maximum.
+        self.assertEqual(f(5000.0, pitch, self.CELLS, self.MIN, self.MAX), 100)
+        # Monotonic along the bar.
+        values = [f(x * 3.0, pitch, self.CELLS, self.MIN, self.MAX) for x in range(-10, 400)]
+        self.assertEqual(values, sorted(values))
+        # Degenerate input never divides by zero.
+        self.assertEqual(f(10.0, 0.0, self.CELLS, self.MIN, self.MAX), 0)
+        self.assertEqual(f(10.0, pitch, 0, self.MIN, self.MAX), 0)
+
+    def test_drag_capture_wiring(self):
+        """0.2.1: a drag registers its own global callbacks and always unregisters them."""
+        with open(os.path.join(SCRIPTS, "Menu.reds"), encoding="utf-8") as fh:
+            text = fh.read()
+        for cb in ('n"OnPostOnRelative", this, n"OnDragMove"', 'n"OnPostOnRelease", this, n"OnDragRelease"'):
+            self.assertEqual(text.count("RegisterToGlobalInputCallback(" + cb), 1, cb)
+            self.assertEqual(text.count("UnregisterFromGlobalInputCallback(" + cb), 1, cb)
+        self.assertIn("VolumeForDrag(", text)
+        self.assertIn("GlobalToLocal(", text)
+
     def test_degenerate_ranges(self):
         self.assertEqual(R.volume_for_cell(3, 0, 0, 100), 0)
         self.assertEqual(R.volume_for_cell(3, 20, 50, 50), 50)

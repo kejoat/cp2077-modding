@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- **Volume drag keeps control (mouse capture, issue #14):** once the mouse button is pressed on a volume cell, the bar
+  follows the cursor until the button is released, also when the cursor leaves the bar (left of it = 0 %, right of it
+  = 100 %, above or below it = the cell at that x). The press registers two global input callbacks on the menu
+  (relative mouse moves and release); the release ends the drag and removes them one frame later (never while the ink
+  system is dispatching them). Closing the menu mid-drag removes them at once and keeps the value.
+- The save is unchanged: applied a frame after each change, the game's settings file is saved 0.5 s after the release.
+- The volume bar is the menu's only drag control; the other controls are buttons.
+
 ## 0.2.0 (unreleased)
 
 - **Replaces the game's radio menu** (new setting Hotkeys > "Replace the game's radio menu", on by default): holding

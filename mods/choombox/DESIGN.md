@@ -347,6 +347,18 @@ calls `inkISystemRequestsHandler.RequestSaveUserSettings()` (the handler comes f
 if `WasModifiedSinceLastSave()` and no other setting needs confirmation, a restart or a checkpoint reload. The vanilla
 popup's `radio_volume_down` / `radio_volume_up` actions are also handled in the menu **[unverified that they reach it]**.
 
+**Mouse capture (0.2.1, owner feedback).** In 0.2.0 a drag only followed the cursor through the cells' hover events,
+so it stopped as soon as the cursor left the bar. Now the press on a cell registers `OnPostOnRelative` ->
+`OnDragMove` and `OnPostOnRelease` -> `OnDragRelease` on the menu (`RegisterToGlobalInputCallback`, from the cell's own
+`OnPress`, not from a global callback). `OnDragMove` reacts to `mouse_x` / `mouse_y`, converts
+`inkPointerEvent.GetScreenSpacePosition()` into the first cell's local space with `WidgetUtils.GlobalToLocal` and maps
+x to a value (`CBXRadioLogic.VolumeForDrag`: x < 0 = minimum, then one cell per 46 units, clamped to the last cell).
+The release (anywhere) ends the drag, persists the value as before and schedules the unregistering through a 0 s
+`DelayCallback` (not affected by the pause), so a global callback is never removed during its own dispatch; a new
+drag before that keeps the hooks. `OnDetach` / close mid-drag unregister directly. **[unverified in game]**: that ink
+local space starts at the widget's top-left (if it were the centre, the value would lag by half a cell) and that
+relative mouse events carry the cursor position while a popup has the cursor.
+
 **Layout.** Line 1: PLAY / STOP + now playing. Line 2: mode, NEXT TRACK, UP, DOWN, position. Line 3: volume. The
 list shows 14 rows (was 15).
 
@@ -369,8 +381,9 @@ wrapper in both. 54 Python tests (10 new: volume cells, steps, resume station, r
    the radio off when the menu opens (PLAY starts the last station or dial 0).
 8. Volume: label says CAR RADIO VOLUME in a car, RADIOPORT VOLUME on foot; click cells, drag across cells, - / +; the
    radio gets louder/quieter at once; the value in Settings > Audio matches; after a game restart the value is kept
-   (log `volume: user settings saved`). Check whether dragging across cells works or only clicks (hover while the
-   button is held is **[unverified]**).
+   (log `volume: user settings saved`). 0.2.1: press on a cell and drag left/right beyond the bar and above or
+   below it: the bar keeps following until the button is released (0 % far left, 100 % far right), then the value is
+   saved once.
 9. Metro: hold the radio key on the train → which menu opens, and whether PLAY / STOP and the volume (car radio) act on
    the train's radio.
 10. No freeze or stutter when closing the menu after volume changes (issue #20 lesson).

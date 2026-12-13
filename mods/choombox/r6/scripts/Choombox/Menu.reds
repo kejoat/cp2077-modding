@@ -7,7 +7,8 @@
 // [unverified]. Content:
 //   - PLAY / STOP (radio on/off) and now playing
 //   - mode switch, skip, scroll buttons
-//   - volume bar (the game's own car radio or Radioport volume setting)
+//   - volume bar (the game's own car radio or Radioport volume setting); a
+//     drag captures the mouse until the button is released (0.2.1)
 //   - one row per dial station (click = expand/collapse its tracks, - / + =
 //     station weight 0..10 for cross-station shuffle, TUNE = switch to it)
 //   - track rows (click the title = play now, one button = track state; each
@@ -109,6 +110,19 @@ public class CBXButton extends IScriptable {
   }
 }
 
+// Removes the drag hooks one frame after a drag ended, so a global input
+// callback is never unregistered while the ink system is dispatching it
+// (0.2.1). Not affected by time dilation: the menu pauses the game.
+public class CBXDragUnhookCallback extends DelayCallback {
+  public let menu: wref<CBXMenu>;
+
+  public func Call() {
+    if IsDefined(this.menu) {
+      this.menu.UnhookDragFromDelay();
+    }
+  }
+}
+
 public class CBXMenuRow extends IScriptable {
   public let root: wref<inkCanvas>;
   public let bg: wref<inkRectangle>;
@@ -158,6 +172,10 @@ public class CBXMenu extends InGamePopup {
   private let m_volMax: Int32;
   private let m_volStep: Int32;
   private let m_volDragging: Bool;
+  // Mouse capture during a volume drag (0.2.1): global relative-move and
+  // release callbacks, registered at the press and removed after the release.
+  private let m_dragHooked: Bool;
+  private let m_dragUnhookPending: Bool;
   private let m_volShownText: String;
   private let m_volShownLit: Int32;
   private let m_nowText: String;
@@ -395,6 +413,7 @@ public class CBXMenu extends InGamePopup {
 
   protected cb func OnDetach() {
     this.UnregisterFromGlobalInputCallback(n"OnPostOnRelative", this, n"OnRelativeInput");
+    this.UnhookDrag();
     super.OnDetach();
     this.NotifyClosed();
   }
@@ -413,6 +432,7 @@ public class CBXMenu extends InGamePopup {
           this.m_volDragging = false;
           this.m_system.RequestVolume(this.m_volName, this.m_volValue, true);
         }
+        this.UnhookDrag();
         this.m_system.OnMenuClosed();
       }
     }
@@ -621,9 +641,12 @@ public class CBXMenu extends InGamePopup {
     return CBXRadioLogic.VolumeForCell(action - 30, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax);
   }
 
+  // Press on a cell: the drag starts and captures the mouse until the button
+  // is released, wherever the cursor goes (0.2.1, issue #14).
   public func OnButtonPress(action: Int32) {
     if CBXMenu.IsVolumeCell(action) {
       this.m_volDragging = true;
+      this.HookDrag();
       this.SetVolume(this.VolumeForAction(action), false);
     }
   }
@@ -634,16 +657,88 @@ public class CBXMenu extends InGamePopup {
     }
   }
 
+  // Ends a drag: the value is kept and saved (deferred by the system).
   private func EndVolumeDrag() {
     if this.m_volDragging {
       this.m_volDragging = false;
       this.SetVolume(this.m_volValue, true);
     }
+    this.RequestUnhookDrag();
   }
 
   private func StepVolume(delta: Int32) {
     this.m_volDragging = false;
+    this.RequestUnhookDrag();
     this.SetVolume(CBXRadioLogic.StepVolume(this.m_volValue, delta, this.m_volStep, this.m_volMin, this.m_volMax), true);
+  }
+
+  // Registered from the cell's own OnPress callback (not from a global one).
+  private func HookDrag() {
+    if this.m_dragHooked {
+      return;
+    }
+    this.m_dragHooked = true;
+    this.RegisterToGlobalInputCallback(n"OnPostOnRelative", this, n"OnDragMove");
+    this.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnDragRelease");
+  }
+
+  private func UnhookDrag() {
+    if !this.m_dragHooked {
+      return;
+    }
+    this.m_dragHooked = false;
+    this.UnregisterFromGlobalInputCallback(n"OnPostOnRelative", this, n"OnDragMove");
+    this.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnDragRelease");
+  }
+
+  private func RequestUnhookDrag() {
+    if !this.m_dragHooked || this.m_dragUnhookPending {
+      return;
+    }
+    let game: GameInstance = this.GetGame();
+    if !GameInstance.IsValid(game) {
+      this.UnhookDrag();
+      return;
+    }
+    this.m_dragUnhookPending = true;
+    let cb: ref<CBXDragUnhookCallback> = new CBXDragUnhookCallback();
+    cb.menu = this;
+    GameInstance.GetDelaySystem(game).DelayCallback(cb, 0.0, false);
+  }
+
+  public func UnhookDragFromDelay() {
+    this.m_dragUnhookPending = false;
+    // A new drag may have started in the meantime: keep its hooks.
+    if !this.m_volDragging {
+      this.UnhookDrag();
+    }
+  }
+
+  // Mouse moved while the button is held: the cursor's x relative to the
+  // first cell decides the value, also outside the bar (left = minimum, right
+  // = maximum). The cell layout (start every 46 units) is set in MakeVolumeBar.
+  protected cb func OnDragMove(evt: ref<inkPointerEvent>) -> Bool {
+    if !this.m_volDragging || ArraySize(this.m_volCells) == 0 {
+      return false;
+    }
+    if !evt.IsAction(n"mouse_x") && !evt.IsAction(n"mouse_y") {
+      return false;
+    }
+    let first: wref<inkCanvas> = this.m_volCells[0].root;
+    if !IsDefined(first) {
+      return false;
+    }
+    let local: Vector2 = WidgetUtils.GlobalToLocal(first, evt.GetScreenSpacePosition());
+    this.SetVolume(CBXRadioLogic.VolumeForDrag(local.X, 46.0, ArraySize(this.m_volCells), this.m_volMin, this.m_volMax), false);
+    return false;
+  }
+
+  // Button released anywhere (inside or outside the menu): end of the drag.
+  protected cb func OnDragRelease(evt: ref<inkPointerEvent>) -> Bool {
+    if this.m_volDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
+      this.EndVolumeDrag();
+    }
+    return false;
   }
 
   private func DrawRows() {
@@ -838,6 +933,7 @@ public class CBXMenu extends InGamePopup {
     if CBXMenu.IsVolumeCell(action) {
       // Release on a cell ends a drag (or is a plain click): set and save.
       this.m_volDragging = false;
+      this.RequestUnhookDrag();
       this.SetVolume(this.VolumeForAction(action), true);
       return;
     }
