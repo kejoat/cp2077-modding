@@ -2,6 +2,42 @@
 
 # Changelog
 
+## 0.1.9 (unreleased)
+
+Owner reports on 0.1.8 (issue #17): the Cyberware screen at a ripperdoc, the nervous system split into two rows, the
+quickslot HUD cells, the ability key. Compile-checked (redscript 0.5.32: 0 errors, with and without Cyberware-EX;
+1.0.5: only the 48 known errors in other frameworks) and unit-tested (138 tests); **not yet seen in the game**.
+
+- **Fix: assigning a quickslot in the inventory also used it** (owner report: 5 on a grenade in the inventory, then
+  leaving the inventory, threw the grenade). A quickslot key now acts in the world only on a press accepted in
+  gameplay: events while a menu is open are dropped (and cancel a pending grenade press), a press within 0.5 s of a
+  menu use of these keys is ignored, and a grenade's release counts only for a press seen in gameplay. Confirmed by the
+  owner in 0.1.8: healing items (MaxDoc etc.) work from the quickslots.
+- **Fix: legs row missing at the ripperdoc.** The legs row is drawn behind the body by moving its anchor in front of
+  the doll. 0.1.6 to 0.1.8 inserted it at the doll's position, which shifted the doll one place back. The doll's zoom
+  and fade animations find their widgets by position (child 7 of the screen's canvas), so they then animated the legs
+  row: opening a body part's item list (which buying does) faded the legs label and slots out for good, and the doll
+  no longer zoomed. Now the legs anchor swaps places with the empty widget right before the doll (the tooltip
+  anchors), so every other widget keeps its position. The same in the ripperdoc and the inventory tab.
+- **Compact layout: own row first.** A body part fills its own row outward as far as the meters allow; an overflow row
+  is used only when the row truly cannot hold more, and it takes only the rest (no more 3 + 3 splits into a row beside
+  the legs). A part and the row directly below it are still balanced (frontal cortex 8 = 4 + 4).
+- **Nervous system 6 in one row:** both meters move up by 100 units, and when it saves an overflow row the left rows 3
+  and 4 move down a little (nervous system label y 1260, integumentary 1540), so the nervous row lies completely below
+  the capacity meter and may reach out to the screen margin like the integumentary row. Meter clearance unchanged:
+  nothing is placed where the meter or its moving value badge can be.
+- **Frontal cortex maximum 9** (slider and Cyberware-EX maximum): 5 in the head row (one more outward), 4 below.
+- **Quickslot HUD cells line up with the game's cells:** the same structure as the game's cell (cell size, gap between
+  cells, gap between frame and key, key box), with the sizes read at run time from the game's grenade cell and logged
+  once (`quickslot HUD: ...`). Before, the cells sat about 30 units higher and the key label right under the frame.
+  The key is now the game's own key icon (as under X and E), text only as a fallback.
+- **Ability key options** (new category "Ability key"): "Remove Overclock from the ability key" and "Remove Berserk
+  from the ability key", off by default (= vanilla). On: E no longer starts that ability and its HUD cell is hidden;
+  Sandevistan stays on E. New keys **Overclock key (Num 3)** and **Berserk key (Num 4)**, rebindable; quickslots can
+  hold both abilities as before.
+- The `screen layout` log line now names the screen (ripperdoc / inventory) each time and ends with what was done with
+  the legs anchor (child indices before and after).
+
 ## 0.1.8 (unreleased)
 
 Settings for the full-screen effects of Overclock, Berserk and Sandevistan (issue #25, owner request: "too strong").

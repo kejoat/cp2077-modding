@@ -51,11 +51,12 @@ public class CPShrinkResult {
 }
 
 public abstract class CPSlots {
-  // v0.1.7: slot maxima above Cyberware-EX's defaults (owner request), used
-  // by CyberwareEx.Customization.reds. Never lowers a maximum.
+  // v0.1.7: slot maxima above Cyberware-EX's defaults (owner request; v0.1.9:
+  // frontal cortex 9), used by CyberwareEx.Customization.reds. Never lowers
+  // a maximum.
   public static func RaisedMax(area: gamedataEquipmentArea, cwexMax: Int32) -> Int32 {
     switch area {
-      case gamedataEquipmentArea.FrontalCortexCW: return Max(cwexMax, 8);
+      case gamedataEquipmentArea.FrontalCortexCW: return Max(cwexMax, 9);
       case gamedataEquipmentArea.MusculoskeletalSystemCW: return Max(cwexMax, 7);
       case gamedataEquipmentArea.IntegumentarySystemCW: return Max(cwexMax, 7);
       case gamedataEquipmentArea.CardiovascularSystemCW: return Max(cwexMax, 7);

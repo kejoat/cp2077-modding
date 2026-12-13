@@ -20,6 +20,18 @@
 module Cyberpsycho
 
 public abstract class CPQuickslotMenu {
+  // v0.1.9: every menu use of a quickslot key is noted, so the gameplay
+  // listener ignores that key event if it also arrives (or arrives late).
+  public static func NoteKey(player: ref<PlayerPuppet>) {
+    if !IsDefined(player) {
+      return;
+    }
+    let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(player.GetGame());
+    if IsDefined(sys) {
+      sys.NoteMenuKey();
+    }
+  }
+
   public static func Assign(player: ref<PlayerPuppet>, index: Int32, item: ItemID) -> String {
     if !IsDefined(player) || index < 0 || !ItemID.IsValid(item) {
       return "";
@@ -83,6 +95,9 @@ protected cb func OnItemDisplayHoverOut(evt: ref<ItemDisplayHoverOutEvent>) -> B
 protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   let index: Int32 = CPQuickslots.IndexOfPointerEvent(evt);
+  if index >= 0 {
+    CPQuickslotMenu.NoteKey(this.m_player);
+  }
   let hover: ref<ItemDisplayHoverOverEvent> = this.m_lastItemHoverOverEvent;
   if index >= 0 && IsDefined(hover) {
     let item: ItemID = IsDefined(hover.uiInventoryItem) ? hover.uiInventoryItem.GetID() : InventoryItemData.GetID(hover.itemData);
@@ -129,6 +144,9 @@ protected cb func OnSlotUnhover(evt: ref<ItemDisplayHoverOutEvent>) -> Bool {
 protected cb func OnReleaseInput(e: ref<inkPointerEvent>) -> Bool {
   let result: Bool = wrappedMethod(e);
   let index: Int32 = CPQuickslots.IndexOfPointerEvent(e);
+  if index >= 0 {
+    CPQuickslotMenu.NoteKey(this.m_player);
+  }
   if index >= 0 && ItemID.IsValid(this.m_cyberpsychoHover) {
     let text: String = CPQuickslotMenu.Assign(this.m_player, index, this.m_cyberpsychoHover);
     if StrLen(text) > 0 && IsDefined(this.m_buttonHintsController) {

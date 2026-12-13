@@ -169,6 +169,16 @@ def is_hold(pressed_at: float, released_at: float, hold_seconds: float) -> bool:
     return released_at - pressed_at >= hold_seconds
 
 
+def qs_press_allowed(in_menu: bool, now: float, menu_at: float, guard: float) -> bool:
+    if in_menu:
+        return False
+    return menu_at < 0.0 or now - menu_at >= guard
+
+
+def qs_release_allowed(in_menu: bool, pressed_at: float) -> bool:
+    return not in_menu and pressed_at > 0.0
+
+
 # ---------------------------------------------------------------- Berserk with ranged weapons (v0.1.7)
 def berserk_ranged_allowed(option_on: bool, melee_sources: int, berserk_sources: int) -> bool:
     return option_on and melee_sources > 0 and berserk_sources == melee_sources
@@ -421,6 +431,12 @@ LEFT_FAR, RIGHT_FAR_ROW4, RIGHT_FAR_ROW5 = 100, 3730, 3550
 # v0.1.7: the wide right bottom row (circulatory system above 6 slots).
 WIDE_R4_INNER, WIDE_R4_FAR, WIDE_R4_TOP = 2232, 3800, 1456
 METER_SHIFT = 100
+# v0.1.9: both meters lifted by METER_LIFT; nothing of a meter is below METER_BOTTOM (the capacity value badge at
+# an empty meter reaches y 1420 before the lift). Deep variant: left rows 3 and 4 move down to these label tops.
+METER_LIFT = 100
+METER_BADGE_BOTTOM = 1420
+DEEP_TOP3, DEEP_TOP4 = 1260, 1540
+DEEP_PENALTY = 3
 HEAD_TOP, FACE_X, FACEPLATE_RIGHT = 220, 2080, 1870
 CENTER_X, LABEL_OVER, LABEL_LEAD = 1975, 13, 23
 # Row 5 (beside the legs) stays clear of the feet (x 1713..2208): frames end by 1670 / start at 2261.
@@ -493,14 +509,24 @@ def meter_limit_right(cwex: bool) -> int:
     return 3300 if cwex else 3182
 
 
-def side_top(side: int, row: int, right_top4: int) -> int:
-    if side == SIDE_RIGHT and row == 4:
-        return right_top4
-    return row_top(row)
+def meter_lift() -> int:
+    return METER_LIFT
 
 
-def score(cost: int, spare_l: int, spare_r: int) -> int:
-    return cost * 10 + (1 if spare_l == 0 else 0) + (1 if spare_r == 0 else 0)
+def meter_bottom() -> int:
+    return METER_BADGE_BOTTOM - METER_LIFT
+
+
+def deep_top3() -> int:
+    return DEEP_TOP3
+
+
+def deep_top4() -> int:
+    return DEEP_TOP4
+
+
+def score(cost: int, spare_l: int, spare_r: int, deep: bool) -> int:
+    return cost * 10 + (1 if spare_l == 0 else 0) + (1 if spare_r == 0 else 0) + (DEEP_PENALTY if deep else 0)
 
 
 def balanced_main(total: int, cap_main: int, cap_free: int) -> int:
@@ -558,13 +584,13 @@ def block_box(seg: Seg) -> tuple[int, int, int, int]:
 
 
 def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], cap_r: list[int],
-              edge_l: list[int], edge_r: list[int], right_top4: int = ROW_TOP[4]) -> tuple[list[Seg], int]:
+              edge_l: list[int], edge_r: list[int], top_l: list[int], top_r: list[int]) -> tuple[list[Seg], int]:
     segs: list[Seg] = []
     pend: list[list[int]] = []
     cost = 0
-    sides = ((SIDE_LEFT, (A_FRONTAL, A_SKELETON, A_NERVOUS, A_INTEGUMENTARY), spare_l, cap_l, edge_l),
-             (SIDE_RIGHT, (A_OS, A_HANDS, A_ARMS, A_CARDIO), spare_r, cap_r, edge_r))
-    for side, areas, spare, caps, edges in sides:
+    sides = ((SIDE_LEFT, (A_FRONTAL, A_SKELETON, A_NERVOUS, A_INTEGUMENTARY), spare_l, cap_l, edge_l, top_l),
+             (SIDE_RIGHT, (A_OS, A_HANDS, A_ARMS, A_CARDIO), spare_r, cap_r, edge_r, top_r))
+    for side, areas, spare, caps, edges, tops in sides:
         k = 0
         r = 0
         while k < 4:
@@ -577,7 +603,7 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
             if n > 0:
                 n0 = min(n, caps[r])
                 if n0 > 0:
-                    segs.append(Seg(a, 0, n0, side, edges[r], side_top(side, r, right_top4), r))
+                    segs.append(Seg(a, 0, n0, side, edges[r], tops[r], r))
                 if n > n0:
                     pend.append([a, n0, n - n0, side, r])
             k += 1
@@ -604,7 +630,8 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
                         last = j
                 if last < 0:
                     edges = edge_l if side == SIDE_LEFT else edge_r
-                    segs.append(Seg(a, first, excess, side, edges[main], side_top(side, main, right_top4), main, True))
+                    tops = top_l if side == SIDE_LEFT else top_r
+                    segs.append(Seg(a, first, excess, side, edges[main], tops[main], main, True))
                 else:
                     segs[last].count += excess
                     segs[last].crammed = True
@@ -615,8 +642,10 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
                 fs, fr = free_side[best], free_row[best]
                 caps = cap_l if fs == SIDE_LEFT else cap_r
                 edges = edge_l if fs == SIDE_LEFT else edge_r
+                tops = top_l if fs == SIDE_LEFT else top_r
                 n = min(excess, caps[fr])
-                if fs == side and n == excess and first == first0:
+                # balanced only with the overflow row directly below the main row (v0.1.9)
+                if fs == side and fr == main + 1 and n == excess and first == first0:
                     for m in segs:
                         if m.area == a and m.first == 0:
                             total = m.count + n
@@ -624,7 +653,7 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
                             first = m.count
                             n = total - m.count
                             excess = n
-                segs.append(Seg(a, first, n, fs, edges[fr], ROW_TOP[fr], fr))
+                segs.append(Seg(a, first, n, fs, edges[fr], tops[fr], fr))
                 first += n
                 excess -= n
                 cost += best_cost
@@ -657,24 +686,60 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
         inner_r[4] = WIDE_R4_INNER
         far_r4 = WIDE_R4_FAR
         right_top4 = WIDE_R4_TOP
-    cap_l = []
-    cap_r = []
-    for r in range(5):
-        far_l = LEFT_FAR if r == 4 else left_limit
-        far_r = far_r4 if r == 4 else right_limit
-        cap_l.append(cap(inner_l[r] - far_l))
-        cap_r.append(cap(far_r - inner_r[r]))
-    cap_l.append(cap(edge5_l - LEFT_FAR))
-    cap_r.append(cap(RIGHT_FAR_ROW5 - edge5_r))
     edge_l = inner_l + [edge5_l]
     edge_r = inner_r + [edge5_r]
     best: list[Seg] = []
     best_score = -1
-    for sl in SPARE_ORDER:
-        for sr in SPARE_ORDER:
-            cand, cost = try_combo(counts, sl, sr, cap_l, cap_r, edge_l, edge_r, right_top4)
-            sc = score(cost, sl, sr)
-            if best_score < 0 or sc < best_score:
-                best = cand
-                best_score = sc
+    for deep in (False, True):
+        top_l = [row_top(r) for r in range(6)]
+        top_r = [right_top4 if r == 4 else row_top(r) for r in range(6)]
+        if deep:
+            top_l[3], top_l[4] = DEEP_TOP3, DEEP_TOP4
+        cap_l = []
+        cap_r = []
+        for r in range(5):
+            far_l = LEFT_FAR if top_l[r] + 60 >= meter_bottom() else left_limit
+            far_r = far_r4 if r == 4 else right_limit
+            cap_l.append(cap(inner_l[r] - far_l))
+            cap_r.append(cap(far_r - inner_r[r]))
+        cap_l.append(cap(edge5_l - LEFT_FAR))
+        cap_r.append(cap(RIGHT_FAR_ROW5 - edge5_r))
+        for sl in SPARE_ORDER:
+            for sr in SPARE_ORDER:
+                cand, cost = try_combo(counts, sl, sr, cap_l, cap_r, edge_l, edge_r, top_l, top_r)
+                sc = score(cost, sl, sr, deep)
+                if best_score < 0 or sc < best_score:
+                    best = cand
+                    best_score = sc
     return segs + best
+
+
+# ---------------------------------------------------------------- legs behind the body (v0.1.9)
+# Children of the canvas "wrapper" in ripperdoc.inkwidget (2.51), the same tree for the ripperdoc and the
+# inventory's Cyberware tab (menu.inkmenu: both menus load ripperdoc.inkwidget, library item Root).
+WRAPPER_CHILDREN = ("tutorial_item_highlight", "armorbarTutorial", "capcityTutorial", "ocularTutorial",
+                    "handsTutorial", "armorTutorial", "tooltipAnchors", "paperDollWrapper", "frontalAnchor",
+                    "armsAnchor", "skeletonAnchor", "nervousAnchor", "integumentaryAnchor", "systemAnchor",
+                    "OcularNew", "handsAnchorNew", "handsAnchor", "cardiovascularAnchor", "legsAnchor", "Inventory",
+                    "attributeRootDefault", "MinigridTargetAnchor", "SelectorLeftAnchor", "SelectorRightAnchor",
+                    "perkAnchor", "upgradeComponentsAnchor")
+
+
+def reorder_child(children: list[str], name: str, index: int) -> None:
+    """inkCompoundWidget.ReorderChild: remove, then insert at `index`."""
+    children.remove(name)
+    children.insert(index, name)
+
+
+def legs_behind_body(children: list[str], legs: str = "legsAnchor") -> str:
+    """Mirror of RipperDocGameController.CyberpsychoLegsBehindBody (Screen.reds)."""
+    doll = children.index("paperDollWrapper") if "paperDollWrapper" in children else -1
+    own = children.index(legs) if legs in children else -1
+    if doll < 1 or own < 0:
+        return "not found"
+    if own < doll:
+        return "already behind"
+    before = children[doll - 1]
+    reorder_child(children, before, own)
+    reorder_child(children, legs, doll - 1)
+    return "swapped with " + before

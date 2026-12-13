@@ -7,14 +7,16 @@ cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and
 together with a melee arm, up to eight extra quickslots with their own HUD row, healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.1.9, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
 narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot; 0.1.7
 rebuilds the quickslots (own slots, HUD row, assigning in the inventory), raises four slot maxima and adds "Berserk:
-allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandevistan screen effects. 0.1.2 to 0.1.8
-are **not yet tested in the game**.
+allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandevistan screen effects; 0.1.9 fixes the
+missing legs row at ripperdocs, keeps a body part in its own row (nervous system 6 in one row), raises the frontal
+cortex maximum to 9, lines the quickslot cells up with the game's and can take Overclock and Berserk off the ability
+key. 0.1.2 to 0.1.9 are **not yet tested in the game**.
 
 ## Features
 
@@ -30,6 +32,8 @@ are **not yet tested in the game**.
 - **Projectile Launcher + melee arm** at the same time (arm slots 2 or more).
 - **Insta-swap:** equip, swap and unequip cyberware for free in the inventory's Cyberware tab, anywhere, but not in
   combat. Requirements (capacity, level, perks) stay.
+- **Ability key** (0.1.9, optional): take Overclock and/or Berserk off the ability key (E), so E is the Sandevistan
+  only; both then work through a quickslot or their own key (Num 3 / Num 4 by default).
 - **Quickslots** (0.1.7): up to 8 own slots, each with its own key (5, 6, 7, F6, F10, F4, Num 1, Num 2 by default)
   and its own cell in a row on the HUD next to the game's quickslots: icon, count or charges, recharge bar, key, and
   the game's colours for ready / not available / active. See "Quickslots" below for assigning and using.
@@ -151,7 +155,7 @@ the game was never made for such values (bars, menus): **untested**.
 | Enabled | **on** | Off: the mod does not touch slot counts (and Cyberware-EX's own slot purchase works again) |
 | Operating system | **3** | 1 to 4 |
 | Arms | **2** | 1 to 4 |
-| Frontal cortex | 3 | 3 to **8** (Cyberware-EX alone: 6) |
+| Frontal cortex | 3 | 3 to **9** (Cyberware-EX alone: 6) |
 | Skeleton, integumentary, circulatory | 3 | 3 to **7** (Cyberware-EX alone: 6) |
 | Nervous system | 3 | 3 to 6 |
 | Hands | 2 | 2 to 4 |
@@ -181,11 +185,13 @@ read, the slots drawn, the setting, the target and the action).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part that does not fit its row continues in another row with the same label (rows of one part on one side are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units further outward (0.1.7). At the maxima: frontal cortex 4 + 4 on the left, skeleton 4 left + 3 right, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
+| Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part fills its own row outward as far as the meters allow and continues in another row with the same label only when that row is full (a part and the row directly below it are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units outward (0.1.7) and 100 units up (0.1.9); when it saves a row, the left nervous and integumentary rows move down a little so the nervous row lies below the meter and may reach the screen margin. At the maxima: frontal cortex 5 + 4 on the left, skeleton 4 left + 3 right, nervous system 6 in one row, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
 
-Whether Debug log is on or not, the log gets one `screen layout` line whenever the layout changes: per body part the row,
-the inner edge, the label position and the number of slots. Send it with a screenshot if something overlaps.
+Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
+whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
+slots, and at the end where the legs anchor went (it swaps places with the widget right before the body, so the body's
+animations keep their targets). Send it with a screenshot if something overlaps.
 
 ### Insta-swap
 
@@ -213,6 +219,8 @@ the inner edge, the label position and the number of slots. Send it with a scree
 - Cyberware tab (also at a ripperdoc): an installed Sandevistan, Berserk, cyberdeck (for Overclock), Projectile
   Launcher or Blood Pump (point at its slot).
 - Pressing the same key on the same item empties the slot again. An item that was in another slot moves.
+- A key press in a menu only assigns; it never uses the slot, also not after the menu closes (0.1.9). For half a
+  second after such a press the keys do nothing in the world.
 - A button hint "Quickslot (5 6 7 F6)" appears on items that can go into a slot; after a key press it names the
   result.
 - Assignments belong to the save (quest facts), not to Mod Settings. Old 0.1.6 slot settings are not taken over:
@@ -233,6 +241,18 @@ Why two cases borrow a game hotkey: the game reads a healing item's heal values 
 healing hotkey, and throws only the grenade in the grenade hotkey. So for the use the item is put there and the
 previous one comes back right after (about a second after the heal, after the throw). The game's own quickslots show
 the borrowed item for that moment.
+
+### Ability key
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Remove Overclock from the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold) and the Overclock cell is hidden from the game's HUD |
+| Remove Berserk from the ability key | off | On: E no longer starts Berserk (with Cyberware-EX: while blocking) and the Berserk cell is hidden |
+| Overclock key | **Num 3** | Starts or ends Overclock, whatever the options above say |
+| Berserk key | **Num 4** | Starts Berserk when it is charged |
+
+Sandevistan always stays on E. With both options off the game's (or Cyberware-EX's) own key handling runs unchanged.
+Num 3 and Num 4 are bound neither by the game nor by any other mod of this repository. Not tested in the game yet.
 
 ### Healing items
 
@@ -296,7 +316,7 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 ## Known limits
 
 - **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles
-  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 to 0.1.6 are
+  with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 to 0.1.9 are
   not tested yet.
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
@@ -305,6 +325,10 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   checks are repeated by the mod (scenes, focus mode, dialogue choices, carrying a body, safe zones, quest
   restrictions). Not seen in the game yet: the grenade quick throw from a script request, the HUD row (position next
   to the game's cells, icon size), the button hints and key presses in the backpack and the Cyberware tab.
+- **Quickslot HUD cells** take their size and gaps from the game's grenade cell at run time; the key icon is the game's
+  own (a button hint's key display moved into the cell). Not seen in the game yet: the alignment and the icon look.
+- **Ability key:** the filtered E key repeats Cyberware-EX's choice rules (Berserk while blocking, Sandevistan
+  otherwise); not tested in the game.
 - **Quickslots** are keyboard only. An assigned food item that you have used up shows an empty cell with 0 after the
   next load (the slot is kept and fills again when you have the item).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk

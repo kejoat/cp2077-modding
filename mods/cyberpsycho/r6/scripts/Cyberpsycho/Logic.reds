@@ -230,6 +230,24 @@ public abstract class CPLogic {
     return releasedAt - pressedAt >= holdSeconds;
   }
 
+  // v0.1.9 (owner report: assigning with 5 in the inventory threw a grenade
+  // after leaving it): a quickslot key acts in the world only on a press
+  // seen in gameplay, not in a menu and not within `guard` seconds after the
+  // last menu input of these keys (engine time, it runs on in menus).
+  // menuAt < 0: none seen yet.
+  public static func QsPressAllowed(inMenu: Bool, now: Float, menuAt: Float, guard: Float) -> Bool {
+    if inMenu {
+      return false;
+    }
+    return menuAt < 0.0 || now - menuAt >= guard;
+  }
+
+  // A release (tap or hold of a grenade slot) counts only when its press was
+  // accepted in gameplay (pressedAt > 0) and no menu is open.
+  public static func QsReleaseAllowed(inMenu: Bool, pressedAt: Float) -> Bool {
+    return !inMenu && pressedAt > 0.0;
+  }
+
   // ------------------------------------------------------------ Berserk with ranged weapons (v0.1.7)
   // The option acts only while every status effect carrying the "Melee"
   // restriction is a Berserk (another melee-only effect, e.g. a quest's,

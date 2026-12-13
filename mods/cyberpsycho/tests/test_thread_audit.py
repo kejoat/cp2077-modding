@@ -162,7 +162,7 @@ class FaceAndScreenTests(unittest.TestCase):
 # Ink game controllers and their logic controllers: hooks there run on the UI (game) thread (dev-notes audit).
 UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "QuickhacksListGameController",
                    "HotkeysWidgetController", "BackpackMainGameController", "RipperdocMetersCapacity",
-                   "RipperdocMetersArmor"}
+                   "RipperdocMetersArmor", "ChargedHotkeyItemCyberwareController"}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -181,6 +181,11 @@ READ_ONLY_HOOKS = {("PlayerGameplayRestrictions", "RequestMeleeWeapon"),
 SCREEN_FX_HOOKS = {("PlayVFXEffector", "ActionOn"), ("GameObject", "StartStatusEffectVFX")}
 
 
+# v0.1.9 ability key: called only from PlayerPuppet.OnAction (input dispatch = game thread), like the quickslot
+# keys. They read the settings and use items the way vanilla's key does; no settings writes, no facts.
+OS_KEY_HOOKS = {("PlayerPuppet", "ActivateIconicCyberware"), ("PlayerPuppet", "ExecuteCWMask")}
+
+
 def wraps() -> list[tuple[str, str, str]]:
     out = []
     for f, d, n, b in all_functions():
@@ -195,8 +200,18 @@ class QuickslotThreadTests(unittest.TestCase):
         worker = {(cls, name) for _, cls, name, _ in WORKER_HOOKS}
         for f, cls, name in wraps():
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
-                     or (cls, name) in SCREEN_FX_HOOKS or cls in UI_HOOK_CLASSES)
+                     or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
+
+    def test_os_key_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "OsKey.reds" and cls == "PlayerPuppet"}
+        self.assertEqual(found, OS_KEY_HOOKS)
+        text = sources()["OsKey.reds"]
+        for bad in ("SetFact(", "Settings.Create(", "CPWrite", "QueueRequest("):
+            self.assertNotIn(bad, text)
+        self.assertIsNone(SHARED_WRITE.search(text))
+        # the HUD refresh signal is sent only from the tick
+        self.assertEqual(callers(r"this\.RefreshAbilityCells\("), {"OnTick"})
 
     def test_quickslot_hooks_are_ui_controllers(self):
         found = [(f, cls) for f, cls, _ in wraps() if f in ("QuickslotHud.reds", "QuickslotMenu.reds")]

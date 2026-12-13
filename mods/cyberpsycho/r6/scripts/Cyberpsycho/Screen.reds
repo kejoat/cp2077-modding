@@ -177,6 +177,11 @@ private func CyberpsychoCounts() -> array<Int32> {
 }
 
 @addMethod(RipperDocGameController)
+private func CyberpsychoVariantName() -> String {
+  return Equals(this.m_screen, CyberwareScreenType.Ripperdoc) ? "ripperdoc" : "inventory";
+}
+
+@addMethod(RipperDocGameController)
 private func CyberpsychoComputeLayout() -> Bool {
   ArrayClear(this.cpLayout);
   this.cpLayoutOn = false;
@@ -194,28 +199,41 @@ private func CyberpsychoComputeLayout() -> Bool {
   let key: String = CPScreen.Describe(counts, this.cpLayout, cwex);
   let changed: Bool = NotEquals(key, this.cpLayoutKey);
   this.cpLayoutKey = key;
-  let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(this.m_player.GetGame());
-  if IsDefined(sys) && sys.TakeLayoutLog(key) {
-    CPLog("screen layout (" + (Equals(this.m_screen, CyberwareScreenType.Ripperdoc) ? "ripperdoc" : "inventory") + "): " + key);
-  }
+  let legs: String = "";
   if this.cpLayoutOn {
-    this.CyberpsychoLegsBehindBody();
+    legs = this.CyberpsychoLegsBehindBody();
+  }
+  // v0.1.9: one line per screen variant and layout (the ripperdoc and the
+  // inventory tab used to share one line).
+  let variant: String = this.CyberpsychoVariantName();
+  let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(this.m_player.GetGame());
+  if IsDefined(sys) && sys.TakeLayoutLog(variant + ": " + key) {
+    CPLog("screen layout (" + variant + "): " + key + " | legs anchor: " + legs);
   }
   return changed;
 }
 
-// The legs row sits behind the body: its anchor moves in front of
-// paperDollWrapper in the shared canvas, so the doll draws over it (the doll
-// widgets are not interactive, so the slots still get the mouse).
+// The legs row sits behind the body: its anchor has to be drawn before
+// paperDollWrapper in the shared canvas "wrapper", so the doll draws over it
+// (the doll widgets are not interactive, so the slots still get the mouse).
+// v0.1.9: the anchor swaps places with the widget right before the doll
+// (tooltipAnchors in 2.51, a 0x0 canvas whose two children only serve as
+// tooltip positions), so every other child keeps its index. The doll's zoom
+// and fade animations (ripperdoc_animations.inkanim) address their widgets
+// by child index (wrapper child 7 = paperDollWrapper). v0.1.6-0.1.8 inserted
+// the legs anchor at the doll's index instead, so those animations hit the
+// legs grid: opening a body part's item list (what buying at a ripperdoc
+// does) faded its label and slots out for good, and the doll stopped
+// zooming. Returns what was done, for the log.
 @addMethod(RipperDocGameController)
-private func CyberpsychoLegsBehindBody() {
+private func CyberpsychoLegsBehindBody() -> String {
   let legs: wref<inkWidget> = inkWidgetRef.Get(this.m_legsAnchor);
   if !IsDefined(legs) {
-    return;
+    return "no legs anchor";
   }
   let wrapper: wref<inkCompoundWidget> = legs.GetParentWidget() as inkCompoundWidget;
   if !IsDefined(wrapper) {
-    return;
+    return "no parent";
   }
   let doll: Int32 = -1;
   let own: Int32 = -1;
@@ -230,11 +248,41 @@ private func CyberpsychoLegsBehindBody() {
     }
     i += 1;
   }
-  if doll >= 0 && own > doll {
-    wrapper.ReorderChild(legs, doll);
-    CPTrace(this.m_player.GetGame(), "screen: legs anchor moved behind the body (index " + IntToString(own) + " -> "
-      + IntToString(doll) + ")");
+  let info: String = NameToString(wrapper.GetName()) + " children " + IntToString(wrapper.GetNumChildren())
+    + ", legs " + IntToString(own) + ", doll " + IntToString(doll);
+  if doll < 1 || own < 0 {
+    return info + ": not found, left in front of the body";
   }
+  if own < doll {
+    return info + ": already behind the body";
+  }
+  let before: wref<inkWidget> = wrapper.GetWidgetByIndex(doll - 1);
+  let beforeName: String = NameToString(before.GetName());
+  // before -> the legs' index, then the legs -> the index right before the
+  // doll; ReorderChild removes and inserts, so the doll and everything
+  // between keep their indices.
+  wrapper.ReorderChild(before, own);
+  wrapper.ReorderChild(legs, doll - 1);
+  let dollNow: Int32 = -1;
+  let legsNow: Int32 = -1;
+  i = 0;
+  while i < wrapper.GetNumChildren() {
+    let w: wref<inkWidget> = wrapper.GetWidgetByIndex(i);
+    if IsDefined(w) && Equals(w.GetName(), n"paperDollWrapper") {
+      dollNow = i;
+    }
+    if w == legs {
+      legsNow = i;
+    }
+    i += 1;
+  }
+  let result: String = info + ": swapped with " + beforeName + " -> legs " + IntToString(legsNow) + ", doll "
+    + IntToString(dollNow);
+  if dollNow != doll || legsNow >= dollNow {
+    result += " (UNEXPECTED: the doll's animations may hit the wrong widget)";
+  }
+  CPTrace(this.m_player.GetGame(), "screen: " + result);
+  return result;
 }
 
 // Origin of a body part's vanilla grid (its anchor margin); false if the
@@ -630,7 +678,9 @@ public final func ResetPosition(opt immediate: Bool, opt duration: Float) {
 // ---------------------------------------------------------------- meters (v0.1.7)
 // The compact layout moves the capacity meter (left) and the armor meter
 // (right) outward by CPLayoutLogic.MeterShift, so the rows beside them hold
-// one slot more (frontal cortex 4 + 4, skeleton 4 in the hand row, hands 4).
+// one slot more (frontal cortex 4 + 4, skeleton 4 in the hand row, hands 4),
+// and (v0.1.9) up by CPLayoutLogic.MeterLift, so a row below the meter may
+// reach the screen margin (nervous system 6 in one row).
 // Cyberware-EX sets the meters' margins at the end of their OnInitialize
 // (its wrap runs after ours), so the shift is made once, relative to
 // whatever margin is set by then, when the first bar has spawned (an async
@@ -654,6 +704,7 @@ protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -
     let root: ref<inkWidget> = this.GetRootWidget();
     let margin: inkMargin = root.GetMargin();
     margin.left = margin.left - Cast<Float>(CPLayoutLogic.MeterShift());
+    margin.top = margin.top - Cast<Float>(CPLayoutLogic.MeterLift());
     root.SetMargin(margin);
   }
   return wrappedMethod(widget, data);
@@ -666,6 +717,7 @@ protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -
     let root: ref<inkWidget> = this.GetRootWidget();
     let margin: inkMargin = root.GetMargin();
     margin.right = margin.right - Cast<Float>(CPLayoutLogic.MeterShift());
+    margin.top = margin.top - Cast<Float>(CPLayoutLogic.MeterLift());
     root.SetMargin(margin);
   }
   return wrappedMethod(widget, data);

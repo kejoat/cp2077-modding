@@ -10,6 +10,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import os
+import itertools
 import random
 import re
 import sys
@@ -36,7 +37,7 @@ SLIDERS = {k: v for k, v in VANILLA_SLOTS.items() if k not in NO_SLIDER}
 CWEX_DEFAULT_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
                     "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
 # v0.1.7: the maxima Cyberware-EX uses with this mod (CyberwareEx.Customization.reds -> CPSlots.RaisedMax).
-RAISED = {"Frontal": 8, "Skeleton": 7, "Integumentary": 7, "Cardio": 7}
+RAISED = {"Frontal": 9, "Skeleton": 7, "Integumentary": 7, "Cardio": 7}  # v0.1.9: frontal 9
 CWEX_MAX = {k: max(v, RAISED.get(k, 0)) for k, v in CWEX_DEFAULT_MAX.items()}
 # Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
 # sliders count drawn slots only (v0.1.2), so their range is shifted down by these.
@@ -672,7 +673,7 @@ VANILLA_MENU_KEYS = {
 
 
 class RaisedMaxima(unittest.TestCase):
-    """v0.1.7: frontal cortex 8, skeleton 7, integumentary 7, circulatory 7 through Cyberware-EX's own
+    """v0.1.7: frontal cortex 8 (v0.1.9: 9), skeleton 7, integumentary 7, circulatory 7 through Cyberware-EX's own
     customization module (its classes cannot be wrapped from another mod)."""
 
     AREA = {"Frontal": "FrontalCortexCW", "Skeleton": "MusculoskeletalSystemCW",
@@ -717,8 +718,10 @@ class RaisedMaxima(unittest.TestCase):
                 segs = R.compute(counts, R.meter_limit_left(True), R.meter_limit_right(True))
                 self.assertFalse(any(s.crammed for s in segs), counts)
                 p = place(segs)
-                self.assertEqual(p[("frontal", 0)], (0, 0, 4), counts)
-                self.assertEqual(p[("frontal", 4)], (0, 1, 4), counts)
+                # v0.1.9: frontal cortex 9 = 5 (head row) + 4 below, nervous system 6 in its own row
+                self.assertEqual(p[("frontal", 0)], (0, 0, 5), counts)
+                self.assertEqual(p[("frontal", 5)], (0, 1, 4), counts)
+                self.assertEqual(p[("nervous", 0)], (0, 3, 6), counts)
                 self.assertEqual(p[("skeleton", 0)], (0, 2, 4), counts)
                 self.assertEqual(p[("skeleton", 4)], (1, 2, 3), counts)
                 self.assertEqual(p[("integumentary", 0)], (0, 4, 7), counts)
@@ -735,8 +738,11 @@ class RaisedMaxima(unittest.TestCase):
         self.assertEqual(R.balanced_main(9, 5, 4), 5)
         self.assertEqual(R.balanced_main(7, 5, 2), 5)
         self.assertEqual(R.balanced_main(3, 1, 5), 1)
-        self.assertLess(R.score(3, 1, 2), R.score(3, 2, 0))
-        self.assertLess(R.score(2, 0, 0), R.score(3, 2, 2))
+        self.assertLess(R.score(3, 1, 2, False), R.score(3, 2, 0, False))
+        self.assertLess(R.score(2, 0, 0, False), R.score(3, 2, 2, False))
+        # v0.1.9: the deep variant only wins when it saves an overflow step
+        self.assertLess(R.score(1, 2, 2, False), R.score(1, 2, 2, True))
+        self.assertLess(R.score(1, 0, 0, True), R.score(2, 2, 2, False))
 
     def test_meters_move_out_with_the_compact_layout(self):
         text = read_script("Screen.reds")
@@ -745,6 +751,8 @@ class RaisedMaxima(unittest.TestCase):
             body = body[:body.index("\n}\n")]
             self.assertIn("func OnBarSpawned(", body)
             self.assertIn("margin.%s = margin.%s - Cast<Float>(CPLayoutLogic.MeterShift());" % (side, side), body)
+            # v0.1.9: both meters also move up
+            self.assertIn("margin.top = margin.top - Cast<Float>(CPLayoutLogic.MeterLift());", body)
             self.assertIn("!this.cpShifted && CPMetersShiftOn()", body)
         self.assertEqual(R.meter_limit_left(True), 612 - R.METER_SHIFT)
         self.assertEqual(R.meter_limit_right(True), 3200 + R.METER_SHIFT)
@@ -1003,10 +1011,11 @@ LABEL_W = {R.A_FRONTAL: 345, R.A_SKELETON: 200, R.A_NERVOUS: 362, R.A_INTEGUMENT
 # hands, hips, legs and feet.
 BODY = ((255, 480, 1893, 2043), (480, 560, 1765, 2178), (560, 860, 1600, 2343), (860, 1160, 1472, 2464),
         (1160, 1460, 1758, 2208), (1460, 1800, 1765, 2190), (1800, 1940, 1713, 2208))
-# Meters: capacity bar (left) and armor bar (right) incl. their moving value badges, y range 330..1420.
-METER_Y = (330, 1420)
+# Meters: capacity bar (left) and armor bar (right) incl. their moving value badges, y range 330..1420 as
+# measured; v0.1.9: the compact layout lifts both by METER_LIFT.
+METER_Y = (330 - R.METER_LIFT, 1420 - R.METER_LIFT)
 # Maxima (Cyberware-EX with this mod's raised ones) for the drawn slots; the face has 1 optics + 1 faceplate slot.
-CWEX_DRAWN_MAX = {R.A_FRONTAL: 8, R.A_SKELETON: 7, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
+CWEX_DRAWN_MAX = {R.A_FRONTAL: 9, R.A_SKELETON: 7, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
                   R.A_ARMS: 4, R.A_CARDIO: 7, R.A_FACE: 2, R.A_LEGS: 4}  # v0.1.7: raised maxima
 VANILLA_DRAWN = [3, 3, 3, 3, 1, 2, 1, 3, 1, 1]
 
@@ -1112,6 +1121,87 @@ class ScreenLayout(unittest.TestCase):
         self.assertEqual(p[("face", 1)], (0, R.ROW_HEAD, 1))
         self.assertEqual(p[("legs", 0)][1], R.ROW_CENTER)
 
+    def test_owner_counts_v019(self):
+        """Owner's 0.1.8 screenshots (frontal 8, skeleton 7, nervous 6, integumentary 7, circulatory 7, face 2):
+        the nervous system no longer splits 3 + 3 into a row beside the legs; its own row reaches out to 6."""
+        counts = [8, 7, 6, 7, 4, 4, 4, 7, 2, 4]
+        segs = self.check(counts)
+        p = place(segs)
+        self.assertEqual(p[("nervous", 0)], (0, 3, 6))
+        self.assertNotIn(("nervous", 3), p)
+        self.assertEqual(p[("frontal", 0)], (0, 0, 4))
+        self.assertEqual(p[("frontal", 4)], (0, 1, 4))
+        self.assertEqual(p[("integumentary", 0)], (0, 4, 7))
+        self.assertEqual(p[("legs", 0)], (R.SIDE_CENTER, R.ROW_CENTER, 4))
+        nervous = next(s for s in segs if s.area == R.A_NERVOUS)
+        integ = next(s for s in segs if s.area == R.A_INTEGUMENTARY)
+        self.assertEqual((nervous.top, integ.top), (R.DEEP_TOP3, R.DEEP_TOP4))
+        # its frames start below the lifted meter, the leftmost one left of the old meter limit
+        self.assertGreaterEqual(R.block_box(nervous)[1], R.meter_bottom())
+        self.assertLess(R.block_box(nervous)[0], R.meter_limit_left(True))
+        # nothing in a row 5 (beside the legs) any more
+        self.assertFalse(any(s.row == R.ROW_EXTRA for s in segs))
+
+    def test_frontal_cortex_9(self):
+        """Frontal cortex 9: 5 in the head row (one more outward), 4 below it, with and without the faceplate."""
+        for face in (1, 2):
+            for nervous in (3, 5, 6):
+                counts = [9, 7, nervous, 7, 4, 4, 4, 7, face, 4]
+                p = place(self.check(counts))
+                self.assertEqual(p[("frontal", 0)], (0, 0, 5), counts)
+                self.assertEqual(p[("frontal", 5)], (0, 1, 4), counts)
+        # 8 stays two rows of 4 (balanced with the row directly below)
+        p = place(self.check([8, 4, 3, 3, 1, 2, 1, 3, 1, 1]))
+        self.assertEqual((p[("frontal", 0)], p[("frontal", 4)]), ((0, 0, 4), (0, 1, 4)))
+
+    def test_own_row_first(self):
+        """v0.1.9 rule: a row fills outward to its limit before anything overflows; an overflow row that is
+        not directly below takes only the rest (no 3 + 3 split)."""
+        checked = 0
+        for counts in ([3, 4, 6, 3, 1, 2, 1, 3, 1, 1], [3, 7, 6, 7, 4, 4, 4, 7, 2, 4], [9, 7, 6, 7, 4, 4, 4, 7, 2, 4]):
+            segs = layout(counts)
+            for a in range(10):
+                mine = sorted((s for s in segs if s.area == a), key=lambda s: s.first)
+                if len(mine) < 2:
+                    continue
+                main, second = mine[0], mine[1]
+                if second.side == main.side and second.row == main.row + 1:
+                    continue  # balanced continuation
+                caps = R.cap(main.edge - (R.LEFT_FAR if R.block_box(main)[1] >= R.meter_bottom() else
+                                          R.meter_limit_left(True))) if main.side == R.SIDE_LEFT else None
+                if caps is not None:
+                    self.assertEqual(main.count, caps, (counts, NAMES[a]))
+                    checked += 1
+        self.assertGreater(checked, 0)
+
+    def test_count_matrix(self):
+        """Every count from the minimum to the maxima: each side in full (the other side at its minimum and at
+        its maximum), with both face counts and every legs count. No overlaps, nothing crammed."""
+        lo = {R.A_FRONTAL: 3, R.A_SKELETON: 2, R.A_NERVOUS: 3, R.A_INTEGUMENTARY: 3, R.A_OS: 1, R.A_HANDS: 2,
+              R.A_ARMS: 1, R.A_CARDIO: 3}
+        left = (R.A_FRONTAL, R.A_SKELETON, R.A_NERVOUS, R.A_INTEGUMENTARY)
+        right = (R.A_OS, R.A_HANDS, R.A_ARMS, R.A_CARDIO)
+        n = 0
+        for own, other in ((left, right), (right, left)):
+            ranges = [range(lo[a], CWEX_DRAWN_MAX[a] + 1) for a in own]
+            for values in itertools.product(*ranges):
+                for other_max in (False, True):
+                    for face in (1, 2):
+                        for legs in (1, 4):
+                            counts = [0] * 10
+                            for a, v in zip(own, values):
+                                counts[a] = v
+                            for a in other:
+                                counts[a] = CWEX_DRAWN_MAX[a] if other_max else lo[a]
+                            counts[R.A_FACE], counts[R.A_LEGS] = face, legs
+                            self.check(counts)
+                            n += 1
+        self.assertGreater(n, 5000)
+        for legs in range(1, 5):  # every legs count with everything at the maximum
+            counts = [CWEX_DRAWN_MAX[a] for a in range(10)]
+            counts[R.A_LEGS] = legs
+            self.check(counts)
+
     def test_vanilla_counts_without_cwex(self):
         p = place(self.check(VANILLA_DRAWN, cwex=False))
         self.assertTrue(all(first == 0 for _, first in p))  # one row each
@@ -1171,7 +1261,12 @@ class ScreenLayout(unittest.TestCase):
         self.assertIn("let lx: Int32 = %d - CPLayoutLogic.Width(legs) / 2;" % R.CENTER_X, text)
         self.assertIn("seg.edge - %d" % R.LEFT_ORIGIN, text)
         self.assertIn("seg.edge - %d" % R.RIGHT_ORIGIN, text)
-        self.assertIn("r == 4 ? %d : leftLimit" % R.LEFT_FAR, text)
+        self.assertIn("topL[r] + 60 >= CPLayoutLogic.MeterBottom() ? %d : leftLimit" % R.LEFT_FAR, text)
+        self.assertIn("return %d - CPLayoutLogic.MeterLift();" % R.METER_BADGE_BOTTOM, text)
+        self.assertIn("return %d;" % R.DEEP_TOP3, text)
+        self.assertIn("return %d;" % R.DEEP_TOP4, text)
+        self.assertIn("(deep ? %d : 0)" % R.DEEP_PENALTY, text)
+        self.assertIn("fs == pSide[p] && fr == pRow[p] + 1 && n == excess", text)
         self.assertIn("r == 4 ? farR4 : rightLimit", text)
         self.assertIn("let farR4: Int32 = %d;" % R.RIGHT_FAR_ROW4, text)
         self.assertIn("innerR[4] = %d;" % R.WIDE_R4_INNER, text)
@@ -1391,8 +1486,8 @@ class ScreenEffects(unittest.TestCase):
             self.assertIn("ModSettings.displayValues.Vanilla", f)
             self.assertIn("ModSettings.displayValues.Off", f)
             self.assertEqual("ModSettings.displayValues.Short" in f, enum == "CPScreenFx", field)
-        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "10")
-        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "11")
+        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "11")
+        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "12")
         text = read_script("ScreenFx.reds")
         self.assertRegex(text, r"enum CPScreenFx \{\s*Vanilla = 0,\s*Short = 1,\s*Off = 2,\s*\}")
         self.assertRegex(text, r"enum CPScreenFxSandevistan \{\s*Vanilla = 0,\s*Off = 1,\s*\}")
@@ -1417,3 +1512,228 @@ class ScreenEffects(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- v0.1.9: legs row, ability key, HUD geometry
+class LegsBehindBody(unittest.TestCase):
+    """The ripperdoc lost the legs row: ripperdoc_animations.inkanim addresses the doll by child index
+    (wrapper child 7 = paperDollWrapper, e.g. frontalCortex_outro [0,7,0,0], ocular_outro [0,7,0,1]); the old
+    reorder put the legs anchor at index 7, so opening an item list faded the legs grid out."""
+
+    def test_old_reorder_moved_the_doll(self):
+        children = list(R.WRAPPER_CHILDREN)
+        R.reorder_child(children, "legsAnchor", children.index("paperDollWrapper"))
+        self.assertEqual(children[7], "legsAnchor")  # what the doll animations then hit
+
+    def test_swap_keeps_every_other_index(self):
+        children = list(R.WRAPPER_CHILDREN)
+        self.assertEqual(R.legs_behind_body(children), "swapped with tooltipAnchors")
+        self.assertEqual(children.index("paperDollWrapper"), 7)
+        self.assertLess(children.index("legsAnchor"), children.index("paperDollWrapper"))
+        moved = {n for i, n in enumerate(children) if R.WRAPPER_CHILDREN[i] != n}
+        self.assertEqual(moved, {"legsAnchor", "tooltipAnchors"})
+        # wrapper children named by the animation targets keep their index: [0,7] doll, [0,14] OcularNew, [0,25]
+        for index in (3, 7, 14, 25):
+            self.assertEqual(children[index], R.WRAPPER_CHILDREN[index])
+        # a second call (layout recomputed) changes nothing
+        self.assertEqual(R.legs_behind_body(children), "already behind")
+
+    def test_screen_code_matches_and_is_variant_independent(self):
+        text = read_script("Screen.reds")
+        body = text[text.index("private func CyberpsychoLegsBehindBody() -> String {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("wrapper.ReorderChild(before, own);", body)
+        self.assertIn("wrapper.ReorderChild(legs, doll - 1);", body)
+        self.assertLess(body.index("ReorderChild(before, own)"), body.index("ReorderChild(legs, doll - 1)"))
+        self.assertNotIn("m_screen", body)  # same in the ripperdoc and the inventory tab
+        self.assertNotIn("ReorderChild(legs, doll);", text)
+        layout_fn = text[text.index("private func CyberpsychoComputeLayout() -> Bool {"):]
+        layout_fn = layout_fn[:layout_fn.index("\n}\n")]
+        self.assertIn('"screen layout (" + variant + "): " + key + " | legs anchor: " + legs', layout_fn)
+        self.assertIn("sys.TakeLayoutLog(variant + \": \" + key)", layout_fn)
+
+    def test_layout_always_places_the_legs(self):
+        for legs in range(1, 5):
+            for counts in ([3, 3, 3, 3, 1, 2, 1, 3, 1, legs], [CWEX_DRAWN_MAX[a] for a in range(9)] + [legs]):
+                segs = layout(counts)
+                mine = [s for s in segs if s.area == R.A_LEGS]
+                self.assertEqual([(s.side, s.row, s.count) for s in mine], [(R.SIDE_CENTER, R.ROW_CENTER, legs)])
+
+
+class AbilityKey(unittest.TestCase):
+    def test_settings(self):
+        s = settings_fields()
+        for field in ("osKeyRemoveOverclock", "osKeyRemoveBerserk"):
+            self.assertEqual(s[field]["default"], "false", field)  # off = vanilla
+            self.assertEqual(s[field]["ModSettings.category"], "Ability key")
+        self.assertEqual(s["osKeyRemoveOverclock"]["ModSettings.category.order"], "10")
+        self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_NumPad3")
+        self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_NumPad4")
+
+    def test_input_file(self):
+        root = ET.parse(os.path.join(MOD, "r6", "input", "cyberpsycho.xml")).getroot()
+        combat = [c for c in root.findall("context") if c.get("name") == "Combat"][0]
+        actions = {a.get("name"): a.get("map") for a in combat.findall("action")}
+        self.assertEqual(actions["CyberpsychoOverclock"], "CyberpsychoOverclock_Button")
+        self.assertEqual(actions["CyberpsychoBerserk"], "CyberpsychoBerserk_Button")
+        buttons = {m.get("name"): m.find("button") for m in root.findall("mapping")}
+        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("id"), "IK_NumPad3")
+        self.assertEqual(buttons["CyberpsychoOverclock_Button"].get("overridableUI"), "cyberpsychoOverclockKey")
+        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("id"), "IK_NumPad4")
+        self.assertEqual(buttons["CyberpsychoBerserk_Button"].get("overridableUI"), "cyberpsychoBerserkKey")
+        # no other mod of this repository binds them
+        mods = os.path.dirname(MOD)
+        for mod in os.listdir(mods):
+            folder = os.path.join(mods, mod, "r6", "input")
+            if mod == "cyberpsycho" or not os.path.isdir(folder):
+                continue
+            for name in os.listdir(folder):
+                if name.endswith(".xml"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertNotIn('"IK_NumPad3"', text, name)
+                    self.assertNotIn('"IK_NumPad4"', text, name)
+
+    def test_vanilla_path_untouched_when_off(self):
+        text = read_script("OsKey.reds")
+        act = text[text.index("private final func ActivateIconicCyberware() {"):]
+        act = act[:act.index("\n}\n")]
+        self.assertIn("if !CPOsKey.Filtering(s) {\n    wrappedMethod();\n    return;\n  }", act)
+        hold = text[text.index("private final func ExecuteCWMask() {"):]
+        hold = hold[:hold.index("\n}\n")]
+        self.assertIn("if !IsDefined(s) || !s.osKeyRemoveOverclock {\n    wrappedMethod();\n    return;\n  }", hold)
+        self.assertIn("return IsDefined(s) && (s.osKeyRemoveOverclock || s.osKeyRemoveBerserk);", text)
+        # removed cells are hidden after every vanilla place that shows them
+        for hook in ("protected func UpdateCurrentItem()", "private final func ReevaluateCyberdeckPerkVisibility()",
+                     "protected cb func OnPlayerVehicleStateChanged("):
+            body = text[text.index(hook):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("this.CyberpsychoHideRemoved();", body, hook)
+        # Sandevistan is never filtered
+        self.assertNotIn("osKeyRemoveSandevistan", text)
+
+    def test_choice_rules(self):
+        """The filtered key picks like Cyberware-EX: Berserk while blocking or without Sandevistan, Sandevistan
+        otherwise, Overclock only as the only one."""
+        def pick(berserk, sande, overclock, blocking):
+            n = berserk + sande + overclock
+            out = []
+            if overclock and n == 1:
+                out.append("overclock")
+            if berserk and (n == 1 or blocking or not sande):
+                out.append("berserk")
+            if sande and (n == 1 or not blocking or not berserk):
+                out.append("sandevistan")
+            return out
+        self.assertEqual(pick(False, True, False, True), ["sandevistan"])   # Berserk removed: E = Sandevistan
+        self.assertEqual(pick(False, True, False, False), ["sandevistan"])
+        self.assertEqual(pick(True, True, False, True), ["berserk"])
+        self.assertEqual(pick(False, False, True, False), ["overclock"])
+        self.assertEqual(pick(False, True, True, False), ["sandevistan"])  # Overclock stays off E with others
+        text = read_script("OsKey.reds")
+        self.assertIn("if hasOverclock && count == 1 {", text)
+        self.assertIn("if hasBerserk && (count == 1 || blocking || !hasSande) {", text)
+        self.assertIn("if hasSande && (count == 1 || !blocking || !hasBerserk) {", text)
+
+
+class HudGeometry(unittest.TestCase):
+    def test_cells_mirror_the_vanilla_cell(self):
+        text = read_script("QuickslotHud.reds")
+        measure = text[text.index("private func Measure(parent: ref<inkCompoundWidget>) -> String {"):]
+        measure = measure[:measure.index("\n  }\n")]
+        # read at run time from the host panel and the vanilla grenade cell, file values as fallback
+        self.assertIn("parent.GetChildMargin()", measure)
+        self.assertIn('this.FindChild(parent, n"gadget")', measure)
+        self.assertIn("inner.GetChildMargin()", measure)
+        for fallback in ("Vector2(100.0, 100.0)", "this.m_gap = 10.0;", "this.m_keyGap = 17.0;", "Vector2(75.0, 75.0)"):
+            self.assertIn(fallback, measure)
+        self.assertIn('CPLog("quickslot HUD: " + report', text)
+        cell = text[text.index("private func BuildCell("):]
+        cell = cell[:cell.index("\n  }\n")]
+        self.assertIn("let root: ref<inkFlex> = new inkFlex();", cell)
+        self.assertIn("root.SetSize(this.m_cellSize);", cell)
+        self.assertIn("root.SetVAlign(inkEVerticalAlign.Center);", cell)
+        self.assertIn("panel.SetChildMargin(inkMargin(0.0, this.m_keyGap, 0.0, 0.0));", cell)
+        self.assertIn("keyBox.SetSize(this.m_keySize);", cell)
+        self.assertIn("row.SetChildMargin(inkMargin(0.0, 0.0, this.m_gap, 0.0));", text)
+        self.assertIn('r"base\\\\gameplay\\\\gui\\\\common\\\\buttonhints.inkwidget"', text)
+        self.assertIn("hint.SetInputKey(data);", text)
+
+
+class QuickslotMenuGuard(unittest.TestCase):
+    """v0.1.9 owner report: pressing 5 in the inventory to assign a grenade, then leaving the inventory, threw it.
+    A quickslot key acts in the world only on a press accepted in gameplay; menu events, presses right after a menu
+    input and releases without such a press are ignored."""
+
+    GUARD = 0.5
+
+    def simulate(self, events, grenade=True):
+        """events: (time, kind, in_menu) with kind 'press' / 'release' / 'menukey' (the menu's assign handler).
+        Mirrors CPQuickslotListener.OnAction; returns the uses ('use' or 'cycle')."""
+        pressed_at = 0.0
+        menu_at = -1.0
+        out = []
+        for t, kind, in_menu in events:
+            if kind == "menukey":
+                menu_at = max(menu_at, t)
+                continue
+            if in_menu:
+                menu_at = t
+                pressed_at = 0.0
+                continue
+            if kind == "press":
+                if not R.qs_press_allowed(in_menu, t, menu_at, self.GUARD):
+                    pressed_at = 0.0
+                    continue
+                pressed_at = t
+                if not grenade:
+                    out.append("use")
+            elif kind == "release":
+                p, pressed_at = pressed_at, 0.0
+                if grenade and R.qs_release_allowed(in_menu, p):
+                    out.append("cycle" if R.is_hold(p, t, 0.4) else "use")
+        return out
+
+    def test_assign_in_menu_then_leave(self):
+        # press and release both while the inventory is open, menu closes at 1.0
+        self.assertEqual(self.simulate([(0.2, "press", True), (0.3, "menukey", True), (0.3, "release", True)]), [])
+        # the release only arrives after the menu closed
+        self.assertEqual(self.simulate([(0.2, "press", True), (0.3, "menukey", True), (1.1, "release", False)]), [])
+        # the press is delivered late, right after closing (queued), and its release too
+        self.assertEqual(self.simulate([(0.3, "menukey", True), (0.6, "press", False), (0.65, "release", False)]), [])
+        # a non-grenade slot: a late press right after the menu does not use it either
+        self.assertEqual(self.simulate([(0.3, "menukey", True), (0.6, "press", False)], grenade=False), [])
+
+    def test_gameplay_still_works(self):
+        self.assertEqual(self.simulate([(5.0, "press", False), (5.1, "release", False)]), ["use"])
+        self.assertEqual(self.simulate([(5.0, "press", False), (5.5, "release", False)]), ["cycle"])
+        # after the guard time a fresh press works again
+        self.assertEqual(self.simulate([(0.3, "menukey", True), (0.9, "press", False), (1.0, "release", False)]), ["use"])
+        self.assertEqual(self.simulate([(0.2, "press", True), (2.0, "press", False)], grenade=False), ["use"])
+        # a menu opening between press and release cancels the throw
+        self.assertEqual(self.simulate([(5.0, "press", False), (5.1, "press", True), (6.0, "release", False)]), [])
+
+    def test_guard_functions(self):
+        self.assertFalse(R.qs_press_allowed(True, 10.0, -1.0, self.GUARD))
+        self.assertTrue(R.qs_press_allowed(False, 10.0, -1.0, self.GUARD))
+        self.assertFalse(R.qs_press_allowed(False, 10.2, 10.0, self.GUARD))
+        self.assertTrue(R.qs_press_allowed(False, 10.5, 10.0, self.GUARD))
+        self.assertFalse(R.qs_release_allowed(False, 0.0))
+        self.assertFalse(R.qs_release_allowed(True, 3.0))
+        self.assertTrue(R.qs_release_allowed(False, 3.0))
+
+    def test_listener_and_menu_code(self):
+        text = read_script("Quickslots.reds")
+        body = text[text.index("public class CPQuickslotListener {"):text.index("public abstract class CPQuickslots {")]
+        self.assertIn("return 0.5;", body)
+        self.assertIn("CPLogic.QsPressAllowed(inMenu, real, menuAt, CPQuickslotListener.GuardSeconds())", body)
+        self.assertIn("CPLogic.QsReleaseAllowed(inMenu, pressedAt)", body)
+        self.assertIn("menuAt = MaxF(menuAt, sys.MenuKeyAt());", body)
+        # menu events never reach Use / CycleGrenade
+        self.assertLess(body.index("if inMenu {"), body.index("state.Use("))
+        self.assertIn("GameInstance.GetEngineTime(", body)  # runs on while menus pause the game
+        menu = read_script("QuickslotMenu.reds")
+        self.assertEqual(menu.count("CPQuickslotMenu.NoteKey(this.m_player);"), 2)
+        logic = read_script("Logic.reds")
+        self.assertIn("return menuAt < 0.0 || now - menuAt >= guard;", logic)
+        self.assertIn("return !inMenu && pressedAt > 0.0;", logic)

@@ -571,7 +571,7 @@ unit-tested; **not seen in the game**.
 
 - Face slot 1 (optics) right of the head, the other drawn face slots (the faceplate) left of it, at y 220. Legs in one
   row at the bottom centre (y 1810), **behind** the body: the legs anchor is moved in front of `paperDollWrapper` in
-  `wrapper`, so the doll draws over it.
+  `wrapper`, so the doll draws over it (v0.1.9: by swapping with the widget before the doll, see below).
 - Left of the body, top-down: frontal cortex, skeleton, nervous system; integumentary in row 4 (below the meter, may
   reach x 100: 7 slots). Right: operating system, hands, arms; circulatory in row 4 (to x 3730: 6 slots).
 - Rows 0-3 have the vanilla inner edges (1717/1567/1417/1717 left, 2273/2393/2546/2273 right; row 0 moves out for the
@@ -857,3 +857,127 @@ Edgerunner perk's `perk_edgerunner_player` (Fury), blocked during these abilitie
 3. Sandevistan Off (close the menu, wait a moment): slow motion without the Sandevistan look; back to Vanilla: the
    look returns. If not, load a save; if still not, restart the game (and report which one was needed). Read the
    `screen effects:` log line.
+
+## Implementation notes (v0.1.9): legs at the ripperdoc, own row first, frontal cortex 9, HUD cells, ability key
+
+Issue #17, owner reports on 0.1.8 (two Cyberware screen screenshots, one HUD screenshot). Compile-checked
+(redscript 0.5.32: 0 errors with and without Cyberware-EX; 1.0.5: only the 48 known framework errors) and unit-tested
+(138 tests); **not seen in the game**.
+
+### Missing legs row at the ripperdoc (root cause)
+
+- Both screens load the same `ripperdoc.inkwidget` (library item `Root`, `menu.inkmenu` entries `ripperdoc` and
+  `cyberware_equip`) with the same controller; the widget tree is identical, nothing in the scripts treats the legs
+  differently per screen, and the owner's log shows the same anchors and the same reorder (`index 18 -> 7`) for every
+  opening.
+- `ripperdoc_animations.inkanim` addresses its targets by **child index paths** from the root: `[0, 7, ...]` =
+  `wrapper` child 7 = `paperDollWrapper` (`Paperdoll_default_tab_intro` [0,7,1]; every area's zoom `*_intro` /
+  `*_outro`: [0,7,1], [0,7,0,k], [0,7,0,k,0|1]; `ripper_choice_intro` [0,14]; `upgrade_resourses_intro` [0,25]).
+- v0.1.6 to v0.1.8 used `ReorderChild(legsAnchor, indexOfDoll)`: the legs anchor became child 7, the doll child 8.
+  From then on the doll animations animated the legs grid (`CWInventoryMiniGridRight` = vertical panel: child 0 label
+  row, child 1 `GridsHolder`): e.g. `frontalCortex_outro` fades [0,7,0,0] (the legs label) to 0, `ocular_outro` fades
+  and scales [0,7,0,1] (the legs slots) to 0. Those run when a body part's item list is opened and closed
+  (`DollSelect` -> `StartSelect` / `StopSelect`), which the ripperdoc's buy flow does all the time; the inventory tab
+  was hit the same way once an item list had been opened there. Side effect: the doll's own zoom never ran.
+- Fix: swap the legs anchor with the widget right before the doll (`tooltipAnchors`, a 0x0 canvas whose two virtual
+  children are used only as tooltip positions by `ShowCWTooltip`): `ReorderChild(before, own)` then
+  `ReorderChild(legs, doll - 1)`. Every other child keeps its index (no animation targets index 6 or 18). The log line
+  names the screen and the indices before and after, and flags an unexpected result.
+- Not affected, for the record: Cyberware-EX inserts the two meters at `paperDollWrapper + 1` after their intro, which
+  shifts the anchors behind the doll (and the [0,14] / [0,25] targets) in every screen; that is Cyberware-EX's own
+  behaviour and does not touch index 7.
+
+### Placement rules
+
+- **Own row first:** each part is put into its row with as many slots as the row holds; an overflow row takes only the
+  rest. The v0.1.7 balancing (`BalancedMain`) applies only when the overflow row is directly below the main row on the
+  same side (frontal cortex 8 = 4 + 4, 9 = 5 + 4); in 0.1.8 it also split the nervous system 6 into 3 beside the body
+  + 3 beside the legs.
+- **Meter clearance as before:** rows that overlap the meters' y range (badge included) end at the meter limit
+  (`MeterLimitLeft/Right`). The capacity meter's value badge sits at the fill line (badge top = fill line, 50 high),
+  so at an empty meter it reaches y 1420 (measured on the owner's screenshot: bars end at y 1373). With 6 slots the
+  nervous row's frames would start at x 385, inside the badge's x range (to 512), and its frames (y 1260 to 1452)
+  overlap the badge's lowest positions.
+- **Meter lift:** both meters move up by `MeterLift` = 100 (in `OnBarSpawned`, with the outward shift), so nothing of
+  them lies below `MeterBottom` = 1320. Icon and max label of the capacity meter then start at about y 225, still well
+  below the header line (y 150).
+- **Deep variant:** left row 3 label at y 1260 (frames from 1320 = `MeterBottom`) and left row 4 at 1540 (frames end
+  1792, 18 above the legs row label at 1810). A row whose frames start at or below `MeterBottom` may reach x 100 like the
+  bottom row, so row 3 holds 7. `Compute` tries both variants; the deep one costs 3 score points (an overflow step
+  costs 10), so it only wins when it saves an overflow row. Right side unchanged.
+- Owner's counts (frontal 8, OS 4, face 2, hands 4, skeleton 7, nervous 6, arms 4, integumentary 7, circulatory 7,
+  legs 4): frontal 4 + 4, skeleton 4 left + 3 right, nervous 6 in row 3 (deep), integumentary 7, nothing beside the
+  legs. Frontal cortex 9: 5 in the head row (the fifth slot x 525 to 717, right of the meter limit 512), 4 below.
+- Tests: the whole count matrix per side (each side's four parts over their full ranges, the other side at minimum and
+  maximum, face 1/2, legs 1/4: 8,640 layouts) plus 3,000 random full combinations; no overlaps, nothing on the meters
+  or the body, nothing crammed.
+
+### Frontal cortex 9
+
+`CPSlots.RaisedMax` frontal 9 (Cyberware-EX's maximum through `CyberwareEx.Customization`), slider 3..9. Equip slot
+records per index are created by Cyberware-EX on demand, so index 8 needs nothing else [unverified in game].
+
+### Quickslot HUD cells (owner report: cells higher, too close, key labels inside)
+
+- Vanilla cell (`dpad_hint.inkwidget`, library item `gadget`, 2.51): `HotkeyMainFlex` flex 100 x 100 (HAlign / VAlign
+  Center) > `wrapper_RB` vertical panel (VAlign Top, childMargin top 17) > `item_wrapper` 100 x 100 and
+  `inputDisplayController` (horizontal panel, inkInputDisplayController, `container` 75 x 75 > 64 x 64 key icon). The
+  host panel (`inkHorizontalPanelWidget4`, margin 210,48) has childMargin right 10.
+- 0.1.7/0.1.8 cells were a vertical panel 100 + 17 + 44 high: the host panel became taller than the vanilla cells,
+  which are centred in it, so ours sat about 30 units higher, and the 44-high text box sat where vanilla's 75-high icon
+  box starts.
+- Now: flex root of the vanilla cell size, the same inner panel, a key box of the vanilla size; size, both gaps and the
+  key box are read at run time (`Measure`: host `GetChildMargin`, cell `GetSize`, inner panel `GetChildMargin`, key
+  container `GetSize`; 2.51 file values as fallback) and logged once: `quickslot HUD: vanilla cell gadget 100x100, gap
+  10, key gap 17, key box 75x75, ...`.
+- Key icon: `ButtonHintListItem` from `buttonhints.inkwidget` is spawned into the key box, its input display widget
+  (inkInputDisplayController) is kept, the rest removed; `SetInputKey(inkInputKeyData with the bound EInputKey)` shows
+  the game's own key icon and follows rebinding. Text in a box only if the spawn fails (logged). [unverified in game:
+  the icon's colour in the HUD]
+
+### Ability key (Overclock / Berserk off E)
+
+- Cyberware-EX 1.7.2 always combines the abilities on E: its `PlayerPuppet.OnAction` wrap (IconicCyberware) and its
+  `ActivateIconicCyberware` replacement (Overclock alone; Berserk if blocking or no Sandevistan; else Sandevistan),
+  its `ExecuteCWMask` replacement (hold: Overclock, or the faceplate in a vehicle), and three HUD cells named
+  Cyberdeck / Sandevistan / Berserk (`ChargedHotkeyItemCyberwareController.UpdateCurrentItem` replacement).
+  `CombinedAbilityMode()` (forwarded by our `CyberwareEx.Customization`) is defined but read nowhere.
+- Options `osKeyRemoveOverclock` / `osKeyRemoveBerserk` (off = vanilla). When one is on, our wrap of
+  `ActivateIconicCyberware` runs `CPOsKey.Activate` instead of the wrapped method: the same choice rules without the
+  removed ability (focus mode: Overclock only if kept). `ExecuteCWMask` (hold): with Overclock removed only the
+  faceplate in a vehicle. Without Cyberware-EX the same code covers vanilla's one OS item.
+- HUD: after `UpdateCurrentItem`, `ReevaluateCyberdeckPerkVisibility` and `OnPlayerVehicleStateChanged` a removed
+  ability's cell is hidden. When an option changes, the tick sends the vanilla refresh signal
+  (`UI_Hotkeys.ModifiedHotkey = LBRB`).
+- Own keys: Input Loader actions `CyberpsychoOverclock` (Num 3) / `CyberpsychoBerserk` (Num 4) in the Combat context,
+  rebindable (`cyberpsychoOverclockKey` / `cyberpsychoBerserkKey`); the listener uses the quickslot code paths
+  (`CPAbilities.ToggleOverclock`, `ActivateBerserk`). Num 3 / Num 4 are in neither the merged
+  `r6/cache/inputUserMappings.xml` nor any xml of this repository.
+
+### Quickslot keys in menus (owner report: assigning with 5 in the inventory threw the grenade on leaving it)
+
+- The keys are Input Loader actions in both the Combat context (use) and the UIMenu context (assign). The gameplay
+  listener on the player evidently got the key events as well (or late, after the menu closed), and a grenade slot
+  throws on release. Exact path not observed in the game.
+- Now (`CPQuickslotListener.OnAction`, logic `CPLogic.QsPressAllowed` / `QsReleaseAllowed`, engine time because the
+  game clock stops in menus): events while `UI_System.IsInMenu` is set only record the time and clear pending presses;
+  a press is accepted only outside menus and at least 0.5 s after the last menu use of these keys (the backpack and
+  Cyberware-tab handlers call `CPQuickslotMenu.NoteKey`); a grenade release counts only for an accepted press. Other
+  slot kinds still act on the accepted press. Tests simulate the event sequences (`QuickslotMenuGuard`).
+- Owner confirmed (0.1.8, in game): healing items work from the quickslots through the brief swap of the healing hotkey.
+
+### In-game test checklist (v0.1.9)
+
+1. Ripperdoc, compact layout on: the legs row is there; open and close several body parts' item lists, buy something:
+   it stays. The doll zooms into the chosen part again. Log: `screen layout (ripperdoc) ... | legs anchor: wrapper
+   children 26, legs 18, doll 7: swapped with tooltipAnchors -> legs 6, doll 7`.
+2. Inventory tab: the same line with `(inventory)`.
+3. Nervous system 6: one row left of the hips, below the capacity meter; set the capacity low (meter almost empty) and
+   check the value badge does not touch the row. Frontal cortex 9: 5 + 4.
+4. HUD: our cells in line with the game's cells (top and bottom edges), the same gap, key icons under the cells like
+   X / E. Log line `quickslot HUD: ...`.
+5. Inventory: point at a grenade, press 5 (assign), close the inventory: nothing is thrown. Then 5 in the world
+   throws it; holding 5 cycles the type.
+6. Ability key: both options on: E uses only the Sandevistan (also while blocking), the Overclock and Berserk cells
+   are gone; Num 3 toggles Overclock, Num 4 starts Berserk; both options off again: everything as before.
+

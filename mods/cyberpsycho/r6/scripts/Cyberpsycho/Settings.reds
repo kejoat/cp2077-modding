@@ -93,9 +93,9 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Frontal cortex")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 8 (Cyberware-EX alone allows 6; this mod raises its maximum).")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 9 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.max", "9")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsFrontal: Int32 = 3;
 
@@ -532,13 +532,39 @@ public class CPSettings {
   @runtimeProperty("ModSettings.step", "1.0")
   public let overclockMinInterval: Float = 15.0;
 
+  // ---------------------------------------------------------------- Ability key (v0.1.9, OsKey.reds)
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Ability key")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.displayName", "Remove Overclock from the ability key")
+  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Overclock alone or on hold). On: the ability key (E) no longer starts Overclock and its HUD cell is hidden; use a quickslot or the Overclock key below. Sandevistan stays on the ability key.")
+  public let osKeyRemoveOverclock: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Ability key")
+  @runtimeProperty("ModSettings.displayName", "Remove Berserk from the ability key")
+  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Berserk while blocking). On: the ability key (E) no longer starts Berserk and its HUD cell is hidden; use a quickslot or the Berserk key below. Sandevistan stays on the ability key.")
+  public let osKeyRemoveBerserk: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Ability key")
+  @runtimeProperty("ModSettings.displayName", "Overclock key")
+  @runtimeProperty("ModSettings.description", "Default Num 3. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say.")
+  public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_NumPad3;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Ability key")
+  @runtimeProperty("ModSettings.displayName", "Berserk key")
+  @runtimeProperty("ModSettings.description", "Default Num 4. Starts Berserk when it is charged, whatever the options above say.")
+  public let cyberpsychoBerserkKey: EInputKey = EInputKey.IK_NumPad4;
+
   // ---------------------------------------------------------------- Screen effects (v0.1.8, issue #25)
   // Owner asked for a 0-100 % slider per ability. The game's effects have no
   // strength parameter (ScreenFx.reds, DESIGN.md), so these are honest modes
   // instead: Vanilla / Short flash / Off, and Vanilla / Off for Sandevistan.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
-  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.displayName", "Overclock screen effect")
   @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs (vignette, colour shift, brighter image). Vanilla: as in the game. Short flash: plays once when Overclock starts (about a second), then fades. Off: not shown. Overclock itself works as always. There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
@@ -566,7 +592,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "11")
+  @runtimeProperty("ModSettings.category.order", "12")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;
@@ -618,6 +644,8 @@ public class CPSettings {
       + CPSnapF(this.overclockMinInterval) + CPSnapB(this.debugLog);
     s += CPSnapI(EnumInt(this.screenFxOverclock)) + CPSnapI(EnumInt(this.screenFxBerserk))
       + CPSnapI(EnumInt(this.screenFxSandevistan));
+    s += CPSnapB(this.osKeyRemoveOverclock) + CPSnapB(this.osKeyRemoveBerserk)
+      + CPSnapI(EnumInt(this.cyberpsychoOverclockKey)) + CPSnapI(EnumInt(this.cyberpsychoBerserkKey));
     return s;
   }
 

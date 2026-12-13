@@ -14,14 +14,25 @@
 // itemSlot_dec from new_phone_assets.inkatlas, bound to the DpadDefault
 // properties of dpad_style.inkstyle, so the cell state (Default,
 // Unavailable, ActiveInterruptible) recolours it like the vanilla cells. The
-// count sits in the vanilla counter badge (counterLabel); a key label sits
-// below the frame where vanilla shows the button icon. Only widgets are
+// count sits in the vanilla counter badge (counterLabel). Only widgets are
 // touched here, no game state.
+//
+// v0.1.9 (owner report: our cells sat higher, closer together and with the
+// key inside/under the frame): the cell has the vanilla cell's structure
+// (library item "gadget": a flex of the cell size, inside a vertical panel
+// with the frame, a gap, then the key box), and its sizes and gaps are read
+// at run time from the vanilla grenade cell and the host panel (fallbacks:
+// the values of the 2.51 file) and logged once ("quickslot HUD: ..."). The
+// key is the game's own input icon (inkInputDisplayController of the
+// library item ButtonHintListItem, buttonhints.inkwidget, set to the bound
+// key with SetInputKey); text in a box only if that cannot be spawned.
 
 module Cyberpsycho
 
 public class CPQsCell {
-  public let root: wref<inkVerticalPanel>;
+  public let root: wref<inkFlex>;
+  public let keyHint: wref<inkInputDisplayController>;
+  public let keyCode: EInputKey;
   public let icon: wref<inkImage>;
   public let charge: wref<inkRectangle>;
   public let counter: wref<inkCanvas>;
@@ -49,42 +60,121 @@ public class CPQuickslotHud {
     return "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily";
   }
 
+  // Geometry of the vanilla cells (2.51 file values, replaced by what Measure
+  // reads from the live widgets).
+  private let m_cellSize: Vector2;
+  private let m_gap: Float;
+  private let m_keyGap: Float;
+  private let m_keySize: Vector2;
+
   public func Build(host: ref<inkGameController>, parent: ref<inkCompoundWidget>) {
     this.m_host = host;
     this.m_parent = parent;
+    let report: String = this.Measure(parent);
     let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     row.SetName(n"cyberpsycho_quickslots");
     row.SetFitToContent(true);
-    row.SetChildMargin(inkMargin(0.0, 0.0, 10.0, 0.0));
+    row.SetChildMargin(inkMargin(0.0, 0.0, this.m_gap, 0.0));
     row.SetHAlign(inkEHorizontalAlign.Left);
-    row.SetVAlign(inkEVerticalAlign.Top);
+    row.SetVAlign(inkEVerticalAlign.Center);
     row.SetRenderTransformPivot(Vector2(0.0, 0.0));
     row.Reparent(parent);
     this.m_row = row;
     ArrayClear(this.m_cells);
+    let icons: Int32 = 0;
     let i: Int32 = 0;
     while i < CPQuickslots.MaxSlots() {
-      ArrayPush(this.m_cells, this.BuildCell(row, i));
+      let cell: ref<CPQsCell> = this.BuildCell(row, i);
+      if IsDefined(cell.keyHint) {
+        icons += 1;
+      }
+      ArrayPush(this.m_cells, cell);
       i += 1;
     }
+    CPLog("quickslot HUD: " + report + "; key labels: " + IntToString(icons) + " of "
+      + IntToString(CPQuickslots.MaxSlots()) + " as game input icons (else text)");
+  }
+
+  // Reads the vanilla cell geometry: the host panel's gap, the grenade
+  // cell's size (library item "gadget"), its inner panel's gap between frame
+  // and key, and the key box (inputDisplayController > container).
+  private func Measure(parent: ref<inkCompoundWidget>) -> String {
+    this.m_cellSize = Vector2(100.0, 100.0);
+    this.m_gap = 10.0;
+    this.m_keyGap = 17.0;
+    this.m_keySize = Vector2(75.0, 75.0);
+    let found: String = "none";
+    let panelMargin: inkMargin = parent.GetChildMargin();
+    this.m_gap = panelMargin.right;
+    let cell: wref<inkWidget> = this.FindChild(parent, n"gadget");
+    if !IsDefined(cell) {
+      cell = this.FindChild(parent, n"consumable");
+    }
+    if IsDefined(cell) {
+      found = NameToString(cell.GetName());
+      let size: Vector2 = cell.GetSize();
+      if size.X > 10.0 && size.Y > 10.0 {
+        this.m_cellSize = size;
+      }
+      let cellBox: wref<inkCompoundWidget> = cell as inkCompoundWidget;
+      if IsDefined(cellBox) && cellBox.GetNumChildren() > 0 {
+        let inner: wref<inkCompoundWidget> = cellBox.GetWidgetByIndex(0) as inkCompoundWidget;
+        if IsDefined(inner) {
+          let innerMargin: inkMargin = inner.GetChildMargin();
+          this.m_keyGap = innerMargin.top;
+          if inner.GetNumChildren() > 1 {
+            let keyPanel: wref<inkCompoundWidget> = inner.GetWidgetByIndex(1) as inkCompoundWidget;
+            if IsDefined(keyPanel) && keyPanel.GetNumChildren() > 0 {
+              let keySize: Vector2 = keyPanel.GetWidgetByIndex(0).GetSize();
+              if keySize.X > 10.0 && keySize.Y > 10.0 {
+                this.m_keySize = keySize;
+              }
+            }
+          }
+        }
+      }
+    }
+    return "vanilla cell " + found + " " + FloatToStringPrec(this.m_cellSize.X, 0) + "x"
+      + FloatToStringPrec(this.m_cellSize.Y, 0) + ", gap " + FloatToStringPrec(this.m_gap, 0) + ", key gap "
+      + FloatToStringPrec(this.m_keyGap, 0) + ", key box " + FloatToStringPrec(this.m_keySize.X, 0) + "x"
+      + FloatToStringPrec(this.m_keySize.Y, 0) + ", panel children " + IntToString(parent.GetNumChildren());
+  }
+
+  private func FindChild(parent: ref<inkCompoundWidget>, name: CName) -> wref<inkWidget> {
+    let i: Int32 = 0;
+    while i < parent.GetNumChildren() {
+      let w: wref<inkWidget> = parent.GetWidgetByIndex(i);
+      if IsDefined(w) && Equals(w.GetName(), name) {
+        return w;
+      }
+      i += 1;
+    }
+    return null;
   }
 
   private func BuildCell(row: ref<inkHorizontalPanel>, index: Int32) -> ref<CPQsCell> {
     let cell: ref<CPQsCell> = new CPQsCell();
-    // Same structure as the vanilla cell: a 100 x 100 frame, the key below.
+    // Vanilla structure: a flex of the cell size (the panel lays this out),
+    // inside it a vertical panel from the top: frame, gap, key box.
+    let root: ref<inkFlex> = new inkFlex();
+    root.SetName(StringToName("cyberpsycho_slot" + IntToString(index + 1)));
+    root.SetSize(this.m_cellSize);
+    root.SetHAlign(inkEHorizontalAlign.Center);
+    root.SetVAlign(inkEVerticalAlign.Center);
+    root.SetStyle(CPQuickslotHud.Style());
+    root.SetState(n"Default");
+    root.Reparent(row);
+    cell.root = root;
+
     let panel: ref<inkVerticalPanel> = new inkVerticalPanel();
-    panel.SetName(StringToName("cyberpsycho_slot" + IntToString(index + 1)));
     panel.SetFitToContent(true);
-    panel.SetChildMargin(inkMargin(0.0, 17.0, 0.0, 0.0));
+    panel.SetChildMargin(inkMargin(0.0, this.m_keyGap, 0.0, 0.0));
     panel.SetHAlign(inkEHorizontalAlign.Center);
     panel.SetVAlign(inkEVerticalAlign.Top);
-    panel.SetStyle(CPQuickslotHud.Style());
-    panel.SetState(n"Default");
-    panel.Reparent(row);
-    cell.root = panel;
+    panel.Reparent(root);
 
     let frame: ref<inkCanvas> = new inkCanvas();
-    frame.SetSize(Vector2(100.0, 100.0));
+    frame.SetSize(this.m_cellSize);
     frame.SetHAlign(inkEHorizontalAlign.Center);
     frame.Reparent(panel);
     this.FrameImage(frame, n"itemSlot_bg", Vector2(120.0, 113.0), n"DpadDefault.background", n"DpadDefault.backgroundOpacity",
@@ -145,25 +235,65 @@ public class CPQuickslotHud {
     cell.counter = counter;
     cell.counterText = count;
 
-    // Key label where vanilla shows the button icon.
+    // Key box where vanilla shows the button icon, the same size.
     let keyBox: ref<inkCanvas> = new inkCanvas();
-    keyBox.SetSize(Vector2(64.0, 44.0));
+    keyBox.SetSize(this.m_keySize);
     keyBox.SetHAlign(inkEHorizontalAlign.Center);
     keyBox.Reparent(panel);
-    let keyBg: ref<inkRectangle> = new inkRectangle();
-    keyBg.SetAnchor(inkEAnchor.Fill);
-    keyBg.SetTintColor(HDRColor(0.0549, 0.0549, 0.0902, 1.0));
-    keyBg.SetOpacity(0.7);
-    keyBg.Reparent(keyBox);
-    let key: ref<inkText> = this.Text(keyBox, 32, n"Semi-Bold", HDRColor(0.3686, 0.9647, 1.0, 1.0));
-    key.SetAnchor(inkEAnchor.Fill);
-    key.SetFitToContent(false);
-    key.SetStyle(CPQuickslotHud.Style());
-    key.BindProperty(n"tintColor", n"DpadDefault.iconColor");
-    cell.key = key;
+    cell.keyHint = this.SpawnKeyIcon(keyBox);
+    if !IsDefined(cell.keyHint) {
+      let keyBg: ref<inkRectangle> = new inkRectangle();
+      keyBg.SetAnchor(inkEAnchor.Centered);
+      keyBg.SetAnchorPoint(Vector2(0.5, 0.5));
+      keyBg.SetSize(Vector2(64.0, 64.0));
+      keyBg.SetTintColor(HDRColor(0.0549, 0.0549, 0.0902, 1.0));
+      keyBg.SetOpacity(0.7);
+      keyBg.Reparent(keyBox);
+      let key: ref<inkText> = this.Text(keyBox, 32, n"Semi-Bold", HDRColor(0.3686, 0.9647, 1.0, 1.0));
+      key.SetAnchor(inkEAnchor.Fill);
+      key.SetFitToContent(false);
+      key.SetStyle(CPQuickslotHud.Style());
+      key.BindProperty(n"tintColor", n"DpadDefault.iconColor");
+      cell.key = key;
+    }
+    cell.keyCode = EInputKey.IK_None;
     cell.iconRecord = TDBID.None();
     cell.lastState = 9;
     return cell;
+  }
+
+  // The game's input icon: ButtonHintListItem (buttonhints.inkwidget) is
+  // spawned, its input display is moved into the key box, the rest dropped.
+  private func SpawnKeyIcon(keyBox: ref<inkCanvas>) -> wref<inkInputDisplayController> {
+    let host: ref<inkGameController> = this.m_host;
+    if !IsDefined(host) {
+      return null;
+    }
+    let item: wref<inkWidget> = host.SpawnFromExternal(keyBox, r"base\\gameplay\\gui\\common\\buttonhints.inkwidget",
+      n"ButtonHintListItem");
+    if !IsDefined(item) {
+      return null;
+    }
+    let hint: wref<ButtonHintListItem> = item.GetController() as ButtonHintListItem;
+    let display: wref<inkWidget>;
+    let ctrl: wref<inkInputDisplayController>;
+    if IsDefined(hint) {
+      display = hint.CyberpsychoInputDisplay();
+    }
+    if IsDefined(display) {
+      ctrl = display.GetController() as inkInputDisplayController;
+    }
+    if !IsDefined(ctrl) {
+      keyBox.RemoveChild(item);
+      return null;
+    }
+    display.Reparent(keyBox);
+    display.SetAnchor(inkEAnchor.Centered);
+    display.SetAnchorPoint(Vector2(0.5, 0.5));
+    display.SetHAlign(inkEHorizontalAlign.Center);
+    display.SetVAlign(inkEVerticalAlign.Center);
+    keyBox.RemoveChild(item);
+    return ctrl;
   }
 
   private func FrameImage(frame: ref<inkCanvas>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
@@ -229,7 +359,7 @@ public class CPQuickslotHud {
       return;
     }
     let cell: ref<CPQsCell> = this.m_cells[index];
-    let root: ref<inkVerticalPanel> = cell.root;
+    let root: ref<inkFlex> = cell.root;
     if !IsDefined(root) {
       return;
     }
@@ -239,7 +369,16 @@ public class CPQuickslotHud {
     if !v.shown {
       return;
     }
-    if NotEquals(cell.key.GetText(), v.key) {
+    if NotEquals(cell.keyCode, v.keyCode) {
+      cell.keyCode = v.keyCode;
+      let hint: ref<inkInputDisplayController> = cell.keyHint;
+      if IsDefined(hint) {
+        let data: inkInputKeyData;
+        inkInputKeyData.SetInputKey(data, v.keyCode);
+        hint.SetInputKey(data);
+      }
+    }
+    if IsDefined(cell.key) && NotEquals(cell.key.GetText(), v.key) {
       cell.key.SetText(v.key);
     }
     // Icon: requested only when the record changes.
@@ -304,6 +443,12 @@ public class CPQuickslotHud {
       cell.icon.SetVisible(false);
     }
   }
+}
+
+// The input display of a spawned button hint (its own field is private).
+@addMethod(ButtonHintListItem)
+public func CyberpsychoInputDisplay() -> wref<inkWidget> {
+  return inkWidgetRef.Get(this.m_inputDisplay);
 }
 
 // ---------------------------------------------------------------- host hooks

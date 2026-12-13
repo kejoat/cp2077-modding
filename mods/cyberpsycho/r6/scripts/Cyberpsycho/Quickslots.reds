@@ -44,7 +44,16 @@ enum CPQsKind {
 
 public class CPQuickslotListener {
   public let player: wref<PlayerPuppet>;
+  // Engine time of each slot's accepted gameplay press (0 = none).
   private let m_pressedAt: array<Float>;
+  // v0.1.9: engine time of the last event of these keys seen while a menu was
+  // open (the menu assigns with the same keys).
+  private let m_menuAt: Float;
+  private let m_menuSeen: Bool;
+
+  public static func GuardSeconds() -> Float {
+    return 0.5;
+  }
 
   protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
     let index: Int32 = CPQuickslots.IndexOfAction(ListenerAction.GetName(action));
@@ -66,17 +75,43 @@ public class CPQuickslotListener {
     while ArraySize(this.m_pressedAt) <= index {
       ArrayPush(this.m_pressedAt, 0.0);
     }
+    // v0.1.9: the menu's use of these keys (assigning) never reaches the
+    // world: events while a menu is open only mark the time and drop any
+    // pending press; a press shortly after a menu input is ignored, and a
+    // release counts only for a press accepted in gameplay.
+    let real: Float = EngineTime.ToFloat(GameInstance.GetEngineTime(player.GetGame()));
+    let inMenu: Bool = sys.InMenu();
+    let menuAt: Float = this.m_menuSeen ? this.m_menuAt : -1.0;
+    menuAt = MaxF(menuAt, sys.MenuKeyAt());
+    if inMenu {
+      this.m_menuAt = real;
+      this.m_menuSeen = true;
+      let i: Int32 = 0;
+      while i < ArraySize(this.m_pressedAt) {
+        this.m_pressedAt[i] = 0.0;
+        i += 1;
+      }
+      return false;
+    }
+    let pressed: Bool = ListenerAction.IsButtonJustPressed(action);
+    let released: Bool = ListenerAction.IsButtonJustReleased(action);
+    if pressed {
+      if !CPLogic.QsPressAllowed(inMenu, real, menuAt, CPQuickslotListener.GuardSeconds()) {
+        this.m_pressedAt[index] = 0.0;
+        CPDebug(s, "quickslot " + IntToString(index + 1) + ": press right after a menu ignored");
+        return false;
+      }
+      this.m_pressedAt[index] = real;
+    }
     let state: ref<CPQuickslotState> = sys.GetQuickslots();
     let now: Float = sys.Now();
     if Equals(state.KindAt(index), CPQsKind.Grenade) {
       // Tap = throw, hold = next grenade type: decided on release.
-      if ListenerAction.IsButtonJustPressed(action) {
-        this.m_pressedAt[index] = now;
-      } else {
-        if ListenerAction.IsButtonJustReleased(action) && this.m_pressedAt[index] > 0.0 {
-          let hold: Bool = CPLogic.IsHold(this.m_pressedAt[index], now, 0.4);
-          this.m_pressedAt[index] = 0.0;
-          if hold {
+      if released {
+        let pressedAt: Float = this.m_pressedAt[index];
+        this.m_pressedAt[index] = 0.0;
+        if CPLogic.QsReleaseAllowed(inMenu, pressedAt) {
+          if CPLogic.IsHold(pressedAt, real, 0.4) {
             state.CycleGrenade(player, s, index);
           } else {
             state.Use(player, sys, index, now);
@@ -85,8 +120,11 @@ public class CPQuickslotListener {
       }
       return false;
     }
-    if ListenerAction.IsButtonJustPressed(action) {
+    if pressed {
       state.Use(player, sys, index, now);
+    }
+    if released {
+      this.m_pressedAt[index] = 0.0;
     }
     return false;
   }
@@ -356,6 +394,7 @@ public class CPQsView {
   public let fraction: Float;
   public let state: Int32;
   public let key: String;
+  public let keyCode: EInputKey;
 }
 
 // Per-session state of the slots: the assignment (mirrors the save's quest
@@ -837,6 +876,7 @@ public class CPQuickslotState {
     v.assigned = this.IsAssigned(index);
     v.shown = CPLogic.SlotShown(index, s.SlotCount(), v.assigned, s.quickslotHideEmpty);
     v.key = CPQuickslots.KeyLabel(s, index);
+    v.keyCode = s.SlotKey(index);
     v.fraction = 1.0;
     if !v.assigned || !v.shown {
       v.state = 0;

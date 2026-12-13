@@ -24,6 +24,8 @@
     <action name="CyberpsychoSlot6" map="CyberpsychoSlot6_Button" />
     <action name="CyberpsychoSlot7" map="CyberpsychoSlot7_Button" />
     <action name="CyberpsychoSlot8" map="CyberpsychoSlot8_Button" />
+    <action name="CyberpsychoOverclock" map="CyberpsychoOverclock_Button" />
+    <action name="CyberpsychoBerserk" map="CyberpsychoBerserk_Button" />
   </context>
   <context name="UIMenu" append="true">
     <action name="CyberpsychoSlot1" map="CyberpsychoSlot1_Button" priority="-1" />
@@ -59,6 +61,12 @@
   <mapping name="CyberpsychoSlot8_Button" type="Button">
     <button id="IK_NumPad2" overridableUI="cyberpsychoSlot8Key" />
   </mapping>
+  <mapping name="CyberpsychoOverclock_Button" type="Button">
+    <button id="IK_NumPad3" overridableUI="cyberpsychoOverclockKey" />
+  </mapping>
+  <mapping name="CyberpsychoBerserk_Button" type="Button">
+    <button id="IK_NumPad4" overridableUI="cyberpsychoBerserkKey" />
+  </mapping>
   <acceptedEvents action="CyberpsychoSlot1">
     <event name="BUTTON_PRESSED" />
     <event name="BUTTON_RELEASED" />
@@ -88,6 +96,14 @@
     <event name="BUTTON_RELEASED" />
   </acceptedEvents>
   <acceptedEvents action="CyberpsychoSlot8">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoOverclock">
+    <event name="BUTTON_PRESSED" />
+    <event name="BUTTON_RELEASED" />
+  </acceptedEvents>
+  <acceptedEvents action="CyberpsychoBerserk">
     <event name="BUTTON_PRESSED" />
     <event name="BUTTON_RELEASED" />
   </acceptedEvents>

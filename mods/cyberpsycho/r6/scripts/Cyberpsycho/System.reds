@@ -26,6 +26,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_healing: ref<CPHealing>;
   private let m_auto: ref<CPAuto>;
   private let m_quickslots: ref<CPQuickslotListener>;
+  // v0.1.9: own Overclock / Berserk keys, and the ability-key options the
+  // vanilla HUD cells were last refreshed for.
+  private let m_abilityKeys: ref<CPAbilityKeyListener>;
+  private let m_osKeyState: Int32;
   // v0.1.7: slot assignment (per save) and the HUD row.
   private let m_quick: ref<CPQuickslotState>;
   private let m_tickId: DelayID;
@@ -58,7 +62,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_quick = new CPQuickslotState();
     this.m_screenFx = new CPScreenEffects();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.8 (session start)");
+    this.m_osKeyState = -1;
+    CPDebug(this.m_settings, "loaded v0.1.9 (session start)");
   }
 
   public func OnDetach() {
@@ -68,6 +73,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_healing.Shutdown(this.m_player);
     }
     this.UnregisterQuickslots();
+    this.UnregisterAbilityKeys();
     CPUnregisterChangeListener(this);
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
@@ -197,6 +203,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private func ApplyGeneral(player: ref<PlayerPuppet>, fromLoad: Bool) {
     this.m_capacity.Apply(player, this.m_settings);
     this.UpdateQuickslots();
+    this.UpdateAbilityKeys();
     this.m_quick.OnSettingsChanged(player, this.m_settings, fromLoad);
     this.m_healing.OnSettingsChanged(player, this.m_settings);
     this.m_screenFx.OnSettingsChanged(player, this.m_settings);
@@ -230,6 +237,22 @@ public class CyberpsychoSystem extends ScriptableSystem {
     CPSlots.Run(player, this.m_settings);
     CPFace.Apply(player, this.m_settings);
     this.m_inSlotWork = false;
+  }
+
+  // v0.1.9: menu use of the quickslot keys (assigning), engine time; the
+  // gameplay listener ignores these keys for a moment after it.
+  private let m_menuKeyAt: Float;
+
+  public func NoteMenuKey() {
+    this.m_menuKeyAt = EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance()));
+  }
+
+  public func MenuKeyAt() -> Float {
+    return this.m_menuKeyAt > 0.0 ? this.m_menuKeyAt : -1.0;
+  }
+
+  public func InMenu() -> Bool {
+    return this.IsInMenu();
   }
 
   private func IsInMenu() -> Bool {
@@ -275,6 +298,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_auto.Tick(player, this.m_settings, now);
       this.m_quick.Tick(player, this, now, this.IsInMenu());
       this.m_screenFx.Tick(player, this.m_settings);
+      this.RefreshAbilityCells();
     }
     this.ScheduleTick();
   }
@@ -292,6 +316,52 @@ public class CyberpsychoSystem extends ScriptableSystem {
     } else {
       this.UnregisterQuickslots();
     }
+  }
+
+  // v0.1.9: the own Overclock / Berserk keys are always listened to.
+  private func UpdateAbilityKeys() {
+    if IsDefined(this.m_abilityKeys) && this.m_abilityKeys.player != this.m_player {
+      this.UnregisterAbilityKeys();
+    }
+    if !IsDefined(this.m_abilityKeys) && IsDefined(this.m_player) {
+      this.m_abilityKeys = new CPAbilityKeyListener();
+      this.m_abilityKeys.player = this.m_player;
+      this.m_player.RegisterInputListener(this.m_abilityKeys, CPOsKey.OverclockAction());
+      this.m_player.RegisterInputListener(this.m_abilityKeys, CPOsKey.BerserkAction());
+    }
+  }
+
+  private func UnregisterAbilityKeys() {
+    if IsDefined(this.m_abilityKeys) {
+      let player: ref<PlayerPuppet> = this.m_abilityKeys.player;
+      if IsDefined(player) {
+        player.UnregisterInputListener(this.m_abilityKeys, CPOsKey.OverclockAction());
+        player.UnregisterInputListener(this.m_abilityKeys, CPOsKey.BerserkAction());
+      }
+    }
+    this.m_abilityKeys = null;
+  }
+
+  // When an ability-key option changed, the vanilla ability cells re-read
+  // their item (the vanilla refresh signal), so a removed cell hides and a
+  // restored one shows again.
+  private func RefreshAbilityCells() {
+    let s: ref<CPSettings> = this.m_settings;
+    let state: Int32 = (s.osKeyRemoveOverclock ? 1 : 0) + (s.osKeyRemoveBerserk ? 2 : 0);
+    if state == this.m_osKeyState {
+      return;
+    }
+    let first: Bool = this.m_osKeyState < 0;
+    this.m_osKeyState = state;
+    if first && state == 0 {
+      return;
+    }
+    let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Hotkeys);
+    if IsDefined(bb) {
+      bb.SetVariant(GetAllBlackboardDefs().UI_Hotkeys.ModifiedHotkey, ToVariant(EHotkey.LBRB), true);
+    }
+    CPLog("ability key: Overclock " + (s.osKeyRemoveOverclock ? "removed" : "on it") + ", Berserk "
+      + (s.osKeyRemoveBerserk ? "removed" : "on it") + " (HUD cells refreshed)");
   }
 
   private func UnregisterQuickslots() {

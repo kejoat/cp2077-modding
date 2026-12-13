@@ -24,9 +24,20 @@
 // spare position (4 x 4) is tried. A body part with more slots than its row
 // holds continues in an overflow row with the same label: the spare row
 // right below it, the other side's spare row at the same height, or the
-// extra rows left and right of the legs (row 5, clear of the feet). The cheapest arrangement
-// wins (CPLayoutLogic.MoveCost); a part that fits nowhere is crammed into its
-// last row and flagged (only with slot counts far above Cyberware-EX's).
+// extra rows left and right of the legs (row 5, clear of the feet). The
+// cheapest arrangement wins (CPLayoutLogic.MoveCost); a part that fits
+// nowhere is crammed into its last row and flagged (only with slot counts far
+// above Cyberware-EX's).
+//
+// v0.1.9: a row is filled outward as far as the meters allow before anything
+// overflows. A row whose slot frames lie completely below the capacity
+// meter's lowest point (MeterBottom) may reach the screen margin like the
+// bottom row; the "deep" variant moves the left rows 3 and 4 down a little
+// so row 3 gets there (nervous system 6 in one row). It is tried next to the
+// normal one and only wins when it saves an overflow row (Score). A part and
+// its overflow row are balanced only when the overflow row is directly below
+// it (frontal cortex 8 = 4 + 4, 9 = 5 + 4); otherwise the own row is filled
+// first.
 
 module Cyberpsycho
 
@@ -97,21 +108,37 @@ public abstract class CPLayoutLogic {
     return cwex ? 3300 : 3182;
   }
 
-  // Top of a row. The right bottom row moves up to 1456 when it is the wide
-  // one (rightTop4): its frames then end above the right-edge marks (y 1712).
-  public static func SideTop(side: Int32, row: Int32, rightTop4: Int32) -> Int32 {
-    if side == 1 && row == 4 {
-      return rightTop4;
-    }
-    return CPLayoutLogic.RowTop(row);
+  // v0.1.9: the compact layout also lifts both meters by this much
+  // (Screen.reds). The capacity meter's value badge sits at the fill line and
+  // reaches y 1420 at an empty meter (measured), so after the lift nothing of
+  // a meter is below MeterBottom.
+  public static func MeterLift() -> Int32 {
+    return 100;
   }
 
-  public static func Score(cost: Int32, spareL: Int32, spareR: Int32) -> Int32 {
-    return cost * 10 + (spareL == 0 ? 1 : 0) + (spareR == 0 ? 1 : 0);
+  public static func MeterBottom() -> Int32 {
+    return 1420 - CPLayoutLogic.MeterLift();
   }
 
-  // A body part split over two rows of the same side: the first row gets half
-  // (rounded up), as far as the second row's room allows.
+  // Label tops of the left rows 3 and 4 in the deep variant: row 3's frames
+  // start at MeterBottom, row 4's frames end 18 above the legs row.
+  public static func DeepTop3() -> Int32 {
+    return 1260;
+  }
+
+  public static func DeepTop4() -> Int32 {
+    return 1540;
+  }
+
+  // Lower wins. One overflow step costs 10; a spare row 0 (frontal cortex or
+  // operating system away from the head) 1 each; the deep variant 3, so it is
+  // taken only when it saves an overflow row.
+  public static func Score(cost: Int32, spareL: Int32, spareR: Int32, deep: Bool) -> Int32 {
+    return cost * 10 + (spareL == 0 ? 1 : 0) + (spareR == 0 ? 1 : 0) + (deep ? 3 : 0);
+  }
+
+  // A body part split over its row and the row directly below it: the first
+  // row gets half (rounded up), as far as the second row's room allows.
   public static func BalancedMain(total: Int32, capMain: Int32, capFree: Int32) -> Int32 {
     return Max(total - capFree, Min(capMain, (total + 1) / 2));
   }
@@ -210,8 +237,9 @@ public abstract class CPLayoutLogic {
   }
 
   // One arrangement: spareL / spareR = the unused row 0-3 of each side.
+  // topL / topR: label top of rows 0-5 per side.
   public static func TryCombo(counts: array<Int32>, spareL: Int32, spareR: Int32, capL: array<Int32>, capR: array<Int32>,
-      edgeL: array<Int32>, edgeR: array<Int32>, rightTop4: Int32) -> ref<CPLayoutTry> {
+      edgeL: array<Int32>, edgeR: array<Int32>, topL: array<Int32>, topR: array<Int32>) -> ref<CPLayoutTry> {
     let result: ref<CPLayoutTry> = new CPLayoutTry();
     let pArea: array<Int32>;
     let pFirst: array<Int32>;
@@ -237,7 +265,7 @@ public abstract class CPLayoutLogic {
           let rowCap: Int32 = side == 0 ? capL[r] : capR[r];
           let n0: Int32 = Min(n, rowCap);
           if n0 > 0 {
-            ArrayPush(result.segs, CPLayoutLogic.Seg(a, 0, n0, side, side == 0 ? edgeL[r] : edgeR[r], CPLayoutLogic.SideTop(side, r, rightTop4), r));
+            ArrayPush(result.segs, CPLayoutLogic.Seg(a, 0, n0, side, side == 0 ? edgeL[r] : edgeR[r], side == 0 ? topL[r] : topR[r], r));
           }
           if n > n0 {
             ArrayPush(pArea, a);
@@ -299,7 +327,7 @@ public abstract class CPLayoutLogic {
           }
           if last < 0 {
             let s: ref<CPLayoutSeg> = CPLayoutLogic.Seg(a, first, excess, pSide[p],
-              pSide[p] == 0 ? edgeL[pRow[p]] : edgeR[pRow[p]], CPLayoutLogic.SideTop(pSide[p], pRow[p], rightTop4), pRow[p]);
+              pSide[p] == 0 ? edgeL[pRow[p]] : edgeR[pRow[p]], pSide[p] == 0 ? topL[pRow[p]] : topR[pRow[p]], pRow[p]);
             s.crammed = true;
             ArrayPush(result.segs, s);
           } else {
@@ -313,9 +341,11 @@ public abstract class CPLayoutLogic {
           let fs: Int32 = freeSide[best];
           let fr: Int32 = freeRow[best];
           let n: Int32 = Min(excess, fs == 0 ? capL[fr] : capR[fr]);
-          // v0.1.7: main row and one overflow row on the same side are
-          // balanced (frontal cortex 8 = 4 + 4, not 5 + 3).
-          if fs == pSide[p] && n == excess && first == pFirst[p] {
+          // v0.1.7: a main row and the overflow row directly below it are
+          // balanced (frontal cortex 8 = 4 + 4, not 5 + 3). v0.1.9: only
+          // then; an overflow row elsewhere takes just what the full main
+          // row cannot hold.
+          if fs == pSide[p] && fr == pRow[p] + 1 && n == excess && first == pFirst[p] {
             let m: Int32 = 0;
             while m < ArraySize(result.segs) {
               let main: ref<CPLayoutSeg> = result.segs[m];
@@ -329,7 +359,7 @@ public abstract class CPLayoutLogic {
               m += 1;
             }
           }
-          ArrayPush(result.segs, CPLayoutLogic.Seg(a, first, n, fs, fs == 0 ? edgeL[fr] : edgeR[fr], CPLayoutLogic.RowTop(fr), fr));
+          ArrayPush(result.segs, CPLayoutLogic.Seg(a, first, n, fs, fs == 0 ? edgeL[fr] : edgeR[fr], fs == 0 ? topL[fr] : topR[fr], fr));
           first += n;
           excess -= n;
           result.cost += bestCost;
@@ -378,7 +408,8 @@ public abstract class CPLayoutLogic {
     }
     // v0.1.7: a circulatory system too long for the right bottom row (more
     // than 6 slots) gets the wide variant: starts right of the legs, ends 40
-    // from the screen edge, sits higher (SideTop).
+    // from the screen edge, sits higher (its frames end above the right-edge
+    // marks at y 1712).
     let rightTop4: Int32 = CPLayoutLogic.RowTop(4);
     let farR4: Int32 = 3730;
     if counts[7] > CPLayoutLogic.Cap(farR4 - innerR[4]) {
@@ -386,18 +417,6 @@ public abstract class CPLayoutLogic {
       farR4 = 3800;
       rightTop4 = 1456;
     }
-    let capL: array<Int32>;
-    let capR: array<Int32>;
-    r = 0;
-    while r < 5 {
-      let farL: Int32 = r == 4 ? 100 : leftLimit;
-      let farR: Int32 = r == 4 ? farR4 : rightLimit;
-      ArrayPush(capL, CPLayoutLogic.Cap(innerL[r] - farL));
-      ArrayPush(capR, CPLayoutLogic.Cap(farR - innerR[r]));
-      r += 1;
-    }
-    ArrayPush(capL, CPLayoutLogic.Cap(edge5L - 100));
-    ArrayPush(capR, CPLayoutLogic.Cap(3550 - edge5R));
     ArrayPush(innerL, edge5L);
     ArrayPush(innerR, edge5R);
     // Spare rows tried in this order (ties keep the first): the hand row 2,
@@ -407,23 +426,57 @@ public abstract class CPLayoutLogic {
     ArrayPush(order, 3);
     ArrayPush(order, 1);
     ArrayPush(order, 0);
-    // Ties: keep row 0 in use (frontal cortex and operating system at the
-    // head, as in vanilla), so a spare row 0 counts a little extra.
     let best: ref<CPLayoutTry>;
     let bestScore: Int32 = 0;
-    let i: Int32 = 0;
-    while i < 4 {
-      let j: Int32 = 0;
-      while j < 4 {
-        let cand: ref<CPLayoutTry> = CPLayoutLogic.TryCombo(counts, order[i], order[j], capL, capR, innerL, innerR, rightTop4);
-        let score: Int32 = CPLayoutLogic.Score(cand.cost, order[i], order[j]);
-        if !IsDefined(best) || score < bestScore {
-          best = cand;
-          bestScore = score;
-        }
-        j += 1;
+    // Arrays are cleared per pass: a local declared in a loop body keeps its
+    // value in redscript.
+    let topL: array<Int32>;
+    let topR: array<Int32>;
+    let capL: array<Int32>;
+    let capR: array<Int32>;
+    let deepTry: Int32 = 0;
+    while deepTry < 2 {
+      let deep: Bool = deepTry == 1;
+      ArrayClear(topL);
+      ArrayClear(topR);
+      ArrayClear(capL);
+      ArrayClear(capR);
+      r = 0;
+      while r < 6 {
+        ArrayPush(topL, CPLayoutLogic.RowTop(r));
+        ArrayPush(topR, r == 4 ? rightTop4 : CPLayoutLogic.RowTop(r));
+        r += 1;
       }
-      i += 1;
+      if deep {
+        topL[3] = CPLayoutLogic.DeepTop3();
+        topL[4] = CPLayoutLogic.DeepTop4();
+      }
+      // A left row whose frames start below the meter may reach the margin.
+      r = 0;
+      while r < 5 {
+        let farL: Int32 = topL[r] + 60 >= CPLayoutLogic.MeterBottom() ? 100 : leftLimit;
+        let farR: Int32 = r == 4 ? farR4 : rightLimit;
+        ArrayPush(capL, CPLayoutLogic.Cap(innerL[r] - farL));
+        ArrayPush(capR, CPLayoutLogic.Cap(farR - innerR[r]));
+        r += 1;
+      }
+      ArrayPush(capL, CPLayoutLogic.Cap(edge5L - 100));
+      ArrayPush(capR, CPLayoutLogic.Cap(3550 - edge5R));
+      let i: Int32 = 0;
+      while i < 4 {
+        let j: Int32 = 0;
+        while j < 4 {
+          let cand: ref<CPLayoutTry> = CPLayoutLogic.TryCombo(counts, order[i], order[j], capL, capR, innerL, innerR, topL, topR);
+          let score: Int32 = CPLayoutLogic.Score(cand.cost, order[i], order[j], deep);
+          if !IsDefined(best) || score < bestScore {
+            best = cand;
+            bestScore = score;
+          }
+          j += 1;
+        }
+        i += 1;
+      }
+      deepTry += 1;
     }
     let k: Int32 = 0;
     while k < ArraySize(best.segs) {

@@ -11,8 +11,8 @@
 //
 // Everything is Cyberware-EX's own default (taken from its DefaultConfig /
 // OverrideConfig at run time, nothing copied) except the maxima in
-// CPSlots.RaisedMax: frontal cortex 8, skeleton 7, integumentary 7,
-// circulatory 7 (owner request 2026-12-13). Without Cyberware-EX the class is
+// CPSlots.RaisedMax: frontal cortex 9 (v0.1.9; 8 in v0.1.7), skeleton 7,
+// integumentary 7, circulatory 7 (owner requests 2026-12-13). Without Cyberware-EX the class is
 // not compiled and the module stays empty.
 //
 // Conflict: Cyberware-EX customization add-ons define the same class; with
