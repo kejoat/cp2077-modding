@@ -12,11 +12,27 @@ module Choombox
 @wrapMethod(VehicleComponent)
 protected cb func OnVehicleRadioEvent(evt: ref<VehicleRadioEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
-  let sys: ref<CBXSystem> = CBXSystem.Get(this.GetVehicle().GetGame());
+  let game: GameInstance = this.GetVehicle().GetGame();
+  let sys: ref<CBXSystem> = CBXSystem.Get(game);
   if IsDefined(sys) {
-    sys.Poke();
+    // Component events may run on the game's worker threads (0.3.1, issue
+    // #19): the check runs in a callback of its own, next frame.
+    let poke: ref<CBXPokeCallback> = new CBXPokeCallback();
+    poke.game = game;
+    GameInstance.GetDelaySystem(game).DelayCallbackNextFrame(poke);
   }
   return result;
+}
+
+public class CBXPokeCallback extends DelayCallback {
+  public let game: GameInstance;
+
+  public func Call() {
+    let sys: ref<CBXSystem> = CBXSystem.Get(this.game);
+    if IsDefined(sys) {
+      sys.Poke();
+    }
+  }
 }
 
 // Radio key held (0.2.0): the player state machine queues
@@ -52,8 +68,10 @@ protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldSt
 @wrapMethod(PocketRadio)
 public final func HandleRestriction(restriction: PocketRadioRestrictions, restricted: Bool) {
   wrappedMethod(restriction, restricted);
+  // Called from the player's status effect events (worker threads possible):
+  // only reads the settings, never creates them (0.3.1).
   let service: ref<CBXService> = CBXService.Get();
   if IsDefined(service) {
-    CBXDebug(service.GetSettings(), "Radioport restriction " + ToString(restriction) + " = " + BoolToString(restricted));
+    CBXDebug(service.HookSettings(), "Radioport restriction " + ToString(restriction) + " = " + BoolToString(restricted));
   }
 }

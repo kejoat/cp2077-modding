@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.3.1 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- Codeware's `Resource/Load` callbacks may run on loading threads. During a session they now hand the resource to a
+  callback on the game thread, which captures it and applies the segment switches as before. Outside a session
+  (engine start, main menu, loading screens) they only capture, and the segments and the catalog are applied at
+  Session/Ready (the game thread no longer touches them before).
+- The vehicle radio event (a component event) posts the instant check as a callback of its own; the Radioport
+  restriction log line no longer creates the settings from the player's status effect event.
+- New `tests/test_thread_audit.py`. Settings line says `loaded v0.3.1`.
+
 ## 0.3.0 (unreleased)
 
 - **Track bar with seek (issue #21):** the menu shows the playing song's elapsed and total time; click or drag the bar

@@ -9,6 +9,27 @@
 
 module Choombox
 
+// Thread safety (0.3.1, issue #19): Codeware's Resource/Load callbacks may run
+// on the engine's loading threads, at the same time as each other and as the
+// game thread. During a session they only hand the resource to this callback
+// (a new object per load, DelaySystem, next frame), and the capture and the
+// segment edits run on the game thread. Outside a session (engine start, main
+// menu, loading screens) there is no delay system tick to hand over to; there
+// the callbacks capture into their own fields (metadata and questphase never
+// share a list), and the game thread does not touch the segments or the
+// catalog until Session/Ready.
+public class CBXResourceCallback extends DelayCallback {
+  public let service: wref<CBXService>;
+  public let metadata: ref<audioCookedMetadataResource>;
+  public let questphase: ref<questQuestPhaseResource>;
+
+  public func Call() {
+    if IsDefined(this.service) {
+      this.service.OnResourceHandedOver(this.metadata, this.questphase);
+    }
+  }
+}
+
 public class CBXService extends ScriptableService {
   private let m_settings: ref<CBXSettings>;
   private let m_catalog: ref<CBXCatalog>;
@@ -25,6 +46,8 @@ public class CBXService extends ScriptableService {
   private let m_saving: Bool;
   // Set after a failed build: no retry (and no log spam) until the next session.
   private let m_catalogFailed: Bool;
+  // 0.3.1: true between Session/Ready and Session/End (game thread only).
+  private let m_sessionActive: Bool;
 
   public static func Get() -> ref<CBXService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"Choombox.CBXService") as CBXService;
@@ -61,9 +84,15 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.0, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.1, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
+    return this.m_settings;
+  }
+
+  // Read by hooks that may run on worker threads (0.3.1): the settings if they
+  // exist, never created here.
+  public func HookSettings() -> ref<CBXSettings> {
     return this.m_settings;
   }
 
@@ -90,10 +119,12 @@ public class CBXService extends ScriptableService {
     if !IsDefined(res) {
       return;
     }
-    this.m_metadata = res;
-    this.m_segments.CaptureMetadata(res);
-    CBXLog("audio metadata captured at load (" + IntToString(ArraySize(res.entries)) + " entries)");
-    this.ApplySegmentsIfReady();
+    if this.m_sessionActive {
+      let none: ref<questQuestPhaseResource>;
+      this.HandOver(res, none);
+      return;
+    }
+    this.CaptureMetadata(res);
   }
 
   private cb func OnQuestphaseLoad(evt: ref<ResourceEvent>) {
@@ -101,7 +132,36 @@ public class CBXService extends ScriptableService {
     if !IsDefined(res) {
       return;
     }
+    if this.m_sessionActive {
+      let none: ref<audioCookedMetadataResource>;
+      this.HandOver(none, res);
+      return;
+    }
     this.m_segments.CaptureQuestphase(res);
+  }
+
+  private func HandOver(metadata: ref<audioCookedMetadataResource>, questphase: ref<questQuestPhaseResource>) {
+    let cb: ref<CBXResourceCallback> = new CBXResourceCallback();
+    cb.service = this;
+    cb.metadata = metadata;
+    cb.questphase = questphase;
+    GameInstance.GetDelaySystem(GetGameInstance()).DelayCallbackNextFrame(cb);
+  }
+
+  private func CaptureMetadata(res: ref<audioCookedMetadataResource>) {
+    this.m_metadata = res;
+    this.m_segments.CaptureMetadata(res);
+    CBXLog("audio metadata captured at load (" + IntToString(ArraySize(res.entries)) + " entries)");
+  }
+
+  // A resource loaded during a session, handed over to the game thread.
+  public func OnResourceHandedOver(metadata: ref<audioCookedMetadataResource>, questphase: ref<questQuestPhaseResource>) {
+    if IsDefined(metadata) {
+      this.CaptureMetadata(metadata);
+    }
+    if IsDefined(questphase) {
+      this.m_segments.CaptureQuestphase(questphase);
+    }
     this.ApplySegmentsIfReady();
   }
 
@@ -117,6 +177,7 @@ public class CBXService extends ScriptableService {
     if evt.IsPreGame() {
       return;
     }
+    this.m_sessionActive = true;
     // Settings are certainly loaded now: pick up the stored playlist (unless
     // the menu has unsaved edits) and apply the segment switches.
     this.GetSettings();
@@ -132,6 +193,7 @@ public class CBXService extends ScriptableService {
   }
 
   private cb func OnSessionEnd(evt: ref<GameSessionEvent>) {
+    this.m_sessionActive = false;
     this.SavePlaylist();
   }
 
@@ -141,6 +203,10 @@ public class CBXService extends ScriptableService {
   public func EnsureCatalog() -> Bool {
     if this.m_catalog.ready {
       return true;
+    }
+    // 0.3.1: only in a session (the load callbacks may still capture outside one).
+    if !this.m_sessionActive {
+      return false;
     }
     if this.m_catalogFailed {
       return false;
@@ -287,12 +353,20 @@ public class CBXService extends ScriptableService {
   // ------------------------------------------------------------ segments
 
   public func ApplySegments() {
+    // 0.3.1: outside a session the load callbacks may still capture; the edits
+    // are applied at Session/Ready.
+    if !this.m_sessionActive {
+      return;
+    }
     let s: ref<CBXSettings> = this.GetSettings();
     this.m_segments.Apply(s, s.enabled);
     this.ApplyHiddenTracks();
   }
 
   public func ApplyHiddenTracks() {
+    if !this.m_sessionActive {
+      return;
+    }
     let s: ref<CBXSettings> = this.GetSettings();
     let off: array<CName>;
     if this.m_catalog.ready {
