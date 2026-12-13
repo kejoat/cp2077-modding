@@ -49,7 +49,7 @@ public class RewardSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_settings = Settings.Create();
-    LPRDebug(this.m_settings, "loaded v0.1.1 (session start)");
+    LPRDebug(this.m_settings, "loaded v0.1.2 (session start)");
   }
 
   public func OnDetach() {
@@ -76,8 +76,9 @@ public class RewardSystem extends ScriptableSystem {
 
   // ---- lifecycle ----
 
-  // Called by the PlayerPuppet hook on every load and player (re)spawn.
-  public func OnPlayerAttached(player: ref<PlayerPuppet>) {
+  // Called by the PlayerPuppet hook on every load and player (re)spawn,
+  // through the hand-over (Hooks.reds).
+  public func OnPlayerAttached() {
     this.StartListening();
     this.ScheduleProcess(this.m_processDelay);
   }
@@ -121,12 +122,18 @@ public class RewardSystem extends ScriptableSystem {
     this.m_listening = false;
   }
 
-  // Fact listener (QuestsSystem.RegisterListener). The callback does not say
-  // which fact changed, so every reward is checked; that is cheap.
+  // Fact listener (QuestsSystem.RegisterListener). Quest facts can change on
+  // any thread: only the value is checked here, the rewards are checked in
+  // the hand-over callback (OnTrigger, next frame).
   public func OnTriggerFact(value: Int32) {
-    if value <= 0 {
-      return;
+    if value > 0 {
+      LPRHand(this.GetGameInstance(), LPRHandOp.TriggerFact);
     }
+  }
+
+  // The callback does not say which fact changed, so every reward is
+  // checked; that is cheap.
+  public func OnTrigger() {
     let s: ref<Settings> = this.GetSettings();
     let lifepath: gamedataLifePath = this.GetLifePath();
     let rewards: array<LPRReward> = LPRAllRewards();

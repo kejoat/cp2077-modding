@@ -7,7 +7,7 @@ arrives at the same story moment at which its own lifepath gets it, never at onc
 lifepath side jobs and scenes stay vanilla: V never counts as another lifepath. Pure redscript; all options are in
 Mod Settings.
 
-Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts. **Not yet tested in the
+Status: **0.1.2, unreleased.** Built and compile-checked against the game's 2.51 scripts. **Not yet tested in the
 game.**
 
 ## Features

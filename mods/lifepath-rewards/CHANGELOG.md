@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
+state from the game's worker threads corrupted its memory). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- The player attach hook and the quest fact listener may run on worker threads; starting the fact listeners grew the
+  system's lists there. Both now only post a callback of their own; the listeners start and the rewards are checked
+  there, one frame later (processing still waits 2 s as before).
+- New `tests/test_thread_audit.py`. Session start line says `loaded v0.1.2`.
+
 ## 0.1.1 (unreleased)
 
 - Debug log: with the optional native plugin BreachSolverNative (breach-solver mod) the log goes to `red4ext/logs/cp2077-modding/lifepath-rewards.log` with wall-clock timestamps (issue #18); otherwise Red File System, otherwise FTLog, as before. Compiles with and without the plugin.
