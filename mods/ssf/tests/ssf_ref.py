@@ -14,6 +14,7 @@
   - r6/scripts/SSF/Types.reds   (item chooser, wardrobe, messages panes; messages facets; 0.4.0)
   - r6/scripts/SSF/Query.reds   (time sort key, wardrobe mapping, messages sort list and labels; 0.4.0)
   - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
+  - r6/scripts/SSF/Types.reds   (SSFRowMath: the toolbar row on top of a list; 0.4.1)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -596,6 +597,73 @@ def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: b
     if show_filters:
         others += FILTER_W + GAP
     return min(wanted, max(MIN_BOX_W, max_w - others))
+
+
+# ---------------------------------------------------------------- toolbar row on top of a list (0.4.1)
+
+ROW_HEIGHT = 80.0
+MIN_LIST_H = 100.0
+
+
+def row_shift(above: float, below: float) -> float:
+    """SSFRowMath.Shift: how far a toolbar row inserted above a list moves the list down."""
+    return ROW_HEIGHT + max(above, 0.0) + max(below, 0.0)
+
+
+def shrink_by(shift: float, free_below: float) -> float:
+    """SSFRowMath.ShrinkBy: how much shorter the list gets so that its bottom edge stays."""
+    return max(shift - max(free_below, 0.0), 0.0)
+
+
+def shrunk(height: float, by: float) -> float:
+    """SSFRowMath.Shrunk."""
+    if by <= 0.0:
+        return height
+    return max(height - by, MIN_LIST_H)
+
+
+def row_top_in_gap(gap: float, spacing: float) -> float:
+    """SSFRowMath.RowTopInGap: the filter row's new top margin (-1 = no room)."""
+    top = gap - ROW_HEIGHT - spacing
+    if top < spacing:
+        return -1.0
+    return top
+
+
+@dataclass
+class Box:
+    """A child of an ink vertical panel: name, own top margin, height, bottom margin."""
+    name: str
+    top: float
+    height: float
+    bottom: float = 0.0
+
+
+def vstack(children: list[Box], child_top: float = 0.0) -> dict[str, tuple[float, float]]:
+    """Layout of an ink vertical panel (child margin top added to each child's own top margin):
+    name -> (top edge, bottom edge)."""
+    y = 0.0
+    out = {}
+    for c in children:
+        y += child_top + c.top
+        out[c.name] = (y, y + c.height)
+        y += c.height + c.bottom
+    return out
+
+
+# 2.51 layouts (crafting_main, fullscreen_vendor, quest_log, codex_shards, phone_quest_submenu_sms)
+CRAFT_CHILD_TOP = 20.0
+CRAFT_LIST_H = 1400.0
+CRAFT_LIST_BOTTOM = 75.0
+CRAFT_LIST_W = 1350.0
+CRAFT_FILTER_H = 80.0 + 10.0  # filter toggles (140 x 80) + filtersRoot's child margin bottom
+CRAFT_FILTER_CELL = 140.0 + 10.0  # toggle width + the group's child margin right
+VENDOR_ROW_GAP = 117.0
+VENDOR_SPACING = 16.0
+QUEST_TOP = 20.0
+SHARDS_GAP = 30.0
+MESSAGES_GAP = 10.0
+WARDROBE_GAP = 10.0
 
 
 # ---------------------------------------------------------------- nested lists

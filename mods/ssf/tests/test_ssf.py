@@ -701,6 +701,148 @@ class NestedSearchTests(unittest.TestCase):
                       "textMatch)", journal)
 
 
+# ---------------------------------------------------------------- 0.4.1: toolbar on top of every list
+
+class ToolbarOnTopTests(unittest.TestCase):
+    """Owner feedback 2026-12-13: the toolbar sits on top of the list in every view, under the filter row."""
+
+    def crafting(self, with_toolbar: bool, extra_button: bool = False):
+        filters = R.Box("filtersRoot", 0.0, R.CRAFT_FILTER_H)
+        slider = R.Box("slider_holder", -R.CRAFT_CHILD_TOP, 0.0)
+        height = R.CRAFT_LIST_H
+        if with_toolbar:
+            height = R.shrunk(height, R.shrink_by(R.row_shift(R.CRAFT_CHILD_TOP, 0.0), R.CRAFT_LIST_BOTTOM))
+        holder = R.Box("list_holder", 0.0, height, R.CRAFT_LIST_BOTTOM)
+        children = [filters, slider, holder]
+        if with_toolbar:
+            children.insert(1, R.Box("toolbar", 0.0, R.ROW_HEIGHT))
+        return R.vstack(children, R.CRAFT_CHILD_TOP)
+
+    def test_row_math(self):
+        self.assertEqual(R.row_shift(20.0, 0.0), 100.0)
+        self.assertEqual(R.row_shift(0.0, 30.0), 110.0)
+        self.assertEqual(R.row_shift(0.0, 10.0), 90.0)
+        self.assertEqual(R.shrink_by(100.0, 75.0), 25.0)
+        self.assertEqual(R.shrink_by(50.0, 75.0), 0.0)
+        self.assertEqual(R.shrunk(1400.0, 25.0), 1375.0)
+        self.assertEqual(R.shrunk(150.0, 90.0), R.MIN_LIST_H)
+        self.assertEqual(R.shrunk(1400.0, 0.0), 1400.0)
+        self.assertEqual(R.row_top_in_gap(117.0, 16.0), 21.0)
+        self.assertEqual(R.row_top_in_gap(111.0, 16.0), -1.0)
+        self.assertEqual(R.row_top_in_gap(112.0, 16.0), 16.0)
+
+    def test_crafting_toolbar_between_filters_and_list(self):
+        vanilla = self.crafting(False)
+        layout = self.crafting(True)
+        self.assertGreaterEqual(layout["toolbar"][0], layout["filtersRoot"][1])
+        self.assertLessEqual(layout["toolbar"][1], layout["list_holder"][0])
+        # the scroll bar's holder stays 20 above the list, as in vanilla (its slider has a 20 px inset)
+        self.assertEqual(layout["list_holder"][0] - layout["slider_holder"][0],
+                         vanilla["list_holder"][0] - vanilla["slider_holder"][0])
+        # the list ends inside vanilla's 75 px gap under it (where 0.4.0 put the toolbar), not lower
+        self.assertGreater(layout["list_holder"][1], vanilla["list_holder"][1])
+        self.assertLessEqual(layout["list_holder"][1], vanilla["list_holder"][1] + R.CRAFT_LIST_BOTTOM)
+
+    def test_loot_and_crafting_button_stays_in_its_row(self):
+        # 7 vanilla filters + loot-and-crafting's 8th button in the same uniform grid row
+        for buttons in (7, 8):
+            self.assertLessEqual(buttons * R.CRAFT_FILTER_CELL, R.CRAFT_LIST_W)
+        # the toolbar is a row of its own under the filter row: no overlap with or without the 8th button
+        layout = self.crafting(True)
+        self.assertGreaterEqual(layout["toolbar"][0], layout["filtersRoot"][1])
+        crafting = read_script("Crafting.reds")
+        self.assertNotIn("filterGroup", crafting)
+        self.assertNotIn("topMargin = -70.0", crafting)
+
+    def test_crafting_script(self):
+        c = read_script("Crafting.reds")
+        body = c[c.index("private final func SSFAttachToolbar("):c.index("// The sort list opens under")]
+        for line in ('column.GetWidgetByPathName(n"slider_holder")', "if sliderIndex >= 0 && sliderIndex == index - 1 {",
+                     "index = sliderIndex;", "place.index = index;",
+                     "place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(20.0, 0.0), holderMargin.bottom);",
+                     "place.AddShrink(holder);", 'place.AddShrink(SSFLayout.FindAncestor(list, n"cache", 3));',
+                     'place.AddShrink(SSFLayout.FindAncestor(list, n"scroll_area", 2));',
+                     'place.AddShrink(sliderHolder.GetWidgetByPathName(n"slider"));',
+                     "toolbar.AdoptSort(inkWidgetRef.Get(this.m_sortingButton));"):
+            self.assertIn(line, body)
+        self.assertNotIn("index + 1", body)
+
+    def test_vendor_toolbar_under_the_filter_row(self):
+        top = R.row_top_in_gap(R.VENDOR_ROW_GAP, R.VENDOR_SPACING)
+        self.assertGreaterEqual(top, 0.0)
+        row_h = 87.0
+        vanilla = R.vstack([R.Box("line", 0.0, 3.0), R.Box("row", R.VENDOR_ROW_GAP, row_h)])
+        layout = R.vstack([R.Box("line", 0.0, 3.0), R.Box("row", top, row_h),
+                           R.Box("toolbar", R.VENDOR_SPACING, R.ROW_HEIGHT)])
+        self.assertGreater(layout["toolbar"][0], layout["row"][1])
+        self.assertEqual(layout["toolbar"][1], vanilla["row"][1])  # nothing below the header moves
+        v = read_script("Vendor.reds")
+        for line in ("place.index = rowIndex >= 0 ? rowIndex + 1 : -1;", "place.topMargin = 16.0;",
+                     "let rowTop: Float = SSFRowMath.RowTopInGap(rowMargin.top, place.topMargin);",
+                     "place.AddPush(row, rowTop);", "toolbar.AdoptSort(button);"):
+            self.assertIn(line, v)
+
+    def test_lists_keep_their_bottom_edge(self):
+        # quests: inserted with a 20 px top margin; shards and messages: canvas top, list pushed down
+        for shift, script, lines in (
+                (R.row_shift(R.QUEST_TOP, 0.0), "Journal.reds",
+                 ("place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(place.topMargin, 0.0), 0.0);",
+                  'place.AddShrink(SSFLayout.FindAncestor(virtualList, n"questLisScrollArea", 2));',
+                  'place.AddShrink(row.GetWidgetByPathName(n"gradMask"));',
+                  'place.AddShrink(row.GetWidgetByPathName(n"questsSlider"));')),
+                (R.row_shift(0.0, R.SHARDS_GAP), "Journal.reds",
+                 ("let shift: Float = SSFRowMath.Shift(0.0, 30.0);", "place.AddPush(list, listMargin.top + shift);",
+                  'place.AddShrink(SSFLayout.FindAncestor(virtualList, n"scrollarea", 2));',
+                  'place.AddShrink(list.GetWidgetByPathName(n"scrollbar"));')),
+                (R.row_shift(0.0, R.MESSAGES_GAP), "Messages.reds",
+                 ("let shift: Float = SSFRowMath.Shift(0.0, 10.0);",
+                  "place.AddPush(scroll, scrollMargin.top + shift);", "place.AddShrink(scroll);",
+                  "place.AddPush(bar, barMargin.top + shift);", "place.AddShrink(bar);")),
+                (R.row_shift(0.0, R.WARDROBE_GAP), "Wardrobe.reds",
+                 ("place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(0.0, place.bottomMargin), 0.0);",
+                  'place.AddShrink(column.GetWidgetByPathName(n"gridContainer"));'))):
+            height = 1500.0
+            new = R.shrunk(height, R.shrink_by(shift, 0.0))
+            self.assertEqual(shift + new, height, script)
+            text = read_script(script)
+            for line in lines:
+                self.assertIn(line, text, script)
+        self.assertEqual(R.row_shift(0.0, R.SHARDS_GAP), 110.0)  # 0.4.0's push of the shards list
+        self.assertEqual(R.row_shift(0.0, R.MESSAGES_GAP), 90.0)  # 0.4.0's push of the messages list
+
+    def test_toolbar_is_never_below_a_list(self):
+        # every adapter places the toolbar on top: no placement after the list, no negative top margin
+        for name, text in all_scripts().items():
+            self.assertNotRegex(text, r"place\.topMargin = -", name)
+        self.assertIn("place.index = index;", read_script("Journal.reds"))
+        self.assertIn("place.index = index;", read_script("Cyberware.reds"))
+        self.assertIn("place.index = index + 1;", read_script("Chooser.reds"))  # under its filter row
+
+    def test_script_constants(self):
+        types = read_script("Types.reds")
+        for line in (f"public static func Height() -> Float = {R.ROW_HEIGHT};",
+                     f"public static func MinListHeight() -> Float = {R.MIN_LIST_H};",
+                     "return SSFRowMath.Height() + MaxF(above, 0.0) + MaxF(below, 0.0);",
+                     "return MaxF(shift - MaxF(freeBelow, 0.0), 0.0);",
+                     "return MaxF(height - by, SSFRowMath.MinListHeight());",
+                     "let top: Float = gap - SSFRowMath.Height() - spacing;", "if top < spacing {"):
+            self.assertIn(line, types)
+
+    def test_vanilla_widgets_are_given_back(self):
+        tb = read_script("Toolbar.reds")
+        detach = func_body(tb, "public func Detach(removeWidget: Bool)")
+        self.assertLess(detach.index("this.RestoreSort();"), detach.index("parent.RemoveChild(root);"))
+        self.assertLess(detach.index("this.RestoreVanilla();"), detach.index("parent.RemoveChild(root);"))
+        move = func_body(tb, "private func MoveVanilla(place: ref<SSFPlacement>)")
+        self.assertIn("ArrayPush(this.m_pushMargin, m);", move)
+        self.assertIn("ArrayPush(this.m_shrinkHeight, h);", move)
+        self.assertIn("w.SetHeight(SSFRowMath.Shrunk(h, place.shrinkBy));", move)
+        restore = func_body(tb, "private func RestoreVanilla()")
+        self.assertIn("w.SetMargin(this.m_pushMargin[i]);", restore)
+        self.assertIn("w.SetHeight(this.m_shrinkHeight[i]);", restore)
+        self.assertIn("public static func MaxWidgets() -> Int32 = 8;", tb)
+
+
 # ---------------------------------------------------------------- 0.3.0: cyberware chooser
 
 class CyberwareTests(unittest.TestCase):

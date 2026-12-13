@@ -133,7 +133,9 @@ protected cb func OnInitialize() -> Bool {
   if !svc.BeginSetup() {
     return result;
   }
-  // holder = [type buttons] [quest_list]: the toolbar goes in between.
+  // holder = [type buttons] [quest_list]: the toolbar goes in between. The
+  // list's parts (scroll area, mask, scroll bar: 1470 high, fixed) get
+  // shorter by the row, so the list's bottom edge stays (0.4.1).
   let virtualList: wref<inkWidget> = inkWidgetRef.Get(this.m_virtualList);
   let holder: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"holder", 4);
   let row: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"quest_list", 3);
@@ -143,6 +145,10 @@ protected cb func OnInitialize() -> Bool {
     place.index = index;
     place.topMargin = 20.0;
     place.maxWidth = 1500.0;
+    place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(place.topMargin, 0.0), 0.0);
+    place.AddShrink(SSFLayout.FindAncestor(virtualList, n"questLisScrollArea", 2));
+    place.AddShrink(row.GetWidgetByPathName(n"gradMask"));
+    place.AddShrink(row.GetWidgetByPathName(n"questsSlider"));
     let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
     toolbar.Attach(place);
   } else {
@@ -223,7 +229,9 @@ protected cb func OnUninitialize() -> Bool {
 }
 
 // Shards: list_wrapper (a canvas) = [list]. The toolbar goes to its top left
-// and the list moves down by the toolbar's height.
+// and the list moves down by the toolbar's row (80 + 30); its scroll area
+// and scroll bar (1600 high, fixed) get as much shorter, so the list's
+// bottom edge stays (0.4.1).
 @wrapMethod(ShardsMenuGameController)
 protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
   let svc: ref<SSFService> = SSFService.Get();
@@ -237,9 +245,12 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
       let wrapper: wref<inkCompoundWidget> = SSFLayout.FindAncestor(virtualList, n"list_wrapper", 4);
       if IsDefined(list) && IsDefined(wrapper) {
         let place: ref<SSFPlacement> = SSFPlacement.Make(wrapper, SSFPlace.CanvasTop, this.GetRootCompoundWidget());
-        place.push = list;
         let listMargin: inkMargin = list.GetMargin();
-        place.pushTop = listMargin.top + 110.0;
+        let shift: Float = SSFRowMath.Shift(0.0, 30.0);
+        place.AddPush(list, listMargin.top + shift);
+        place.shrinkBy = SSFRowMath.ShrinkBy(shift, 0.0);
+        place.AddShrink(SSFLayout.FindAncestor(virtualList, n"scrollarea", 2));
+        place.AddShrink(list.GetWidgetByPathName(n"scrollbar"));
         place.maxWidth = 1350.0;
         let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
         toolbar.Attach(place);

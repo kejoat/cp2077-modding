@@ -149,8 +149,8 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<WardrobeUIGa
   place.index = index;
   place.bottomMargin = 10.0;
   place.maxWidth = 1374.0;
-  place.shrink = column.GetWidgetByPathName(n"gridContainer");
-  place.shrinkBy = 90.0;
+  place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(0.0, place.bottomMargin), 0.0);
+  place.AddShrink(column.GetWidgetByPathName(n"gridContainer"));
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, owner, true);
   if toolbar.Attach(place) {
     toolbar.AdoptSort(sortButton);

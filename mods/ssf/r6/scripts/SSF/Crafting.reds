@@ -9,9 +9,15 @@
 // crafting tab's sort button (hidden in the vanilla layout) is shown. Sorting
 // stays vanilla (CraftingDataView.SortItem with the vanilla sort modes).
 //
-// Placement: under the list, in the 75 px gap that the vanilla layout keeps
-// for the (hidden) crafting sort button: leftContainer = [filters] [list]
-// [toolbar]. The toolbar takes the tab's sort button: Search > Sort.
+// Placement (0.4.1: on top, owner feedback): leftContainer (vertical panel,
+// child margin 20) = [filtersRoot] [toolbar] [slider_holder] [list_holder]
+// [sortingButton, hidden]. The toolbar row goes under the filter row (also
+// under loot-and-crafting's extra button, which sits inside that row) and
+// before the scroll bar's holder, so the scroll bar stays beside the list.
+// The list moves down by the row (80 + 20) and uses the 75 px gap under it
+// that vanilla keeps for the hidden crafting sort button (where 0.4.0 put
+// the toolbar): it gets 25 px shorter and its bottom edge stays where the
+// old toolbar ended. The toolbar takes the tab's sort button: Search > Sort.
 
 module SortSearchFilter
 
@@ -79,18 +85,32 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<CraftingMain
     SSFLog("crafting layout not recognised: no search box in the " + SSFPanes.Label(pane.id) + " tab");
     return;
   }
+  // The scroll bar (slider_holder, a 0 high canvas right before the list)
+  // is aligned to the list's top: the toolbar goes before it.
+  let sliderHolder: wref<inkCompoundWidget> = column.GetWidgetByPathName(n"slider_holder") as inkCompoundWidget;
+  let sliderIndex: Int32 = SSFLayout.ChildIndex(column, sliderHolder);
+  if sliderIndex >= 0 && sliderIndex == index - 1 {
+    index = sliderIndex;
+  }
   let place: ref<SSFPlacement> = SSFPlacement.Make(column, SSFPlace.Insert, owner.GetRootCompoundWidget());
-  place.index = index + 1;
-  // Into the list's 75 px bottom margin, like the vanilla sort button.
-  place.topMargin = -70.0;
+  place.index = index;
   place.maxWidth = 1350.0;
+  // The column's child margin (20) is the gap above the row.
+  let holderMargin: inkMargin = holder.GetMargin();
+  place.shrinkBy = SSFRowMath.ShrinkBy(SSFRowMath.Shift(20.0, 0.0), holderMargin.bottom);
+  place.AddShrink(holder);
+  place.AddShrink(SSFLayout.FindAncestor(list, n"cache", 3));
+  place.AddShrink(SSFLayout.FindAncestor(list, n"scroll_area", 2));
+  if IsDefined(sliderHolder) {
+    place.AddShrink(sliderHolder.GetWidgetByPathName(n"slider"));
+  }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, owner, preferred);
   if toolbar.Attach(place) {
     toolbar.AdoptSort(inkWidgetRef.Get(this.m_sortingButton));
   }
 }
 
-// The sort list opens under (or above, near the screen bottom) the button.
+// The sort list opens under the button (above it only near the screen bottom).
 @wrapMethod(CraftingMainLogicController)
 protected cb func OnSortingButtonClicked(evt: ref<inkPointerEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);

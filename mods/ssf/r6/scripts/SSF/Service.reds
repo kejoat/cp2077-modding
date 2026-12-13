@@ -112,7 +112,7 @@ public class SSFService extends ScriptableService {
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.4.0";
+  public static func Version() -> String = "0.4.1";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;

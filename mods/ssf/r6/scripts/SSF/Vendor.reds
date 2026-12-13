@@ -81,10 +81,11 @@ private final func SSFSetupDropdown(playerPane: ref<SSFPane>, vendorPane: ref<SS
 }
 
 // Each pane's header is a vertical panel: title row, line, a 117 px gap, then
-// the filter row (radio filters + sort button). The toolbar becomes a row of
-// its own inside that gap, just above the filter row, and takes the pane's
-// sort button; the filter row's top margin shrinks by the toolbar's height so
-// nothing below moves. If the layout differs, the toolbar is inserted anyway
+// the filter row (radio filters + sort button). 0.4.1 (owner feedback: under
+// the filter row in every view): the toolbar becomes a row of its own right
+// under the filter row and takes the pane's sort button; the filter row moves
+// up into the gap by the toolbar's height (SSFRowMath.RowTopInGap), so
+// nothing below the header moves. If the gap is smaller, the filter row stays
 // and the list moves down a little.
 @addMethod(FullscreenVendorGameController)
 private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, preferred: Bool) {
@@ -98,17 +99,14 @@ private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, p
   }
   let header: wref<inkCompoundWidget> = row.GetParentWidget() as inkCompoundWidget;
   let place: ref<SSFPlacement> = SSFPlacement.Make(header, SSFPlace.Insert, this.GetRootCompoundWidget());
-  place.index = SSFLayout.ChildIndex(header, row);
+  let rowIndex: Int32 = SSFLayout.ChildIndex(header, row);
+  place.index = rowIndex >= 0 ? rowIndex + 1 : -1;
   place.maxWidth = 1378.0;
+  place.topMargin = 16.0;
   let rowMargin: inkMargin = row.GetMargin();
-  let gap: Float = rowMargin.top;
-  let needed: Float = 80.0 + 2.0 * 16.0;
-  if gap >= needed {
-    place.topMargin = gap - 80.0 - 16.0;
-    place.push = row;
-    place.pushTop = 16.0;
-  } else {
-    place.topMargin = 16.0;
+  let rowTop: Float = SSFRowMath.RowTopInGap(rowMargin.top, place.topMargin);
+  if rowTop >= 0.0 {
+    place.AddPush(row, rowTop);
   }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, preferred);
   if toolbar.Attach(place) {

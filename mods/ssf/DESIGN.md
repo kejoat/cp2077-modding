@@ -4,8 +4,8 @@
 
 Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and tested in the game (0.1.1); the owner's
 feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0, the
-cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0; all
-compile-checked, not yet tested in the game; the vehicle call list (view 12) is not built (see "Implementation notes
+cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0, the toolbar on
+top of every list (owner feedback) as 0.4.1; all compile-checked, not yet tested in the game; the vehicle call list (view 12) is not built (see "Implementation notes
 (0.4.0)"). See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
@@ -518,7 +518,7 @@ another menu's `.inkwidget` (`SpawnFromExternal`) would load the resource synchr
 
 | Screen | Data view and rows | Hook | Toolbar | Guards while typing |
 | --- | --- | --- | --- | --- |
-| Crafting / upgrades | `CraftingDataView` (one per tab, created in `CraftingMainLogicController.InitVirtualList`); `RecipeData` (`label` is localized) / `ItemCraftingData` (`InventoryItemData.GetName`) | wrap `FilterItem` | `Init` wrap; inserted into `leftContainer` after `list_holder`, top margin -70 (the 75 px gap vanilla keeps under the list for the hidden crafting sort button); takes the tab's sort button (crafting: unhidden; upgrading: moved from the filter row) | `CraftingMainGameController.OnSubMenuRelease` (tab switch, `option_switch_*_settings`), `OnPressSelectedItem` / `OnHoldSelectedItem` (craft / upgrade on the hovered item) |
+| Crafting / upgrades | `CraftingDataView` (one per tab, created in `CraftingMainLogicController.InitVirtualList`); `RecipeData` (`label` is localized) / `ItemCraftingData` (`InventoryItemData.GetName`) | wrap `FilterItem` | `Init` wrap; inserted into `leftContainer` before `slider_holder` (0.4.1: on top, under the filter row; 0.2.0 - 0.4.0: after `list_holder` in the 75 px gap vanilla keeps under the list); the list parts get 25 px shorter; takes the tab's sort button (crafting: unhidden; upgrading: moved from the filter row) | `CraftingMainGameController.OnSubMenuRelease` (tab switch, `option_switch_*_settings`), `OnPressSelectedItem` / `OnHoldSelectedItem` (craft / upgrade on the hovered item) |
 | Journal quests | `QuestListVirtualDataView` owned by `QuestListVirtualController` (`m_dataView` / `m_dataSource` protected: read through `@addMethod`s); `QuestListItemData`, title = `m_questData.GetTitle(m_journalManager)` (a loc key, through `GetLocalizedText`) | wrap `FilterItem` | `questLogGameController.OnInitialize` wrap; inserted into `holder` before `quest_list` (between the type buttons and the list) | `questLogGameController.OnReleaseInput` (filters, Tab sort cycle, map, codex link, track), `SimpleQuestListItemController.OnPress` (track on the hovered quest) |
 | Database | `CodexListVirtualNestedDataView` (`VirtualNestedListDataView`) in `CodexListVirtualNestedListController`; `VirutalNestedListData` with `m_data: CodexEntryData` (`m_title` loc key, `m_category`) | wrap the private base `VirtualNestedListDataView.FilterItem` | `CodexGameController.OnPlayerAttach` wrap (before vanilla's `PopulateData`); appended to `CategoryContainer` (4 category buttons of 148 px) | hub keys only (the codex has no global key handler) |
 | Shards | `ShardsNestedListDataView`; `ShardEntryData` | same wrap | `ShardsMenuGameController.OnPlayerAttach` wrap; top left of `list_wrapper` (a canvas), the `list` flex moves down 110 px (restored on removal) | `ShardsMenuGameController.OnButtonRelease` (decrypt key on an encrypted shard; note: vanilla marks every release handled there) |
@@ -819,3 +819,53 @@ Debug log on.
     messages.
 11. Mod Settings > Screens: Item chooser, Wardrobe, Messages off: the next open of each is vanilla.
 12. No freeze opening or closing any of the screens; no new errors in the redscript log.
+
+## Implementation notes (0.4.1, toolbar on top of every list, 2026-12-13)
+
+Owner feedback from the game (0.4.0 screenshots): on the crafting and upgrade screens the toolbar sat under the recipe
+list, at the bottom of the screen; in the backpack it is on top, which is what the owner wants everywhere. Layouts
+re-checked in the 2.51 `.inkwidget` files (WolvenKit.CLI 9.1.1). Compile-checked with redscript 0.5.32 and 1.0.5
+together with all other mods of this repository and Cyberware-EX 1.7.2; not seen in the game.
+
+| View | 0.4.0 | 0.4.1 |
+| --- | --- | --- |
+| Backpack, database | in the category row | unchanged |
+| Vendor / stash panes | own row **above** the filter row, inside its 117 px top gap | own row **under** the filter row; the filter row's top margin drops from 117 to 21 (`SSFRowMath.RowTopInGap`), so the header keeps its height and the list does not move |
+| Crafting, upgrades | under the list (top margin -70, in the list's 75 px bottom gap) | row between `filtersRoot` and `slider_holder` (so the scroll bar stays aligned with the list); the list moves down 100 (80 + the column's 20 child margin) and uses the vacated 75 px gap: `list_holder`, `cache`, `scroll_area` and the scroll bar's `slider` get 25 px shorter (ends where the 0.4.0 toolbar ended) |
+| Journal quests | between the type buttons and the list (list moved down 100) | same place; `questLisScrollArea`, `gradMask`, `questsSlider` (1470 high, fixed) get 100 shorter, so the list keeps its bottom edge |
+| Shards | top of `list_wrapper`, list pushed down 110 | same; `scrollarea` and `scrollbar` (1600, fixed) get 110 shorter |
+| Messages | top of `container`, scroll area pushed down 90 | same; the scroll area gets 90 shorter, the scroll bar moves down 90 and gets 90 shorter |
+| Wardrobe | row above the slot name, grid 90 shorter | unchanged (now through `SSFRowMath`) |
+| Item chooser | row in the 90 px gap under the filter row | unchanged |
+| Cyberware chooser | row between the divider and the grid | unchanged (the grid canvas fits its content, so it is not shrunk) |
+
+- `SSFPlacement` takes several pushed (`AddPush(widget, top)`) and shrunk (`AddShrink(widget)`, one `shrinkBy`)
+  widgets, at most 8 each; `SSFToolbar` keeps their old margins and heights and gives them back in `Detach` before
+  the toolbar widget is removed. Shrinking never goes below 100. Pure row math in `SSFRowMath` (Types.reds), mirrored
+  in `tests/ssf_ref.py` with a small vertical-panel layout model.
+- In the crafting layout the list's scroll area and cache are fixed-size children (TopLeft anchors in canvases), so
+  shrinking only `list_holder` would let rows draw below the frame; all of them shrink together **[unverified]**.
+- **loot-and-crafting's 8th button** ("Hide lower-quality recipes") is appended to the crafting tab's `filterGroup`
+  (uniform grid, one row, 140 px toggles + 10 px gaps): 8 x 150 = 1200 px inside the 1350 px list column at x = 240
+  of the 3840 x 2160 layout, so it is not clipped at 16:9 or 21:9 / 32:9 (the menu layout scales by height; wider
+  screens only add room at the sides). The SSF toolbar is a separate row under that row, so it cannot cover the
+  button, with or without loot-and-crafting. No change to loot-and-crafting was needed.
+
+### In-game test plan (0.4.1)
+
+Debug log on; check at the usual resolution and, if possible, at 16:9.
+
+1. **Crafting tab:** the toolbar (Search, the sort button "DEFAULT", "n / m") is a row directly under the filter
+   buttons, above the recipe list; nothing overlaps. With loot-and-crafting installed, its 8th button ("Hide
+   lower-quality recipes") is fully visible at the end of the filter row and clickable. The list's scroll bar starts
+   at the list's top; the list's bottom ends above the button hints. The sort list opens under the button.
+2. **Upgrade tab:** same; the sort button is in the toolbar (not at the right end of the filter row).
+3. Switch tabs back and forth and craft / upgrade one item: the toolbars stay in place, the list keeps its size.
+4. **Vendor and stash:** in each pane the toolbar row is directly under the filter buttons; the title, balance and
+   the list did not move; the sort list opens under its button.
+5. **Journal, shards, messages:** the toolbar is at the top; the list starts under it and its bottom edge is where
+   it was without SSF (no row runs into the button hints); scrolling reaches the last entry.
+6. Backpack, database, item chooser, wardrobe, cyberware chooser: unchanged from 0.4.0.
+7. Mod Settings > Screens: switch crafting off while the game runs, reopen: vanilla layout (list full height, sort
+   button hidden on the crafting tab).
+8. No freeze opening or closing any screen; no new errors in the redscript log.

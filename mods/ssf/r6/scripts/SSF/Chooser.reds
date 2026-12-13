@@ -172,8 +172,7 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<gameuiInvent
   place.topMargin = 5.0;
   place.maxWidth = 1346.0;
   if index + 1 < column.GetNumChildren() {
-    place.push = column.GetWidgetByIndex(index + 1);
-    place.pushTop = 5.0;
+    place.AddPush(column.GetWidgetByIndex(index + 1), 5.0);
   }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, owner, true);
   if toolbar.Attach(place) {

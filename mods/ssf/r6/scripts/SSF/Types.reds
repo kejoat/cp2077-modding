@@ -557,6 +557,49 @@ public abstract class SSFDropdownMath {
   }
 }
 
+// The toolbar as a row on top of a list (0.4.1, owner feedback: on top in
+// every view, under the filter row). Pure; tests mirror it.
+public abstract class SSFRowMath {
+  // Height of the toolbar row: the Codeware search box (HubTextInput) is 80
+  // high, the sort and filter buttons 74.
+  public static func Height() -> Float = 80.0;
+  // The smallest list height SSF leaves when it shrinks a list.
+  public static func MinListHeight() -> Float = 100.0;
+
+  // How far a row inserted above a list moves the list down: the row plus
+  // the gap above it (the panel's child margin or the toolbar's top margin)
+  // and below it.
+  public static func Shift(above: Float, below: Float) -> Float {
+    return SSFRowMath.Height() + MaxF(above, 0.0) + MaxF(below, 0.0);
+  }
+
+  // How much shorter the list gets so that its bottom edge stays where it
+  // was, minus space below the list that is free now (crafting: the 75 px
+  // gap where the old toolbar sat).
+  public static func ShrinkBy(shift: Float, freeBelow: Float) -> Float {
+    return MaxF(shift - MaxF(freeBelow, 0.0), 0.0);
+  }
+
+  public static func Shrunk(height: Float, by: Float) -> Float {
+    if by <= 0.0 {
+      return height;
+    }
+    return MaxF(height - by, SSFRowMath.MinListHeight());
+  }
+
+  // A filter row with `gap` above it (vendor / stash: 117) and the toolbar
+  // under it with `spacing` above: the filter row's new top margin, so that
+  // nothing below the two rows moves. -1 if the gap is too small (then the
+  // row keeps its margin and the list moves down).
+  public static func RowTopInGap(gap: Float, spacing: Float) -> Float {
+    let top: Float = gap - SSFRowMath.Height() - spacing;
+    if top < spacing {
+      return -1.0;
+    }
+    return top;
+  }
+}
+
 // Visibility in a nested list (codex, shards) while a search runs: entries
 // show when they match, whatever their header's collapsed state; a header
 // shows when one of its entries matches. Vanilla's category filter

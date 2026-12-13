@@ -6,10 +6,11 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.0, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.1, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0
-changes (toolbar order, sort list position, filters panel look, four new screens), the 0.3.0 cyberware chooser and
-the 0.4.0 screens (item chooser, wardrobe, messages) are **not yet tested in the game**.
+changes (toolbar order, sort list position, filters panel look, four new screens), the 0.3.0 cyberware chooser, the
+0.4.0 screens (item chooser, wardrobe, messages) and the 0.4.1 toolbar positions (on top of every list) are **not yet
+tested in the game**.
 
 ## Screens
 
@@ -32,11 +33,11 @@ gameplay without a mouse cursor, so a search box there needs a different input a
 
 ## Features
 
-- **Toolbar** above each item list (backpack, vendor and stash panes): **Search > Sort > Filters** with equal gaps
-  and the "shown / total" count at the right end. The sort button is the game's own; its list opens directly under
-  it, with the button's width. On the crafting screen the toolbar sits under the list (Search > Sort), in the journal
-  between the quest type buttons and the list, in the database next to the category buttons, and above the list for
-  shards.
+- **Toolbar** on top of every list, under the screen's filter buttons (or in their row): **Search > Sort > Filters**
+  with equal gaps and the "shown / total" count at the right end. The sort button is the game's own; its list opens
+  directly under it, with the button's width. Backpack and database: in the category row; vendor / stash: a row under
+  each pane's filter buttons; crafting (both tabs): a row between the filter buttons and the list (Search > Sort);
+  journal: between the quest type buttons and the list; shards and messages: at the top of the list.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
   - Matches item **names**; a setting extends it to **descriptions**.
   - Not case-sensitive. Several words must all match (`kang tao smart`).
@@ -190,23 +191,26 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   deferred settings write; 0.1.1 ran without a freeze in the first in-game test. 0.2.0 keeps these rules for every
   new hook.
 
-## Testing 0.2.0 - 0.4.0 in the game
+## Testing 0.2.0 - 0.4.1 in the game
 
 Turn on the debug log first. Then, in this order: backpack, a vendor, the stash (toolbar order, sort list under the
 button, filters panel look), the crafting screen (both tabs), the journal, the database and the shards (type a word,
 clear it with Esc), then the cyberware screen in the inventory and at a ripperdoc, then 0.4.0: an equipment slot in
 the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit editor and the phone messages. The
-checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)" and "(0.4.0)"). If a screen looks
+checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)" and "(0.4.1)"). If a screen looks
 wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.2.0, 0.3.0 and 0.4.0 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
+- **0.2.0 - 0.4.1 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
   and the pure logic is unit-tested.
-- **Toolbar placement** is computed from the menu layout files: backpack = in the category row where the sort button
-  was; vendor / stash = a row of its own above each pane's filter buttons; crafting = under the list; journal =
-  between the type buttons and the list; database = after the category buttons; shards = above the list (the list
-  moves down). If it overlaps something, use the Layout offsets.
+- **Toolbar placement** (0.4.1: on top of every list) is computed from the menu layout files: backpack = in the
+  category row where the sort button was; vendor / stash = a row of its own under each pane's filter buttons (the
+  filter buttons move up into the empty gap above them, so the list does not move); crafting = a row between the
+  filter buttons (including loot-and-crafting's extra button) and the list, the list moves down and gets 25 px
+  shorter; journal = between the type buttons and the list; database = after the category buttons; shards and
+  messages = top of the list. Where the list moves down, it gets shorter by the same amount, so its bottom edge stays
+  (crafting: it ends in the gap where 0.4.0 had the toolbar). If it overlaps something, use the Layout offsets.
 - **Sort list position** is computed from the button's position when the list opens (the game's layout data). If the
   list still opens somewhere else, please report it with your resolution and UI scale.
 - **Database / shards:** while searching, the group arrows may still show "collapsed" although the group's matches
@@ -217,7 +221,7 @@ wrong, switch it off under Screens and report it with the log.
   searched with their placeholders (e.g. "{float_0}"), not the final numbers.
 - **Item chooser / wardrobe / messages (0.4.0):** the toolbar positions come from the layout files: item chooser =
   in the gap between the category buttons and the grid; wardrobe = a new row above the slot name (the grid gets
-  90 px shorter); messages = top of the list (the list moves down 90 px). Not seen in the game yet; use the Layout
+  90 px shorter); messages = top of the list (the list moves down 90 px and, since 0.4.1, gets 90 px shorter). Not seen in the game yet; use the Layout
   offsets if something overlaps. The messages' "Search descriptions too" reads all message texts of a contact once
   per menu opening (capped at 8000 characters per entry).
 - **Key blocking** works on the script handlers of the menus. Keys the game handles natively before any script

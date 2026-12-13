@@ -203,8 +203,9 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
 }
 
 // contact > holder > list > container (canvas, 1320 x 1600) > scrollarea >
-// virtualList. The toolbar goes to the top left of the canvas; the scroll
-// area moves down by 90.
+// virtualList; the scroll bar is a sibling of container in list. The toolbar
+// goes to the top left of the canvas; the scroll area and the scroll bar move
+// down by 90 and get 90 shorter, so the list's bottom edge stays (0.4.1).
 @addMethod(MessengerGameController)
 private final func SSFAttachToolbar(pane: ref<SSFPane>) {
   let listWidget: wref<inkWidget> = this.m_listController.GetRootWidget();
@@ -215,9 +216,20 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>) {
     return;
   }
   let place: ref<SSFPlacement> = SSFPlacement.Make(canvas, SSFPlace.CanvasTop, this.GetRootCompoundWidget());
-  place.push = scroll;
+  let shift: Float = SSFRowMath.Shift(0.0, 10.0);
   let scrollMargin: inkMargin = scroll.GetMargin();
-  place.pushTop = scrollMargin.top + 90.0;
+  place.AddPush(scroll, scrollMargin.top + shift);
+  place.shrinkBy = SSFRowMath.ShrinkBy(shift, 0.0);
+  place.AddShrink(scroll);
+  let list: wref<inkCompoundWidget> = SSFLayout.FindAncestor(listWidget, n"list", 4);
+  if IsDefined(list) {
+    let bar: wref<inkWidget> = list.GetWidgetByPathName(n"scrollbar");
+    if IsDefined(bar) {
+      let barMargin: inkMargin = bar.GetMargin();
+      place.AddPush(bar, barMargin.top + shift);
+      place.AddShrink(bar);
+    }
+  }
   place.maxWidth = 1320.0;
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
   toolbar.Attach(place);

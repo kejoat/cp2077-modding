@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// The toolbar next to a list (DESIGN.md §3): Search > Sort > Filters with equal
-// gaps, then the "shown / total" count at the right end (issue #15 feedback c).
+// The toolbar on top of a list (DESIGN.md §3; 0.4.1: on top in every view,
+// under the filter row or in it): Search > Sort > Filters with equal gaps,
+// then the "shown / total" count at the right end (issue #15 feedback c).
 // Search is a Codeware HubTextInput (the same atlas as the vanilla sort
 // dropdown); Sort is the menu's own vanilla sort button, moved into the
 // toolbar (and put back when the toolbar is removed while the menu stays
@@ -81,7 +82,8 @@ public class SSFSearchInput extends HubTextInput {
 public enum SSFPlace {
   // appended to a panel (backpack category row, database category row)
   Append = 0,
-  // inserted into a panel at `index` (vendor / stash header, journal, crafting)
+  // inserted into a panel at `index` (vendor / stash header, journal, crafting,
+  // item chooser, wardrobe, cyberware chooser)
   Insert = 1,
   // anchored to the right edge of a canvas (fallback)
   CanvasRight = 2,
@@ -95,18 +97,22 @@ public class SSFPlacement {
   public let index: Int32;
   public let rightMargin: Float;
   public let topMargin: Float;
-  // Insert mode: gap under the toolbar (cyberware chooser)
+  // Insert mode: gap under the toolbar (cyberware chooser, wardrobe)
   public let bottomMargin: Float;
   public let flyoutHost: wref<inkCompoundWidget>;
-  // a vanilla widget whose top margin is changed while the toolbar is there
-  public let push: wref<inkWidget>;
-  public let pushTop: Float;
-  // a vanilla widget that gets this much shorter while the toolbar is there
-  // (wardrobe: the grid below the new row keeps its bottom edge)
-  public let shrink: wref<inkWidget>;
+  // vanilla widgets whose top margin is changed while the toolbar is there
+  // (AddPush; the list or the filter row moves)
+  public let push: array<wref<inkWidget>>;
+  public let pushTop: array<Float>;
+  // vanilla widgets that get shrinkBy shorter while the toolbar is there
+  // (AddShrink; the list under the new row keeps its bottom edge)
+  public let shrink: array<wref<inkWidget>>;
   public let shrinkBy: Float;
   // > 0: the toolbar must fit this width (the search box gets narrower)
   public let maxWidth: Float;
+
+  // At most this many pushed or shrunk widgets per toolbar.
+  public static func MaxWidgets() -> Int32 = 8;
 
   public static func Make(parent: wref<inkCompoundWidget>, mode: SSFPlace, flyoutHost: wref<inkCompoundWidget>) -> ref<SSFPlacement> {
     let p: ref<SSFPlacement> = new SSFPlacement();
@@ -115,6 +121,19 @@ public class SSFPlacement {
     p.index = -1;
     p.flyoutHost = flyoutHost;
     return p;
+  }
+
+  public func AddPush(w: wref<inkWidget>, top: Float) {
+    if IsDefined(w) && ArraySize(this.push) < SSFPlacement.MaxWidgets() {
+      ArrayPush(this.push, w);
+      ArrayPush(this.pushTop, top);
+    }
+  }
+
+  public func AddShrink(w: wref<inkWidget>) {
+    if IsDefined(w) && ArraySize(this.shrink) < SSFPlacement.MaxWidgets() {
+      ArrayPush(this.shrink, w);
+    }
   }
 }
 
@@ -134,10 +153,11 @@ public class SSFToolbar extends inkCustomController {
   private let m_sortHAlign: inkEHorizontalAlign;
   private let m_sortVAlign: inkEVerticalAlign;
   private let m_sortVisible: Bool;
-  private let m_push: wref<inkWidget>;
-  private let m_pushMargin: inkMargin;
-  private let m_shrink: wref<inkWidget>;
-  private let m_shrinkHeight: Float;
+  // vanilla widgets moved or shrunk for the toolbar row, and their old values
+  private let m_push: array<wref<inkWidget>>;
+  private let m_pushMargin: array<inkMargin>;
+  private let m_shrink: array<wref<inkWidget>>;
+  private let m_shrinkHeight: array<Float>;
   private let m_maxWidth: Float;
   private let m_filterButton: wref<inkCanvas>;
   private let m_filterFrame: wref<inkImage>;
@@ -444,17 +464,7 @@ public class SSFToolbar extends inkCustomController {
           panel.SetMargin(inkMargin(0.0, 0.0, place.rightMargin, 0.0));
         }
     }
-    if IsDefined(place.push) {
-      this.m_push = place.push;
-      this.m_pushMargin = place.push.GetMargin();
-      let m: inkMargin = this.m_pushMargin;
-      place.push.SetMargin(inkMargin(m.left, place.pushTop, m.right, m.bottom));
-    }
-    if IsDefined(place.shrink) && place.shrinkBy > 0.0 {
-      this.m_shrink = place.shrink;
-      this.m_shrinkHeight = place.shrink.GetHeight();
-      place.shrink.SetHeight(MaxF(this.m_shrinkHeight - place.shrinkBy, 100.0));
-    }
+    this.MoveVanilla(place);
     this.m_maxWidth = place.maxWidth;
     this.FitWidth(place.maxWidth);
     panel.SetTranslation(Vector2(Cast<Float>(s.offsetX), Cast<Float>(s.offsetY)));
@@ -467,6 +477,65 @@ public class SSFToolbar extends inkCustomController {
     this.m_pane.countDirty = true;
     this.ScheduleCount();
     return true;
+  }
+
+  // Pushes and shrinks the vanilla widgets the placement names (bounded by
+  // SSFPlacement.MaxWidgets) and keeps their old values for RestoreVanilla.
+  private func MoveVanilla(place: ref<SSFPlacement>) {
+    let n: Int32 = Min(Min(ArraySize(place.push), ArraySize(place.pushTop)), SSFPlacement.MaxWidgets());
+    let i: Int32 = 0;
+    while i < n {
+      let w: wref<inkWidget> = place.push[i];
+      if IsDefined(w) {
+        let m: inkMargin = w.GetMargin();
+        ArrayPush(this.m_push, w);
+        ArrayPush(this.m_pushMargin, m);
+        w.SetMargin(inkMargin(m.left, place.pushTop[i], m.right, m.bottom));
+      }
+      i += 1;
+    }
+    if place.shrinkBy <= 0.0 {
+      return;
+    }
+    n = Min(ArraySize(place.shrink), SSFPlacement.MaxWidgets());
+    i = 0;
+    while i < n {
+      let w: wref<inkWidget> = place.shrink[i];
+      if IsDefined(w) {
+        let h: Float = w.GetHeight();
+        ArrayPush(this.m_shrink, w);
+        ArrayPush(this.m_shrinkHeight, h);
+        w.SetHeight(SSFRowMath.Shrunk(h, place.shrinkBy));
+      }
+      i += 1;
+    }
+  }
+
+  // Gives the vanilla widgets their margins and heights back (the menu stays
+  // open and the toolbar goes).
+  private func RestoreVanilla() {
+    let n: Int32 = Min(ArraySize(this.m_push), ArraySize(this.m_pushMargin));
+    let i: Int32 = 0;
+    while i < n {
+      let w: wref<inkWidget> = this.m_push[i];
+      if IsDefined(w) {
+        w.SetMargin(this.m_pushMargin[i]);
+      }
+      i += 1;
+    }
+    n = Min(ArraySize(this.m_shrink), ArraySize(this.m_shrinkHeight));
+    i = 0;
+    while i < n {
+      let w: wref<inkWidget> = this.m_shrink[i];
+      if IsDefined(w) {
+        w.SetHeight(this.m_shrinkHeight[i]);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_push);
+    ArrayClear(this.m_pushMargin);
+    ArrayClear(this.m_shrink);
+    ArrayClear(this.m_shrinkHeight);
   }
 
   public func Detach(removeWidget: Bool) {
@@ -497,14 +566,7 @@ public class SSFToolbar extends inkCustomController {
       // The menu stays open (it rebuilds its lists): give back the vanilla
       // widgets before the toolbar goes.
       this.RestoreSort();
-      if IsDefined(this.m_push) {
-        this.m_push.SetMargin(this.m_pushMargin);
-        this.m_push = null;
-      }
-      if IsDefined(this.m_shrink) {
-        this.m_shrink.SetHeight(this.m_shrinkHeight);
-        this.m_shrink = null;
-      }
+      this.RestoreVanilla();
       let root: wref<inkWidget> = this.GetRootWidget();
       if IsDefined(root) {
         let parent: wref<inkCompoundWidget> = root.GetParentWidget() as inkCompoundWidget;

@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.1 (unreleased)
+
+Owner feedback (issue #15): the toolbar belongs on top of the list in every view, as in the backpack. Compile-checked
+with redscript 0.5.32 and 1.0.5 together with all other mods of this repository and Cyberware-EX 1.7.2; not yet
+tested in the game.
+
+- **Crafting and upgrades:** the toolbar (Search > Sort, count) is now a row directly under the filter buttons, above
+  the recipe list (it was under the list, at the bottom of the screen). The list moves down and gets 25 px shorter,
+  so it ends where the old toolbar ended; its scroll bar moves with it. loot-and-crafting's extra filter button stays
+  in the filter row and is not covered.
+- **Vendor and stash:** the toolbar row moved from above to under each pane's filter buttons; the filter buttons move
+  up into the empty gap, so the list does not move.
+- **Journal quests, shards, messages:** the toolbar stays on top, and the list now also gets shorter by the toolbar's
+  row, so its bottom edge stays where it was (it used to move down 90 - 110 px towards the button hints).
+- Backpack, database, item chooser, wardrobe, cyberware chooser: unchanged (already on top).
+- Internal: `SSFPlacement` takes several pushed / shrunk widgets (`AddPush`, `AddShrink`), restored on detach; row
+  math in `SSFRowMath`. Tests: row math, a vertical-panel layout model (crafting, vendor, lists keep their bottom
+  edge), no toolbar below a list, vanilla widgets given back on detach.
+
 ## 0.4.0 (unreleased)
 
 The remaining planned list views of DESIGN.md (owner decision 1: SSF replaces Clean Inventory, Find-EX and FindMyRide,
