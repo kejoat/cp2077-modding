@@ -673,7 +673,7 @@ class SliderMapping(unittest.TestCase):
 
 
 class BetweenSongsTests(unittest.TestCase):
-    """0.3.4: segment status line, phase classification, jingle-first on NEXT."""
+    """0.3.4: segment status line, phase classification."""
 
     STANLEY, MIKE, KURTZ, ASH, NONE = 0, 1, 3, 4, 5
 
@@ -708,13 +708,6 @@ class BetweenSongsTests(unittest.TestCase):
             self.assertEqual(R.speaker_kind(sp), R.KIND_DJ)
         for sp in (2, self.NONE, 9):
             self.assertEqual(R.speaker_kind(sp), R.KIND_OTHER)
-
-    def test_wants_jingle(self):
-        self.assertTrue(R.wants_jingle(True, True, 3, True))
-        self.assertFalse(R.wants_jingle(False, True, 3, True))   # option off (default)
-        self.assertFalse(R.wants_jingle(True, False, 3, True))   # "Ads and jingles" muted
-        self.assertFalse(R.wants_jingle(True, True, 0, True))    # station without jingles
-        self.assertFalse(R.wants_jingle(True, True, 3, False))   # a segment is playing: NEXT cuts it
 
     def test_pick_index(self):
         self.assertEqual(R.pick_index(0, 0.5), -1)
@@ -755,7 +748,6 @@ class BetweenSongsTests(unittest.TestCase):
                        "public static func JingleTimeoutSeconds() -> Float {\n    return 25.0;",
                        "if secs >= CBXSegmentLogic.JingleMaxSeconds() + 10.0 {",
                        "if hasBlips && !pluginWatches && secs < CBXSegmentLogic.JingleMaxSeconds() {",
-                       "return optionOn && adsOn && blipCount > 0 && songPlaying;",
                        "return Min(Max(FloorF(r * Cast<Float>(count)), 0), count - 1);",
                        'return "just now";',
                        'let extra: String = requested > 0 ? ", " + IntToString(requested) + " on NEXT" : "";',
@@ -764,11 +756,9 @@ class BetweenSongsTests(unittest.TestCase):
 
     def test_wiring(self):
         director = read_script("Director.reds")
-        # Jingle-first respects the option, the "Ads and jingles" switch and keeps a fallback song.
-        self.assertIn("CBXSegmentLogic.WantsJingle(s.jingleOnNext, s.adsOn, ArraySize(station.blips), IsDefined(current))",
-                      director)
+        # NEXT keeps the 0.3.4 jingle transport and a fallback song.
         self.assertIn("RequestSongOnRadioStation(station.audioName, blip);", director)
-        self.assertIn("if !jinglePending && this.StartJingle(st, current, pick) {", director)
+        self.assertIn("if !segmentPending && this.StartSegment(st, current, pick) {", director)
         self.assertIn('this.Play(pick, "skip");', director)
         # Status line and phases.
         self.assertIn("this.EndPhase(station, now);", director)
@@ -783,7 +773,148 @@ class BetweenSongsTests(unittest.TestCase):
         self.assertEqual(seek.count("public static func WatchBlips(catalog: ref<CBXCatalog>) -> Int32 {"), 2)
         self.assertEqual(seek.count("public static func IsLive(eventName: CName) -> Bool {"), 2)
 
-    def test_option_default_off(self):
+
+
+class KeepSegmentsTests(unittest.TestCase):
+    """0.3.5: "Keep segments when skipping" (CBXCadence)."""
+
+    STANLEY, MIKE, KURTZ, ASH, NONE = 0, 1, 3, 4, 5
+
+    def test_intervals_from_the_quest_graph(self):
+        self.assertEqual(R.announcement_interval(self.STANLEY), 720.0)
+        self.assertEqual(R.announcement_interval(self.MIKE), 720.0)
+        self.assertEqual(R.announcement_interval(self.ASH), 600.0)
+        # Kurtz starts at once (not queued), the police has none: not shaped.
+        for sp in (self.KURTZ, 2, self.NONE):
+            self.assertEqual(R.announcement_interval(sp), 0.0)
+
+    def test_announcement_due(self):
+        self.assertFalse(R.announcement_due(self.STANLEY, True, True, 719.0, 1e6))
+        self.assertTrue(R.announcement_due(self.STANLEY, True, True, 720.0, 1e6))
+        self.assertTrue(R.announcement_due(self.ASH, True, True, 600.0, 1e6))
+        self.assertFalse(R.announcement_due(self.ASH, True, True, 599.0, 1e6))
+        # Switches: Stanley = news, Mike and Ash = DJ talk.
+        self.assertFalse(R.announcement_due(self.STANLEY, False, True, 9999.0, 1e6))
+        self.assertTrue(R.announcement_due(self.STANLEY, True, False, 9999.0, 1e6))
+        self.assertFalse(R.announcement_due(self.MIKE, True, False, 9999.0, 1e6))
+        self.assertTrue(R.announcement_due(self.MIKE, False, True, 9999.0, 1e6))
+        self.assertFalse(R.announcement_due(self.KURTZ, True, True, 9999.0, 1e6))
+        # A try that brought nothing waits for the retry pause.
+        self.assertFalse(R.announcement_due(self.STANLEY, True, True, 9999.0, 179.0))
+        self.assertTrue(R.announcement_due(self.STANLEY, True, True, 9999.0, 180.0))
+
+    def test_jitter_and_target(self):
+        self.assertEqual(R.jitter(0.0), -1)
+        self.assertEqual(R.jitter(0.5), 0)
+        self.assertEqual(R.jitter(0.99), 1)
+        self.assertEqual(R.jingle_target(4, -1), 3)
+        self.assertEqual(R.jingle_target(4, 1), 5)
+        self.assertEqual(R.jingle_target(2, -1), 1)
+        self.assertEqual(R.jingle_target(1, -1), 1)
+        self.assertEqual(R.songs_left(1, 4), 3)
+        self.assertEqual(R.songs_left(6, 4), 0)
+
+    def test_next_action(self):
+        A = R
+        # Off, or a segment is playing (NEXT cuts it): a song.
+        self.assertEqual(R.next_action(False, True, True, 3, 9, 4, True, True), A.ACTION_SONG)
+        self.assertEqual(R.next_action(True, False, True, 3, 9, 4, True, True), A.ACTION_SONG)
+        # Jingle when the count reached the target; not before.
+        self.assertEqual(R.next_action(True, True, True, 3, 4, 4, False, False), A.ACTION_JINGLE)
+        self.assertEqual(R.next_action(True, True, True, 3, 3, 4, False, False), A.ACTION_SONG)
+        # Muted jingles or a station without any: never a jingle.
+        self.assertEqual(R.next_action(True, True, False, 3, 9, 4, False, False), A.ACTION_SONG)
+        self.assertEqual(R.next_action(True, True, True, 0, 9, 4, False, False), A.ACTION_SONG)
+        # Due news / DJ talk wins over a jingle: let the song end when possible ...
+        self.assertEqual(R.next_action(True, True, True, 3, 9, 4, True, True), A.ACTION_END_SONG)
+        self.assertEqual(R.next_action(True, True, True, 0, 0, 4, True, True), A.ACTION_END_SONG)
+        # ... else a jingle as the song boundary, else a plain skip.
+        self.assertEqual(R.next_action(True, True, True, 3, 0, 4, True, False), A.ACTION_JINGLE_THEN_ANNOUNCEMENT)
+        self.assertEqual(R.next_action(True, True, True, 0, 9, 4, True, False), A.ACTION_SONG)
+        self.assertEqual(R.next_action(True, True, False, 3, 9, 4, True, False), A.ACTION_SONG)
+
+    def test_repeated_next_brings_a_jingle_about_every_n_songs(self):
+        rng = random.Random(11)
+        for every in (2, 4, 5, 10):
+            sim = R.CadenceSim(every, 3, rng=rng)
+            presses = 20_000
+            jingles = sum(1 for _ in range(presses) if sim.next() == R.ACTION_JINGLE)
+            # One jingle per `every` songs; each jingle press also brings a song.
+            self.assertAlmostEqual(presses / jingles, every, delta=0.1 * every)
+
+    def test_not_strictly_every_nth(self):
+        sim = R.CadenceSim(4, 3, rng=random.Random(3))
+        gaps, last = set(), 0
+        for i in range(1, 400):
+            if sim.next() == R.ACTION_JINGLE:
+                gaps.add(i - last)
+                last = i
+        self.assertEqual(gaps - {3, 4, 5}, set())
+        self.assertGreater(len(gaps), 1)
+
+    def test_without_jitter_exactly_every_n(self):
+        sim = R.CadenceSim(4, 3)
+        actions = [sim.next() for _ in range(12)]
+        # The song playing counts: skips 1-3 bring songs 2-4, skip 4 the jingle.
+        self.assertEqual([i for i, a in enumerate(actions, 1) if a == R.ACTION_JINGLE], [4, 8, 12])
+
+    def test_no_jingles_on_stations_without_them(self):
+        sim = R.CadenceSim(4, 0, rng=random.Random(1))
+        self.assertEqual({sim.next() for _ in range(100)}, {R.ACTION_SONG})
+        sim = R.CadenceSim(4, 3, ads_on=False, rng=random.Random(1))
+        self.assertEqual({sim.next() for _ in range(100)}, {R.ACTION_SONG})
+
+    def test_status_text(self):
+        self.assertEqual(R.cadence_status(False, True, 2, True, 0), "")
+        self.assertEqual(R.cadence_status(True, True, 2, True, self.STANLEY), "News due")
+        self.assertEqual(R.cadence_status(True, False, 0, True, self.ASH), "DJ talk due")
+        self.assertEqual(R.cadence_status(True, False, 2, False, self.MIKE), "")
+        self.assertEqual(R.cadence_status(True, True, 0, False, 0), "Jingle on the next skip")
+        self.assertEqual(R.cadence_status(True, True, 1, False, 0), "Next jingle in ~1 song")
+        self.assertEqual(R.cadence_status(True, True, 3, False, 0), "Next jingle in ~3 songs")
+
+    def test_script_matches_reference(self):
+        seg = read_script("Segments.reds")
+        for needle in ("public static func RetrySeconds() -> Float {\n    return 180.0;",
+                       "public static func EndConfirmSeconds() -> Float {\n    return 5.0;",
+                       "public static func EndLeadMs() -> Int32 {\n    return 1500;",
+                       "public static func AnnouncementTimeoutSeconds() -> Float {\n    return 180.0;",
+                       "if speaker == 0 || speaker == 1 {\n      return 720.0;",
+                       "if speaker == 4 {\n      return 600.0;",
+                       "return sinceHeard >= interval && sinceTry >= CBXCadence.RetrySeconds();",
+                       "return CBXSegmentLogic.PickIndex(3, r) - 1;",
+                       "return Max(every + jitter, 1);",
+                       "return Max(target - songs, 0);",
+                       "let jingles: Bool = adsOn && blipCount > 0;",
+                       "if jingles && songs >= target {",
+                       'return speaker == 0 ? "News due" : "DJ talk due";',
+                       'return "Jingle on the next skip";'):
+            self.assertIn(needle, seg)
+        for name, value in (("ActionSong", 0), ("ActionJingle", 1), ("ActionEndSong", 2),
+                            ("ActionJingleThenAnnouncement", 3)):
+            self.assertIn(f"public static func {name}() -> Int32 {{\n    return {value};", seg)
+
+    def test_wiring(self):
+        director = read_script("Director.reds")
+        self.assertIn("let action: Int32 = CBXCadence.NextAction(s.keepSegmentsOnSkip, IsDefined(current), s.adsOn,",
+                      director)
+        # Songs are counted once: natural songs, skips and menu picks; not replacements.
+        self.assertIn("this.CountSong(track.station);", director)
+        self.assertIn('if NotEquals(reason, "auto") {\n      this.CountSong(t.station);', director)
+        # Every counted segment restarts the station's count.
+        self.assertIn("this.SegmentHeard(station, kind, now);", director)
+        self.assertIn("this.SegmentHeard(station, 2, now);", director)
+        # Song end through the plugin's seek, with the confirm / fallback stages.
+        self.assertIn("if !CBXSeek.Seek(current.eventName, to) {", director)
+        self.assertIn('this.JingleFallback("the song did not end after the seek");', director)
+        self.assertIn("let next: String = this.CadenceStatus(now);", director)
+
+    def test_settings(self):
         s = read_script("Settings.reds")
-        self.assertIn("public let jingleOnNext: Bool = false;", s)
-        self.assertIn('@runtimeProperty("ModSettings.displayName", "Next track: play a station jingle first")', s)
+        self.assertNotIn("jingleOnNext", s)
+        self.assertIn("public let keepSegmentsOnSkip: Bool = true;", s)
+        self.assertIn('@runtimeProperty("ModSettings.displayName", "Keep segments when skipping")', s)
+        self.assertIn("public let segmentEvery: Int32 = 4;", s)
+        block = s[s.index('"Jingle about every N songs"'):s.index("public let segmentEvery")]
+        self.assertIn('@runtimeProperty("ModSettings.min", "2")', block)
+        self.assertIn('@runtimeProperty("ModSettings.max", "10")', block)

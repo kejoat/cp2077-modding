@@ -2,7 +2,7 @@
 
 # choombox: design
 
-Status: v0.3.4 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+Status: v0.3.5 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
 CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
@@ -110,7 +110,10 @@ stations). **[inferred]** = from the graph, not measured in the game.
   **[inferred from the name]**. So a listener hears news-type content roughly every 12-15 minutes at most, and only
   at a song boundary. Forced songs (skip, shuffle) may skip a queued segment (experiment E3).
 - **Jingles / idents:** no rule in the data (see §1.4). The engine plays them; the 0.3.4 status line measures how
-  often.
+  often. The blip count per station (3-5) is a variety pool, not a rate, so 0.3.5 uses an estimate (about every 4
+  songs, setting).
+- **Skipping (0.3.5):** these timers keep running while the player skips; only the song boundaries are missing. "Keep
+  segments when skipping" models them on NEXT (§4.3, implementation notes v0.3.5).
 
 ## 2. Inventory (2.51, from the data above)
 
@@ -209,6 +212,10 @@ off mechanism and reactive replacement the fallback.
   - *News, ads, DJ talk*: blank the `announcementScene` refs of the `questRadioAnnouncementNodeType` nodes in the
     loaded `radio_content.questphase` (keep originals, restore on re-enable). The graph keeps its shape. In-memory edits
     also apply on top of an archive that replaces the file (Radio Hosts Fix), so no file conflict.
+- **Keep segments when skipping (0.3.5, default on):** only NEXT is shaped, natural playback stays vanilla. Per station a
+  count of songs since the last segment against a jittered "about every N songs" target makes NEXT play a station
+  jingle first; a due host announcement (the questphase timers of §1.5) is preferred by letting the current song end
+  (plugin seek) or, without the plugin, by a jingle as the boundary. Details in the v0.3.5 notes.
 - Suspend all forcing during scenes and quest locks (`QuestContentLock`, `VehicleScene`, PSM `SceneTier` > 1) so
   quest-forced songs and `questRadioTrack_ConditionType` checks are not disturbed.
 
@@ -239,6 +246,7 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | General | Enabled; Mode (Vanilla / Station shuffle / Cross-station) | Bool true; enum Vanilla |
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
+| Between songs (0.3.5) | Keep segments when skipping; jingle about every N songs | Bool true; Int 2-10 = 4 |
 | Menu | Pause instead of slow motion | Bool false |
 | Hotkeys | Next track; open menu | `EInputKey` (defaults to be chosen in testing), via Input Loader `overridableUI` |
 | Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
@@ -325,6 +333,67 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.5, issue #14)
+
+Owner correction (2026-12-13) of 0.3.4's "Next track: play a station jingle first": not a jingle on every NEXT, but
+segments about as often while skipping as when songs run on their own (if every ~5th track would be a jingle or DJ
+bit in vanilla, pressing NEXT repeatedly should bring one about every ~5th time).
+
+**Settings.** `keepSegmentsOnSkip` (Bool, default true) replaces `jingleOnNext`; `segmentEvery` (Int 2-10, default
+4). The old key in Mod Settings' user.ini is ignored.
+
+**Cadence model** (`CBXCadence` in Segments.reds, pure, mirrored in `tests/choombox_ref.py`; bookkeeping in
+`CBXSystem`):
+
+- *Song count per station* (`m_cadSongs`, catalog station index): +1 for every song the station starts itself
+  (`natural:`), every skip and menu pick (`Play` with a reason other than `auto`; a replacement is not counted twice).
+  Reset to 0 by any segment counted on that station (status-line counts: jingle seen by the plugin, classified
+  phase) and by a jingle NEXT requests. A new jitter (-1, 0, +1, `Jitter`) is drawn at each reset.
+- *Jingle target:* `JingleTarget(segmentEvery, jitter)` = N±1, at least 1. With the song playing counted, N songs
+  pass between two jingles; over many presses the mean is N (unit test: simulation, 20 000 presses).
+- *Announcement due* (`AnnouncementDue`): host interval from the 2.51 questphase (Stanley 720 s, Maximum Mike 720 s,
+  Ash 600 s; Kurtz and the police are not shaped: Kurtz's events are not queued), measured from the host's last
+  announcement heard (Stanley: one clock for all his stations, his loop picks the closest one; Mike / Ash: their
+  station) or, before the first one, from the session's first radio-on tick; only while the host's switch is on
+  (Stanley = News, Mike / Ash = DJ talk). A try that brought nothing is retried after 180 s (`RetrySeconds`).
+  [Inferred: the script cannot see whether an announcement is really queued; no API or event for it in the 2.51
+  scripts.]
+- *NEXT* (`NextAction`): option off or no song playing (a segment is running: NEXT cuts it) -> song. Announcement due
+  -> `ActionEndSong` when the plugin knows the song's length, else `ActionJingleThenAnnouncement` when the station has
+  jingles and "Ads and jingles" is on, else fall through. Jingles available and count >= target -> `ActionJingle`.
+  Otherwise the song.
+
+**Mechanisms** (one state machine, the 0.3.4 `m_jingle*` fields plus `m_jingleAction`):
+
+- Jingle: the 0.3.4 transport unchanged (`RequestSongOnRadioStation(station, blip)`; stage 1 confirm 2.5 s, stage 2
+  plugin "no song 3 s after the jingle" or 25 s timeout; fallback = the skip's draw).
+- Jingle then announcement: the same, but stage 2 has no 3 s rule and a 180 s timeout, so a queued announcement after
+  the jingle is not cut.
+- Song end: `CBXSeek.Seek(song, length - 1500 ms)` (plugin); stage 1 waits up to 5 s for the receiver to leave the
+  song or the event to end, else the fallback song; stage 2 waits up to 180 s for the station's next song. The next
+  song is then a natural transition (the mode applies; Vanilla keeps the game's pick). [Unverified: that the station
+  continues on a sought song's end; radio.md lists this as open since 0.3.0.]
+- NEXT during any of these cuts it and plays the song (no second segment).
+
+**Status line:** `CadenceStatus` appends `Next jingle in ~N songs` / `Jingle on the next skip` / `News due` / `DJ talk
+due` for the current station while the option is on.
+
+**Unverified in game:** everything in the 0.3.4 list, plus the seek-to-end path, whether a queued announcement plays
+after a requested jingle, and whether 4 matches the game's real jingle rate (the status line with the option off and
+no skipping measures it; set the slider to match).
+
+**In-game test checklist (0.3.5, Debug log on, plugin deployed):**
+
+1. Pacific Dreams, press NEXT every ~20 s for 5 minutes: about every 4th press a toast "station jingle", the log has
+   `keep segments: ... songs 4 of ~4 ... -> action 1` and `requested jingle ...`; the status line counts down
+   `Next jingle in ~N songs`.
+2. Slider at 2: a jingle about every other press. Ads & jingles off: never (`action 0`).
+3. After 12+ minutes on a Stanley station: the status line says `News due`; NEXT logs `news due on ..., letting
+   <song> end` and the song jumps to its end; news (or the game's next song) follows. Without the plugin: a jingle
+   first (`an announcement is due after it`).
+4. Att Rock after 12+ minutes (plugin): `DJ talk due`, NEXT lets the song end, Maximum Mike should follow.
+5. Natural playback (no skips) for 15 minutes: the log has no `keep segments` lines.
 
 ## Implementation notes (v0.3.4, issue #14)
 

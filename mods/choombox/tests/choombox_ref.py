@@ -388,10 +388,6 @@ def classify_phase(secs: float, blip_seen: bool, plugin_watches: bool, has_blips
     return speaker_kind(speaker)
 
 
-def wants_jingle(option_on: bool, ads_on: bool, blip_count: int, song_playing: bool) -> bool:
-    return option_on and ads_on and blip_count > 0 and song_playing
-
-
 def pick_index(count: int, r: float) -> int:
     if count <= 0:
         return -1
@@ -427,3 +423,102 @@ def status_line(counts: list[int], last: list[float], requested: int, now: float
     if counts[0] > 0:
         line += "  |  " + part("Other", counts[0], last[0], now, "")
     return line
+
+
+# ------------------------------------- keep segments when skipping (0.3.5)
+# Mirrors CBXCadence in Segments.reds.
+
+ACTION_SONG, ACTION_JINGLE, ACTION_END_SONG, ACTION_JINGLE_THEN_ANNOUNCEMENT = 0, 1, 2, 3
+RETRY_SECONDS = 180.0
+END_CONFIRM_SECONDS = 5.0
+END_LEAD_MS = 1500
+ANNOUNCEMENT_TIMEOUT_SECONDS = 180.0
+
+
+def announcement_interval(speaker: int) -> float:
+    """Real-time pause of the host's loop in radio_content.questphase (2.51)."""
+    if speaker in (0, 1):
+        return 720.0
+    if speaker == 4:
+        return 600.0
+    return 0.0
+
+
+def announcement_enabled(speaker: int, news_on: bool, dj_on: bool) -> bool:
+    if speaker == 0:
+        return news_on
+    if speaker in (1, 4):
+        return dj_on
+    return False
+
+
+def announcement_due(speaker: int, news_on: bool, dj_on: bool, since_heard: float, since_try: float) -> bool:
+    interval = announcement_interval(speaker)
+    if interval <= 0.0 or not announcement_enabled(speaker, news_on, dj_on):
+        return False
+    return since_heard >= interval and since_try >= RETRY_SECONDS
+
+
+def jitter(r: float) -> int:
+    return pick_index(3, r) - 1
+
+
+def jingle_target(every: int, jit: int) -> int:
+    return max(every + jit, 1)
+
+
+def songs_left(songs: int, target: int) -> int:
+    return max(target - songs, 0)
+
+
+def next_action(keep_on: bool, song_playing: bool, ads_on: bool, blip_count: int, songs: int, target: int,
+                ann_due: bool, can_end_song: bool) -> int:
+    if not keep_on or not song_playing:
+        return ACTION_SONG
+    jingles = ads_on and blip_count > 0
+    if ann_due:
+        if can_end_song:
+            return ACTION_END_SONG
+        if jingles:
+            return ACTION_JINGLE_THEN_ANNOUNCEMENT
+    if jingles and songs >= target:
+        return ACTION_JINGLE
+    return ACTION_SONG
+
+
+def cadence_status(keep_on: bool, jingles: bool, left: int, ann_due: bool, speaker: int) -> str:
+    if not keep_on:
+        return ""
+    if ann_due:
+        return "News due" if speaker == 0 else "DJ talk due"
+    if not jingles:
+        return ""
+    if left <= 0:
+        return "Jingle on the next skip"
+    return f"Next jingle in ~{left} " + ("song" if left == 1 else "songs")
+
+
+class CadenceSim:
+    """The director's per-station bookkeeping (CBXSystem: CountSong, SegmentHeard,
+    StartSegment), for simulations. A jingle the director requests restarts the
+    count; natural songs and skips add one."""
+
+    def __init__(self, every: int, blips: int, ads_on: bool = True, rng=None):
+        self.every = every
+        self.blips = blips
+        self.ads_on = ads_on
+        self.rng = rng
+        self.songs = 1  # the song playing now
+        self.jit = jitter(rng.random()) if rng else 0
+
+    def segment_heard(self) -> None:
+        self.songs = 0
+        self.jit = jitter(self.rng.random()) if self.rng else 0
+
+    def next(self, ann_due: bool = False, can_end_song: bool = False) -> int:
+        target = jingle_target(self.every, self.jit)
+        action = next_action(True, True, self.ads_on, self.blips, self.songs, target, ann_due, can_end_song)
+        if action in (ACTION_JINGLE, ACTION_JINGLE_THEN_ANNOUNCEMENT):
+            self.segment_heard()
+        self.songs += 1  # the next song (after the segment, or the skip's own song)
+        return action

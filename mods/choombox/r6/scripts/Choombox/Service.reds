@@ -243,7 +243,7 @@ public class CBXService extends ScriptableService {
       // Track bar (0.3.0): the native plugin tracks only registered events.
       let watched: Int32 = CBXSeek.WatchCatalog(this.m_catalog);
       CBXLog("track bar: " + CBXSeek.StatusText() + "; " + IntToString(watched) + " track events registered");
-      // 0.3.4: jingle lists for jingle-first and the status line.
+      // 0.3.4: jingle lists for NEXT (keep segments) and the status line.
       let withBlips: Int32 = this.m_segments.FillStationInfo(this.m_catalog);
       this.m_blipsWatched = CBXSeek.WatchBlips(this.m_catalog);
       CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles; " + IntToString(this.m_blipsWatched)

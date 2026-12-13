@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.3.5 (unreleased)
+
+Owner correction (issue #14): the 0.3.4 option played a jingle on *every* NEXT. Wanted instead: skipping with NEXT
+should still bring jingles, idents, news and DJ talk about as often as letting songs run. Compile-checked (redscript
+0.5.32 and 1.0.5, with and without the native plugin) and unit-tested, not yet tested in the game.
+
+- **"Next track: play a station jingle first" is replaced by "Keep segments when skipping"** (Between songs, on by
+  default) and the slider **"Jingle about every N songs"** (2-10, default 4). The 0.3.4 jingle request and its
+  fallback stay the mechanism.
+- **Jingles:** each station counts the songs started since its last segment (songs that ran on their own, skips and
+  menu picks; any jingle, news or DJ talk heard on the station resets it). When the count reaches about N (N plus a
+  random -1, 0 or +1, redrawn after each segment), NEXT plays one of the station's jingles first, then a song. N is an
+  estimate: the game's jingle rate is decided in its engine and is not in the data (DESIGN.md §1.5).
+- **News and DJ talk:** the 2.51 radio quest graph's real-time loops (Stanley about every 12 minutes across his
+  stations, Maximum Mike 12, Ash 10, each queued for the end of a song). When one is due (time since the host was last
+  heard, counted from the session's first radio), NEXT prefers it over a jingle: with the native plugin the current
+  song jumps to its last 1.5 s and ends the natural way, so the game plays what it queued; without the plugin a
+  station jingle is the song boundary; on stations without jingles and without the plugin NEXT skips as before. A due
+  one that does not come is tried again after 3 minutes.
+- Respects the News / Ads & jingles / DJ talk switches. Songs that run on their own are not touched.
+- **Status line:** adds what the next skips bring on the current station: `Next jingle in ~2 songs`, `Jingle on the
+  next skip`, `News due` or `DJ talk due`.
+- Debug log: `keep segments: <station> songs 3 of ~4, announcement due false, ... -> action 1`, then
+  `requested jingle ...` or `news due on ..., letting <song> end (seek to ... ms)` and what followed.
+
 ## 0.3.4 (unreleased)
 
 Owner request (issue #14): make it possible to check that jingles, idents, news and DJ talk really play.

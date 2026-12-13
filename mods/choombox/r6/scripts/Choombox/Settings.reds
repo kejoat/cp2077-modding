@@ -81,9 +81,18 @@ public class CBXSettings {
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
-  @runtimeProperty("ModSettings.displayName", "Next track: play a station jingle first")
-  @runtimeProperty("ModSettings.description", "Next track (key or menu button) first plays one of the current station's jingles or idents, then the next song. Only on stations that have jingles and while Ads and jingles is on. Experimental: if the game does not play the jingle, the next song starts at once.")
-  public let jingleOnNext: Bool = false;
+  @runtimeProperty("ModSettings.displayName", "Keep segments when skipping")
+  @runtimeProperty("ModSettings.description", "Skipping with Next track still brings jingles, news and DJ talk about as often as when songs run on their own: a station jingle about every N songs (below), and when the host's news or talk is due (about every 10 to 12 minutes), the song ends so it can play. Respects the three switches above. Songs that run on their own are not changed.")
+  public let keepSegmentsOnSkip: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Between songs")
+  @runtimeProperty("ModSettings.displayName", "Jingle about every N songs")
+  @runtimeProperty("ModSettings.description", "For Keep segments when skipping: about how many songs (played or skipped) pass between two station jingles, counted per station and varied by one either way. The game's own rate is not in its data; 4 is an estimate.")
+  @runtimeProperty("ModSettings.min", "2")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "1")
+  public let segmentEvery: Int32 = 4;
 
   // ---------------------------------------------------------------- Hotkeys
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -96,7 +105,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Hotkeys")
   @runtimeProperty("ModSettings.displayName", "Next track")
-  @runtimeProperty("ModSettings.description", "Skips to the next track (also cuts a running announcement). Needs Input Loader.")
+  @runtimeProperty("ModSettings.description", "Skips to the next track (also cuts a running announcement; with Keep segments when skipping, a jingle or news first when one is due). Needs Input Loader.")
   public let choomboxSkipKey: EInputKey = EInputKey.IK_F8;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
