@@ -182,10 +182,21 @@ public class TagSystem extends ScriptableSystem {
   private let m_stSkipped: Int32;
   private let m_stBudgetStop: Int32;
   private let m_stFrames: Int32;
+  // Size of the game's tag marker pool with the native atlas fix; 0 = no fix
+  // (MarkerPool.reds). Fixed for the whole game run.
+  private let m_poolCap: Int32;
 
   public func OnAttach() {
     this.m_settings = Settings.Create();
-    BHDebug(this.m_settings, "loaded v0.3.0 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    this.m_poolCap = BHMarkerPoolCap();
+    BHDebug(this.m_settings, "loaded v0.3.1 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
+      + IntToString(this.Budget(this.m_settings)));
+  }
+
+  // The tag budget in use: the pool size with the atlas fix (if chosen), else the slider.
+  private func Budget(s: ref<Settings>) -> Int32 {
+    return BHEffectiveBudget(s.tagBudget, s.budgetFromPool, this.m_poolCap);
   }
 
   // The settings object is registered with Mod Settings (native). It is
@@ -695,7 +706,7 @@ public class TagSystem extends ScriptableSystem {
     let s: ref<Settings> = this.GetSettings();
     let game: GameInstance = this.GetGameInstance();
     let now: Float = this.Now();
-    let budget: Int32 = BHClampBudget(s.tagBudget);
+    let budget: Int32 = this.Budget(s);
     // Tags still waiting in the queue count as placed.
     let tagged: Int32 = BHCountTagged(game) + this.CountOps(false);
     let evictable: array<ref<BHRecord>> = this.EvictableRecords(now, s.safeMode, s.replaceOldest);
@@ -822,7 +833,7 @@ public class TagSystem extends ScriptableSystem {
     let s: ref<Settings> = this.GetSettings();
     let game: GameInstance = this.GetGameInstance();
     let untag: Bool = this.m_ops[0].untag;
-    let budget: Int32 = BHClampBudget(s.tagBudget);
+    let budget: Int32 = this.Budget(s);
     let tagged: Int32 = 0;
     if !untag {
       tagged = BHCountTagged(game);

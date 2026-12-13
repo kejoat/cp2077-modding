@@ -276,6 +276,13 @@ def clamp_budget(budget):
     return max(4, min(32, budget))
 
 
+def effective_budget(slider, from_pool, pool_cap):
+    """BHEffectiveBudget: the pool size with the native atlas fix (if chosen), else the slider."""
+    if from_pool and pool_cap > 0:
+        return clamp_budget(pool_cap)
+    return clamp_budget(slider)
+
+
 # TagSystem constants
 DEDUPE_WINDOW = 2.0
 MAX_RECENT = 64

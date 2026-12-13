@@ -270,6 +270,16 @@ public func BHClampBudget(budget: Int32) -> Int32 {
   return budget;
 }
 
+// The tag budget in use (issue #13). With "Use the full marker pool" on and
+// the native atlas fix active (poolCap > 0), the pool's size; otherwise the
+// slider. Both clamped to 4..32 (32 = the pool's slot count).
+public func BHEffectiveBudget(slider: Int32, fromPool: Bool, poolCap: Int32) -> Int32 {
+  if fromPool && poolCap > 0 {
+    return BHClampBudget(poolCap);
+  }
+  return BHClampBudget(slider);
+}
+
 // What hooks hand to the tag system. Hooks only record the entity ID; the
 // object is resolved and checked one frame later, outside the vanilla callback.
 enum BHIntakeKind {

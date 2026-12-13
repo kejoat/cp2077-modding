@@ -197,8 +197,11 @@ class TagPathTests(unittest.TestCase):
         self.assertLess(body.index("BHCountTagged(game)"), body.index("this.ApplyTag("))
         self.assertIn("if tagged >= budget {", body)
         self.assertIn("this.m_switchWait = true;", body)
-        self.assertIn("BHClampBudget(s.tagBudget)", body)
-        self.assertIn("BHClampBudget(s.tagBudget)", body_of("TagSystem.reds", "Decide"))
+        self.assertIn("let budget: Int32 = this.Budget(s);", body)
+        self.assertIn("let budget: Int32 = this.Budget(s);", body_of("TagSystem.reds", "Decide"))
+        # The budget in use is clamped and falls back to the slider without the atlas fix (issue #13).
+        self.assertIn("BHEffectiveBudget(s.tagBudget, s.budgetFromPool, this.m_poolCap)",
+                      body_of("TagSystem.reds", "Budget"))
 
 
 class LifetimeTests(unittest.TestCase):

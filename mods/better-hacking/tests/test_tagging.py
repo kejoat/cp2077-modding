@@ -127,6 +127,16 @@ class HoldStages(unittest.TestCase):
 
 
 class Budget(unittest.TestCase):
+    def test_effective_budget(self):
+        # No atlas fix (cap 0): the slider, clamped, whatever the switch says.
+        self.assertEqual(R.effective_budget(16, True, 0), 16)
+        self.assertEqual(R.effective_budget(99, False, 0), 32)
+        self.assertEqual(R.effective_budget(1, True, 0), 4)
+        # Fix active: the pool size if chosen, else the slider.
+        self.assertEqual(R.effective_budget(16, True, 32), 32)
+        self.assertEqual(R.effective_budget(16, False, 32), 16)
+        self.assertEqual(R.effective_budget(8, True, 64), 32)  # never above the slot count
+
     def test_room_left(self):
         self.assertEqual(R.evict_count(10, 16, 4, 10), 0)
         self.assertEqual(R.tag_count(10, 16, 4, 0), 4)

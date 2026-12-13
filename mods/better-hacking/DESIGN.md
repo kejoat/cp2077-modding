@@ -76,7 +76,8 @@ overloaded or left as ghosts; (3) **holding** the tag key un-tags every tagged o
   a 1024×1024 atlas, 256 px logical tiles in a 3840×2160 space. At 4K only 4×4 = **16 markers** fit. The 17th tag
   becomes a "ghost tag": the outline shows but the arrow does not, the marker stays in `WorldMappins_QueueHolder`, and
   untag/retag stops working. By the same arithmetic, all 32 fit at ≤1440p (6×6) **[derived]**. Their RED4ext fix
-  enlarges the atlas but accepts only the 2.50 exe, so it does not load on 2.51.
+  enlarges the atlas but accepts only the 2.50 exe, so it does not load on 2.51. Since 0.3.1 the project's own
+  BreachSolverNative plugin (0.2.5) does the same on 2.51 (see "Implementation notes (v0.3.1)").
 - No vanilla script constant limits the number of tags. The limit is the marker atlas, and the cost per tag is the
   blackboard copy, a HUD job and one marker widget that is updated every frame.
 
@@ -196,6 +197,7 @@ bulk-untagged. For the long press, **AccessPoint and Device form one group, "dev
 | Ping | `skipInactiveDevices` | Bool | true | Skip devices that are off or unpowered |
 | Ping | `includePerkPing` | Bool | false | Also the Intelligence 60 ping aura |
 | Limits | `tagBudget` | Int 4..32 | 16 | Most tags in total (4K safe at 16) |
+| Limits | `budgetFromPool` | Bool | true | (0.3.1) With the native atlas fix active, the budget is the pool size (32) |
 | Limits | `whenFull` | enum ReplaceOldest/SkipNew | ReplaceOldest | Budget policy for auto-tags |
 | Limits | `maxDistance` | Float 0..100, step 5 | 50 | Auto-tag radius in m, 0 = no limit |
 | Limits | `autoTagLifetime` | Float 0..300, step 10 | 0 | Seconds, 0 = keep |
@@ -213,7 +215,7 @@ The vanilla tag key is never blocked or delayed. All hooks wrap, so other wraps 
 14256 or 9950: they would tag twice, ignore the budget and tag again what we evict. Clairvoyance tags everything by
 type and would exceed the budget, so the two are incompatible by design. Turrets in tag-kill mode still attack the
 first tagged object, so auto-tagging changes their pick slightly (vanilla mechanic). `AutoTag` status effects can still
-untag our tags (1.2). A future atlas fix for 2.51 would make a budget of 32 safe at 4K.
+untag our tags (1.2). The atlas fix for 2.51 (BreachSolverNative 0.2.5, issue #13) makes a budget of 32 safe up to 5K.
 
 ## 4. Feasibility
 
@@ -925,3 +927,30 @@ witness check, no message.
 9. Notification on: message after each hack (items, hacks left / sold out, restock time) and after a jackpot.
 10. Quit to the main menu right after a hack or during the breach: nothing runs on; the next load works.
 11. Trace: the netrunner and police traces follow the trace time multiplier by default now.
+
+## Implementation notes (v0.3.1, issue #13): the tag marker pool
+
+- **Where the limit is (2.51, checked in the exe):** not in scripts or TweakDB. The HUD creates the Stealth marker pool
+  natively with 32 slots, a 1024 x 1024 px atlas and 256 px tiles (two float immediates and one int immediate in one
+  function); details in the breach-solver DESIGN.md, "CPTagMarkers". The slot count (32) is a hard cap at every
+  resolution; the atlas cuts it to 16 at 4K.
+- **Fix:** BreachSolverNative 0.2.5 enlarges the atlas to 2048 px at load (game 2.51 only, fail closed), so all 32 slots
+  fit up to 5K. The slot count is not raised (untested anywhere, other HUD code may assume 32), so the budget range
+  stays 4..32.
+- **Wiring:** `MarkerPool.reds` reads `CPTagMarkerNative.Capacity()` behind `@if(ModuleExists("CPTagMarkers"))` (0 in
+  the `!ModuleExists` twin, and 0 from the plugin when the fix is off). The tag system reads it once in `OnAttach`
+  (`m_poolCap`) and uses `BHEffectiveBudget(tagBudget, budgetFromPool, poolCap)` everywhere the budget was
+  `BHClampBudget(tagBudget)`: pool size if the switch is on and the cap is known, else the slider (the old
+  workaround). Mod Settings cannot change a slider range at runtime, so the switch is the way to "raise" the budget;
+  the real cap is in the debug log (`marker pool: BreachSolverNative 0.2.5 tag markers active: ...; tag budget 32`).
+- Compile-checked (0.5.32 and 1.0.5), unit test `effective_budget`, plugin self-tested in the main menu only. Not
+  tested with tags in game.
+
+### In-game test (owner, 0.3.1)
+
+1. Deploy BreachSolverNative 0.2.5 (with `CPTagMarkers.reds`) and better-hacking 0.3.1. The RED4ext log
+   (`red4ext/logs/breachsolvernative-*.log`) shows `tag markers: active: Stealth marker atlas 1024 -> 2048 px, 32 slots`.
+2. Debug log on, load a save: `marker pool: ... active ...; tag budget 32`.
+3. At 4K tag more than 16 enemies (several Pings, or by hand): every tag has its arrow, untag and retag work; the 33rd
+   tag is refused by the mod (auto-tags) or becomes a ghost (by hand: the pool has 32 slots).
+4. "Use the full marker pool" off: the slider applies again (default 16).

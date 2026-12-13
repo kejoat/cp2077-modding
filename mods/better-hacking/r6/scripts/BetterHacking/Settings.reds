@@ -86,11 +86,17 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Tag budget")
-  @runtimeProperty("ModSettings.description", "Most tags in total, manual tags included. The game draws about 16 tag markers at 4K and above, about 32 at 1440p and below; the mod never tags beyond this number.")
+  @runtimeProperty("ModSettings.description", "Most tags in total, manual tags included. The game draws about 16 tag markers at 4K and above, about 32 at 1440p and below; the mod never tags beyond this number. With the tag marker fix of the BreachSolverNative plugin active and 'Use the full marker pool' on, the budget is 32 instead.")
   @runtimeProperty("ModSettings.min", "4")
   @runtimeProperty("ModSettings.max", "32")
   @runtimeProperty("ModSettings.step", "1")
   public let tagBudget: Int32 = 16;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Limits")
+  @runtimeProperty("ModSettings.displayName", "Use the full marker pool")
+  @runtimeProperty("ModSettings.description", "Needs the optional BreachSolverNative plugin (0.2.5 or newer, from the breach-solver mod), which enlarges the game's tag marker atlas so all 32 markers show up to 5K. On and the fix active: the budget is 32 and the slider above is ignored. Off, or without the fix: the slider applies. The debug log names the fix's status at session start.")
+  public let budgetFromPool: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")

@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.3.1 (unreleased)
+
+Tag marker pool (issue #13). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- **Full marker pool with the native fix:** the optional BreachSolverNative plugin (0.2.5 or newer, from the
+  breach-solver mod) now enlarges the game's tag marker atlas on game 2.51, so all 32 tag markers show up to 5K
+  (vanilla: 16 at 4K). New setting **Use the full marker pool** (Limits, default on): with the fix active the budget
+  is 32 and the slider is ignored. Without the plugin, on another game build, or with the switch off, the tag budget
+  slider applies as before.
+- The debug log names the fix's status and the budget in use at session start (`marker pool: ...`).
+
 ## 0.3.0 (unreleased)
 
 Feature set 3: vending machine hacking (issue #11), and the trace multiplier for everyone. Compile-checked (redscript
