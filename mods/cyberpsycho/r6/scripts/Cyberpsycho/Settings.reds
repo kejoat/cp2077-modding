@@ -41,7 +41,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Capacity at level 1")
   @runtimeProperty("ModSettings.description", "Vanilla: 24. WARNING: a total above 450 goes past the engine's own capacity limit, which this mod raises; such values are untested by the game (bars, menus).")
   @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "2000")
+  @runtimeProperty("ModSettings.max", "450")
   @runtimeProperty("ModSettings.step", "1")
   public let capacityAtLevel1: Int32 = 24;
 
@@ -50,7 +50,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Capacity per level")
   @runtimeProperty("ModSettings.description", "Added for every level after level 1. Vanilla: 3. WARNING: totals above 450 exceed the vanilla engine cap (untested by the game).")
   @runtimeProperty("ModSettings.min", "0.0")
-  @runtimeProperty("ModSettings.max", "20.0")
+  @runtimeProperty("ModSettings.max", "10.0")
   @runtimeProperty("ModSettings.step", "0.5")
   public let capacityPerLevel: Float = 3.0;
 
@@ -59,7 +59,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Extra capacity")
   @runtimeProperty("ModSettings.description", "A flat bonus on top. Vanilla: 0. WARNING: totals above 450 exceed the vanilla engine cap (untested by the game).")
   @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "2000")
+  @runtimeProperty("ModSettings.max", "500")
   @runtimeProperty("ModSettings.step", "10")
   public let capacityBonus: Int32 = 0;
 

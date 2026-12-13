@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.1.5 (unreleased)
+
+- Capacity sliders with sensible ranges: capacity at level 1 0-450 (was 0-2000), per level 0-10 (was 0-20), extra
+  capacity 0-500 (was 0-2000). Values set before stay valid if inside the new range.
+
 ## 0.1.4 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
