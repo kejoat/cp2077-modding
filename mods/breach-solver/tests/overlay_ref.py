@@ -2,10 +2,12 @@
 # Copyright (C) 2026 Johannes Skalla
 """Reference of the overlay geometry in r6/scripts/BreachSolver/Overlay.reds.
 
-``frame_pieces`` and ``arrow_pieces`` mirror BSFramePieces and BSArrowPieces
-line by line. A frame piece is (kind, anchor, x, y, w, h, angle), an arrow
-piece (cell, kind, anchor, x, y, w, h, angle); kind 1 of an arrow is the
-arrowhead image (the game's `arrow_down_bg`, pointing down before rotation). Anchor codes are inkEAnchor
+``frame_placement``, ``number_box``, ``frame_pieces`` and ``arrow_pieces``
+mirror BSFramePlacement, BSNumberBox, BSFramePieces and BSArrowPieces line by
+line, the other functions the constants around them. A frame piece is (kind,
+anchor, x, y, w, h, angle), an arrow piece (cell, kind, anchor, x, y, w, h,
+angle); kind 1 of an arrow is the arrowhead (a triangle pointing down before
+rotation, w x h visible), kind 2 the dot (a diamond, w = h = its diagonal). Anchor codes are inkEAnchor
 values: 0..8 points, 9..11 fill horizontally (top, centre, bottom), 12..14
 fill vertically (left, centre, right). Point anchors: x/y = offset of the
 rectangle's centre from the anchor point, rotated by angle degrees clockwise
@@ -22,21 +24,75 @@ from __future__ import annotations
 import math
 
 
-def cell_inset():
-    return 7.0
+def cell_pitch():
+    return 128.0
 
 
-def chamfer():
-    return 12.0
+def frame_side(pct):
+    return cell_pitch() * min(100.0, max(50.0, float(pct))) / 100.0
+
+
+def inset_for(side):
+    return (cell_pitch() - side) / 2.0
+
+
+TEX_FRAME = 256.0
+TEX_MARGIN = 2.0
+TEX_STROKE = 6.0
+TEX_CHAMFER = 28.0
+HEAD_IMAGE_SCALE = 64.0 / 60.0
+DOT_IMAGE_SCALE = 32.0 / 30.0
+
+
+def frame_stroke(side):
+    return TEX_STROKE * side / (TEX_FRAME - 2.0 * TEX_MARGIN)
+
+
+def chamfer_for(side):
+    return TEX_CHAMFER * side / (TEX_FRAME - 2.0 * TEX_MARGIN)
+
+
+def frame_placement(side):
+    img = side * TEX_FRAME / (TEX_FRAME - 2.0 * TEX_MARGIN)
+    return (4, 0.0, 0.0, img, img)
+
+
+def number_font(pct):
+    p = min(200.0, max(50.0, float(pct)))
+    return int(30.0 * p / 100.0 + 0.5)
+
+
+HEX_HALF_W = 30.0
+HEX_HALF_H = 23.0
+DIGIT_WIDTH = 0.55
+CAP_HEIGHT = 0.72
+
+
+def number_box(side, font, digits):
+    nd = max(1, digits)
+    gw = nd * DIGIT_WIDTH * font
+    gh = CAP_HEIGHT * font
+    inner = side / 2.0 - frame_stroke(side) - 4.0
+    gap = 3.0
+    cx = max(inner - gw / 2.0, HEX_HALF_W + gap + gw / 2.0)
+    cy = max(inner - gh / 2.0, HEX_HALF_H + gap + gh / 2.0)
+    return (cx, cy, gw + 0.5 * font, 1.5 * font)
 
 
 def head_length(t):
-    return max(22.0, 5.5 * t)
+    return max(16.0, 7.0 * t)
 
 
-def frame_pieces(t):
+def head_width(t):
+    return 1.15 * head_length(t)
+
+
+def dot_size(t):
+    return max(6.0, 3.0 * t)
+
+
+def frame_pieces(t, c):
     out = []
-    c = chamfer()
     k = 0.35355339 * t
     diag = 1.41421356 * c
     out.append((0.0, 9, 0.0, c, 0.0, t, 0.0))
@@ -69,7 +125,7 @@ def edge_anchor(fx, fy):
     return 1
 
 
-def arrow_pieces(n, from_cell, to_cell, t):
+def arrow_pieces(n, from_cell, to_cell, t, inset):
     out = []
     if n <= 0 or from_cell < 0 or to_cell < 0 or from_cell >= n * n or to_cell >= n * n or from_cell == to_cell:
         return out
@@ -83,7 +139,6 @@ def arrow_pieces(n, from_cell, to_cell, t):
         a0, a1, fixed = c0, c1, r0
     step, d = (-1, -1.0) if a1 < a0 else (1, 1.0)
     fx, fy = (d, 0.0) if horizontal else (0.0, d)
-    inset = cell_inset()
     lh = head_length(t)
     line_end = 0.5 * lh
     adjacent = abs(a1 - a0) == 1
@@ -117,15 +172,15 @@ def arrow_pieces(n, from_cell, to_cell, t):
             out.append((to_cell, 0.0, tgt_anchor, fx * tm, 0.0, tl, t, 0.0))
         else:
             out.append((to_cell, 0.0, tgt_anchor, 0.0, fy * tm, t, tl, 0.0))
-    dot = t + 4.0
-    out.append((from_cell, 2.0, src_anchor, -fx * inset, -fy * inset, dot, dot, 45.0))
+    dot = dot_size(t)
+    out.append((from_cell, 2.0, src_anchor, -fx * inset, -fy * inset, dot, dot, 0.0))
     tip_x, tip_y = fx * tip_depth, fy * tip_depth
     angle = 0.0
     if horizontal:
         angle = -90.0 * d
     elif d < 0.0:
         angle = 180.0
-    out.append((to_cell, 1.0, tgt_anchor, tip_x - fx * lh / 2.0, tip_y - fy * lh / 2.0, lh, lh, angle))
+    out.append((to_cell, 1.0, tgt_anchor, tip_x - fx * lh / 2.0, tip_y - fy * lh / 2.0, head_width(t), lh, angle))
     return out
 
 
@@ -167,18 +222,16 @@ def arrow_polygon(n, piece, size):
 
 
 def head_triangle(piece, size, n):
-    """The head image's triangle in grid coordinates: back corners and tip. `arrow_down_bg` is
-    44 x 38 texels (2.51 texture): a triangle pointing down, its back edge at texel row 4,
-    with two short barbs at the back corners above that row."""
+    """The arrowhead's visible triangle in grid coordinates: back corners and tip. The piece's
+    w x h is the visible triangle (the image adds its texture margin): back edge across the top,
+    tip at the bottom middle, before rotation."""
     cell, _, anchor, x, y, w, h, angle = piece
     r, c = divmod(int(cell), n)
     ax, ay = anchor_point(anchor, size, size)
     cx, cy = c * size + ax + x, r * size + ay + y
     a = math.radians(angle)
     ca, sa = math.cos(a), math.sin(a)
-    sx, sy = w / 44.0, h / 38.0
     out = []
-    for px, py in ((0.0, 4.0 * sy), (w, 4.0 * sy), (22.0 * sx, h)):
-        dx, dy = px - w / 2.0, py - h / 2.0
+    for dx, dy in ((-w / 2.0, -h / 2.0), (w / 2.0, -h / 2.0), (0.0, h / 2.0)):
         out.append((cx + dx * ca - dy * sa, cy + dx * sa + dy * ca))
     return out

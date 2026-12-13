@@ -803,6 +803,83 @@ with a filled arrowhead and a dot at its start; a "ding" per solved cell; no loc
 4. Auto-solve: no flash at the start, a ding per confirmed pick (Pick sound Ding), the click with Breach click,
    silence with Off; pulses per pick and at the end with effects on, none with effects off.
 
+## Implementation notes (v0.2.9, 2026-12-13): overlay from own images (issue #2)
+
+Owner feedback on the 0.2.8 screenshot: frames looked off-centre, the frame ends stuck out at the bottom-right
+corner (two rectangles ran past each other there), the fill was far too strong, and the order numbers collided with
+the hex codes. Request: draw the overlay from image assets so it matches the mockup.
+
+### Assets and packing
+
+- `assets/make_assets.py` (pure Python + zlib, 4 x 4 supersampling) draws white shapes on transparent (RGB white in
+  every texel, so filtering never darkens the edges), each with a 2-texel transparent margin:
+  `cell_frame` 256 (stroke 6, cuts 28 texels top right and bottom left, accents 3 wide whose centre line runs 16 inside
+  the outer edge, parallel to the cuts, arms ending 29 % of the side from the corner), `cell_fill` 256 (the same
+  outline, filled), `arrow_head` 64 (triangle pointing down, back edge on the top margin, tip on the bottom margin; the
+  script sets its aspect), `line_dot` 32 (diamond, diagonal 30). The owner's Gemini pictures were only a reference
+  for the shapes (they have a baked-in background).
+- Atlas texture 512 x 512: frame (0, 0), fill (256, 0), head (32, 288), dot (128, 288); gaps so mip levels do not
+  bleed between parts.
+- `assets/build.ps1` (WolvenKit.CLI 9.1.1): `import <raw dir> -o <dir>` makes an `.xbm` from the PNG (WolvenKit's
+  default setup: `TEXG_Generic_Color`, `TCM_None`, mips, streamable); `convert serialize` + `make_assets.py
+  --patch-xbm` set `TEXG_Generic_UI`, `isGamma 1`, `isStreamable 0`, `allowTextureDowngrade 0` (kept uncompressed with
+  10 mips, 1.4 MB in memory); `convert deserialize` builds the `.xbm` and the `.inkatlas` (written by make_assets.py:
+  three `inkTextureSlot`s, all pointing to the one texture, UV rectangles per part, `textureResolution`
+  UltraHD); `pack <folder> -o archive/pc/mod` writes `breach-solver-ui.archive` (12 KB). A round trip (unbundle,
+  export to PNG) gave the source pixels back exactly. `import --keep` onto a hand-made `.xbm` without a pixel blob
+  crashes WolvenKit 9.1.1 (NullReferenceException in ImportXbm), hence import + patch. WolvenKit 9.1.1 returns
+  non-zero exit codes on success, so the script checks error lines and output files instead.
+- Resource paths `breach_solver\ui\breach_solver_ui.{inkatlas,xbm}` are new hashes, so the game loads them from
+  `archive/pc/mod` without ArchiveXL (no `.xl` file needed). The archive is build output (git-ignored, like the DLL).
+
+### Cell
+
+- Mark = `inkCanvas` filling the cell (no margins). Fill and frame are `inkImage`s anchored `Centered`, anchor point
+  (0.5, 0.5), no translation, size = visible side x 256 / 252 (the texture margin), so the visible frame is exactly
+  centred on the cell whatever size the cell reports (`BSFramePlacement`). Visible side = "Frame size" % of the
+  measured 128-unit pitch (default 88 % = 112.6 units, about the mockup's ratio); stroke 2.7 units, cuts 12.5.
+- Fill opacity 0.18 via `SetOpacity` on the fill image only. (The strong fill in the 0.2.8 screenshot is not
+  explained by the 0.18 then either; if it persists, check whether auto-solve pulses stay at their peak because their
+  animation does not run [hypothesis].)
+- Number: its own canvas `Centered` + translation, text centred in it (`BSNumberBox`). Glyph box estimated from
+  Rajdhani Semi-Bold metrics (digit 0.55 x font, cap height 0.72 x font) [estimate]. It sits 4 units inside the stroke
+  in the bottom-right corner; if its glyphs would come within 3 units of the hex code's box (30 x 23 half-size around
+  the centre: the vanilla `Element` text at size 55 measured about 55 x 43 on the screenshot), it moves right/down,
+  so it never overlaps (large sizes then reach over the frame). Font = 30 x "Number size" % (50-200).
+- Settings: "Number size" became a percentage (new field `numberScale`, so a font size stored by an older version,
+  up to 96, does not carry over); "Frame thickness" became "Frame size" (`frameSize`, 70-100 %, the stroke is in the image) and "Line
+  thickness" (`lineThickness`, 1-6, default 2). The old fields are no longer declared, so their stored values are
+  ignored.
+
+### Arrows
+
+- Same anchoring as 0.2.8 (`BSArrowPieces`), with the inset now (128 - frame side) / 2 from "Frame size". Line =
+  rectangles of "Line thickness". Dot = `line_dot` image centred on the source frame edge, diagonal max(6, 3 t).
+  Head = `arrow_head` image, length L = max(16, 7 t), width 1.15 L, rotated as before; tip on the target frame edge,
+  between neighbours inside the target with its back on the edge. The line ends half-way into the head.
+- Tests (`tests/test_overlay.py`, `tests/test_assets.py`): frame centred (equal gaps, visible side, edge = arrow
+  inset), number glyphs never within 3 units of the hex box for 50-200 % and frame 70-100 %, default number inside the
+  frame, dot and tip at half the frame side from the cell centres on a 128 grid, texture constants in Overlay.reds =
+  make_assets.py, atlas UVs, committed PNGs = generator output.
+
+### Atlas check and classic fallback
+
+- The first Draw adds an invisible probe `inkImage` (our atlas, part `line_dot`) to the minigame root and checks
+  `IsTexturePartExist(n"cell_frame")` every 0.5 s (ink animation `OnFinish` as the timer), up to 4 times. Found: debug
+  log "overlay atlas loaded". Not found: log "overlay atlas ... not found", and the last Draw is repeated with the
+  classic drawing: the 0.2.8 rectangles (`BSFramePieces` with the image's stroke and cuts), `status_cell_bg` fill,
+  `arrow_down_bg` head, a 45-degree square as the dot, in the same geometry. Until the check decides, the images are
+  used. [Whether `IsTexturePartExist` reports an atlas set from script once loaded is unverified; if the check is
+  wrong, the log shows "not found" although the archive is installed.]
+
+### To verify in game (0.2.9)
+
+1. Debug log: "overlay atlas loaded". Frames centred on the hex codes, both cut corners and accents visible, no ends
+   sticking out, the fill faint (0.18), numbers bottom right clear of the codes.
+2. Arrows: dot on the source frame edge, head tip on the target frame edge (inside between neighbours), solid line.
+3. Settings: Frame size 70 and 100, Number size 50 and 200, Line thickness 1 and 6, colors.
+4. Remove `breach-solver-ui.archive`: after about 2 s the classic frames appear and the log says "not found".
+
 ## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
 
 The plugin hosts a third script module, `CPRadio` (class `CPRadioNative`, `src/Radio.cpp`,

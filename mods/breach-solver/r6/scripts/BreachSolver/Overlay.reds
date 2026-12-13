@@ -5,25 +5,34 @@
 // widgets (named BreachSolver_*); vanilla cell states, tint and text are never
 // touched. Everything is removed on Clear().
 //
-// Look (0.2.8, owner mockup): each route cell gets a square frame in the
-// game's angular style, inset from the cell edge (BSCellInset): corners cut
-// at the top right and bottom left (BSChamfer), thin inner corner accents
-// there, a soft translucent fill (the game's own chamfered `status_cell_bg`
-// from atlas_shapes_sync, nine-sliced, so its cut corners match the frame),
-// and the order number small in the bottom-right corner. Frame strokes are
-// rectangles (so "Frame thickness" applies), the diagonals rotated 45 degrees.
+// Look (0.2.9, owner mockup): each route cell gets a square frame in the
+// game's angular style, centred on the cell: corners cut at the top right and
+// bottom left, thin inner accents there, a soft translucent fill, and the order
+// number small in the bottom-right corner, clear of the hex code. The shapes
+// are our own images in `breach_solver\ui\breach_solver_ui.inkatlas` (shipped
+// in archive/pc/mod/breach-solver-ui.archive, built from assets/): white
+// shapes, tinted with the highlight colour. Parts: cell_frame, cell_fill
+// (256 x 256 texels), arrow_head (64 x 64), line_dot (32 x 32); every part has
+// a transparent margin of 2 texels (BSTexMargin), so the images are drawn a
+// little larger than the visible shape.
 //
 // Arrows: each step of the route is straight (the route alternates row and
-// column). One solid line runs from the source frame's edge (a small diamond
-// dot there) to a filled arrowhead (the game's `arrow_down_bg`, rotated)
-// whose tip touches the target frame's edge; between neighbouring cells the
-// head sits inside the target.
-// Everything is placed with anchors relative to cell edges, so the real cell
-// size is never needed (0.2.7 read GetSize(), which reports the 100 x 100
-// layout size of a 128 x 128 cell: the arrows came out dashed and off-centre).
-// Pieces are drawn in an arrow layer per cell, added before the frames, so
-// frames and numbers stay on top. Geometry: BSArrowPieces / BSFramePieces
-// (pure, mirrored in tests/overlay_ref.py).
+// column). One solid line (rectangles) runs from a diamond dot on the source
+// frame's edge to a filled arrowhead whose tip touches the target frame's
+// edge; between neighbouring cells the head sits inside the target, its back
+// on the frame edge.
+//
+// Placement: frames, fills and numbers are anchored at the cell's centre; the
+// arrows at the cell's edges. The real cell size is never read (GetSize()
+// reports the 100 x 100 layout size of a 128 x 128 cell); only the frame
+// size and the arrows' inset use the measured pitch BSCellPitch().
+//
+// Classic drawing: when the atlas does not load (archive missing), the 0.2.8
+// look is drawn instead (rectangle frames, the game's `status_cell_bg` fill and
+// `arrow_down_bg` head) with the same geometry, and the log says so.
+//
+// Pure geometry: BSFramePlacement, BSNumberBox, BSArrowPieces, BSFramePieces
+// (mirrored in tests/overlay_ref.py).
 
 module BreachSolver
 
@@ -40,6 +49,17 @@ public class Overlay {
   private let m_layers: array<wref<inkCanvas>>; // per cell, arrow layer (this draw)
   private let m_flashes: array<wref<inkWidget>>; // auto-solve flashes (survive redraws)
   private let m_flashProxies: array<ref<inkAnimProxy>>; // kept so their OnFinish fires
+  // Atlas check: 0 not known yet (images are drawn), 1 loaded, 2 missing (classic drawing).
+  private let m_atlasState: Int32;
+  private let m_probe: wref<inkImage>;
+  private let m_probeProxy: ref<inkAnimProxy>;
+  private let m_probeTries: Int32;
+  // The last Draw, repeated when the atlas turns out to be missing.
+  private let m_hasLast: Bool;
+  private let m_lastN: Int32;
+  private let m_lastRoute: array<Int32>;
+  private let m_lastPicked: Int32;
+  private let m_lastSummary: String;
 
   public func Init(ctrl: wref<HackingMinigameGameController>, settings: wref<Settings>) {
     this.m_ctrl = ctrl;
@@ -67,25 +87,39 @@ public class Overlay {
     }
   }
 
-  // The inner corner accents: the highlight color, darker (opaque, so the
-  // overlapping joints do not show).
+  // The inner corner accents of the classic drawing: the highlight color,
+  // darker (opaque, so the overlapping joints do not show).
   private func AccentDim() -> HDRColor {
     let c: HDRColor = this.Accent();
     return HDRColor(c.Red * 0.55, c.Green * 0.55, c.Blue * 0.55, 1.0);
   }
 
-  private func NumberSize() -> Int32 {
-    if IsDefined(this.m_settings) && this.m_settings.numberSize >= 8 {
-      return this.m_settings.numberSize;
+  private func NumberFont() -> Int32 {
+    let pct: Int32 = 100;
+    if IsDefined(this.m_settings) {
+      pct = this.m_settings.numberScale;
     }
-    return 36;
+    return BSNumberFont(pct);
   }
 
-  private func FrameThickness() -> Float {
-    if IsDefined(this.m_settings) && this.m_settings.frameThickness >= 1 {
-      return Cast<Float>(this.m_settings.frameThickness);
+  private func LineThickness() -> Float {
+    if IsDefined(this.m_settings) && this.m_settings.lineThickness >= 1 {
+      return Cast<Float>(this.m_settings.lineThickness);
     }
-    return 4.0;
+    return 2.0;
+  }
+
+  // Visible side of the frame, in ink units.
+  private func FrameSide() -> Float {
+    let pct: Int32 = 88;
+    if IsDefined(this.m_settings) {
+      pct = this.m_settings.frameSize;
+    }
+    return BSFrameSide(pct);
+  }
+
+  private func UseImages() -> Bool {
+    return this.m_atlasState != 2;
   }
 
   // ---- finding the grid ----
@@ -172,16 +206,30 @@ public class Overlay {
   // route: every cell of the plan, including picks already made; picked: how
   // many of them are done. Returns false while the grid widget is not found.
   public func Draw(n: Int32, route: array<Int32>, picked: Int32, summary: String) -> Bool {
-    this.Clear();
+    this.ClearMarks();
+    this.m_hasLast = true;
+    this.m_lastN = n;
+    this.m_lastRoute = route;
+    this.m_lastPicked = picked;
+    this.m_lastSummary = summary;
     let grid: wref<inkCompoundWidget> = this.FindGrid(n);
     if !IsDefined(grid) {
       return false;
+    }
+    if this.m_atlasState == 0 {
+      this.StartAtlasProbe();
     }
     let showNumbers: Bool = true;
     let showArrows: Bool = true;
     if IsDefined(this.m_settings) {
       showNumbers = this.m_settings.showNumbers;
       showArrows = this.m_settings.showArrows;
+    }
+    if !this.m_loggedGeometry {
+      this.m_loggedGeometry = true;
+      BSDebug(this.m_settings, "overlay: frame " + FloatToString(this.FrameSide()) + ", line "
+        + FloatToString(this.LineThickness()) + ", number font " + IntToString(this.NumberFont()) + ", images "
+        + BoolToString(this.UseImages()));
     }
     if showArrows {
       this.DrawArrows(grid, n, route, picked);
@@ -209,51 +257,50 @@ public class Overlay {
       BSDebug(this.m_settings, "cell widget class: " + NameToString(host.GetClassName()));
     }
     let color: HDRColor = this.Accent();
-    let dim: HDRColor = this.AccentDim();
-    let t: Float = this.FrameThickness();
-    let inset: Float = BSCellInset();
-    // The mark is the frame's box: the cell (a flex widget) minus the inset.
+    let side: Float = this.FrameSide();
+    // The mark fills the cell (a flex widget); its children are placed from its centre.
     let mark: ref<inkCanvas> = new inkCanvas();
     mark.SetName(n"BreachSolver_Mark");
     mark.SetAnchor(inkEAnchor.Fill);
     mark.SetHAlign(inkEHorizontalAlign.Fill);
     mark.SetVAlign(inkEVerticalAlign.Fill);
-    mark.SetMargin(inset, inset, inset, inset);
     mark.SetInteractive(false);
     mark.Reparent(host);
     ArrayPush(this.m_marks, mark);
 
-    this.AddChamferFill(mark, color, BSCellFillOpacity(), false);
-
-    // Frame (fully opaque in the highlight color; owner feedback 0.2.x) and accents.
-    let pieces: array<Float> = BSFramePieces(t);
-    let p: Int32 = 0;
-    while p + 6 < ArraySize(pieces) {
-      let pc: HDRColor = color;
-      let name: CName = n"BreachSolver_Frame";
-      if pieces[p] != 0.0 {
-        pc = dim;
-        name = n"BreachSolver_Accent";
-      }
-      this.AddPiece(mark, Cast<Int32>(pieces[p + 1]), pieces[p + 2], pieces[p + 3], pieces[p + 4], pieces[p + 5],
-        pieces[p + 6], pc, name);
-      p += 7;
+    if this.UseImages() {
+      let fp: array<Float> = BSFramePlacement(side);
+      this.AddAtlasImage(mark, n"cell_fill", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color,
+        BSCellFillOpacity());
+      this.AddAtlasImage(mark, n"cell_frame", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color, 1.0);
+    } else {
+      this.DrawClassicFrame(mark, side, color);
     }
 
-    // Order number, small, bottom right inside the frame [placement unverified in game].
+    // Order number, small, bottom right inside the frame, clear of the hex code [font metrics estimated].
+    let text: String = IntToString(order);
+    let font: Int32 = this.NumberFont();
+    let nb: array<Float> = BSNumberBox(side, Cast<Float>(font), StrLen(text));
+    let box: ref<inkCanvas> = new inkCanvas();
+    box.SetName(n"BreachSolver_BadgeBox");
+    box.SetAnchor(inkEAnchor.Centered);
+    box.SetAnchorPoint(0.5, 0.5);
+    box.SetSize(nb[2], nb[3]);
+    box.SetTranslation(nb[0], nb[1]);
+    box.SetInteractive(false);
+    box.Reparent(mark);
     let badge: ref<inkText> = new inkText();
     badge.SetName(n"BreachSolver_Badge");
     badge.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     badge.SetFontStyle(n"Semi-Bold");
-    badge.SetFontSize(this.NumberSize());
-    badge.SetText(IntToString(order));
+    badge.SetFontSize(font);
+    badge.SetText(text);
     badge.SetTintColor(color);
     badge.SetAnchor(inkEAnchor.Fill);
-    badge.SetMargin(0.0, 0.0, t + 6.0, MaxF(0.0, t - 2.0));
-    badge.SetHorizontalAlignment(textHorizontalAlignment.Right);
-    badge.SetVerticalAlignment(textVerticalAlignment.Bottom);
+    badge.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    badge.SetVerticalAlignment(textVerticalAlignment.Center);
     badge.SetInteractive(false);
-    badge.Reparent(mark);
+    badge.Reparent(box);
 
     // The next cell to pick pulses slowly (the frames are the same for all cells, as in the mockup).
     if isNext {
@@ -270,13 +317,65 @@ public class Overlay {
     }
   }
 
+  // One image of our atlas, centred at (x, y) from the anchor point, w x h
+  // (texture margin included), rotated clockwise on screen by angle degrees.
+  private func AddAtlasImage(parent: wref<inkCompoundWidget>, part: CName, anchor: Int32, x: Float, y: Float, w: Float,
+                             h: Float, angle: Float, color: HDRColor, opacity: Float) -> ref<inkImage> {
+    if !IsDefined(parent) {
+      return null;
+    }
+    let img: ref<inkImage> = new inkImage();
+    img.SetName(n"BreachSolver_Image");
+    img.SetAtlasResource(r"breach_solver\\ui\\breach_solver_ui.inkatlas");
+    img.SetTexturePart(part);
+    img.SetAnchor(IntEnum<inkEAnchor>(anchor));
+    img.SetAnchorPoint(0.5, 0.5);
+    img.SetSize(w, h);
+    img.SetTranslation(x, y);
+    if angle != 0.0 {
+      img.SetRenderTransformPivot(Vector2(0.5, 0.5));
+      img.SetRotation(angle * BSArrowRotationSign());
+    }
+    img.SetTintColor(color);
+    img.SetOpacity(opacity);
+    img.SetInteractive(false);
+    img.Reparent(parent);
+    return img;
+  }
+
+  // ---- classic drawing (0.2.8 look; used when our atlas is missing) ----
+
+  private func DrawClassicFrame(mark: wref<inkCanvas>, side: Float, color: HDRColor) {
+    let inset: Float = BSInsetFor(side);
+    let frame: ref<inkCanvas> = new inkCanvas();
+    frame.SetName(n"BreachSolver_ClassicFrame");
+    frame.SetAnchor(inkEAnchor.Fill);
+    frame.SetHAlign(inkEHorizontalAlign.Fill);
+    frame.SetVAlign(inkEVerticalAlign.Fill);
+    frame.SetMargin(inset, inset, inset, inset);
+    frame.SetInteractive(false);
+    frame.Reparent(mark);
+    this.AddChamferFill(frame, color, BSCellFillOpacity(), 0.0);
+    let dim: HDRColor = this.AccentDim();
+    let pieces: array<Float> = BSFramePieces(MaxF(1.0, BSFrameStroke(side)), BSChamferFor(side));
+    let p: Int32 = 0;
+    while p + 6 < ArraySize(pieces) {
+      let pc: HDRColor = color;
+      let name: CName = n"BreachSolver_Frame";
+      if pieces[p] != 0.0 {
+        pc = dim;
+        name = n"BreachSolver_Accent";
+      }
+      this.AddPiece(frame, Cast<Int32>(pieces[p + 1]), pieces[p + 2], pieces[p + 3], pieces[p + 4], pieces[p + 5],
+        pieces[p + 6], pc, name);
+      p += 7;
+    }
+  }
+
   // The game's chamfered cell shape (atlas_shapes_sync `status_cell_bg`, 50 x 51,
   // corners cut top right and bottom left, nine-slice margins 15/16), stretched
-  // over the frame box with its corners kept at their size [nine-slice from
-  // script unverified in game: without it the cut corners would grow with the
-  // cell]. inCell: added straight into the cell (a flex widget), inset like
-  // the mark; else into a canvas that already is the frame box.
-  private func AddChamferFill(parent: wref<inkCompoundWidget>, color: HDRColor, opacity: Float, inCell: Bool)
+  // over the parent with margin `inset` on every side.
+  private func AddChamferFill(parent: wref<inkCompoundWidget>, color: HDRColor, opacity: Float, inset: Float)
     -> ref<inkImage> {
     let img: ref<inkImage> = new inkImage();
     img.SetName(n"BreachSolver_Fill");
@@ -287,8 +386,7 @@ public class Overlay {
     img.SetAnchor(inkEAnchor.Fill);
     img.SetHAlign(inkEHorizontalAlign.Fill);
     img.SetVAlign(inkEVerticalAlign.Fill);
-    if inCell {
-      let inset: Float = BSCellInset();
+    if inset > 0.0 {
       img.SetMargin(inset, inset, inset, inset);
     }
     img.SetTintColor(color);
@@ -328,48 +426,10 @@ public class Overlay {
     r.Reparent(parent);
   }
 
-  // ---- arrows ----
-
-  private func DrawArrows(grid: wref<inkCompoundWidget>, n: Int32, route: array<Int32>, picked: Int32) {
-    ArrayClear(this.m_layers);
-    ArrayResize(this.m_layers, n * n);
-    let start: Int32 = picked - 1; // from the last picked cell to the next pick
-    if start < 0 {
-      start = 0;
-    }
-    if start + 1 >= ArraySize(route) {
-      return;
-    }
-    let t: Float = MaxF(2.0, this.FrameThickness());
-    if !this.m_loggedGeometry {
-      this.m_loggedGeometry = true;
-      BSDebug(this.m_settings, "arrow style: thickness " + FloatToString(t) + ", head " + FloatToString(BSHeadLength(t))
-        + ", inset " + FloatToString(BSCellInset()));
-    }
-    let color: HDRColor = this.Accent();
-    let i: Int32 = start;
-    while i + 1 < ArraySize(route) {
-      let pieces: array<Float> = BSArrowPieces(n, route[i], route[i + 1], t);
-      let p: Int32 = 0;
-      while p + 7 < ArraySize(pieces) {
-        let layer: wref<inkCanvas> = this.ArrowLayer(grid, Cast<Int32>(pieces[p]));
-        if pieces[p + 1] == 1.0 {
-          this.AddHead(layer, Cast<Int32>(pieces[p + 2]), pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6],
-            pieces[p + 7], color);
-        } else {
-          this.AddPiece(layer, Cast<Int32>(pieces[p + 2]), pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6],
-            pieces[p + 7], color, n"BreachSolver_Arrow");
-        }
-        p += 8;
-      }
-      i += 1;
-    }
-  }
-
-  // The arrowhead: the game's filled arrow (atlas_shapes_sync `arrow_down_bg`),
-  // stretched to w x h and rotated about its centre [look unverified in game].
-  private func AddHead(parent: wref<inkCanvas>, anchor: Int32, x: Float, y: Float, w: Float, h: Float, angle: Float,
-                       color: HDRColor) {
+  // The classic arrowhead: the game's filled arrow (atlas_shapes_sync
+  // `arrow_down_bg`), stretched to w x h and rotated about its centre.
+  private func AddClassicHead(parent: wref<inkCanvas>, anchor: Int32, x: Float, y: Float, w: Float, h: Float,
+                              angle: Float, color: HDRColor) {
     if !IsDefined(parent) {
       return;
     }
@@ -388,6 +448,61 @@ public class Overlay {
     img.SetTintColor(color);
     img.SetInteractive(false);
     img.Reparent(parent);
+  }
+
+  // ---- arrows ----
+
+  private func DrawArrows(grid: wref<inkCompoundWidget>, n: Int32, route: array<Int32>, picked: Int32) {
+    ArrayClear(this.m_layers);
+    ArrayResize(this.m_layers, n * n);
+    let start: Int32 = picked - 1; // from the last picked cell to the next pick
+    if start < 0 {
+      start = 0;
+    }
+    if start + 1 >= ArraySize(route) {
+      return;
+    }
+    let t: Float = this.LineThickness();
+    let inset: Float = BSInsetFor(this.FrameSide());
+    let images: Bool = this.UseImages();
+    let color: HDRColor = this.Accent();
+    let i: Int32 = start;
+    while i + 1 < ArraySize(route) {
+      let pieces: array<Float> = BSArrowPieces(n, route[i], route[i + 1], t, inset);
+      let p: Int32 = 0;
+      while p + 7 < ArraySize(pieces) {
+        let layer: wref<inkCanvas> = this.ArrowLayer(grid, Cast<Int32>(pieces[p]));
+        let kind: Float = pieces[p + 1];
+        let anchor: Int32 = Cast<Int32>(pieces[p + 2]);
+        if kind == 1.0 {
+          if images {
+            let hs: Float = BSHeadImageScale();
+            this.AddAtlasImage(layer, n"arrow_head", anchor, pieces[p + 3], pieces[p + 4], pieces[p + 5] * hs,
+              pieces[p + 6] * hs, pieces[p + 7], color, 1.0);
+          } else {
+            this.AddClassicHead(layer, anchor, pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6],
+              pieces[p + 7], color);
+          }
+        } else {
+          if kind == 2.0 {
+            if images {
+              let ds: Float = BSDotImageScale();
+              this.AddAtlasImage(layer, n"line_dot", anchor, pieces[p + 3], pieces[p + 4], pieces[p + 5] * ds,
+                pieces[p + 6] * ds, 0.0, color, 1.0);
+            } else {
+              // a square turned 45 degrees whose diagonal is the dot size
+              let sq: Float = 0.70710678 * pieces[p + 5];
+              this.AddPiece(layer, anchor, pieces[p + 3], pieces[p + 4], sq, sq, 45.0, color, n"BreachSolver_Arrow");
+            }
+          } else {
+            this.AddPiece(layer, anchor, pieces[p + 3], pieces[p + 4], pieces[p + 5], pieces[p + 6], pieces[p + 7],
+              color, n"BreachSolver_Arrow");
+          }
+        }
+        p += 8;
+      }
+      i += 1;
+    }
   }
 
   private func ArrowLayer(grid: wref<inkCompoundWidget>, cell: Int32) -> wref<inkCanvas> {
@@ -411,6 +526,89 @@ public class Overlay {
     ArrayPush(this.m_marks, layer);
     this.m_layers[cell] = layer;
     return layer;
+  }
+
+  // ---- atlas check ----
+
+  // An invisible image of our atlas on the minigame root. Our images load
+  // the atlas asynchronously, so the check waits (BSAtlasCheckDelay, up to
+  // BSAtlasChecks times) before it decides [IsTexturePartExist on an atlas set
+  // from script: unverified in game].
+  private func StartAtlasProbe() {
+    if IsDefined(this.m_probe) {
+      return;
+    }
+    let ctrl: wref<HackingMinigameGameController> = this.m_ctrl;
+    if !IsDefined(ctrl) {
+      return;
+    }
+    let root: wref<inkCompoundWidget> = ctrl.GetRootCompoundWidget();
+    if !IsDefined(root) {
+      return;
+    }
+    let probe: ref<inkImage> = new inkImage();
+    probe.SetName(n"BreachSolver_AtlasProbe");
+    probe.SetAtlasResource(r"breach_solver\\ui\\breach_solver_ui.inkatlas");
+    probe.SetTexturePart(n"line_dot");
+    probe.SetSize(4.0, 4.0);
+    probe.SetOpacity(0.0);
+    probe.SetInteractive(false);
+    probe.Reparent(root);
+    this.m_probe = probe;
+    this.m_probeTries = 0;
+    this.ScheduleAtlasCheck();
+  }
+
+  private func ScheduleAtlasCheck() {
+    let probe: wref<inkImage> = this.m_probe;
+    if !IsDefined(probe) {
+      return;
+    }
+    let anim: ref<inkAnimDef> = new inkAnimDef();
+    let wait: ref<inkAnimTransparency> = new inkAnimTransparency();
+    wait.SetStartTransparency(0.0);
+    wait.SetEndTransparency(0.0);
+    wait.SetDuration(BSAtlasCheckDelay());
+    anim.AddInterpolator(wait);
+    this.m_probeProxy = probe.PlayAnimation(anim);
+    if IsDefined(this.m_probeProxy) {
+      this.m_probeProxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnAtlasCheck");
+    }
+  }
+
+  protected cb func OnAtlasCheck(proxy: ref<inkAnimProxy>) -> Bool {
+    let probe: wref<inkImage> = this.m_probe;
+    if this.m_atlasState != 0 || !IsDefined(probe) {
+      return true; // decided already, or the minigame is gone
+    }
+    if probe.IsTexturePartExist(n"cell_frame") {
+      this.m_atlasState = 1;
+      BSDebug(this.m_settings, "overlay atlas loaded (check " + IntToString(this.m_probeTries + 1) + ")");
+      this.RemoveProbe();
+      return true;
+    }
+    this.m_probeTries += 1;
+    if this.m_probeTries < BSAtlasChecks() {
+      this.ScheduleAtlasCheck();
+      return true;
+    }
+    this.m_atlasState = 2;
+    BSLog("overlay atlas breach_solver\\ui\\breach_solver_ui.inkatlas not found (is archive/pc/mod/"
+      + "breach-solver-ui.archive installed?); drawing the classic frames instead");
+    this.RemoveProbe();
+    if this.m_hasLast {
+      let route: array<Int32> = this.m_lastRoute;
+      this.Draw(this.m_lastN, route, this.m_lastPicked, this.m_lastSummary);
+    }
+    return true;
+  }
+
+  private func RemoveProbe() {
+    let probe: wref<inkImage> = this.m_probe;
+    if IsDefined(probe) {
+      this.RemoveWidget(probe);
+    }
+    this.m_probe = null;
   }
 
   // The summary line sits at the top of the minigame root [layout unverified].
@@ -448,7 +646,13 @@ public class Overlay {
     this.m_summary = label;
   }
 
+  // Removes the drawing; nothing is redrawn later (see Draw for the atlas fallback).
   public func Clear() {
+    this.m_hasLast = false;
+    this.ClearMarks();
+  }
+
+  private func ClearMarks() {
     if IsDefined(this.m_pulse) {
       this.m_pulse.Stop(true);
       this.m_pulse = null;
@@ -485,6 +689,8 @@ public class Overlay {
       return;
     }
     let color: HDRColor = this.Accent();
+    let side: Float = this.FrameSide();
+    let fp: array<Float> = BSFramePlacement(side);
     let logged: Bool = false;
     for cell in cells {
       let host: wref<inkCompoundWidget> = grid.GetWidgetByIndex(cell) as inkCompoundWidget;
@@ -497,9 +703,21 @@ public class Overlay {
             + ", " + FloatToString(seconds) + " s, cell visible " + BoolToString(host.IsVisible()) + ", opacity "
             + FloatToString(host.GetOpacity()) + ", children " + IntToString(host.GetNumChildren()));
         }
-        let fx: ref<inkImage> = this.AddChamferFill(host, color, peak, true);
-        fx.SetName(n"BreachSolver_Flash");
-        fx.SetRenderTransformPivot(Vector2(0.5, 0.5));
+        // Its own full-cell canvas, so the image can be centred like the frame.
+        let holder: ref<inkCanvas> = new inkCanvas();
+        holder.SetName(n"BreachSolver_Flash");
+        holder.SetAnchor(inkEAnchor.Fill);
+        holder.SetHAlign(inkEHorizontalAlign.Fill);
+        holder.SetVAlign(inkEVerticalAlign.Fill);
+        holder.SetInteractive(false);
+        holder.Reparent(host);
+        if this.UseImages() {
+          this.AddAtlasImage(holder, n"cell_fill", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color, 1.0);
+        } else {
+          this.AddChamferFill(holder, color, 1.0, BSInsetFor(side));
+        }
+        holder.SetOpacity(peak);
+        holder.SetRenderTransformPivot(Vector2(0.5, 0.5));
         let anim: ref<inkAnimDef> = new inkAnimDef();
         let fade: ref<inkAnimTransparency> = new inkAnimTransparency();
         fade.SetStartTransparency(peak);
@@ -515,12 +733,12 @@ public class Overlay {
         grow.SetType(inkanimInterpolationType.Quadratic);
         grow.SetMode(inkanimInterpolationMode.EasyOut);
         anim.AddInterpolator(grow);
-        let proxy: ref<inkAnimProxy> = fx.PlayAnimation(anim);
+        let proxy: ref<inkAnimProxy> = holder.PlayAnimation(anim);
         if IsDefined(proxy) {
           proxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnFlashDone");
           ArrayPush(this.m_flashProxies, proxy);
         }
-        ArrayPush(this.m_flashes, fx);
+        ArrayPush(this.m_flashes, holder);
       }
     }
   }
@@ -577,10 +795,10 @@ public class Overlay {
 // BottomLeft, BottomCenter, BottomRight), 9..11 fill horizontally (top,
 // centre, bottom), 12..14 fill vertically (left, centre, right). A piece is
 // (anchor, x, y, w, h, angle): for a point anchor x/y is the offset of the
-// rectangle's centre from the anchor point (anchorPoint 0.5/0.5, translation)
-// and the rectangle is rotated by angle degrees (clockwise on screen) about
-// its centre; for a fill anchor x/y are the margins before/after along the
-// fill axis (left/right or top/bottom) and w or h the thickness.
+// widget's centre from the anchor point (anchorPoint 0.5/0.5, translation)
+// and the widget is rotated by angle degrees (clockwise on screen) about its
+// centre; for a fill anchor x/y are the margins before/after along the fill
+// axis (left/right or top/bottom) and w or h the thickness.
 
 // Sign of ink's SetRotation for "clockwise on screen" (confirmed by the 0.2.7
 // screenshot: the arrowheads drawn with +1 were chevrons pointing the right way).
@@ -588,16 +806,79 @@ public func BSArrowRotationSign() -> Float {
   return 1.0;
 }
 
-// Gap between the cell edge and the frame (the owner's mockup: the frame is
-// about 88 % of the cell pitch).
-public func BSCellInset() -> Float {
-  return 7.0;
+// Atlas check: wait this long between checks, at most this many times (about 2 s).
+public func BSAtlasCheckDelay() -> Float {
+  return 0.5;
 }
 
-// Size of the cut corners; the same as in the game's `status_cell_bg`, so
-// the frame matches the fill.
-public func BSChamfer() -> Float {
-  return 12.0;
+public func BSAtlasChecks() -> Int32 {
+  return 4;
+}
+
+// The drawn size of a grid cell (the cells touch; no gaps).
+public func BSCellPitch() -> Float {
+  return 128.0;
+}
+
+// Visible frame side for the "Frame size" setting (percent of the cell, 50-100).
+public func BSFrameSide(pct: Int32) -> Float {
+  return BSCellPitch() * ClampF(Cast<Float>(pct), 50.0, 100.0) / 100.0;
+}
+
+// Gap between the cell edge and the frame's outer edge.
+public func BSInsetFor(side: Float) -> Float {
+  return (BSCellPitch() - side) / 2.0;
+}
+
+// Texture geometry of the atlas parts (assets/make_assets.py): cell_frame and
+// cell_fill are 256 texels with the shape in the inner 252 (margin 2), stroke
+// 6, cut corners 28; arrow_head is 64 with the triangle in the inner 60;
+// line_dot is 32 with the diamond's diagonal 30.
+public func BSTexFrame() -> Float {
+  return 256.0;
+}
+
+public func BSTexMargin() -> Float {
+  return 2.0;
+}
+
+public func BSTexStroke() -> Float {
+  return 6.0;
+}
+
+public func BSTexChamfer() -> Float {
+  return 28.0;
+}
+
+public func BSHeadImageScale() -> Float {
+  return 64.0 / 60.0;
+}
+
+public func BSDotImageScale() -> Float {
+  return 32.0 / 30.0;
+}
+
+// Frame stroke and cut corner in ink units for a visible side.
+public func BSFrameStroke(side: Float) -> Float {
+  return BSTexStroke() * side / (BSTexFrame() - 2.0 * BSTexMargin());
+}
+
+public func BSChamferFor(side: Float) -> Float {
+  return BSTexChamfer() * side / (BSTexFrame() - 2.0 * BSTexMargin());
+}
+
+// The frame and fill images: (anchor, x, y, w, h) in a box that fills the
+// cell, centred on it, sized so the visible shape (inside the texture margin)
+// is side x side.
+public func BSFramePlacement(side: Float) -> array<Float> {
+  let out: array<Float>;
+  let img: Float = side * BSTexFrame() / (BSTexFrame() - 2.0 * BSTexMargin());
+  ArrayPush(out, 4.0); // Centered
+  ArrayPush(out, 0.0);
+  ArrayPush(out, 0.0);
+  ArrayPush(out, img);
+  ArrayPush(out, img);
+  return out;
 }
 
 // Opacity of the fill on every route cell.
@@ -605,21 +886,79 @@ public func BSCellFillOpacity() -> Float {
   return 0.18;
 }
 
-// Arrowhead length (tip to barbs) for line thickness t; drawn as wide as
-// long, as in the mockup.
-public func BSHeadLength(t: Float) -> Float {
-  return MaxF(22.0, 5.5 * t);
+// Font size of the order numbers for the "Number size" setting (percent, 50-200).
+public func BSNumberFont(pct: Int32) -> Int32 {
+  let p: Float = ClampF(Cast<Float>(pct), 50.0, 200.0);
+  return Cast<Int32>(30.0 * p / 100.0 + 0.5);
 }
 
-// The frame box's pieces (relative to the box, which is the cell minus the
-// inset): 7 floats each, kind (0 frame, 1 inner accent), anchor, x, y, w, h,
-// angle. Frame: four edges of thickness t, shortened by the chamfer c at the
-// top right and bottom left, and two diagonals whose outer edge runs from
-// corner to corner of the cut. Accents: an L with a cut corner inside each
-// cut corner, thickness max(2, t/2), centre line t + 3 from the outer edge.
-public func BSFramePieces(t: Float) -> array<Float> {
+// The hex code's glyph box around the cell centre: the vanilla `Element`
+// text (Rajdhani, size 55; two glyphs about 55 x 43 units on the 0.2.8
+// screenshot), half-sizes with a small margin.
+public func BSHexHalfWidth() -> Float {
+  return 30.0;
+}
+
+public func BSHexHalfHeight() -> Float {
+  return 23.0;
+}
+
+// Estimated Rajdhani Semi-Bold metrics per font size unit: digit advance and
+// cap height [estimates, unverified in game].
+public func BSDigitWidth() -> Float {
+  return 0.55;
+}
+
+public func BSCapHeight() -> Float {
+  return 0.72;
+}
+
+// The order number: (cx, cy, w, h) = centre of its glyphs from the cell
+// centre and the size of its text box (text centred in it). It sits in the
+// frame's bottom-right corner, 4 units inside the stroke; when the glyphs
+// would reach into the hex code's box (plus 3 units), it moves right/down
+// until they do not (large sizes then stick out of the frame).
+public func BSNumberBox(side: Float, font: Float, digits: Int32) -> array<Float> {
   let out: array<Float>;
-  let c: Float = BSChamfer();
+  let nd: Int32 = digits;
+  if nd < 1 {
+    nd = 1;
+  }
+  let gw: Float = Cast<Float>(nd) * BSDigitWidth() * font;
+  let gh: Float = BSCapHeight() * font;
+  let inner: Float = side / 2.0 - BSFrameStroke(side) - 4.0;
+  let gap: Float = 3.0;
+  let cx: Float = MaxF(inner - gw / 2.0, BSHexHalfWidth() + gap + gw / 2.0);
+  let cy: Float = MaxF(inner - gh / 2.0, BSHexHalfHeight() + gap + gh / 2.0);
+  ArrayPush(out, cx);
+  ArrayPush(out, cy);
+  ArrayPush(out, gw + 0.5 * font);
+  ArrayPush(out, 1.5 * font);
+  return out;
+}
+
+// Arrowhead length (back to tip) and width for line thickness t.
+public func BSHeadLength(t: Float) -> Float {
+  return MaxF(16.0, 7.0 * t);
+}
+
+public func BSHeadWidth(t: Float) -> Float {
+  return 1.15 * BSHeadLength(t);
+}
+
+// Diagonal of the dot on the source frame edge.
+public func BSDotSize(t: Float) -> Float {
+  return MaxF(6.0, 3.0 * t);
+}
+
+// Classic frame (rectangles), relative to the frame box: 7 floats each, kind
+// (0 frame, 1 inner accent), anchor, x, y, w, h, angle. Frame: four edges of
+// thickness t, shortened by the chamfer c at the top right and bottom left,
+// and two diagonals whose outer edge runs from corner to corner of the cut.
+// Accents: an L with a cut corner inside each cut corner, thickness
+// max(2, t/2), centre line t + 3 from the outer edge.
+public func BSFramePieces(t: Float, c: Float) -> array<Float> {
+  let out: array<Float>;
   let k: Float = 0.35355339 * t; // t / (2 * sqrt 2): from the diagonal's outer edge to its centre line
   let diag: Float = 1.41421356 * c;
   BSPushFramePiece(out, 0.0, 9, 0.0, c, 0.0, t, 0.0); // top
@@ -668,22 +1007,23 @@ public func BSEdgeAnchor(fx: Float, fy: Float) -> Int32 {
 }
 
 // Pieces of the arrow from cell fromCell to cell toCell (index = row * n +
-// column) on an n x n grid; t = line thickness. 8 floats each: cell, kind (0
-// line, 1 head image, 2 dot), then anchor, x, y, w, h, angle as above, relative to
-// that cell. Empty when the cells are equal or not on one row or column.
-// - Line: from the source frame's edge (BSCellInset inside the source cell)
-//   to half-way into the arrowhead; one piece in the source cell, one
-//   filling each cell in between (0.5 overlap at cell edges), one in the
-//   target when the line ends there.
-// - Dot: a diamond of side t + 4 centred on the source frame's edge.
-// - Head: the game's filled arrow `arrow_down_bg` (atlas_shapes_sync, 44 x 38,
-//   a triangle pointing down whose back corners end in two short barbs),
-//   drawn L x L (L = BSHeadLength(t)) and rotated to the direction of travel
-//   (0 down, 90 left, 180 up, -90 right). Its tip touches the target frame's
-//   edge; between neighbouring cells (no room outside) it sits L further in,
-//   so its barbs are on the frame edge. One piece: x/y is its centre.
-//   (Rectangles cannot make a tip narrower than 90 degrees, hence the image.)
-public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float) -> array<Float> {
+// column) on an n x n grid; t = line thickness, inset = gap between the cell
+// edge and the frame's outer edge. 8 floats each: cell, kind (0 line, 1 head,
+// 2 dot), then anchor, x, y, w, h, angle as above, relative to that cell.
+// Empty when the cells are equal or not on one row or column.
+// - Line: from the source frame's edge to half-way into the arrowhead; one
+//   piece in the source cell, one filling each cell in between (0.5 overlap
+//   at cell edges), one in the target when the line ends there.
+// - Dot: centred on the source frame's edge; w = h = its diagonal
+//   (BSDotSize), angle 0 (the image is a diamond already).
+// - Head: a filled triangle pointing down before rotation, w = its width
+//   (BSHeadWidth), h = its length L (BSHeadLength), rotated to the direction
+//   of travel (0 down, 90 left, 180 up, -90 right). Its tip touches the target
+//   frame's edge; between neighbouring cells (no room outside) it sits L
+//   further in, so its back is on the frame edge. x/y is its centre.
+// w/h of head and dot are the visible shapes; the images add their texture
+// margin (BSHeadImageScale, BSDotImageScale).
+public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float, inset: Float) -> array<Float> {
   let out: array<Float>;
   if n <= 0 || fromCell < 0 || toCell < 0 || fromCell >= n * n || toCell >= n * n || fromCell == toCell {
     return out;
@@ -717,9 +1057,8 @@ public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float) ->
     fx = d;
     fy = 0.0;
   }
-  let inset: Float = BSCellInset();
   let lh: Float = BSHeadLength(t);
-  let lineEnd: Float = 0.5 * lh; // the arrow is about 0.28 L wide there, wider than the line
+  let lineEnd: Float = 0.5 * lh; // the head is half its width wide there, wider than the line
   let adjacent: Bool = a1 - a0 == 1 || a0 - a1 == 1;
   let tipDepth: Float = inset;
   if adjacent {
@@ -770,9 +1109,9 @@ public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float) ->
     }
   }
   // dot on the source frame's edge
-  let dot: Float = t + 4.0;
-  BSPushArrowPiece(out, fromCell, 2.0, srcAnchor, -fx * inset, -fy * inset, dot, dot, 45.0);
-  // head, in the target cell: the game's filled arrow, rotated from "down" to f
+  let dot: Float = BSDotSize(t);
+  BSPushArrowPiece(out, fromCell, 2.0, srcAnchor, -fx * inset, -fy * inset, dot, dot, 0.0);
+  // head, in the target cell: a triangle pointing down, rotated to f
   let tipX: Float = fx * tipDepth;
   let tipY: Float = fy * tipDepth;
   let angle: Float = 0.0;
@@ -783,7 +1122,8 @@ public func BSArrowPieces(n: Int32, fromCell: Int32, toCell: Int32, t: Float) ->
       angle = 180.0;
     }
   }
-  BSPushArrowPiece(out, toCell, 1.0, tgtAnchor, tipX - fx * lh / 2.0, tipY - fy * lh / 2.0, lh, lh, angle);
+  BSPushArrowPiece(out, toCell, 1.0, tgtAnchor, tipX - fx * lh / 2.0, tipY - fy * lh / 2.0, BSHeadWidth(t), lh,
+    angle);
   return out;
 }
 

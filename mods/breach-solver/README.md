@@ -6,15 +6,15 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.8, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
-0.2.8 restyles the overlay (angular frames, solid arrows) and adds a pick sound; it is compile-checked, not yet seen in
-a breach.
+Status: **0.2.9, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+0.2.8 restyled the overlay (angular frames, solid arrows) and added a pick sound; 0.2.9 draws the overlay from the
+mod's own images (`breach-solver-ui.archive`). Both are compile-checked, not yet seen in a breach.
 
 ## Features
 
-- **Highlight mode:** the cells of the best route get an angular cyan frame in the game's style (cut corners, a soft
-  fill) with a small order number in the corner, and a solid line with an arrowhead leads from each cell to the next.
-  The next cell pulses.
+- **Highlight mode:** the cells of the best route get an angular cyan frame in the game's style (cut corners, thin
+  corner accents, a soft fill), centred on the cell, with a small order number in the bottom-right corner clear of the
+  hex code, and a solid line leads from a dot on one frame to an arrowhead on the next. The next cell pulses.
 - **Auto-solve** (optional, needs the native plugin): press **H** in the breach screen, or let it start when the breach
   opens. The mod enters the route one cell at a time and waits for the game to confirm each pick before the next one.
   It stops and falls back to highlight on anything unexpected (see "Auto-solve" below).
@@ -40,7 +40,9 @@ a breach.
 | BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file; 0.2.5+ also fixes the tag marker limit (see CPTagMarkers). Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 
-Codeware and Cyber Engine Tweaks are not needed.
+Codeware, ArchiveXL and Cyber Engine Tweaks are not needed (ArchiveXL only as a requirement of Mod Settings). The
+overlay images (`archive/pc/mod/breach-solver-ui.archive`) use their own resource paths, which the game loads from
+`archive/pc/mod/` by itself. Without that archive the mod draws the simpler 0.2.8 frames and logs it.
 
 Disable other breach solvers and breach overlays while using this mod (for example Daemon - Skip Breach Protocol,
 Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make this mod pointless.
@@ -49,7 +51,9 @@ Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make t
 
 1. Install redscript (and Mod Settings with its requirements if you want the settings page).
 2. Copy the folder `r6/scripts/BreachSolver/` into `r6/scripts/` in the game folder, so the scripts end up in
-   `<game folder>/r6/scripts/BreachSolver/`. With Vortex, use "install from file" on a release zip instead.
+   `<game folder>/r6/scripts/BreachSolver/`, and `archive/pc/mod/breach-solver-ui.archive` (the overlay images) to
+   `<game folder>/archive/pc/mod/`. The repository has no archive; build it (see "Building the overlay images") or use
+   a release zip. With Vortex, use "install from file" on a release zip instead.
 3. For auto-solve: install RED4ext and Input Loader, and copy `red4ext/plugins/BreachSolverNative/` (the DLL and its two
    `.reds` files) to `<game folder>/red4ext/plugins/BreachSolverNative/`, and `r6/input/breach-solver.xml` to
    `<game folder>/r6/input/`. The repository has no DLL; build it (see "Building the native plugin") or use a release
@@ -58,8 +62,8 @@ Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make t
 
 ## Uninstall
 
-Delete `<game folder>/r6/scripts/BreachSolver/`, `<game folder>/red4ext/plugins/BreachSolverNative/` and
-`<game folder>/r6/input/breach-solver.xml`. The mod stores nothing else; settings live in Mod Settings' own file. Log
+Delete `<game folder>/r6/scripts/BreachSolver/`, `<game folder>/archive/pc/mod/breach-solver-ui.archive`,
+`<game folder>/red4ext/plugins/BreachSolverNative/` and `<game folder>/r6/input/breach-solver.xml`. The mod stores nothing else; settings live in Mod Settings' own file. Log
 files are in `<game folder>/red4ext/logs/cp2077-modding/`.
 
 ## Settings
@@ -74,10 +78,14 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 | Fastest when time is low | off | Plan for the fewest picks when the timer is below 25 % at a re-plan |
 | Show order numbers | on | Numbers on every route cell. Off: only the next cell is marked |
 | Show summary | on | The summary line at the top of the breach screen |
-| Number size | 36 | Font size of the order numbers in the bottom-right corner of each route cell (24-96) |
-| Frame thickness | 4 | Thickness of the frame around route cells and of the arrow lines (1-10) |
+| Number size | 100 % | Size of the order numbers in the bottom-right corner of each route cell (50-200 %; 100 % = font size 30). Large numbers move outwards so they never cover the hex code |
+| Frame size | 88 % | Size of the frame around route cells, in percent of the cell (70-100). The frame stays centred; the arrows start and end on its edge |
+| Line thickness | 2 | Thickness of the line between route cells (1-6); the arrowhead and the dot grow with it |
 | Highlight color | Cyan | Color of frames, cell fill, numbers, arrows and summary |
 | Show arrows | on | A solid line with an arrowhead from each route cell to the next |
+
+0.2.9 replaced "Number size" (a font size) with a percentage and "Frame thickness" with "Frame size" and "Line
+thickness" (the frame is an image now, its stroke is fixed). Values stored for the old settings are no longer read.
 | Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 Auto-solve (category "Auto-solve", shown only when the native plugin is installed):
@@ -106,9 +114,12 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 
 ## Known limits
 
-- **The 0.2.8 overlay style, the pick sound, the "H Auto-solve" hint and the auto-solve pulses are not yet confirmed
-  in the game.** The frames and arrows are placed relative to the cell edges, so they do not depend on the cell size.
-  With the debug log on, the hint row's widgets are logged ("hint probe").
+- **The 0.2.9 overlay images, the pick sound, the "H Auto-solve" hint and the auto-solve pulses are not yet confirmed
+  in the game.** Frames are centred on the cells and arrows anchored at the cell edges; the frame size assumes the
+  2.51 cell pitch of 128 units. The number's position uses estimated font metrics. With the debug log on, the hint
+  row's widgets are logged ("hint probe"), and the overlay logs whether its image atlas loaded.
+- If the overlay images do not load (archive missing or not readable), the log says "overlay atlas ... not found" and
+  the frames are drawn the 0.2.8 way (about 2 seconds after the breach opens).
 - The overlay draws inside the grid's cell widgets. If a game update changes the breach screen layout, the highlight
   may not appear; the mod then logs "grid widget not found" and otherwise stays out of the way.
 - Daemon matching is modelled conservatively: after a wrong symbol, a daemon's progress restarts (counting the symbol
@@ -165,9 +176,24 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 
 - `tests/solver_ref.py` is the reference implementation that `r6/scripts/BreachSolver/Solver.reds` mirrors step by
   step. Run the tests from the repository root: `python -I -m unittest discover -s mods/breach-solver/tests`.
-- `tests/autoinput_ref.py` and `tests/overlay_ref.py` mirror the auto-solve sequencer and the frame and arrow geometry in
-  `AutoInput.reds` and `Overlay.reds`; their tests run with the same command.
+- `tests/autoinput_ref.py` and `tests/overlay_ref.py` mirror the auto-solve sequencer and the frame, number and arrow
+  geometry in `AutoInput.reds` and `Overlay.reds`; `tests/test_assets.py` checks the overlay images against the
+  script. All run with the same command.
 - Design and research notes: [DESIGN.md](DESIGN.md).
+
+### Building the overlay images
+
+`assets/` holds the generator (`make_assets.py`, pure Python 3.9+, no packages) and its output, the four PNGs (white
+shapes on transparent, tinted in the game): `cell_frame` and `cell_fill` (256 x 256), `arrow_head` (64 x 64),
+`line_dot` (32 x 32). `assets/build.ps1` redraws them and packs `archive/pc/mod/breach-solver-ui.archive` (git-ignored,
+like the DLL) with WolvenKit.CLI (9.1.1 tested):
+
+```powershell
+$env:WOLVENKIT_CLI = '<path>\WolvenKit.CLI.exe'; mods/breach-solver/assets/build.ps1
+```
+
+The archive holds `breach_solver\ui\breach_solver_ui.xbm` (512 x 512, uncompressed, with mips, UI texture group) and
+`breach_solver\ui\breach_solver_ui.inkatlas` (one part per image, the same texture in all three resolution slots).
 
 ### Building the native plugin
 

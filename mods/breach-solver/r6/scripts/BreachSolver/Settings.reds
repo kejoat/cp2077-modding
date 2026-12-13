@@ -93,23 +93,35 @@ public class Settings {
   @runtimeProperty("ModSettings.description", "One line such as \"5 picks, 3/3 daemons\".")
   public let showSummary: Bool = true;
 
+  // 0.2.9: a percentage (new field; the old "numberSize" font size is no longer read).
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Number size")
-  @runtimeProperty("ModSettings.description", "Font size of the order numbers in the bottom-right corner of each route cell.")
-  @runtimeProperty("ModSettings.min", "24")
-  @runtimeProperty("ModSettings.max", "96")
-  @runtimeProperty("ModSettings.step", "4")
-  public let numberSize: Int32 = 36;
+  @runtimeProperty("ModSettings.description", "Size of the order numbers in the bottom-right corner of each route cell, in percent (100 = font size 30). Large numbers move outwards so they never cover the hex code.")
+  @runtimeProperty("ModSettings.min", "50")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "10")
+  public let numberScale: Int32 = 100;
+
+  // 0.2.9: the frame is an image with a fixed stroke, so its thickness is no
+  // longer a setting; its size is.
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Frame size")
+  @runtimeProperty("ModSettings.description", "Size of the angular frame around route cells, in percent of the cell. The frame stays centred on the cell; the arrows start and end on its edge.")
+  @runtimeProperty("ModSettings.min", "70")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "2")
+  public let frameSize: Int32 = 88;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
-  @runtimeProperty("ModSettings.displayName", "Frame thickness")
-  @runtimeProperty("ModSettings.description", "Thickness of the angular frame around route cells and of the connecting arrows.")
+  @runtimeProperty("ModSettings.displayName", "Line thickness")
+  @runtimeProperty("ModSettings.description", "Thickness of the line from each route cell to the next. The arrowhead and the dot grow with it.")
   @runtimeProperty("ModSettings.min", "1")
-  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
-  public let frameThickness: Int32 = 4;
+  public let lineThickness: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
@@ -126,7 +138,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Show arrows")
-  @runtimeProperty("ModSettings.description", "A solid line with an arrowhead from each route cell to the next, in the highlight color. Its thickness follows the frame thickness.")
+  @runtimeProperty("ModSettings.description", "A solid line with an arrowhead from each route cell to the next, in the highlight color. Its thickness is the line thickness.")
   public let showArrows: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")

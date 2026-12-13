@@ -2,6 +2,29 @@
 
 # Changelog
 
+## 0.2.9 (unreleased)
+
+Owner feedback on 0.2.8 (issue #2): frames looked off-centre, frame ends stuck out at a corner, the fill was too
+strong, and the order numbers collided with the hex codes. The overlay is now drawn from the mod's own images, as in
+the mockup. Compile-checked (redscript 0.5.32 and 1.0.5), not yet tested in the game.
+
+- **Own images:** new `archive/pc/mod/breach-solver-ui.archive` with the atlas `breach_solver\ui\breach_solver_ui`
+  (parts `cell_frame`, `cell_fill`, `arrow_head`, `line_dot`; white shapes tinted with the highlight color). Sources
+  and generator in `assets/` (`make_assets.py`), packed by `assets/build.ps1` with WolvenKit.CLI. No ArchiveXL needed.
+- **Frame centred on the cell:** image anchored at the cell centre, sized from the measured 128-unit pitch, so it
+  encloses the hex code symmetrically; one image, so no ends stick out. Cut corners top right and bottom left with
+  thin accents inside them.
+- **Fill** at opacity 0.18 (its own image).
+- **Order number** small in the bottom-right corner, placed so its glyphs never come within 3 units of the hex code;
+  font size 30 at 100 %.
+- **Arrows:** a solid line from a diamond dot on the source frame edge to a filled arrowhead touching the target frame
+  edge (inside the target between neighbouring cells).
+- **Settings:** "Number size" is now a percentage (50-200 %, default 100 % = font size 30). "Frame thickness" is
+  replaced by "Frame size" (70-100 % of the cell, default 88 %) and "Line thickness" (1-6, default 2), because the
+  frame's stroke is part of the image. Values stored for the old settings are not carried over.
+- **Fallback:** if the atlas does not load (archive missing), the mod logs "overlay atlas ... not found" and draws the
+  0.2.8 frames instead, in the new geometry.
+
 ## 0.2.8 (unreleased)
 
 Owner request (issue #2): restyle the overlay after a mockup, a ding per pick, no lock-on pulse. Scripts only;
