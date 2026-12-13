@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.3.3 (unreleased)
+
+Owner report (issue #14): dragging the volume works, but only with the mouse well left of the slider (near the
+CHOOMBOX title), on a 5120x2160 (21:9) display. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet
+tested in the game.
+
+- Cause (assumed, logged for confirmation): the mapping from the mouse's screen position to the slider ignores the
+  side bars of a screen wider than 16:9 (the menus are laid out in a 16:9 area; 640 px on each side at 5120x2160).
+- Fix for both sliders (volume and track bar): at the press (the game's hit test is on the slider), the mod tries
+  the plain mapping and one shifted by the side-bar width (from the game's resolution setting) and takes the one that
+  lands on the bar. If neither does, the offset to the knob is measured, so the knob does not jump and then follows
+  the mouse 1:1. The debug log writes both mappings at every press.
+
 ## 0.3.2 (unreleased)
 
 Owner feedback on the 0.3.x menu. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the

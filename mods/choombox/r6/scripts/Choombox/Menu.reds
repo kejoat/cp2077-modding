@@ -318,6 +318,15 @@ public class CBXSlider extends IScriptable {
   public let knobWidth: Float;
   public let fraction: Float;
   public let valueText: String;
+  // 0.3.3: correction for screen-to-local mapping errors (owner report: on a
+  // 21:9 screen the mouse had to be about a side bar's width left of the
+  // slider). Set at the press, used for the whole drag.
+  public let dragOffset: Float;
+  // Side-bar width of a screen wider than 16:9 (screen pixels), from the
+  // display resolution; whether the press chose the shifted mapping.
+  public let screenShift: Float;
+  public let useShift: Bool;
+  public let lastPressLog: String;
 
   public func SetFraction(f: Float) {
     let v: Float = MinF(MaxF(f, 0.0), 1.0);
@@ -339,8 +348,35 @@ public class CBXSlider extends IScriptable {
 
   // Share of the bar under a screen position (knob centre on the cursor).
   public func FractionAt(screen: Vector2) -> Float {
-    let local: Vector2 = WidgetUtils.GlobalToLocal(this.area, screen);
-    return CBXRadioLogic.BarFraction(local.X - this.knobWidth * 0.5, this.width - this.knobWidth);
+    return CBXRadioLogic.BarFraction(this.LocalX(screen, this.useShift) - this.dragOffset - this.knobWidth * 0.5,
+      this.width - this.knobWidth);
+  }
+
+  private func LocalX(screen: Vector2, shifted: Bool) -> Float {
+    let p: Vector2 = screen;
+    if shifted {
+      p.X = p.X - this.screenShift;
+    }
+    let local: Vector2 = WidgetUtils.GlobalToLocal(this.area, p);
+    return local.X;
+  }
+
+  // Press on the slider (the game's hit test says the cursor is on it): if
+  // the mapped position lies on the bar it is used as is (a click jumps
+  // there); otherwise the mapping is shifted (e.g. a wide screen's side bars)
+  // and the offset is measured so the knob stays put and then follows the
+  // mouse 1:1. Returns the fraction to show at the press.
+  public func BeginDrag(screen: Vector2) -> Float {
+    let rawX: Float = this.LocalX(screen, false);
+    let shiftedX: Float = this.LocalX(screen, true);
+    this.useShift = CBXRadioLogic.UseShiftedMapping(rawX, shiftedX, this.width, this.screenShift);
+    let localX: Float = this.useShift ? shiftedX : rawX;
+    this.dragOffset = CBXRadioLogic.DragOffset(localX, this.width, this.fraction, this.knobWidth);
+    this.lastPressLog = "screen x " + FloatToString(screen.X) + ", local raw " + FloatToString(rawX) + ", shifted "
+      + FloatToString(shiftedX) + " (side bar " + FloatToString(this.screenShift) + "), bar width "
+      + FloatToString(this.width) + ", shifted mapping " + BoolToString(this.useShift) + ", offset "
+      + FloatToString(this.dragOffset);
+    return this.FractionAt(screen);
   }
 }
 
@@ -735,9 +771,28 @@ public class CBXMenu extends InGamePopup {
   }
 
   // Settings slider: frame, thin line, filled part, knob with value text.
+  // Side-bar width (screen pixels) of a display wider than 16:9, from the
+  // game's resolution setting ("5120x2160"); 0 if unknown (0.3.3).
+  private func ScreenSideBar() -> Float {
+    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGame());
+    if !IsDefined(settings) || !settings.HasVar(n"/video/display", n"Resolution") {
+      return 0.0;
+    }
+    let v: ref<ConfigVarListString> = settings.GetVar(n"/video/display", n"Resolution") as ConfigVarListString;
+    if !IsDefined(v) {
+      return 0.0;
+    }
+    let parts: array<String> = StrSplit(v.GetValue(), "x");
+    if ArraySize(parts) != 2 {
+      return 0.0;
+    }
+    return CBXRadioLogic.SideBar(StringToFloat(parts[0]), StringToFloat(parts[1]));
+  }
+
   private func MakeSlider(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, w: Float, h: Float,
     knobW: Float) -> ref<CBXSlider> {
     let s: ref<CBXSlider> = new CBXSlider();
+    s.screenShift = this.ScreenSideBar();
     let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, w, h);
     CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, w, 4.0, CBXUI.Red(), 0.15);
     s.fill = CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, 0.0, 4.0, CBXUI.Blue(), 0.8);
@@ -1149,15 +1204,17 @@ public class CBXMenu extends InGamePopup {
     if action == 50 && this.m_volAvailable {
       this.m_drag = 1;
       this.HookDrag();
-      this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.FractionAt(evt.GetScreenSpacePosition()), this.m_volStep,
+      this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.BeginDrag(evt.GetScreenSpacePosition()), this.m_volStep,
         this.m_volMin, this.m_volMax), false);
+      CBXDebug(this.m_service.GetSettings(), "drag: volume press, " + this.m_vol.lastPressLog);
     } else if action == 60 {
       let local: Vector2 = WidgetUtils.GlobalToLocal(this.m_scroll.button.root, evt.GetScreenSpacePosition());
       this.m_scrollPressY = local.Y;
     } else if action == 51 && this.m_trackShown == 2 {
       this.m_drag = 2;
       this.HookDrag();
-      this.TrackDragTo(this.m_track.FractionAt(evt.GetScreenSpacePosition()));
+      this.TrackDragTo(this.m_track.BeginDrag(evt.GetScreenSpacePosition()));
+      CBXDebug(this.m_service.GetSettings(), "drag: track press, " + this.m_track.lastPressLog);
     }
   }
 

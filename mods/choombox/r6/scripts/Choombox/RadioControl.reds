@@ -27,6 +27,44 @@ public abstract class CBXRadioLogic {
 
   // Slider position (0.3.0): the share 0..1 of the bar left of the cursor,
   // localX in the bar's local space (0 = left edge), clamped.
+  // 0.3.3: offset between the mapped press position and the bar. 0 when the
+  // press maps onto the bar; otherwise the distance to the knob centre, so
+  // the knob does not jump and the drag follows the mouse 1:1.
+  public static func DragOffset(localX: Float, width: Float, fraction: Float, knobWidth: Float) -> Float {
+    if localX >= 0.0 && localX <= width {
+      return 0.0;
+    }
+    let knobCentre: Float = MinF(MaxF(fraction, 0.0), 1.0) * (width - knobWidth) + knobWidth * 0.5;
+    return localX - knobCentre;
+  }
+
+  // Which mapping to trust at a press on the bar (the game's hit test says
+  // the cursor is on it): the one that lands on the bar; both or neither:
+  // the shifted one when the screen is wider than 16:9 (owner report 0.3.3).
+  public static func UseShiftedMapping(rawX: Float, shiftedX: Float, width: Float, shift: Float) -> Bool {
+    if shift <= 0.0 {
+      return false;
+    }
+    let rawOn: Bool = rawX >= 0.0 && rawX <= width;
+    let shiftedOn: Bool = shiftedX >= 0.0 && shiftedX <= width;
+    if rawOn && !shiftedOn {
+      return false;
+    }
+    return true;
+  }
+
+  // Side-bar width in screen pixels of a resolution wider than 16:9.
+  public static func SideBar(screenW: Float, screenH: Float) -> Float {
+    if screenW <= 0.0 || screenH <= 0.0 {
+      return 0.0;
+    }
+    let w169: Float = screenH * 16.0 / 9.0;
+    if screenW <= w169 + 1.0 {
+      return 0.0;
+    }
+    return (screenW - w169) * 0.5;
+  }
+
   public static func BarFraction(localX: Float, width: Float) -> Float {
     if width <= 0.0 || localX <= 0.0 {
       return 0.0;

@@ -7,7 +7,7 @@ stations by weight, skip songs with a key, and mute news, ads and DJ talk. It wo
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.3, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test).

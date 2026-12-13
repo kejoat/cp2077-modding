@@ -639,3 +639,34 @@ class RepoRuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SliderMapping(unittest.TestCase):
+    """0.3.3: the volume drag area was shifted on a 21:9 screen (owner report)."""
+
+    def test_side_bar(self):
+        self.assertEqual(R.side_bar(5120, 2160), 640.0)
+        self.assertEqual(R.side_bar(3840, 2160), 0.0)
+        self.assertEqual(R.side_bar(1920, 1200), 0.0)
+        self.assertEqual(R.side_bar(0, 0), 0.0)
+
+    def test_mapping_choice(self):
+        self.assertFalse(R.use_shifted(200.0, 900.0, 430.0, 0.0))     # 16:9: never shifted
+        self.assertFalse(R.use_shifted(200.0, -440.0, 430.0, 640.0))  # only raw lands on the bar
+        self.assertTrue(R.use_shifted(900.0, 260.0, 430.0, 640.0))    # only shifted lands on it
+        self.assertTrue(R.use_shifted(1500.0, 860.0, 430.0, 640.0))   # neither: shifted + offset
+
+    def test_offset_keeps_the_knob(self):
+        self.assertEqual(R.drag_offset(200.0, 430.0, 0.5, 110.0), 0.0)
+        off = R.drag_offset(900.0, 430.0, 0.5, 110.0)
+        self.assertAlmostEqual(R.bar_fraction(900.0 - off - 55.0, 430.0 - 110.0), 0.5)
+
+    def test_script(self):
+        text = read_script("Menu.reds") + read_script("RadioControl.reds")
+        for needle in ("public static func SideBar(screenW: Float, screenH: Float) -> Float {",
+                       "public static func UseShiftedMapping(", "public static func DragOffset(",
+                       "this.m_vol.BeginDrag(evt.GetScreenSpacePosition())",
+                       "this.m_track.BeginDrag(evt.GetScreenSpacePosition())",
+                       'settings.GetVar(n"/video/display", n"Resolution") as ConfigVarListString'):
+            self.assertIn(needle, text)
+

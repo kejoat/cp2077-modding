@@ -257,6 +257,28 @@ def _idiv(a: int, b: int) -> int:
     return q if (a >= 0) == (b >= 0) else -q
 
 
+def side_bar(w: float, h: float) -> float:
+    if w <= 0.0 or h <= 0.0:
+        return 0.0
+    w169 = h * 16.0 / 9.0
+    return 0.0 if w <= w169 + 1.0 else (w - w169) * 0.5
+
+
+def use_shifted(raw_x: float, shifted_x: float, width: float, shift: float) -> bool:
+    if shift <= 0.0:
+        return False
+    raw_on = 0.0 <= raw_x <= width
+    shifted_on = 0.0 <= shifted_x <= width
+    return not (raw_on and not shifted_on)
+
+
+def drag_offset(local_x: float, width: float, fraction: float, knob: float) -> float:
+    if 0.0 <= local_x <= width:
+        return 0.0
+    centre = min(max(fraction, 0.0), 1.0) * (width - knob) + knob * 0.5
+    return local_x - centre
+
+
 def bar_fraction(local_x: float, width: float) -> float:
     if width <= 0.0 or local_x <= 0.0:
         return 0.0
