@@ -68,7 +68,7 @@ game; the 0.2.2 recipe changes are **not yet tested in the game**.
 | What | Minimum | Notes |
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 1.0.5 | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | RED4ext | 1.31.1 | Needed by TweakXL and Mod Settings |
 | TweakXL | 1.12.2 | **Required** for no broken loot, sell prices and the quest-tag fixes. Without it those features do nothing |
 | Mod Settings | 0.2.38 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.28.0+ |
