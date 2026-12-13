@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+"""Tests for the input trace (diagnostics mod): the pure logic in
+cpdiag_ref.py, plus consistency checks against the redscript sources, the
+Input Loader XML and the repository rules.
+
+Run from the mod folder:
+    python -I -m unittest discover -s tests
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import cpdiag_ref as R  # noqa: E402
+
+MOD = os.path.normpath(os.path.join(HERE, ".."))
+SCRIPTS = os.path.join(MOD, "r6", "scripts", "CPDiag")
+INPUT_XML = os.path.join(MOD, "r6", "input", "diagnostics.xml")
+
+
+def read_script(name: str) -> str:
+    with open(os.path.join(SCRIPTS, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class AxisCoalescing(unittest.TestCase):
+    def test_keyboard_press_release(self):
+        self.assertEqual(R.axis_event(0.0, 1.0), R.START)
+        self.assertEqual(R.axis_event(1.0, 1.0), R.NONE)
+        self.assertEqual(R.axis_event(1.0, 0.0), R.STOP)
+        self.assertEqual(R.axis_event(0.0, 0.0), R.NONE)
+
+    def test_reverse(self):
+        self.assertEqual(R.axis_event(1.0, -1.0), R.REVERSE)
+        self.assertEqual(R.axis_event(-0.5, 0.7), R.REVERSE)
+
+    def test_stick_noise_is_dropped(self):
+        # A stick pushed forward sends many slightly different values: only start and stop are logged.
+        values = [0.0, 0.05, 0.3, 0.6, 0.9, 1.0, 0.98, 1.0, 0.7, 0.4, 0.08, 0.0, 0.02]
+        events = [R.axis_event(a, b) for a, b in zip(values, values[1:])]
+        self.assertEqual([e for e in events if e != R.NONE], [R.START, R.STOP])
+
+    def test_deadzone_edges(self):
+        self.assertEqual(R.axis_event(0.0, 0.1), R.NONE)
+        self.assertEqual(R.axis_event(0.0, 0.1001), R.START)
+        self.assertEqual(R.axis_event(0.2, 0.1), R.STOP)
+
+    def test_held_axis_produces_bounded_lines(self):
+        # 10 s of a held key at 60 frames/s: one start line, one stop line.
+        values = [0.0] + [1.0] * 600 + [0.0]
+        lines = sum(1 for a, b in zip(values, values[1:]) if R.axis_event(a, b) != R.NONE)
+        self.assertEqual(lines, 2)
+
+
+class Stamina(unittest.TestCase):
+    def test_bands(self):
+        self.assertEqual(R.stamina_band(-1.0), 0)
+        self.assertEqual(R.stamina_band(0.0), 0)
+        self.assertEqual(R.stamina_band(0.01), 1)
+        self.assertEqual(R.stamina_band(9.99), 1)
+        self.assertEqual(R.stamina_band(10.0), 2)
+        self.assertEqual(R.stamina_band(99.9), 2)
+        self.assertEqual(R.stamina_band(100.0), 3)
+
+    def test_crossings_only(self):
+        # Draining from 100 to 0 and refilling: one line per crossing of 100 %, 10 % and 0 %.
+        values = [100.0 - i * 0.5 for i in range(201)] + [i * 0.5 for i in range(201)]
+        bands = [R.stamina_band(v) for v in values]
+        changes = sum(1 for a, b in zip(bands, bands[1:]) if a != b)
+        self.assertEqual(changes, 6)
+
+
+class RateLimit(unittest.TestCase):
+    def test_window(self):
+        r = R.Rate()
+        self.assertEqual(r.roll(10.0), 0)
+        allowed = [r.allow(3) for _ in range(5)]
+        self.assertEqual(allowed, [True, True, True, False, False])
+        self.assertEqual(r.roll(10.5), 0)          # same window
+        self.assertFalse(r.allow(3))
+        self.assertEqual(r.roll(11.0), 3)          # new window reports the dropped lines once
+        self.assertEqual(r.roll(11.1), 0)
+        self.assertTrue(r.allow(3))
+
+    def test_time_going_backwards_starts_a_window(self):
+        r = R.Rate()
+        r.roll(50.0)
+        for _ in range(5):
+            r.allow(2)
+        self.assertEqual(r.roll(1.0), 3)           # new session: engine time restarted
+
+
+class RingBuffer(unittest.TestCase):
+    def test_since_in_order(self):
+        ring = R.Ring(4)
+        for i in range(3):
+            ring.push(float(i), f"e{i}")
+        self.assertEqual(ring.since(1.0), [(1.0, "e1"), (2.0, "e2")])
+
+    def test_overwrites_oldest(self):
+        ring = R.Ring(4)
+        for i in range(10):
+            ring.push(float(i), f"e{i}")
+        self.assertEqual(ring.count, 4)
+        self.assertEqual([t for t, _ in ring.since(-1.0)], [6.0, 7.0, 8.0, 9.0])
+
+    def test_clear_and_capacity_floor(self):
+        ring = R.Ring(0)
+        self.assertEqual(ring.capacity, 1)
+        ring.push(1.0, "a")
+        ring.push(2.0, "b")
+        self.assertEqual(ring.since(0.0), [(2.0, "b")])
+        ring.clear()
+        self.assertEqual(ring.since(0.0), [])
+
+    def test_mark_window(self):
+        ring = R.Ring(R.RING_CAPACITY)
+        for i in range(1000):
+            ring.push(i * 0.1, f"e{i}")
+        now = 99.9
+        last5 = ring.since(now - 5.0)
+        self.assertEqual(len(last5), 51)
+        self.assertLessEqual(len(ring.since(-1.0)), R.RING_CAPACITY)
+
+
+class ReferenceMatchesRedscript(unittest.TestCase):
+    def test_constants(self):
+        text = read_script("Logic.reds")
+        self.assertRegex(text, r"func AxisDeadzone\(\) -> Float \{\s*return 0\.1;")
+        self.assertRegex(text, r"func MaxLinesPerSecond\(\) -> Int32 \{\s*return 40;")
+        self.assertRegex(text, r"func RingCapacity\(\) -> Int32 \{\s*return 256;")
+        self.assertRegex(text, r"func MarkCooldown\(\) -> Float \{\s*return 1\.0;")
+        self.assertRegex(text, r"func PollInterval\(\) -> Float \{\s*return 0\.25;")
+        self.assertIn("percent < 10.0", text)
+        self.assertIn("percent < 100.0", text)
+        self.assertIn("AbsF(prev - value) > 0.01", text)
+        self.assertEqual(R.AXIS_DEADZONE, 0.1)
+        self.assertEqual(R.MAX_LINES_PER_SECOND, 40)
+        self.assertEqual(R.RING_CAPACITY, 256)
+
+
+class SafetyRules(unittest.TestCase):
+    """Issue #20 / #22 lessons: no settings writes, bounded work, everything unregistered."""
+
+    def test_no_settings_writes(self):
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            for banned in ("AcceptChanges(", ".SetValue(", "RestoreDefaults(", "RejectChanges(", "RequestSaveUserSettings("):
+                self.assertFalse(banned in text, (name, banned))
+
+    def test_never_consumes_input(self):
+        text = read_script("System.reds")
+        for banned in ("ListenerActionConsumer.Consume", "ConsumeSingleAction", "AxisWaitForZero", "DontSendReleaseEvent"):
+            self.assertNotIn(banned, text)
+
+    def test_every_registration_is_undone(self):
+        text = read_script("System.reds")
+        start = text[text.index("private func Start()"):text.index("private func Stop(")]
+        stop = text[text.index("private func Stop("):text.index("// ------------------------------------------------------------ events")]
+        reg_int = re.findall(r"RegisterListenerInt\(([\w.]+)", start)
+        reg_bool = re.findall(r"RegisterListenerBool\(([\w.]+)", start)
+        unreg_int = re.findall(r"UnregisterListenerInt\(([\w.]+)", stop)
+        unreg_bool = re.findall(r"UnregisterListenerBool\(([\w.]+)", stop)
+        self.assertEqual(sorted(reg_int), sorted(unreg_int))
+        self.assertEqual(sorted(reg_bool), sorted(unreg_bool))
+        self.assertIn("RegisterInputListener(", start)
+        self.assertIn("UnregisterInputListener(this.m_input)", stop)
+        self.assertIn("RequestRegisteringListener(", start)
+        self.assertIn("RequestUnregisteringListener(", stop)
+        # The poll chain ends with the generation bump in Stop.
+        self.assertIn("this.m_pollGeneration += 1;", stop)
+
+    def test_only_in_world(self):
+        hooks = read_script("Hooks.reds")
+        self.assertIn("OnMakePlayerVisibleAfterSpawn", hooks)
+        self.assertIn("OnDetach", hooks)
+        system = read_script("System.reds")
+        # Start needs the player from the player-ready hook; the system never starts in OnAttach.
+        attach = system[system.index("public func OnAttach()"):system.index("public func OnDetach()")]
+        self.assertNotIn("Start()", attach)
+
+    def test_loops_are_bounded(self):
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            for m in re.finditer(r"^\s*while ([^{]+)\{", text, re.MULTILINE):
+                cond = m.group(1)
+                self.assertRegex(cond, r"<\s*this\.m_count|<\s*ArraySize", (name, cond))
+
+
+class InputXml(unittest.TestCase):
+    def test_mark_action(self):
+        root = ET.parse(INPUT_XML).getroot()
+        ctx = root.find("context")
+        self.assertEqual(ctx.get("name"), "UIExploration")
+        self.assertEqual(ctx.get("append"), "true")
+        action = ctx.find("action")
+        self.assertEqual(action.get("name"), "CPDiagMark")
+        mapping = root.find("mapping")
+        self.assertEqual(mapping.get("name"), action.get("map"))
+        button = mapping.find("button")
+        self.assertEqual(button.get("overridableUI"), "cpDiagMarkKey")
+        # F9 is the game's quick load: never the default.
+        self.assertNotEqual(button.get("id"), "IK_F9")
+        settings = read_script("Settings.reds")
+        self.assertIn("public let cpDiagMarkKey: EInputKey = EInputKey." + button.get("id") + ";", settings)
+        self.assertIn('n"CPDiagMark"', read_script("System.reds"))
+
+    def test_trace_defaults_off(self):
+        self.assertIn("public let inputTrace: Bool = false;", read_script("Settings.reds"))
+
+
+class RepositoryRules(unittest.TestCase):
+    def test_headers(self):
+        for name in os.listdir(SCRIPTS):
+            text = read_script(name)
+            self.assertTrue(text.startswith("// SPDX-License-Identifier: AGPL-3.0-or-later\n"
+                                            "// Copyright (C) 2026 Johannes Skalla\n"), name)
+        with open(INPUT_XML, encoding="utf-8") as fh:
+            self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", fh.read())
+
+    def test_no_continue(self):
+        for name in os.listdir(SCRIPTS):
+            self.assertNotRegex(read_script(name), r"\bcontinue;", name)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Johannes Skalla -->
+<!--
+  Diagnostics: the mark key of the input trace, loaded by Input Loader
+  (r6/input/*.xml). Appended to UIExploration, which the game includes on foot
+  (Exploration) and in the vehicle contexts, so it works while walking and
+  driving. Rebind it in Mod Settings (field cpDiagMarkKey, matched through
+  overridableUI). Default F11: F9 is the game's quick load. Keyboard only.
+  The trace only listens for it while Input trace is on.
+-->
+<bindings>
+  <context name="UIExploration" append="true">
+    <action name="CPDiagMark" map="CPDiagMark_Button" />
+  </context>
+  <mapping name="CPDiagMark_Button" type="Button">
+    <button id="IK_F11" overridableUI="cpDiagMarkKey" />
+  </mapping>
+</bindings>

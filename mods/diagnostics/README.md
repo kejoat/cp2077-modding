@@ -1,0 +1,88 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Diagnostics
+
+A debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
+behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
+the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing.
+
+Status: **0.1.0, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+1.0.5). **Not yet tested in the game.**
+
+## What the trace records
+
+Only while **Input trace** is on and you are in the game world (not in the main menu, not on a loading screen):
+
+- **Movement input:** the movement axes (`MoveX`, `MoveY`) when they start, stop or reverse (not every tick), and the
+  buttons `Forward`, `Back`, `Left`, `Right`, `Sprint`, `ToggleSprint`, `ToggleWalk`, `Crouch`, `ToggleCrouch`,
+  `Jump`, `Dodge` (press, release, hold), plus `HolsterWeapon` (the game also uses that press to show or hide the HUD
+  stamina bar).
+- **Menus and popups:** `UI_System.IsInMenu`, popup shown / modal, the radio popup, the radial menu and the quickhack
+  panel.
+- **Locomotion:** the player state machine values Locomotion, LocomotionDetailed, HighLevel, SceneTier, Vehicle,
+  Stamina (rested / exhausted), TimeDilation and IsMovingHorizontally, with their names.
+- **Status effects** applied to and removed from V (record name and type).
+- **Time dilation** (slow motion, pauses), checked four times a second and logged when it changes.
+- **Stamina** when the pool crosses 0 %, 10 % and 100 %.
+- **Mod Settings broadcasts:** every time any mod saves Mod Settings, every mod's settings code runs again. The trace
+  logs it, and mods of this repository add a note when they change something in the game then (for example
+  Netwatch Bypass's god mode).
+
+Each line has the engine time (`[t=...]`) and, with the log plugin, the wall-clock time.
+
+**Mark key** (default **F11**, rebindable): press it right after the problem happened. The log gets
+`=== MARK ===` and a copy of the events of the last 5 seconds (1 to 30 in the settings), so the moment is easy to
+find. F9 is not used because it is the game's quick load.
+
+Limits: at most 40 lines per second are written (the rest is counted in one line and still shown by a mark), the
+mark buffer holds 256 events, and nothing in the game is changed or consumed: the trace only listens.
+
+## Requirements
+
+| What | Minimum | Notes |
+| --- | --- | --- |
+| Cyberpunk 2077 | 2.51 | Tested against the 2.51 scripts, with or without Phantom Liberty |
+| RED4ext | 1.31.1 | Needed by Mod Settings, Input Loader and the log plugin |
+| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Codeware and Mod Settings still need 0.5.32 in the game |
+| Mod Settings | 0.2.38 | Settings page. Without it the trace stays off. Needs ArchiveXL 1.28.0+ |
+| Input Loader | 0.2.6 | **Optional.** Only for the mark key |
+| BreachSolverNative plugin | 0.2.3 | From this repository's [breach-solver](../breach-solver/) mod. Writes the log file; without it the lines only go to the game's FTLog, which has no file on 2.51 |
+
+Codeware and Cyber Engine Tweaks are not needed.
+
+## Install
+
+1. Install RED4ext, redscript, Mod Settings (with ArchiveXL), Input Loader for the mark key, and the breach-solver
+   mod's native plugin for the log file.
+2. Copy the mod's `r6` folder into the game folder, so the files end up in:
+   - `<game folder>/r6/scripts/CPDiag/` (scripts)
+   - `<game folder>/r6/input/diagnostics.xml` (mark key, used by Input Loader)
+
+   With Vortex, use "install from file" on a release zip instead.
+3. Start the game, load a save and switch on Mods > Diagnostics > Input trace.
+
+## How to use it
+
+1. Switch **Input trace** on (any save; nothing is stored in the save).
+2. Play until the problem happens, then press the **mark key** at once.
+3. Switch the trace off again when done.
+4. The log is `<game folder>/red4ext/logs/cp2077-modding/diagnostics.log` (above about 1 MB the plugin moves it to
+   `diagnostics.old.log`). Look for `=== MARK ===`; the lines before it, and the copy below it, show what happened.
+
+## Uninstall
+
+Delete `<game folder>/r6/scripts/CPDiag/` and `<game folder>/r6/input/diagnostics.xml`. The mod stores nothing in
+saves; its only setting is in Mod Settings' own file.
+
+## Development
+
+Pure logic (axis coalescing, stamina thresholds, rate limit, ring buffer) is mirrored in `tests/cpdiag_ref.py`. Run
+the tests from this folder:
+
+```
+python -I -m unittest discover -s tests
+```
+
+## License
+
+AGPL-3.0-or-later, see the repository's [LICENSE](../../LICENSE).
