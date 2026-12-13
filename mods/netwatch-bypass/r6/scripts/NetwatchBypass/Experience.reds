@@ -94,4 +94,5 @@ public func NWBXPStepFor(s: ref<NWBSettings>, type: gamedataProficiencyType) -> 
     default:
       return -1;
   }
+  return -1; // not reached; keeps the compiler's return-path check quiet
 }
