@@ -1135,13 +1135,20 @@ class CheatRecipes(unittest.TestCase):
         with open(os.path.join(MOD, "data", "recipes.csv"), encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
         types = {"Gad_Grenade", "Con_Inhaler", "Con_Injector", "Con_LongLasting"}
-        want = sorted({r["target"] for r in rows if r["item_type"] in types
-                       and r["category"] in ("grenade", "consumable")
-                       and r["obtainable"] not in ("debug-only", "quest-only")})
+        base = [r for r in rows if r["item_type"] in types and r["category"] in ("grenade", "consumable")
+                and r["obtainable"] not in ("debug-only", "quest-only")]
+        want = sorted({r["target"] for r in base if r["obtainable_040"].strip()})
+        drop = sorted({r["target"] for r in base if not r["obtainable_040"].strip()})
         with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
             src = f.read()
-        got = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', src)
+        teach = src[src.index("LACCheatRecipeTargets()"):src.index("LACCheatDeprecatedTargets()")]
+        hide = src[src.index("LACCheatDeprecatedTargets()"):]
+        got = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', teach)
+        gone = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', hide)
         self.assertEqual(got, want)
+        self.assertEqual(gone, drop)
+        self.assertIn("Items.OxyBooster", gone)  # 0.4.8: 1.x leftover, owner report
+        self.assertNotIn("Items.OxyBooster", got)
         self.assertTrue(any("FirstAidWhiff" in t for t in got))  # MaxDoc
         self.assertTrue(any("BonesMcCoy" in t for t in got))  # Bounce Back
 

@@ -5,8 +5,9 @@
 // recipes" teaches every healing item (MaxDoc, Bounce Back, health booster)
 // and grenade recipe once per save load or settings change. Generated from
 // data/recipes.csv: item types Gad_Grenade, Con_Inhaler, Con_Injector,
-// Con_LongLasting, categories grenade/consumable, without debug-only and
-// quest-only records (tests/test_data.py checks the list). Targets without
+// Con_LongLasting, categories grenade/consumable, only targets obtainable in
+// the 0.4.0 economy (column obtainable_040; 0.4.8: 0.4.7 also taught 1.x
+// leftovers such as the Oxy Booster) (tests/test_data.py checks both lists). Targets without
 // crafting data at run time (e.g. a Plus quality when TweakXL is missing)
 // are skipped.
 
@@ -14,7 +15,6 @@ module LootAndCrafting
 
 public func LACCheatRecipeTargets() -> array<TweakDBID> {
   let out: array<TweakDBID>;
-  ArrayPush(out, t"Items.BonesMcCoy70V0");
   ArrayPush(out, t"Items.BonesMcCoy70V1");
   ArrayPush(out, t"Items.BonesMcCoy70V2");
   ArrayPush(out, t"Items.BonesMcCoy70VEpic");
@@ -23,9 +23,7 @@ public func LACCheatRecipeTargets() -> array<TweakDBID> {
   ArrayPush(out, t"Items.BonesMcCoy70VRarePlus");
   ArrayPush(out, t"Items.BonesMcCoy70VUncommon");
   ArrayPush(out, t"Items.BonesMcCoy70VUncommonPlus");
-  ArrayPush(out, t"Items.CarryCapacityBooster");
   ArrayPush(out, t"Items.CuttingGrenadeLegendaryPlus");
-  ArrayPush(out, t"Items.FirstAidWhiffV0");
   ArrayPush(out, t"Items.FirstAidWhiffV1");
   ArrayPush(out, t"Items.FirstAidWhiffV2");
   ArrayPush(out, t"Items.FirstAidWhiffVEpic");
@@ -40,15 +38,12 @@ public func LACCheatRecipeTargets() -> array<TweakDBID> {
   ArrayPush(out, t"Items.GrenadeBiohazardLegendaryPlus");
   ArrayPush(out, t"Items.GrenadeBiohazardRarePlus");
   ArrayPush(out, t"Items.GrenadeBiohazardRegular");
-  ArrayPush(out, t"Items.GrenadeBiohazardRegularHack");
-  ArrayPush(out, t"Items.GrenadeBiohazardRegular_VeryHard");
   ArrayPush(out, t"Items.GrenadeCuttingRegular");
   ArrayPush(out, t"Items.GrenadeEMPEpicPlus");
   ArrayPush(out, t"Items.GrenadeEMPLegendary");
   ArrayPush(out, t"Items.GrenadeEMPLegendaryPlus");
   ArrayPush(out, t"Items.GrenadeEMPRare");
   ArrayPush(out, t"Items.GrenadeEMPRarePlus");
-  ArrayPush(out, t"Items.GrenadeEMPRegular");
   ArrayPush(out, t"Items.GrenadeEMPSticky");
   ArrayPush(out, t"Items.GrenadeEMPUncommon");
   ArrayPush(out, t"Items.GrenadeEMPUncommonPlus");
@@ -69,8 +64,6 @@ public func LACCheatRecipeTargets() -> array<TweakDBID> {
   ArrayPush(out, t"Items.GrenadeIncendiaryLegendaryPlus");
   ArrayPush(out, t"Items.GrenadeIncendiaryRare");
   ArrayPush(out, t"Items.GrenadeIncendiaryRegular");
-  ArrayPush(out, t"Items.GrenadeIncendiaryRegularHack");
-  ArrayPush(out, t"Items.GrenadeIncendiaryRegular_VeryHard");
   ArrayPush(out, t"Items.GrenadeIncendiarySticky");
   ArrayPush(out, t"Items.GrenadeReconEpicPlus");
   ArrayPush(out, t"Items.GrenadeReconLegendary");
@@ -78,7 +71,6 @@ public func LACCheatRecipeTargets() -> array<TweakDBID> {
   ArrayPush(out, t"Items.GrenadeReconRare");
   ArrayPush(out, t"Items.GrenadeReconRarePlus");
   ArrayPush(out, t"Items.GrenadeReconRegular");
-  ArrayPush(out, t"Items.GrenadeReconRegularHack");
   ArrayPush(out, t"Items.GrenadeReconSticky");
   ArrayPush(out, t"Items.GrenadeReconUncommonPlus");
   ArrayPush(out, t"Items.GrenadeSmokeEpic");
@@ -89,6 +81,22 @@ public func LACCheatRecipeTargets() -> array<TweakDBID> {
   ArrayPush(out, t"Items.GrenadeSmokeRarePlus");
   ArrayPush(out, t"Items.GrenadeSmokeRegular");
   ArrayPush(out, t"Items.GrenadeSmokeUncommonPlus");
+  return out;
+}
+
+// Recipes 0.4.7 taught by mistake (not obtainable: deprecated 1.x items and
+// qualities without a source). Hidden again if known; nothing is forgotten.
+public func LACCheatDeprecatedTargets() -> array<TweakDBID> {
+  let out: array<TweakDBID>;
+  ArrayPush(out, t"Items.BonesMcCoy70V0");
+  ArrayPush(out, t"Items.CarryCapacityBooster");
+  ArrayPush(out, t"Items.FirstAidWhiffV0");
+  ArrayPush(out, t"Items.GrenadeBiohazardRegularHack");
+  ArrayPush(out, t"Items.GrenadeBiohazardRegular_VeryHard");
+  ArrayPush(out, t"Items.GrenadeEMPRegular");
+  ArrayPush(out, t"Items.GrenadeIncendiaryRegularHack");
+  ArrayPush(out, t"Items.GrenadeIncendiaryRegular_VeryHard");
+  ArrayPush(out, t"Items.GrenadeReconRegularHack");
   ArrayPush(out, t"Items.HealthBooster");
   ArrayPush(out, t"Items.MemoryBooster");
   ArrayPush(out, t"Items.OxyBooster");
@@ -115,4 +123,27 @@ public func LACTeachCheatRecipes(game: GameInstance) -> Int32 {
     }
   }
   return added;
+}
+
+// Game thread (session scan, always). Hides the 0.4.7 mistakes again.
+public func LACHideDeprecatedCheatRecipes(game: GameInstance) -> Int32 {
+  let crafting: ref<CraftingSystem> = CraftingSystem.GetInstance(game);
+  if !IsDefined(crafting) {
+    return 0;
+  }
+  let book: ref<CraftBook> = crafting.GetPlayerCraftBook();
+  if !IsDefined(book) {
+    return 0;
+  }
+  let hidden: Int32 = 0;
+  for target in LACCheatDeprecatedTargets() {
+    if book.KnowsRecipe(target) {
+      let entry: ItemRecipe = book.GetRecipeData(target);
+      if !entry.isHidden {
+        book.HideRecipe(target, true);
+        hidden += 1;
+      }
+    }
+  }
+  return hidden;
 }

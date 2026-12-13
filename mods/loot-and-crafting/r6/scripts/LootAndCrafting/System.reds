@@ -118,7 +118,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.7 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.8 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -416,6 +416,10 @@ public class LACSystem extends ScriptableSystem {
     if s.learnAllHealingGrenadeRecipes {
       let taught: Int32 = LACTeachCheatRecipes(this.GetGameInstance());
       this.Debug("cheat: " + IntToString(taught) + " healing and grenade recipes learned");
+    }
+    let rehidden: Int32 = LACHideDeprecatedCheatRecipes(this.GetGameInstance());
+    if rehidden > 0 {
+      this.Debug("cheat cleanup: " + IntToString(rehidden) + " deprecated recipes hidden again");
     }
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.GetGameInstance());
     let list: array<wref<gameItemData>>;

@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.4.8 (unreleased)
+
+Owner report (issue #12): after the 0.4.7 cheat an "Oxy Booster" recipe showed up, a deprecated 1.x item (tags
+HideInUI / HideAtVendor, recipe in `deprecated_recipes.tweak`, no source in the game). Compile-checked (redscript
+0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- The cheat teaches only targets that are obtainable in the 0.4.0 economy (`data/recipes.csv` column
+  `obtainable_040`): 66 instead of 79.
+- The 13 recipes 0.4.7 taught by mistake (Oxy, Health, Stamina and Capacity Booster, RAM Jolt, MaxDoc Mk.1, Bounce
+  Back Mk.1, the old EMP grenade and qualities without a source) are hidden again after loading a save if known.
+  Display only: nothing is forgotten.
+
 ## 0.4.7 (unreleased)
 
 Owner request (issue #12): an old save knew no healing or grenade recipes, so MaxDoc and Bounce Back could not be

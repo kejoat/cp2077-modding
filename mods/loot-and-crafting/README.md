@@ -8,7 +8,7 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.4.7, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+Status: **0.4.8, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
 game; the 0.2.2 to 0.3.0 changes, the 0.4.0 progression package and the 0.4.x fixes are **not yet tested in the game**.
 [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
