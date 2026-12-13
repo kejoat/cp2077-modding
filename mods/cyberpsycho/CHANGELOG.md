@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.1.8 (unreleased)
+
+Settings for the full-screen effects of Overclock, Berserk and Sandevistan (issue #25, owner request: "too strong").
+Compile-checked (redscript 0.5.32: 0 errors, with and without Cyberware-EX; 1.0.5: only the 48 known errors in other
+frameworks) and unit-tested (120 tests); **not yet seen in the game**.
+
+- **New category "Screen effects"** with one setting per ability. The owner asked for a 0-100 % slider each; the game
+  does not allow that: none of the three effects has a strength value that a script (or anything short of edited
+  game files) can set. See DESIGN.md "Implementation notes (v0.1.8)". What the settings do instead:
+  - **Overclock screen effect:** Vanilla / **Short flash** (plays once when Overclock starts, about a second, then
+    fades) / **Off**. Overclock itself is unchanged.
+  - **Berserk screen effect:** the same three choices. Berserk itself is unchanged (also its short slow-down).
+  - **Sandevistan screen effect:** Vanilla / **Off**. The look is drawn by the game's renderer while the Sandevistan
+    slow motion runs; Off takes the Sandevistan's slow-motion reason off the TweakDB list that switches the look on.
+    Slow motion and all other Sandevistan effects stay. **Unverified:** whether the game reads that list each time
+    (then it works at once) or only at start (then only after a restart).
+- Defaults are Vanilla everywhere; with Vanilla nothing is changed and nothing is written.
+- Leaving Vanilla while Overclock or Berserk runs also ends the running overlay. Nothing is stored in the save; the
+  Sandevistan change lives in TweakDB only until the game is closed.
+
 ## 0.1.7 (unreleased)
 
 Real extra quickslots with a HUD row, higher slot maxima with a layout for them, and Berserk with firearms (issue

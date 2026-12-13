@@ -3,7 +3,8 @@
 //
 // Pure logic: no game state, no side effects. Mirrored line by line in
 // tests/cp_ref.py and unit-tested there (capacity math, slot lowering plan,
-// trigger hysteresis, quickslot cycling, per-item charges, face slot rules).
+// trigger hysteresis, quickslot cycling, per-item charges, face slot rules,
+// screen effect modes).
 // The screen layout's pure logic is in Layout.reds.
 
 module Cyberpsycho
@@ -245,6 +246,46 @@ public abstract class CPLogic {
       return true;
     }
     return allowed && isRanged && !noWeapons && !fists && !oneHandedBlock;
+  }
+
+  // ------------------------------------------------------------ Screen effects (v0.1.8)
+  // What a hook does with one effect it is about to start: 0 start it
+  // (vanilla), 1 start it and break its loop after ScreenFxShortSeconds (it
+  // plays once and fades), 2 do not start it. mode: CPScreenFx as Int32
+  // (0 Vanilla, 1 Short flash, 2 Off). Effects that are not the ability's
+  // screen effect always start.
+  public static func ScreenFxAction(mode: Int32, isAbilityScreenFx: Bool) -> Int32 {
+    if !isAbilityScreenFx || mode < 1 || mode > 2 {
+      return 0;
+    }
+    return mode;
+  }
+
+  // Real seconds from the start to the loop break of a short flash. Long
+  // enough that the effect instance exists and has reached its loop (0.11 s
+  // for Overclock, 0.54 s for Berserk), so the break is not lost.
+  public static func ScreenFxShortSeconds() -> Float {
+    return 1.0;
+  }
+
+  // A settings change away from Vanilla ends an overlay that is running.
+  public static func ScreenFxBreakRunning(mode: Int32, abilityActive: Bool) -> Bool {
+    return abilityActive && mode >= 1 && mode <= 2;
+  }
+
+  // Sandevistan (TweakDB list of time dilation reasons the renderer's effect
+  // follows): -1 wait (a time dilation runs; changing the list under a
+  // running effect could leave it on), 0 nothing to do, 1 write the
+  // placeholder (effect off), 2 write the original back (vanilla). With
+  // Vanilla set and the list untouched nothing is ever written.
+  public static func SandevistanFlatAction(off: Bool, listIsOurs: Bool, dilationActive: Bool) -> Int32 {
+    if Equals(off, listIsOurs) {
+      return 0;
+    }
+    if dilationActive {
+      return -1;
+    }
+    return off ? 1 : 2;
   }
 
   // ------------------------------------------------------------ Quickslots (v0.1.7)

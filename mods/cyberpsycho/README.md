@@ -13,7 +13,8 @@ body part's slot state, and no longer redoes its work when another mod saves its
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
 narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot; 0.1.7
 rebuilds the quickslots (own slots, HUD row, assigning in the inventory), raises four slot maxima and adds "Berserk:
-allow ranged weapons". 0.1.2 to 0.1.7 are **not yet tested in the game**.
+allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandevistan screen effects. 0.1.2 to 0.1.8
+are **not yet tested in the game**.
 
 ## Features
 
@@ -50,6 +51,9 @@ allow ranged weapons". 0.1.2 to 0.1.7 are **not yet tested in the game**.
   the bottom. A body part with more slots than its row holds continues in another row with the same label.
 - **Faceplate slot** (off by default): a second face slot for the Behavioral Imprint-synced Faceplate, without the
   quest that normally unlocks it. Slot 1 takes optics only, slot 2 the faceplate only.
+- **Screen effects** (0.1.8): the full-screen effects of Overclock and Berserk can be cut to a short flash at the
+  start or switched off; the Sandevistan look can be switched off. The abilities themselves stay unchanged. No
+  percentage slider: the game's effects have no strength value to scale.
 
 ## Requirements
 
@@ -266,6 +270,23 @@ the borrowed item for that moment.
 
 All triggers need the ability installed and ready, and never fire in vehicles, scenes or as Johnny.
 
+### Screen effects
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Overclock screen effect | Vanilla | Vanilla, **Short flash** (the purple overlay plays once when Overclock starts, about a second, then fades), **Off** (not shown). Overclock itself is unchanged |
+| Berserk screen effect | Vanilla | Vanilla, Short flash (one to two seconds at the start), Off. Berserk itself is unchanged |
+| Sandevistan screen effect | Vanilla | Vanilla or **Off**: the Sandevistan look that the game draws during its slow motion is switched off; slow motion and everything else stay |
+
+Why there is no 0-100 % slider: none of these effects has a strength value. Overclock and Berserk play fixed effect
+files of the game (no input parameter), and the Sandevistan look is built into the renderer (no script access). Short
+flash and Off are what a mod can do without shipping edited game files.
+
+Overclock and Berserk: the choice applies from the next activation; leaving Vanilla also ends an overlay that is
+running. Sandevistan: applied a moment after closing the menu, when no slow motion runs. **Not tested in the game
+yet**; if switching it shows no change, load a save or restart the game. Other slow-motion moments that use the
+Sandevistan look may lose it too. Nothing of this is stored in the save.
+
 ### Debug
 
 | Setting | Default | Meaning |
@@ -303,6 +324,9 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
   untested. With slot counts far above Cyberware-EX's maxima a body part may not fit anywhere; it then stays in one
   long row (the log says "CRAMMED").
 - **Faceplate slot:** the face's item list still shows optics and the faceplate together; each goes to its own slot.
+- **Screen effects:** no gradual strength (see Settings > Screen effects). The Sandevistan option changes a TweakDB
+  list that the game reads itself; whether it takes effect at once, after loading or only after a restart is not
+  verified, nor whether anything besides the look depends on that list.
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/cyberpsycho.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `cyberpsycho.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Cyberpsycho/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits

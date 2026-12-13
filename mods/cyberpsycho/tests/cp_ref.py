@@ -181,6 +181,32 @@ def berserk_ranged_weapon_ok(vanilla_ok: bool, allowed: bool, is_ranged: bool, n
     return allowed and is_ranged and not no_weapons and not fists and not one_handed_block
 
 
+# ---------------------------------------------------------------- screen effects (v0.1.8)
+SCREEN_FX_VANILLA, SCREEN_FX_SHORT, SCREEN_FX_OFF = 0, 1, 2
+
+
+def screen_fx_action(mode: int, is_ability_screen_fx: bool) -> int:
+    if not is_ability_screen_fx or mode < 1 or mode > 2:
+        return 0
+    return mode
+
+
+def screen_fx_short_seconds() -> float:
+    return 1.0
+
+
+def screen_fx_break_running(mode: int, ability_active: bool) -> bool:
+    return ability_active and 1 <= mode <= 2
+
+
+def sandevistan_flat_action(off: bool, list_is_ours: bool, dilation_active: bool) -> int:
+    if off == list_is_ours:
+        return 0
+    if dilation_active:
+        return -1
+    return 1 if off else 2
+
+
 # ---------------------------------------------------------------- quickslots (v0.1.7)
 def clamp_slot_count(n: int) -> int:
     return min(max(n, 1), 8)

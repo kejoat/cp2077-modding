@@ -41,6 +41,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_applyPending: Bool;
   // v0.1.6: last Cyberware screen layout written to the log.
   private let m_lastLayoutLog: String;
+  // v0.1.8: ability screen effects (Sandevistan list state).
+  private let m_screenFx: ref<CPScreenEffects>;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
     return GameInstance
@@ -54,8 +56,9 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_healing = new CPHealing();
     this.m_auto = new CPAuto();
     this.m_quick = new CPQuickslotState();
+    this.m_screenFx = new CPScreenEffects();
     CPRegisterChangeListener(this);
-    CPDebug(this.m_settings, "loaded v0.1.7 (session start)");
+    CPDebug(this.m_settings, "loaded v0.1.8 (session start)");
   }
 
   public func OnDetach() {
@@ -189,13 +192,14 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_slotsPending = true;
   }
 
-  // Capacity, quickslot listener and slots, healing charges. fromLoad: the
+  // Capacity, quickslot listener and slots, healing charges, screen effects. fromLoad: the
   // load path (a "Clear a slot" value left over is then only reset).
   private func ApplyGeneral(player: ref<PlayerPuppet>, fromLoad: Bool) {
     this.m_capacity.Apply(player, this.m_settings);
     this.UpdateQuickslots();
     this.m_quick.OnSettingsChanged(player, this.m_settings, fromLoad);
     this.m_healing.OnSettingsChanged(player, this.m_settings);
+    this.m_screenFx.OnSettingsChanged(player, this.m_settings);
   }
 
   // Deferred apply after a settings change of ours (from the tick).
@@ -270,6 +274,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_healing.Tick(player, this.m_settings, now, dt);
       this.m_auto.Tick(player, this.m_settings, now);
       this.m_quick.Tick(player, this, now, this.IsInMenu());
+      this.m_screenFx.Tick(player, this.m_settings);
     }
     this.ScheduleTick();
   }

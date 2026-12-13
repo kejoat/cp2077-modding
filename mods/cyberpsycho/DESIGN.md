@@ -186,6 +186,8 @@ Defaults are vanilla except where the owner's request implies otherwise (marked 
 | Auto Overclock | `overclockRamBelow` / `overclockRearmRamAbove` | int % | 0 .. 100 | 20 / 50 |
 | Auto Overclock | `overclockMinHealth` / `overclockCancelBelowHealth` | int % | 0 .. 100 | 60 / 25 |
 | Auto Overclock | `overclockMinInterval` / `overclockNotDuringBerserk` | float s / bool | 0 .. 120 | 15 / true |
+| Screen effects (v0.1.8) | `screenFxOverclock` / `screenFxBerserk` | enum {Vanilla, Short, Off} (no % possible, see v0.1.8 notes) | | Vanilla |
+| Screen effects (v0.1.8) | `screenFxSandevistan` | enum {Vanilla, Off} | | Vanilla |
 | Debug | `debugLog` | bool | | false |
 
 ## 6. Capacity coordination with Netwatch Bypass (#16)
@@ -765,3 +767,93 @@ Cyberware-EX), 111 Python tests; **not seen in the game**. Custom Quickslots (Ne
    integumentary and circulatory 7 at the bottom, meters moved out, nothing overlapping (`screen layout` log line).
 6. Berserk with the option on: the gun stays in hand, number keys switch firearms, healing items and grenades stay
    blocked; option off: vanilla behaviour.
+
+## Implementation notes (v0.1.8): screen effects of Overclock, Berserk, Sandevistan
+
+Issue #25, owner request 2026-12-13: the full-screen effects of the three abilities are too strong; wanted one
+0-100 % slider each (100 = vanilla, 0 = overlay off, gameplay unchanged). Researched in the REDmod tweak sources, the
+decompiled 2.51 scripts, the player entity (`base\characters\entities\player\player_ma_fpp.ent` / `_wa_`) and the
+effect files (WolvenKit CLI unbundle + `convert serialize`), and the strings of the game executable. Compile-checked
+(redscript 0.5.32: 0 errors with and without Cyberware-EX; 1.0.5: only the 48 known framework errors), 120 Python
+tests; **not seen in the game**.
+
+### How each ability starts its screen effect (2.51)
+
+| Ability | Started by | Effect | What it shows |
+| --- | --- | --- | --- |
+| Overclock | buff `BaseStatusEffect.Intelligence_Central_Milestone_3_Overclock_Buff` (`status_effect\new_perks_status_effects.tweak`): package effector `PlayVFXEffector` with `vfxName = "perk_overclock"`. Script class `PlayVFXEffector`: `ActionOn` -> `GameObjectEffectHelper.StartEffectEvent(owner, name)`, `ActionOff`/`Uninitialize` -> `BreakEffectLoopEvent` | player entity effect `perk_overclock` = `base\fx\gameplay\perks\overclock\perk_overclock.effect` | length 0.31 s, loop 0.107-0.131 s: vignette (colour 58/0/94), colour grade (LUT weight 1, saturate curve to 0.3), screen particles, exposure scale curve to 1.5 |
+| Berserk (2.x items) | item action `CyberwareAction.UseAdvancedBerserk` applies an inline effect derived from `BaseStatusEffect.AdvancedBerserkPlayerBuff`, record `VFX = [perk_edgerunner]` (`status_effect\breserk_advanced.tweak`). Status-effect VFX are started by script: `GameObject.OnStatusEffectApplied` -> `StartStatusEffectVFX` (each name of the record's VFX list, on new application or `ShouldReapply`), stopped by `StopStatusEffectVFX` (`BreakEffectLoopEvent` on final removal) | `perk_edgerunner` = `base\fx\gameplay\perks\edgerunner\edgerunner.effect` | length 1.40 s, loop 0.54-0.70 s: one full-screen particle system (`CParticleDrawerScreen`); its colour-grade track starts at 1.99 s, after the end, so it never plays |
+| Berserk (older `BerserkPlayerBuff`) | the same path, `VFX = [berserk]` | `berserk` = `base\fx\player\cyberware\berserk\p_berserk.effect` | colour grade, motion blur x3.5, exposure x1.15, screen particles; loop 0.36-0.56 s |
+| Sandevistan | nothing in TweakDB or scripts starts an effect. `SandevistanEvents.OnEnter` (PSM `TimeDilation` state) only sets the time dilation with reason `sandevistan` and the camera curve `Sandevistan`. The look is the renderer's built-in gameplay effect: the exe has `Rendering/Debug/GameplayEffect/ForceSandevistan` (next to `ForceKereznikov`, `ForceFocusMode`) and reads the TweakDB flat `playerStateMachineTimeDilation.timeDilationAcceptedReasons.sandevistanEffectReasons` (vanilla `["sandevistan"]`; `kereznikovEffectReasons` likewise); no script reads it | none (renderer) | the Sandevistan screen look; how much of it (tint, character trails via `character_sandevistan.mt` / `sandevistan_multilayer.mt`) belongs to that effect is not verified |
+
+Other things the abilities do on screen stay: Berserk's 0.5 s time dilation (reason `berserk`, not a Sandevistan
+reason), the HUD states (`Overclocked`, `overclock_use` animation, UI context `Berserk`). Not the subject here: the
+Edgerunner perk's `perk_edgerunner_player` (Fury), blocked during these abilities by the tag `PreventFuryVFX`.
+
+### Can the strength be scaled?
+
+- **Effect parameters:** an effect track value is an `effectEffectParameterEvaluator*`; it reads a named value of the
+  `worldEffectBlackboard` passed to `StartEffectEvent` only when its `inputParameterOverride` names one
+  (`inputParameterIsPostMultiplier` multiplies instead of replacing). Vanilla uses this for `fx_health_critical`
+  (`health_state`), `zoom` (`zoomValue`), `status_tired` (`alpha`). In `perk_overclock`, `edgerunner` and
+  `p_berserk` **every** evaluator has `inputParameterOverride = None` and `inputParameterNames` is empty: a
+  blackboard value changes nothing. Gradual strength would need edited copies of these effect files (an override
+  name on the colour grade weight / particle alpha / vignette), added to the player entity with ArchiveXL and started
+  instead of the vanilla names. That means shipping derived game files; not done (repository rule: no game files).
+- **Renderer effect (Sandevistan):** `gameIRenderGameplayEffectsManagerSystem` has native `SetGameplayEffectParameters`
+  / `ToggleGameplayEffect`, but neither vanilla scripts nor Codeware 1.22 expose them. No strength from script.
+- **TweakDB:** VFX lists are per status-effect record, and the Berserk items use inline copies (one per item), so a
+  TweakDB change would have to touch every item's inline record and could only remove, not dim. The script hooks
+  below do the same reversibly.
+
+### What the settings do (honest replacement for the slider)
+
+- `screenFxOverclock`, `screenFxBerserk`: enum `CPScreenFx` Vanilla / Short flash / Off (default Vanilla).
+  - `@wrapMethod(PlayVFXEffector) ActionOn`: only for the player and `m_vfxName == perk_overclock`.
+    `CPLogic.ScreenFxAction(mode, true)`: 0 vanilla; 1 vanilla start + `CPScreenEffects.PostBreak` (a new
+    `CPScreenFxBreak` delay callback, 1.0 s real time, that calls `BreakEffectLoopEvent`: the effect leaves its loop
+    and plays out, about 0.2 s more); 2 not started (`m_owner` is still set, so the vanilla `ActionOff` breaks a loop
+    that does not exist, which does nothing).
+  - `@wrapMethod(GameObject) StartStatusEffectVFX`: only for the player and a record of type Berserk, and only when
+    the mode is not Vanilla; then the vanilla loop over the VFX list runs in the wrap, with `perk_edgerunner` /
+    `berserk` started, flashed or skipped and any other name started as usual.
+  - 1.0 s is after both loops have started (0.11 s, 0.54 s; test), so the break cannot reach an effect instance that
+    does not exist yet. Short flash therefore = start + about a second + the effect's fade (Overclock about 1.2 s,
+    Berserk about 1.8 s).
+  - After a settings change of ours (and after loading) the tick breaks a running Overclock / Berserk overlay when its
+    mode is no longer Vanilla (`ScreenFxBreakRunning`). Switching back to Vanilla does not restart a running one.
+- `screenFxSandevistan`: enum `CPScreenFxSandevistan` Vanilla / Off.
+  - Off: the tick writes the flat to `["cyberpsycho_no_screen_effect"]` (a reason no time dilation uses) with
+    TweakXL's `TweakDBManager.SetFlat` (`ToVariant(array<CName>)`; the flat is a plain flat, no record update).
+    Vanilla: writes the value read before the first change back (fallback `["sandevistan"]`). Nothing is written
+    while the list already matches the setting (`CPLogic.SandevistanFlatAction`), so Vanilla on a vanilla list never
+    writes, and nothing is written while any time dilation runs (`TimeSystem.IsTimeDilationActive()`): changing the
+    list under a running effect might leave the renderer's effect on. The write is logged (`screen effects:` line).
+  - The call compiles only with TweakXL (`@if(ModuleExists("TweakXL"))`), so a missing TweakXL cannot break the
+    script build of every mod; without it the setting does nothing and the log says so.
+  - TweakDB changes live in memory until the game closes; nothing goes into the save.
+- **Threads:** both hooks may run on a worker thread (effector, status-effect event). They only read the settings,
+  call the vanilla effect event (as vanilla does there) and post a new delay callback; the TweakDB write and the
+  break of a running overlay happen only in the tick (`CPScreenEffects.Tick` / `OnSettingsChanged`, game thread). The
+  thread audit test classifies both hooks and checks the call sites.
+
+### Unverified (needs the game)
+
+1. Sandevistan Off: whether the exe reads the flat each time a time dilation starts (works at once), per session
+   (works after loading) or once at startup (needs a restart); whether anything besides the look follows that list
+   (sound, camera, character trails); which other slow-motion moments use the reason `sandevistan` and lose the look
+   too (TweakDB `timeSystem.netrunnerBreach` / `leapTakedown` name it; no script uses those profiles).
+2. Short flash: that a `BreakEffectLoopEvent` 1 s after the start ends the loop (vanilla breaks loops the same way
+   when the effect ends) and the overlay fades as the effect file intends.
+3. Berserk: that the player's Berserk VFX really come through `GameObject.StartStatusEffectVFX` (vanilla
+   `PlayerPuppet.OnStatusEffectApplied` -> `ScriptedPuppet` -> `GameObject` all call `super`).
+
+### In-game test checklist (v0.1.8)
+
+1. Overclock with Vanilla / Short flash / Off: purple overlay as vanilla / about a second at the start / none;
+   Overclock's RAM-to-health payment, HUD state and sounds unchanged in all three.
+2. Berserk with Vanilla / Short flash / Off: overlay as vanilla / one to two seconds / none; Berserk's stats, melee
+   rule and short slow-down unchanged. Switching to Off during a running Berserk ends its overlay.
+3. Sandevistan Off (close the menu, wait a moment): slow motion without the Sandevistan look; back to Vanilla: the
+   look returns. If not, load a save; if still not, restart the game (and report which one was needed). Read the
+   `screen effects:` log line.

@@ -1335,5 +1335,85 @@ class Sources(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(MOD, "bin")))
 
 
+class ScreenEffects(unittest.TestCase):
+    """v0.1.8 (issue #25): Overclock / Berserk Vanilla, Short flash, Off; Sandevistan Vanilla, Off."""
+
+    # Loop markers of the game's effects (2.51 .effect files via WolvenKit CLI): the short flash must break the loop
+    # only after the effect instance exists and has reached its loop.
+    LOOP_START = {"perk_overclock": 0.107, "perk_edgerunner": 0.540, "berserk": 0.359}
+
+    def test_action(self):
+        V, S, O = R.SCREEN_FX_VANILLA, R.SCREEN_FX_SHORT, R.SCREEN_FX_OFF
+        self.assertEqual([R.screen_fx_action(m, True) for m in (V, S, O)], [0, 1, 2])
+        for m in (V, S, O, -1, 3):
+            self.assertEqual(R.screen_fx_action(m, False), 0)  # other effects always start
+        self.assertEqual(R.screen_fx_action(7, True), 0)  # unknown value: vanilla
+        self.assertGreater(R.screen_fx_short_seconds(), max(self.LOOP_START.values()))
+        self.assertLessEqual(R.screen_fx_short_seconds(), 2.0)
+
+    def test_break_running(self):
+        self.assertFalse(R.screen_fx_break_running(0, True))
+        self.assertTrue(R.screen_fx_break_running(1, True))
+        self.assertTrue(R.screen_fx_break_running(2, True))
+        self.assertFalse(R.screen_fx_break_running(2, False))
+
+    def test_sandevistan_flat_model(self):
+        """Tick model: the flat is written only on a real change and never during a time dilation."""
+        flat = {"value": ["sandevistan"], "writes": 0}
+        ours = ["cyberpsycho_no_screen_effect"]
+
+        def tick(off, dilation):
+            a = R.sandevistan_flat_action(off, flat["value"] == ours, dilation)
+            if a == 1:
+                flat["value"], flat["writes"] = list(ours), flat["writes"] + 1
+            elif a == 2:
+                flat["value"], flat["writes"] = ["sandevistan"], flat["writes"] + 1
+            return a
+
+        for dilation in (False, True):
+            self.assertEqual(tick(False, dilation), 0)  # Vanilla on a vanilla list: never written
+        self.assertEqual(flat["writes"], 0)
+        self.assertEqual(tick(True, True), -1)  # Off while slow motion runs: wait
+        self.assertEqual(flat["value"], ["sandevistan"])
+        self.assertEqual(tick(True, False), 1)
+        self.assertEqual(tick(True, False), 0)  # idempotent
+        self.assertEqual(tick(False, True), -1)
+        self.assertEqual(tick(False, False), 2)
+        self.assertEqual((flat["value"], flat["writes"]), (["sandevistan"], 2))
+
+    def test_settings(self):
+        s = settings_fields()
+        for field, enum in (("screenFxOverclock", "CPScreenFx"), ("screenFxBerserk", "CPScreenFx"),
+                            ("screenFxSandevistan", "CPScreenFxSandevistan")):
+            f = s[field]
+            self.assertEqual(f["ModSettings.category"], "Screen effects", field)
+            self.assertEqual((f["type"], f["default"]), (enum, enum + ".Vanilla"), field)
+            self.assertIn("ModSettings.displayValues.Vanilla", f)
+            self.assertIn("ModSettings.displayValues.Off", f)
+            self.assertEqual("ModSettings.displayValues.Short" in f, enum == "CPScreenFx", field)
+        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "10")
+        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "11")
+        text = read_script("ScreenFx.reds")
+        self.assertRegex(text, r"enum CPScreenFx \{\s*Vanilla = 0,\s*Short = 1,\s*Off = 2,\s*\}")
+        self.assertRegex(text, r"enum CPScreenFxSandevistan \{\s*Vanilla = 0,\s*Off = 1,\s*\}")
+
+    def test_hooks_and_names(self):
+        text = read_script("ScreenFx.reds")
+        for name in ('n"perk_overclock"', 'n"perk_edgerunner"', 'n"berserk"', 'n"sandevistan"',
+                     't"playerStateMachineTimeDilation.timeDilationAcceptedReasons.sandevistanEffectReasons"'):
+            self.assertIn(name, text)
+        self.assertIn("gamedataStatusEffectType.Berserk", text)
+        self.assertIn("IsTimeDilationActive()", text)
+        # a missing TweakXL must not break the script build: both variants, the API only in the guarded one
+        self.assertEqual(text.count('@if(ModuleExists("TweakXL"))'), 1)
+        self.assertEqual(text.count('@if(!ModuleExists("TweakXL"))'), 1)
+        guarded = text[text.index('@if(ModuleExists("TweakXL"))'):text.index('@if(!ModuleExists("TweakXL"))')]
+        self.assertIn("TweakDBManager.SetFlat(", guarded)
+        self.assertEqual(text.count("TweakDBManager"), 1)
+        for name in os.listdir(SCRIPTS):
+            if name != "ScreenFx.reds":
+                self.assertNotIn("TweakDBManager", read_script(name), name)
+
+
 if __name__ == "__main__":
     unittest.main()

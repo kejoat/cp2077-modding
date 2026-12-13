@@ -532,10 +532,41 @@ public class CPSettings {
   @runtimeProperty("ModSettings.step", "1.0")
   public let overclockMinInterval: Float = 15.0;
 
+  // ---------------------------------------------------------------- Screen effects (v0.1.8, issue #25)
+  // Owner asked for a 0-100 % slider per ability. The game's effects have no
+  // strength parameter (ScreenFx.reds, DESIGN.md), so these are honest modes
+  // instead: Vanilla / Short flash / Off, and Vanilla / Off for Sandevistan.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Screen effects")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.displayName", "Overclock screen effect")
+  @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs (vignette, colour shift, brighter image). Vanilla: as in the game. Short flash: plays once when Overclock starts (about a second), then fades. Off: not shown. Overclock itself works as always. There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.Short", "Short flash")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  public let screenFxOverclock: CPScreenFx = CPScreenFx.Vanilla;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Screen effects")
+  @runtimeProperty("ModSettings.displayName", "Berserk screen effect")
+  @runtimeProperty("ModSettings.description", "The full-screen overlay while Berserk runs. Vanilla: as in the game. Short flash: plays once when Berserk starts (one to two seconds), then fades. Off: not shown. Berserk itself works as always (also its short slow-down at the start). There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.Short", "Short flash")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  public let screenFxBerserk: CPScreenFx = CPScreenFx.Vanilla;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Screen effects")
+  @runtimeProperty("ModSettings.displayName", "Sandevistan screen effect")
+  @runtimeProperty("ModSettings.description", "The game draws the Sandevistan look itself while its slow motion runs. Off switches that look off; slow motion and every other Sandevistan effect stay. Only Vanilla or Off: the game offers no strength value and no short version for it. Applied a moment after closing the menu, when no slow motion runs. Not yet tested in the game: if nothing changes at once, load a save or restart the game. Other slow-motion moments that use the Sandevistan look lose it too.")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  public let screenFxSandevistan: CPScreenFxSandevistan = CPScreenFxSandevistan.Vanilla;
+
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;
@@ -585,6 +616,8 @@ public class CPSettings {
       + CPSnapB(this.overclockOnCrowd) + CPSnapI(this.overclockCrowdRamBelow) + CPSnapI(this.overclockCrowdEnemies)
       + CPSnapB(this.overclockAutoCancel) + CPSnapI(this.overclockCancelBelowHealth)
       + CPSnapF(this.overclockMinInterval) + CPSnapB(this.debugLog);
+    s += CPSnapI(EnumInt(this.screenFxOverclock)) + CPSnapI(EnumInt(this.screenFxBerserk))
+      + CPSnapI(EnumInt(this.screenFxSandevistan));
     return s;
   }
 

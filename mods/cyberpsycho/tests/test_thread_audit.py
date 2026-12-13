@@ -13,6 +13,8 @@ callbacks. These static checks keep it that way:
   regeneration runs vanilla first and sets the other regeneration again in the callback;
 - v0.1.7 quickslots: the new hooks are ink controllers only (UI = game thread); the slot state changes only from
   the input listener, the menu key handlers and the tick; the Mod Settings row is written only from the tick.
+- v0.1.8 screen effects: the effector and status-effect VFX hooks only read the settings and post a new delay
+  callback; the TweakDB flat and running overlays are changed only from the tick.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests
@@ -173,6 +175,12 @@ READ_ONLY_HOOKS = {("PlayerGameplayRestrictions", "RequestMeleeWeapon"),
                    ("QuickSlotsManager", "ChooseWeaponsWheel")}
 
 
+# v0.1.8 screen effects: the Overclock effector and the status-effect VFX start (effector / status-effect event,
+# possibly a worker thread). They only read the settings, start or skip the vanilla effect event and post a new
+# delay callback; the TweakDB write and breaking a running overlay happen only from the tick.
+SCREEN_FX_HOOKS = {("PlayVFXEffector", "ActionOn"), ("GameObject", "StartStatusEffectVFX")}
+
+
 def wraps() -> list[tuple[str, str, str]]:
     out = []
     for f, d, n, b in all_functions():
@@ -187,7 +195,7 @@ class QuickslotThreadTests(unittest.TestCase):
         worker = {(cls, name) for _, cls, name, _ in WORKER_HOOKS}
         for f, cls, name in wraps():
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
-                     or cls in UI_HOOK_CLASSES)
+                     or (cls, name) in SCREEN_FX_HOOKS or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
     def test_quickslot_hooks_are_ui_controllers(self):
@@ -230,6 +238,37 @@ class QuickslotThreadTests(unittest.TestCase):
         for f, cls, name in wraps():
             if f in ("QuickslotHud.reds", "QuickslotMenu.reds"):
                 self.assertIsNone(SHARED_WRITE.search(wrap_body(f, cls, name)), f"{cls}.{name}")
+
+
+class ScreenFxThreadTests(unittest.TestCase):
+    def test_hooks_are_the_screen_fx_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "ScreenFx.reds"}
+        self.assertEqual(found, SCREEN_FX_HOOKS)
+
+    def test_hooks_only_read_and_post(self):
+        helpers = [body_of("ScreenFx.reds", n) for n in ("OverclockMode", "BerserkMode", "PostBreak")]
+        for cls, name in SCREEN_FX_HOOKS:
+            body = wrap_body("ScreenFx.reds", cls, name)
+            self.assertIn("CPLogic.ScreenFxAction(", body)
+            self.assertIn("wrappedMethod(", body)
+            for text in [body] + helpers:
+                self.assertIsNone(SHARED_WRITE.search(text), name)
+                for bad in ("SetFlat", "CPSetCNameArrayFlat", "CPLog(", "CPDebug(", "CPToast(", "SetFact(",
+                            "QueueRequest(", "Settings.Create(", "m_screenFx", "m_sandevistanPending", "m_original",
+                            "GetQuickslots()", "GetHealing()"):
+                    self.assertNotIn(bad, text, f"{name}: {bad}")
+
+    def test_short_flash_posts_a_new_callback(self):
+        post = body_of("ScreenFx.reds", "PostBreak")
+        self.assertIn("new CPScreenFxBreak()", post)
+        self.assertIn(".DelayCallback(cb, CPLogic.ScreenFxShortSeconds(), false)", post)
+
+    def test_writes_only_from_the_tick(self):
+        self.assertEqual(callers(r"\bCPSetCNameArrayFlat\("), {"Tick"})
+        self.assertEqual(callers(r"TweakDBManager\.SetFlat\("), {"CPSetCNameArrayFlat"})
+        self.assertEqual(callers(r"this\.m_screenFx\.Tick\("), {"OnTick"})
+        self.assertEqual(callers(r"this\.m_screenFx\.OnSettingsChanged\("), {"ApplyGeneral"})
+        self.assertEqual(callers(r"BreakEffectLoopEvent\("), {"Call", "OnSettingsChanged"})
 
 
 class RegenTests(unittest.TestCase):
