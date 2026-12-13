@@ -23,6 +23,13 @@
 // mods and attachments stay on sale: with "No weapon mods in loot" vendors are
 // their main source, and scrapping them teaches their recipes.
 //
+// 0.4.0: also item components (switch), and two replacements instead of
+// removals: quickhacks become the recipe of the same quickhack and tier
+// ("Recipes instead of quickhacks"), weapon mods and attachments the recipe
+// named in LACVendorPartRecipes (Common to Epic; "Mod and attachment recipes
+// instead of pieces"). A piece without a recipe stays on sale; a recipe the
+// vendor already stocks is not added twice.
+//
 // Cost: one pass over the stock (tens of entries, at most 1000) per build, a
 // record lookup per entry and a linear scan of the learnable index for recipe
 // entries only. Nothing per frame; vendors exist only in a loaded game.
@@ -58,8 +65,9 @@ private final func LACDropScrapRecipes() {
     return;
   }
   let s: ref<LACSettings> = sys.GetSettings();
-  let recipes: Bool = LACVendorDropsRecipe(s.recipesOnlyByScrapping, s.learnRecipesByScrapping, true, true);
-  let items: Bool = s.vendorNoGrenades || s.vendorNoHealthItems || s.vendorNoQuickhackComponents;
+  let recipes: Bool = LACVendorDropsRecipe(s.recipesOnlyByScrapping, s.learnRecipesByScrapping, true, true, false);
+  let items: Bool = s.vendorNoGrenades || s.vendorNoHealthItems || s.vendorNoQuickhackComponents
+    || s.vendorNoItemComponents || s.quickhackRecipes || s.vendorModRecipes;
   if !recipes && !items {
     return;
   }
@@ -69,36 +77,106 @@ private final func LACDropScrapRecipes() {
   }
   let dropped: Int32 = 0;
   let droppedItems: Int32 = 0;
+  let swapped: Int32 = 0;
   let i: Int32 = ArraySize(this.m_stock) - 1;
   while i >= 0 {
     let id: TweakDBID = ItemID.GetTDBID(this.m_stock[i].itemID);
     let target: TweakDBID = LACRecipeItemTarget(id);
     let isRecipe: Bool = TDBID.IsValid(target);
-    if recipes && LACVendorDropsRecipe(true, true, isRecipe, isRecipe && index.Contains(target, false)) {
-      ArrayErase(this.m_stock, i);
-      dropped += 1;
-    } else if items && !isRecipe && LACVendorDropsItem(LACVendorItemClass(id), s.vendorNoGrenades,
-        s.vendorNoHealthItems, s.vendorNoQuickhackComponents) {
-      ArrayErase(this.m_stock, i);
-      droppedItems += 1;
+    if isRecipe {
+      if recipes && LACVendorDropsRecipe(true, true, true, index.Contains(target, false), LACScrapSourceGone(target, s)) {
+        ArrayErase(this.m_stock, i);
+        dropped += 1;
+      }
+    } else {
+      if items {
+        let cls: Int32 = LACVendorItemClass(id, sys);
+        if LACVendorDropsItem(cls, s.vendorNoGrenades, s.vendorNoHealthItems, s.vendorNoQuickhackComponents,
+            s.vendorNoItemComponents) {
+          ArrayErase(this.m_stock, i);
+          droppedItems += 1;
+        } else {
+          // 0.4.0: quickhacks and weapon mods / attachments become their recipe
+          let recipe: TweakDBID;
+          if cls == LACLootClassQuickhack() && s.quickhackRecipes {
+            recipe = sys.Progression().QuickhackRecipe(id, false);
+          } else {
+            if cls == LACLootClassMod() && s.vendorModRecipes {
+              recipe = sys.Progression().VendorPartRecipe(id);
+            }
+          }
+          if TDBID.IsValid(recipe) && IsDefined(TweakDBInterface.GetItemRecord(recipe)) {
+            if this.LACStocks(recipe) {
+              ArrayErase(this.m_stock, i);
+            } else {
+              this.m_stock[i].itemID = ItemID.FromTDBID(recipe);
+              this.m_stock[i].quantity = 1;
+            }
+            swapped += 1;
+          }
+        }
+      }
     }
     i -= 1;
   }
-  if dropped > 0 || droppedItems > 0 {
+  if dropped > 0 || droppedItems > 0 || swapped > 0 {
     LACDebug(s, "vendor " + TDBID.ToStringDEBUG(this.m_tweakID) + ": " + IntToString(dropped)
       + " recipes taken off sale (recipes only by scrapping), " + IntToString(droppedItems)
-      + " grenades, health items or quickhack components taken off sale");
+      + " items taken off sale, " + IntToString(swapped) + " quickhacks, mods or attachments sold as recipes");
   }
 }
 
-// 0.3.0, item 1: the vendor-stock class of an item record (LACLootClass*
-// numbers): grenades (Gad_Grenade), health items (Con_Inhaler, Con_Injector:
-// MaxDoc, Bounce Back), the four quickhack components; else 0. Weapon mods and
-// attachments are never taken off sale (RECIPES.md).
-public func LACVendorItemClass(id: TweakDBID) -> Int32 {
+// True if the stock already holds this record (bounded by the stock size).
+@addMethod(Vendor)
+private final func LACStocks(record: TweakDBID) -> Bool {
+  for e in this.m_stock {
+    if ItemID.GetTDBID(e.itemID) == record {
+      return true;
+    }
+  }
+  return false;
+}
+
+// 0.4.0: "Recipes only by scrapping" keeps a recipe on sale when the switches
+// took away the item that scrapping would teach it from: quickhacks ("Recipes
+// instead of quickhacks"), weapon mods and attachments ("Mod and attachment
+// recipes instead of pieces") and Legendary weapons ("Looted weapons at most
+// Epic").
+public func LACScrapSourceGone(target: TweakDBID, s: ref<LACSettings>) -> Bool {
+  let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(target);
+  if !IsDefined(rec) || !IsDefined(rec.ItemType()) {
+    return false;
+  }
+  let t: gamedataItemType = rec.ItemType().Type();
+  if Equals(t, gamedataItemType.Prt_Program) {
+    return s.quickhackRecipes;
+  }
+  // weapon mods and attachments: with "Mod and attachment recipes instead of
+  // pieces" the vendors' recipes are what the pieces were, so they stay
+  if s.vendorModRecipes && LACFeeCategoryPct(t) == 50 && !Equals(t, gamedataItemType.Gad_Grenade)
+      && !Equals(t, gamedataItemType.Con_Inhaler) && !Equals(t, gamedataItemType.Con_Injector) {
+    return true;
+  }
+  if Equals(RPGManager.GetItemCategory(ItemID.FromTDBID(target)), gamedataItemCategory.Weapon)
+      && IsDefined(rec.Quality()) && rec.Quality().Value() >= 8 {
+    return s.lootTierCap;
+  }
+  return false;
+}
+
+// 0.3.0, item 1 and 0.4.0: the vendor-stock class of an item record
+// (LACLootClass* numbers): grenades (Gad_Grenade), health items (Con_Inhaler,
+// Con_Injector: MaxDoc, Bounce Back), the four quickhack components, the five
+// item components, player quickhacks, weapon mods and attachments that have a
+// recipe to sell instead; else 0.
+public func LACVendorItemClass(id: TweakDBID, sys: ref<LACSystem>) -> Int32 {
   if id == t"Items.QuickHackUncommonMaterial1" || id == t"Items.QuickHackRareMaterial1"
       || id == t"Items.QuickHackEpicMaterial1" || id == t"Items.QuickHackLegendaryMaterial1" {
     return LACLootClassQuickhackComponent();
+  }
+  if id == t"Items.CommonMaterial1" || id == t"Items.UncommonMaterial1" || id == t"Items.RareMaterial1"
+      || id == t"Items.EpicMaterial1" || id == t"Items.LegendaryMaterial1" {
+    return LACLootClassComponent();
   }
   let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(id);
   if !IsDefined(rec) || !IsDefined(rec.ItemType()) {
@@ -110,6 +188,12 @@ public func LACVendorItemClass(id: TweakDBID) -> Int32 {
   }
   if Equals(t, gamedataItemType.Con_Inhaler) || Equals(t, gamedataItemType.Con_Injector) {
     return LACLootClassHealth();
+  }
+  if IsDefined(sys) && Equals(t, gamedataItemType.Prt_Program) && sys.Progression().IsPlayerQuickhack(id) {
+    return LACLootClassQuickhack();
+  }
+  if IsDefined(sys) && TDBID.IsValid(sys.Progression().VendorPartRecipe(id)) {
+    return LACLootClassMod();
   }
   return 0;
 }

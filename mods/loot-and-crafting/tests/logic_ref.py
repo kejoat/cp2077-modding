@@ -8,6 +8,7 @@ so the decisions can be tested without the game.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 # LACClass
@@ -439,28 +440,125 @@ def learnable_allowed(listed: bool, gap: bool, fill_gaps: bool) -> bool:
     return not gap or fill_gaps
 
 
-def vendor_drops_recipe(only_by_scrapping: bool, learn_on: bool, is_recipe: bool, target_learnable: bool) -> bool:
-    """LACVendorDropsRecipe (P4)."""
-    return only_by_scrapping and learn_on and is_recipe and target_learnable
+def vendor_drops_recipe(only_by_scrapping: bool, learn_on: bool, is_recipe: bool, target_learnable: bool,
+                        scrap_source_gone: bool = False) -> bool:
+    """LACVendorDropsRecipe (P4; 0.4.0: never when the switches took the scrap source away)."""
+    return only_by_scrapping and learn_on and is_recipe and target_learnable and not scrap_source_gone
 
 
 # -- 0.3.0: crafting-first economy (owner, 2026-12-13) --------------------------------------------------------------
 
 LOOT_GRENADE, LOOT_HEALTH, LOOT_QHCOMP, LOOT_MOD = 1, 2, 3, 4
+LOOT_COMPONENT, LOOT_QUICKHACK, LOOT_QHRECIPE = 5, 6, 7  # 0.4.0
 
 
-def loot_gate_open(cls: int, no_consumable_loot: bool, no_mod_loot: bool) -> bool:
-    """LACLootGateOpenFor (items 1 and 3)."""
-    if 1 <= cls <= 3:
+def loot_gate_open(cls: int, no_consumable_loot: bool, no_mod_loot: bool, no_component_loot: bool = False,
+                   quickhack_recipes: bool = False) -> bool:
+    """LACLootGateOpenFor (items 1 and 3; 0.4.0 classes)."""
+    if cls in (1, 2):
         return not no_consumable_loot
+    if cls in (3, 5):
+        return not no_component_loot
     if cls == 4:
         return not no_mod_loot
+    if cls in (6, 7):
+        return not quickhack_recipes
     return True
 
 
-def vendor_drops_item(cls: int, no_grenades: bool, no_health: bool, no_components: bool) -> bool:
-    """LACVendorDropsItem (item 1, vendor stock)."""
-    return {1: no_grenades, 2: no_health, 3: no_components}.get(cls, False)
+def loot_swap_open(cls: int, no_consumable_loot: bool, no_component_loot: bool, quickhack_recipes: bool,
+                   netrunner: bool) -> bool:
+    """LACLootSwapOpenFor (0.4.0): the twin that drops the recipe, and the netrunner component drop."""
+    if cls in (1, 2):
+        return no_consumable_loot
+    if cls == 6:
+        return quickhack_recipes
+    if cls == 3:
+        return no_component_loot and netrunner
+    return False
+
+
+def vendor_drops_item(cls: int, no_grenades: bool, no_health: bool, no_qh_components: bool,
+                      no_item_components: bool = False) -> bool:
+    """LACVendorDropsItem (item 1, vendor stock; 0.4.0 item components)."""
+    return {1: no_grenades, 2: no_health, 3: no_qh_components, 5: no_item_components}.get(cls, False)
+
+
+# -- 0.4.0: progression package (owner, 2026-12-13) -----------------------------------------------------------------
+
+QUALITY_RANK = {"Common": 0, "CommonPlus": 1, "Uncommon": 2, "UncommonPlus": 3, "Rare": 4, "RarePlus": 5, "Epic": 6,
+                "EpicPlus": 7, "Legendary": 8, "LegendaryPlus": 9, "LegendaryPlusPlus": 10}
+
+
+def quality_rank(q: str) -> int:
+    """LACQualityRank."""
+    return QUALITY_RANK.get(q, -1)
+
+
+def fee_tier(rank: int) -> int:
+    """LACFeeTier: 0..4, 5 for Tier 5++."""
+    if rank >= 10:
+        return 5
+    if rank < 0:
+        return 0
+    return rank // 2
+
+
+def fee(base: int, mult_pct: int, tier: int, category_pct: int) -> int:
+    """LACFee (item 9)."""
+    if base <= 0 or category_pct <= 0:
+        return 0
+    return int(math.floor(base * (mult_pct / 100.0) ** tier * category_pct / 100.0 + 0.5))
+
+
+HALF_FEE_TYPES = {"Gad_Grenade", "Con_Inhaler", "Con_Injector", "Prt_Mod", "Prt_BladeMod", "Prt_BluntMod",
+                  "Prt_MeleeMod", "Prt_PowerMod", "Prt_SmartMod", "Prt_TechMod", "Prt_ThrowableMod", "Prt_RangedMod",
+                  "Prt_HandgunMod", "Prt_ShotgunMod", "Prt_AR_SMG_LMGMod", "Prt_Precision_Sniper_RifleMod",
+                  "Prt_Muzzle", "Prt_HandgunMuzzle", "Prt_RifleMuzzle", "Prt_Scope", "Prt_ShortScope",
+                  "Prt_LongScope", "Prt_PowerSniperScope", "Prt_TechSniperScope"}
+
+
+def fee_category_pct(item_type: str) -> int:
+    """LACFeeCategoryPct."""
+    if item_type in ("Con_Ammo", "Gen_CraftingMaterial"):
+        return 0
+    return 50 if item_type in HALF_FEE_TYPES else 100
+
+
+def scrap_yield(quantity: int, pct: int) -> int:
+    """LACScrapYield (item 7)."""
+    if quantity <= 0:
+        return quantity
+    return max(1, int(math.floor(quantity * pct / 100.0 + 0.5)))
+
+
+def upgrade_allowed(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool, has_recipe: bool) -> bool:
+    """LACUpgradeAllowed (item 1)."""
+    return not switch_on or not weapon or iconic_or_quest or crafted or not has_recipe
+
+
+def caps_loot(switch_on: bool, weapon: bool, iconic_or_quest: bool, crafted: bool, purchased: bool, tier: int,
+              has_legendary_recipe: bool) -> bool:
+    """LACCapsLoot (item 2)."""
+    return switch_on and weapon and not iconic_or_quest and not crafted and not purchased and tier >= 4 \
+        and has_legendary_recipe
+
+
+def part_chain_pieces(slider: int) -> int:
+    """LACPartChainPieces."""
+    return max(1, min(5, slider))
+
+
+def chain_totals(x: int, y: int, top_tier: int = 4, common_components: int = 10) -> dict[int, int]:
+    """Components (by tier 0..4) a mod of `top_tier` costs from scratch with the part chain (Common from
+    `common_components` Tier 1 components). For the README table."""
+    out = {t: 0 for t in range(top_tier + 1)}
+    pieces = 1
+    for t in range(top_tier, 0, -1):
+        out[t] += pieces * y
+        pieces *= x
+    out[0] += pieces * common_components
+    return out
 
 
 def can_remove_part(rules_on: bool, legacy_unequip: bool, weapon_part: bool, part_iconic: bool, weapon_mod: bool,

@@ -79,6 +79,27 @@ public class LACLearnableRecipeIndex {
     return false;
   }
 
+  // 0.4.0: does the index hold a recipe of the same weapon (display name and
+  // item type) at any tier? Gap entries count (they are craftable once
+  // learned). Used by the upgrade gate: a weapon without any recipe stays
+  // upgradable.
+  public func HasFamily(rec: wref<Item_Record>) -> Bool {
+    if !IsDefined(rec) || !IsDefined(rec.ItemType()) {
+      return false;
+    }
+    let name: CName = rec.DisplayName();
+    let t: Int32 = EnumInt(rec.ItemType().Type());
+    let i: Int32 = 0;
+    let n: Int32 = ArraySize(this.m_ids);
+    while i < n {
+      if this.m_types[i] == t && Equals(this.m_names[i], name) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
   // The listed recipe of a weapon record at a rank, or an invalid ID. Only
   // weapon entries can match (the item type must be the scrapped weapon's).
   public func Find(rec: wref<Item_Record>, rank: Int32, allowGaps: Bool) -> TweakDBID {

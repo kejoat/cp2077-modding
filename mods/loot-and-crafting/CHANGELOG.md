@@ -2,6 +2,49 @@
 
 # Changelog
 
+## 0.4.0 (unreleased)
+
+Progression package (owner decisions of 2026-12-13, issue #12; analysis and the obtainability check in RECIPES.md,
+"Progression (0.4.0)"). Every feature is its own Mod Settings switch, all on by default.
+
+- Fixed (0.3.0): with "No consumables in loot" the Plus-quality grenades and health items, which only loot hands out,
+  had become unobtainable. Owner decision: grenades and health items are only craftable. Generic loot that held one
+  now drops its **recipe** instead (never one you already know; then nothing drops). 42 qualities without a vanilla
+  recipe (the Plus qualities, Common frag grenade) get a new recipe (`progression_recipes.yaml`, ingredients from the
+  neighbouring tiers). Only C4 (no recipe of any quality) stays in loot. Quest loot tables, quest rewards, starting
+  items and scripts are never touched; the TweakDB has no quest loot table or reward that names a grenade or health
+  item (list in RECIPES.md). Quest tables that pull random items from generic tables get recipes like any other loot.
+- New (Weapons): "Only crafted weapons can be upgraded". Uses the game's own crafted marker (`IsItemCrafted`, a saved
+  stat on every crafted item), so it survives save/load and covers weapons crafted before the mod. Iconic and quest
+  weapons and weapons without any recipe stay upgradable. The Upgrade tab says why.
+- New (Weapons): "Looted weapons at most Epic". A Legendary roll becomes Epic+ (vanilla `RPGManager.ForceItemTier`)
+  when it enters a container, loot bag, dead NPC or dropped-weapon object, before you see it; fallback at pickup.
+  Only weapons whose Legendary recipe stays obtainable (66 recipes, all from loot queries and vendors).
+- New (Quickhacks): "Recipes instead of quickhacks". Loot drops the recipe of the same quickhack, at most Rare (50
+  item swaps, 10 query swaps to the vanilla Uncommon/Rare recipe queries); Epic and better quickhack recipes leave
+  generic loot (48); vendors sell the recipe instead of the quickhack; access-point breach bonuses give the recipe of
+  the same tier (components if known); breach datamine shards and other script loot are swapped at the holder.
+- New (Quickhacks): "Craft from the tier below": tier N+1 also uses one tier-N copy of the same quickhack (58
+  chain steps; not where the lower tier's recipe depends on the player level, e.g. Tier 1 Reboot Optics).
+- New (Quickhacks): "Netrunners drop quickhack components" (about one netrunner in four, a quarter of vanilla's
+  chance; 8 netrunner NPC tables) while components are out of loot.
+- New (Loot): "No crafting components in loot" (item and quickhack components; quickhack components moved here from
+  "No consumables in loot").
+- New (Components and eddies): "Scrap yield (%)" (25-100, default 50, at least 1); "Crafting and upgrading cost
+  eddies" with base, upgrade base and multiplier (100 / 100 / x2.5 per tier). Shown as an ingredient; the game blocks
+  with its "not enough" state.
+- New (Vendors): "No item components for sale"; "Mod and attachment recipes instead of pieces" (vendors sell the
+  recipe, Common to Epic, of each mod or attachment they used to sell; 52 new recipe items).
+- New (Weapon mods): "Mod upgrade chain" with sliders: every mod family and attachment model is one chain; the lowest
+  quality from components, each higher one from X pieces one quality lower (default 3) plus Y components of its tier
+  (default 10). 143 chain steps, incl. 15 attachment steps (e.g. `w_att_scope_long_04` Epic -> `_legendary`).
+- "Recipes only by scrapping" keeps recipes on sale whose scrap source a 0.4.0 switch removed (quickhacks, weapon
+  mods and attachments, Legendary weapons).
+- Review tool: `tools/progression.py` (swaps, chains, consumable and part recipes, `progression_check`), generated
+  `ProgressionTargets.reds`, `progression_recipes.yaml`, `data/vanilla_script_item_grants.json`, CSV column
+  `obtainable_040`. Tests: the hard rule (`test_progression_nothing_lost`), drift of every generated file, the swap,
+  chain, vendor and gate rules, the logic mirror.
+
 ## 0.3.0 (unreleased)
 
 Crafting-first economy (owner design, issue #12; analysis in RECIPES.md, "Crafting-first economy (0.3.0)"). Every new

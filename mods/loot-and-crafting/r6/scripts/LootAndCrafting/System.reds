@@ -10,6 +10,7 @@ module LootAndCrafting
 enum LACPendingKind {
   Scrap = 0,
   Swap = 1,
+  Progression = 2,
 }
 
 public class LACPending {
@@ -84,6 +85,9 @@ public class LACSystem extends ScriptableSystem {
   private let m_learnedMore: Int32;
   private let m_learnPending: Bool;
   private let m_learnable: ref<LACLearnableRecipeIndex>;
+  // 0.4.0: generated progression lists, and the last breach "datamine" reward.
+  private let m_progression: ref<LACProgressionIndex>;
+  private let m_lastBreachTime: Float;
   // Crafting-screen toggle of "Hide lower-quality recipes": the wanted value
   // lives here until the deferred write (another mod's AcceptChanges in the
   // meantime may push the stored value back into m_settings).
@@ -96,8 +100,9 @@ public class LACSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
+    this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.3.0 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.0 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -172,6 +177,11 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = this.Now();
   }
 
+  // 0.4.0: a breach "datamine" reward is being handed out (ProcessLootMinigame).
+  public func OnBreachReward() {
+    this.m_lastBreachTime = this.Now();
+  }
+
   // Called after vanilla handled the add. Must stay cheap: most adds return
   // after one type lookup.
   public func OnItemAdded(player: ref<PlayerPuppet>, evt: ref<ItemAddedEvent>) {
@@ -183,6 +193,12 @@ public class LACSystem extends ScriptableSystem {
     if s.swapQuestPing && ItemID.GetTDBID(id) == LACQuestPingID() {
       this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Swap, LACClass.None);
       return;
+    }
+    // 0.4.0 fallback: a looted Legendary weapon or a looted / breach quickhack
+    // that no loot holder hook saw (decided in Flush, after the loot window).
+    if (s.lootTierCap && RPGManager.IsItemWeapon(id))
+        || (s.quickhackRecipes && this.Progression().IsPlayerQuickhack(ItemID.GetTDBID(id))) {
+      this.Enqueue(id, evt.flaggedAsSilent, LACPendingKind.Progression, LACClass.None);
     }
     if this.m_otherScrapper {
       return;
@@ -221,9 +237,29 @@ public class LACSystem extends ScriptableSystem {
     for p in queue {
       if Equals(p.kind, LACPendingKind.Swap) {
         LACTrySwapQuestPing(this, player, p.itemID);
+      } else if Equals(p.kind, LACPendingKind.Progression) {
+        this.TryProgression(player, p);
       } else {
         this.TryScrap(player, p);
       }
+    }
+  }
+
+  // 0.4.0 fallback for adds the loot holder hooks did not see: only within the
+  // loot window (or the breach window for quickhacks); item re-resolved here.
+  private func TryProgression(player: ref<PlayerPuppet>, p: ref<LACPending>) {
+    let data: wref<gameItemData> = GameInstance.GetTransactionSystem(this.GetGameInstance()).GetItemData(player, p.itemID);
+    if !IsDefined(data) {
+      return;
+    }
+    let s: ref<LACSettings> = this.GetSettings();
+    let looted: Bool = LACIsLooted(p.time, this.m_lastLootTime, this.m_lootWindow);
+    let breach: Bool = LACIsLooted(p.time, this.m_lastBreachTime, this.m_lootWindow);
+    if looted && LACCapLootWeapon(player, data, s, this) {
+      return;
+    }
+    if looted || breach {
+      LACSwapQuickhack(player, data, looted && !breach, s, this);
     }
   }
 
@@ -437,6 +473,13 @@ public class LACSystem extends ScriptableSystem {
     GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications)
       .SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(note), true);
     this.Debug(msg);
+  }
+
+  public func Progression() -> ref<LACProgressionIndex> {
+    if !IsDefined(this.m_progression) {
+      this.m_progression = LACProgressionIndex.Build();
+    }
+    return this.m_progression;
   }
 
   public func Boosts() -> ref<LACBoostFixes> {

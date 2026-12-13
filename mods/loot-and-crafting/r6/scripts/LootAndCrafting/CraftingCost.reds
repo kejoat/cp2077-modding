@@ -26,23 +26,25 @@
 // per craftingRecipe element) and any entry that is not one of the four
 // crafting components, drops vanilla's level-based component entries and
 // appends the intended ones, with the perk's CraftingCostReduction applied
-// exactly as vanilla does. Fixed-quality recipes return untouched after one
-// quality check. No loops beyond the ingredient list, no settings writes.
+// exactly as vanilla does. No loops beyond the ingredient list, no settings
+// writes. 0.4.0: every cost then passes LACProgressionCost (Progression.reds).
 
 module LootAndCrafting
 
 @wrapMethod(CraftingSystem)
 public final const func GetItemCraftingCost(itemRecord: wref<Item_Record>) -> array<IngredientData> {
   let cost: array<IngredientData> = wrappedMethod(itemRecord);
-  if !IsDefined(itemRecord) || !IsDefined(itemRecord.Quality())
-      || NotEquals(itemRecord.Quality().Type(), gamedataQuality.Random) {
+  if !IsDefined(itemRecord) {
     return cost;
   }
-  let s: ref<LACSettings> = LACSettingsNow();
-  if !IsDefined(s) || !s.fixRandomRecipeCost {
-    return cost;
+  if IsDefined(itemRecord.Quality()) && Equals(itemRecord.Quality().Type(), gamedataQuality.Random) {
+    let s: ref<LACSettings> = LACSettingsNow();
+    if IsDefined(s) && s.fixRandomRecipeCost {
+      cost = this.LACFixRandomQualityCost(itemRecord, cost);
+    }
   }
-  return this.LACFixRandomQualityCost(itemRecord, cost);
+  // 0.4.0: part chain, quickhack chain, eddy fee (Progression.reds).
+  return this.LACProgressionCost(itemRecord, cost);
 }
 
 @addMethod(CraftingSystem)

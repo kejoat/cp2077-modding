@@ -2,9 +2,9 @@
 
 # loot-and-crafting: design
 
-Status: v0.3.0 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix, the 0.2.3
-crafting-screen toggle and neutral icons, the 0.2.4 scrapping list, the 0.2.5 recipe options and the 0.3.0
-crafting-first economy are **not yet tested in the game** (issue #12).
+Status: v0.4.0 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix, the 0.2.3
+crafting-screen toggle and neutral icons, the 0.2.4 scrapping list, the 0.2.5 recipe options, the 0.3.0
+crafting-first economy and the 0.4.0 progression package are **not yet tested in the game** (issue #12).
 The recipe review is in [RECIPES.md](RECIPES.md). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
 differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
@@ -881,7 +881,7 @@ in `LACLootGateOpenFor`) and one vendor stock filter point (`LACDropScrapRecipes
 - 13 attachments whose only source is generic loot (the `*_legendary` scopes, muzzles and silencers, Scene Ajax scope,
   Disjunctor) stay in loot (item 6).
 - The Plus-quality grenades and health items are loot-only items; they vanish with the switch (the craftable
-  qualities replace them).
+  qualities replace them). **Superseded in 0.4.0**: they get recipes and their loot drops the recipe.
 - Random-quality attachments get no new per-quality records (item 2: no invented items); they teach the existing
   record of their quality if one exists. Common weapon mods cost 10 Tier 1 components, single-tier Legendary mods 20
   Tier 4, new attachment recipes 10 components of their own tier (RECIPES.md).
@@ -968,3 +968,191 @@ weapon mods. The crafted Grad and Nekomata records install the tiered sniper sco
 38. Quest check: play the prologue's first fights (or a quest area with containers): no quest step waits for a grenade or
     health pickup (starting items cover the tutorials).
 
+## Decisions: progression (owner, 2026-12-13)
+
+Issue #12, comment "Owner decisions: progression design" and three follow-ups of the same day. Every item is a Mod
+Settings switch, default on. Hard rule: nothing that is otherwise unobtainable may be locked out (proof: RECIPES.md,
+"Progression (0.4.0)", test `test_progression_nothing_lost`).
+
+Goals: (a) the good stuff is crafted, not looted; (b) scrap good weapons and craft clean ones; (c) quickhack crafting
+matters; (d) consumables, mods and attachments are re-crafted; components scarce, money meaningful.
+
+1. Only crafted weapons are upgradable (Tier 5+/5++); looted weapons stay at their drop tier. Exempt: iconic and quest
+   weapons and weapons without an obtainable recipe.
+2. Loot tier cap: looted weapons drop at most Epic; Legendary from crafting. Exempt as above, and weapons without an
+   obtainable Legendary recipe. Through loot generation, not by deleting items.
+3. Recipes instead of quickhacks: loot, breach bonuses and vendors hand out recipes, never quickhack items; loot
+   recipes at most Rare; Epic and Legendary from vendors, breaches and the upgrade chain.
+4. Craft quickhacks from the lower tier (tier N + components -> tier N+1).
+5. A guaranteed quickhack component source: breach/datamine rewards and a rare netrunner drop.
+6. No component loot (item and quickhack components). 7. Scrap yield slider (default 50 %). 8. No components at
+   vendors (switch per type). 9. Crafting and upgrading cost eddies by tier (base and multiplier), shown in the UI,
+   blocked when short.
+10. Follow-up 1: grenades and health items are only craftable: generic loot drops the recipe instead; known recipes
+    are not handed out again; the loot-only Plus qualities get recipes. Quest rewards that pull random items from
+    generic tables are fine; explicit grants stay (list in RECIPES.md).
+11. Follow-up 2: mod upgrade cost = X pieces one tier lower (slider 1-5, default 3) + components of the target tier;
+    vendors sell mod and attachment recipes (Common to Epic), never the pieces; Legendary via the upgrade chain.
+12. Follow-up 3: every weapon mod family and attachment model is a complete chain over its qualities (Common from
+    components; attachments that exist at several qualities chain too); chain coverage table in RECIPES.md.
+
+### Implementation notes (0.4.0)
+
+**Files.** `Progression.reds` (cost extras, CraftItem/UpgradeItem wraps, upgrade gate, money ingredient tile, the
+`LACProgressionIndex`), `LootCap.reds` (loot holder hooks, tier cap, quickhack swaps, breach bonus), `ScrapYield.reds`,
+`ProgressionTargets.reds` (generated), `progression_recipes.yaml` (generated); extended: `LootGate.reds`,
+`LootGateTweak.reds`, `LootGateTargets.reds`, `loot_gates.yaml`, `VendorRecipes.reds`, `CraftingCost.reds`,
+`Logic.reds`, `Settings.reds`, `System.reds`, `LearnRecipes.reds` (`HasFamily`). Data side: `tools/progression.py`.
+
+**Item 1, upgrade gate.** The game already marks crafted items: `CraftingSystem.CraftItem` calls `MarkItemAsCrafted`,
+a saved `IsItemCrafted` stat modifier on the item (`AddSavedModifier`), which the game itself reads in its rescaling
+code. It survives save/load, needs no tracking of our own and is bounded by definition; weapons crafted before the
+mod was installed count as crafted (the game marked them). Wraps: `CraftingSystem.CanItemBeUpgraded` (the Upgrade tab
+asks it), `OnUpgradeItemRequest` (authoritative: refuses a gated or unpaid request; item re-resolved by ID, #19),
+`UpgradingScreenController.IsUpgradable` (blocked text). `LACUpgradeAllowed` exempts iconic (`IsItemIconic`, tag
+`IconicWeapon`), quest (`Quest`, `UnequipBlocked`) and weapons whose family has no learnable recipe
+(`LACLearnableRecipeIndex.HasFamily`: display name + item type, gaps included). Bought weapons are not crafted, so
+they are gated too (judgement call: "looted" read as "not crafted").
+
+**Item 2, loot tier cap.** Looted weapon quality is a stat: `Items.QualityRandomization` / `NPCQualityRandomization`
+add a `CurveStatModifier` on `Quality` (curve `random_distributions.quality_distribution_new` of `RandomCurveInput`).
+Stat modifiers cannot clamp and the curve is an archive resource, so no TweakDB change can cap the roll for loot only.
+The cap therefore runs when an item enters a loot holder, before the player sees it: wraps of
+`gameLootContainerBase.OnItemAddedEvent`, `gameLootBag.OnItemAddedEvent`, `ScriptedPuppet.OnItemAddedEvent` (not the
+player, only dead or defeated NPCs, so vendors and living NPCs are never touched) and `gameItemDropObject.OnGameAttached`
+(the NPC's dropped weapon; at most 8 items). A non-iconic, non-quest, not crafted, not bought weapon of quality 4 whose
+family has a learnable Legendary recipe (`Find(rec, 8)`) gets vanilla's `RPGManager.ForceItemTier(holder, data,
+n"EpicPlus")`: saved modifiers, the same call vendors use for `forceQuality`. Nothing is deleted. Fallback: a weapon
+added to the player within the loot window (`LACSystem.TryProgression`, after the 0.3 s queue). Legendary roll ->
+Epic+ (judgement call: the Plus keeps some of the luck; Epic+ is still Epic). The 66 Legendary weapon recipes all
+keep loot-query sources (recipe queries are not gated), 44 also vendors; "Recipes only by scrapping" keeps Legendary
+weapon recipes on sale while the cap is on (`LACScrapSourceGone`). Whether `ItemAddedEvent` reaches containers before
+the loot marker is drawn, and the drop object holds its item at attach, is **[unverified in game]**.
+
+**Item 3, recipes instead of quickhacks.**
+- Loot tables: class 6 (player quickhacks: `Prt_Program` with `SoftwareShard`, not `Quest`; the Haunted deck's hidden
+  BlackWall dummy parts are ignored, also when deciding a query's class) and class 7 (quickhack recipe items of Epic or
+  better) are gated. Each gated quickhack element gets a **swap twin**: a clone with `itemID` = the recipe of the same
+  quickhack at the highest tier <= min(own, Rare) (`quickhack_swaps`), or, for the 10 quickhack queries, `query` =
+  vanilla's `Query.UncommonQuickhackRecipeQuery` / `RareQuickhackRecipeQuery` (they have `excludeUnlocked`). Quickhacks
+  that start at Epic (Cyberpsychosis, Suicide, System Collapse, Detonate Grenade) have no Rare recipe: their loot
+  element just closes.
+- Breach: `AccessPointControllerPS.AddHackReward` (vanilla gives quickhack items only when every recipe of the pool
+  is known, or as the bonus) gives the recipe of the same tier, or the quickhack component of that tier (1 + 2 more) if
+  known. The datamine shard (`ScriptedPuppet.ProcessLootMinigame`, gives a `Query.Tier<N>SoftwareShard` item to the
+  player) stamps a breach window; `TryProgression` swaps that quickhack in the backpack for its same-tier recipe.
+  Breach is a bonus, not loot, so the Rare cap does not apply there (judgement call; vanilla's own breach recipe pools
+  already give Epic and Legendary recipes by level).
+- Loot holders: quickhack items a container, bag or dead NPC receives from scripts are swapped there (capped recipe,
+  else 2 components); a looted quickhack that reaches the backpack within the loot window is swapped there. Quest
+  containers count as loot (judgement call); quest-tagged quickhacks never.
+- Vendors: the stock entry of a quickhack becomes its same-tier recipe item (`SItemStack.itemID`, quantity 1; erased if
+  the recipe is already in the stock); quickhacks without a recipe stay. This also makes every Tier 1 recipe that a
+  vendor sold as an item (Ping, Bait) available level-independently.
+- Sources per quickhack and tier: RECIPES.md, table "Quickhacks" (all 78 craftable quickhack targets reachable).
+
+**Item 4, quickhack chain.** Vanilla packages use components only (checked: `vanilla_quickhack_needs_lower`). The cost
+wrap adds one copy of the next lower existing tier of the same quickhack (`LACQuickhackChain*`, 58 steps; Tier 5++
+needs Tier 5), only where that lower tier's recipe has a source that does not depend on the player level (vendor or
+vendor swap): Tier 1 Reboot Optics, Short Circuit and Overheat recipes only come from low-level breaches, so their Tier
+2 needs only components (judgement call, otherwise a player past level 8 could be stuck). Installed quickhacks are
+parts of the cyberdeck, not inventory items: the lower copy must be in the backpack.
+
+**Item 5, quickhack components.** Breach rewards (`Query.QuickHack<Tier>Material`, bonus daemon
+`Query.QuickHackMaterial`; datamine materials) are script code and stay. Netrunner drop: the 8 generic netrunner NPC
+tables that include `LootTables.QuickhackMaterialsTable` get clones of its 5 elements with `dropChance` x 0.25 and the
+prereq AND(swap gate class 3, own level band), open while "No crafting components in loot" and "Netrunners drop
+quickhack components" are on. Expected per netrunner body: 25 % for 6-8 Tier 2 (below the Tier 2 level band), 3-6
+Tier 3, 1-3 Tier 4, 3-5 Tier 4 plus 6 % for one Tier 5 in the top band (RECIPES.md).
+
+**Item 6, no component loot.** Class 5 (the five item components) and class 3 (quickhack components, moved from "No
+consumables in loot") follow "No crafting components in loot". Item components: 5 records in 10 tables
+(`CraftingMaterialsTable` and its 196 includers, toolboxes, airdrops).
+
+**Item 7, scrap yield.** Wrap of `CraftingSystem.GetDisassemblyResultItems` (both the disassembly and the screens'
+preview read it): `Gen_CraftingMaterial` entries get `LACScrapYield` = round(q x pct), at least 1.
+
+**Item 8, vendors.** `LACVendorItemClass` adds item components (class 5, switch "No item components for sale");
+2.51 vendors sell neither kind.
+
+**Item 9, eddies.** `Items.money` is an ordinary stackable item, so the fee is an `IngredientData` of `Items.money`:
+the crafting screen and the Upgrade tab list it, `HasIngredients` / `GetMaxCraftingAmount` / `EnoughIngredientsFor*`
+count it, the button is blocked with the vanilla "not enough" state. Fee = `base x (mult/100)^tier x category`
+(`LACFee`, tier 0..4 by quality rank, 5 for Tier 5++; Random-quality iconics by the crafting quality); categories
+`LACFeeCategoryPct`. Upgrades: tier of the quality the step reaches (`GetItemTierForUpgrades` rank + 1). Taking it:
+vanilla `CraftItem` would give crafting XP per ingredient amount (thousands for eddies) and removes weapon, clothing
+and quickhack ingredients with a second `RemoveItemByTDBID` call, so the wraps of `CraftItem` and `UpgradeItem` set
+`m_lacSuppressExtras` (an `@addField`) around `wrappedMethod`: the cost lookups inside omit the fee and the quickhack
+piece, and the wrap removes them afterwards (`LACTakeExtras`, x amount). `OnCraftItemRequest` refuses a request the
+player cannot pay. Slot limits: crafting screen 5 ingredients, Upgrade tab 8 (`maxIngredientCount` in
+`crafting_main.inkwidget`); an extra that does not fit is left out (only the old white iconics at Legendary level).
+The ingredient tile reads the record's quality, and `Items.money` has none: `IngredientListItemLogicController.SetupData`
+is set up by the wrap for the money record (same steps, rarity bar hidden).
+
+**Follow-up 1, consumables only craftable.** Grenade and health elements in generic loot are gated only where the
+item has a recipe to drop instead (`consumable_swap_map`: the vanilla new-game recipe item, or a new one); their swap
+twin carries the recipe item with AND(swap gate, `PlayerDoesntHaveRecipePrereq` clone with the `recipe` flat set,
+own prereq), `dropCountMax` 1. A known recipe means nothing drops (judgement call: no sellable filler, the element
+just does not fire). 42 new recipes (`consumable_recipes`): the Plus qualities, Common frag grenade, Common+ MaxDoc /
+Bounce Back; rule in RECIPES.md. Only C4 (no recipe of any quality) stays in loot. Crafting a grenade or health item
+hides its recipe in vanilla (`ProcessProgramCrafting`; they recharge), unchanged. The 43 quest tables that include
+generic tables now get recipes from those parts (owner: fine). No quest loot table or reward in the TweakDB names a
+grenade or health item; the explicit grants are the starting builds and one save-migration script (RECIPES.md).
+
+**Follow-ups 2 and 3, mod chains and vendor recipes.** `part_chain`: per family (display name + item type) the
+craftable qualities (learnable or gap) in order; each but the lowest is a chain step on the next lower one. 143 steps
+(128 weapon mods, 15 attachments). The cost wrap replaces a chain step's package by X lower pieces + Y target-tier
+components (perk reduction on the components) at read time, so the sliders apply at once and known recipes are not
+touched (judgement call instead of rewriting the shared `RecipeElement` records with TweakXL: several packages share
+them, and a read-time rule needs no TweakDB write when a slider moves). Bottom-of-chain records keep their package.
+Vendors: `vendor_part_targets` maps each sold piece to a recipe target (own quality up to Epic; Legendary -> the Epic
+of the same mod, or its own if no lower quality exists; Random-quality attachments -> the lowest craftable quality),
+`part_recipe_items` to a vanilla recipe item or one of 52 new ones (`$base` = nearest vanilla mod/attachment recipe
+item of the same type, for price and look). The Legendary recipe then comes from crafting the Epic piece: its
+`OnLooted` package runs on every add (`PlayerPuppet.OnItemAddedToInventory` -> `RPGManager.ProcessOnLootedPackages`),
+crafting included **[unverified in game]**. 15 sold pieces have no craftable quality (Chimera mods, some attachments)
+and stay on sale. "Recipes only by scrapping" keeps mod and attachment recipes on sale while this is on.
+
+**Loot gate wiring.** `LACLootGateTweak` (TweakDB build) as in 0.3.0, plus: swap twins (`SwapItemCopy`,
+`SwapQueryCopy`; one per source element, shared by the tables), `NoRecipePrereq` (one clone of
+`Prereqs.PlayerDoesntHaveRecipePrereq` per recipe, `recipe` flat = record name), netrunner extras (`NetrunnerExtras`,
+skipped on hot reload when a table already has one). All clones go through `CloneWithPrereq`. Log line: "loot gate: N
+loot tables, M gated elements, S recipe swaps, E netrunner drops".
+
+**Freeze rules (#19, #20).** No Mod Settings call in any 0.4.0 file; no settings writes; no stored object refs (items
+re-resolved by ID in the request wraps and the queued fallback); `m_lacSuppressExtras` set and cleared around one call
+(re-entrancy guard); loops bounded (generated lists, the stock, at most 8 drop object items, 16 netrunner elements);
+nothing per frame; the hooks need a loaded game (loot holders, crafting system, vendors). Compiles with 0 errors on
+redscript 0.5.32 and 1.0.5 (1.0.5: only the dependencies' baseline errors).
+
+**Data findings.** No TweakDB quest loot table, reward or quest package names a grenade or health item. Breach
+access-point rewards prefer missing recipes (vanilla) and give quickhack items only once every recipe is known. The
+crafting screen has 5 ingredient slots, the Upgrade tab 8. `Items.money` has no quality. Crafting an item runs its
+`OnLooted` packages. Quickhack recipe queries exist up to Legendary (`Query.<Tier>QuickhackRecipeQuery`,
+`excludeUnlocked`).
+
+### Owner's in-game checklist (0.4.0; debug log on)
+
+39. Start: the log line "loot gate: ... recipe swaps, 5 netrunner drops"; the TweakXL log loads
+    `progression_recipes.yaml` without errors. Mod Settings shows the new categories Weapons, Quickhacks, Components and
+    eddies.
+40. Upgrade gate: Upgrade tab with a looted weapon: blocked, text "Only crafted weapons can be upgraded ...". A crafted
+    weapon (also one crafted before installing 0.4.0) upgrades; an iconic weapon upgrades. The step shows an eddy fee.
+41. Tier cap: at a level where Legendary drops (about 40+), loot 30 bodies and containers: no Legendary non-iconic
+    weapons (Epic+ instead); iconic weapons unchanged. Debug log "loot cap: ... lowered to Epic+". Note whether the loot
+    window ever shows Legendary first.
+42. Quickhacks: fresh loot has no quickhack items but quickhack recipes (at most Rare); a known recipe never drops
+    again. Netrunner vendor: recipes where quickhacks were. Access-point breach with every recipe of your level known:
+    quickhack components instead of a quickhack. Breach datamine shard: recipe instead.
+43. Chain: craft a Tier 3 quickhack: the screen lists the Tier 2 copy (must be in the backpack) and eddies; craft it:
+    one Tier 2 copy, the components and the eddies are gone, no huge crafting XP jump.
+44. Components: fresh containers and bodies drop no components; netrunners sometimes drop quickhack components;
+    disassembling a Rare weapon gives 3 Rare components (5 at 100 %).
+45. Fees: a Tier 3 weapon recipe lists 625 eddies; with less money the craft button is blocked with the vanilla state;
+    the eddy tile shows the money icon and counts.
+46. Consumables: fresh loot drops grenade and MaxDoc / Bounce Back recipes, not the items; a Plus recipe (e.g. Frag
+    grenade Rare+) crafts the Plus item for 10 Rare + 5 Epic components. Starting items of a new game are there.
+47. Mod chain: a gunsmith sells mod recipes (Common to Epic), no pieces. Craft a Common mod (10 Tier 1 components + 50
+    eddies), then an Uncommon one from 3 Commons + 10 Tier 2 components; set the slider to 2 and reopen the screen: 2
+    pieces. Craft an Epic mod: the Legendary recipe is learned (debug log / crafting list).
+48. Every switch off: loot, vendors, costs and upgrades as in 0.3.0.

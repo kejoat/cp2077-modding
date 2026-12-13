@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Johannes Skalla
 #
-# Loot gates (0.3.0, owner design items 1 and 3, issue #12). Scripted prereqs
+# Loot gates (0.3.0, owner design items 1 and 3; 0.4.0, issue #12). Scripted prereqs
 # (LootGate.reds) that the game evaluates like vanilla's own loot prereqs; each
 # is fulfilled unless its Mod Settings switch removes the class from loot.
 # LACLootGateTweak (LootGateTweak.reds) puts them on the gated elements of the
@@ -22,3 +22,34 @@ LootAndCrafting.LootGate_QuickhackComponents:
 LootAndCrafting.LootGate_Mods:
   $type: IPrereq
   prereqClassName: LACLootGateMods
+
+LootAndCrafting.LootGate_Components:
+  $type: IPrereq
+  prereqClassName: LACLootGateComponents
+
+LootAndCrafting.LootGate_Quickhacks:
+  $type: IPrereq
+  prereqClassName: LACLootGateQuickhacks
+
+LootAndCrafting.LootGate_QuickhackRecipes:
+  $type: IPrereq
+  prereqClassName: LACLootGateQuickhackRecipes
+
+# 0.4.0 swaps: fulfilled only while the switch is on (the twin element that
+# drops the recipe instead, and the netrunner quickhack component drop).
+
+LootAndCrafting.LootSwap_Grenades:
+  $type: IPrereq
+  prereqClassName: LACLootSwapGrenades
+
+LootAndCrafting.LootSwap_Health:
+  $type: IPrereq
+  prereqClassName: LACLootSwapHealth
+
+LootAndCrafting.LootSwap_Quickhacks:
+  $type: IPrereq
+  prereqClassName: LACLootSwapQuickhacks
+
+LootAndCrafting.LootSwap_Netrunner:
+  $type: IPrereq
+  prereqClassName: LACLootSwapNetrunner

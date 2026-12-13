@@ -563,9 +563,12 @@ public func LACLearnableAllowed(listed: Bool, gap: Bool, fillGaps: Bool) -> Bool
 
 // P4: a vendor stock entry is dropped when the option is on, scrapping can
 // teach (learn option on) and the entry is a recipe item whose target is on
-// the learnable list (never a tier gap: those are not sold anyway).
-public func LACVendorDropsRecipe(onlyByScrapping: Bool, learnOn: Bool, isRecipe: Bool, targetLearnable: Bool) -> Bool {
-  return onlyByScrapping && learnOn && isRecipe && targetLearnable;
+// the learnable list (never a tier gap: those are not sold anyway). 0.4.0:
+// never when the 0.4.0 switches took the scrap source away (scrapSourceGone:
+// quickhacks while "Recipes instead of quickhacks" is on, Legendary weapons
+// while "Looted weapons at most Epic" is on), so the recipe stays on sale.
+public func LACVendorDropsRecipe(onlyByScrapping: Bool, learnOn: Bool, isRecipe: Bool, targetLearnable: Bool, scrapSourceGone: Bool) -> Bool {
+  return onlyByScrapping && learnOn && isRecipe && targetLearnable && !scrapSourceGone;
 }
 
 // ----- 0.3.0: crafting-first economy (owner, 2026-12-13, issue #12) -----
@@ -588,23 +591,61 @@ public func LACLootClassMod() -> Int32 {
   return 4;
 }
 
-// Item 1 and 3: is a gated loot element allowed to drop? Grenades, health
-// items and quickhack components follow "No consumables in loot", weapon mods
-// and attachments "No weapon mods in loot". Unknown classes always drop.
-public func LACLootGateOpenFor(cls: Int32, noConsumableLoot: Bool, noModLoot: Bool) -> Bool {
-  if cls >= 1 && cls <= 3 {
+// 0.4.0
+public func LACLootClassComponent() -> Int32 {
+  return 5;
+}
+
+public func LACLootClassQuickhack() -> Int32 {
+  return 6;
+}
+
+public func LACLootClassQuickhackRecipe() -> Int32 {
+  return 7;
+}
+
+// Items 1 and 3 (0.3.0) and 0.4.0: is a gated loot element allowed to drop?
+// Grenades and health items follow "No consumables in loot", weapon mods and
+// attachments "No weapon mods in loot", item and quickhack components "No
+// crafting components in loot", quickhacks and Epic+ quickhack recipes
+// "Recipes instead of quickhacks". Unknown classes always drop.
+public func LACLootGateOpenFor(cls: Int32, noConsumableLoot: Bool, noModLoot: Bool, noComponentLoot: Bool, quickhackRecipes: Bool) -> Bool {
+  if cls == 1 || cls == 2 {
     return !noConsumableLoot;
+  }
+  if cls == 3 || cls == 5 {
+    return !noComponentLoot;
   }
   if cls == 4 {
     return !noModLoot;
   }
+  if cls == 6 || cls == 7 {
+    return !quickhackRecipes;
+  }
   return true;
 }
 
-// Item 1 (vendor stock): a vendor stock entry of a class is dropped when its
-// switch is on. Weapon mods and attachments are never dropped (vendors are
-// their main source once the loot gate is on, see RECIPES.md).
-public func LACVendorDropsItem(cls: Int32, noGrenades: Bool, noHealth: Bool, noComponents: Bool) -> Bool {
+// 0.4.0: the twin elements that replace gated loot. Grenades, health items and
+// quickhacks drop their recipe while their switch is on; netrunners drop
+// quickhack components (class 3) while "No crafting components in loot" and
+// "Netrunners drop quickhack components" are on. Everything else: never.
+public func LACLootSwapOpenFor(cls: Int32, noConsumableLoot: Bool, noComponentLoot: Bool, quickhackRecipes: Bool, netrunnerComponents: Bool) -> Bool {
+  if cls == 1 || cls == 2 {
+    return noConsumableLoot;
+  }
+  if cls == 6 {
+    return quickhackRecipes;
+  }
+  if cls == 3 {
+    return noComponentLoot && netrunnerComponents;
+  }
+  return false;
+}
+
+// Item 1 (vendor stock) and 0.4.0: a vendor stock entry of a class is dropped
+// when its switch is on. Weapon mods and attachments (4) and quickhacks (6)
+// are not dropped here: their switches replace them by recipes (VendorRecipes).
+public func LACVendorDropsItem(cls: Int32, noGrenades: Bool, noHealth: Bool, noQuickhackComponents: Bool, noItemComponents: Bool) -> Bool {
   if cls == 1 {
     return noGrenades;
   }
@@ -612,9 +653,138 @@ public func LACVendorDropsItem(cls: Int32, noGrenades: Bool, noHealth: Bool, noC
     return noHealth;
   }
   if cls == 3 {
-    return noComponents;
+    return noQuickhackComponents;
+  }
+  if cls == 5 {
+    return noItemComponents;
   }
   return false;
+}
+
+// ----- 0.4.0: progression package (owner, 2026-12-13, issue #12) -----
+
+// Rank of a quality (Common 0, CommonPlus 1 ... Legendary 8, LegendaryPlus 9,
+// LegendaryPlusPlus 10); -1 for Random, Iconic and invalid.
+public func LACQualityRank(q: gamedataQuality) -> Int32 {
+  switch q {
+    case gamedataQuality.Common:
+      return 0;
+    case gamedataQuality.CommonPlus:
+      return 1;
+    case gamedataQuality.Uncommon:
+      return 2;
+    case gamedataQuality.UncommonPlus:
+      return 3;
+    case gamedataQuality.Rare:
+      return 4;
+    case gamedataQuality.RarePlus:
+      return 5;
+    case gamedataQuality.Epic:
+      return 6;
+    case gamedataQuality.EpicPlus:
+      return 7;
+    case gamedataQuality.Legendary:
+      return 8;
+    case gamedataQuality.LegendaryPlus:
+      return 9;
+    case gamedataQuality.LegendaryPlusPlus:
+      return 10;
+    default:
+      return -1;
+  }
+}
+
+// Fee tier of a rank: 0 (Tier 1) .. 4 (Tier 5), 5 for Tier 5++ (rank 10).
+// Plus qualities count as their tier.
+public func LACFeeTier(rank: Int32) -> Int32 {
+  if rank >= 10 {
+    return 5;
+  }
+  if rank < 0 {
+    return 0;
+  }
+  return rank / 2;
+}
+
+// Item 9: eddies for crafting (or upgrading to) a tier: base x (mult/100)^tier
+// x category/100, rounded. 0 when the base or the category is 0.
+public func LACFee(base: Int32, multPct: Int32, tier: Int32, categoryPct: Int32) -> Int32 {
+  if base <= 0 || categoryPct <= 0 {
+    return 0;
+  }
+  let v: Float = Cast<Float>(base) * PowF(Cast<Float>(multPct) / 100.0, Cast<Float>(tier))
+    * Cast<Float>(categoryPct) / 100.0;
+  return FloorF(v + 0.5);
+}
+
+// Item 9: share of the fee by item type: weapons and quickhacks 100 %, weapon
+// mods, attachments, grenades and health items 50 %, ammo and components 0 %,
+// anything else 100 %.
+public func LACFeeCategoryPct(t: gamedataItemType) -> Int32 {
+  switch t {
+    case gamedataItemType.Con_Ammo:
+    case gamedataItemType.Gen_CraftingMaterial:
+      return 0;
+    case gamedataItemType.Gad_Grenade:
+    case gamedataItemType.Con_Inhaler:
+    case gamedataItemType.Con_Injector:
+    case gamedataItemType.Prt_Mod:
+    case gamedataItemType.Prt_BladeMod:
+    case gamedataItemType.Prt_BluntMod:
+    case gamedataItemType.Prt_MeleeMod:
+    case gamedataItemType.Prt_PowerMod:
+    case gamedataItemType.Prt_SmartMod:
+    case gamedataItemType.Prt_TechMod:
+    case gamedataItemType.Prt_ThrowableMod:
+    case gamedataItemType.Prt_RangedMod:
+    case gamedataItemType.Prt_HandgunMod:
+    case gamedataItemType.Prt_ShotgunMod:
+    case gamedataItemType.Prt_AR_SMG_LMGMod:
+    case gamedataItemType.Prt_Precision_Sniper_RifleMod:
+    case gamedataItemType.Prt_Muzzle:
+    case gamedataItemType.Prt_HandgunMuzzle:
+    case gamedataItemType.Prt_RifleMuzzle:
+    case gamedataItemType.Prt_Scope:
+    case gamedataItemType.Prt_ShortScope:
+    case gamedataItemType.Prt_LongScope:
+    case gamedataItemType.Prt_PowerSniperScope:
+    case gamedataItemType.Prt_TechSniperScope:
+      return 50;
+    default:
+      return 100;
+  }
+  return 100;
+}
+
+// Item 7: components from disassembly, scaled by the slider (percent),
+// rounded, at least 1 if vanilla gives any.
+public func LACScrapYield(quantity: Int32, pct: Int32) -> Int32 {
+  if quantity <= 0 {
+    return quantity;
+  }
+  let v: Int32 = FloorF(Cast<Float>(quantity) * Cast<Float>(pct) / 100.0 + 0.5);
+  return Max(1, v);
+}
+
+// Item 1: may this weapon be upgraded? Only crafted ones while the switch is
+// on; iconic and quest weapons, items that are not weapons, and weapons that
+// have no learnable recipe at any tier stay upgradable (no clean copy exists).
+public func LACUpgradeAllowed(switchOn: Bool, weapon: Bool, iconicOrQuest: Bool, crafted: Bool, hasRecipe: Bool) -> Bool {
+  return !switchOn || !weapon || iconicOrQuest || crafted || !hasRecipe;
+}
+
+// Item 2: does the loot cap lower this weapon to Epic+? Looted (not crafted,
+// not bought) non-iconic, non-quest weapons of tier 5 (Legendary, rolled
+// quality 4) whose Legendary recipe the game hands out.
+public func LACCapsLoot(switchOn: Bool, weapon: Bool, iconicOrQuest: Bool, crafted: Bool, purchased: Bool, tier: Int32, hasLegendaryRecipe: Bool) -> Bool {
+  return switchOn && weapon && !iconicOrQuest && !crafted && !purchased && tier >= 4 && hasLegendaryRecipe;
+}
+
+// Owner decision (0.4.0): weapon mod and attachment chain step: X pieces of
+// the next lower quality of the same mod plus Y components of the target
+// tier (sliders). Returns the piece count (1..5).
+public func LACPartChainPieces(slider: Int32) -> Int32 {
+  return Max(1, Min(5, slider));
 }
 
 // Item 5 (owner decision 2026-12-13): may the player remove a part from a

@@ -128,7 +128,8 @@ def script_texts() -> dict[str, str]:
 class Syntax(unittest.TestCase):
     def test_yaml_parses(self):
         files = load_yaml_files()
-        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml"})
+        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml",
+                                      "progression_recipes.yaml"})
         for fn, data in files.items():
             for key, rec in data.items():
                 self.assertIn(".", key, (fn, key))
@@ -810,7 +811,7 @@ class GameData(unittest.TestCase):
     def gate(self):
         if not hasattr(GameData, "_gate"):
             RR, d, *_ = self.review()
-            GameData._gate = RR.loot_gate_plan(d)
+            GameData._gate = RR.loot_gate_plan(d, d._table)
         return GameData._gate
 
     def test_all_tiers_craftable(self):
@@ -838,9 +839,15 @@ class GameData(unittest.TestCase):
         self.assertEqual(tables, plan["tables"])
         self.assertEqual(items, {k: RR.LOOT_CLASSES[v] for k, v in plan["items"].items()})
         self.assertEqual(queries, {k: RR.LOOT_CLASSES[v] for k, v in plan["queries"].items()})
-        self.assertEqual(RR.LOOT_CLASSES, {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4})
+        self.assertEqual(RR.LOOT_CLASSES, {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4, "component": 5,
+                                           "quickhack": 6, "qhrecipe": 7})
+        swap_items, swap_queries, netrunner = RR.loot_swaps_from_script()
+        self.assertEqual(swap_items, plan["swap_items"])
+        self.assertEqual(swap_queries, plan["swap_queries"])
+        self.assertEqual(netrunner, plan["netrunner_tables"])
         logic = script_texts()["Logic.reds"]
-        for name, n in (("Grenade", 1), ("Health", 2), ("QuickhackComponent", 3), ("Mod", 4)):
+        for name, n in (("Grenade", 1), ("Health", 2), ("QuickhackComponent", 3), ("Mod", 4), ("Component", 5),
+                        ("Quickhack", 6), ("QuickhackRecipe", 7)):
             self.assertIn(f"public func LACLootClass{name}() -> Int32 {{\n  return {n};", logic)
 
     def test_loot_gate_scope(self):
@@ -850,11 +857,12 @@ class GameData(unittest.TestCase):
         for t in plan["tables"]:
             self.assertIn(d.loot_context(t), ("general", "activity"), t)
             self.assertIn(d.root_type(t), ("LootTable", "PersistentLootTable"), t)
-        for leaf in ("GrenadePlusRarityItemsTable", "HealingItemsTable", "QuickhackMaterialsTable"):
+        for leaf in ("GrenadePlusRarityItemsTable", "HealingItemsTable", "QuickhackMaterialsTable",
+                     "CraftingMaterialsTable", "UncommonQuickhacks", "EpicQuickhackRecipesTable"):
             self.assertIn("LootTables." + leaf, plan["tables"])
         counts = collections.Counter(plan["items"].values())
-        self.assertEqual(set(counts), {"grenade", "health", "qhcomp", "mod"})
-        self.assertEqual(set(plan["queries"].values()), {"mod"})
+        self.assertEqual(set(counts), {"grenade", "health", "qhcomp", "mod", "component", "quickhack", "qhrecipe"})
+        self.assertEqual(set(plan["queries"].values()), {"mod", "quickhack"})
         # every gated item really has the class; no gated item is a quest item
         gated = RR.gated_item_records(d, plan)
         for n, c in gated.items():
@@ -864,10 +872,13 @@ class GameData(unittest.TestCase):
         gates = load_yaml_files()["loot_gates.yaml"]
         self.assertEqual({v["prereqClassName"] for v in gates.values()},
                          {"LACLootGateGrenades", "LACLootGateHealth", "LACLootGateQuickhackComponents",
-                          "LACLootGateMods"})
+                          "LACLootGateMods", "LACLootGateComponents", "LACLootGateQuickhacks",
+                          "LACLootGateQuickhackRecipes", "LACLootSwapGrenades", "LACLootSwapHealth",
+                          "LACLootSwapQuickhacks", "LACLootSwapNetrunner"})
         gate_src = script_texts()["LootGate.reds"]
         for v in gates.values():
-            self.assertIn(f"public class {v['prereqClassName']} extends LACLootGate", gate_src)
+            base = "LACLootSwap" if v["prereqClassName"].startswith("LACLootSwap") else "LACLootGate"
+            self.assertIn(f"public class {v['prereqClassName']} extends {base}", gate_src)
             self.assertIn(f"public class {v['prereqClassName']}State extends PrereqState", gate_src)
         self.assertRecord("Prereqs.ANDPrereq")
 
@@ -881,32 +892,35 @@ class GameData(unittest.TestCase):
                                 "w_muzzle_brake_09_legendary", "w_muzzle_brake_10_legendary",
                                 "w_att_scope_short_06_legendary", "w_att_scope_short_07_legendary",
                                 "w_att_scope_long_04_legendary", "w_att_scope_long_05_legendary",
-                                "w_att_scope_sniper_01_legendary", "w_att_scope_sniper_03_legendary"})
+                                "w_att_scope_sniper_01_legendary", "w_att_scope_sniper_03_legendary",
+                                "C4"})  # 0.4.0: C4 has no recipe of any quality, so it stays in loot
         for k in plan["kept"]:
             self.assertNotIn(k.split(": ", 1)[1], plan["items"])
             self.assertNotIn(k.split(": ", 1)[1], plan["queries"])
 
     def test_quickhack_component_sources_survive(self):
-        # owner clarification: components leave the generic loot pools only. (a) disassembling quickhacks gives
-        # components (CraftingSystem.GetDisassemblyResultItems, script code with GetCraftingMaterialRecord(q, true));
-        # quickhacks themselves keep dropping: no Prt_Program item or quickhack query is gated.
-        # (b) breach rewards use the queries Query.QuickHack<Tier>Material / Query.QuickHackMaterial (script
-        # GiveItemByItemQuery / AddReward), not loot tables: those query records exist and are not gated.
+        # owner item 5 (0.4.0): with "No crafting components in loot" quickhack components leave generic loot. They
+        # stay obtainable: (a) disassembling quickhacks (CraftingSystem.GetDisassemblyResultItems, script code with
+        # GetCraftingMaterialRecord(q, true)); (b) breach rewards through the queries Query.QuickHack<Tier>Material /
+        # Query.QuickHackMaterial (script GiveItemByItemQuery / AddReward), not loot tables; (c) the netrunner drop.
         RR, d, *_ = self.review()
         plan = self.gate()
-        gated = RR.gated_item_records(d, plan)
-        self.assertFalse([n for n in gated if d.item_type(n) == "Prt_Program"])
         for q in ("Query.QuickHackMaterial", "Query.QuickHackUncommonMaterial", "Query.QuickHackRareMaterial",
                   "Query.QuickHackEpicMaterial", "Query.QuickHackLegendaryMaterial"):
             self.assertRecord(q)
             self.assertNotIn(q, plan["queries"])
         self.assertEqual(RR.query_matches_items(d, "Query.QuickHackUncommonMaterial"),
                          ["Items.QuickHackUncommonMaterial1"])
-        # the components themselves still exist with their upgrade recipes (vendors; recipes are never gated)
+        gated = RR.gated_item_records(d, plan)
         for comp in RR.QH_COMPONENTS:
             self.assertEqual(gated.get(comp), "qhcomp", comp)
         # LootTables.MinigameLootTable (includes QuickhackMaterialsTable) is referenced by nothing: no breach path
         self.assertEqual(d.refs.get("LootTables.MinigameLootTable", []), [])
+        # (c) every netrunner NPC table that included the component table gets the drop
+        self.assertEqual(len(plan["netrunner_tables"]), 8)
+        for t in plan["netrunner_tables"]:
+            self.assertIn((t, "lootTableInclusions"), d.refs.get("LootTables.QuickhackMaterialsTable", []))
+            self.assertIn(t, plan["tables"])
 
     def test_crafting_first_nothing_lost(self):
         # item 6: with every 0.3.0 switch on nothing obtainable becomes unobtainable except the intentional shift
@@ -916,7 +930,8 @@ class GameData(unittest.TestCase):
         self.assertEqual(eco["lost_recipes"], [])
         # the shift: grenades, health items and quickhack components now come from crafting (and the start, quest
         # loot, disassembly, breach); their recipes stay on sale
-        self.assertEqual({c for _n, c in eco["shifted"]}, {"grenade", "health", "qhcomp"})
+        self.assertEqual({c for _n, c in eco["shifted"]}, {"grenade", "health", "qhcomp", "component",
+                                                          "quickhack", "qhrecipe"})
         for r in table:
             self.assertNotEqual(r["obtainable_030"], "lost", r["target"])
             if r["category"] in ("grenade", "consumable", "component"):
@@ -938,6 +953,171 @@ class GameData(unittest.TestCase):
             self.assertIn(f"gamedataItemType.{t}", src)
         for p in plan:
             self.assertIn(d.item_type(p["item"]), ("Gad_Grenade", "Con_Inhaler", "Con_Injector"), p["item"])
+
+
+    # -- 0.4.0: progression package (owner decisions 2026-12-13, issue #12) ----------------------------------------
+
+    def prog(self):
+        if not hasattr(GameData, "_prog"):
+            RR, d, rows, _bt, table, learnable = self.review()
+            import progression as P
+            gaps = GameData._extra_cache[0]
+            plan = self.gate()
+            check = P.progression_check(d, rows, table, learnable, gaps, plan)
+            vmap, new_parts, vm = P.vendor_part_recipe_map(d, table, learnable, gaps)
+            GameData._prog = (P, check, vmap, new_parts, vm)
+        return GameData._prog
+
+    def test_progression_nothing_lost(self):
+        # hard rule: with every switch on ("Recipes only by scrapping" too, the worst case) nothing that a new game
+        # could get becomes unobtainable: every recipe, every quickhack, grenade, health item, Legendary weapon recipe
+        P, check, vmap, _new, vm = self.prog()
+        RR, d, rows, _bt, table, learnable = self.review()
+        gaps = GameData._extra_cache[0]
+        self.assertEqual(check["lost_items"], [])
+        self.assertEqual(check["lost_recipes"], [])
+        self.assertTrue(all(v["ok"] for v in check["quickhacks"].values()))
+        for t, srcs in check["weapons_legendary"].items():
+            self.assertTrue(srcs, t)  # the loot cap only applies where the Legendary recipe stays obtainable
+        # weapon mods and attachments: every craftable quality reachable, every chain step's lower piece too
+        reach, lost = P.part_check(d, rows, table, learnable, gaps, self.gate(), vm)
+        self.assertEqual(lost, [])
+        have, lost_items = P.part_item_check(d, rows, table, learnable, gaps, self.gate(), vm)
+        self.assertEqual(lost_items, [])
+        for t, lower in P.part_chain(d, learnable, gaps).items():
+            self.assertTrue(have[t], t)
+            self.assertTrue(have[lower], (t, lower))
+        # the CSV column says the same
+        for r in table:
+            self.assertNotEqual(r.get("obtainable_040"), "lost", r["target"])
+
+    def test_progression_targets_match_game_data(self):
+        P, check, vmap, _new, _vm = self.prog()
+        RR, d, _rows, _bt, table, learnable = self.review()
+        gaps = GameData._extra_cache[0]
+        sw, chain, parts, vendor = P.progression_from_script()  # regenerate: --write-targets
+        self.assertEqual(sw, P.quickhack_swaps(d, table))
+        self.assertEqual(chain, check["chain"])
+        self.assertEqual(parts, P.part_chain(d, learnable, gaps))
+        self.assertEqual(vendor, {k: v for k, v in vmap.items() if v})
+
+    def test_progression_recipes_yaml(self):
+        P, _check, _vmap, new_parts, _vm = self.prog()
+        plan = self.gate()
+        path = os.path.join(TWEAKS, "progression_recipes.yaml")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), P.consumable_yaml(plan["new_consumable_recipes"], new_parts))
+        y = load_yaml_files()["progression_recipes.yaml"]
+        for c in list(plan["new_consumable_recipes"]) + list(new_parts):
+            rec = y[c["recipe"]]
+            self.assertRecord(rec["$base"])
+            self.assertRecord(rec["quality"])
+            self.assertEqual(y[rec["craftingResult"]], {"$type": "CraftingResult", "item": c["item"]})
+            self.assertRecord(c["item"])
+        for c in plan["new_consumable_recipes"]:
+            pkg = y[y[c["item"]]["CraftingData"]]
+            self.assertEqual(pkg["$type"], "CraftingPackage")
+            for e in pkg["craftingRecipe"]:
+                self.assertRegex(y[e]["ingredient"], r"^Items\.(Common|Uncommon|Rare|Epic|Legendary)Material1$")
+                self.assertGreater(y[e]["amount"], 0)
+
+    def test_consumables_only_craftable(self):
+        # owner decision 2026-12-13: generic loot drops the recipe instead of a grenade or health item; the Plus
+        # qualities get recipes; only items without a recipe of any quality stay (C4)
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        gated = RR.gated_item_records(d, plan)
+        cons = {n for n, c in gated.items() if c in ("grenade", "health")}
+        self.assertTrue(cons)
+        for n in cons:
+            if n in plan["items"]:
+                self.assertIn(n, plan["swap_items"], n)
+        new = {c["item"] for c in plan["new_consumable_recipes"]}
+        self.assertIn("Items.GrenadeFragRarePlus", new)
+        self.assertIn("Items.FirstAidWhiffVCommonPlus", new)
+        plus = {n for n in cons if d.quality(n).endswith("Plus")}
+        self.assertTrue(plus <= new, plus - new)
+        kept = {i for v in plan["kept"].values() for i in v if RR.loot_item_class(d, i) in ("grenade", "health")}
+        self.assertEqual(kept, {"Items.C4"})
+
+    def test_explicit_consumable_grants(self):
+        # owner decision: rewards that name a grenade or health item keep doing so. None of them is a generic loot
+        # table, so the loot gate never touches them
+        P, *_ = self.prog()
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        grants = P.explicit_consumable_grants(d)
+        self.assertTrue(any(g["kind"] == "starting items" for g in grants))
+        self.assertTrue(any(g["kind"] == "script" for g in grants))
+        for g in grants:
+            if g["kind"] == "quest loot table":
+                self.assertNotIn("LootTables." + g["source"], plan["tables"])
+                self.assertNotIn("Loot." + g["source"], plan["tables"])
+
+    def test_quickhack_chain(self):
+        P, check, *_ = self.prog()
+        RR, d, *_ = self.review()
+        self.assertEqual(P.vanilla_quickhack_needs_lower(d), [])  # vanilla packages use components only
+        for t, lower in check["chain"].items():
+            self.assertEqual(P.quickhack_family(d, t), P.quickhack_family(d, lower))
+            self.assertLess(d.rank(lower), d.rank(t))
+            srcs = check["quickhacks"][lower]["sources"]
+            self.assertTrue(any(s.startswith(("vendor", "start")) for s in srcs), (t, lower, srcs))
+        self.assertEqual(check["chain"].get("Items.BlindLvl4PlusPlusProgram"), "Items.BlindLvl4Program")
+        self.assertNotIn("Items.BlindLvl1Program", check["chain"])  # Tier 1 Blind: level-bound sources only
+
+    def test_quickhack_swaps(self):
+        P, *_ = self.prog()
+        RR, d, _rows, _bt, table, _l = self.review()
+        sw = P.quickhack_swaps(d, table)
+        for n, v in sw.items():
+            if v["capped"]:
+                t = RR.recipe_target(d, v["capped"])
+                self.assertLessEqual(d.rank(t), 4, n)  # loot recipes at most Rare
+                self.assertEqual(P.quickhack_family(d, t), P.quickhack_family(d, n))
+            if v["same"]:
+                self.assertEqual(d.rank(RR.recipe_target(d, v["same"])), d.rank(n), n)
+        plan = self.gate()
+        for q, target in plan["swap_queries"].items():
+            self.assertIn(target, ("Query.UncommonQuickhackRecipeQuery", "Query.RareQuickhackRecipeQuery"), q)
+            self.assertTrue(d.r(target).get("excludeUnlocked"), target)
+        # Epic and better quickhack recipes leave generic loot
+        for n, c in plan["items"].items():
+            if c == "qhrecipe":
+                self.assertGreaterEqual(d.rank(RR.recipe_target(d, n)), 6, n)
+
+    def test_part_chain_rule(self):
+        # owner decision: every weapon mod family and attachment model is one chain over its craftable qualities
+        P, _check, vmap, _new, vm = self.prog()
+        RR, d, _rows, _bt, table, learnable = self.review()
+        gaps = GameData._extra_cache[0]
+        chain = P.part_chain(d, learnable, gaps)
+        for fam in P.craftable_parts(d, learnable, gaps).values():
+            ranks = sorted(fam)
+            self.assertNotIn(fam[ranks[0]], chain)
+            for r in ranks[1:]:
+                self.assertIn(fam[r], chain, fam[r])
+                self.assertEqual(P.part_family(d, chain[fam[r]]), P.part_family(d, fam[r]))
+        # the 0.2.5/0.3.0 gaps follow the chain where a lower piece exists
+        self.assertEqual(chain.get("Items.w_att_scope_long_04_legendary"), "Items.w_att_scope_long_04")
+        self.assertIn("Items.PowerMod1_Uncommon", chain)
+        # vendors: recipes Common to Epic, a Legendary only where the mod has no lower quality
+        fams = P.craftable_parts(d, learnable, gaps)
+        for piece, target in vm.items():
+            if target:
+                fam = fams[P.part_family(d, target)]
+                self.assertTrue(d.rank(target) <= 6 or min(fam) == d.rank(target), (piece, target))
+                self.assertTrue(vmap[piece], piece)
+        # pieces without any craftable quality stay on sale (Chimera mods and a few attachments)
+        self.assertIn("Items.ChimeraPowerMod", {p for p, t in vm.items() if not t})
+
+    def test_netrunner_rates(self):
+        P, *_ = self.prog()
+        RR, d, *_ = self.review()
+        rates = P.netrunner_drop_rates(d)
+        self.assertEqual(len(rates), 5)
+        self.assertEqual(rates[0]["item"], "Items.QuickHackUncommonMaterial1")
+        self.assertAlmostEqual(rates[0]["chance"], 0.25)
 
 
 TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]

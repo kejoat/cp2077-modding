@@ -2,16 +2,33 @@
 
 # Loot & Crafting
 
-Loot, selling and crafting for Cyberpunk 2077: a crafting-first economy (grenades, health items, quickhack components
-and weapon mods come from your crafting bench, not from loot), every weapon mod and attachment craftable at every
-quality, no broken weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe
-list and fixes for a few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
+Loot, selling and crafting for Cyberpunk 2077: a crafting-first progression (the good stuff is crafted, not looted;
+grenades, health items, quickhacks, weapon mods and components come from your crafting bench and scrapping, and
+crafting costs eddies), every weapon mod and attachment craftable at every quality as one upgrade chain, no broken
+weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
+few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.3.0, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
-game; the 0.2.2 recipe changes, the 0.2.3 crafting-screen button and neutral icons, the 0.2.4 scrapping list and the
-0.2.5 recipe options and the 0.3.0 crafting-first economy are **not yet tested in the game**. [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod.
+Status: **0.4.0, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+game; the 0.2.2 to 0.3.0 changes and the 0.4.0 progression package are **not yet tested in the game**.
+[RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
-## Intended playstyle (0.3.0 defaults)
+## Intended progression (0.4.0 defaults)
+
+Loot gives you **material and knowledge, not the best gear**. Looted weapons are at most Epic(+) and stay at their
+drop tier; scrap them (that teaches the weapon's recipe at its quality, and the recipes of its installed mods) and
+craft a clean copy, which you can then upgrade up to Tier 5++. Legendary weapons are crafted. Grenades, MaxDoc and
+Bounce Back are crafted once (they recharge): loot drops their **recipes**. Quickhacks too: loot hands out recipes up
+to Rare, netrunner vendors and access-point breaches the Epic and Legendary ones, and each tier is crafted from the
+tier below plus quickhack components. Weapon mods and attachments are a chain: Common from components, each quality
+from three of the one below. Components do not drop: you get them by scrapping (half of vanilla), from breaching and
+from enemy netrunners. Crafting and upgrading cost eddies, so selling and gigs matter. Everything is a switch; with
+all of them off the game is vanilla again (see Settings).
+
+Balance at the defaults (the numbers behind them are in "Balance" below): a Tier 3 weapon costs 30 Rare components
+(about 10 Rare scraps) and 625 eddies; a Legendary weapon 30 Legendary components and 3,906 eddies; a Legendary weapon
+mod from scratch 81 Common mods worth of components (see the table) and about 14,600 eddies in fees along the chain.
+
+## Crafting-first economy (0.3.0, still part of the defaults)
 
 You **craft** what you use. Grenades, MaxDoc, Bounce Back and quickhack components no longer drop as loot and are not
 sold; buy their recipes from gunsmiths, medics and netrunners and craft them. Weapon mods, scopes, muzzles and
@@ -23,6 +40,27 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 ## Features
 
+- **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
+  [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
+  - *Only crafted weapons can be upgraded*: the Upgrade tab upgrades weapons the game marks as crafted (a saved stat
+    every crafted item carries, also those crafted before this mod). Looted and bought weapons stay at their tier.
+    Iconic and quest weapons, and weapons without any recipe (HMG, Hercules ...), stay upgradable.
+  - *Looted weapons at most Epic*: a weapon that would drop as Legendary drops as Epic+; only weapons whose Legendary
+    recipe the game hands out (66), never iconic or quest weapons.
+  - *Recipes instead of quickhacks*: loot drops recipes (at most Rare) where it dropped quickhacks, vendors sell the
+    recipe instead of the quickhack, access-point breach bonuses give the recipe of the same tier. Epic and Legendary
+    recipes come from netrunner vendors and access-point breaches. A recipe you already know is not handed out again.
+  - *Craft from the tier below*: a quickhack of tier N+1 also uses one tier-N copy of the same quickhack (from your
+    backpack, not the cyberdeck).
+  - *Grenades and health items are only craftable*: their loot drops the recipe instead; the Plus qualities have
+    recipes now. The vendor switches below keep the items off sale.
+  - *No crafting components in loot*: item and quickhack components come from scrapping, breach protocol rewards and
+    (*Netrunners drop quickhack components*) about one enemy netrunner in four.
+  - *Scrap yield*: components from disassembly in percent of vanilla.
+  - *Crafting and upgrading cost eddies*, shown with the components.
+  - *Mod upgrade chain*: every weapon mod family and attachment model is one chain over the qualities it exists in.
+  - *Mod and attachment recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
+    the Epic one, as looting it did in vanilla).
 - **Crafting-first economy** (0.3.0, all switches on by default):
   - *No consumables in loot*: grenades, health items and quickhack components leave the generic loot pools
     (containers, enemy drops, world and gig loot). Quest loot tables, starting items and quest rewards keep them.
@@ -138,7 +176,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | RED4ext | 1.31.1 | Needed by TweakXL and Mod Settings |
-| TweakXL | 1.12.2 | **Required** for no broken loot, the loot gates (no consumables / weapon mods in loot), sell prices, the quest-tag fixes and the crafting data of the weapon-mod and attachment tier gaps. Without it those features do nothing (those 64 gap recipes are then never taught) |
+| TweakXL | 1.12.2 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
 | Mod Settings | 0.2.38 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
 
@@ -169,11 +207,12 @@ Delete `r6/scripts/LootAndCrafting/`, `r6/tweaks/LootAndCrafting/` and `r6/input
 folder.
 
 Effect on saves: the mod stores nothing of its own in saves. Recipes it taught (scrapping, tier gaps) are normal
-craft book entries and stay known. The 64 weapon-mod and attachment tier-gap recipes have their crafting
-data from this mod; without the mod the game has no cost for them, so they may show as free or uncraftable
+craft book entries and stay known. The 64 weapon-mod and attachment tier-gap recipes and the 0.4.0 grenade, health
+item, mod and attachment recipe items (`progression_recipes.yaml`) have their data from this mod; recipe items of
+this mod left in the backpack become unknown records; without the mod the game has no cost for them, so they may show as free or uncraftable
 **[unverified]**. Loot chances, prices, quest tags and the recipe list go back to
-vanilla at the next game start. **Permanent** are only the item changes the features made on purpose: items that were
-auto-disassembled, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Settings stay in Mod
+vanilla at the next game start; crafting and upgrade costs (eddies, chains) are vanilla at once. **Permanent** are only the item changes the features made on purpose: items that were
+auto-disassembled, looted weapons lowered to Epic+, quickhacks swapped for recipes, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Settings stay in Mod
 Settings' own file until you remove them there.
 
 ## Settings
@@ -183,11 +222,23 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | Loot | No broken weapons in loot | on | Off: vanilla chance (may need a game restart, see Known limits) |
-| Loot | No consumables in loot | on | Grenades, health items, quickhack components leave generic loot; quest loot, starting items, rewards stay |
+| Loot | No consumables in loot | on | Grenades and health items leave generic loot, which drops their recipe instead; quest loot, starting items, rewards stay |
 | Loot | No weapon mods in loot | on | Loose weapon mods and attachments leave generic loot; installed parts on weapons stay |
+| Loot | No crafting components in loot | on | Item and quickhack components leave generic loot (scrapping, breaching, netrunners remain) |
 | Vendors | No grenades for sale | on | Vendors stop selling grenades; grenade recipes stay on sale |
 | Vendors | No health items for sale | on | Vendors stop selling MaxDoc and Bounce Back; their recipes stay on sale |
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
+| Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
+| Vendors | Mod and attachment recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
+| Weapons | Only crafted weapons can be upgraded | on | Looted and bought weapons stay at their tier; iconic, quest and recipe-less weapons exempt |
+| Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
+| Quickhacks | Recipes instead of quickhacks | on | Loot (at most Rare), vendors and breach bonuses hand out recipes |
+| Quickhacks | Craft from the tier below | on | Tier N+1 also uses one tier-N copy of the same quickhack |
+| Quickhacks | Netrunners drop quickhack components | on | While components are out of loot: a quarter of vanilla's chance |
+| Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
+| Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |
+| Components and eddies | Crafting fee at Tier 1 / Upgrade fee at Tier 1 | 100 / 100 | Eddies at Tier 1 |
+| Components and eddies | Fee multiplier per tier (%) | 250 | Each tier costs x2.5 the one below |
 | Sell prices | Scale sell prices by quality | on | Master switch for the price feature |
 | Sell prices | Common / Uncommon / Rare / Epic (%) | 5 / 15 / 40 / 80 | 0 to 200 % of the vanilla sell price |
 | Sell prices | Legendary and iconic (%) | 100 | Also used for iconic weapons |
@@ -198,6 +249,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Auto-disassemble | Show in activity log | on | One line per disassembled item |
 | Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly (nothing from regular weapons while Mods are fixed once installed is on) |
 | Weapon mods | Mods are fixed once installed | on | Regular weapons: installed mods and attachments cannot be removed or swapped; iconic and quest weapons: all removable |
+| Weapon mods | Mod upgrade chain | on | Lowest quality from components, each higher one from pieces one quality lower + components |
+| Weapon mods | Lower-quality pieces per upgrade | 3 | 1 to 5 (vanilla mods: 2) |
+| Weapon mods | Components per upgrade | 10 | 0 to 30 components of the target tier |
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
 | Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
@@ -219,7 +273,48 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | License to Chrome | Rara Avis Uncommon tooltip | on | Shows 19 % instead of 12 % |
 | Debug | Debug log | off | Verbose log for bug reports |
 
+## Balance (0.4.0 defaults)
+
+- **Fees** (`base x 2.5^(tier - 1)`; weapons and quickhacks full, mods, attachments, grenades and health items half,
+  ammo and components free; upgrades by the tier the weapon reaches, Plus steps as their tier):
+
+  | Tier | 1 | 2 | 3 | 4 | 5 | 5++ |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Weapon, quickhack, upgrade step | 100 | 250 | 625 | 1,563 | 3,906 | 9,766 |
+  | Mod, attachment, grenade, health item | 50 | 125 | 313 | 781 | 1,953 | 4,883 |
+
+  Why: vanilla gives a few thousand eddies per gig early and tens of thousands late; with sell prices scaled by quality
+  (5 to 100 %), the fee for a Tier 5 weapon is about one mid-game gig, so money matters without blocking progress.
+- **Scrap yield 50 %**: a scrapped weapon gives 5 components of its quality in vanilla (7 for Plus), now 3 (4). A
+  weapon recipe costs 30 components of its tier, so about 10 scraps of that tier. Legendary components come only from
+  the 5:1 component upgrade (Legendary loot is capped) and from scrapping crafted Legendary items. Raise the slider if
+  that feels slow; 100 % is vanilla.
+- **Mod chain X = 3, Y = 10**: totals for one Legendary mod from scratch (vanilla had 16 Common pieces and no
+  components):
+
+  | X / Y | Common pieces | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 components |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 3 / 10 (default) | 81 | 810 | 270 | 90 | 30 | 10 |
+  | 2 / 10 | 16 | 160 | 80 | 40 | 20 | 10 |
+  | 2 / 0 (vanilla-like) | 16 | 160 | 0 | 0 | 0 | 0 |
+
+  Tier 1 here is 10 Tier 1 components per Common piece. Fees along the default chain: about 14,600 eddies.
+- **Netrunner drop**: per netrunner body about 25 % for one stack (6-8 Tier 2 components at low level, 3-6 Tier 3,
+  1-5 Tier 4, Tier 5 rarely); see RECIPES.md for the table.
+
 ## Known limits
+
+- 0.4.0: the loot tier cap works on the item when it enters a loot holder. If a Legendary weapon reaches you some
+  other way within a second of looting, it is lowered in your backpack instead (you may briefly see Legendary in the
+  loot window). Weapons bought or crafted are never changed.
+- 0.4.0: quickhack items that end up in any loot container (also quest containers) are swapped for their recipe;
+  quest-tagged quickhacks never. A recipe you already know gives two quickhack components instead.
+- 0.4.0: crafting a quickhack of the next tier needs the lower one in the backpack; take it out of the cyberdeck
+  first. The crafting screen shows at most five ingredients: where a recipe would need more (old white iconics at
+  high level), the eddy fee is left out.
+- 0.4.0: that the game evaluates the swap prereqs and the "recipe not known" check like vanilla's, and that crafting
+  an Epic mod teaches its Legendary recipe (the mod's "learn on loot" package runs on every item add, crafting
+  included), is **[unverified in game]**.
 
 - The loot and vendor switches act on loot and stock created afterwards: containers already opened, items already on
   the ground and a vendor's current stock stay as they are until it restocks or is loaded again.
@@ -228,8 +323,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   the debug log.
 - "Mods are fixed once installed" covers the inventory's weapon mod view (the equipped weapons). Clothing has no
   player-modifiable mod slots in 2.51.
-- The 0.2.2 recipe changes, the 0.2.3 crafting-screen changes, the 0.2.4 scrapping list, the 0.2.5 recipe options
-  and the 0.3.0 crafting-first economy are **not yet tested in the game.** All hooks follow
+- The 0.2.2 recipe changes, the 0.2.3 crafting-screen changes, the 0.2.4 scrapping list, the 0.2.5 recipe options,
+  the 0.3.0 crafting-first economy and the 0.4.0 progression package are **not yet tested in the game.** All hooks follow
   the game's 2.51 scripts and data; what only the game can confirm is listed in DESIGN.md, "Implementation notes".
 - The crafting-screen button saves its value to Mod Settings about half a second of game time after you leave the
   crafting screen. If you open the Mod Settings page within that moment, it still shows the old value.
@@ -283,7 +378,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   only): `python -I mods/loot-and-crafting/tools/recipe_review.py --game "<game folder>" --write-targets`
   (`--loc <folder>` adds English names from a WolvenKit JSON export of `onscreens.json`; `--findings <file>` writes
   the check results; `--write-targets` also writes the tier-gap list, `r6/tweaks/LootAndCrafting/gap_recipes.yaml`
-  and the loot-gate list `r6/scripts/LootAndCrafting/LootGateTargets.reds`).
+  and the loot-gate list `r6/scripts/LootAndCrafting/LootGateTargets.reds`; 0.4.0: `tools/progression.py` adds
+  `ProgressionTargets.reds`, `progression_recipes.yaml` and the obtainability check; `--scripts <decompiled
+  final.redscripts>` refreshes `data/vanilla_script_recipes.json` and `data/vanilla_script_item_grants.json`).
   The game-data tests fail when the lists, the gap YAML or the CSV drift from the game data.
 
 ## License

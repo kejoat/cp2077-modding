@@ -835,7 +835,11 @@ def vendor_recipe_plan(d: Data, rows, table, learnable):
 # -- 0.3.0: crafting-first economy (owner, 2026-12-13, issue #12) ----------------------------------------------------
 
 # Loot-gate classes; the numbers are the script's LACLootClass values (LootGate.reds).
-LOOT_CLASSES = {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4}
+LOOT_CLASSES = {"grenade": 1, "health": 2, "qhcomp": 3, "mod": 4, "component": 5, "quickhack": 6, "qhrecipe": 7}
+# 0.4.0: classes whose gated loot drops a recipe instead (the swap), and the item components.
+SWAP_CLASSES = ("grenade", "health", "quickhack")
+ITEM_COMPONENTS = ("Items.CommonMaterial1", "Items.UncommonMaterial1", "Items.RareMaterial1", "Items.EpicMaterial1",
+                   "Items.LegendaryMaterial1")
 QH_COMPONENTS = ("Items.QuickHackUncommonMaterial1", "Items.QuickHackRareMaterial1", "Items.QuickHackEpicMaterial1",
                  "Items.QuickHackLegendaryMaterial1")
 # Kinds of a source that survive the loot gate (generic loot tables lose the gated classes).
@@ -844,7 +848,9 @@ KEEP_KINDS = ("vendor", "vendor-query", "start-item", "start", "start-pl", "rewa
 
 def loot_item_class(d: Data, name):
     """The loot-gate class of an item record: grenade (Gad_Grenade), health (MaxDoc and Bounce Back: Con_Inhaler,
-    Con_Injector), qhcomp (the four quickhack components), mod (weapon mods and attachments), or None."""
+    Con_Injector), qhcomp (the four quickhack components), mod (weapon mods and attachments); 0.4.0: component (the
+    five item components), quickhack (player quickhacks, tag SoftwareShard, not Quest), qhrecipe (quickhack recipe
+    items of Epic or better); or None."""
     if not name or name not in d.db.raw:
         return None
     t = d.item_type(name)
@@ -854,8 +860,17 @@ def loot_item_class(d: Data, name):
         return "health"
     if name in QH_COMPONENTS:
         return "qhcomp"
+    if name in ITEM_COMPONENTS:
+        return "component"
     if d.category(name) in ("weapon mod", "attachment"):
         return "mod"
+    if t == "Prt_Program" and "SoftwareShard" in d.tags(name) and d.root_type(name) != "ItemRecipe" and \
+            not {"Quest", "DummyPart", "HideInUI"} & set(d.tags(name)):
+        return "quickhack"
+    if d.root_type(name) == "ItemRecipe":
+        target = recipe_target(d, name)
+        if target and d.item_type(target) == "Prt_Program" and d.rank(target) >= 6:
+            return "qhrecipe"
     return None
 
 
@@ -888,7 +903,10 @@ def query_matches_items(d: Data, qname):
 
 def query_class(d: Data, qname):
     """The loot-gate class of a query: the class of every record it can return, or None (mixed or no class)."""
-    classes = {loot_item_class(d, n) for n in query_matches_items(d, qname)}
+    # hidden dummy parts (the Haunted cyberdeck's BlackWall programs: DummyPart + HideInUI) match some quickhack
+    # queries by their tags but are not loot; they do not decide a query's class
+    classes = {loot_item_class(d, n) for n in query_matches_items(d, qname)
+               if not {"DummyPart", "HideInUI"} <= set(d.tags(n))}
     return classes.pop() if len(classes) == 1 else None
 
 
@@ -914,16 +932,32 @@ def loot_tables(d: Data):
     return sorted(n for n in d.db.raw if d.root_type(n) in ("LootTable", "PersistentLootTable"))
 
 
-def loot_gate_plan(d: Data):
-    """Items 1 and 3 (0.3.0): which loot-table elements the loot gate wraps.
+def loot_gate_plan(d: Data, table=None):
+    """Items 1 and 3 (0.3.0) and the 0.4.0 classes: which loot-table elements the loot gate wraps, and what the
+    swapped ones drop instead.
 
     Generic loot pools = loot tables whose context is general or activity (containers, NPC drops, world and gig loot);
     quest loot tables (in quest folders or named after a quest) and debug tables are never touched. An element is
     gated when its item (LootItem) or every record its query can return (ItemQueryElement) has a gate class.
-    Consumables (grenade, health, qhcomp) are always gated. Weapon mods and attachments (class mod) are gated only
-    when every item the element can drop has another source (`other_item_sources`); elements that are the only
-    source of an item stay (`kept`), so nothing that was obtainable becomes unobtainable.
-    Returns {tables, items: {item: class}, queries: {query: class}, kept: {element key: [items]}, quest_users}."""
+    - grenade, health (0.4.0, owner decision 2026-12-13): gated only where the item has a recipe to drop instead
+      (`progression.consumable_swap_map`: vanilla recipe or a new 0.4.0 recipe); items without any recipe stay;
+    - quickhack (0.4.0): gated; the element drops the recipe of the same quickhack at most Rare, or for queries the
+      vanilla Uncommon/Rare quickhack recipe query (excludeUnlocked);
+    - qhrecipe (0.4.0): quickhack recipe items of Epic or better leave generic loot (loot recipes capped at Rare);
+    - qhcomp, component (0.4.0: "No crafting components in loot"): always gated (scrapping, breach and the netrunner
+      drop remain);
+    - mod (0.3.0): gated only when every item the element can drop has another source (`other_item_sources`);
+      elements that are the only source of an item stay (`kept`).
+    Returns {tables, items: {item: class}, queries: {query: class}, kept: {element key: [items]}, quest_users,
+    swap_items: {item: recipe item}, swap_queries: {query: recipe query}, netrunner_tables, new_consumable_recipes}."""
+    import progression as P
+    if table is None:
+        table = d.__dict__.get("_table") or []
+    swap_items = P.consumable_swap_map(d, table)
+    qh_swaps = P.quickhack_swaps(d, table)
+    for n, sw in qh_swaps.items():
+        if sw["capped"]:
+            swap_items[n] = sw["capped"]
     items, queries, tables, kept = {}, {}, set(), {}
     for t in loot_tables(d):
         ctx = d.loot_context(t)
@@ -939,6 +973,9 @@ def loot_gate_plan(d: Data):
             if c == "mod" and not other_item_sources(d, it):
                 kept[f"{t}: {it}"] = [it]
                 continue
+            if c in ("grenade", "health") and it not in swap_items:
+                kept[f"{t}: {it}"] = [it]
+                continue
             items[it] = c
             tables.add(t)
         for el in r.get("queries") or []:
@@ -949,8 +986,13 @@ def loot_gate_plan(d: Data):
             c = query_class(d, q)
             if not c:
                 continue
-            only = [n for n in query_matches_items(d, q) if not other_item_sources(d, n)]
-            if c == "mod" and only:
+            if c == "mod":
+                only = [n for n in query_matches_items(d, q) if not other_item_sources(d, n)]
+            elif c in ("grenade", "health"):
+                only = [n for n in query_matches_items(d, q) if n not in swap_items]
+            else:
+                only = []
+            if only:
                 kept[f"{t}: {q}"] = only
                 continue
             queries[q] = c
@@ -964,10 +1006,16 @@ def loot_gate_plan(d: Data):
     for k in list(queries):
         if k in kept_ids:
             del queries[k]
-    tables = sorted(t for t in tables if _table_has_gated(d, t, items, queries))
+    netrunner = P.netrunner_tables(d)
+    tables = sorted({t for t in tables if _table_has_gated(d, t, items, queries)} | set(netrunner))
     quest_users = sorted({ref for t in tables for ref, f in d.refs.get(t, [])
                           if f == "lootTableInclusions" and d.loot_context(ref) == "quest"})
-    return {"tables": tables, "items": items, "queries": queries, "kept": kept, "quest_users": quest_users}
+    swap_queries = {q: P.quickhack_query_swap(d, q) for q, c in queries.items() if c == "quickhack"}
+    swap_queries = {q: v for q, v in swap_queries.items() if v}
+    swap_items = {i: rec for i, rec in swap_items.items() if i in items and items[i] in SWAP_CLASSES}
+    return {"tables": tables, "items": items, "queries": queries, "kept": kept, "quest_users": quest_users,
+            "swap_items": swap_items, "swap_queries": swap_queries, "netrunner_tables": netrunner,
+            "new_consumable_recipes": P.consumable_recipes(d, table)}
 
 
 def _table_has_gated(d: Data, t, items, queries):
@@ -988,7 +1036,8 @@ def gated_item_records(d: Data, plan):
     out = dict(plan["items"])
     for q, c in plan["queries"].items():
         for n in query_matches_items(d, q):
-            out.setdefault(n, c)
+            if not {"DummyPart", "HideInUI"} <= set(d.tags(n)):  # hidden dummy parts are not loot (query_class)
+                out.setdefault(n, c)
     return out
 
 
@@ -1028,7 +1077,9 @@ def economy_check(d: Data, rows, table, learnable, gaps, plan):
         if other:
             continue
         craftable = byt.get(n, {}).get("obtainable") == "new-game" or n in learn
-        (shifted if craftable or c in ("grenade", "health", "qhcomp") else lost_items).append((n, c))
+        # 0.4.0 classes shift by design; their obtainability is proven by progression.progression_check
+        (shifted if craftable or c in ("grenade", "health", "qhcomp", "component", "quickhack", "qhrecipe")
+         else lost_items).append((n, c))
     for r in table:
         t = r["target"]
         if r.get("obtainable") != "new-game" or r.get("category") not in ("weapon mod", "attachment"):
@@ -1139,27 +1190,43 @@ def write_targets_reds(targets, gaps=(), path=None):
 LOOT_GATE_HEADER = """// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Loot gate targets (0.3.0, owner design items 1 and 3, issue #12) for game
-// 2.51 + Phantom Liberty. GENERATED by tools/recipe_review.py --write-targets
-// from the REDmod tweak sources; tests/test_data.py recomputes it and fails on
-// drift. LACLootGateTweak (LootGateTweak.reds) gates, in the listed generic loot
-// tables only, the elements whose item or query is listed here. Classes: 1
-// grenade, 2 health item, 3 quickhack component, 4 weapon mod or attachment.
-// Weapon mods and attachments whose only source is generic loot are not listed
-// (they stay in loot). See RECIPES.md, "Crafting-first economy".
+// Loot gate targets (0.3.0 and 0.4.0, issue #12) for game 2.51 + Phantom
+// Liberty. GENERATED by tools/recipe_review.py --write-targets from the REDmod
+// tweak sources; tests/test_data.py recomputes it and fails on drift.
+// LACLootGateTweak (LootGateTweak.reds) gates, in the listed generic loot tables
+// only, the elements whose item or query is listed here. Classes: 1 grenade,
+// 2 health item, 3 quickhack component, 4 weapon mod or attachment, 5 item
+// component, 6 quickhack, 7 quickhack recipe of Epic or better. Swaps: a gated
+// element of an item or query listed under LACLootSwap* also gets a twin that
+// drops the recipe (item) or recipe query instead while the switch is on.
+// Netrunner tables get a rare quickhack component drop while "No crafting
+// components in loot" is on. Weapon mods and attachments whose only source is
+// generic loot, and grenades without any recipe, are not listed (they stay in
+// loot). See RECIPES.md, "Crafting-first economy" and "Progression (0.4.0)".
 
 module LootAndCrafting
 """
+
+
+def _write_list(f, name, typ, values):
+    f.write(f"\npublic func {name}() -> array<{typ}> {{\n  let a: array<{typ}>;\n")
+    for v in values:
+        f.write(f'  ArrayPush(a, t"{v}");\n' if typ == "TweakDBID" else f'  ArrayPush(a, "{v}");\n')
+    f.write("  return a;\n}\n")
 
 
 def write_loot_gate_reds(plan, path=None):
     path = path or os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "LootGateTargets.reds")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(LOOT_GATE_HEADER)
-        f.write("\npublic func LACLootGateTables() -> array<TweakDBID> {\n  let a: array<TweakDBID>;\n")
-        for t in plan["tables"]:
-            f.write(f'  ArrayPush(a, t"{t}");\n')
-        f.write("  return a;\n}\n")
+        _write_list(f, "LACLootGateTables", "TweakDBID", plan["tables"])
+        si = sorted(plan["swap_items"])
+        _write_list(f, "LACLootSwapItemIDs", "TweakDBID", si)
+        _write_list(f, "LACLootSwapItemRecipes", "String", [plan["swap_items"][i] for i in si])
+        sq = sorted(plan["swap_queries"])
+        _write_list(f, "LACLootSwapQueryIDs", "TweakDBID", sq)
+        _write_list(f, "LACLootSwapQueryTargets", "TweakDBID", [plan["swap_queries"][q] for q in sq])
+        _write_list(f, "LACLootNetrunnerTables", "TweakDBID", plan["netrunner_tables"])
         for kind, entries in (("Item", plan["items"]), ("Query", plan["queries"])):
             names = sorted(entries)
             f.write(f"\npublic func LACLootGate{kind}IDs() -> array<TweakDBID> {{\n  let a: array<TweakDBID>;\n")
@@ -1191,6 +1258,25 @@ def loot_gate_from_script():
     return tables, out[0], out[1]
 
 
+def loot_swaps_from_script():
+    """({item: recipe item}, {query: recipe query}, [netrunner tables]) from LootGateTargets.reds (0.4.0)."""
+    path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "LootGateTargets.reds")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+
+    def body(fn):
+        start = text.index(f"func {fn}(")
+        return text[start:text.index("\n}\n", start)]
+
+    def ids(fn):
+        return re.findall(r'ArrayPush\(a, t"([^"]+)"\);', body(fn))
+
+    items = dict(zip(ids("LACLootSwapItemIDs"), re.findall(r'ArrayPush\(a, "([^"]+)"\);',
+                                                            body("LACLootSwapItemRecipes"))))
+    queries = dict(zip(ids("LACLootSwapQueryIDs"), ids("LACLootSwapQueryTargets")))
+    return items, queries, ids("LACLootNetrunnerTables")
+
+
 def gaps_from_script():
     """The gap list in RecipeTargets.reds, in file order."""
     path = os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "RecipeTargets.reds")
@@ -1209,6 +1295,7 @@ def compute(game, loc=None, script_json=None):
     d.queries = queries
     table = build_rows(d, rows)
     table.sort(key=lambda r: (r.get("category", ""), r["target"]))
+    d._table = table
     return d, rows, by_target, table
 
 
@@ -1239,7 +1326,8 @@ def targets_from_script():
 
 COLUMNS = ["target", "name", "category", "item_type", "quality", "rank", "plus_plus", "iconic", "obtainable",
            "sources", "recipe_items", "hidden_by_vanilla", "ingredients", "package", "family_key", "lac_filtered",
-           "learn_by_scrap", "scrap_gap", "vendor_scrap_only", "loot_gate", "obtainable_030", "notes"]
+           "learn_by_scrap", "scrap_gap", "vendor_scrap_only", "loot_gate", "obtainable_030", "obtainable_040",
+           "notes"]
 
 
 def tier_label(rank):
@@ -1297,11 +1385,15 @@ def annotate(d: Data, rows, table):
     for p in plan:
         vendor[p["target"]] = "remove" if p["action"] == "remove" else ("keep (only source)" if p["unobtainable"]
                                                                         else "keep")
-    gate = loot_gate_plan(d)
+    gate = loot_gate_plan(d, table)
     gated = gated_item_records(d, gate)
     kept = {i for v in gate["kept"].values() for i in v}
+    import progression as P
+    check = P.progression_check(d, rows, table, learnable, gaps, gate)
     for r in table:
         t = r["target"]
+        if t in check["recipes"]:
+            r["obtainable_040"] = ", ".join(check["recipes"][t]) or "lost"
         r["learn_by_scrap"] = "yes" if t in learn_set else ""
         r["scrap_gap"] = "yes" if t in gap_set else ""
         r["vendor_scrap_only"] = vendor.get(t, "")
@@ -1349,20 +1441,30 @@ def main(argv=None):
         sys.exit("--game or CP2077_GAME_DIR required")
     script_json = os.path.join(DATA, "vanilla_script_recipes.json")
     if args.scripts:
+        import progression as P
         lists = extract_script_lists(args.scripts)
         os.makedirs(DATA, exist_ok=True)
         with open(script_json, "w", encoding="utf-8", newline="\n") as f:
             json.dump(lists, f, indent=1, sort_keys=True)
+            f.write("\n")
+        with open(os.path.join(DATA, "vanilla_script_item_grants.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(P.extract_script_grants(args.scripts), f, indent=1, sort_keys=True)
             f.write("\n")
     d, rows, by_target, table = compute(args.game, args.loc, script_json)
     learnable, gaps, _plan = annotate(d, rows, table)
     if not args.loc:
         keep_names(table, args.out)
     if args.write_targets:
+        import progression as P
         write_targets_reds(learnable, gaps)
         write_gap_yaml(gaps)
-        plan = loot_gate_plan(d)
+        plan = loot_gate_plan(d, table)
         write_loot_gate_reds(plan)
+        vmap, new_parts, _vm = P.vendor_part_recipe_map(d, table, learnable, gaps)
+        P.write_recipes_yaml(plan["new_consumable_recipes"], new_parts)
+        check = P.progression_check(d, rows, table, learnable, gaps, plan)
+        P.write_progression_reds(P.quickhack_swaps(d, table), check["chain"], P.part_chain(d, learnable, gaps),
+                                 vmap)
         print(f"{len(learnable)} learnable recipe targets, {len(gaps)} tier gaps -> RecipeTargets.reds, "
               f"gap_recipes.yaml; loot gate: {len(plan['tables'])} tables -> LootGateTargets.reds")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

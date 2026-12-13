@@ -656,6 +656,146 @@ class CraftingScreen(unittest.TestCase):
         self.assertNotIn("AddToggle", ui)
 
 
+class Progression040(unittest.TestCase):
+    """0.4.0, owner decisions "progression design" (issue #12): loot gate classes and swaps, eddy fees, scrap yield,
+    upgrade gate, loot tier cap, part chain; the reds mirror and the freeze rules (issues #19, #20)."""
+
+    def test_gate_classes(self):
+        # every switch closes exactly its classes
+        self.assertFalse(R.loot_gate_open(R.LOOT_COMPONENT, False, False, True, False))
+        self.assertFalse(R.loot_gate_open(R.LOOT_QHCOMP, False, False, True, False))
+        self.assertTrue(R.loot_gate_open(R.LOOT_QHCOMP, True, True, False, True))  # 0.4.0: no longer "consumables"
+        for cls in (R.LOOT_QUICKHACK, R.LOOT_QHRECIPE):
+            self.assertFalse(R.loot_gate_open(cls, False, False, False, True))
+            self.assertTrue(R.loot_gate_open(cls, True, True, True, False))
+        for cls in (0, 8, -1):
+            self.assertTrue(R.loot_gate_open(cls, True, True, True, True))
+
+    def test_swap_is_the_opposite_side(self):
+        # a swapped class drops its recipe exactly while its item is gated
+        for nc, ncomp, qh, net in itertools.product([False, True], repeat=4):
+            for cls in (R.LOOT_GRENADE, R.LOOT_HEALTH, R.LOOT_QUICKHACK):
+                self.assertEqual(R.loot_swap_open(cls, nc, ncomp, qh, net),
+                                 not R.loot_gate_open(cls, nc, False, ncomp, qh), (cls, nc, ncomp, qh))
+            # the netrunner drop needs both switches
+            self.assertEqual(R.loot_swap_open(R.LOOT_QHCOMP, nc, ncomp, qh, net), ncomp and net)
+            for cls in (R.LOOT_MOD, R.LOOT_COMPONENT, R.LOOT_QHRECIPE, 0):
+                self.assertFalse(R.loot_swap_open(cls, nc, ncomp, qh, net))
+
+    def test_vendor_rules(self):
+        self.assertTrue(R.vendor_drops_item(5, False, False, False, True))
+        self.assertFalse(R.vendor_drops_item(6, True, True, True, True))  # quickhacks become recipes, not removed
+        self.assertFalse(R.vendor_drops_item(4, True, True, True, True))
+        self.assertTrue(R.vendor_drops_recipe(True, True, True, True, False))
+        self.assertFalse(R.vendor_drops_recipe(True, True, True, True, True))  # scrap source gone: stays on sale
+
+    def test_fee(self):
+        self.assertEqual([R.fee(100, 250, t, 100) for t in range(6)], [100, 250, 625, 1563, 3906, 9766])
+        self.assertEqual(R.fee(100, 250, 4, 50), 1953)
+        self.assertEqual(R.fee(0, 250, 4, 100), 0)
+        self.assertEqual(R.fee(100, 250, 4, 0), 0)
+        self.assertEqual(R.fee(100, 100, 5, 100), 100)
+        self.assertEqual([R.fee_tier(r) for r in (-1, 0, 1, 2, 7, 8, 9, 10)], [0, 0, 0, 1, 3, 4, 4, 5])
+        self.assertEqual(R.fee_category_pct("Wea_Handgun"), 100)
+        self.assertEqual(R.fee_category_pct("Prt_Program"), 100)
+        self.assertEqual(R.fee_category_pct("Prt_PowerMod"), 50)
+        self.assertEqual(R.fee_category_pct("Gad_Grenade"), 50)
+        self.assertEqual(R.fee_category_pct("Con_Ammo"), 0)
+        self.assertEqual(R.fee_category_pct("Gen_CraftingMaterial"), 0)
+
+    def test_quality_rank(self):
+        self.assertEqual([R.quality_rank(q) for q in ("Common", "EpicPlus", "Legendary", "LegendaryPlusPlus")],
+                         [0, 7, 8, 10])
+        self.assertEqual(R.quality_rank("Random"), -1)
+
+    def test_scrap_yield(self):
+        self.assertEqual([R.scrap_yield(q, 50) for q in (0, 1, 2, 3, 5, 7, 20)], [0, 1, 1, 2, 3, 4, 10])
+        self.assertEqual(R.scrap_yield(5, 100), 5)
+        self.assertEqual(R.scrap_yield(5, 25), 1)
+        for q in range(1, 40):
+            for pct in range(25, 101, 5):
+                self.assertGreaterEqual(R.scrap_yield(q, pct), 1)
+                self.assertLessEqual(R.scrap_yield(q, pct), q)
+
+    def test_upgrade_gate(self):
+        self.assertFalse(R.upgrade_allowed(True, True, False, False, True))  # looted weapon with a recipe
+        self.assertTrue(R.upgrade_allowed(True, True, False, True, True))  # crafted
+        self.assertTrue(R.upgrade_allowed(True, True, True, False, True))  # iconic / quest
+        self.assertTrue(R.upgrade_allowed(True, True, False, False, False))  # no recipe exists: never locked
+        self.assertTrue(R.upgrade_allowed(False, True, False, False, True))  # switch off
+        self.assertTrue(R.upgrade_allowed(True, False, False, False, True))  # not a weapon
+
+    def test_loot_cap(self):
+        self.assertTrue(R.caps_loot(True, True, False, False, False, 4, True))
+        for args in ((False, True, False, False, False, 4, True), (True, False, False, False, False, 4, True),
+                     (True, True, True, False, False, 4, True), (True, True, False, True, False, 4, True),
+                     (True, True, False, False, True, 4, True), (True, True, False, False, False, 3, True),
+                     (True, True, False, False, False, 4, False)):
+            self.assertFalse(R.caps_loot(*args), args)
+
+    def test_part_chain(self):
+        self.assertEqual([R.part_chain_pieces(x) for x in (-1, 0, 1, 3, 5, 9)], [1, 1, 1, 3, 5, 5])
+        self.assertEqual(R.chain_totals(3, 10), {0: 810, 1: 270, 2: 90, 3: 30, 4: 10})
+        self.assertEqual(R.chain_totals(2, 0), {0: 160, 1: 0, 2: 0, 3: 0, 4: 0})
+
+    def test_reds_mirror(self):
+        logic = read_script("Logic.reds")
+        for name, n in (("Component", 5), ("Quickhack", 6), ("QuickhackRecipe", 7)):
+            self.assertIn(f"public func LACLootClass{name}() -> Int32 {{\n  return {n};", logic)
+        self.assertIn("base x (mult/100)^tier", logic)
+        self.assertIn("PowF(Cast<Float>(multPct) / 100.0, Cast<Float>(tier))", logic)
+        self.assertIn("return Max(1, v);", logic)
+        self.assertIn("return !switchOn || !weapon || iconicOrQuest || crafted || !hasRecipe;", logic)
+        self.assertIn("tier >= 4 && hasLegendaryRecipe", logic)
+        self.assertIn("return Max(1, Min(5, slider));", logic)
+        body = logic[logic.index("public func LACFeeCategoryPct"):logic.index("public func LACScrapYield")]
+        half = set(re.findall(r"case gamedataItemType\.(\w+):", body[body.index("return 0;"):]))
+        self.assertEqual(half, R.HALF_FEE_TYPES)
+
+    def test_settings_defaults(self):
+        settings = read_script("Settings.reds")
+        for line in ("public let noComponentLoot: Bool = true;", "public let quickhackRecipes: Bool = true;",
+                     "public let quickhackChain: Bool = true;", "public let netrunnerComponents: Bool = true;",
+                     "public let upgradeOnlyCrafted: Bool = true;", "public let lootTierCap: Bool = true;",
+                     "public let scrapYield: Int32 = 50;", "public let eddyCosts: Bool = true;",
+                     "public let craftFeeBase: Int32 = 100;", "public let upgradeFeeBase: Int32 = 100;",
+                     "public let feeMultiplier: Int32 = 250;", "public let vendorNoItemComponents: Bool = true;",
+                     "public let vendorModRecipes: Bool = true;", "public let modChainCost: Bool = true;",
+                     "public let modChainPieces: Int32 = 3;", "public let modChainComponents: Int32 = 10;"):
+            self.assertIn(line, settings)
+
+    def test_hooks_and_freeze_rules(self):
+        prog = read_script("Progression.reds")
+        cap = read_script("LootCap.reds")
+        scrap = read_script("ScrapYield.reds")
+        vendor = read_script("VendorRecipes.reds")
+        for text in (prog, cap, scrap, vendor, read_script("LootGateTweak.reds")):
+            code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+            self.assertNotIn("ModSettings", code)  # no settings writes anywhere in the 0.4.0 code (#20)
+            self.assertNotIn("continue", re.sub(r'"[^"]*"', "", code))  # redscript 0.5.32
+        # every cost passes the same function the screens and CraftItem use
+        self.assertIn("return this.LACProgressionCost(itemRecord, cost);", read_script("CraftingCost.reds"))
+        # the suppress flag is set and cleared around the wrapped call (re-entrancy guard)
+        for fn in ("private final func CraftItem(", "private final func UpgradeItem("):
+            body = prog[prog.index(fn):]
+            body = body[:body.index("\n}\n")]
+            on = body.index("this.m_lacSuppressExtras = true;")
+            call = body.index("wrappedMethod(", on)
+            self.assertLess(call, body.index("this.m_lacSuppressExtras = false;", on))
+        # slot limits of the crafting (5) and upgrade (8) screens
+        self.assertIn("if ArraySize(out) < 5 {", prog)
+        self.assertIn("if ArraySize(cost) < 8 {", prog)
+        # the upgrade gate is authoritative (request refused) and the request item is re-resolved (#19)
+        body = prog[prog.index("private final func OnUpgradeItemRequest("):]
+        self.assertIn(".GetItemData(owner, request.itemID)", body[:body.index("\n}\n")])
+        # loot holders: never the player, never a living NPC; bounded loop on drop objects
+        self.assertIn("!this.IsPlayer() && (this.IsDead() || ScriptedPuppet.IsDefeated(this))", cap)
+        self.assertIn("i < ArraySize(items) && i < 8", cap)
+        self.assertIn('RPGManager.ForceItemTier(holder, data, n"EpicPlus");', cap)
+        # the scrap yield scales only crafting components
+        self.assertIn("gamedataItemType.Gen_CraftingMaterial", scrap)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -665,9 +805,11 @@ class CraftingFirst030(unittest.TestCase):
     once installed), learning installed parts."""
 
     def test_loot_gate(self):
-        for cls in (R.LOOT_GRENADE, R.LOOT_HEALTH, R.LOOT_QHCOMP):
+        for cls in (R.LOOT_GRENADE, R.LOOT_HEALTH):
             self.assertFalse(R.loot_gate_open(cls, True, False))
             self.assertTrue(R.loot_gate_open(cls, False, True))
+        # 0.4.0: quickhack components follow "No crafting components in loot" (Progression040)
+        self.assertTrue(R.loot_gate_open(R.LOOT_QHCOMP, True, False))
         self.assertFalse(R.loot_gate_open(R.LOOT_MOD, False, True))
         self.assertTrue(R.loot_gate_open(R.LOOT_MOD, True, False))
         for cls in (0, 5, -1):
