@@ -430,6 +430,72 @@ public abstract class CPLogic {
     return since >= timeout;
   }
 
+  // ------------------------------------------------------------ Quick Access panel (v0.2.0)
+  // Cells of the inventory's Quick Access grid for the grenade area
+  // (QuickSlot): index 0 is the game's grenade cell, 1 .. n are ours.
+  public static func QaCellCount(enabled: Bool, panel: Bool, count: Int32, base: Int32) -> Int32 {
+    if !enabled || !panel {
+      return Max(base, 1);
+    }
+    return Max(base, 1) + CPLogic.ClampSlotCount(count);
+  }
+
+  // Our slot index for a cell of the Quick Access panel, or -1 (a game cell,
+  // another area, or a cell beyond the slot count).
+  public static func QaSlotOf(isQuickSlotArea: Bool, cellIndex: Int32, count: Int32) -> Int32 {
+    if !isQuickSlotArea || cellIndex < 1 || cellIndex > CPLogic.ClampSlotCount(count) {
+      return -1;
+    }
+    return cellIndex - 1;
+  }
+
+  // Cells per row of the grenade grid (the game's grenade cell included).
+  public static func QaColumns(setting: Int32) -> Int32 {
+    return Min(Max(setting, 2), 9);
+  }
+
+  // Healing from a quickslot (v0.2.0): 0 the game's container path (the
+  // healing key stays untouched; MaxDoc and Bounce Back, like the loot
+  // "Consume"), 1 the 0.1.9 swap into the healing key (Blood Pump, or when the
+  // fallback option is on). kind: 0 MaxDoc, 1 Bounce Back, 2 Blood Pump.
+  public static func HealPath(kind: Int32, swapOption: Bool) -> Int32 {
+    if swapOption || kind < 0 || kind > 1 {
+      return 1;
+    }
+    return 0;
+  }
+
+  // Heal values come from the OnEquip packages of the item in the healing
+  // key. For a container use of another record: 1 = remove the key item's
+  // packages, 2 = apply the slot item's; 3 both, 0 nothing (same record).
+  public static func HealGlpPlan(sameRecord: Bool, slotConsumable: Bool, keyConsumable: Bool) -> Int32 {
+    if sameRecord {
+      return 0;
+    }
+    return (keyConsumable ? 1 : 0) + (slotConsumable ? 2 : 0);
+  }
+
+  // When a lent healing item (key swap or packages) goes back: from
+  // `restoreAt` on, but while a regeneration runs that would lose its
+  // strength (option "Regeneration survives swaps" off) wait for its end, at
+  // most 12 s after the use.
+  public static func HealRestoreDue(now: Float, restoreAt: Float, waitForRegen: Bool, regenRunning: Bool, usedAt: Float) -> Bool {
+    if now < restoreAt {
+      return false;
+    }
+    if waitForRegen && regenRunning && now - usedAt < 12.0 {
+      return false;
+    }
+    return true;
+  }
+
+  // The container item is taken by the game's consumable state machine when
+  // the use starts; one still there after `timeout` (the use was refused) is
+  // cleared, else the next healing key press would use it.
+  public static func ContainerStale(stillSet: Bool, now: Float, requestedAt: Float, timeout: Float) -> Bool {
+    return stillSet && now - requestedAt >= timeout;
+  }
+
   // Key label for the HUD from the EInputKey name ("IK_5" -> "5",
   // "IK_NumPad1" -> "NUM1", "IK_F10" -> "F10").
   public static func KeyLabel(enumName: String) -> String {

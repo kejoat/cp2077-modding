@@ -4,6 +4,9 @@
 // v0.1.7: assigning quickslots in the inventory. Point at an item and press a
 // slot key: the item goes into that slot (moved out of another slot that held
 // it); pressing the same key on the same item empties the slot.
+// v0.2.0: the regular way is the Quick Access panel (InventoryQuickAccess.reds);
+// this is the option "Backpack shortcut" (quickslotHoverAssign, off by
+// default). The key guard (NoteKey) runs whether it is on or not.
 // - Backpack (BackpackMainGameController): grenades, MaxDoc, Bounce Back,
 //   food, drinks, boosters. Vanilla keeps the hovered item in
 //   m_lastItemHoverOverEvent and already routes every key release to
@@ -41,10 +44,10 @@ public abstract class CPQuickslotMenu {
       return "";
     }
     let s: ref<CPSettings> = sys.GetSettings();
-    if !s.quickslotsEnabled || index >= s.SlotCount() {
+    if !s.quickslotsEnabled || !s.quickslotHoverAssign || index >= s.SlotCount() {
       return "";
     }
-    return sys.GetQuickslots().Assign(player, s, index, item);
+    return sys.GetQuickslots().Assign(player, s, index, item, true);
   }
 
   // Hint text for an item under the cursor ("" = not assignable or off).
@@ -53,7 +56,7 @@ public abstract class CPQuickslotMenu {
       return "";
     }
     let s: ref<CPSettings> = CPGetSettings(player.GetGame());
-    if !IsDefined(s) || !s.quickslotsEnabled {
+    if !IsDefined(s) || !s.quickslotsEnabled || !s.quickslotHoverAssign {
       return "";
     }
     let keys: String = "";

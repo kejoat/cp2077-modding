@@ -937,10 +937,25 @@ class QuickslotUse(unittest.TestCase):
         self.assertIn("ItemActionsHelper.ProcessItemAction(", consume)
         self.assertNotIn("AssignItemToHotkey", consume)  # nothing borrowed
         heal = read_script("Healing.reds")
-        use = heal[heal.index("public func UseItem("):]
-        use = use[:use.index("\n  }\n")]
-        self.assertIn("EquipmentManipulationAction.RequestConsumable", use)
-        self.assertIn("this.m_restorePending = true", use)  # the healing hotkey always goes back
+
+        def hbody(name):
+            start = heal.index(f"func {name}(")
+            return heal[start:heal.index("\n  }\n", start)]
+
+        use = hbody("UseItem")
+        self.assertIn("CPLogic.HealPath(kind, s.quickslotHealSwap) == 0", use)
+        # v0.2.0: MaxDoc / Bounce Back through the container path, the healing key untouched
+        box = hbody("UseByContainer")
+        self.assertIn("EquipmentManipulationAction.RequestConsumable", box)
+        self.assertIn("UI_QuickSlotsData.containerConsumable, ToVariant(item)", box)
+        self.assertNotIn("AssignItemToHotkey", box)
+        self.assertIn("CPLogic.HealGlpPlan(", box)
+        self.assertIn("this.m_glpPending = true;", box)
+        # Blood Pump / fallback: the healing hotkey is borrowed and always goes back
+        swap = hbody("UseBySwap")
+        self.assertIn("EquipmentManipulationAction.RequestConsumable", swap)
+        self.assertIn("data.AssignItemToHotkey(item, EHotkey.DPAD_UP);", swap)
+        self.assertIn("this.m_restorePending = true", swap)
         restore = self.body("RestoreGrenadeKey")
         self.assertIn("!= this.m_rbUsed", restore)  # only if the slot's grenade is still on the key
         tick = self.body("Tick")
@@ -1657,7 +1672,177 @@ class HudGeometry(unittest.TestCase):
         self.assertIn("keyBox.SetSize(this.m_keySize);", cell)
         self.assertIn("row.SetChildMargin(inkMargin(0.0, 0.0, this.m_gap, 0.0));", text)
         self.assertIn('r"base\\\\gameplay\\\\gui\\\\common\\\\buttonhints.inkwidget"', text)
-        self.assertIn("hint.SetInputKey(data);", text)
+        self.assertIn("ctrl.SetInputKey(data);", text)
+        self.assertIn("CPQsKeyIcon.Set(hint, v.keyCode);", text)
+
+    def test_cells_hold_the_vanilla_item_display(self):
+        """v0.2.0: the vanilla HUD cell's inner item display (HotkeyItem of dpad_hint.inkwidget) inside our frame,
+        filled like the vanilla cell (Setup(item, DPAD_RADIAL)), the slot's own count as the item's quantity; the
+        0.1.9 icon and badge stay as the fallback."""
+        text = read_script("QuickslotHud.reds")
+        self.assertIn('r"base\\\\gameplay\\\\gui\\\\widgets\\\\dpad_hint\\\\dpad_hint.inkwidget"', text)
+        self.assertIn('host.SpawnFromExternal(slot, CPQuickslotHud.DpadHint(), n"HotkeyItem")', text)
+        self.assertIn("display.Setup(data, ItemDisplayContext.DPAD_RADIAL);", text)
+        self.assertIn("InventoryItemData.SetQuantity(data, count);", text)
+        self.assertIn("data.GetInventoryManager()", text)
+        # set up only when item, count or mode change (not every tick)
+        self.assertIn("if mode != cell.itemMode || v.item != cell.itemShown || count != cell.itemCount {", text)
+        # own badge only without the display or for an item that is not owned
+        self.assertIn("(!useDisplay || !ItemID.IsValid(v.item))", text)
+        quick = read_script("Quickslots.reds")
+        self.assertIn("public let item: ItemID;", quick)
+        self.assertIn("v.item = ItemID.None();", quick)
+
+
+def simulate_glp(key, slot, key_after=None):
+    """Model of CPHealing.UseByContainer + RestoreGlp on the player's packages (a multiset; RemovePackage drops every
+    instance of a package, ApplyPackage adds one). Items: record name -> packages; None = empty key. `key_after`: the
+    healing key changed by the game during the use (vanilla AssignItemToHotkey: remove old, apply new)."""
+    pk = {"maxdoc1": {"inh", "inh1"}, "maxdoc2": {"inh", "inh2"}, "bb1": {"inj", "inj1"}, None: set()}
+    active = {p: 1 for p in pk[key]}
+
+    def apply(item):
+        for p in pk[item]:
+            active[p] = active.get(p, 0) + 1
+
+    def remove(item):
+        for p in pk[item]:
+            active.pop(p, None)
+
+    plan = R.heal_glp_plan(key == slot, slot is not None, key is not None)
+    if plan in (1, 3):
+        remove(key)
+    if plan >= 2:
+        apply(slot)
+    during = dict(active)
+    current = key
+    if key_after is not None and key_after != key:
+        remove(key)
+        apply(key_after)
+        current = key_after
+    if plan != 0:
+        if plan >= 2:
+            remove(slot)
+        if current == key:
+            if plan in (1, 3) and current is not None:
+                apply(current)
+        elif current is not None:
+            remove(current)
+            apply(current)
+    return during, {p: n for p, n in active.items() if n}, current, pk
+
+
+class QuickAccess(unittest.TestCase):
+    """v0.2.0 (issue #26): the slots as cells of the inventory's Quick Access panel, picked in the game's item
+    chooser; healing through the game's container path."""
+
+    def test_cells_and_slots(self):
+        self.assertEqual(R.qa_cell_count(True, True, 4, 1), 5)
+        self.assertEqual(R.qa_cell_count(True, True, 99, 1), 9)
+        self.assertEqual(R.qa_cell_count(True, False, 4, 1), 1)  # panel off: vanilla
+        self.assertEqual(R.qa_cell_count(False, True, 4, 1), 1)  # quickslots off: vanilla
+        self.assertEqual(R.qa_cell_count(True, True, 4, 0), 5)  # never below the game's own cell
+        for count in range(1, 9):
+            self.assertEqual(R.qa_slot_of(True, 0, count), -1)  # the game's grenade cell
+            self.assertEqual([R.qa_slot_of(True, c, count) for c in range(1, count + 1)], list(range(count)))
+            self.assertEqual(R.qa_slot_of(True, count + 1, count), -1)
+            self.assertEqual(R.qa_slot_of(False, 1, count), -1)  # healing column / other areas
+        self.assertEqual([R.qa_columns(n) for n in (-1, 2, 3, 9, 20)], [2, 2, 3, 9, 9])
+
+    def test_heal_path(self):
+        self.assertEqual([R.heal_path(k, False) for k in (0, 1, 2, -1)], [0, 0, 1, 1])  # Blood Pump: key swap
+        self.assertEqual([R.heal_path(k, True) for k in (0, 1, 2)], [1, 1, 1])  # fallback option
+
+    def test_glp_plan(self):
+        self.assertEqual(R.heal_glp_plan(True, True, True), 0)
+        self.assertEqual(R.heal_glp_plan(False, True, True), 3)
+        self.assertEqual(R.heal_glp_plan(False, True, False), 2)  # empty healing key (or Blood Pump in it)
+        self.assertEqual(R.heal_glp_plan(False, False, True), 1)
+
+    def test_glp_swap_restores_exactly_the_key_item(self):
+        for key in ("maxdoc1", "maxdoc2", "bb1", None):
+            for slot in ("maxdoc1", "maxdoc2", "bb1"):
+                during, after, current, pk = simulate_glp(key, slot)
+                self.assertEqual(set(during), pk[slot], (key, slot))  # the slot item's heal values during the use
+                self.assertEqual(after, {p: 1 for p in pk[current]}, (key, slot))  # the key item's, once
+                for changed in ("maxdoc1", "bb1"):
+                    _, after2, current2, _ = simulate_glp(key, slot, changed)
+                    self.assertEqual(after2, {p: 1 for p in pk[current2]}, (key, slot, changed))
+
+    def test_restore_timing(self):
+        self.assertFalse(R.heal_restore_due(1.0, 2.0, False, False, 0.5))
+        self.assertTrue(R.heal_restore_due(2.0, 2.0, False, True, 1.0))  # regen kept by "survives swaps"
+        self.assertFalse(R.heal_restore_due(5.0, 2.0, True, True, 1.0))  # option off: wait for the regen
+        self.assertTrue(R.heal_restore_due(13.5, 2.0, True, True, 1.0))  # at most 12 s
+        self.assertTrue(R.heal_restore_due(5.0, 2.0, True, False, 1.0))
+        self.assertFalse(R.container_stale(True, 1.5, 0.0, 2.0))
+        self.assertTrue(R.container_stale(True, 2.0, 0.0, 2.0))
+        self.assertFalse(R.container_stale(False, 9.0, 0.0, 2.0))
+
+    def test_settings(self):
+        s = settings_fields()
+        self.assertEqual(s["quickslotInventoryPanel"]["default"], "true")
+        self.assertEqual(s["quickslotInventoryColumns"]["default"], "3")
+        self.assertEqual((s["quickslotInventoryColumns"]["ModSettings.min"], s["quickslotInventoryColumns"]["ModSettings.max"]),
+                         ("2", "9"))
+        self.assertEqual(s["quickslotHoverAssign"]["default"], "false")  # the 0.1.9 shortcut is an option now
+        self.assertEqual(s["quickslotHealSwap"]["default"], "false")
+        for k in ("quickslotInventoryPanel", "quickslotInventoryColumns", "quickslotHoverAssign", "quickslotHealSwap"):
+            self.assertEqual(s[k]["ModSettings.category"], "Quickslots", k)
+
+    def test_hooks(self):
+        text = read_script("InventoryQuickAccess.reds")
+        wraps = set(re.findall(r"@wrapMethod\((\w+)\)\s*\n[^\n]*?func (\w+)\(", text))
+        self.assertEqual(wraps, {("gameuiInventoryGameController", "OnEquipmentAreaCategoryCreated"),
+                                 ("gameuiInventoryGameController", "OnEquipmentClick"),
+                                 ("InventoryDataManagerV2", "GetEquippedItemIdInArea"),
+                                 ("InventoryItemModeLogicController", "UpdateAvailableHotykeyItems"),
+                                 ("InventoryItemModeLogicController", "EquipItem"),
+                                 ("InventoryItemModeLogicController", "OnItemChooserUnequipItem")})
+        # every hook falls back to vanilla for the game's cells
+        for name in ("GetEquippedItemIdInArea", "UpdateAvailableHotykeyItems", "EquipItem",
+                     "OnItemChooserUnequipItem", "OnEquipmentClick"):
+            body = text[text.index(f"func {name}("):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("wrappedMethod(", body, name)
+        # the count is raised before vanilla populates the area, the layout follows after
+        created = text[text.index("func OnEquipmentAreaCategoryCreated("):]
+        self.assertLess(created.index("CyberpsychoRaiseQuickAccess(e)"), created.index("wrappedMethod(e)"))
+        self.assertLess(created.index("wrappedMethod(e)"), created.index("CyberpsychoLayoutQuickAccess()"))
+        # nothing is written to the game's hotkeys or equipment from the panel
+        for bad in ("AssignItemToHotkey(", "ClearItemFromHotkey(", "m_InventoryManager.EquipItem(", "SetFact(",
+                    "QueueRequest(", "AcceptChanges("):
+            self.assertNotIn(bad, text, bad)
+        # the chooser opens through the game's own item mode if the game does not open it (two event hops)
+        self.assertIn("this.OpenItemMode(ctrl.GetItemDisplayData());", text)
+        self.assertIn("if evt.hops < 1 {", text)
+        self.assertIn("if Equals(this.m_mode, InventoryModes.Item) {", text)
+        # the filter lists every kind a slot can hold and nothing else
+        self.assertIn("NotEquals(CPQuickslots.KindOf(id), CPQsKind.None)", text)
+        for item_type in ("Con_Inhaler", "Con_Injector", "Gad_Grenade", "Con_Edible", "Con_LongLasting"):
+            self.assertIn(f"gamedataItemType.{item_type}", text)
+        for area in ("SystemReplacementCW", "ArmsCW", "CardiovascularSystemCW"):
+            self.assertIn(f"gamedataEquipmentArea.{area}", text)
+        self.assertIn("InventoryItemData.SetIsEquipped(fresh[k], false);", text)
+
+    def test_pick_never_toggles_and_shortcut_is_gated(self):
+        quick = read_script("Quickslots.reds")
+        self.assertIn("if toggle && CPLogic.AssignAction(", quick)
+        self.assertIn("sys.GetQuickslots().Assign(player, sys.GetSettings(), slot, item, false)",
+                      read_script("InventoryQuickAccess.reds"))
+        menu = read_script("QuickslotMenu.reds")
+        self.assertIn("!s.quickslotHoverAssign", menu)
+        self.assertIn(".Assign(player, s, index, item, true)", menu)
+
+    def test_heal_packages_and_container_only_from_healing(self):
+        heal = read_script("Healing.reds")
+        self.assertIn("this.ApplyEquipGLPs(item);", heal)
+        self.assertIn("this.RemoveEquipGLPs(item);", heal)
+        for name in os.listdir(SCRIPTS):
+            if name != "Healing.reds":
+                text = read_script(name)
+                self.assertNotIn("HealPackages(", text, name)
+                self.assertNotIn("containerConsumable", text, name)
 
 
 class QuickslotMenuGuard(unittest.TestCase):

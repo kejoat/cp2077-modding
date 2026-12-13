@@ -17,6 +17,13 @@
 // - Per-item charges: own counters per item (saved in quest facts). The
 //   shared vanilla pool HealingItemsCharges is set to the charges of the
 //   item in the healing hotkey, so the vanilla gate and HUD follow it.
+// - Quickslot use (v0.2.0): MaxDoc and Bounce Back go through the game's
+//   container path (the loot "Consume": UI_QuickSlotsData.containerConsumable
+//   + RequestConsumable), so the healing hotkey keeps its item. The heal values
+//   are still the OnEquip packages of the hotkey item, so for another record
+//   only those packages are swapped for the use (CPLogic.HealGlpPlan) and put
+//   back once the action completed. Blood Pump (and everything with the
+//   fallback option on) still borrows the healing hotkey (0.1.9 way).
 
 module Cyberpsycho
 
@@ -109,6 +116,19 @@ public class CPHealing {
   private let m_usedItem: ItemID;
   private let m_restorePending: Bool;
   private let m_restoreAt: Float;
+  private let m_usedAt: Float;
+  // v0.2.0 container path: heal packages lent for the use (plan bits of
+  // CPLogic.HealGlpPlan), the container item until the game takes it, and the
+  // healing kind the vanilla charge pool shows meanwhile.
+  private let m_glpPending: Bool;
+  private let m_glpPlan: Int32;
+  private let m_glpSlotItem: ItemID;
+  private let m_glpKeyItem: ItemID;
+  private let m_containerPending: Bool;
+  private let m_containerItem: ItemID;
+  private let m_containerAt: Float;
+  private let m_poolOverride: Bool;
+  private let m_poolKind: Int32;
 
   // ------------------------------------------------------------ charges
   public func Load(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
@@ -128,6 +148,9 @@ public class CPHealing {
     this.m_loaded = true;
     this.SaveCharges(player, true);
     this.m_restorePending = false;
+    this.m_glpPending = false;
+    this.m_containerPending = false;
+    this.m_poolOverride = false;
     this.RemoveRegenMod(player);
     this.m_regenSnapshot = 0.0;
     ArrayClear(this.m_regenEffectors);
@@ -184,8 +207,18 @@ public class CPHealing {
       this.SyncPool(player, s);
     }
     this.UpdateRegenTopUp(player, s, now);
-    if this.m_restorePending && now >= this.m_restoreAt {
+    if this.m_containerPending {
+      this.CheckContainer(player, s, now);
+    }
+    let regen: Bool = (this.m_restorePending || this.m_glpPending)
+      && StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"InjectorBuff");
+    if this.m_restorePending
+      && CPLogic.HealRestoreDue(now, this.m_restoreAt, !s.healKeepRegenOnSwap, regen, this.m_usedAt) {
       this.RestorePrevious(player, s);
+    }
+    if this.m_glpPending
+      && CPLogic.HealRestoreDue(now, this.m_restoreAt, !s.healKeepRegenOnSwap, regen, this.m_usedAt) {
+      this.RestoreGlp(player, s);
     }
   }
 
@@ -199,7 +232,7 @@ public class CPHealing {
     if !IsDefined(data) {
       return;
     }
-    let kind: Int32 = CPHeal.KindOfItem(data.GetItemIDFromHotkey(EHotkey.DPAD_UP));
+    let kind: Int32 = this.m_poolOverride ? this.m_poolKind : CPHeal.KindOfItem(data.GetItemIDFromHotkey(EHotkey.DPAD_UP));
     if kind < 0 {
       return;
     }
@@ -233,8 +266,9 @@ public class CPHealing {
       this.m_regenSnapshot = this.CurrentRegenStat(player) - this.m_regenModValue;
       this.m_regenSnapshotAt = now;
     }
-    if this.m_restorePending && this.m_usedItem == item {
+    if (this.m_restorePending || this.m_glpPending) && this.m_usedItem == item {
       this.m_restoreAt = now + 1.0;
+      this.m_usedAt = now;
     }
     CPDebug(s, "healing: used " + CPHeal.KindName(kind) + ", charges left "
       + FloatToString(this.GetCharges(kind)) + ", regen snapshot " + FloatToString(this.m_regenSnapshot));
@@ -246,21 +280,18 @@ public class CPHealing {
   }
 
   // ------------------------------------------------------------ quickslot use
-  // Uses a healing item from a quickslot (v0.1.7). `wanted` is the slot's
-  // item; when it is not owned (or not installed) the best owned item of the
-  // same kind is used. Why the healing hotkey is borrowed: the heal values are
-  // the OnEquip stats of the item in the healing hotkey (DPAD_UP), and the
-  // game's consumable request (RequestConsumable) uses that item
-  // (GetActiveConsumable). So the item is put there for the use and the
-  // previous one goes back right after the action (RestorePrevious).
+  // Uses a healing item from a quickslot. `wanted` is the slot's item; when it
+  // is not owned (or not installed) the best owned item of the same kind is
+  // used. v0.2.0: MaxDoc and Bounce Back take the game's container path
+  // (UseByContainer); Blood Pump, or every item with the fallback option on,
+  // borrows the healing hotkey (UseBySwap, the 0.1.7 to 0.1.9 way).
   public func UseItem(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, wanted: ItemID, now: Float) -> Bool {
-    let game: GameInstance = player.GetGame();
     let item: ItemID = CPHeal.OwnedOrBest(player, kind, wanted);
     if !ItemID.IsValid(item) {
       CPQuickslots.Message(player, s, "no " + CPHeal.KindName(kind));
       return false;
     }
-    if !CPHealing.CanUseHealingNow(player) {
+    if !CPHealing.CanUseHealingNow(player) || this.m_containerPending {
       return false;
     }
     if s.IsPerItemCharges() {
@@ -270,6 +301,81 @@ public class CPHealing {
         return false;
       }
     }
+    if CPLogic.HealPath(kind, s.quickslotHealSwap) == 0 {
+      return this.UseByContainer(player, s, kind, item, now);
+    }
+    return this.UseBySwap(player, s, kind, item, now);
+  }
+
+  public static func IsConsumable(item: ItemID) -> Bool {
+    return ItemID.IsValid(item) && Equals(RPGManager.GetItemCategory(item), gamedataItemCategory.Consumable);
+  }
+
+  private static func QuickSlotsBlackboard(game: GameInstance) -> ref<IBlackboard> {
+    return GameInstance.GetBlackboardSystem(game).Get(GetAllBlackboardDefs().UI_QuickSlotsData);
+  }
+
+  // v0.2.0: the game's loot "Consume" path (RPGManager.ConsumeItem): the item
+  // goes into UI_QuickSlotsData.containerConsumable, which the consumable
+  // request prefers over the healing hotkey and the consumable state machine
+  // takes (and clears) when the use starts. The healing hotkey is not touched;
+  // only the heal values (OnEquip packages of the hotkey item) are lent.
+  private func UseByContainer(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, item: ItemID, now: Float) -> Bool {
+    let game: GameInstance = player.GetGame();
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    let bb: ref<IBlackboard> = CPHealing.QuickSlotsBlackboard(game);
+    if !IsDefined(data) || !IsDefined(bb) {
+      return false;
+    }
+    if this.m_glpPending {
+      this.RestoreGlp(player, s);
+    }
+    let keyItem: ItemID = data.GetItemIDFromHotkey(EHotkey.DPAD_UP);
+    let same: Bool = ItemID.IsValid(keyItem) && ItemID.GetTDBID(keyItem) == ItemID.GetTDBID(item);
+    let plan: Int32 = CPLogic.HealGlpPlan(same, CPHealing.IsConsumable(item), CPHealing.IsConsumable(keyItem));
+    if plan == 1 || plan == 3 {
+      data.CyberpsychoRemoveHealPackages(keyItem);
+    }
+    if plan >= 2 {
+      data.CyberpsychoApplyHealPackages(item);
+    }
+    if plan != 0 {
+      this.m_glpPending = true;
+      this.m_glpPlan = plan;
+      this.m_glpSlotItem = item;
+      this.m_glpKeyItem = keyItem;
+      this.m_usedItem = item;
+      this.m_restoreAt = now + 4.0;
+      this.m_usedAt = now;
+      this.m_poolOverride = true;
+      this.m_poolKind = kind;
+    }
+    this.SyncPool(player, s);
+    if !s.IsPerItemCharges() && player.GetHealingItemCharges() <= 0 {
+      if this.m_glpPending {
+        this.RestoreGlp(player, s);
+      }
+      return false;
+    }
+    bb.SetVariant(GetAllBlackboardDefs().UI_QuickSlotsData.containerConsumable, ToVariant(item));
+    this.m_containerPending = true;
+    this.m_containerItem = item;
+    this.m_containerAt = now;
+    let request: ref<EquipmentSystemWeaponManipulationRequest> = new EquipmentSystemWeaponManipulationRequest();
+    request.owner = player;
+    request.requestType = EquipmentManipulationAction.RequestConsumable;
+    EquipmentSystem.GetInstance(player).QueueRequest(request);
+    CPDebug(s, "quickslot: requested " + CPHeal.KindName(kind) + " (container path, heal packages "
+      + IntToString(plan) + ")");
+    return true;
+  }
+
+  // The 0.1.7 to 0.1.9 way (Blood Pump, or the fallback option): the heal
+  // values and the game's consumable request both read the item in the
+  // healing hotkey, so the item is put there for the use and the previous one
+  // goes back right after the action (RestorePrevious).
+  private func UseBySwap(player: ref<PlayerPuppet>, s: ref<CPSettings>, kind: Int32, item: ItemID, now: Float) -> Bool {
+    let game: GameInstance = player.GetGame();
     let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
     let previous: ItemID = data.GetItemIDFromHotkey(EHotkey.DPAD_UP);
     if previous != item {
@@ -281,6 +387,7 @@ public class CPHealing {
         this.m_usedItem = item;
         this.m_restorePending = true;
         this.m_restoreAt = now + 4.0;
+        this.m_usedAt = now;
       }
     }
     this.SyncPool(player, s);
@@ -295,8 +402,63 @@ public class CPHealing {
     request.owner = player;
     request.requestType = EquipmentManipulationAction.RequestConsumable;
     EquipmentSystem.GetInstance(player).QueueRequest(request);
-    CPDebug(s, "quickslot: requested " + CPHeal.KindName(kind));
+    CPDebug(s, "quickslot: requested " + CPHeal.KindName(kind) + " (healing key borrowed)");
     return true;
+  }
+
+  // From the tick: the game took the container item (use started), or it is
+  // still there after 2 s (the use was refused): then it is cleared, so the
+  // next healing key press uses the hotkey item, and the packages go back.
+  private func CheckContainer(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
+    let bb: ref<IBlackboard> = CPHealing.QuickSlotsBlackboard(player.GetGame());
+    if !IsDefined(bb) {
+      this.m_containerPending = false;
+      return;
+    }
+    let current: ItemID = FromVariant<ItemID>(bb.GetVariant(GetAllBlackboardDefs().UI_QuickSlotsData.containerConsumable));
+    let stillSet: Bool = ItemID.IsValid(current) && current == this.m_containerItem;
+    if !stillSet {
+      this.m_containerPending = false;
+      return;
+    }
+    if CPLogic.ContainerStale(stillSet, now, this.m_containerAt, 2.0) {
+      bb.SetVariant(GetAllBlackboardDefs().UI_QuickSlotsData.containerConsumable, ToVariant(ItemID.None()));
+      this.m_containerPending = false;
+      if this.m_glpPending {
+        this.RestoreGlp(player, s);
+      }
+      CPDebug(s, "quickslot: healing was not started by the game, container cleared");
+    }
+  }
+
+  // Puts the healing hotkey item's packages back (exactly once). When the
+  // hotkey item changed meanwhile, the game applied the new item's packages
+  // itself; they are removed and applied once more, so they are active once.
+  private func RestoreGlp(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    this.m_glpPending = false;
+    this.m_poolOverride = false;
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) {
+      return;
+    }
+    let plan: Int32 = this.m_glpPlan;
+    this.m_glpPlan = 0;
+    if plan >= 2 {
+      data.CyberpsychoRemoveHealPackages(this.m_glpSlotItem);
+    }
+    let current: ItemID = data.GetItemIDFromHotkey(EHotkey.DPAD_UP);
+    if current == this.m_glpKeyItem {
+      if (plan == 1 || plan == 3) && CPHealing.IsConsumable(current) {
+        data.CyberpsychoApplyHealPackages(current);
+      }
+    } else {
+      if CPHealing.IsConsumable(current) {
+        data.CyberpsychoRemoveHealPackages(current);
+        data.CyberpsychoApplyHealPackages(current);
+      }
+    }
+    this.SyncPool(player, s);
+    CPDebug(s, "quickslot: heal values of the healing key restored");
   }
 
   // The checks the player state machine makes before it requests a
@@ -319,6 +481,10 @@ public class CPHealing {
         return false;
       }
       if psm.GetBool(GetAllBlackboardDefs().PlayerStateMachine.Carrying) {
+        return false;
+      }
+      // v0.2.0: not while a consumable is already in use.
+      if psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Consumable) != 0 {
         return false;
       }
     }
@@ -392,6 +558,9 @@ public class CPHealing {
   }
 
   public func Shutdown(player: ref<PlayerPuppet>) {
+    this.m_glpPending = false;
+    this.m_containerPending = false;
+    this.m_poolOverride = false;
     this.RemoveRegenMod(player);
     ArrayClear(this.m_regenEffectors);
   }
@@ -439,6 +608,20 @@ public class CPHealing {
     }
     this.m_regenEffectors = kept;
   }
+}
+
+// v0.2.0: the heal values of a container use. The game applies and removes a
+// consumable's OnEquip packages only in AssignItemToHotkey (private
+// helpers); these give the healing state the same two steps without a hotkey
+// change. Called only from CPHealing (input listener and tick).
+@addMethod(EquipmentSystemPlayerData)
+public final func CyberpsychoApplyHealPackages(item: ItemID) {
+  this.ApplyEquipGLPs(item);
+}
+
+@addMethod(EquipmentSystemPlayerData)
+public final func CyberpsychoRemoveHealPackages(item: ItemID) {
+  this.RemoveEquipGLPs(item);
 }
 
 // ---------------------------------------------------------------- hooks

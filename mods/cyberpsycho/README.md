@@ -4,10 +4,11 @@
 
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
-together with a melee arm, up to eight extra quickslots with their own HUD row, healing items that no longer block
+together with a melee arm, up to eight extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
+picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.1.9, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -16,7 +17,9 @@ rebuilds the quickslots (own slots, HUD row, assigning in the inventory), raises
 allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandevistan screen effects; 0.1.9 fixes the
 missing legs row at ripperdocs, keeps a body part in its own row (nervous system 6 in one row), raises the frontal
 cortex maximum to 9, lines the quickslot cells up with the game's and can take Overclock and Berserk off the ability
-key. 0.1.2 to 0.1.9 are **not yet tested in the game**.
+key; 0.2.0 makes the quickslots cells of the inventory's Quick Access panel, assigned through the game's item chooser,
+puts the game's own item display into the HUD cells and heals from a slot without touching the healing key. 0.1.2 to
+0.2.0 are **not yet tested in the game**.
 
 ## Features
 
@@ -34,9 +37,11 @@ key. 0.1.2 to 0.1.9 are **not yet tested in the game**.
   combat. Requirements (capacity, level, perks) stay.
 - **Ability key** (0.1.9, optional): take Overclock and/or Berserk off the ability key (E), so E is the Sandevistan
   only; both then work through a quickslot or their own key (Num 3 / Num 4 by default).
-- **Quickslots** (0.1.7): up to 8 own slots, each with its own key (5, 6, 7, F6, F10, F4, Num 1, Num 2 by default)
-  and its own cell in a row on the HUD next to the game's quickslots: icon, count or charges, recharge bar, key, and
-  the game's colours for ready / not available / active. See "Quickslots" below for assigning and using.
+- **Quickslots** (0.1.7, native cells since 0.2.0): up to 8 own slots, each with its own key (5, 6, 7, F6, F10, F4,
+  Num 1, Num 2 by default), its own cell in the inventory's **Quick Access** panel right of the game's grenade cell
+  (click it and pick the item in the game's own list, like for the game's cells) and its own cell in a row on the HUD
+  next to the game's quickslots (the game's item display: icon, count or charges; recharge bar, key, and the game's
+  colours for ready / not available / active). See "Quickslots" below for assigning and using.
 - **Healing items:**
   - no mutual cancel: a MaxDoc no longer ends a running Bounce Back or Blood Pump regeneration;
   - a running regeneration keeps its strength when you swap the item in the healing hotkey;
@@ -68,7 +73,7 @@ key. 0.1.2 to 0.1.9 are **not yet tested in the game**.
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
 | TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap (`r6/tweaks`) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
-| Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys (using and assigning) |
+| Input Loader | 0.2.6 | **Optional.** Only for the quickslot keys (using the slots, and the optional backpack shortcut) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk and launcher + melee arm. Needs Codeware and TweakXL |
 
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
@@ -125,8 +130,10 @@ What else happens to a save:
 - Capacity, the healing changes, quickslots and the triggers end with the mod (nothing of them is stored in the save,
   except the per-item charge counters and the quickslot assignments, which are quest facts `cyberpsycho_heal_*` and
   `cyberpsycho_qs*` that then do nothing).
-- Items the quickslots lend to the healing or grenade hotkey are back there a moment after use; a Projectile
-  Launcher that a slot put on the grenade key stays there (as if you had chosen it).
+- Items the quickslots lend to the grenade hotkey (and a Blood Pump to the healing hotkey) are back there a moment
+  after use; the heal values a MaxDoc or Bounce Back lends are back a second after the heal. A Projectile Launcher
+  that a slot put on the grenade key stays there (as if you had chosen it). The extra Quick Access cells are not
+  saved anywhere; without the mod the panel shows the game's two cells again.
 - If you lower the capacity below what you have installed, vanilla over-allocation rules apply (you cannot install
   more until you have room).
 
@@ -205,26 +212,33 @@ animations keep their targets). Send it with a screenshot if something overlaps.
 | --- | --- | --- |
 | Enabled | **on** | Needs Input Loader |
 | Number of slots | **4** | 1 to 8 slots and keys |
+| Cells in the inventory | **on** | The slots as extra cells in the inventory's Quick Access panel, right of the game's grenade cell. Off: no extra cells. Read when the inventory opens |
+| Cells per row in the inventory | **3** | 2 to 9: cells side by side in the grenade column (the game's cell included) before a new row starts below. Lower it if the cells reach the character preview |
+| Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
+| Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
 | HUD scale | 100 % | 50 to 200 % |
 | Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
-| Slot 1 to 8 key | **5, 6, 7, F6, F10, F4, Num 1, Num 2** | Any key. None of the defaults is bound by the game on foot or in menus (5 to 7 only feed a UI number action that no script reads) |
+| Slot 1 to 8 key | **5, 6, 7, F6, F10, F4, Num 1, Num 2** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game on foot or in menus (5 to 7 only feed a UI number action that no script reads) |
 | Assigned (this save) | | Read only: written by the mod after loading and after every change, e.g. `1 [5] MaxDoc Mk.3; 2 [6] empty` |
 | Clear a slot | No | Pick a slot (or all slots) and return to the game: that slot is emptied in the current save, the option goes back to No |
 
-**Assigning (in the inventory):** point at an item and press the key of a slot.
+**Assigning (in the inventory, 0.2.0):** open the inventory. In the **Quick Access** panel, right of the game's
+grenade cell, sit one extra cell per slot (key icon in the corner; rows of 3 by default).
 
-- Backpack: grenades, MaxDoc, Bounce Back, food, drinks, boosters.
-- Cyberware tab (also at a ripperdoc): an installed Sandevistan, Berserk, cyberdeck (for Overclock), Projectile
-  Launcher or Blood Pump (point at its slot).
-- Pressing the same key on the same item empties the slot again. An item that was in another slot moves.
-- A key press in a menu only assigns; it never uses the slot, also not after the menu closes (0.1.9). For half a
-  second after such a press the keys do nothing in the world.
-- A button hint "Quickslot (5 6 7 F6)" appears on items that can go into a slot; after a key press it names the
-  result.
-- Assignments belong to the save (quest facts), not to Mod Settings. Old 0.1.6 slot settings are not taken over:
-  slots start empty.
+- **Click a cell** (or select it with the controller's select button) and pick the item in the list that opens, just
+  like for the game's healing and grenade cells. The list shows only what a slot can hold: MaxDoc, Bounce Back,
+  grenades, food, drinks, boosters, and the installed Sandevistan, Berserk, cyberdeck (for Overclock), Projectile
+  Launcher and Blood Pump. The cell and the HUD cell show the pick at once; the game's own two cells are not changed.
+- An item that is already in another slot moves. The item of the game's healing or grenade cell can be picked too.
+- **Empty a slot:** the unequip button in the list, or the unequip key on the cell (as for the game's cells), or
+  "Clear a slot" in Mod Settings.
+- **Backpack shortcut** (option, off by default): the 0.1.7 to 0.1.9 way: point at an item in the backpack (or at an
+  installed ability in the Cyberware tab) and press a slot's key; pressing it again on the same item empties the slot.
+  A button hint "Quickslot (5 6 7 F6)" shows on assignable items.
+- A slot key pressed in a menu never uses the slot, also not right after the menu closes (0.1.9 guard).
+- Assignments belong to the save (quest facts), not to Mod Settings.
 
 **Using (in the world):**
 
@@ -232,15 +246,17 @@ animations keep their targets). Send it with a screenshot if something overlaps.
 | --- | --- |
 | Food, drink, booster | Used at once (the backpack's own action); the count drops |
 | Grenade | Thrown at once (quick throw). Hold the key (0.4 s) to put the next grenade type you own into this slot |
-| MaxDoc, Bounce Back, Blood Pump | Used with the normal animation. Per-item charges as set under Healing items |
+| MaxDoc, Bounce Back, Blood Pump | Used with the normal animation. Per-item charges as set under Healing items. The game's healing cell keeps its item (Blood Pump: see below) |
 | Sandevistan, Berserk | Activated (must be installed and charged) |
 | Cyberdeck | Overclock on / off |
 | Projectile Launcher | Put on the grenade key; press again to get the previous grenade back |
 
-Why two cases borrow a game hotkey: the game reads a healing item's heal values and its use animation from the
-healing hotkey, and throws only the grenade in the grenade hotkey. So for the use the item is put there and the
-previous one comes back right after (about a second after the heal, after the throw). The game's own quickslots show
-the borrowed item for that moment.
+What the game's own cells show during a use: a MaxDoc or Bounce Back from a slot goes through the game's own "use
+from a container" path (0.2.0), so the healing cell keeps its item; only the heal values of the slot's item are lent
+for the use (the game reads them from the item in the healing cell) and are back a second after the heal. Two cases
+still borrow a game hotkey: a grenade (the game throws only the grenade in the grenade key) and a Blood Pump (it is
+cyberware; the container path is made for consumables). For the use the item is put there and the previous one comes
+back right after the throw or heal; the game's cell shows the borrowed item for that moment.
 
 ### Ability key
 
@@ -323,13 +339,19 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   The vanilla pool still regenerates between the mod's updates (4 per second), so a use can come up to 0.25 s early.
 - **Quickslot healing and grenades** go through the game's own consumable and gadget requests; the game's input
   checks are repeated by the mod (scenes, focus mode, dialogue choices, carrying a body, safe zones, quest
-  restrictions). Not seen in the game yet: the grenade quick throw from a script request, the HUD row (position next
-  to the game's cells, icon size), the button hints and key presses in the backpack and the Cyberware tab.
+  restrictions). Not seen in the game yet: the grenade quick throw from a script request, the container path for
+  healing (0.2.0: animation, heal amount of a slot item that differs from the healing cell's item), the HUD row
+  (position next to the game's cells, icon size).
+- **Quick Access cells** (0.2.0) are not seen in the game yet. Which code opens the item list for a gear cell is not
+  in the game's scripts: if a click on an extra cell does not open the list by itself, the mod opens it (the log says
+  which happened). The row layout (cells per row), the key icon and the position next to the character preview are
+  unverified. If the cells do not work, turn on "Backpack shortcut" and assign as in 0.1.9.
 - **Quickslot HUD cells** take their size and gaps from the game's grenade cell at run time; the key icon is the game's
-  own (a button hint's key display moved into the cell). Not seen in the game yet: the alignment and the icon look.
+  own (a button hint's key display moved into the cell), and since 0.2.0 the item inside is the game's own HUD item
+  display. Not seen in the game yet: the alignment, the item display inside our frame and its count.
 - **Ability key:** the filtered E key repeats Cyberware-EX's choice rules (Berserk while blocking, Sandevistan
   otherwise); not tested in the game.
-- **Quickslots** are keyboard only. An assigned food item that you have used up shows an empty cell with 0 after the
+- **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the
   next load (the slot is kept and fills again when you have the item).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
   (the game sends it before the mod lets the weapon through; not verified).

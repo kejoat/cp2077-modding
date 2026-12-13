@@ -26,11 +26,25 @@
 // key is the game's own input icon (inkInputDisplayController of the
 // library item ButtonHintListItem, buttonhints.inkwidget, set to the bound
 // key with SetInputKey); text in a box only if that cannot be spawned.
+//
+// v0.2.0 (issue #26): inside the frame sits the game's own item display of a
+// HUD cell (library item HotkeyItem of dpad_hint.inkwidget, an
+// InventoryItemDisplayController without a hotkey binding; the vanilla cell's
+// game controller fills it with Setup(item, DPAD_RADIAL)), so icon, rarity,
+// empty-slot icon and the count look like the vanilla cell's. The count is
+// the slot's own (charges, grenade charges, quantity), passed as the item's
+// quantity. If HotkeyItem cannot be spawned the 0.1.9 icon and badge are used.
 
 module Cyberpsycho
 
 public class CPQsCell {
   public let root: wref<inkFlex>;
+  // v0.2.0: the game's HUD item display (null: own icon and badge).
+  public let item: wref<InventoryItemDisplayController>;
+  public let itemWidget: wref<inkWidget>;
+  public let itemShown: ItemID;
+  public let itemCount: Int32;
+  public let itemMode: Int32;
   public let keyHint: wref<inkInputDisplayController>;
   public let keyCode: EInputKey;
   public let icon: wref<inkImage>;
@@ -47,6 +61,7 @@ public class CPQuickslotHud {
   private let m_parent: wref<inkCompoundWidget>;
   private let m_row: wref<inkHorizontalPanel>;
   private let m_cells: array<ref<CPQsCell>>;
+  private let m_inventory: wref<InventoryDataManagerV2>;
 
   public static func Style() -> ResRef {
     return r"base\\gameplay\\gui\\widgets\\dpad_hint\\dpad_style.inkstyle";
@@ -67,9 +82,19 @@ public class CPQuickslotHud {
   private let m_keyGap: Float;
   private let m_keySize: Vector2;
 
-  public func Build(host: ref<inkGameController>, parent: ref<inkCompoundWidget>) {
+  public static func DpadHint() -> ResRef {
+    return r"base\\gameplay\\gui\\widgets\\dpad_hint\\dpad_hint.inkwidget";
+  }
+
+  public func Build(host: ref<inkGameController>, parent: ref<inkCompoundWidget>, player: ref<PlayerPuppet>) {
     this.m_host = host;
     this.m_parent = parent;
+    if IsDefined(player) {
+      let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+      if IsDefined(data) {
+        this.m_inventory = data.GetInventoryManager();
+      }
+    }
     let report: String = this.Measure(parent);
     let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     row.SetName(n"cyberpsycho_quickslots");
@@ -82,17 +107,22 @@ public class CPQuickslotHud {
     this.m_row = row;
     ArrayClear(this.m_cells);
     let icons: Int32 = 0;
+    let displays: Int32 = 0;
     let i: Int32 = 0;
     while i < CPQuickslots.MaxSlots() {
       let cell: ref<CPQsCell> = this.BuildCell(row, i);
       if IsDefined(cell.keyHint) {
         icons += 1;
       }
+      if IsDefined(cell.item) {
+        displays += 1;
+      }
       ArrayPush(this.m_cells, cell);
       i += 1;
     }
     CPLog("quickslot HUD: " + report + "; key labels: " + IntToString(icons) + " of "
-      + IntToString(CPQuickslots.MaxSlots()) + " as game input icons (else text)");
+      + IntToString(CPQuickslots.MaxSlots()) + " as game input icons (else text); item displays: " + IntToString(displays)
+      + " game HotkeyItem (else own icon)" + (IsDefined(this.m_inventory) ? "" : ", no inventory data"));
   }
 
   // Reads the vanilla cell geometry: the host panel's gap, the grenade
@@ -209,6 +239,7 @@ public class CPQuickslotHud {
     icon.SetVisible(false);
     icon.Reparent(frame);
     cell.icon = icon;
+    this.SpawnItemDisplay(frame, cell);
 
     // Count badge, bottom right of the frame (vanilla CounterCanvas).
     let counter: ref<inkCanvas> = new inkCanvas();
@@ -240,7 +271,7 @@ public class CPQuickslotHud {
     keyBox.SetSize(this.m_keySize);
     keyBox.SetHAlign(inkEHorizontalAlign.Center);
     keyBox.Reparent(panel);
-    cell.keyHint = this.SpawnKeyIcon(keyBox);
+    cell.keyHint = CPQsKeyIcon.Spawn(this.m_host, keyBox);
     if !IsDefined(cell.keyHint) {
       let keyBg: ref<inkRectangle> = new inkRectangle();
       keyBg.SetAnchor(inkEAnchor.Centered);
@@ -262,38 +293,35 @@ public class CPQuickslotHud {
     return cell;
   }
 
-  // The game's input icon: ButtonHintListItem (buttonhints.inkwidget) is
-  // spawned, its input display is moved into the key box, the rest dropped.
-  private func SpawnKeyIcon(keyBox: ref<inkCanvas>) -> wref<inkInputDisplayController> {
+  // v0.2.0: the vanilla cell's inner item display (HotkeyItem), centred in
+  // the frame like the vanilla itemSlot (100 x 100).
+  private func SpawnItemDisplay(frame: ref<inkCanvas>, cell: ref<CPQsCell>) {
     let host: ref<inkGameController> = this.m_host;
-    if !IsDefined(host) {
-      return null;
+    if !IsDefined(host) || !IsDefined(this.m_inventory) {
+      return;
     }
-    let item: wref<inkWidget> = host.SpawnFromExternal(keyBox, r"base\\gameplay\\gui\\common\\buttonhints.inkwidget",
-      n"ButtonHintListItem");
-    if !IsDefined(item) {
-      return null;
+    let slot: ref<inkCanvas> = new inkCanvas();
+    slot.SetName(n"itemSlot");
+    slot.SetSize(Vector2(100.0, 100.0));
+    slot.SetAnchor(inkEAnchor.Centered);
+    slot.SetAnchorPoint(Vector2(0.5, 0.5));
+    slot.Reparent(frame);
+    let w: wref<inkWidget> = host.SpawnFromExternal(slot, CPQuickslotHud.DpadHint(), n"HotkeyItem");
+    if !IsDefined(w) {
+      frame.RemoveChild(slot);
+      return;
     }
-    let hint: wref<ButtonHintListItem> = item.GetController() as ButtonHintListItem;
-    let display: wref<inkWidget>;
-    let ctrl: wref<inkInputDisplayController>;
-    if IsDefined(hint) {
-      display = hint.CyberpsychoInputDisplay();
-    }
-    if IsDefined(display) {
-      ctrl = display.GetController() as inkInputDisplayController;
-    }
+    let ctrl: wref<InventoryItemDisplayController> = w.GetController() as InventoryItemDisplayController;
     if !IsDefined(ctrl) {
-      keyBox.RemoveChild(item);
-      return null;
+      frame.RemoveChild(slot);
+      return;
     }
-    display.Reparent(keyBox);
-    display.SetAnchor(inkEAnchor.Centered);
-    display.SetAnchorPoint(Vector2(0.5, 0.5));
-    display.SetHAlign(inkEHorizontalAlign.Center);
-    display.SetVAlign(inkEVerticalAlign.Center);
-    keyBox.RemoveChild(item);
-    return ctrl;
+    w.SetAnchor(inkEAnchor.Fill);
+    cell.item = ctrl;
+    cell.itemWidget = slot;
+    cell.itemShown = ItemID.None();
+    cell.itemCount = -1;
+    cell.itemMode = -1;
   }
 
   private func FrameImage(frame: ref<inkCanvas>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
@@ -373,16 +401,46 @@ public class CPQuickslotHud {
       cell.keyCode = v.keyCode;
       let hint: ref<inkInputDisplayController> = cell.keyHint;
       if IsDefined(hint) {
-        let data: inkInputKeyData;
-        inkInputKeyData.SetInputKey(data, v.keyCode);
-        hint.SetInputKey(data);
+        CPQsKeyIcon.Set(hint, v.keyCode);
       }
     }
     if IsDefined(cell.key) && NotEquals(cell.key.GetText(), v.key) {
       cell.key.SetText(v.key);
     }
-    // Icon: requested only when the record changes.
-    if v.record != cell.iconRecord {
+    // v0.2.0: the game's item display, set up only when item or count change.
+    // Modes: 0 empty slot (the display's empty look), 1 owned item, 2 assigned
+    // but not owned (own record icon, display hidden).
+    let display: ref<InventoryItemDisplayController> = cell.item;
+    let useDisplay: Bool = IsDefined(display) && IsDefined(this.m_inventory);
+    if useDisplay {
+      let mode: Int32 = !v.assigned ? 0 : (ItemID.IsValid(v.item) ? 1 : 2);
+      let count: Int32 = v.showCount ? Max(v.count, 0) : 0;
+      if mode != cell.itemMode || v.item != cell.itemShown || count != cell.itemCount {
+        cell.itemMode = mode;
+        cell.itemShown = v.item;
+        cell.itemCount = count;
+        let data: InventoryItemData;
+        if mode == 1 {
+          data = this.m_inventory.GetItemDataFromIDInLoadout(v.item);
+          InventoryItemData.SetQuantity(data, count);
+        }
+        display.Setup(data, ItemDisplayContext.DPAD_RADIAL);
+        cell.itemWidget.SetVisible(mode != 2);
+      }
+    }
+    // Icon: requested only when the record changes (own icon: no item
+    // display, or an assigned item that is not owned).
+    if useDisplay && v.assigned && ItemID.IsValid(v.item) {
+      if cell.icon.IsVisible() {
+        cell.icon.SetVisible(false);
+      }
+      cell.iconRecord = TDBID.None();
+    } else {
+      if useDisplay && !v.assigned {
+        cell.iconRecord = TDBID.None();
+      }
+    }
+    if (!useDisplay || v.assigned && !ItemID.IsValid(v.item)) && v.record != cell.iconRecord {
       cell.iconRecord = v.record;
       if TDBID.IsValid(v.record) {
         let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(v.record);
@@ -399,27 +457,29 @@ public class CPQuickslotHud {
     }
     if v.state != cell.lastState {
       cell.lastState = v.state;
+      let alpha: Float = v.state == 2 ? 0.45 : 1.0;
       switch v.state {
         case 1:
           root.SetState(n"Default");
-          cell.icon.SetOpacity(1.0);
           break;
         case 2:
           root.SetState(n"Unavailable");
-          cell.icon.SetOpacity(0.45);
           break;
         case 3:
           root.SetState(n"ActiveInterruptible");
-          cell.icon.SetOpacity(1.0);
           break;
         default:
           root.SetState(n"Default");
-          cell.icon.SetOpacity(1.0);
           break;
       }
+      cell.icon.SetOpacity(alpha);
+      if IsDefined(cell.itemWidget) {
+        cell.itemWidget.SetOpacity(alpha);
+      }
     }
-    // Count badge.
-    let showCount: Bool = v.assigned && v.showCount;
+    // Count badge (own badge only without the game's item display, or for an
+    // assigned item that is not owned).
+    let showCount: Bool = v.assigned && v.showCount && (!useDisplay || !ItemID.IsValid(v.item));
     if NotEquals(cell.counter.IsVisible(), showCount) {
       cell.counter.SetVisible(showCount);
     }
@@ -438,10 +498,55 @@ public class CPQuickslotHud {
     if cooling {
       cell.charge.SetSize(Vector2(108.0, 104.0 * ClampF(v.fraction, 0.0, 1.0)));
     }
-    // An empty slot shows only its frame and key.
+    // An empty slot shows only its frame, the display's empty look and key.
     if !v.assigned && cell.icon.IsVisible() {
       cell.icon.SetVisible(false);
     }
+  }
+}
+
+// The game's input icon: ButtonHintListItem (buttonhints.inkwidget) is
+// spawned, its input display is moved into the box, the rest dropped. Used
+// by the HUD cells and (v0.2.0) the Quick Access cells in the inventory.
+public abstract class CPQsKeyIcon {
+  public static func Spawn(host: ref<inkGameController>, box: ref<inkCanvas>) -> wref<inkInputDisplayController> {
+    if !IsDefined(host) || !IsDefined(box) {
+      return null;
+    }
+    let item: wref<inkWidget> = host.SpawnFromExternal(box, r"base\\gameplay\\gui\\common\\buttonhints.inkwidget",
+      n"ButtonHintListItem");
+    if !IsDefined(item) {
+      return null;
+    }
+    let hint: wref<ButtonHintListItem> = item.GetController() as ButtonHintListItem;
+    let display: wref<inkWidget>;
+    let ctrl: wref<inkInputDisplayController>;
+    if IsDefined(hint) {
+      display = hint.CyberpsychoInputDisplay();
+    }
+    if IsDefined(display) {
+      ctrl = display.GetController() as inkInputDisplayController;
+    }
+    if !IsDefined(ctrl) {
+      box.RemoveChild(item);
+      return null;
+    }
+    display.Reparent(box);
+    display.SetAnchor(inkEAnchor.Centered);
+    display.SetAnchorPoint(Vector2(0.5, 0.5));
+    display.SetHAlign(inkEHorizontalAlign.Center);
+    display.SetVAlign(inkEVerticalAlign.Center);
+    box.RemoveChild(item);
+    return ctrl;
+  }
+
+  public static func Set(ctrl: ref<inkInputDisplayController>, key: EInputKey) {
+    if !IsDefined(ctrl) {
+      return;
+    }
+    let data: inkInputKeyData;
+    inkInputKeyData.SetInputKey(data, key);
+    ctrl.SetInputKey(data);
   }
 }
 
@@ -471,7 +576,7 @@ private func CyberpsychoAttachHud(player: ref<GameObject>) {
   }
   this.CyberpsychoDetachHud();
   let hud: ref<CPQuickslotHud> = new CPQuickslotHud();
-  hud.Build(this, parent);
+  hud.Build(this, parent, player as PlayerPuppet);
   this.m_cyberpsychoHud = hud;
   sys.AttachHud(hud);
 }

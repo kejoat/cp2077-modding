@@ -63,7 +63,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_screenFx = new CPScreenEffects();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.1.9 (session start)");
+    CPDebug(this.m_settings, "loaded v0.2.0 (session start)");
   }
 
   public func OnDetach() {

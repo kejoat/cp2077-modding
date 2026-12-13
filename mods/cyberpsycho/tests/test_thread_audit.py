@@ -13,6 +13,9 @@ callbacks. These static checks keep it that way:
   regeneration runs vanilla first and sets the other regeneration again in the callback;
 - v0.1.7 quickslots: the new hooks are ink controllers only (UI = game thread); the slot state changes only from
   the input listener, the menu key handlers and the tick; the Mod Settings row is written only from the tick.
+- v0.2.0 Quick Access: the inventory hooks are ink controllers or the inventory's UI data manager (UI = game
+  thread); the display hook only reads; the slot changes only from the chooser's pick / unequip and the cell's
+  unequip key; the heal packages and the container item change only in the healing state (input listener, tick).
 - v0.1.8 screen effects: the effector and status-effect VFX hooks only read the settings and post a new delay
   callback; the TweakDB flat and running overlays are changed only from the tick.
 
@@ -162,7 +165,9 @@ class FaceAndScreenTests(unittest.TestCase):
 # Ink game controllers and their logic controllers: hooks there run on the UI (game) thread (dev-notes audit).
 UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "QuickhacksListGameController",
                    "HotkeysWidgetController", "BackpackMainGameController", "RipperdocMetersCapacity",
-                   "RipperdocMetersArmor", "ChargedHotkeyItemCyberwareController"}
+                   "RipperdocMetersArmor", "ChargedHotkeyItemCyberwareController",
+                   # v0.2.0 Quick Access: the inventory screen, its item mode and its UI data manager
+                   "gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2"}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -227,6 +232,35 @@ class QuickslotThreadTests(unittest.TestCase):
         self.assertEqual(callers(r"\bCPWriteQuickslotRows\("), {"FlushRows"})
         self.assertEqual(callers(r"this\.FlushRows\("), {"Tick"})
         self.assertEqual(callers(r"this\.m_quick\.Load\("), {"OnPlayerReady"})
+
+    def test_quick_access_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "InventoryQuickAccess.reds"}
+        self.assertEqual({cls for cls, _ in found},
+                         {"gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2"})
+        # the display hook only reads
+        body = wrap_body("InventoryQuickAccess.reds", "InventoryDataManagerV2", "GetEquippedItemIdInArea")
+        self.assertIsNone(SHARED_WRITE.search(body))
+        for bad in ("Assign(", "Clear(", "SetFact(", "CPLog(", "Settings.Create("):
+            self.assertNotIn(bad, body, bad)
+        for f, cls, name in wraps():
+            if f == "InventoryQuickAccess.reds":
+                self.assertIsNone(SHARED_WRITE.search(wrap_body(f, cls, name)), f"{cls}.{name}")
+        # slot changes from the panel only on a pick, the chooser's unequip and the cell's unequip key
+        self.assertEqual(callers(r"CPQuickAccess\.Assign\("), {"EquipItem"})
+        self.assertEqual(callers(r"CPQuickAccess\.Clear\("), {"OnEquipmentClick", "OnItemChooserUnequipItem"})
+        self.assertEqual(callers(r"\.CellItem\("), {"CellItem", "GetEquippedItemIdInArea", "CyberpsychoUpdateSlotItems"})
+
+    def test_heal_packages_and_container_from_the_healing_state(self):
+        self.assertEqual(callers(r"CyberpsychoApplyHealPackages\("), {"UseByContainer", "RestoreGlp"})
+        self.assertEqual(callers(r"CyberpsychoRemoveHealPackages\("), {"UseByContainer", "RestoreGlp"})
+        self.assertEqual(callers(r"containerConsumable"), {"UseByContainer", "CheckContainer"})
+        self.assertEqual(callers(r"this\.UseByContainer\("), {"UseItem"})
+        self.assertEqual(callers(r"this\.RestoreGlp\("), {"UseByContainer", "CheckContainer", "Tick"})
+        self.assertEqual(callers(r"this\.CheckContainer\("), {"Tick"})
+        for file, cls, name, _ in WORKER_HOOKS:
+            body = wrap_body(file, cls, name) if cls else body_of(file, name)
+            for bad in ("HealPackages(", "containerConsumable", "RestoreGlp("):
+                self.assertNotIn(bad, body, f"{cls}.{name}")
 
     def test_worker_hooks_leave_quickslots_alone(self):
         for file, cls, name, _ in WORKER_HOOKS:

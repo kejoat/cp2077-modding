@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Quickslots as native Quick Access cells (issue #26, owner goal: they should feel like the game's own, not like an
+add-on). Compile-checked (redscript 0.5.32: 0 errors, with and without Cyberware-EX; 1.0.5: only the 48 known errors
+in other frameworks) and unit-tested (150 tests); **not yet seen in the game**.
+
+- **Quickslots in the inventory's Quick Access panel:** one extra cell per slot right of the game's grenade cell
+  (rows of 3 by default, the slot's key in the corner). The game spawns them itself (the panel's cell count is raised
+  before the game fills it), so they look and behave like its own cells: hover, tooltip, sounds.
+- **Assigning like the game's cells:** click a cell and pick the item in the game's item list, which shows only what
+  a slot can hold (healing items, grenades, food, drinks, boosters, installed Sandevistan, Berserk, cyberdeck,
+  Projectile Launcher, Blood Pump). The unequip button in the list or the unequip key on the cell empties it. The
+  game's own healing and grenade cells are not touched. If the game does not open the list for an extra cell by
+  itself, the mod opens it (logged; which of the two happens is unverified).
+- **The backpack shortcut** of 0.1.7 to 0.1.9 (point at an item and press the slot key) is now an option, **off** by
+  default ("Backpack shortcut"). The menu key guard of 0.1.9 stays.
+- **HUD cells:** the item inside is now the game's own HUD item display (the one inside the game's quickslot cells),
+  with the slot's count; the 0.1.9 icon and badge remain as the fallback.
+- **Healing from a slot without the healing key:** MaxDoc and Bounce Back now go through the game's "use from a
+  container" path; the game's healing cell keeps its item. Only the heal values of the slot's item are lent for the
+  use (they come from the item in the healing cell) and go back once, a second after the heal. Blood Pump and
+  grenades still borrow their game hotkey for the use. The option "Healing through the healing key" (off) brings the
+  0.1.9 way back for all healing items. A slot heal is refused while another consumable is in use.
+- New settings under Quickslots: "Cells in the inventory" (on), "Cells per row in the inventory" (3), "Backpack
+  shortcut" (off), "Healing through the healing key" (off).
+- Storage unchanged: assignments stay in the save's quest facts. The game's spare equip slots were not used (they
+  would overwrite the game's hotkeys and stack the healing stats).
+
 ## 0.1.9 (unreleased)
 
 Owner reports on 0.1.8 (issue #17): the Cyberware screen at a ripperdoc, the nervous system split into two rows, the

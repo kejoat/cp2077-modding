@@ -981,3 +981,120 @@ records per index are created by Cyberware-EX on demand, so index 8 needs nothin
 6. Ability key: both options on: E uses only the Sandevistan (also while blocking), the Overclock and Berserk cells
    are gone; Num 3 toggles Overclock, Num 4 starts Berserk; both options off again: everything as before.
 
+## Implementation notes (v0.2.0): quickslots as native Quick Access cells (issue #26)
+
+Owner goal: the quickslots should feel native, not like an add-on: cells in the inventory's Quick Access panel next
+to the game's healing and grenade cells, assigned like those (click, then pick in the game's item chooser), and HUD
+cells that look like the game's. Research (game 2.51 scripts, `inventory_screen.inkwidget`, `slots.inkwidget`,
+`dpad_hint.inkwidget`) is summarized in the comment on issue #26 and in the cp2077 skill.
+
+### Inventory panel (`InventoryQuickAccess.reds`)
+
+- The grenade column of Quick Access is an `inkUniformGrid` with an `InventoryItemDisplayEquipmentArea` controller
+  (area `QuickSlot`, one slot set in the file). `gameuiInventoryGameController.OnEquipmentAreaCategoryCreated` ->
+  `PopulateArea` spawns one `itemDisplay` (slots.inkwidget) per slot and binds cell i to (QuickSlot, i).
+- The wrap raises the protected slot count to 1 + n (`CPLogic.QaCellCount`) **before** vanilla runs, so vanilla
+  spawns, binds and registers our cells exactly like its own (same library item, hover, tooltip, sounds). After it,
+  the grid is set to `Horizontal` with `quickslotInventoryColumns` cells per row (the game's cell included), and each
+  of our cells gets its key in the top left corner (the game's input icon, like on the HUD). One log line per distinct
+  result: `quick access: grenade column has 5 cells (4 quickslots, wanted 4), rows of 3, key icons 4`.
+- What a cell shows comes from `InventoryDataManagerV2.GetEquippedItemIdInArea(area, slot)`, which in vanilla
+  ignores `slot` for Consumable / QuickSlot (always the hotkey item). The wrap returns the slot's owned item for
+  (QuickSlot, 1 .. n) and calls vanilla for everything else (cell 0, other areas, panel off).
+- The item chooser (item mode) of a cell is bound to (QuickSlot, i): `OnItemChooserItemChanged` sets the grenade
+  hotkey (RB) as its context, so four wraps reroute it when `CPQuickAccess.SlotOfCell` finds one of our cells:
+  - `UpdateAvailableHotykeyItems` (private): own list instead of the RB scope: owned MaxDoc, Bounce Back, grenades,
+    food, drinks, boosters (`GetPlayerItemsByType`, drop queue respected) and the installed Sandevistan, Berserk,
+    cyberdeck, Projectile Launcher and Blood Pump (from the usable equip slots); filtered by `CPQuickslots.KindOf`,
+    without the slot's own item (it is the chooser's main item); every entry marked "not equipped" so that the
+    chooser's click picks it (else the item of the game's own healing cell could not be picked). The decompiled
+    vanilla body of this method is garbled, so the list is built from scratch.
+  - `EquipItem` (private): `CPQuickslotState.Assign(..., toggle false)` (a pick never empties the slot; the item
+    moves out of another slot), then vanilla's own refresh steps (`RefreshAvailableItems`, `NotifyItemUpdate` ->
+    `OnItemModeItemChanged` invalidates cell i, chooser `RefreshItems`). No hotkey or equipment write.
+  - `OnItemChooserUnequipItem` and the unequip key on the cell (`OnEquipmentClick`): clear the slot. Vanilla would
+    clear the grenade hotkey there.
+- **Opening the chooser** for a non-cyberware gear cell is not in the scripts (`OnEquipmentClick` handles select /
+  click only for cyberware; `OpenItemMode` has only cyberware callers), so the native controller presumably opens it.
+  Defensive: a click on our cell queues an own event (`CPQuickAccessOpenCheck`, handled by an added `cb`); two event
+  hops later, if item mode is still closed, `OpenItemMode(cell.GetItemDisplayData())` opens it. The log says which of
+  the two happened. **Unverified in game**, as is whether an added `cb` receives a queued event.
+- Settings: "Cells in the inventory" (on), "Cells per row in the inventory" (3, 2..9), both read when the inventory
+  opens. With the option off nothing in the inventory changes.
+- **The backpack shortcut** (0.1.7 "point and press the key", `QuickslotMenu.reds`) stays as the option "Backpack
+  shortcut", **off** by default: the panel is the regular way, the shortcut is the fallback if the panel fails in the
+  game. The menu key guard of 0.1.9 (`NoteKey`) runs whether the shortcut is on or not.
+- Storage is unchanged: two quest facts per slot (`CPQuickslotState`). The game's spare Consumable / QuickSlot equip
+  slots were not used: equipping there also writes the vanilla hotkeys, stacks the healing stats, changes the quick
+  wheel the launcher reads and marks the stack as equipped; abilities cannot go there at all.
+
+### HUD cells (`QuickslotHud.reds`)
+
+- The frame stays script-built from the file's values (the vanilla cell items are game controllers bound to the
+  vanilla hotkeys and cannot be spawned for our slots). Inside it, the vanilla cell's own item display
+  (`HotkeyItem` of `dpad_hint.inkwidget`, an `InventoryItemDisplayController`) is spawned into a 100 x 100 `itemSlot`
+  canvas and filled like the vanilla cell: `Setup(item data, ItemDisplayContext.DPAD_RADIAL)`. The slot's own count
+  (per-item healing charges, grenade charges, quantity) is passed as the item data's quantity, so the display's own
+  counter shows it. Setup runs only when item, count or mode change.
+- Modes: empty slot -> the display's empty look; owned item -> the display; assigned but not owned -> the 0.1.9 record
+  icon and badge, dimmed. If `HotkeyItem` cannot be spawned (or no inventory data), the 0.1.9 icon and badge are used.
+  The log line `quickslot HUD: ...` names how many cells got the game's display.
+- Key icon: shared helper `CPQsKeyIcon` (also used by the inventory cells).
+
+### Healing from a slot (`Healing.reds`)
+
+- MaxDoc and Bounce Back use the game's container path, the one the loot "Consume" uses (`RPGManager.ConsumeItem`):
+  `UI_QuickSlotsData.containerConsumable = item` + `RequestConsumable`. `GetActiveConsumable` prefers it,
+  `ConsumableStartupEvents.OnEnter` takes and clears it. The game's healing cell keeps its item (no `ModifiedHotkey`,
+  no flicker of the vanilla cell).
+- Heal values are still the OnEquip packages of the hotkey item (`IsHealingItemEquipped`, `InhalerBaseHealing`, ...).
+  For another record, only the packages are swapped for the use (`CPLogic.HealGlpPlan`: remove the key item's, apply
+  the slot item's; through two `@addMethod`s on `EquipmentSystemPlayerData` that call the private
+  `Apply/RemoveEquipGLPs`, the same calls `AssignItemToHotkey` makes) and put back once (`RestoreGlp`) 1 s after the
+  action completed (`UseHealChargeAction.CompleteAction` hand-over). With "Regeneration survives swaps" off it waits
+  for a running regeneration (at most 12 s, `CPLogic.HealRestoreDue`). If the healing key changed meanwhile, the
+  current item's packages are removed and applied once more so they are active exactly once (modelled in
+  `tests/test_cyberpsycho.py` `simulate_glp`).
+- In per-item mode the vanilla charge pool shows the used kind's charges during the use (`m_poolOverride`).
+- A container item the game did not take within 2 s (use refused) is cleared, else the next press of the game's
+  healing key would use it (`CheckContainer`).
+- Not while a consumable is already in use (PSM `Consumable` != 0).
+- Blood Pump keeps the 0.1.9 swap of the healing hotkey (it is cyberware without packages; the loot path never uses
+  it). The option "Healing through the healing key" (off) brings back the 0.1.9 way for every healing item.
+- Grenades keep the swap of the grenade hotkey: no request takes an item (`RequestGadget` and the grenade state
+  machine read `GetActiveGadget()` = RB). Food, abilities and the launcher are unchanged.
+
+### Threads (v0.2.0)
+
+All new hooks are ink controllers or the inventory's UI data manager (UI = game thread). The display hook only reads;
+slot facts are written only from the chooser's pick / unequip and the cell's unequip key (like the 0.1.7 menu keys);
+heal packages and the container item change only in the healing state (input listener and tick). Checked statically
+in `tests/test_thread_audit.py`.
+
+### Unverified in v0.2.0 (needs the game)
+
+- Whether clicking one of our cells opens the chooser by itself, or through the mod's fallback (log line), and that it
+  never opens twice.
+- Grid layout: `Horizontal` + wrapping count = cells per row (the meaning of the two values is assumed), position
+  next to the character preview at 16:9 and ultrawide; whether the Quick Access canvas clips a second row.
+- The key icon in the cell corner; the "new items" badge vanilla may draw on empty cells.
+- HUD: the game's item display inside our frame (icon size, counter position), empty look.
+- Container healing: animation, heal amount of a slot item that differs from the healing key item, Bounce Back regen
+  length, the vanilla healing cell unchanged; the 2 s container cleanup.
+
+### In-game test checklist (v0.2.0)
+
+1. Inventory, 4 slots: four cells right of the grenade cell (rows of 3), same look, key icon in the corner; log line
+   `quick access: grenade column has 5 cells ...`. The game's healing and grenade cells work as before.
+2. Click an extra cell: the chooser opens once; its list shows healing items, grenades, food, drinks, boosters and the
+   installed abilities, launcher, Blood Pump; not the slot's item. Pick one: the cell and the HUD cell update; the
+   game's healing and grenade cells keep their items. Log `quick access: the game opened ... itself` or `... opened by
+   the mod`.
+3. Unequip in the chooser and with the unequip key on the cell: only that slot empties.
+4. The same item in two slots: it moves. The item of the game's healing cell can be picked.
+5. Number of slots 1 and 8, cells per row 2 and 5: reopen the inventory each time.
+6. HUD: our cells show the item like the game's cells (icon, count), empty cells the empty look.
+7. MaxDoc in a slot with a Bounce Back in the healing key: animation plays, heal amount of the MaxDoc, the healing key
+   still shows the Bounce Back; then the healing key heals like a Bounce Back again. Blood Pump from a slot: as 0.1.9.
+8. Grenade from a slot: quick throw, grenade key restored. Num 3 / Num 4, the menu key guard: as 0.1.9.
+9. Save, load, check the cells.

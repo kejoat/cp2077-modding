@@ -204,7 +204,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys and a row of slots on the HUD, next to the game's own quickslots (needs Input Loader). To fill a slot, open the inventory, point at a grenade, a healing item, food, a drink or a booster in the backpack (or at an installed Sandevistan, Berserk, cyberdeck, Projectile Launcher or Blood Pump in the Cyberware tab) and press the slot's key. Pressing it again on the same item empties the slot. Assignments are saved with your save game.")
+  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells right of the grenade cell in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Sandevistan, Berserk, cyberdeck (Overclock), Projectile Launcher or Blood Pump. The unequip key on a cell empties it. Assignments are saved with your save game.")
   public let quickslotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -215,6 +215,35 @@ public class CPSettings {
   @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
   public let quickslotCount: Int32 = 4;
+
+  // v0.2.0 (issue #26): the slots as cells of the inventory's Quick Access
+  // panel, assigned through the game's item chooser.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Cells in the inventory")
+  @runtimeProperty("ModSettings.description", "On: the slots appear as extra cells in the inventory's Quick Access panel, right of the game's grenade cell, with their key in the corner. Click a cell and pick the item from the game's list, which shows only what the slot can hold; the unequip key empties the cell. Off: no extra cells (use the backpack shortcut below). Takes effect the next time the inventory opens.")
+  public let quickslotInventoryPanel: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Cells per row in the inventory")
+  @runtimeProperty("ModSettings.description", "How many cells the grenade column of Quick Access shows side by side (the game's grenade cell included) before it starts a new row below. Lower it if the cells reach the character preview. Takes effect the next time the inventory opens.")
+  @runtimeProperty("ModSettings.min", "2")
+  @runtimeProperty("ModSettings.max", "9")
+  @runtimeProperty("ModSettings.step", "1")
+  public let quickslotInventoryColumns: Int32 = 3;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Backpack shortcut")
+  @runtimeProperty("ModSettings.description", "The 0.1.9 way of assigning, as an extra: in the backpack (or the Cyberware tab) point at an item and press a slot's key; pressing it again on the same item empties the slot. Off: the slot keys do nothing in menus.")
+  public let quickslotHoverAssign: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Healing through the healing key")
+  @runtimeProperty("ModSettings.description", "Off: a MaxDoc or Bounce Back in a slot is used the way the game uses one from a loot container, and the game's healing cell keeps its item (only the heal values of the slot's item are lent for the use). On: the 0.1.9 way, the item is put into the game's healing cell for the use and the previous one goes back right after. Blood Pump always uses the second way.")
+  public let quickslotHealSwap: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -257,49 +286,49 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 1 key")
-  @runtimeProperty("ModSettings.description", "Default 5. Uses the item in slot 1; in the inventory it assigns the item under the cursor to slot 1.")
+  @runtimeProperty("ModSettings.description", "Default 5. Uses the item in slot 1. With the backpack shortcut on, it also assigns the item under the cursor to slot 1.")
   public let cyberpsychoSlot1Key: EInputKey = EInputKey.IK_5;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 2 key")
-  @runtimeProperty("ModSettings.description", "Default 6. Uses the item in slot 2; in the inventory it assigns the item under the cursor to slot 2.")
+  @runtimeProperty("ModSettings.description", "Default 6. Uses the item in slot 2. With the backpack shortcut on, it also assigns the item under the cursor to slot 2.")
   public let cyberpsychoSlot2Key: EInputKey = EInputKey.IK_6;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 3 key")
-  @runtimeProperty("ModSettings.description", "Default 7. Uses the item in slot 3; in the inventory it assigns the item under the cursor to slot 3.")
+  @runtimeProperty("ModSettings.description", "Default 7. Uses the item in slot 3. With the backpack shortcut on, it also assigns the item under the cursor to slot 3.")
   public let cyberpsychoSlot3Key: EInputKey = EInputKey.IK_7;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 4 key")
-  @runtimeProperty("ModSettings.description", "Default F6. Uses the item in slot 4; in the inventory it assigns the item under the cursor to slot 4.")
+  @runtimeProperty("ModSettings.description", "Default F6. Uses the item in slot 4. With the backpack shortcut on, it also assigns the item under the cursor to slot 4.")
   public let cyberpsychoSlot4Key: EInputKey = EInputKey.IK_F6;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 5 key")
-  @runtimeProperty("ModSettings.description", "Default F10. Uses the item in slot 5; in the inventory it assigns the item under the cursor to slot 5.")
+  @runtimeProperty("ModSettings.description", "Default F10. Uses the item in slot 5. With the backpack shortcut on, it also assigns the item under the cursor to slot 5.")
   public let cyberpsychoSlot5Key: EInputKey = EInputKey.IK_F10;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 6 key")
-  @runtimeProperty("ModSettings.description", "Default F4. Uses the item in slot 6; in the inventory it assigns the item under the cursor to slot 6.")
+  @runtimeProperty("ModSettings.description", "Default F4. Uses the item in slot 6. With the backpack shortcut on, it also assigns the item under the cursor to slot 6.")
   public let cyberpsychoSlot6Key: EInputKey = EInputKey.IK_F4;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 7 key")
-  @runtimeProperty("ModSettings.description", "Default Num 1. Uses the item in slot 7; in the inventory it assigns the item under the cursor to slot 7.")
+  @runtimeProperty("ModSettings.description", "Default Num 1. Uses the item in slot 7. With the backpack shortcut on, it also assigns the item under the cursor to slot 7.")
   public let cyberpsychoSlot7Key: EInputKey = EInputKey.IK_NumPad1;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Slot 8 key")
-  @runtimeProperty("ModSettings.description", "Default Num 2. Uses the item in slot 8; in the inventory it assigns the item under the cursor to slot 8.")
+  @runtimeProperty("ModSettings.description", "Default Num 2. Uses the item in slot 8. With the backpack shortcut on, it also assigns the item under the cursor to slot 8.")
   public let cyberpsychoSlot8Key: EInputKey = EInputKey.IK_NumPad2;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -624,7 +653,8 @@ public class CPSettings {
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
       + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
-      + CPSnapB(this.quickslotMessages);
+      + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryColumns)
+      + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)
       + CPSnapI(this.quickslotHudY) + CPSnapI(this.quickslotHudScale) + CPSnapI(EnumInt(this.quickslotClear))
       + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))

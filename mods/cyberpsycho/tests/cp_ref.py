@@ -331,6 +331,47 @@ def restore_due(saw_action: bool, action_state: int, now: float, requested_at: f
     return since >= timeout
 
 
+# ---------------------------------------------------------------- Quick Access panel (v0.2.0)
+def qa_cell_count(enabled: bool, panel: bool, count: int, base: int) -> int:
+    if not enabled or not panel:
+        return max(base, 1)
+    return max(base, 1) + clamp_slot_count(count)
+
+
+def qa_slot_of(is_quick_slot_area: bool, cell_index: int, count: int) -> int:
+    if not is_quick_slot_area or cell_index < 1 or cell_index > clamp_slot_count(count):
+        return -1
+    return cell_index - 1
+
+
+def qa_columns(setting: int) -> int:
+    return min(max(setting, 2), 9)
+
+
+def heal_path(kind: int, swap_option: bool) -> int:
+    if swap_option or kind < 0 or kind > 1:
+        return 1
+    return 0
+
+
+def heal_glp_plan(same_record: bool, slot_consumable: bool, key_consumable: bool) -> int:
+    if same_record:
+        return 0
+    return (1 if key_consumable else 0) + (2 if slot_consumable else 0)
+
+
+def heal_restore_due(now: float, restore_at: float, wait_for_regen: bool, regen_running: bool, used_at: float) -> bool:
+    if now < restore_at:
+        return False
+    if wait_for_regen and regen_running and now - used_at < 12.0:
+        return False
+    return True
+
+
+def container_stale(still_set: bool, now: float, requested_at: float, timeout: float) -> bool:
+    return still_set and now - requested_at >= timeout
+
+
 def key_label(enum_name: str) -> str:
     s = enum_name
     if s.startswith("IK_"):

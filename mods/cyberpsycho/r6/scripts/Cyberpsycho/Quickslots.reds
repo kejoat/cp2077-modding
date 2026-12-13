@@ -5,14 +5,17 @@
 // consulted, see DESIGN.md). Up to eight slots, each with its own key (Input
 // Loader actions CyberpsychoSlot1..8, rebound through the Mod Settings key
 // fields cyberpsychoSlot<n>Key) and its own cell in a HUD row
-// (QuickslotHud.reds). What a slot holds is chosen in the inventory
-// (QuickslotMenu.reds) and saved per save in quest facts.
+// (QuickslotHud.reds). What a slot holds is chosen in the inventory and saved
+// per save in quest facts. v0.2.0 (issue #26): the slots are extra cells of
+// the inventory's Quick Access panel, filled through the game's item chooser
+// (InventoryQuickAccess.reds); the 0.1.7 "point and press the key" way
+// (QuickslotMenu.reds) is an option, off by default.
 //
 // Slot kinds and how a key press uses them:
-// - healing item (MaxDoc, Bounce Back, Blood Pump): CPHealing.UseItem; the
-//   heal values and the game's consumable request both read the item in the
-//   healing hotkey, so the item is put there for the use and the previous one
-//   goes back right after (documented exception);
+// - healing item (MaxDoc, Bounce Back, Blood Pump): CPHealing.UseItem;
+//   v0.2.0: MaxDoc and Bounce Back through the game's container path (the
+//   healing hotkey keeps its item, only its heal values are lent), Blood Pump
+//   still borrows the healing hotkey for the use (documented exception);
 // - grenade: tap = throw it. The game's gadget request (RequestGadget) equips
 //   the item in the grenade hotkey (GetActiveGadget), so the grenade is put
 //   there; with the throw button not held, the grenade state machine goes
@@ -389,6 +392,8 @@ public class CPQsView {
   public let shown: Bool;
   public let assigned: Bool;
   public let record: TweakDBID;
+  // v0.2.0: the owned item the cell shows (None: not owned / not installed).
+  public let item: ItemID;
   public let count: Int32;
   public let showCount: Bool;
   public let fraction: Float;
@@ -420,6 +425,8 @@ public class CPQuickslotState {
   private let m_resetClear: Bool;
   private let m_lastStatus: String;
   private let m_hud: wref<CPQuickslotHud>;
+  // v0.2.0: last Quick Access log line key (logged once per distinct result).
+  private let m_qaLogKey: String;
 
   private func Ensure() {
     while ArraySize(this.m_a) < CPQuickslots.MaxSlots() {
@@ -442,6 +449,14 @@ public class CPQuickslotState {
   public func IsAssigned(index: Int32) -> Bool {
     this.Ensure();
     return index >= 0 && index < ArraySize(this.m_b) && this.m_b[index] != 0;
+  }
+
+  public func TakeQaLog(key: String) -> Bool {
+    if Equals(key, this.m_qaLogKey) {
+      return false;
+    }
+    this.m_qaLogKey = key;
+    return true;
   }
 
   public func SetHud(hud: ref<CPQuickslotHud>) {
@@ -534,9 +549,23 @@ public class CPQuickslotState {
   }
 
   // ------------------------------------------------------------ assignment (menus)
-  // Key pressed in the backpack or the Cyberware screen with an item under
-  // the cursor. Returns the text for the button hint ("" = not assignable).
-  public func Assign(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32, item: ItemID) -> String {
+  // The item a Quick Access cell shows (v0.2.0): the slot's owned item, else
+  // none (the cell then looks empty). Read only.
+  public func CellItem(index: Int32) -> ItemID {
+    if !this.m_loaded || index < 0 || index >= ArraySize(this.m_item) || index >= ArraySize(this.m_b) {
+      return ItemID.None();
+    }
+    if this.m_b[index] == 0 {
+      return ItemID.None();
+    }
+    return this.m_item[index];
+  }
+
+  // Picked in the Quick Access chooser (toggle false: picking never empties
+  // the slot) or key pressed in the backpack / Cyberware screen with an item
+  // under the cursor (toggle true: the same item again empties the slot).
+  // Returns the text for the button hint ("" = not assignable).
+  public func Assign(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32, item: ItemID, toggle: Bool) -> String {
     this.Ensure();
     if !this.m_loaded || index < 0 || index >= s.SlotCount() {
       return "";
@@ -549,7 +578,7 @@ public class CPQuickslotState {
     let v: Int64 = CPQuickslots.Pack(ItemID.GetTDBID(item));
     let a: Int32 = CPLogic.IdFactA(v);
     let b: Int32 = CPLogic.IdFactB(v);
-    if CPLogic.AssignAction(this.m_a[index], this.m_b[index], a, b) == 1 {
+    if toggle && CPLogic.AssignAction(this.m_a[index], this.m_b[index], a, b) == 1 {
       this.ClearSlot(player, index);
       CPDebug(s, "quickslots: slot " + IntToString(index + 1) + " cleared");
       return label + ": empty";
@@ -618,7 +647,7 @@ public class CPQuickslotState {
   public func Use(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, index: Int32, now: Float) {
     let s: ref<CPSettings> = sys.GetSettings();
     if !this.IsAssigned(index) {
-      CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + " is empty: point at an item in the inventory and press its key");
+      CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + " is empty: click its cell in the inventory's Quick Access panel");
       return;
     }
     if !ItemID.IsValid(this.m_item[index]) {
@@ -899,7 +928,11 @@ public class CPQuickslotState {
     switch this.KindAt(index) {
       case CPQsKind.Heal:
         let kind: Int32 = CPHeal.KindOfItem(ItemID.FromTDBID(v.record));
-        owned = ItemID.IsValid(CPHeal.OwnedOrBest(player, kind, item));
+        let healItem: ItemID = CPHeal.OwnedOrBest(player, kind, item);
+        owned = ItemID.IsValid(healItem);
+        if owned {
+          v.item = healItem;
+        }
         if s.IsPerItemCharges() {
           let charges: Float = sys.GetHealing().GetCharges(kind);
           v.count = FloorF(charges + 0.001);
@@ -966,6 +999,11 @@ public class CPQuickslotState {
       v.showCount = true;
       v.count = 0;
       v.fraction = 1.0;
+      v.item = ItemID.None();
+    } else {
+      if !ItemID.IsValid(v.item) {
+        v.item = item;
+      }
     }
     v.state = CPLogic.SlotState(true, owned, ready, canAct, active);
     return v;
