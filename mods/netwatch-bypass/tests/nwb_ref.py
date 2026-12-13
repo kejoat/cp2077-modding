@@ -123,6 +123,23 @@ def health_damage_cap(mode: int, health: float, ignores_immortality: bool) -> fl
     return -1.0
 
 
+IMMORTAL_LETHAL_SHARE = 0.25
+
+
+def lethal_hit_cap(mode: int, cap: float) -> float:
+    """NWBMath.LethalHitCap: Immortal lets a lethal hit take only a share of the rest."""
+    if mode == 1 and cap > 0.0:
+        share = cap * IMMORTAL_LETHAL_SHARE
+        return 0.0 if share < 1.0 else share
+    return cap
+
+
+def clamp_hit(mode: int, health: float, total: float, ignores: bool = False) -> float:
+    """Health damage after NWBClampLethal."""
+    cap = lethal_hit_cap(mode, health_damage_cap(mode, health, ignores))
+    return total * health_damage_factor(total, cap)
+
+
 def health_damage_factor(total: float, cap: float) -> float:
     if cap < 0.0 or total <= 0.0 or total <= cap:
         return 1.0

@@ -139,10 +139,16 @@ public abstract class NWBCheats {
     }
     let id: EntityID = player.GetEntityID();
     gms.ClearGodMode(id, NWBCheats.GodModeSource());
+    gms.DisableOverride(id, NWBCheats.GodModeSource());
     if Equals(mode, NWBHealthMode.Off) {
       return true;
     }
     gms.AddGodMode(id, NWBCheats.GodModeType(mode), NWBCheats.GodModeSource());
+    // 0.2.5: AddGodMode alone never made HasGodMode report Immortal for the
+    // player (owner logs), so the native health floor (StatPoolsManager.
+    // DrainStatPool) never applied. Vanilla's Second Heart uses the override
+    // for the same purpose (EnableOverride(Immortal, "SecondHeart")).
+    gms.EnableOverride(id, NWBCheats.GodModeType(mode), NWBCheats.GodModeSource());
     return NWBCheats.HasGodMode(player, mode);
   }
 
@@ -150,6 +156,7 @@ public abstract class NWBCheats {
     let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(player.GetGame());
     if IsDefined(gms) {
       gms.ClearGodMode(player.GetEntityID(), NWBCheats.GodModeSource());
+      gms.DisableOverride(player.GetEntityID(), NWBCheats.GodModeSource());
     }
   }
 }

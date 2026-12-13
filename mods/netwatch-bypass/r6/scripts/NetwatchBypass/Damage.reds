@@ -203,6 +203,9 @@ public func NWBClampLethal(hitEvent: ref<gameHitEvent>) {
     health,
     hitEvent.attackData.HasFlag(hitFlag.IgnoreImmortalityModes)
   );
+  // Immortal: one hit takes at most a share of the health above 1, because
+  // several hits of one frame read the same health (NWBMath.LethalHitCap).
+  cap = NWBMath.LethalHitCap(EnumInt(s.healthMode), cap);
   let factor: Float = NWBMath.HealthDamageFactor(total, cap);
   if factor < 1.0 {
     hitEvent.attackComputed.MultAttackValue(factor);

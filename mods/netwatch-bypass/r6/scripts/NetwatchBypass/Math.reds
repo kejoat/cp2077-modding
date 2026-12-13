@@ -189,6 +189,24 @@ public abstract class NWBMath {
     return -1.0;
   }
 
+  // Immortal (0.2.5): one hit may take only this share of what is left above
+  // 1 health. Several hits of one frame all read the same health before any of
+  // them is applied (owner death 2026-12-13: two hits of one frame, each
+  // clamped to health - 1, killed together); with a quarter each, any four hits
+  // of one frame still leave at least 1 health. Read-only: the hook keeps no
+  // per-frame state. Mainly a fallback: the native floor (god mode override)
+  // handles any number of hits.
+  public static func ImmortalLethalShare() -> Float = 0.25;
+
+  public static func LethalHitCap(mode: Int32, cap: Float) -> Float {
+    if mode == 1 && cap > 0.0 {
+      let share: Float = cap * NWBMath.ImmortalLethalShare();
+      // the game raises damage between 0 and 1 to 1, so below 1 nothing
+      return share < 1.0 ? 0.0 : share;
+    }
+    return cap;
+  }
+
   // Factor for the attack values so the hit's total health damage fits the cap.
   public static func HealthDamageFactor(total: Float, cap: Float) -> Float {
     if cap < 0.0 || total <= 0.0 || total <= cap {

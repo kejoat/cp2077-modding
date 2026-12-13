@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.2.5 (unreleased)
+
+Owner report (issue #16): with Immortal on, the player died. Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- Cause (debug log): two hits of the same frame (91 and 30 damage at 10.2 health) both read the same health and were
+  each clamped to "health - 1", so together they killed. The game itself never reported Immortal for the player
+  (`HasGodMode` false after `AddGodMode`, every session), so its own health floor never applied.
+- God mode now also uses the game's override (`GodModeSystem.EnableOverride`, as vanilla's Second Heart does);
+  `DisableOverride` when the mode is turned off. The native floor (`StatPoolsManager.DrainStatPool`) handles any
+  number of hits. The debug log's check 1 s after apply shows whether the game now reports it.
+- Fallback clamp: in Immortal mode one hit takes at most a quarter of the health above 1 (below 1 point: nothing), so
+  any four hits of one frame leave at least 1 health. The hook stays read-only (no per-frame state). Big hits do
+  less damage than vanilla while the mode is on; Invulnerable is unchanged.
+
 ## 0.2.4 (unreleased)
 
 - "Extra perk points at start" now 0-100 (was 0-30) and "Extra attribute points at start" 0-80 (was 0-30), so a

@@ -321,6 +321,36 @@ class HealthProtection(unittest.TestCase):
             for damage in (0.3, 1.0, 49.0, 5000.0):
                 self.assertGreaterEqual(self.survives(1, health, damage), 1.0, (health, damage))
 
+    def test_immortal_survives_four_hits_in_one_frame(self):
+        # owner death 2026-12-13: hits of 91.3 and 30.4 at health 10.24 read the same health
+        for health in (1.0, 2.4, 5.0, 10.237869, 22.0, 100.0, 1000.0):
+            for hits in ((91.26, 30.42), (5000.0,) * 4, (2.0, 3.0, 4.0, 5.0), (0.5,) * 4, (60.0,) * 4):
+                left = health
+                for damage in hits:
+                    applied = R.clamp_hit(1, health, damage)  # every hit read the same health
+                    if 0.0 < applied < 1.0:
+                        applied = 1.0  # the game raises damage between 0 and 1 to 1
+                    left -= applied
+                self.assertGreaterEqual(left, 1.0 - 1e-9, (health, hits))
+
+    def test_immortal_quarter_rule(self):
+        self.assertAlmostEqual(R.clamp_hit(1, 101.0, 87.4), 25.0)
+        self.assertEqual(R.clamp_hit(1, 1000.0, 87.4), 87.4)
+        self.assertEqual(R.clamp_hit(1, 3.0, 50.0), 0.0)
+        self.assertEqual(R.clamp_hit(0, 10.0, 91.0), 91.0)
+        self.assertEqual(R.clamp_hit(2, 100.0, 30.0), 0.0)
+
+    def test_lethal_share_matches_the_script(self):
+        def read(name):
+            with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
+                return f.read()
+        self.assertIn("public static func ImmortalLethalShare() -> Float = 0.25;", read("Math.reds"))
+        self.assertEqual(R.IMMORTAL_LETHAL_SHARE, 0.25)
+        self.assertIn("cap = NWBMath.LethalHitCap(EnumInt(s.healthMode), cap);", read("Damage.reds"))
+        cheats = read("Cheats.reds")
+        self.assertIn("gms.EnableOverride(id, NWBCheats.GodModeType(mode), NWBCheats.GodModeSource());", cheats)
+        self.assertEqual(cheats.count("DisableOverride("), 2)
+
     def test_immortal_small_hits_pass(self):
         self.assertEqual(R.health_damage_factor(10.0, R.health_damage_cap(1, 100.0, False)), 1.0)
 
