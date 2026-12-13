@@ -34,6 +34,8 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   private let m_modKey: String;
   private let m_staminaOn: Bool;
   private let m_godCheckPending: Bool;
+  // created once on the game thread (OnAttach); see NWBClampLethal
+  private let m_frameBudget: ref<NWBFrameBudget>;
 
   public static func Get(game: GameInstance) -> ref<NetwatchBypassSystem> {
     return GameInstance
@@ -43,9 +45,10 @@ public class NetwatchBypassSystem extends ScriptableSystem {
 
   public func OnAttach() {
     this.m_settings = NWBSettings.Create();
+    this.m_frameBudget = new NWBFrameBudget();
     NWBRegisterChangeListener(this);
     NWBTweaks.Apply(this.m_settings);
-    NWBDebug(this.m_settings, "loaded v0.2.5 (session start)");
+    NWBDebug(this.m_settings, "loaded v0.2.6 (session start)");
   }
 
   public func OnDetach() {
@@ -65,6 +68,11 @@ public class NetwatchBypassSystem extends ScriptableSystem {
 
   public func GetSettings() -> ref<NWBSettings> {
     return this.m_settings;
+  }
+
+  // Read-only getter (the object is created in OnAttach on the game thread).
+  public func FrameBudget() -> ref<NWBFrameBudget> {
+    return this.m_frameBudget;
   }
 
   public func EnterForcedLevel() {
@@ -474,6 +482,14 @@ public func NWBSystemOf(owner: wref<GameObject>) -> ref<NetwatchBypassSystem> {
     return null;
   }
   return NetwatchBypassSystem.Get(owner.GetGame());
+}
+
+public func NWBFrameBudgetOf(game: GameInstance) -> ref<NWBFrameBudget> {
+  let sys: ref<NetwatchBypassSystem> = NetwatchBypassSystem.Get(game);
+  if !IsDefined(sys) {
+    return null;
+  }
+  return sys.FrameBudget();
 }
 
 public func NWBGetSettings(game: GameInstance) -> ref<NWBSettings> {

@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.2.6 (unreleased)
+
+Owner report (issue #16): died again with Immortal on (21:12). Compile-checked (redscript 0.5.32 and 1.0.5) and
+unit-tested, not yet tested in the game.
+
+- Cause (debug log): five hits in one frame at 10.1 health, each capped to a quarter of the rest (2.27), 11.3 together.
+  After loading a save the game again reported Immortal as inactive, so its own floor did not help.
+- Fix: all hits of one frame share one budget (`NWBFrameBudget`: frame time + damage already booked). A hit may take
+  at most health - 1 minus what earlier hits of the same frame took (below 1 point: nothing), so any number of hits
+  leaves at least 1 health. The budget holds two floats only (thread rule: no arrays or strings written in the
+  damage hook).
+- The 0.2.5 quarter rule is gone: hits that are not lethal do vanilla damage again.
+
 ## 0.2.5 (unreleased)
 
 Owner report (issue #16): with Immortal on, the player died. Compile-checked (redscript 0.5.32 and 1.0.5) and

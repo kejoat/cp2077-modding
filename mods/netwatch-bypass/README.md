@@ -6,7 +6,7 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
-Status: **0.2.5, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
+Status: **0.2.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
 tested in the game.**
 
 ## Features
@@ -162,7 +162,7 @@ Lowered targets are scaled together, so the leaderboard order and the quest rewa
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Infinite health | Off | Off / Immortal (health never below 1; one hit takes at most a quarter of the health that is left) / Invulnerable (no damage). Uses the game's god mode under the tag `NetwatchBypass`; story scenes that set god mode themselves are not affected |
+| Infinite health | Off | Off / Immortal (health never below 1, also with many hits at once) / Invulnerable (no damage). Uses the game's god mode under the tag `NetwatchBypass`; story scenes that set god mode themselves are not affected |
 | Infinite stamina | off | Stamina refills the moment it drops |
 | Extra carry capacity (kg) | 0 | 0 to 5000, step 50 |
 | Carry capacity multiplier | 1 | 1 to 20, step 0.5. Applies to the total: (base, perks, shards, cyberware + extra kg) x multiplier |

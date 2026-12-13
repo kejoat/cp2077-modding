@@ -123,21 +123,26 @@ def health_damage_cap(mode: int, health: float, ignores_immortality: bool) -> fl
     return -1.0
 
 
-IMMORTAL_LETHAL_SHARE = 0.25
+def frame_cap(mode: int, health: float, spent: float, ignores: bool = False) -> float:
+    """NWBMath.FrameCap (0.2.6): Immortal books every hit of a frame against health - 1."""
+    if mode == 1:
+        allowed = health - spent - 1.0
+        return 0.0 if allowed < 1.0 else allowed
+    return health_damage_cap(mode, health, ignores)
 
 
-def lethal_hit_cap(mode: int, cap: float) -> float:
-    """NWBMath.LethalHitCap: Immortal lets a lethal hit take only a share of the rest."""
-    if mode == 1 and cap > 0.0:
-        share = cap * IMMORTAL_LETHAL_SHARE
-        return 0.0 if share < 1.0 else share
-    return cap
+def booked(total: float, factor: float) -> float:
+    d = total * factor
+    return 1.0 if 0.0 < d < 1.0 else d
 
 
-def clamp_hit(mode: int, health: float, total: float, ignores: bool = False) -> float:
-    """Health damage after NWBClampLethal."""
-    cap = lethal_hit_cap(mode, health_damage_cap(mode, health, ignores))
-    return total * health_damage_factor(total, cap)
+def frame_hits(mode: int, health: float, hits, ignores: bool = False) -> float:
+    """Health left after all hits of one frame (each reads the same health)."""
+    spent = 0.0
+    for total in hits:
+        cap = frame_cap(mode, health, spent, ignores)
+        spent += booked(total, health_damage_factor(total, cap))
+    return health - spent
 
 
 def health_damage_factor(total: float, cap: float) -> float:

@@ -198,18 +198,39 @@ public func NWBClampLethal(hitEvent: ref<gameHitEvent>) {
   let health: Float = GameInstance
     .GetStatPoolsSystem(target.GetGame())
     .GetStatPoolValue(Cast<StatsObjectID>(target.GetEntityID()), gamedataStatPoolType.Health, false);
-  let cap: Float = NWBMath.HealthDamageCap(
+  // Several hits of one frame all read the same health, so they share one
+  // budget (0.2.6, NWBMath.FrameCap). The budget object holds two floats
+  // only, no arrays or strings: a race between parallel hits could only
+  // misbook a value, never corrupt memory (thread rule, issue #19).
+  let budget: ref<NWBFrameBudget> = NWBFrameBudgetOf(target.GetGame());
+  let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(target.GetGame()));
+  let spent: Float = 0.0;
+  if IsDefined(budget) {
+    if budget.frameTime != now {
+      budget.frameTime = now;
+      budget.spent = 0.0;
+    }
+    spent = budget.spent;
+  }
+  let cap: Float = NWBMath.FrameCap(
     EnumInt(s.healthMode),
     health,
+    spent,
     hitEvent.attackData.HasFlag(hitFlag.IgnoreImmortalityModes)
   );
-  // Immortal: one hit takes at most a share of the health above 1, because
-  // several hits of one frame read the same health (NWBMath.LethalHitCap).
-  cap = NWBMath.LethalHitCap(EnumInt(s.healthMode), cap);
   let factor: Float = NWBMath.HealthDamageFactor(total, cap);
   if factor < 1.0 {
     hitEvent.attackComputed.MultAttackValue(factor);
     NWBDebug(s, "lethal hit clamped: " + FloatToString(total) + " damage, health " + FloatToString(health)
-      + ", cap " + FloatToString(cap) + ", factor " + FloatToString(factor));
+      + ", already this frame " + FloatToString(spent) + ", cap " + FloatToString(cap) + ", factor " + FloatToString(factor));
   }
+  if IsDefined(budget) {
+    budget.spent += NWBMath.BookedDamage(total, factor);
+  }
+}
+
+// Per-frame damage budget of the player (see NWBClampLethal).
+public class NWBFrameBudget {
+  public let frameTime: Float;
+  public let spent: Float;
 }

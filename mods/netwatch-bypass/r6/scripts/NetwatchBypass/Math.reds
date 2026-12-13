@@ -196,15 +196,27 @@ public abstract class NWBMath {
   // of one frame still leave at least 1 health. Read-only: the hook keeps no
   // per-frame state. Mainly a fallback: the native floor (god mode override)
   // handles any number of hits.
-  public static func ImmortalLethalShare() -> Float = 0.25;
-
-  public static func LethalHitCap(mode: Int32, cap: Float) -> Float {
-    if mode == 1 && cap > 0.0 {
-      let share: Float = cap * NWBMath.ImmortalLethalShare();
-      // the game raises damage between 0 and 1 to 1, so below 1 nothing
-      return share < 1.0 ? 0.0 : share;
+  // 0.2.6: the quarter rule still failed (owner death 2026-12-13 21:12: five
+  // hits of one frame at 10.1 health, 2.27 each). Now every hit of a frame is
+  // booked against one budget: the health it may still take is health - 1
+  // minus what earlier hits of the same frame took (NWBFrameBudget). Any
+  // number of hits leaves at least 1 health; hits that are not lethal stay
+  // vanilla. Below 1 point nothing (the game raises 0 < damage < 1 to 1).
+  public static func FrameCap(mode: Int32, health: Float, spentThisFrame: Float, ignoresImmortality: Bool) -> Float {
+    if mode == 1 {
+      let allowed: Float = health - spentThisFrame - 1.0;
+      return allowed < 1.0 ? 0.0 : allowed;
     }
-    return cap;
+    return NWBMath.HealthDamageCap(mode, health, ignoresImmortality);
+  }
+
+  // Health damage a hit really does after the factor (what the budget books).
+  public static func BookedDamage(total: Float, factor: Float) -> Float {
+    let d: Float = total * factor;
+    if d > 0.0 && d < 1.0 {
+      return 1.0;
+    }
+    return d;
   }
 
   // Factor for the attack values so the hit's total health damage fits the cap.
