@@ -6,9 +6,8 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.3, unreleased.** Highlight mode was tested in the game (2.51). The arrows and auto-solve are built and
-compile-checked, but not yet tested in a breach. 0.2.1 fixes the plugin's startup failure on 2.51; 0.2.3 makes script
-calls reach the plugin (checked in the game's main menu; see Troubleshooting).
+Status: **0.2.6, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+0.2.6 adds the "H Auto-solve" hint and the auto-solve effects; both are compile-checked, not yet seen in a breach.
 
 ## Features
 
@@ -85,13 +84,14 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 | --- | --- | --- |
 | Start | Only with the hotkey | The hotkey always enters the route for you. "Also on open": auto-solve also starts by itself when the breach begins and after a retry |
 | Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there. Shown as "H Auto-solve" in the screen's bottom hint row |
-| Step delay (ms) | 120 | Pause between two picks (0-500), so you can follow them |
+| Step delay (ms) | 300 | Pause between two picks (0-1000), so you can follow them |
+| Auto-solve effects | on | A short lock-on pulse over the route before the first pick, a pulse and the breach click sound on each pick, and a pulse over the route when it is complete. Off: fast and silent |
 
 ## Auto-solve
 
 - The plugin makes each pick through the game's own click path (the same checks and effects as a mouse click, without
-  the click sound). One pick is in flight at a time; the next one goes out only after the game confirmed the previous
-  one and the step delay passed.
+  the click sound; with "Auto-solve effects" on, the mod plays the click sound itself). One pick is in flight at a
+  time; the next one goes out only after the game confirmed the previous one and the step delay passed.
 - It stops and leaves the rest to you (highlight stays) when: the game does not confirm a pick within 1 second, the
   game confirms a different cell, you pick a cell yourself, a new board appears, the breach ends or is closed, the
   tutorial breach runs, you turn the mod or auto-solve off, or there is no route. The summary line then says why.
@@ -103,8 +103,9 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 
 ## Known limits
 
-- **Arrows and auto-solve are not yet tested in the game.** The arrow placement uses the cell size and margins as the
-  layout reports them; if the arrows sit off the cells, the debug log shows the values used ("arrow geometry").
+- **The arrows, the "H Auto-solve" hint and the auto-solve effects are not yet confirmed in the game.** The arrow
+  placement uses the cell size and margins as the layout reports them; if the arrows sit off the cells, the debug log
+  shows the values used ("arrow geometry"). With the debug log on, the hint row's widgets are logged ("hint probe").
 - The overlay draws inside the grid's cell widgets. If a game update changes the breach screen layout, the highlight
   may not appear; the mod then logs "grid widget not found" and otherwise stays out of the way.
 - Daemon matching is modelled conservatively: after a wrong symbol, a daemon's progress restarts (counting the symbol

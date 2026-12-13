@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.2.6 (unreleased)
+
+Scripts only; works with native plugin 0.2.3 or later (issue #2).
+
+- **"H Auto-solve" hint** in the breach screen's bottom hint row, before HELP, only when auto-solve is available
+  (plugin installed and ready). Built from script as a copy of the screen's own HELP entry: same panel spacing, a
+  64x64 key icon drawn by the game's `inkInputDisplayController` (so it shows the configured hotkey with the game's own
+  key glyph), and the label with HELP's font, size, letter case, tint and margins, copied from the live HELP widgets
+  and bound to the same style paths. Removed when the screen closes. The 0.2.3 layout probe now runs only with
+  "Debug log" on (once per breach, after the hint is added).
+- **Auto-solve effects** (new setting, on by default): a short lock-on pulse over the cells still to pick before the
+  first pick (the first pick waits 450 ms), a pulse on each confirmed cell plus the breach grid's press sound
+  (`ui_hacking_press`, which the native pick skips), and a softer pulse over the picked cells when the route is
+  complete. The pulses are one-shot ink animations (fade and slight grow in the highlight color) that remove
+  themselves. Off: the 0.2.3 behaviour (no pulses, no sound, first pick after 20 ms).
+- **Step delay:** default 120 ms -> 300 ms, range 0-500 -> 0-1000 ms.
+
 ## Native plugin 0.2.5 (unreleased)
 
 - **New module `CPTagMarkers`** (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`) for

@@ -91,9 +91,15 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.displayName", "Step delay (ms)")
   @runtimeProperty("ModSettings.description", "Pause between two picks, so you can follow them.")
   @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "500")
+  @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
-  public let stepDelayMs: Int32 = 120;
+  public let stepDelayMs: Int32 = 300;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Auto-solve")
+  @runtimeProperty("ModSettings.displayName", "Auto-solve effects")
+  @runtimeProperty("ModSettings.description", "A short lock-on pulse over the route before the first pick, a pulse and the breach click sound on every pick, and a pulse over the route when it is complete. Off: fast and silent.")
+  public let effects: Bool = true;
 
   public static func Create() -> ref<AutoSettings> {
     let s: ref<AutoSettings> = new AutoSettings();
@@ -111,7 +117,8 @@ public class AutoSettings {
 public class AutoSettings {
   public let trigger: BSTrigger = BSTrigger.OnHotkey;
   public let bsAutoHotkey: EInputKey = EInputKey.IK_H;
-  public let stepDelayMs: Int32 = 120;
+  public let stepDelayMs: Int32 = 300;
+  public let effects: Bool = true;
 
   public static func Create() -> ref<AutoSettings> {
     return new AutoSettings();
@@ -244,6 +251,21 @@ public func BSAutoDelaySeconds(stepDelayMs: Int32) -> Float {
   return Cast<Float>(ms) / 1000.0;
 }
 
+// Pause before the first pick, in ms: with effects on, the lock-on pulse
+// plays first.
+public func BSAutoStartDelayMs(effects: Bool) -> Int32 {
+  if effects {
+    return 450;
+  }
+  return 0;
+}
+
+// The breach grid's own press sound (CName found in the 2.51 exe's click
+// handler, DESIGN.md 3.4); the native pick skips it, so effects play it.
+public func BSAutoPickSound() -> CName {
+  return n"ui_hacking_press";
+}
+
 // ---- sequencer ----
 
 public class AutoSolver {
@@ -298,6 +320,46 @@ public class AutoSolver {
 
   public func IsActive() -> Bool {
     return this.m_phase == 1 || this.m_phase == 2;
+  }
+
+  private func Effects() -> Bool {
+    let s: wref<Settings> = this.m_settings;
+    return IsDefined(s) && IsDefined(s.auto) && s.auto.effects;
+  }
+
+  // ---- effects (only with "Auto-solve effects" on) ----
+
+  // Lock-on: the cells still to pick pulse once, together.
+  private func LockOnCue(session: wref<Session>) {
+    let route: array<Int32> = session.GetRoute();
+    let picks: array<Int32> = session.GetPicks();
+    let k: Int32 = ArraySize(picks);
+    let rest: array<Int32>;
+    while k < ArraySize(route) {
+      ArrayPush(rest, route[k]);
+      k += 1;
+    }
+    session.Flash(rest, 0.55, 0.4);
+  }
+
+  // A confirmed pick: a pulse on the cell and the grid's press sound.
+  private func PickCue(cell: Int32) {
+    let session: wref<Session> = this.m_session;
+    if !IsDefined(session) {
+      return;
+    }
+    let one: array<Int32>;
+    ArrayPush(one, cell);
+    session.Flash(one, 0.7, 0.3);
+    session.PlayUISound(BSAutoPickSound());
+  }
+
+  // Route complete: every picked cell pulses once more, softer and longer.
+  private func FinishCue() {
+    let session: wref<Session> = this.m_session;
+    if IsDefined(session) {
+      session.Flash(session.GetPicks(), 0.45, 0.6);
+    }
   }
 
   // ---- triggers ----
@@ -366,7 +428,11 @@ public class AutoSolver {
     this.m_serialStart = session.GetCaptureSerial();
     this.m_sent = 0;
     BSLog("auto: start, route " + BSCellsToString(session.GetRoute(), session.GetGridN()));
-    this.StartTimer(1, BSAutoDelaySeconds(0));
+    let effects: Bool = this.Effects();
+    if effects {
+      this.LockOnCue(session);
+    }
+    this.StartTimer(1, BSAutoDelaySeconds(BSAutoStartDelayMs(effects)));
   }
 
   // ---- steps ----
@@ -443,6 +509,9 @@ public class AutoSolver {
     }
     this.m_inFlight = false;
     BSDebug(this.m_settings, "auto: confirmed cell " + IntToString(cell));
+    if this.Effects() {
+      this.PickCue(cell);
+    }
     let session: wref<Session> = this.m_session;
     if IsDefined(session) {
       let route: array<Int32> = session.GetRoute();
@@ -452,7 +521,7 @@ public class AutoSolver {
         return;
       }
     }
-    let delayMs: Int32 = 120;
+    let delayMs: Int32 = 300;
     if IsDefined(this.m_settings) && IsDefined(this.m_settings.auto) {
       delayMs = this.m_settings.auto.stepDelayMs;
     }
@@ -477,9 +546,13 @@ public class AutoSolver {
   }
 
   private func Finish() {
+    let wasRunning: Bool = this.m_phase == 2;
     this.StopTimer();
     this.m_inFlight = false;
     this.m_phase = 3;
+    if wasRunning && this.Effects() {
+      this.FinishCue();
+    }
     BSLog("auto: done, " + IntToString(this.m_sent) + " picks sent");
     if IsDefined(this.m_session) {
       this.m_session.SetAutoNote("");

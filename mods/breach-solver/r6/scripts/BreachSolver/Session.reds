@@ -90,7 +90,7 @@ public class Session {
       ctrl.UnregisterFromGlobalInputCallback(n"OnPostOnRelease", this, n"OnBreachSolverInput");
     }
     this.m_inputRegistered = false;
-    this.m_overlay.Clear();
+    this.m_overlay.Reset();
     if IsDefined(this.m_ticker) {
       let parent: wref<inkCompoundWidget> = this.m_ticker.GetParentWidget() as inkCompoundWidget;
       if IsDefined(parent) {
@@ -296,6 +296,24 @@ public class Session {
 
   public func FindLogicController() -> wref<inkLogicController> {
     return this.m_overlay.FindLogicController(this.m_n);
+  }
+
+  // Auto-solve effects (AutoInput.reds): a pulse on grid cells, a UI sound.
+  public func Flash(cells: array<Int32>, peak: Float, seconds: Float) {
+    if !this.m_ended && this.m_n > 0 {
+      this.m_overlay.Flash(this.m_n, cells, peak, seconds);
+    }
+  }
+
+  public func PlayUISound(eventName: CName) {
+    let ctrl: wref<HackingMinigameGameController> = this.m_ctrl;
+    if this.m_ended || !IsDefined(ctrl) {
+      return;
+    }
+    let owner: ref<GameObject> = ctrl.GetPlayerControlledObject();
+    if IsDefined(owner) {
+      GameInstance.GetAudioSystem(owner.GetGame()).Play(eventName);
+    }
   }
 
   public func SetAutoNote(note: String) {

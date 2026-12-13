@@ -26,6 +26,8 @@ public class Overlay {
   private let m_loggedCellClass: Bool;
   private let m_loggedGeometry: Bool;
   private let m_layers: array<wref<inkCanvas>>; // per cell, arrow layer (this draw)
+  private let m_flashes: array<wref<inkWidget>>; // auto-solve flashes (survive redraws)
+  private let m_flashProxies: array<ref<inkAnimProxy>>; // kept so their OnFinish fires
 
   public func Init(ctrl: wref<HackingMinigameGameController>, settings: wref<Settings>) {
     this.m_ctrl = ctrl;
@@ -387,8 +389,98 @@ public class Overlay {
   // Forget the cached grid (a new board may change its size).
   public func Reset() {
     this.Clear();
+    this.ClearFlashes();
     this.m_grid = null;
     this.m_gridN = 0;
+  }
+
+  // ---- auto-solve flashes ----
+
+  // A short pulse on each cell: a fill in the highlight color that fades from
+  // peak opacity to 0 while growing slightly, then removes itself. Kept apart
+  // from the marks, so the redraw after a pick does not cut it off.
+  public func Flash(n: Int32, cells: array<Int32>, peak: Float, seconds: Float) {
+    let grid: wref<inkCompoundWidget> = this.FindGrid(n);
+    if !IsDefined(grid) || seconds <= 0.0 {
+      return;
+    }
+    let color: HDRColor = this.Accent();
+    for cell in cells {
+      let host: wref<inkCompoundWidget> = grid.GetWidgetByIndex(cell) as inkCompoundWidget;
+      if IsDefined(host) {
+        let fx: ref<inkRectangle> = new inkRectangle();
+        fx.SetName(n"BreachSolver_Flash");
+        fx.SetAnchor(inkEAnchor.Fill);
+        fx.SetTintColor(color);
+        fx.SetOpacity(peak);
+        fx.SetRenderTransformPivot(Vector2(0.5, 0.5));
+        fx.SetInteractive(false);
+        fx.Reparent(host);
+        let anim: ref<inkAnimDef> = new inkAnimDef();
+        let fade: ref<inkAnimTransparency> = new inkAnimTransparency();
+        fade.SetStartTransparency(peak);
+        fade.SetEndTransparency(0.0);
+        fade.SetDuration(seconds);
+        fade.SetType(inkanimInterpolationType.Quadratic);
+        fade.SetMode(inkanimInterpolationMode.EasyOut);
+        anim.AddInterpolator(fade);
+        let grow: ref<inkAnimScale> = new inkAnimScale();
+        grow.SetStartScale(Vector2(1.0, 1.0));
+        grow.SetEndScale(Vector2(1.12, 1.12));
+        grow.SetDuration(seconds);
+        grow.SetType(inkanimInterpolationType.Quadratic);
+        grow.SetMode(inkanimInterpolationMode.EasyOut);
+        anim.AddInterpolator(grow);
+        let proxy: ref<inkAnimProxy> = fx.PlayAnimation(anim);
+        if IsDefined(proxy) {
+          proxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnFlashDone");
+          ArrayPush(this.m_flashProxies, proxy);
+        }
+        ArrayPush(this.m_flashes, fx);
+      }
+    }
+  }
+
+  // Removes every flash that has faded out (they all end at opacity 0).
+  protected cb func OnFlashDone(proxy: ref<inkAnimProxy>) -> Bool {
+    let keep: array<wref<inkWidget>>;
+    for w in this.m_flashes {
+      if IsDefined(w) {
+        if w.GetOpacity() <= 0.01 {
+          this.RemoveWidget(w);
+        } else {
+          ArrayPush(keep, w);
+        }
+      }
+    }
+    this.m_flashes = keep;
+    if ArraySize(keep) == 0 {
+      ArrayClear(this.m_flashProxies);
+    }
+    return true;
+  }
+
+  public func ClearFlashes() {
+    for p in this.m_flashProxies {
+      if IsDefined(p) {
+        p.UnregisterFromAllCallbacks(inkanimEventType.OnFinish);
+        p.Stop(true);
+      }
+    }
+    ArrayClear(this.m_flashProxies);
+    for w in this.m_flashes {
+      if IsDefined(w) {
+        this.RemoveWidget(w);
+      }
+    }
+    ArrayClear(this.m_flashes);
+  }
+
+  private func RemoveWidget(w: wref<inkWidget>) {
+    let parent: wref<inkCompoundWidget> = w.GetParentWidget() as inkCompoundWidget;
+    if IsDefined(parent) {
+      parent.RemoveChild(w);
+    }
   }
 }
 

@@ -3,7 +3,8 @@
 """Reference of the auto-solve sequencer in r6/scripts/BreachSolver/AutoInput.reds.
 
 The pure functions mirror their redscript namesakes line by line
-(BSAutoGuard, BSAutoConfirm, BSAutoNextCell, BSAutoDelaySeconds). ``AutoSolver``
+(BSAutoGuard, BSAutoConfirm, BSAutoNextCell, BSAutoDelaySeconds,
+BSAutoStartDelayMs). ``AutoSolver``
 mirrors the redscript class's state machine (phases, one pick in flight,
 timers, stop rules) against a fake session, so the abort logic can be tested
 offline. Keep both in sync with the .reds file.
@@ -73,6 +74,14 @@ def delay_seconds(step_delay_ms):
     return ms / 1000.0
 
 
+def start_delay_ms(effects):
+    """Pause before the first pick: the lock-on pulse plays first."""
+    return 450 if effects else 0
+
+
+DEFAULT_STEP_DELAY_MS = 300  # AutoSettings.stepDelayMs (0..1000)
+
+
 # ---- state machine (AutoSolver) ----
 
 IDLE, ARMED, RUNNING, DONE, STOPPED = 0, 1, 2, 3, 4
@@ -130,7 +139,8 @@ class FakeNative:
 
 
 class AutoSolver:
-    def __init__(self, session, native, enabled=True, auto_mode=True, on_open=False, step_delay_ms=120):
+    def __init__(self, session, native, enabled=True, auto_mode=True, on_open=False,
+                 step_delay_ms=DEFAULT_STEP_DELAY_MS, effects=True):
         self.s = session
         self.native = native
         session.auto = self
@@ -149,6 +159,8 @@ class AutoSolver:
         self.timer_pick = 0
         self.timer_seconds = 0.0
         self.stops = []  # stop codes logged while active
+        self.effects = effects
+        self.cues = []  # effects played: ("lockon", cells), ("pick", cell), ("finish", cells)
 
     def is_active(self):
         return self.phase in (ARMED, RUNNING)
@@ -190,7 +202,9 @@ class AutoSolver:
         self.phase = RUNNING
         self.serial_start = s.serial
         self.sent = 0
-        self.start_timer(TIMER_DELAY, delay_seconds(0))
+        if self.effects:
+            self.cues.append(("lockon", s.route[len(s.picks):]))
+        self.start_timer(TIMER_DELAY, delay_seconds(start_delay_ms(self.effects)))
 
     def step(self):
         if self.phase != RUNNING or self.in_flight:
@@ -238,6 +252,8 @@ class AutoSolver:
             self.stop(code)
             return
         self.in_flight = False
+        if self.effects:
+            self.cues.append(("pick", cell))
         if next_cell(self.s.route, self.s.picks) == -2:
             self.finish()
             return
@@ -256,9 +272,12 @@ class AutoSolver:
             self.stop(NOT_IN_PROGRESS)
 
     def finish(self):
+        was_running = self.phase == RUNNING
         self.stop_timer()
         self.in_flight = False
         self.phase = DONE
+        if was_running and self.effects:
+            self.cues.append(("finish", list(self.s.picks)))
 
     def stop(self, code):
         if code in (NO_CONFIRM, REFUSED):

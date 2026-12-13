@@ -71,6 +71,50 @@ class PureFunctions(unittest.TestCase):
         self.assertEqual(A.delay_seconds(99999), 2.0)
 
 
+class Effects(unittest.TestCase):
+    def test_start_delay(self):
+        self.assertEqual(A.start_delay_ms(True), 450)
+        self.assertEqual(A.start_delay_ms(False), 0)
+        self.assertEqual(A.delay_seconds(A.start_delay_ms(False)), 0.02)
+        self.assertEqual(A.delay_seconds(A.DEFAULT_STEP_DELAY_MS), 0.3)
+        self.assertEqual(A.delay_seconds(1000), 1.0)
+
+    def test_cues_with_effects(self):
+        s, nat, auto = make("async")
+        auto.on_hotkey()
+        self.assertEqual(auto.cues, [("lockon", ROUTE)])
+        self.assertAlmostEqual(auto.timer_seconds, 0.45)
+        for _ in range(len(ROUTE)):
+            auto.fire_timer()
+            nat.deliver()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(auto.cues[1:], [("pick", c) for c in ROUTE] + [("finish", ROUTE)])
+        auto.on_state(A.SUCCEEDED)  # finish cue plays once
+        self.assertEqual(sum(1 for c in auto.cues if c[0] == "finish"), 1)
+
+    def test_lockon_covers_only_cells_left(self):
+        s, nat, auto = make("async")
+        s.picks = [1]  # first route cell picked by hand before the hotkey
+        auto.on_hotkey()
+        self.assertEqual(auto.cues, [("lockon", ROUTE[1:])])
+
+    def test_effects_off_is_silent_and_fast(self):
+        s, nat, auto = make("sync", effects=False)
+        auto.on_hotkey()
+        self.assertAlmostEqual(auto.timer_seconds, 0.02)
+        auto.run()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(auto.cues, [])
+
+    def test_no_cues_after_stop(self):
+        s, nat, auto = make("silent")
+        auto.on_hotkey()
+        auto.fire_timer()  # pick 1 sent, never confirmed
+        auto.fire_timer()  # timeout
+        self.assertEqual(auto.stops, [A.NO_CONFIRM])
+        self.assertEqual(auto.cues, [("lockon", ROUTE)])
+
+
 class Sequencer(unittest.TestCase):
     def test_sync_confirmation_completes_route(self):
         s, nat, auto = make("sync")

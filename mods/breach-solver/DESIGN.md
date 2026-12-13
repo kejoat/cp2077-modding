@@ -668,6 +668,54 @@ LOADER hashes (fail-soft unload if one is missing), and `check-addresses.py` che
 so the auto-solve native is reachable the same way. The other mods' CPModLog files appeared in the same run. A real
 breach with auto-solve is still to be tested.
 
+## Implementation notes (v0.2.6, 2026-12-13): hint and auto-solve effects (issue #2)
+
+### "H Auto-solve" in the bottom hint row
+
+- **Row structure (2.51, from `hacking_minigame.inkwidget` and the 0.2.3 in-game probe):** `m_helpInputHintRef` is the
+  `help` entry itself; its parent is `InputsTooltips` (`inkHorizontalPanel`, margin 0,0,250,100) with the entries
+  `navigate`, `select`, `help`, `exit`. Each entry except `navigate` is an `inkHorizontalPanel` (child margin left 15)
+  with (1) an `inkImage` 64x64 (anchor Centered, margin top -1, tint bound to `MainColors.Blue`) whose **logic
+  controller is an `inkInputDisplayController` attached to the image itself** (`iconRef` = the image,
+  `fixedIconHeight` 64, `inputActionName` e.g. `context_help`), and (2) an `inkText` (raj, Regular, size 50 bound to
+  `MainColors.ReadableFontSize`, tint bound to `MinigameColors.Yellow`, `UpperCase`, 100x32, margin right 20, the
+  last entry 0). `navigate` uses an `inkRichTextBox` with an `<Input ...>` tag instead. The entries are inline in the
+  screen's Root item, not library items, so they cannot be spawned.
+- **Approach:** build the same three widgets from script (`Hint.reds`), copy layout (`SetLayout(src.layout)` through
+  Codeware's field), size, child margin and every text property (font style/size, letter case, tracking, alignment,
+  tint, opacity) from the live `help` widgets, bind the same style paths after inserting the entry before `help`, and
+  attach a new `inkInputDisplayController` (Codeware exposes its native fields `iconRef`, `fixedIconHeight`; Codeware's
+  own `PopupButton` builds its key icon the same way). The icon gets the configured hotkey through `SetInputKey`, so the
+  game draws its own key glyph and the hint follows a rebind (next breach).
+- **Not used:** the rich-text `<Input>` tag (would depend on the tag resolving an Input Loader action; untestable
+  offline, and only `navigate` uses it), and `buttonhints.inkwidget`'s `ButtonHintListItem` (different structure: a
+  flex root, a canvas around the icon, a Red label in OriginalCase; it would need restyling of every part, and the
+  0.2.3 attempt with that file's Root drew a divider line).
+- Only when `BSAutoSolveAvailable()` (plugin status 0). Removed in `OnUninitialize`; the controller keeps only a weak
+  ref. With "Debug log" on, the row's tree is logged after insertion ("hint probe:" lines).
+
+### Auto-solve effects
+
+- Setting `effects` (default on). **Lock-on:** at start the cells still to pick pulse once together (0.4 s) and the
+  first pick waits 450 ms (`BSAutoStartDelayMs`). **Per pick:** on the game's confirmation, the cell pulses (0.3 s) and
+  `ui_hacking_press` plays through `AudioSystem.Play` (the native pick calls the click handler minus its press sound;
+  the event name is the CName the handler uses, see 3.4 notes above). **Finish:** the picked cells pulse once more
+  (0.6 s, softer). No extra success sound: the game's own state change runs as for a manual pick.
+- A pulse is an `inkRectangle` in the highlight color inside the cell widget, one ink animation (transparency peak to
+  0 and scale 1.0 to 1.12, quadratic ease-out). It is kept outside the overlay's marks so the redraw after a pick does
+  not cut it off; on `OnFinish` every faded pulse is removed; `Overlay.Reset()` (new board, session end) removes the
+  rest. No per-frame work.
+- Step delay default 120 -> 300 ms, range 0-1000 ms.
+
+### To verify in game (0.2.6)
+
+1. With the plugin: the bottom row shows `[H] AUTO-SOLVE` before `[U] HELP`, same icon size, font, colour, spacing;
+   without the plugin (or on another game build) no hint.
+2. Rebind the hotkey in Mod Settings: the next breach shows the new key.
+3. Auto-solve with effects: lock-on pulse, then a pulse and click sound per pick at the step delay, a final pulse;
+   success screen as usual. Effects off: no pulses or sound, as fast as 0.2.3.
+4. Debug log on: "hint probe:" lines list `autosolve` before `help`.
+
 ## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
 
 The plugin hosts a third script module, `CPRadio` (class `CPRadioNative`, `src/Radio.cpp`,

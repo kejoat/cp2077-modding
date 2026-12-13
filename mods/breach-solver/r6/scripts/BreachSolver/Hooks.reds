@@ -37,6 +37,7 @@ protected cb func OnGameStateChanged(value: Int32) -> Bool {
 
 @wrapMethod(HackingMinigameGameController)
 protected cb func OnUninitialize() -> Bool {
+  this.BSRemoveAutoHint();
   if IsDefined(this.bsSession) {
     this.bsSession.End();
     this.bsSession = null;
@@ -52,7 +53,7 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
     ctrl.bsSession = null;
   }
   let settings: ref<Settings> = Settings.Create();
-  BSDebug(settings, "loaded v0.2.2 (breach start)");
+  BSDebug(settings, "loaded v0.2.6 (breach start)");
   if !settings.enabled {
     settings.Release();
     return;
@@ -79,10 +80,10 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
 // The bottom-row hint for the auto-solve hotkey, only when auto-solve exists.
 @if(ModuleExists("BreachSolver.Native"))
 public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: ref<Settings>) {
-  if !IsDefined(settings.auto) {
+  if !IsDefined(settings.auto) || !BSAutoSolveAvailable() {
     return;
   }
-  ctrl.BSAddAutoHint(settings.auto.bsAutoHotkey, "Auto-solve");
+  ctrl.BSAddAutoHint(settings.auto.bsAutoHotkey, settings.debugLog);
 }
 
 @if(!ModuleExists("BreachSolver.Native"))
