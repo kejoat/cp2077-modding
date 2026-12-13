@@ -3,8 +3,9 @@
 # SSF - Sort, Search and Filter: design
 
 Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and tested in the game (0.1.1); the owner's
-feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0,
-compile-checked, not yet tested in the game; see "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0, the
+cyberware chooser (view 6) as 0.3.0; both compile-checked, not yet tested in the game; see "Implementation notes" at
+the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -34,7 +35,7 @@ The full class map is in the project skill (`references/ui-lists.md`). Summary:
 | 3 | Stash (and other storage [unverified]) | same controller, `StorageUserData` | As #2 (vanilla stash filters since 2.5) | As #2 | As #2 | Low |
 | 4 | Slot item chooser (inventory) | `InventoryItemModeLogicController` → `ItemModeGridView` | Category buttons, sort mode | Search, state and quality filters | `ItemModeGridView.FilterItem`/`SortItem`; `SetupVirutalGrid` | Medium |
 | 5 | Crafting / upgrade | `CraftingLogicController`, `UpgradingScreenController` → `CraftingDataView` | Radio filters by tags; sort dropdown hidden in the layout | Search (name), sort shown, "craftable now", quality | `CraftingDataView.FilterItem`/`SortItem`; `CraftingMainLogicController.SetupFilters` | Medium |
-| 6 | Ripperdoc / cyberware slot lists | `RipperDocGameController` → `RipperdocInventoryController` (plain `ScriptableDataView`) | Per-slot area filter; no sort | Sort (name/quality/price/capacity), owned/affordable filters; search optional (short lists) | `ScriptableDataView.FilterItem`/`SortItem` (base, gated by an SSF field); `RipperdocInventoryController.SetupVirtualGrid` | Medium |
+| 6 | Ripperdoc / cyberware slot lists | `RipperDocGameController` → `RipperdocInventoryController` (plain `ScriptableDataView`) | Per-slot area filter; no sort | Sort (name/quality/price/capacity), owned/affordable filters; search optional (short lists) | 0.3.0: the plain view is swapped for SSF's own subclass (no base-class wrap); `RipperDocGameController.Init`, `ShowArea` / `Hide` | Medium |
 | 7 | Wardrobe set editor | `WardrobeSetEditorUIController` → `WardrobeItemGridView` | Name sort only (the mode is ignored); dropdown hidden in the layout | Search; sort by name/quality/newest; filter by slot area | base `FilterItem`; `WardrobeItemGridView.SortItem`; `Initialize` | Medium |
 | 8 | Journal: quests and gigs | `questLogGameController` → `QuestListVirtualDataView` | Type buttons (main/side, gigs incl. NCPD, courier...); sort by update or distance | Search (title, district [unverified]); level / distance sort; tracked filter | `QuestListVirtualDataView.FilterItem`/`SortItem`; `OnInitialize` | Medium (Find-EX) |
 | 9 | Codex | `CodexGameController` → `CodexListVirtualNestedDataView` | Category buttons; new first, then title | Search; unread filter | `VirtualNestedListDataView.FilterItem` (private, wrappable), `FilterItems`; expand-all while searching | Medium (Find-EX) |
@@ -570,3 +571,111 @@ Debug log on. At 1080p / 1440p / 4K if possible.
 9. Shards: search box above the list (the list moved down, nothing cut off at the bottom); as 8.
 10. Mod Settings: the four new Screens switches remove the search box on the next open.
 11. No freeze at start or when opening any of these screens; no new errors in the redscript log.
+
+## Implementation notes (0.3.0, cyberware chooser, 2026-12-13)
+
+Owner request (issue #15): search and filters in the cyberware screen's item chooser, in the inventory's Cyberware tab
+and at ripperdocs. Layout from `base\gameplay\gui\fullscreen\ripperdoc\ripperdoc.inkwidget` (WolvenKit.CLI 9.1.1),
+code from the 2.51 bundle. Compiles with 0 SSF errors on redscript 0.5.32 and 1.0.5, with and without Cyberware-EX
+1.7.2's scripts; not seen in the game.
+
+### How the screen builds the list
+
+- One controller for both screens: `RipperDocGameController`, `m_screen` = `Inventory` (hub tab) or `Ripperdoc`
+  (vendor hub, with stock). `OnInitialize` → `Init()` → `m_inventoryView.Configure()` →
+  `RipperdocInventoryController.SetupVirtualGrid()`: a `ScriptableDataSource` and a **plain `ScriptableDataView`**
+  (base `FilterItem` = true, base `SortItem` = true) on an `inkVirtualGridController`. `Init` runs once per screen.
+- Picking a slot (`OnPreviewCyberwareClick` / `OnEquipmentSlotClick`) or the area arrows (`OnSelectorChange`) call
+  `DisplayInventory(true)`: owned items of `m_filterArea` (vanilla `FilterItem` drops equipped items, recipes and side
+  upgrades) plus the stock (ripperdoc), each wrapped as `RipperdocWrappedUIInventoryItem` (`InventoryItem`,
+  `DisplayContext` (`IsVendorItem()`), `IsEnoughMoney`, `IsNew`, `IsBuybackStack`), then
+  `RipperdocInventoryController.ShowArea(player, vendor, area)` → `PopulateInventory` → `source.Reset(list)`.
+  Equip, buy, sell and refreshes rebuild the wrappers (`RefreshInventoryNextFrame`). `DisplayInventory(false)` (back)
+  calls `Hide()` (opacity animation only).
+- Before `ShowArea` vanilla sets each item's `UIInventoryItemRequirementsManager.SetIsEquippable(CheckIfCanEquip(...))`
+  (capacity counting the selected or same-ID slot's item). `IsAnyItemDisplayRequirementNotMet()` is what turns a tile
+  red.
+- Layout: `Inventory` canvas (controller `RipperdocInventoryController`) > VerticalPanel `cyberwareContainer` (margin
+  (800, 300)) = `filterSelector` (area arrows, 888 wide, bottom margin 350 = room for the slot minigrid),
+  `FilteringByHeader` (hidden), `Divider` (bottom margin 30), `GridAndSlider` (grid 906 x 1010 + 50 px slider).
+
+### Hooks
+
+| Hook | Kind | What |
+| --- | --- | --- |
+| `RipperDocGameController.Init` | wrap, after vanilla | Safe start (`IsViewActive(Cyberware)`), setup guard; swaps the view, creates the pane and the toolbar |
+| `RipperdocInventoryController.SSFSwapDataView` | addMethod | New `SSFCyberwareDataView` on the same source, same sorting switch, `m_virtualGrid.SetSource(view)`, old view detached; idempotent |
+| `SSFCyberwareDataView.FilterItem` / `SortItem` | overrides in SSF's subclass | Leaf code with the re-entrancy guard (issue #20 rules); vanilla's base result when no pane |
+| `RipperdocInventoryController.ShowArea` / `Hide` | wraps, after vanilla | Show / hide the toolbar; re-apply an SSF sort after the list was filled |
+| `RipperDocGameController.OnUninitialize` | wrap | Detach; deferred settings write as for every screen |
+| `RipperDocGameController.OnSlotClick`, `OnPreviewCyberwareClick`, `OnEquipmentSlotClick`, `OnReleaseInput`, `OnBack`; `RipperdocSelectorController.OnReleaseInput`; `InventoryItemDisplayController.OnDisplayClicked` | wraps, guard first | While SSF captures input (typing, a panel open): drop R / Z / upgrade / perk / area / slot keys and "back"; a left click passes and ends typing; otherwise vanilla unchanged |
+
+- **Why a swap and not the base wrap planned in §2:** the base `ScriptableDataView.FilterItem` / `SortItem` serve every
+  list without an override (messenger, wardrobe, vehicles, ...). Swapping the one instance keeps SSF off all of them and
+  needs no field on a native class. `ReleaseVirtualGrid` releases the swapped view like the vanilla one.
+- **Sorting:** SSF's sort list (no vanilla dropdown here) sets the pane's sort id; `ApplyCyberwareSort` switches the
+  view's sorting on and calls `Sort()`. "Default order" restores the switch as vanilla had it and re-sets the source
+  with its own items (`Reset(GetArray())`) so the list returns to the game's order [unverified that `Filter()` alone
+  would not reorder].
+- **Rows** (`SSFCyberwareRows`, cached in `RipperdocWrappedUIInventoryItem.ssf_row`): name; description + the
+  localized `UIData().LocalizedDescription()` of the record's `OnEquip` / `OnAttach` packages (tooltip effect lines,
+  with placeholders) when "Search descriptions too" is on; quality / plus; price (buy price for stock, sell price for
+  owned); armor (`GetPrimaryStat`, cyberware = `Armor - ItemArmor`); capacity = the `HumanityAvailable` value of
+  `RPGManager.GetEquipRequirements` (what the capacity bar previews); bits. Bounded loops (packages ≤ 32,
+  requirements ≤ 64).
+- **Upgradable** = a higher quality exists on the upgrade path (`RPGManager.CyberwareHasUpgrade` for combined quality
+  + 1, up to Legendary+ / Legendary++ with Phantom Liberty), i.e. vanilla's `CanUpgradeCyberware` without cost and
+  without its "must be installed" condition: the chooser lists only uninstalled cyberware, which vanilla never offers
+  to upgrade.
+- **Not offered:** an "equipped" filter (the chooser never lists equipped items) and a body-part filter (it always
+  shows one body part; the arrows switch it).
+
+### Facets and sort keys (backward compatible)
+
+- New bits 24-28: Upgradable (joins the state group), Can equip (own group), Owned / For sale (source group, OR), the
+  chooser's Affordable (own group; owned items always pass it). `AllMask` 2^29 - 1. The item lists' panels show only
+  bits 0-23, so their behaviour is unchanged; remembered masks of 0.2.0 stay valid.
+- New sort key 9 = capacity (ids 118 / 119); the item lists' dropdown does not list it.
+- Remembered state: one array slot per pane id (`SSFPanes.Slots()` = 11), written only for panes with memory (the
+  five item lists and the chooser, key `cw`).
+- The Filters panel reads its entries from `SSFFacetLayout` (per pane, per screen); SSF's sort list (`SSFSortList`) is
+  a subclass of the panel class, so typing / Esc / outside-click / pad handling are the same code.
+
+### Coexistence with Cyberware-EX 1.7.2 (MIT) and Cyberpsycho
+
+- Cyberware-EX wraps `Init` (watermark text, override manager), `OnSlotClick` (eyes unequip), `OnSlotHover`,
+  `SetButtonHintsUnhover`, `OnPreviewCyberwareClick` (paid slot buy / reset in `RipperdocModes.Default`), replaces
+  `IsEquipmentAreaRequiringPerk`, `GetRequiredPerk`, `OpenPerkTree`, `CyberwareInventoryMiniGrid.GetSlotToEquipe`. It
+  does not touch `RipperdocInventoryController`, `DisplayInventory` or the data view.
+- Cyberpsycho wraps `OnSlotClick` (insta-swap in the inventory tab), `OnSlotHover`, `OnPreviewCyberwareClick`,
+  `GetMaxCapacityPossible`.
+- SSF's wraps on the same methods only return early while SSF captures input, else they call the chain unchanged.
+  Order: in redscript 0.5.32 the wrap of the alphabetically first `r6/scripts` folder is the inner one (skill
+  `cyberware.md`), so `SSF` (after `CyberwareEx` and `Cyberpsycho`) is the outer wrap and its guard runs first. The
+  `OnDisplayClicked` guard drops a key on an item tile before its click event is queued, so `OnSlotClick` is covered
+  whatever the order. Cyberware-EX's override actions run in `RipperdocModes.Default`, when the chooser (and SSF's
+  toolbar) is closed.
+
+### In-game test plan (0.3.0)
+
+Debug log on. Inventory Cyberware tab first, then a ripperdoc.
+
+1. Open the Cyberware tab: no SSF toolbar on the body view. Click a body slot: the toolbar (search, sort button,
+   Filters, count) is in a row between the divider and the list; the list starts below it; the bottom of the list
+   is not cut off and does not cover the button hints.
+2. Type a word: the list filters, the count shows "n / m". Switch the body part with the arrows: the search stays and
+   applies; the count updates.
+3. Sort button: the list opens under the button; each entry sorts (capacity, armor, quality, name, price both ways);
+   "Default order" returns to the game's order. The button shows the chosen sort. Reopen the screen: the sort is
+   remembered.
+4. Filters: Can equip hides the red (not equippable) tiles; Upgradable hides Legendary+ / ++ (and iconic items without
+   a higher tier); quality boxes work; Reset.
+5. While typing with the mouse over an installed slot: R, Z, X, U, the upgrade key and 1 / 3 / Q / E do nothing; the
+   area does not switch. With Cyberpsycho's equip-anywhere on: typing "r" over an installed slot does not unequip it.
+   After leaving the box (Enter / click), click-to-equip (insta-swap) and R-unequip work again.
+6. Esc while typing clears the box; the next Esc closes the chooser (and the toolbar hides).
+7. At a ripperdoc: Owned / For sale / Affordable / New appear in the Filters panel; buying with a filter or search on
+   works and the list refreshes; Cyberware-EX's slot buy / reset (X / Z on a body slot in the body view) still works
+   when not typing; its watermark is still shown.
+8. Mod Settings > Screens > Cyberware off: the next open of the screen is vanilla.
+9. No freeze opening or closing the screen; no new errors in the redscript log.

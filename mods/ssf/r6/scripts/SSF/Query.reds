@@ -132,7 +132,7 @@ public class SSFQuery {
 // game's UIScriptableSystem (DESIGN.md §2).
 public abstract class SSFSortIds {
   public static func Base() -> Int32 = 100;
-  public static func KeyCount() -> Int32 = 9;
+  public static func KeyCount() -> Int32 = 10;
 
   public static func Make(key: Int32, desc: Bool) -> Int32 {
     return SSFSortIds.Base() + key * 2 + (desc ? 1 : 0);
@@ -235,9 +235,51 @@ public abstract class SSFSortIds {
       case 6: return "Type";
       case 7: return "Newest";
       case 8: return "Required level";
+      case 9: return "Capacity cost";
       default: return "";
     }
     return "";
+  }
+
+  // The cyberware chooser's own sort list (0.3.0): 0 = the game's order
+  // (owned items, then the ripperdoc's stock), then name, quality, capacity
+  // cost, armor and price, each both ways.
+  public static func CyberwareOrdered() -> array<Int32> {
+    let out: array<Int32>;
+    ArrayPush(out, 0);
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Name), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Name), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Quality), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Quality), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Capacity), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Capacity), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Stat), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Stat), false));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Value), true));
+    ArrayPush(out, SSFSortIds.Make(EnumInt(SSFSortKey.Value), false));
+    return out;
+  }
+
+  // Labels in the cyberware sort list (long) and on its button (short).
+  public static func CyberwareLabel(id: Int32, compact: Bool) -> String {
+    if !SSFSortIds.IsSsf(id) {
+      return "Default order";
+    }
+    let label: String;
+    switch SSFSortIds.Key(id) {
+      case 0: label = "Armor"; break;
+      case 2: label = "Price"; break;
+      case 9: label = "Capacity"; break;
+      default: label = SSFSortIds.EnglishLabel(id);
+    }
+    let desc: Bool = SSFSortIds.IsDesc(id);
+    if SSFSortIds.Key(id) == EnumInt(SSFSortKey.Name) {
+      return label + (desc ? " (Z-A)" : " (A-Z)");
+    }
+    if compact {
+      return label + (desc ? " (high)" : " (low)");
+    }
+    return label + (desc ? " (highest first)" : " (lowest first)");
   }
 
   public static func Label(id: Int32, marked: Bool) -> String {
@@ -309,6 +351,7 @@ public abstract class SSFCompare {
       case 6: return SSFCompare.CmpI(a.typeOrder, b.typeOrder);
       case 7: return SSFCompare.CmpB(a.isNew, b.isNew);
       case 8: return SSFCompare.CmpI(a.level, b.level);
+      case 9: return SSFCompare.CmpF(a.capacity, b.capacity);
       default: return 0;
     }
     return 0;

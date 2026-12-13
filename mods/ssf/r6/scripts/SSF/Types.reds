@@ -14,11 +14,13 @@ public enum SSFViewKind {
   Crafting = 3,
   Quests = 4,
   Codex = 5,
-  Shards = 6
+  Shards = 6,
+  Cyberware = 7
 }
 
-// One list with its own query. The item lists (0-4) also have a remembered
-// sort and filters; the text lists (5-9, phase 2-3) have a search only.
+// One list with its own query. The item lists (0-4) and the cyberware chooser
+// (10, 0.3.0) also have a remembered sort and filters; the text lists (5-9,
+// phase 2-3) have a search only.
 public enum SSFPaneId {
   Backpack = 0,
   VendorPlayer = 1,
@@ -29,7 +31,8 @@ public enum SSFPaneId {
   Upgrading = 6,
   Quests = 7,
   Codex = 8,
-  Shards = 9
+  Shards = 9,
+  Cyberware = 10
 }
 
 public enum SSFSortKey {
@@ -41,7 +44,8 @@ public enum SSFSortKey {
   Name = 5,
   Type = 6,
   Newest = 7,
-  Level = 8
+  Level = 8,
+  Capacity = 9
 }
 
 public enum SSFConflictMode {
@@ -50,13 +54,21 @@ public enum SSFConflictMode {
 }
 
 public abstract class SSFPanes {
-  // Panes with a remembered sort and filters (the item lists, 0-4); the
-  // remembered-state string and its arrays cover only these.
+  // The item lists (0-4): backpack, vendor and stash panes.
   public static func Count() -> Int32 = 5;
+  // Size of the remembered-state arrays: one slot per pane id (0-10). Only
+  // the panes with HasMemory use theirs.
+  public static func Slots() -> Int32 = 11;
 
+  // Panes with a remembered sort and filters: the item lists and the
+  // cyberware chooser.
   public static func HasMemory(pane: SSFPaneId) -> Bool {
     let i: Int32 = EnumInt(pane);
-    return i >= 0 && i < SSFPanes.Count();
+    return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware);
+  }
+
+  public static func IsCyberware(pane: SSFPaneId) -> Bool {
+    return Equals(pane, SSFPaneId.Cyberware);
   }
 
   // Codex and shards: lists of headers with collapsible entries.
@@ -81,6 +93,8 @@ public abstract class SSFPanes {
         return SSFViewKind.Codex;
       case SSFPaneId.Shards:
         return SSFViewKind.Shards;
+      case SSFPaneId.Cyberware:
+        return SSFViewKind.Cyberware;
       default:
         return SSFViewKind.Backpack;
     }
@@ -98,6 +112,8 @@ public abstract class SSFPanes {
         return "sp";
       case SSFPaneId.StashStorage:
         return "ss";
+      case SSFPaneId.Cyberware:
+        return "cw";
       default:
         return "b";
     }
@@ -119,6 +135,9 @@ public abstract class SSFPanes {
     }
     if Equals(key, "ss") {
       return 4;
+    }
+    if Equals(key, "cw") {
+      return 10;
     }
     return -1;
   }
@@ -143,6 +162,8 @@ public abstract class SSFPanes {
         return "database";
       case SSFPaneId.Shards:
         return "shards";
+      case SSFPaneId.Cyberware:
+        return "cyberware";
       default:
         return "backpack";
     }
@@ -182,16 +203,27 @@ public abstract class SSFFacet {
   public static func Iconic() -> Int32 = 2097152;
   public static func New() -> Int32 = 4194304;
   public static func Affordable() -> Int32 = 8388608;
+  // Cyberware chooser (0.3.0). Upgradable joins the state group; Can equip
+  // and the chooser's Affordable are groups of their own (AND); Owned and
+  // For sale form the source group (OR).
+  public static func Upgradable() -> Int32 = 16777216;
+  public static func CanEquip() -> Int32 = 33554432;
+  public static func Owned() -> Int32 = 67108864;
+  public static func ForSale() -> Int32 = 134217728;
+  public static func CwAffordable() -> Int32 = 268435456;
 
   public static func TypeMask() -> Int32 = 2047;
   public static func QualityMask() -> Int32 = 63488;
   public static func PlusMask() -> Int32 = 65536;
-  public static func StateMask() -> Int32 = 16646144;
+  public static func StateMask() -> Int32 = 33423360;
+  public static func EquipMask() -> Int32 = 33554432;
+  public static func SourceMask() -> Int32 = 201326592;
+  public static func AffordMask() -> Int32 = 268435456;
   // Bits that can change while a menu is open; read live, never cached.
   public static func VolatileMask() -> Int32 = 13238272;
-  public static func AllMask() -> Int32 = 16777215;
+  public static func AllMask() -> Int32 = 536870911;
 
-  public static func Count() -> Int32 = 24;
+  public static func Count() -> Int32 = 29;
 
   // 0 outside 0..30 (keeps the loop short and the result a valid Int32).
   public static func Bit(index: Int32) -> Int32 {
@@ -233,6 +265,11 @@ public abstract class SSFFacet {
       case 21: return "Iconic";
       case 22: return "New";
       case 23: return "Affordable";
+      case 24: return "Upgradable";
+      case 25: return "Can equip";
+      case 26: return "Owned";
+      case 27: return "For sale";
+      case 28: return "Affordable";
       default: return "";
     }
     return "";
@@ -263,7 +300,16 @@ public abstract class SSFFacet {
     if !SSFFacet.GroupPass(active, bits, SSFFacet.PlusMask()) {
       return false;
     }
-    return SSFFacet.GroupPass(active, bits, SSFFacet.StateMask());
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.StateMask()) {
+      return false;
+    }
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.EquipMask()) {
+      return false;
+    }
+    if !SSFFacet.GroupPass(active, bits, SSFFacet.SourceMask()) {
+      return false;
+    }
+    return SSFFacet.GroupPass(active, bits, SSFFacet.AffordMask());
   }
 
   public static func GroupPass(active: Int32, bits: Int32, group: Int32) -> Bool {
@@ -284,6 +330,76 @@ public abstract class SSFFacet {
       i += 1;
     }
     return n;
+  }
+}
+
+// Which facets the filters panel shows for a pane, in which column, and the
+// column headers. Item lists: type, quality, state (Affordable only for the
+// vendor stock). Cyberware chooser (0.3.0): quality, state, availability;
+// the vendor-only entries (New, Owned, For sale, Affordable) only at a
+// ripperdoc. Pure; tests mirror it.
+public abstract class SSFFacetLayout {
+  public static func Entries(pane: SSFPaneId, vendor: Bool, out indices: array<Int32>, out columns: array<Int32>) {
+    ArrayClear(indices);
+    ArrayClear(columns);
+    if SSFPanes.IsCyberware(pane) {
+      let i: Int32 = 11;
+      while i <= 16 {
+        ArrayPush(indices, i);
+        ArrayPush(columns, 0);
+        i += 1;
+      }
+      SSFFacetLayout.Add(indices, columns, 21, 1);
+      SSFFacetLayout.Add(indices, columns, 24, 1);
+      if vendor {
+        SSFFacetLayout.Add(indices, columns, 22, 1);
+      }
+      SSFFacetLayout.Add(indices, columns, 25, 2);
+      if vendor {
+        SSFFacetLayout.Add(indices, columns, 28, 2);
+        SSFFacetLayout.Add(indices, columns, 26, 2);
+        SSFFacetLayout.Add(indices, columns, 27, 2);
+      }
+      return;
+    }
+    let showAffordable: Bool = Equals(pane, SSFPaneId.VendorStock);
+    let k: Int32 = 0;
+    while k < 24 {
+      if k != 23 || showAffordable {
+        ArrayPush(indices, k);
+        ArrayPush(columns, SSFFacet.Column(k));
+      }
+      k += 1;
+    }
+  }
+
+  private static func Add(out indices: array<Int32>, out columns: array<Int32>, index: Int32, column: Int32) {
+    ArrayPush(indices, index);
+    ArrayPush(columns, column);
+  }
+
+  public static func Header(pane: SSFPaneId, column: Int32) -> String {
+    if SSFPanes.IsCyberware(pane) {
+      switch column {
+        case 0: return "QUALITY";
+        case 1: return "STATE";
+        default: return "AVAILABILITY";
+      }
+      return "";
+    }
+    switch column {
+      case 0: return "TYPE";
+      case 1: return "QUALITY";
+      default: return "STATE";
+    }
+    return "";
+  }
+
+  public static func Hint(pane: SSFPaneId) -> String {
+    if SSFPanes.IsCyberware(pane) {
+      return "Within quality, state and source: OR. Everything else narrows (AND).";
+    }
+    return "Groups combine with AND, entries inside a group with OR.";
   }
 }
 

@@ -24,6 +24,8 @@ public class SSFRow {
   public let valuePerWeight: Float;
   public let stat: Float;
   public let level: Int32;
+  // Cyberware: capacity cost (the HumanityAvailable equip requirement).
+  public let capacity: Float;
   public let isNew: Bool;
   public let uid: Uint64;
   public let staticBits: Int32;

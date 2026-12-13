@@ -30,7 +30,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Search descriptions too")
-  @runtimeProperty("ModSettings.description", "Also match the item description text, not only the name. Slower with very large stashes.")
+  @runtimeProperty("ModSettings.description", "Also match the item description text, not only the name (cyberware: also its effect texts). Slower with very large stashes.")
   public let searchDescriptions: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -100,6 +100,12 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.displayName", "Shards")
   @runtimeProperty("ModSettings.description", "Search box above the shard list. While searching, every matching shard is shown with its group expanded.")
   public let shardsEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Cyberware")
+  @runtimeProperty("ModSettings.description", "Search, sort and filters in the list of cyberware that opens when you pick a body slot (inventory Cyberware tab and ripperdocs).")
+  public let cyberwareEnabled: Bool = true;
 
   // ---------------------------------------------------------------- Layout
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -184,6 +190,8 @@ public class SSFSettings {
         return this.codexEnabled;
       case SSFViewKind.Shards:
         return this.shardsEnabled;
+      case SSFViewKind.Cyberware:
+        return this.cyberwareEnabled;
       default:
         return this.backpackEnabled;
     }

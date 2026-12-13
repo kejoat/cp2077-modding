@@ -9,6 +9,8 @@
   - r6/scripts/SSF/Types.reds   (SSFPanes, SSFDropdownMath, SSFNested, SSFCountText; 0.2.0)
   - r6/scripts/SSF/Layout.reds  (sort list placement, SSFPlaceUnder; 0.2.0)
   - r6/scripts/SSF/Journal.reds (nested list search: hook + level collection; 0.2.0)
+  - r6/scripts/SSF/Types.reds   (cyberware facets, SSFFacetLayout; 0.3.0)
+  - r6/scripts/SSF/Query.reds   (capacity sort key, cyberware sort list and labels; 0.3.0)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -22,8 +24,10 @@ FACET_LABELS = [
     "Power", "Tech", "Smart", "Blade", "Blunt", "Clothing", "Cyberware", "Mods", "Consumables", "Quickhacks",
     "Other", "Common", "Uncommon", "Rare", "Epic", "Legendary", "+ / ++ only", "Equipped", "Quest", "Favourite",
     "Sellable", "Iconic", "New", "Affordable",
+    # 0.3.0, cyberware chooser
+    "Upgradable", "Can equip", "Owned", "For sale", "Affordable",
 ]
-FACET_COUNT = 24
+FACET_COUNT = 29
 
 
 def bit(index: int) -> int:
@@ -36,10 +40,13 @@ def bit(index: int) -> int:
 TYPE_MASK = sum(bit(i) for i in range(0, 11))
 QUALITY_MASK = sum(bit(i) for i in range(11, 16))
 PLUS_MASK = bit(16)
-STATE_MASK = sum(bit(i) for i in range(17, 24))
+STATE_MASK = sum(bit(i) for i in range(17, 25))  # 24 = Upgradable (0.3.0)
+EQUIP_MASK = bit(25)                              # Can equip: a group of its own
+SOURCE_MASK = bit(26) | bit(27)                   # Owned, For sale
+AFFORD_MASK = bit(28)                             # the chooser's Affordable
 VOLATILE_MASK = bit(17) | bit(19) | bit(22) | bit(23)  # equipped, favourite, new, affordable
-ALL_MASK = bit(24) - 1
-GROUPS = [TYPE_MASK, QUALITY_MASK, PLUS_MASK, STATE_MASK]
+ALL_MASK = bit(FACET_COUNT) - 1
+GROUPS = [TYPE_MASK, QUALITY_MASK, PLUS_MASK, STATE_MASK, EQUIP_MASK, SOURCE_MASK, AFFORD_MASK]
 
 
 def column(index: int) -> int:
@@ -48,6 +55,26 @@ def column(index: int) -> int:
     if index <= 16:
         return 1
     return 2
+
+
+def facet_layout(pane: str, vendor: bool) -> list[tuple[int, int]]:
+    """SSFFacetLayout.Entries: (facet index, column) in panel order."""
+    if pane == "cyberware":
+        out = [(i, 0) for i in range(11, 17)]
+        out += [(21, 1), (24, 1)]
+        if vendor:
+            out.append((22, 1))
+        out.append((25, 2))
+        if vendor:
+            out += [(28, 2), (26, 2), (27, 2)]
+        return out
+    return [(i, column(i)) for i in range(24) if i != 23 or pane == "vendor_stock"]
+
+
+def facet_headers(pane: str) -> list[str]:
+    if pane == "cyberware":
+        return ["QUALITY", "STATE", "AVAILABILITY"]
+    return ["TYPE", "QUALITY", "STATE"]
 
 
 def group_pass(active: int, bits: int, group: int) -> bool:
@@ -186,8 +213,8 @@ class Query:
 # ---------------------------------------------------------------- sort ids
 
 BASE = 100
-KEY_COUNT = 9
-STAT, QUALITY, VALUE, VPW, WEIGHT, NAME, TYPE, NEWEST, LEVEL = range(9)
+KEY_COUNT = 10
+STAT, QUALITY, VALUE, VPW, WEIGHT, NAME, TYPE, NEWEST, LEVEL, CAPACITY = range(10)
 
 
 def make(key: int, desc: bool) -> int:
@@ -229,6 +256,29 @@ ORDERED = [
 ]
 
 
+# The cyberware chooser's own list (0 = the game's order).
+CYBERWARE_ORDERED = [
+    0, make(NAME, False), make(NAME, True), make(QUALITY, True), make(QUALITY, False), make(CAPACITY, False),
+    make(CAPACITY, True), make(STAT, True), make(STAT, False), make(VALUE, True), make(VALUE, False),
+]
+
+ENGLISH = ["DPS / Armor", "Quality", "Value", "Value / weight", "Weight", "Name", "Type", "Newest",
+           "Required level", "Capacity cost"]
+
+
+def cyberware_label(sort_id: int, compact: bool) -> str:
+    if not is_ssf(sort_id):
+        return "Default order"
+    key = key_of(sort_id)
+    label = {STAT: "Armor", VALUE: "Price", CAPACITY: "Capacity"}.get(key, ENGLISH[key])
+    desc = is_desc(sort_id)
+    if key == NAME:
+        return label + (" (Z-A)" if desc else " (A-Z)")
+    if compact:
+        return label + (" (high)" if desc else " (low)")
+    return label + (" (highest first)" if desc else " (lowest first)")
+
+
 def arrow_down(sort_id: int) -> bool:
     if key_of(sort_id) in (NAME, TYPE):
         return not is_desc(sort_id)
@@ -254,6 +304,7 @@ class Row:
     type_order: int = 0
     is_new: bool = False
     level: int = 0
+    capacity: float = 0.0
     uid: int = 0
 
 
@@ -284,6 +335,8 @@ def primary(a: Row, b: Row, key: int) -> int:
         return _cmp(int(a.is_new), int(b.is_new))
     if key == LEVEL:
         return _cmp(a.level, b.level)
+    if key == CAPACITY:
+        return _cmp(a.capacity, b.capacity)
     return 0
 
 
@@ -304,12 +357,16 @@ def less(a: Row, b: Row, key: int, desc: bool) -> bool:
 
 # ---------------------------------------------------------------- memory
 
-PANE_KEYS = ["b", "vp", "vs", "sp", "ss"]
+# Remembered-state key per pane slot (SSFPaneId order); None = no memory.
+PANE_KEYS = ["b", "vp", "vs", "sp", "ss", None, None, None, None, None, "cw"]
+SLOTS = 11
 
 
 def encode_memory(sorts: list[int], masks: list[int]) -> str:
     parts = []
     for i, k in enumerate(PANE_KEYS):
+        if k is None:
+            continue
         sort = sorts[i] if i < len(sorts) else 0
         mask = masks[i] if i < len(masks) else 0
         if sort != 0 or mask != 0:
@@ -326,13 +383,13 @@ def _to_int(s: str) -> int:
 
 
 def decode_memory(s: str) -> tuple[list[int], list[int]]:
-    sorts = [0] * len(PANE_KEYS)
-    masks = [0] * len(PANE_KEYS)
+    sorts = [0] * SLOTS
+    masks = [0] * SLOTS
     for entry in s.split(";"):
         kv = entry.split("=")
         if len(kv) != 2:
             continue
-        pane = PANE_KEYS.index(kv[0]) if kv[0] in PANE_KEYS else -1
+        pane = PANE_KEYS.index(kv[0]) if kv[0] and kv[0] in PANE_KEYS else -1
         values = kv[1].split(".")
         if pane >= 0 and len(values) == 2:
             sort = _to_int(values[0])
@@ -403,15 +460,16 @@ def debounce(events: list[tuple[float, str, str]], delay_ms: int) -> list[tuple[
 
 # SSFPaneId order; the first MEMORY_PANES have a remembered sort and filters.
 PANES = ["backpack", "vendor_player", "vendor_stock", "stash_player", "stash_storage",
-         "crafting", "upgrading", "quests", "codex", "shards"]
-MEMORY_PANES = 5
+         "crafting", "upgrading", "quests", "codex", "shards", "cyberware"]
+MEMORY_PANES = 5  # the item lists (SSFPanes.Count); the cyberware chooser has memory too
 # SSFViewKind order and the view of each pane (SSFPanes.Kind)
-VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards"]
-PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards"]
+VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards", "Cyberware"]
+PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards",
+             "Cyberware"]
 
 
 def has_memory(pane: int) -> bool:
-    return 0 <= pane < MEMORY_PANES
+    return 0 <= pane < MEMORY_PANES or PANES[pane] == "cyberware"
 
 
 def is_nested(pane: int) -> bool:
@@ -543,3 +601,32 @@ def count_text(shown: int, total: int, nested: bool, searching: bool) -> str:
     if nested and not searching:
         return ""
     return f"{shown} / {total}"
+
+
+# ---------------------------------------------------------------- cyberware chooser (0.3.0)
+
+OWN_SORT_W = 380.0
+CYBERWARE_MAX_W = 1120.0
+
+
+def cyberware_bits(t: int, plus: int, iconic: bool, is_new: bool, higher_tier: bool, can_equip: bool,
+                   for_sale: bool, enough_money: bool, buyback: bool) -> int:
+    """SSFCyberwareRows.Build: the cached facet bits of a chooser entry."""
+    bits = tier_bit(t)
+    if plus > 0:
+        bits |= bit(16)
+    if iconic:
+        bits |= bit(21)
+    if is_new:
+        bits |= bit(22)
+    if higher_tier:
+        bits |= bit(24)
+    if can_equip:
+        bits |= bit(25)
+    if for_sale:
+        bits |= bit(27)
+        if enough_money or buyback:
+            bits |= bit(28)
+    else:
+        bits |= bit(26) | bit(28)  # owned items count as affordable
+    return bits

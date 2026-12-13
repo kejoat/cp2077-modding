@@ -62,6 +62,13 @@ public class SSFPane {
   public let countDirty: Bool;
   private let m_view: wref<ScriptableDataView>;
   private let m_itemView: wref<BackpackDataView>;
+  // Cyberware chooser (0.3.0): SSF's own data view, the player (equip
+  // requirements) and whether the screen is a ripperdoc (stock shown).
+  private let m_cwView: wref<SSFCyberwareDataView>;
+  private let m_player: wref<GameObject>;
+  public let vendor: Bool;
+  // the view's sorting switch as vanilla left it (restored for "Default")
+  private let m_cwSortWasEnabled: Bool;
   private let m_source: wref<ScriptableDataSource>;
   private let m_toolbar: wref<SSFToolbar>;
   // Nested lists (codex, shards): the levels (header groups) that have a
@@ -91,6 +98,30 @@ public class SSFPane {
     return p;
   }
 
+  // The cyberware chooser: search, SSF's own sort list and filters. The
+  // remembered sort and filters are restored here; the adapter applies the
+  // sort once the list has items (RipperdocInventoryController.ShowArea).
+  public static func CreateCyberware(view: ref<SSFCyberwareDataView>, source: ref<ScriptableDataSource>, player: ref<GameObject>, vendor: Bool) -> ref<SSFPane> {
+    let p: ref<SSFPane> = SSFPane.Make(SSFPaneId.Cyberware, view, source);
+    p.m_cwView = view;
+    p.m_player = player;
+    p.vendor = vendor;
+    p.m_cwSortWasEnabled = view.IsSortingEnabled();
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) {
+      let s: ref<SSFSettings> = svc.GetSettings();
+      if s.rememberFilters {
+        p.query.facets = svc.RememberedMask(SSFPaneId.Cyberware);
+      }
+      if s.rememberSort {
+        p.query.SetSortId(svc.RememberedSort(SSFPaneId.Cyberware));
+      }
+    }
+    view.ssf_pane = p;
+    SSFDebug("attached to the cyberware list (" + (vendor ? "ripperdoc" : "inventory") + ")");
+    return p;
+  }
+
   // A text list (crafting, journal, database, shards): search only. The
   // caller stores the pane on its data view's own ssf_pane field.
   public static func CreateText(id: SSFPaneId, view: ref<ScriptableDataView>, source: ref<ScriptableDataSource>) -> ref<SSFPane> {
@@ -115,6 +146,28 @@ public class SSFPane {
 
   public func IsItemList() -> Bool {
     return IsDefined(this.m_itemView);
+  }
+
+  public func IsCyberware() -> Bool {
+    return SSFPanes.IsCyberware(this.id);
+  }
+
+  // Lists with the Filters panel: the item lists and the cyberware chooser.
+  public func HasFilters() -> Bool {
+    return this.IsItemList() || this.IsCyberware();
+  }
+
+  // The cyberware chooser has no vanilla sort button: the toolbar draws one.
+  public func OwnSort() -> Bool {
+    return this.IsCyberware();
+  }
+
+  public func GetPlayer() -> wref<GameObject> {
+    return this.m_player;
+  }
+
+  public func GetToolbar() -> wref<SSFToolbar> {
+    return this.m_toolbar;
   }
 
   public func IsNested() -> Bool {
@@ -167,6 +220,19 @@ public class SSFPane {
       if !SSFFacet.Pass(this.query.facets, bits) {
         return false;
       }
+    }
+    return this.query.MatchText(row.search);
+  }
+
+  // Cyberware chooser: every bit is cached in the row (the game builds new
+  // wrappers on every refresh of the list, so nothing goes stale).
+  public func AcceptCyberware(w: ref<RipperdocWrappedUIInventoryItem>) -> Bool {
+    if !IsDefined(w) || !IsDefined(w.InventoryItem) {
+      return true;
+    }
+    let row: ref<SSFRow> = SSFCyberwareRows.Get(w, this);
+    if this.query.facets != 0 && !SSFFacet.Pass(this.query.facets, row.staticBits) {
+      return false;
     }
     return this.query.MatchText(row.search);
   }
@@ -256,7 +322,7 @@ public class SSFPane {
     }
     this.m_applying = true;
     view.Filter();
-    if !this.IsItemList() {
+    if !this.IsItemList() && !this.IsCyberware() {
       let wasSorting: Bool = view.IsSortingEnabled();
       if !wasSorting {
         view.EnableSorting();
@@ -272,8 +338,12 @@ public class SSFPane {
 
   // Re-sorts through vanilla's own path (it enables sorting for the call if
   // the view has it switched off); SortItem above then uses SSF's order.
-  // Item lists only (the text lists keep vanilla's order).
+  // Item lists and the cyberware chooser (the text lists keep vanilla's order).
   public func ApplySort() {
+    if this.IsCyberware() {
+      this.ApplyCyberwareSort();
+      return;
+    }
     let view: ref<BackpackDataView> = this.m_itemView;
     if !IsDefined(view) || this.IsBusy() {
       return;
@@ -281,6 +351,33 @@ public class SSFPane {
     this.m_applying = true;
     view.SetSortMode(view.GetSortMode());
     this.m_applying = false;
+  }
+
+  // The chooser's plain data view has no sort modes: an SSF sort switches the
+  // view's sorting on and sorts (SSFCyberwareDataView.SortItem); "Default"
+  // gives the switch back and re-sets the source with its own items, which
+  // rebuilds the list in the game's order. Never nested, never while busy.
+  public func ApplyCyberwareSort() {
+    let view: ref<SSFCyberwareDataView> = this.m_cwView;
+    let source: ref<ScriptableDataSource> = this.m_source;
+    if !IsDefined(view) || !IsDefined(source) || this.IsBusy() {
+      return;
+    }
+    this.m_applying = true;
+    if this.query.IsSorting() {
+      if !view.IsSortingEnabled() {
+        view.EnableSorting();
+      }
+      view.Sort();
+    } else {
+      if view.IsSortingEnabled() && !this.m_cwSortWasEnabled {
+        view.DisableSorting();
+      }
+      let items: array<ref<IScriptable>> = source.GetArray();
+      source.Reset(items);
+    }
+    this.m_applying = false;
+    this.countDirty = true;
   }
 
   public func Visible() -> Int32 {

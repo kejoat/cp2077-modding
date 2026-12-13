@@ -135,8 +135,8 @@ class FacetTests(unittest.TestCase):
     def test_exhaustive_against_definition(self):
         rng = random.Random(3)
         for _ in range(5000):
-            active = rng.getrandbits(24)
-            bits = rng.getrandbits(24)
+            active = rng.getrandbits(R.FACET_COUNT)
+            bits = rng.getrandbits(R.FACET_COUNT)
             expected = all((active & g) == 0 or (bits & active & g) != 0 for g in R.GROUPS)
             self.assertEqual(R.facet_pass(active, bits), expected)
 
@@ -174,7 +174,8 @@ def make_rows(seed: int, n: int) -> list[R.Row]:
             quality=R.quality_key(rng.randint(0, 4), rng.randint(0, 2)),
             value=value, weight=weight, vpw=R.value_per_weight(value, weight),
             stat=rng.choice([0.0, 12.5, 80.0]), type_order=rng.randint(0, 5),
-            is_new=rng.random() < 0.3, level=rng.randint(1, 60), uid=rng.getrandbits(64)))
+            is_new=rng.random() < 0.3, level=rng.randint(1, 60), capacity=rng.choice([0.0, 4.0, 12.0, 30.0]),
+            uid=rng.getrandbits(64)))
     return rows
 
 
@@ -243,8 +244,9 @@ class SortIdTests(unittest.TestCase):
         for i in ids:
             self.assertTrue(R.is_ssf(i))
             self.assertEqual(R.make(R.key_of(i), R.is_desc(i)), i)
-        for i in (0, 1, 12, 99, 118, -1):
+        for i in (0, 1, 12, 99, 120, -1):
             self.assertFalse(R.is_ssf(i))
+        self.assertTrue(R.is_ssf(R.make(R.CAPACITY, True)))  # 119, 0.3.0
 
     def test_vanilla_mapping(self):
         for mode in range(0, 13):
@@ -273,20 +275,33 @@ class SortIdTests(unittest.TestCase):
 
 class MemoryTests(unittest.TestCase):
     def test_round_trip(self):
-        sorts = [104, 0, 117, 0, 100]
-        masks = [2048 | 1, 0, 0, R.ALL_MASK, 0]
+        sorts = [104, 0, 117, 0, 100] + [0] * 5 + [119]
+        masks = [2048 | 1, 0, 0, R.ALL_MASK, 0] + [0] * 5 + [R.bit(25)]
         s = R.encode_memory(sorts, masks)
-        self.assertEqual(s, "b=104.2049;vs=117.0;sp=0.16777215;ss=100.0")
+        self.assertEqual(s, "b=104.2049;vs=117.0;sp=0.536870911;ss=100.0;cw=119.33554432")
         self.assertEqual(R.decode_memory(s), (sorts, masks))
 
+    def test_old_strings_still_load(self):
+        sorts, masks = R.decode_memory("b=104.2049;vs=117.0;sp=0.16777215")
+        self.assertEqual(sorts[:5], [104, 0, 117, 0, 0])
+        self.assertEqual(masks[3], 16777215)
+        self.assertEqual(sorts[10], 0)
+
+    def test_text_panes_are_never_written(self):
+        sorts = [0] * R.SLOTS
+        masks = [0] * R.SLOTS
+        sorts[5] = 104  # crafting has no memory: dropped
+        masks[8] = 7
+        self.assertEqual(R.encode_memory(sorts, masks), "")
+
     def test_garbage_is_ignored(self):
-        self.assertEqual(R.decode_memory(""), ([0] * 5, [0] * 5))
-        sorts, masks = R.decode_memory("x=1.2;b=5.7;vp=104;vs=abc.def;ss=104.99999999")
-        self.assertEqual(sorts, [0, 0, 0, 0, 104])
-        self.assertEqual(masks, [7, 0, 0, 0, 99999999 & R.ALL_MASK])
+        self.assertEqual(R.decode_memory(""), ([0] * R.SLOTS, [0] * R.SLOTS))
+        sorts, masks = R.decode_memory("x=1.2;b=5.7;vp=104;vs=abc.def;ss=104.99999999;None=104.1")
+        self.assertEqual(sorts, [0, 0, 0, 0, 104] + [0] * 6)
+        self.assertEqual(masks, [7, 0, 0, 0, 99999999 & R.ALL_MASK] + [0] * 6)
 
     def test_fits_the_settings_field(self):
-        s = R.encode_memory([117] * 5, [R.ALL_MASK] * 5)
+        s = R.encode_memory([119] * R.SLOTS, [R.ALL_MASK] * R.SLOTS)
         self.assertLessEqual(len(s), 200)
 
 
@@ -326,7 +341,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
         for i, label in enumerate(R.FACET_LABELS):
             self.assertIn(f'case {i}: return "{label}";', types)
         masks = {"TypeMask": R.TYPE_MASK, "QualityMask": R.QUALITY_MASK, "PlusMask": R.PLUS_MASK,
-                 "StateMask": R.STATE_MASK, "VolatileMask": R.VOLATILE_MASK, "AllMask": R.ALL_MASK}
+                 "StateMask": R.STATE_MASK, "EquipMask": R.EQUIP_MASK, "SourceMask": R.SOURCE_MASK,
+                 "AffordMask": R.AFFORD_MASK, "VolatileMask": R.VOLATILE_MASK, "AllMask": R.ALL_MASK}
         for name, value in masks.items():
             self.assertIn(f"public static func {name}() -> Int32 = {value};", types)
         facet = types[types.index("public abstract class SSFFacet"):types.index("public static func Bit(")]
@@ -346,11 +362,16 @@ class RedscriptConsistencyTests(unittest.TestCase):
     def test_sort_ids(self):
         q = read_script("Query.reds")
         self.assertIn("public static func Base() -> Int32 = 100;", q)
-        self.assertIn("public static func KeyCount() -> Int32 = 9;", q)
+        self.assertIn("public static func KeyCount() -> Int32 = 10;", q)
         self.assertIn("return mode >= 2 && mode <= 12;", q)
-        names = ["Stat", "Quality", "Value", "ValuePerWeight", "Weight", "Name", "Type", "Newest", "Level"]
-        ordered = re.findall(r"ArrayPush\(out, SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\)\);", q)
+        names = ["Stat", "Quality", "Value", "ValuePerWeight", "Weight", "Name", "Type", "Newest", "Level", "Capacity"]
+        push = r"ArrayPush\(out, SSFSortIds\.Make\(EnumInt\(SSFSortKey\.(\w+)\), (true|false)\)\);"
+        ordered = re.findall(push, func_body(q, "public static func Ordered()"))
         self.assertEqual([R.make(names.index(n), d == "true") for n, d in ordered], R.ORDERED)
+        cw = func_body(q, "public static func CyberwareOrdered()")
+        self.assertIn("ArrayPush(out, 0);", cw)
+        self.assertEqual([0] + [R.make(names.index(n), d == "true") for n, d in re.findall(push, cw)],
+                         R.CYBERWARE_ORDERED)
         types = read_script("Types.reds")
         enum = re.search(r"enum SSFSortKey \{(.*?)\}", types, re.S).group(1)
         self.assertEqual(re.findall(r"(\w+) = (\d+)", enum), [(n, str(i)) for i, n in enumerate(names)])
@@ -374,7 +395,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
     def test_memory_and_panes(self):
         types = read_script("Types.reds")
         for i, k in enumerate(R.PANE_KEYS):
-            self.assertIn(f'if Equals(key, "{k}") {{\n      return {i};', types)
+            if k is not None:
+                self.assertIn(f'if Equals(key, "{k}") {{\n      return {i};', types)
         svc = read_script("Service.reds")
         self.assertIn('StrSplit(s, ";")', svc)
         self.assertIn('StrSplit(entry, "=")', svc)
@@ -399,6 +421,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
                      "public let rememberSort: Bool = true;", "public let rememberFilters: Bool = true;",
                      "public let backpackEnabled: Bool = true;", "public let vendorEnabled: Bool = true;",
                      "public let stashEnabled: Bool = true;", "public let debugLog: Bool = false;",
+                     "public let cyberwareEnabled: Bool = true;",
                      "public let ssfFocusKey: EInputKey = EInputKey.IK_F;",
                      "public let focusNeedsCtrl: Bool = true;",
                      "public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;"):
@@ -414,7 +437,10 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "CraftingMainLogicController", "CraftingMainGameController", "QuestListVirtualDataView",
                    "QuestListVirtualController", "QuestListItemData", "questLogGameController",
                    "SimpleQuestListItemController", "VirtualNestedListDataView", "VirtualNestedListController",
-                   "GenericCodexEntryData", "CodexGameController", "ShardsMenuGameController"}
+                   "GenericCodexEntryData", "CodexGameController", "ShardsMenuGameController",
+                   # 0.3.0: cyberware chooser (inventory Cyberware tab and ripperdocs)
+                   "RipperdocWrappedUIInventoryItem", "RipperdocInventoryController", "RipperDocGameController",
+                   "RipperdocSelectorController", "InventoryItemDisplayController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -428,13 +454,19 @@ class RedscriptConsistencyTests(unittest.TestCase):
             for cls, sig in re.findall(r"@wrapMethod\((\w+)\)\s*\n\s*[^\n]*?func (\w+)\(", text):
                 ours.add((cls, sig))
         theirs = set()
+        replaced = set()
         for n in os.listdir(LAC_SCRIPTS):
             if n.endswith(".reds"):
                 with open(os.path.join(LAC_SCRIPTS, n), encoding="utf-8") as f:
                     text = f.read()
                 theirs |= set(re.findall(r"@(?:wrapMethod|replaceMethod)\((\w+)\)\s*\n\s*[^\n]*?func (\w+)\(", text))
+                replaced |= set(re.findall(r"@replaceMethod\((\w+)\)\s*\n\s*[^\n]*?func (\w+)\(", text))
         self.assertTrue(ours)
-        self.assertEqual(ours & theirs, set())
+        # Both mods wrap the crafting screen's setup and close since loot-and-crafting 0.2.3; two wraps
+        # chain (each calls wrappedMethod), so these are allowed. A replaceMethod there would break SSF.
+        chained = {("CraftingMainLogicController", "Init"), ("CraftingMainGameController", "OnUninitialize")}
+        self.assertEqual(ours & replaced, set())
+        self.assertEqual((ours & theirs) - chained, set())
 
     def test_portable_syntax(self):
         """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
@@ -457,10 +489,12 @@ def func_body(text: str, signature: str) -> str:
 
 
 class PaneTests(unittest.TestCase):
-    def test_memory_only_for_item_lists(self):
-        self.assertEqual([R.has_memory(i) for i in range(len(R.PANES))], [True] * 5 + [False] * 5)
-        self.assertEqual([R.is_nested(i) for i in range(len(R.PANES))], [False] * 8 + [True] * 2)
-        self.assertEqual(len(R.PANE_KEYS), R.MEMORY_PANES)
+    def test_memory_only_for_item_lists_and_cyberware(self):
+        self.assertEqual([R.has_memory(i) for i in range(len(R.PANES))], [True] * 5 + [False] * 5 + [True])
+        self.assertEqual([R.is_nested(i) for i in range(len(R.PANES))], [False] * 8 + [True] * 2 + [False])
+        self.assertEqual(len(R.PANE_KEYS), R.SLOTS)
+        self.assertEqual(len(R.PANES), R.SLOTS)
+        self.assertEqual([k is not None for k in R.PANE_KEYS], [R.has_memory(i) for i in range(R.SLOTS)])
 
     def test_enums_and_kinds_match_the_script(self):
         types = read_script("Types.reds")
@@ -477,12 +511,13 @@ class PaneTests(unittest.TestCase):
             self.assertIsNotNone(block, view)
             self.assertIn(f"SSFPaneId.{pane}:", block.group(1), pane)
         self.assertIn("public static func Count() -> Int32 = 5;", types)
-        self.assertIn("return i >= 0 && i < SSFPanes.Count();", types)
+        self.assertIn(f"public static func Slots() -> Int32 = {R.SLOTS};", types)
+        self.assertIn("return (i >= 0 && i < SSFPanes.Count()) || i == EnumInt(SSFPaneId.Cyberware);", types)
 
     def test_settings_have_a_switch_per_view(self):
         s = read_script("Settings.reds")
         for field in ("backpackEnabled", "vendorEnabled", "stashEnabled", "craftingEnabled", "questsEnabled",
-                      "codexEnabled", "shardsEnabled"):
+                      "codexEnabled", "shardsEnabled", "cyberwareEnabled"):
             self.assertIn(f"public let {field}: Bool = true;", s)
             self.assertIn(f"return this.{field};", s)
 
@@ -641,6 +676,129 @@ class NestedSearchTests(unittest.TestCase):
         self.assertIn("let n: Int32 = Min(size, SSFNested.MaxItems());", journal)
         self.assertIn("SSFNested.Visible(item.m_isHeader, pane.LevelMatched(item.m_level), this.FilterItems(item), "
                       "textMatch)", journal)
+
+
+# ---------------------------------------------------------------- 0.3.0: cyberware chooser
+
+class CyberwareTests(unittest.TestCase):
+    # (tier, plus, iconic, new, higher tier, can equip, for sale, enough money, buyback)
+    OWNED_EPIC = (3, 0, False, False, True, True, False, False, False)
+    OWNED_LEGENDARY_BLOCKED = (4, 1, False, False, False, False, False, False, False)
+    STOCK_CHEAP = (2, 0, False, True, True, True, True, True, False)
+    STOCK_EXPENSIVE = (4, 0, True, False, False, True, True, False, False)
+    STOCK_BUYBACK = (1, 0, False, False, True, False, True, False, True)
+
+    def rows(self):
+        return {name: R.cyberware_bits(*getattr(self, name)) for name in
+                ("OWNED_EPIC", "OWNED_LEGENDARY_BLOCKED", "STOCK_CHEAP", "STOCK_EXPENSIVE", "STOCK_BUYBACK")}
+
+    def shown(self, active: int) -> list[str]:
+        return sorted(n for n, b in self.rows().items() if R.facet_pass(active, b))
+
+    def test_filters(self):
+        can_equip, owned, for_sale, afford = R.bit(25), R.bit(26), R.bit(27), R.bit(28)
+        upgradable, iconic, legendary, plus = R.bit(24), R.bit(21), R.bit(15), R.bit(16)
+        everything = sorted(self.rows())
+        self.assertEqual(self.shown(0), everything)
+        self.assertEqual(self.shown(can_equip), ["OWNED_EPIC", "STOCK_CHEAP", "STOCK_EXPENSIVE"])
+        self.assertEqual(self.shown(owned), ["OWNED_EPIC", "OWNED_LEGENDARY_BLOCKED"])
+        self.assertEqual(self.shown(owned | for_sale), everything)  # OR inside the source group
+        # Affordable never hides owned items; buyback is always affordable
+        self.assertEqual(self.shown(afford), ["OWNED_EPIC", "OWNED_LEGENDARY_BLOCKED", "STOCK_BUYBACK",
+                                              "STOCK_CHEAP"])
+        self.assertEqual(self.shown(can_equip | afford), ["OWNED_EPIC", "STOCK_CHEAP"])  # AND across groups
+        self.assertEqual(self.shown(upgradable | iconic), ["OWNED_EPIC", "STOCK_BUYBACK", "STOCK_CHEAP",
+                                                           "STOCK_EXPENSIVE"])  # OR inside the state group
+        self.assertEqual(self.shown(legendary), ["OWNED_LEGENDARY_BLOCKED", "STOCK_EXPENSIVE"])
+        self.assertEqual(self.shown(legendary | plus), ["OWNED_LEGENDARY_BLOCKED"])
+
+    def test_new_bits_do_not_touch_the_item_lists(self):
+        item_panel = {i for i, _ in R.facet_layout("vendor_stock", True)}
+        self.assertTrue(all(i < 24 for i in item_panel))
+        self.assertEqual(R.STATE_MASK & ~(R.bit(24) - 1), R.bit(24))  # only Upgradable joined the state group
+        self.assertEqual(R.VOLATILE_MASK & ~(R.bit(24) - 1), 0)
+
+    def test_panel_layout(self):
+        inventory = R.facet_layout("cyberware", False)
+        ripperdoc = R.facet_layout("cyberware", True)
+        self.assertEqual([i for i, _ in inventory], [11, 12, 13, 14, 15, 16, 21, 24, 25])
+        self.assertEqual([i for i, _ in ripperdoc], [11, 12, 13, 14, 15, 16, 21, 24, 22, 25, 28, 26, 27])
+        for entries in (inventory, ripperdoc, R.facet_layout("backpack", False)):
+            self.assertEqual(len({i for i, _ in entries}), len(entries))
+            for col in range(3):
+                rows = sum(1 for _, c in entries if c == col)
+                self.assertLessEqual(186 + rows * 62, 1060 - 120, col)  # fits above Reset / Close
+        self.assertEqual([i for i, _ in R.facet_layout("backpack", False)], list(range(23)))
+        self.assertEqual([i for i, _ in R.facet_layout("vendor_stock", True)], list(range(24)))
+        self.assertEqual(R.facet_headers("cyberware"), ["QUALITY", "STATE", "AVAILABILITY"])
+
+    def test_panel_layout_matches_the_script(self):
+        types = read_script("Types.reds")
+        body = func_body(types, "public static func Entries(pane: SSFPaneId")
+        cw = body[:body.index("return;")]
+        steps = re.findall(r"SSFFacetLayout\.Add\(indices, columns, (\d+), (\d+)\);|(if vendor \{)|(\n      \})", cw)
+        self.assertIn("let i: Int32 = 11;\n      while i <= 16 {", cw)
+        # replay the script's sequence for both screens
+        for vendor in (False, True):
+            out = [(i, 0) for i in range(11, 17)]
+            skipping = False
+            for idx, col, if_vendor, close in steps:
+                if if_vendor:
+                    skipping = not vendor
+                elif close:
+                    skipping = False
+                elif not skipping:
+                    out.append((int(idx), int(col)))
+            self.assertEqual(out, R.facet_layout("cyberware", vendor), vendor)
+        for col, header in enumerate(R.facet_headers("cyberware")):
+            self.assertIn(f'case {col}: return "{header}";' if col < 2 else f'default: return "{header}";', types)
+
+    def test_sort_labels(self):
+        q = read_script("Query.reds")
+        self.assertEqual(R.cyberware_label(0, False), "Default order")
+        self.assertEqual(R.cyberware_label(R.make(R.NAME, True), True), "Name (Z-A)")
+        self.assertEqual(R.cyberware_label(R.make(R.CAPACITY, False), False), "Capacity (lowest first)")
+        self.assertEqual(R.cyberware_label(R.make(R.STAT, True), True), "Armor (high)")
+        for text in ('case 0: label = "Armor"; break;', 'case 2: label = "Price"; break;',
+                     'case 9: label = "Capacity"; break;', 'return "Default order";',
+                     '(desc ? " (Z-A)" : " (A-Z)")', '(desc ? " (high)" : " (low)")',
+                     '(desc ? " (highest first)" : " (lowest first)")', 'case 9: return "Capacity cost";',
+                     "case 9: return SSFCompare.CmpF(a.capacity, b.capacity);"):
+            self.assertIn(text, q)
+        labels = [R.cyberware_label(i, False) for i in R.CYBERWARE_ORDERED]
+        self.assertEqual(len(set(labels)), len(labels))
+
+    def test_capacity_sort(self):
+        cheap = R.Row(name="b", capacity=4.0, uid=1)
+        mid = R.Row(name="a", capacity=12.0, uid=2)
+        costly = R.Row(name="c", capacity=30.0, uid=3)
+        self.assertEqual(sort_rows([costly, cheap, mid], R.CAPACITY, False), [cheap, mid, costly])
+        self.assertEqual(sort_rows([cheap, mid, costly], R.CAPACITY, True), [costly, mid, cheap])
+
+    def test_toolbar_fits_the_chooser(self):
+        w = R.box_width(R.CYBERWARE_MAX_W, 450.0, R.OWN_SORT_W, True)
+        self.assertGreaterEqual(w, R.MIN_BOX_W)
+        total = w + R.GAP + R.OWN_SORT_W + R.GAP + R.FILTER_W + R.GAP + R.COUNT_RESERVE
+        self.assertLessEqual(total, R.CYBERWARE_MAX_W)
+        tb = read_script("Toolbar.reds")
+        self.assertIn(f"public static func OwnSortWidth() -> Float = {R.OWN_SORT_W};", tb)
+        cw = read_script("Cyberware.reds")
+        self.assertIn(f"place.maxWidth = {R.CYBERWARE_MAX_W};", cw)
+        create = tb[tb.index("protected cb func OnCreate()"):tb.index("private func MakeTimerWidget(")]
+        order = ["input.Reparent(panel);", "this.MakeSortButton(panel)", "this.MakeFilterButton(panel)",
+                 "count.Reparent(panel, -1);"]
+        positions = [create.index(x) for x in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_row_bits_match_the_script(self):
+        cw = read_script("Cyberware.reds")
+        build = func_body(cw, "public static func Build(w: ref<RipperdocWrappedUIInventoryItem>")
+        for text in ("row.staticBits = SSFQualityMap.TierBit(row.tier);", "SSFFacet.Plus()", "SSFFacet.Iconic()",
+                     "SSFFacet.New()", "SSFFacet.Upgradable()", "SSFFacet.CanEquip()",
+                     "if w.IsEnoughMoney || w.IsBuybackStack {",
+                     "row.staticBits = row.staticBits | SSFFacet.Owned() | SSFFacet.CwAffordable();"):
+            self.assertIn(text, build)
+        self.assertLess(build.index("SSFFacet.ForSale()"), build.index("SSFFacet.Owned()"))
 
 
 # ---------------------------------------------------------------- input xml and repo rules

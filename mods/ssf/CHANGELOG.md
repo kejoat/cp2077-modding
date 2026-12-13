@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 0.3.0 (unreleased)
+
+Owner request (issue #15): search and filters in the cyberware screen. Compile-checked with redscript 0.5.32 and
+1.0.5, also together with Cyberware-EX 1.7.2; not yet tested in the game.
+
+- **Cyberware chooser** (the list that opens when you pick a body slot, in the inventory's Cyberware tab and at
+  ripperdocs): toolbar **Search > Sort > Filters** with the "shown / total" count, in a row above the list. It shows
+  only while the list is open.
+  - **Search** by name; with "Search descriptions too" also the description and the effect lines of the tooltip.
+  - **Sort** (SSF's own button and list, the vanilla screen has none): default order, name, quality, capacity cost,
+    armor, price; each both ways.
+  - **Filters**: quality (+ "+ / ++ only"); Iconic, Upgradable (a higher quality exists); Can equip (the game's own
+    check: capacity incl. the replaced item, level, attributes); at ripperdocs also New, Affordable, Owned, For sale.
+  - Remembered sort and filters (global), switch "Cyberware" under Screens (default on).
+  - Keys blocked while typing: R / Z on items and slots, the upgrade and perk keys, the body-part arrows, "back".
+- New sort key **capacity cost** (id 118 / 119) and five new filter bits; existing remembered settings stay valid.
+- Tests: the cyberware view, row builder, view swap and the new guards are in the loop audit; 111 tests.
+
 ## 0.2.0 (unreleased)
 
 Owner feedback from the first in-game test of 0.1.1 (issue #15) and phases 2-3 of DESIGN.md §7 (search only). Compile-

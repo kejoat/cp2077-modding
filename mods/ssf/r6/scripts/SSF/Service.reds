@@ -7,16 +7,17 @@
 
 module SortSearchFilter
 
-// Remembered state as one short string: "b=104.2048;vs=112.0".
+// Remembered state as one short string: "b=104.2048;vs=112.0;cw=118.0".
 // key = pane, then the SSF sort id (0 = vanilla sort) and the facet mask.
+// The arrays have one slot per pane id; only panes with memory are written.
 public abstract class SSFMemory {
   public static func Encode(sorts: array<Int32>, masks: array<Int32>) -> String {
     let out: String = "";
     let i: Int32 = 0;
-    while i < SSFPanes.Count() {
+    while i < SSFPanes.Slots() {
       let sort: Int32 = i < ArraySize(sorts) ? sorts[i] : 0;
       let mask: Int32 = i < ArraySize(masks) ? masks[i] : 0;
-      if sort != 0 || mask != 0 {
+      if SSFPanes.HasMemory(IntEnum<SSFPaneId>(i)) && (sort != 0 || mask != 0) {
         if StrLen(out) > 0 {
           out += ";";
         }
@@ -31,7 +32,7 @@ public abstract class SSFMemory {
     ArrayClear(sorts);
     ArrayClear(masks);
     let i: Int32 = 0;
-    while i < SSFPanes.Count() {
+    while i < SSFPanes.Slots() {
       ArrayPush(sorts, 0);
       ArrayPush(masks, 0);
       i += 1;
@@ -111,7 +112,7 @@ public class SSFService extends ScriptableService {
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.2.0";
+  public static func Version() -> String = "0.3.0";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -242,8 +243,9 @@ public class SSFService extends ScriptableService {
     }
   }
 
-  // Only the item lists have a remembered sort and filters (SSFPanes.Count());
-  // the text lists (crafting, journal, ...) never reach the arrays.
+  // Only the item lists and the cyberware chooser have a remembered sort and
+  // filters (SSFPanes.HasMemory); the text lists (crafting, journal, ...)
+  // never reach the arrays.
   public func RememberedSort(pane: SSFPaneId) -> Int32 {
     if !SSFPanes.HasMemory(pane) {
       return 0;

@@ -6,9 +6,10 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
-1.0.5. 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0 changes (toolbar order, sort list position,
-filters panel look, the four new screens) are **not yet tested in the game**.
+Status: **0.3.0, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0
+changes (toolbar order, sort list position, filters panel look, four new screens) and the 0.3.0 cyberware chooser are
+**not yet tested in the game**.
 
 ## Screens
 
@@ -21,8 +22,9 @@ filters panel look, the four new screens) are **not yet tested in the game**.
 | Journal | quests | yes (titles) | vanilla | vanilla type buttons |
 | Database | codex entries | yes (titles, text optional) | vanilla | vanilla category buttons |
 | Shards | shards | yes (titles, text optional) | vanilla | - |
+| Cyberware (inventory tab and ripperdocs) | the list that opens when you pick a body slot | yes (names, effects optional) | SSF list: name, quality, capacity, armor, price | SSF panel |
 
-Every list has its own search. Later phases (item chooser, wardrobe, ripperdoc, messages, vehicles) are planned in
+Every list has its own search. Later phases (inventory slot chooser, wardrobe, messages, vehicles) are planned in
 [DESIGN.md](DESIGN.md) and not part of this version.
 
 ## Features
@@ -52,13 +54,24 @@ Every list has its own search. Later phases (item chooser, wardrobe, ripperdoc, 
   - Entries inside a group combine with OR, groups with AND ("Power + Tech" and "Legendary" = legendary Power or
     Tech weapons). Reset clears all filters, the search stays. The vanilla category buttons keep working on top.
   - The button shows the number of active filters; a count "shown / total" sits next to it.
+- **Cyberware chooser** (pick a body slot in the inventory's Cyberware tab or at a ripperdoc): the toolbar sits above
+  the list and shows while the list is open.
+  - Search by name; with "Search descriptions too" also the description and the effect lines of the tooltip.
+  - Sort button with its own list: default order (your items, then the ripperdoc's stock), name, quality, capacity
+    cost, armor, price, each both ways.
+  - Filters: Quality (+ "+ / ++ only"); State: Iconic, Upgradable (a higher quality of it exists; the game upgrades
+    only installed cyberware), New (ripperdoc); Availability: **Can equip** (the game's own check, the one that
+    colours a tile red: capacity counting the item it replaces, level, attributes, perks), and at a ripperdoc
+    Affordable, Owned, For sale. Can equip and Affordable always narrow the list; Owned / For sale combine with OR.
+  - The game already shows only unequipped cyberware of the picked body part, so there is no "equipped" or body
+    part filter; the arrows above the list switch the body part as before, and the search stays.
 - **Database and shards**: while you search, every matching entry is shown with its group expanded, and groups
   without a match are hidden; clearing the search restores the groups as they were. The count shows matching / all
   entries.
 - **Remembers** the last SSF sort and the filters of each item list (backpack, vendor your items / stock, stash your
-  items / stored), **globally** for all saves. The search text is not kept.
-- **Per-screen switches** (backpack, vendors, stash, crafting, journal, database, shards) to keep another mod on a
-  screen.
+  items / stored) and of the cyberware chooser, **globally** for all saves. The search text is not kept.
+- **Per-screen switches** (backpack, vendors, stash, crafting, journal, database, shards, cyberware) to keep another
+  mod on a screen.
 - **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens and says so on
   the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
@@ -87,8 +100,8 @@ until the game is closed. Without Input Loader click the search box and the Filt
    - `<game folder>/r6/input/ssf.xml` (keys, used by Input Loader)
 
    With Vortex, use "install from file" on a release zip instead.
-3. Start the game and open the inventory, a vendor, the stash, the crafting screen or the journal (quests, database,
-   shards). Settings: Mods > Sort, Search and Filter.
+3. Start the game and open the inventory, a vendor, the stash, the crafting screen, the journal (quests, database,
+   shards) or the cyberware screen. Settings: Mods > Sort, Search and Filter.
 
 ## Uninstall
 
@@ -111,6 +124,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
+| Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
 | Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
 | Layout | Toolbar offset X / Y | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 | Hotkeys | Focus search key | F | The key that puts the cursor into the search box (needs Input Loader) |
@@ -127,9 +141,9 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Enter, click elsewhere | while typing | Leave the box, keep the text |
 | Esc, right mouse | while typing | Clear the box and leave it |
 | Middle mouse | on the box (not typing) | Clear the box |
-| Click Filters, L3 (controller) | backpack, vendor, stash | Open / close the Filters panel |
+| Click Filters, L3 (controller) | backpack, vendor, stash, cyberware | Open / close the Filters panel |
 | Click the sort button | every SSF screen with a sort list | The list opens under the button (above it near the screen bottom) |
-| D-pad / arrow keys, A / Enter, B / Esc | Filters panel | Move, toggle, close |
+| D-pad / arrow keys, A / Enter, B / Esc | Filters panel, cyberware sort list | Move, toggle / pick, close |
 
 ## Conflicts
 
@@ -143,7 +157,14 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 - Other mods that add sort entries to the same dropdown keep their entries (SSF only removes the vanilla ones it
   replaces). Mods that add category buttons keep working (SSF does not touch the buttons).
 - The project's own mods (Loot & Crafting, Choombox, Netwatch Bypass, Better Hacking, ...) were compiled together with
-  SSF; none of them hooks the same functions.
+  SSF. Loot & Crafting also wraps the crafting screen's setup and close; both wraps chain.
+- **Cyberware-EX** (1.7.2) and the project's **Cyberpsycho** mod change the same cyberware screen (slot counts,
+  override UI, equip anywhere, insta-swap). SSF only swaps the chooser list's data view and adds its toolbar; it does
+  not touch slots, equipping, buying or the override UI. Its key guards (OnSlotClick, OnPreviewCyberwareClick, ...)
+  only act while you type in SSF's box or an SSF panel is open, and run first (the folder `SSF` is compiled after
+  `CyberwareEx` and `Cyberpsycho`, so its wraps are the outer ones). Compiled together without new errors.
+- **Sort Ripperdoc Inventory** (Nexus 17630) sorts the same list; it is not detected. Switch SSF's Cyberware screen
+  off if you keep it.
 
 ## Known issues
 
@@ -152,16 +173,17 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   deferred settings write; 0.1.1 ran without a freeze in the first in-game test. 0.2.0 keeps these rules for every
   new hook.
 
-## Testing 0.2.0 in the game
+## Testing 0.2.0 / 0.3.0 in the game
 
 Turn on the debug log first. Then, in this order: backpack, a vendor, the stash (toolbar order, sort list under the
 button, filters panel look), the crafting screen (both tabs), the journal, the database and the shards (type a word,
-clear it with Esc). The full checklist is in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)"). If a screen looks
-wrong, switch it off under Screens and report it with the log.
+clear it with Esc), then the cyberware screen in the inventory and at a ripperdoc. The checklists are in
+[DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)" and "(0.3.0)"). If a screen looks wrong, switch it off under
+Screens and report it with the log.
 
 ## Known limits
 
-- **0.2.0 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
+- **0.2.0 and 0.3.0 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
   and the pure logic is unit-tested.
 - **Toolbar placement** is computed from the menu layout files: backpack = in the category row where the sort button
   was; vendor / stash = a row of its own above each pane's filter buttons; crafting = under the list; journal =
@@ -172,6 +194,9 @@ wrong, switch it off under Screens and report it with the log.
 - **Database / shards:** while searching, the group arrows may still show "collapsed" although the group's matches
   are listed; clicking a group header does nothing until the search is cleared.
 - **Journal:** only quest titles are searched (not the objectives).
+- **Cyberware:** the toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
+  the button hints at every resolution is not verified (use the Layout offsets, or report it). Effect texts are
+  searched with their placeholders (e.g. "{float_0}"), not the final numbers.
 - **Key blocking** works on the script handlers of the menus. Keys the game handles natively before any script
   cannot be blocked; if a key still triggers an action while you type, please report it with the debug log.
 - **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. If the focus key does nothing,
@@ -201,7 +226,8 @@ wrong, switch it off under Screens and report it with the log.
 ## For developers
 
 - `tests/ssf_ref.py` mirrors the pure logic in `r6/scripts/SSF/` (query parsing, facet test, sort ids and
-  comparator, remembered-state string, search debounce, sort list placement, toolbar width, nested-list search). Run the tests from the repository root:
+  comparator, remembered-state string, search debounce, sort list placement, toolbar width, nested-list search,
+  cyberware filter bits and panel layout). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/ssf/tests`. `tests/test_loop_audit.py` scans the scripts for patterns
   that can hang the game (unbounded loops, calls out of the filter / sort hooks, settings writes in callbacks,
   0-second timers, the safe-start order).

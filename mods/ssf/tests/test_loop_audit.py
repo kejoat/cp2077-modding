@@ -147,6 +147,55 @@ class HookReentrancyTests(unittest.TestCase):
             # no pane (another screen, SSF off, main menu): vanilla at once
             self.assertRegex(body, r"if !?IsDefined\(pane\)", f"{cls}.{name}")
 
+    # 0.3.0: the cyberware chooser's own data view (overrides, not wraps: SSF swaps the view).
+    CYBERWARE_VIEW_HOOKS = ("FilterItem", "SortItem")
+
+    def cyberware_override(self, name: str) -> str:
+        text = sources()["Cyberware.reds"]
+        start = text.index("public class SSFCyberwareDataView extends ScriptableDataView {")
+        o, c = block_after(text, start)
+        cls = text[o:c]
+        for d, n, b in functions(cls):
+            if n == name:
+                self.assertEqual(d, "", f"SSFCyberwareDataView.{name} must be an override, not a wrap")
+                return b
+        raise AssertionError(f"SSFCyberwareDataView.{name} not found")
+
+    def test_cyberware_view_hooks_are_leaf_code_and_guarded(self):
+        for name in self.CYBERWARE_VIEW_HOOKS:
+            body = self.cyberware_override(name).replace(f"super.{name}(", "")
+            for bad in self.FORBIDDEN_IN_DATA_VIEW_HOOKS:
+                self.assertNotIn(bad, body, f"SSFCyberwareDataView.{name} calls {bad}")
+            self.assertIn("pane.EnterHook()", body, name)
+            self.assertEqual(body.count("pane.EnterHook()"), body.count("pane.LeaveHook()"), name)
+            self.assertRegex(body, r"if !?IsDefined\(pane\)", name)
+
+    def test_cyberware_rows_only_read(self):
+        text = sources()["Cyberware.reds"]
+        start = text.index("public abstract class SSFCyberwareRows {")
+        o, c = block_after(text, start)
+        rows = text[o:c]
+        for bad in ("Filter(", "Sort(", "SetSortMode(", "StartTimer(", "GetSettings(", "AcceptChanges(",
+                    "DelayCallback(", "SetIsEquippable", "EquipCyberware", "UnequipCyberware", "Reset("):
+            self.assertNotIn(bad, rows, bad)
+        callers = sorted({(f, n) for f, d, n, b in all_functions() if "SSFCyberwareRows.Get(" in b})
+        self.assertEqual(callers, [("Cyberware.reds", "SortItem"), ("Pane.reds", "AcceptCyberware")])
+
+    def test_cyberware_view_swap_and_sort(self):
+        swap = body_of("Cyberware.reds", "SSFSwapDataView", "@addMethod(RipperdocInventoryController)")
+        self.assertIn("if IsDefined(current) {", swap)  # idempotent
+        self.assertLess(swap.index("view.SetSource(this.m_backpackItemsDataSource);"),
+                        swap.index("this.m_virtualGrid.SetSource(view);"))
+        sort = body_of("Pane.reds", "ApplyCyberwareSort")
+        busy = sort.index("this.IsBusy()")
+        for call in ("view.EnableSorting()", "view.Sort()", "source.Reset(items)"):
+            self.assertLess(busy, sort.index(call), call)
+        self.assertIn("this.m_applying = true;", sort)
+        self.assertIn("this.m_applying = false;", sort)
+        show = body_of("Cyberware.reds", "ShowArea", "@wrapMethod(RipperdocInventoryController)")
+        self.assertLess(show.index("wrappedMethod(playerItems, vendorItems, area);"), show.index("pane.ApplySort();"))
+        self.assertIn("if !IsDefined(pane) {", show)
+
     def test_nested_level_pass_only_reads(self):
         body = body_of("Journal.reds", "SSFCollectLevels", "@addMethod(VirtualNestedListDataView)")
         for bad in self.FORBIDDEN_IN_DATA_VIEW_HOOKS:
@@ -195,7 +244,8 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Crafting.reds", "CraftingMainLogicController", "Init"),
                                 ("Journal.reds", "questLogGameController", "OnInitialize"),
                                 ("Journal.reds", "CodexGameController", "OnPlayerAttach"),
-                                ("Journal.reds", "ShardsMenuGameController", "OnPlayerAttach")):
+                                ("Journal.reds", "ShardsMenuGameController", "OnPlayerAttach"),
+                                ("Cyberware.reds", "RipperDocGameController", "Init")):
             body = body_of(file, name, f"@wrapMethod({cls})")
             self.assertIn("svc.BeginSetup()", body, f"{cls}.{name}")
             self.assertIn("svc.EndSetup();", body, f"{cls}.{name}")
@@ -205,7 +255,8 @@ class HookReentrancyTests(unittest.TestCase):
                           ("Vendor.reds", "FullscreenVendorGameController"),
                           ("Crafting.reds", "CraftingMainGameController"),
                           ("Journal.reds", "questLogGameController"), ("Journal.reds", "CodexGameController"),
-                          ("Journal.reds", "ShardsMenuGameController")):
+                          ("Journal.reds", "ShardsMenuGameController"),
+                          ("Cyberware.reds", "RipperDocGameController")):
             body = body_of(file, "OnUninitialize", f"@wrapMethod({cls})")
             self.assertLess(body.index("svc.DetachOwner(this, false);"), body.index("return wrappedMethod();"), cls)
 
@@ -215,9 +266,19 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Crafting.reds", "CraftingMainLogicController", "OnHoldSelectedItem"),
                                 ("Journal.reds", "questLogGameController", "OnReleaseInput"),
                                 ("Journal.reds", "SimpleQuestListItemController", "OnPress"),
-                                ("Journal.reds", "ShardsMenuGameController", "OnButtonRelease")):
+                                ("Journal.reds", "ShardsMenuGameController", "OnButtonRelease"),
+                                # 0.3.0: cyberware screen
+                                ("Cyberware.reds", "RipperDocGameController", "OnSlotClick"),
+                                ("Cyberware.reds", "RipperDocGameController", "OnPreviewCyberwareClick"),
+                                ("Cyberware.reds", "RipperDocGameController", "OnEquipmentSlotClick"),
+                                ("Cyberware.reds", "RipperDocGameController", "OnReleaseInput"),
+                                ("Cyberware.reds", "RipperDocGameController", "OnBack"),
+                                ("Cyberware.reds", "RipperdocSelectorController", "OnReleaseInput"),
+                                ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayClicked")):
             body = body_of(file, name, f"@wrapMethod({cls})").strip()
-            self.assertRegex(body, r"^if SSFGuard(Pointer|Press)\(", f"{cls}.{name}")
+            self.assertRegex(body, r"^if SSFGuard(Pointer|Press|Item|Hotkey)\(", f"{cls}.{name}")
+            # the guard returns at once; otherwise vanilla (and other mods' wraps) run unchanged
+            self.assertRegex(body, r"(return )?wrappedMethod\(\w*\);\s*$", f"{cls}.{name}")
 
     def test_search_is_not_nested(self):
         body = body_of("Toolbar.reds", "ApplySearch")

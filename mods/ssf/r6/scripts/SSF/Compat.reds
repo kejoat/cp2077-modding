@@ -34,12 +34,16 @@ public func SSFFindExDetected() -> Bool {
 
 // The mod that a screen conflicts with: 1 = Clean Inventory (backpack, vendor,
 // stash), 2 = Find-EX (crafting, journal quests, database, shards), 0 = none.
+// The cyberware chooser has no detected conflict: Cyberware-EX and the
+// project's Cyberpsycho mod change other parts of that screen (README).
 public func SSFConflictOf(kind: SSFViewKind) -> Int32 {
   switch kind {
     case SSFViewKind.Backpack:
     case SSFViewKind.Vendor:
     case SSFViewKind.Stash:
       return SSFCleanInventoryDetected() ? 1 : 0;
+    case SSFViewKind.Cyberware:
+      return 0;
     default:
       return SSFFindExDetected() ? 2 : 0;
   }

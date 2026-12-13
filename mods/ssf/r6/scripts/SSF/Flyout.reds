@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// The Filters panel (DESIGN.md §3.2): three columns of checkboxes (type,
-// quality, state) plus Reset and Close. Groups combine with AND, entries in a
+// The Filters panel (DESIGN.md §3.2): three columns of checkboxes (item
+// lists: type, quality, state; cyberware: quality, state, availability, see
+// SSFFacetLayout) plus Reset and Close. Groups combine with AND, entries in a
 // group with OR; the list filters on every toggle. Mouse: click an entry.
 // Keyboard and pad: the D-pad / arrow keys move the cursor, confirm toggles,
 // back closes (the toolbar turns "back" into its own close). The panel is
@@ -59,11 +60,11 @@ public class SSFFlyoutItem extends IScriptable {
 }
 
 public class SSFFlyout extends inkCustomController {
-  private let m_toolbar: wref<SSFToolbar>;
-  private let m_items: array<ref<SSFFlyoutItem>>;
-  private let m_cursor: Int32;
-  private let m_padNav: Bool;
-  private let m_hovered: Bool;
+  protected let m_toolbar: wref<SSFToolbar>;
+  protected let m_items: array<ref<SSFFlyoutItem>>;
+  protected let m_cursor: Int32;
+  protected let m_padNav: Bool;
+  protected let m_hovered: Bool;
 
   public static func Make(toolbar: ref<SSFToolbar>) -> ref<SSFFlyout> {
     let self: ref<SSFFlyout> = new SSFFlyout();
@@ -97,23 +98,25 @@ public class SSFFlyout extends inkCustomController {
 
     let title: ref<inkText> = this.Place(SSFInk.Text(root, "FILTERS", 52, n"MainColors.Red"), 60.0, 32.0);
     title.BindProperty(n"fontStyle", n"MainColors.HeaderFontWeight");
-    this.Place(SSFInk.Text(root, "Groups combine with AND, entries inside a group with OR.", 30, n"MainColors.PanelRed"), 380.0, 50.0);
-    this.MakeHeader(root, "TYPE", 0);
-    this.MakeHeader(root, "QUALITY", 1);
-    this.MakeHeader(root, "STATE", 2);
+    let pane: ref<SSFPane> = this.m_toolbar.GetPane();
+    this.Place(SSFInk.Text(root, SSFFacetLayout.Hint(pane.id), 30, n"MainColors.PanelRed"), 380.0, 50.0);
+    this.MakeHeader(root, SSFFacetLayout.Header(pane.id, 0), 0);
+    this.MakeHeader(root, SSFFacetLayout.Header(pane.id, 1), 1);
+    this.MakeHeader(root, SSFFacetLayout.Header(pane.id, 2), 2);
 
-    let showAffordable: Bool = Equals(this.m_toolbar.GetPane().id, SSFPaneId.VendorStock);
+    let indices: array<Int32>;
+    let columns: array<Int32>;
+    SSFFacetLayout.Entries(pane.id, pane.vendor, indices, columns);
     let rows: array<Int32>;
     ArrayPush(rows, 0);
     ArrayPush(rows, 0);
     ArrayPush(rows, 0);
+    let n: Int32 = Min(ArraySize(indices), ArraySize(columns));
     let i: Int32 = 0;
-    while i < SSFFacet.Count() {
-      if i != 23 || showAffordable {
-        let col: Int32 = SSFFacet.Column(i);
-        this.MakeItem(root, i, col, rows[col]);
-        rows[col] = rows[col] + 1;
-      }
+    while i < n {
+      let col: Int32 = Max(0, Min(columns[i], 2));
+      this.MakeItem(root, indices[i], col, rows[col]);
+      rows[col] = rows[col] + 1;
       i += 1;
     }
     this.MakeButton(root, -1, 0);
@@ -122,7 +125,7 @@ public class SSFFlyout extends inkCustomController {
     this.Refresh();
   }
 
-  private func Place(t: ref<inkText>, x: Float, y: Float) -> ref<inkText> {
+  protected func Place(t: ref<inkText>, x: Float, y: Float) -> ref<inkText> {
     t.SetAnchor(inkEAnchor.TopLeft);
     t.SetMargin(inkMargin(x, y, 0.0, 0.0));
     return t;
@@ -145,7 +148,7 @@ public class SSFFlyout extends inkCustomController {
   }
 
   // The row's hover / focus highlight: faint red fill and the red cell frame.
-  private func MakeRow(parent: ref<inkCompoundWidget>, item: ref<SSFFlyoutItem>, x: Float, y: Float, w: Float, h: Float) -> ref<inkCanvas> {
+  protected func MakeRow(parent: ref<inkCompoundWidget>, item: ref<SSFFlyoutItem>, x: Float, y: Float, w: Float, h: Float) -> ref<inkCanvas> {
     let canvas: ref<inkCanvas> = new inkCanvas();
     canvas.SetAnchor(inkEAnchor.TopLeft);
     canvas.SetMargin(inkMargin(x, y, 0.0, 0.0));
@@ -327,5 +330,116 @@ public class SSFFlyout extends inkCustomController {
       i += 1;
     }
     return best >= 0 ? best : this.m_cursor;
+  }
+}
+
+// SSF's sort list for panes without a vanilla sort button (the cyberware
+// chooser, 0.3.0): a column of entries under the toolbar's sort button, drawn
+// with the Filters panel's parts. The chosen entry is blue, the others red;
+// hover and pad focus show the row frame. Click, or D-pad / arrows and
+// confirm; back closes it (the toolbar turns "back" into its own close).
+public class SSFSortList extends SSFFlyout {
+  private let m_ids: array<Int32>;
+  private let m_x: Float;
+  private let m_y: Float;
+  private let m_width: Float;
+  private let m_placed: Bool;
+
+  public static func MinWidth() -> Float = 520.0;
+  public static func RowHeight() -> Float = 64.0;
+
+  public static func MakeList(toolbar: ref<SSFToolbar>, ids: array<Int32>, x: Float, y: Float, width: Float, placed: Bool) -> ref<SSFSortList> {
+    let self: ref<SSFSortList> = new SSFSortList();
+    self.m_toolbar = toolbar;
+    self.m_ids = ids;
+    self.m_x = x;
+    self.m_y = y;
+    self.m_width = width;
+    self.m_placed = placed;
+    self.CreateInstance();
+    return self;
+  }
+
+  protected cb func OnCreate() {
+    let n: Int32 = Min(ArraySize(this.m_ids), 32);
+    let root: ref<inkCanvas> = new inkCanvas();
+    root.SetName(n"ssf_sortlist");
+    if this.m_placed {
+      root.SetAnchor(inkEAnchor.TopLeft);
+      root.SetAnchorPoint(Vector2(0.0, 0.0));
+      root.SetMargin(inkMargin(this.m_x, this.m_y, 0.0, 0.0));
+    } else {
+      root.SetAnchor(inkEAnchor.Centered);
+      root.SetAnchorPoint(Vector2(0.5, 0.5));
+    }
+    root.SetSize(Vector2(this.m_width, SSFDropdownMath.ListHeight(n)));
+    root.SetInteractive(true);
+    root.RegisterToCallback(n"OnHoverOver", this, n"OnPanelHoverOver");
+    root.RegisterToCallback(n"OnHoverOut", this, n"OnPanelHoverOut");
+    SSFInk.Image(root, n"bg", n"cell_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.97, SSFInk.CellGrid());
+    SSFInk.Image(root, n"frame", n"cell_fg", n"MainColors.Red", 0.6, SSFInk.CellGrid());
+    let i: Int32 = 0;
+    while i < n {
+      let item: ref<SSFFlyoutItem> = new SSFFlyoutItem();
+      item.flyout = this;
+      item.index = this.m_ids[i];
+      item.column = 0;
+      item.row = i;
+      let y: Float = 5.0 + Cast<Float>(i) * SSFSortList.RowHeight();
+      let canvas: ref<inkCanvas> = this.MakeRow(root, item, 5.0, y, this.m_width - 10.0, SSFSortList.RowHeight() - 4.0);
+      let label: ref<inkText> = SSFInk.Text(canvas, SSFSortIds.CyberwareLabel(this.m_ids[i], false), 34, SSFFlyout.OffColor());
+      label.SetAnchor(inkEAnchor.CenterLeft);
+      label.SetAnchorPoint(Vector2(0.0, 0.5));
+      label.SetMargin(inkMargin(26.0, 0.0, 0.0, 0.0));
+      item.label = label;
+      ArrayPush(this.m_items, item);
+      i += 1;
+    }
+    this.SetRootWidget(root);
+    this.Refresh();
+  }
+
+  public func Refresh() {
+    let current: Int32 = this.m_toolbar.GetPane().query.sortId;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_items) {
+      let item: ref<SSFFlyoutItem> = this.m_items[i];
+      let focused: Bool = item.hovered || (this.m_padNav && i == this.m_cursor);
+      let chosen: Bool = item.index == current;
+      item.label.BindProperty(n"tintColor", chosen ? SSFFlyout.OnColor() : SSFFlyout.OffColor());
+      item.hoverFill.SetOpacity(focused ? 0.1 : 0.0);
+      item.hoverFrame.SetOpacity(focused ? 0.8 : 0.0);
+      i += 1;
+    }
+  }
+
+  public func Activate(item: ref<SSFFlyoutItem>) {
+    let toolbar: ref<SSFToolbar> = this.m_toolbar;
+    if !IsDefined(toolbar) {
+      return;
+    }
+    toolbar.PlaySound(n"Button", n"OnPress");
+    toolbar.PickSort(item.index);
+  }
+
+  public func OnNavigate(evt: ref<inkPointerEvent>) {
+    let n: Int32 = ArraySize(this.m_items);
+    if n == 0 {
+      return;
+    }
+    let moved: Bool = false;
+    if evt.IsAction(n"navigate_down") || evt.IsAction(n"down_button") {
+      this.m_cursor = (this.m_cursor + 1) % n;
+      moved = true;
+    } else if evt.IsAction(n"navigate_up") || evt.IsAction(n"up_button") {
+      this.m_cursor = (this.m_cursor + n - 1) % n;
+      moved = true;
+    } else if this.m_padNav && (evt.IsAction(n"click") || evt.IsAction(n"select")) && !this.IsHovered() {
+      this.Activate(this.m_items[this.m_cursor]);
+    }
+    if moved {
+      this.m_padNav = true;
+      this.Refresh();
+    }
   }
 }

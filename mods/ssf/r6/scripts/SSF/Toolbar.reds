@@ -7,7 +7,9 @@
 // dropdown); Sort is the menu's own vanilla sort button, moved into the
 // toolbar (and put back when the toolbar is removed while the menu stays
 // open); Filters is SSF's button for the filters panel. Text lists (crafting,
-// journal, database, shards) have no Filters button. One toolbar per pane.
+// journal, database, shards) have no Filters button. The cyberware chooser
+// (0.3.0) has no vanilla sort button: the toolbar draws one in the same look
+// and opens SSF's own sort list under it (SSFSortList). One toolbar per pane.
 //
 // Timers (search debounce, count refresh, Esc handling) are ink animations
 // on invisible helper widgets, so they run in paused menus and need no game
@@ -92,6 +94,8 @@ public class SSFPlacement {
   public let index: Int32;
   public let rightMargin: Float;
   public let topMargin: Float;
+  // Insert mode: gap under the toolbar (cyberware chooser)
+  public let bottomMargin: Float;
   public let flyoutHost: wref<inkCompoundWidget>;
   // a vanilla widget whose top margin is changed while the toolbar is there
   public let push: wref<inkWidget>;
@@ -133,6 +137,13 @@ public class SSFToolbar extends inkCustomController {
   private let m_filterLabel: wref<inkText>;
   private let m_filterHovered: Bool;
   private let m_count: wref<inkText>;
+  // SSF's own sort button (panes without a vanilla one, see SSFPane.OwnSort)
+  private let m_ownSort: wref<inkCanvas>;
+  private let m_ownSortFrame: wref<inkImage>;
+  private let m_ownSortLabel: wref<inkText>;
+  private let m_ownSortHovered: Bool;
+  // m_flyout holds the Filters panel or, when this is set, the sort list
+  private let m_flyoutIsSort: Bool;
   private let m_debounceTimer: wref<inkRectangle>;
   private let m_countTimer: wref<inkRectangle>;
   private let m_escapeTimer: wref<inkRectangle>;
@@ -150,7 +161,7 @@ public class SSFToolbar extends inkCustomController {
     self.m_pane = pane;
     self.m_owner = owner;
     self.m_preferred = preferred;
-    self.m_showFilters = pane.IsItemList();
+    self.m_showFilters = pane.HasFilters();
     self.CreateInstance();
     pane.SetToolbar(self);
     return self;
@@ -161,6 +172,7 @@ public class SSFToolbar extends inkCustomController {
   // The equal gap between Search, Sort, Filters and the count.
   public static func Gap() -> Float = 24.0;
   public static func FilterWidth() -> Float = 260.0;
+  public static func OwnSortWidth() -> Float = 380.0;
   public static func CountReserve() -> Float = 150.0;
   public static func MinBoxWidth() -> Float = 250.0;
 
@@ -182,6 +194,11 @@ public class SSFToolbar extends inkCustomController {
     input.Reparent(panel);
     input.RegisterToCallback(n"OnInput", this, n"OnSearchInput");
     this.m_input = input;
+
+    if this.m_pane.OwnSort() {
+      this.m_ownSort = this.MakeSortButton(panel);
+      this.m_ownSort.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+    }
 
     if this.m_showFilters {
       this.m_filterButton = this.MakeFilterButton(panel);
@@ -208,6 +225,7 @@ public class SSFToolbar extends inkCustomController {
 
     this.SetRootWidget(panel);
     this.UpdateFilterLabel();
+    this.UpdateSortLabel();
   }
 
   private func MakeTimerWidget(parent: ref<inkCompoundWidget>, name: CName) -> wref<inkRectangle> {
@@ -247,6 +265,69 @@ public class SSFToolbar extends inkCustomController {
     button.RegisterToCallback(n"OnHoverOut", this, n"OnFilterButtonHoverOut");
     button.Reparent(parent, -1);
     return button;
+  }
+
+  // SSF's sort button: the vanilla sort button's size class and parts, the
+  // chosen sort as its label.
+  private func MakeSortButton(parent: ref<inkCompoundWidget>) -> wref<inkCanvas> {
+    let button: ref<inkCanvas> = new inkCanvas();
+    button.SetName(n"ssf_sort");
+    button.SetSize(Vector2(SSFToolbar.OwnSortWidth(), 74.0));
+    button.SetVAlign(inkEVerticalAlign.Center);
+    button.SetInteractive(true);
+    SSFInk.Image(button, n"bg", n"sorting_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.61, SSFInk.SortGrid());
+    this.m_ownSortFrame = SSFInk.Image(button, n"frame", n"sorting_fg", n"MainColors.Fullscreen_SecondaryBackground4", 1.0, SSFInk.SortGrid());
+    let label: ref<inkText> = new inkText();
+    label.SetName(n"label");
+    label.SetFontFamily(SSFToolbar.Font());
+    label.SetFontStyle(n"Medium");
+    label.SetFontSize(34);
+    label.SetLetterCase(textLetterCase.UpperCase);
+    label.SetAnchor(inkEAnchor.CenterLeft);
+    label.SetAnchorPoint(Vector2(0.0, 0.5));
+    label.SetMargin(inkMargin(30.0, 0.0, 0.0, 0.0));
+    label.SetFitToContent(true);
+    label.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+    label.BindProperty(n"tintColor", n"MainColors.Red");
+    label.Reparent(button, -1);
+    this.m_ownSortLabel = label;
+    button.RegisterToCallback(n"OnRelease", this, n"OnSortButtonRelease");
+    button.RegisterToCallback(n"OnHoverOver", this, n"OnSortButtonHoverOver");
+    button.RegisterToCallback(n"OnHoverOut", this, n"OnSortButtonHoverOut");
+    button.Reparent(parent, -1);
+    return button;
+  }
+
+  public func UpdateSortLabel() {
+    if IsDefined(this.m_ownSortLabel) {
+      this.m_ownSortLabel.SetText(SSFSortIds.CyberwareLabel(this.m_pane.query.sortId, true));
+    }
+  }
+
+  protected cb func OnSortButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
+    if evt.IsAction(n"click") {
+      this.PlaySound(n"Button", n"OnPress");
+      this.ToggleSortList();
+      evt.Handle();
+    }
+    return false;
+  }
+
+  protected cb func OnSortButtonHoverOver(evt: ref<inkPointerEvent>) -> Bool {
+    this.m_ownSortHovered = true;
+    this.OnHovered();
+    if IsDefined(this.m_ownSortFrame) {
+      this.m_ownSortFrame.BindProperty(n"tintColor", n"MainColors.Red");
+    }
+    return false;
+  }
+
+  protected cb func OnSortButtonHoverOut(evt: ref<inkPointerEvent>) -> Bool {
+    this.m_ownSortHovered = false;
+    if IsDefined(this.m_ownSortFrame) {
+      this.m_ownSortFrame.BindProperty(n"tintColor", n"MainColors.Fullscreen_SecondaryBackground4");
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ sort button
@@ -310,6 +391,9 @@ public class SSFToolbar extends inkCustomController {
     if IsDefined(this.m_sort) {
       others += this.m_sort.GetWidth() + SSFToolbar.Gap();
     }
+    if IsDefined(this.m_ownSort) {
+      others += SSFToolbar.OwnSortWidth() + SSFToolbar.Gap();
+    }
     if this.m_showFilters {
       others += SSFToolbar.FilterWidth() + SSFToolbar.Gap();
     }
@@ -336,7 +420,7 @@ public class SSFToolbar extends inkCustomController {
         panel.SetMargin(inkMargin(SSFToolbar.Gap(), place.topMargin, 0.0, 0.0));
         break;
       case SSFPlace.Insert:
-        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0));
+        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, place.bottomMargin));
         if place.index >= 0 {
           parent.ReorderChild(panel, place.index);
         }
@@ -428,6 +512,19 @@ public class SSFToolbar extends inkCustomController {
     return this.m_pane;
   }
 
+  // Shows or hides the whole toolbar while it stays attached (cyberware: only
+  // while the chooser is open). Hiding ends typing and closes the panels.
+  public func SetShown(on: Bool) {
+    let root: wref<inkWidget> = this.GetRootWidget();
+    if IsDefined(root) {
+      root.SetVisible(on);
+    }
+    if !on {
+      this.CloseFlyout();
+      this.EndTyping();
+    }
+  }
+
   // False while the toolbar's tab or screen part is hidden (crafting tabs).
   public func IsShown() -> Bool {
     return this.m_attached && SSFLayout.IsShown(this.GetRootWidget());
@@ -475,7 +572,7 @@ public class SSFToolbar extends inkCustomController {
     if this.IsTyping() && !this.m_input.IsHovered() {
       this.EndTyping();
     }
-    if IsDefined(this.m_flyout) && !this.m_filterHovered && !this.m_flyout.IsHovered() {
+    if IsDefined(this.m_flyout) && !this.m_filterHovered && !this.m_ownSortHovered && !this.m_flyout.IsHovered() {
       this.CloseFlyout();
     }
   }
@@ -644,10 +741,56 @@ public class SSFToolbar extends inkCustomController {
 
   public func ToggleFlyout() {
     if IsDefined(this.m_flyout) {
+      let wasSort: Bool = this.m_flyoutIsSort;
       this.CloseFlyout();
+      if wasSort {
+        this.OpenFlyout();
+      }
     } else {
       this.OpenFlyout();
     }
+  }
+
+  public func ToggleSortList() {
+    if IsDefined(this.m_flyout) {
+      let wasSort: Bool = this.m_flyoutIsSort;
+      this.CloseFlyout();
+      if !wasSort {
+        this.OpenSortList();
+      }
+    } else {
+      this.OpenSortList();
+    }
+  }
+
+  // SSF's sort list, directly under its button (above it near the screen
+  // bottom), at least as wide as the button. Centred on the menu if the
+  // button position is not known yet.
+  public func OpenSortList() {
+    let button: wref<inkCanvas> = this.m_ownSort;
+    if IsDefined(this.m_flyout) || !IsDefined(this.m_flyoutHost) || !IsDefined(button) {
+      return;
+    }
+    this.EndTyping();
+    let ids: array<Int32> = SSFSortIds.CyberwareOrdered();
+    let found: Bool;
+    let pos: Vector2 = SSFLayout.Offset(button, this.m_flyoutHost, found);
+    let listH: Float = SSFDropdownMath.ListHeight(ArraySize(ids));
+    let top: Float = SSFDropdownMath.ListTop(pos.Y, button.GetHeight(), listH);
+    let list: ref<SSFSortList> = SSFSortList.MakeList(this, ids, pos.X, top, MaxF(button.GetWidth(), SSFSortList.MinWidth()), found);
+    list.Reparent(this.m_flyoutHost, this.m_owner);
+    this.m_flyout = list;
+    this.m_flyoutIsSort = true;
+    SSFService.Get().SetFlyout(this, true);
+    SSFDebug("sort list opened (" + SSFPanes.Label(this.m_pane.id) + (found ? "" : ", position unknown: centred") + ")");
+  }
+
+  // A sort list entry was chosen (0 = the game's order).
+  public func PickSort(id: Int32) {
+    this.m_pane.SetSortId(id, true);
+    this.m_pane.ApplySort();
+    this.UpdateSortLabel();
+    this.CloseFlyout();
   }
 
   public func OpenFlyout() {
@@ -658,6 +801,7 @@ public class SSFToolbar extends inkCustomController {
     let flyout: ref<SSFFlyout> = SSFFlyout.Make(this);
     flyout.Reparent(this.m_flyoutHost, this.m_owner);
     this.m_flyout = flyout;
+    this.m_flyoutIsSort = false;
     SSFService.Get().SetFlyout(this, true);
     SSFDebug("filters opened (" + SSFPanes.Label(this.m_pane.id) + ")");
   }
@@ -672,8 +816,10 @@ public class SSFToolbar extends inkCustomController {
       host.RemoveChild(root);
     }
     this.m_flyout = null;
+    this.m_flyoutIsSort = false;
     SSFService.Get().SetFlyout(this, false);
     this.UpdateFilterLabel();
+    this.UpdateSortLabel();
   }
 
   public func ToggleFacet(index: Int32) {
