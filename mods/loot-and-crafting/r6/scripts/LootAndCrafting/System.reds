@@ -53,6 +53,18 @@ public class LACPersistCallback extends DelayCallback {
   }
 }
 
+// One-shot apply after a change of this mod's own settings (issue #23): the
+// listener only marks it, the work runs here.
+public class LACApplyCallback extends DelayCallback {
+  public let system: wref<LACSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.ApplyChangedSettings();
+    }
+  }
+}
+
 public class LACScanCallback extends DelayCallback {
   public let system: wref<LACSystem>;
 
@@ -76,6 +88,10 @@ public class LACSystem extends ScriptableSystem {
   private let m_queue: array<ref<LACPending>>;
   private let m_flushPending: Bool;
   private let m_scanPending: Bool;
+  // Issue #23: last seen values of this mod's own settings, and the one-shot
+  // apply that follows a change.
+  private let m_lastSnapshot: String;
+  private let m_applyPending: Bool;
   private let m_otherScrapper: Bool;
   private let m_c5: ref<LACC5Map>;
   private let m_boosts: ref<LACBoostFixes>;
@@ -102,10 +118,11 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.0 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.1 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
+    this.m_lastSnapshot = this.m_settings.Snapshot();
   }
 
   public func OnDetach() {
@@ -138,8 +155,32 @@ public class LACSystem extends ScriptableSystem {
     LACDebug(this.m_settings, msg);
   }
 
-  // Mod Settings calls this after any settings page was applied.
+  // Mod Settings calls this synchronously for every mod's save, so it only
+  // compares the snapshot of our own values. Nothing of ours changed: return.
+  // Otherwise the work runs in a one-shot callback, never in here (issue #23).
   public cb func OnModSettingsChange() -> Void {
+    let now: String = this.GetSettings().Snapshot();
+    if !LACSnapshotChanged(this.m_lastSnapshot, now) {
+      this.Debug("settings saved, none of ours changed: skipped");
+      return;
+    }
+    this.m_lastSnapshot = now;
+    this.Debug("settings changed: applying next tick");
+    if this.m_applyPending {
+      return;
+    }
+    let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(delays) {
+      return;
+    }
+    this.m_applyPending = true;
+    let cb: ref<LACApplyCallback> = new LACApplyCallback();
+    cb.system = this;
+    delays.DelayCallback(cb, 0.1, false);
+  }
+
+  public func ApplyChangedSettings() {
+    this.m_applyPending = false;
     this.ApplyTweakValues();
     let player: ref<PlayerPuppet> = GetPlayer(this.GetGameInstance());
     if IsDefined(player) {

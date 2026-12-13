@@ -498,6 +498,80 @@ public class LACSettings {
     return s;
   }
 
+  // One string of every value that the apply work reads (issue #23). Mod
+  // Settings calls the listener for any mod's save; the listener only compares
+  // this with the last one seen. Not part of it: hideLowerRecipes (display
+  // only, flipped in memory by the crafting screen button; no apply work).
+  public func Snapshot() -> String {
+    let r: String = "";
+    r += BoolToString(this.noBrokenLoot) + ",";
+    r += BoolToString(this.noConsumableLoot) + ",";
+    r += BoolToString(this.noModLoot) + ",";
+    r += BoolToString(this.noComponentLoot) + ",";
+    r += BoolToString(this.vendorNoGrenades) + ",";
+    r += BoolToString(this.vendorNoHealthItems) + ",";
+    r += BoolToString(this.vendorNoQuickhackComponents) + ",";
+    r += BoolToString(this.vendorNoItemComponents) + ",";
+    r += BoolToString(this.vendorModRecipes) + ",";
+    r += BoolToString(this.upgradeOnlyCrafted) + ",";
+    r += BoolToString(this.lootTierCap) + ",";
+    r += BoolToString(this.quickhackRecipes) + ",";
+    r += BoolToString(this.quickhackChain) + ",";
+    r += BoolToString(this.netrunnerComponents) + ",";
+    r += IntToString(this.scrapYield) + ",";
+    r += BoolToString(this.eddyCosts) + ",";
+    r += IntToString(this.craftFeeBase) + ",";
+    r += IntToString(this.upgradeFeeBase) + ",";
+    r += IntToString(this.feeMultiplier) + ",";
+    r += BoolToString(this.priceScaling) + ",";
+    r += IntToString(this.sellCommon) + ",";
+    r += IntToString(this.sellUncommon) + ",";
+    r += IntToString(this.sellRare) + ",";
+    r += IntToString(this.sellEpic) + ",";
+    r += IntToString(this.sellLegendary) + ",";
+    r += BoolToString(this.priceWeapons) + ",";
+    r += BoolToString(this.priceClothing) + ",";
+    r += BoolToString(this.priceMods) + ",";
+    r += BoolToString(this.priceCyberware) + ",";
+    r += BoolToString(this.priceQuickhacks) + ",";
+    r += IntToString(EnumInt(this.maxRanged)) + ",";
+    r += IntToString(EnumInt(this.maxMelee)) + ",";
+    r += IntToString(EnumInt(this.maxClothing)) + ",";
+    r += IntToString(EnumInt(this.maxWeaponMods)) + ",";
+    r += IntToString(EnumInt(this.maxCyberMods)) + ",";
+    r += IntToString(EnumInt(this.maxQuickhacks)) + ",";
+    r += IntToString(EnumInt(this.maxFood)) + ",";
+    r += IntToString(EnumInt(this.maxJunk)) + ",";
+    r += IntToString(EnumInt(this.maxCyberware)) + ",";
+    r += BoolToString(this.onlyLooted) + ",";
+    r += BoolToString(this.logScrapped) + ",";
+    r += BoolToString(this.spareMods) + ",";
+    r += BoolToString(this.modRemovalRules) + ",";
+    r += BoolToString(this.modChainCost) + ",";
+    r += IntToString(this.modChainPieces) + ",";
+    r += IntToString(this.modChainComponents) + ",";
+    r += BoolToString(this.unequipMods) + ",";
+    r += IntToString(EnumInt(this.LootAndCraftingUnequipModKey)) + ",";
+    r += BoolToString(this.showHideButton) + ",";
+    r += BoolToString(this.collapseSameTier) + ",";
+    r += BoolToString(this.learnRecipesByScrapping) + ",";
+    r += BoolToString(this.fillTierGaps) + ",";
+    r += BoolToString(this.learnInstalledParts) + ",";
+    r += BoolToString(this.recipesOnlyByScrapping) + ",";
+    r += BoolToString(this.fixRandomRecipeCost) + ",";
+    r += BoolToString(this.neutralRecipeIcons) + ",";
+    r += BoolToString(this.swapQuestPing) + ",";
+    r += BoolToString(this.swapCoronation) + ",";
+    r += BoolToString(this.untagDyingNight) + ",";
+    r += BoolToString(this.untagNomadNova) + ",";
+    r += BoolToString(this.cleanStrayBoosted) + ",";
+    r += BoolToString(this.fixMissingBoosts) + ",";
+    r += BoolToString(this.fixKineticLegendary) + ",";
+    r += BoolToString(this.fixRaraAvisTooltip) + ",";
+    r += BoolToString(this.debugLog) + ",";
+    return r;
+  }
+
   public func Release() {
     LACUnregisterSettings(this);
   }

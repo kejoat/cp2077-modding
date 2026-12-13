@@ -795,6 +795,55 @@ class Progression040(unittest.TestCase):
         # the scrap yield scales only crafting components
         self.assertIn("gamedataItemType.Gen_CraftingMaterial", scrap)
 
+    def test_snapshot_changed(self):
+        self.assertFalse(R.snapshot_changed("true,5,", "true,5,"))
+        self.assertTrue(R.snapshot_changed("true,5,", "true,10,"))
+        self.assertTrue(R.snapshot_changed("", "true,5,"))
+
+    def test_snapshot_covers_every_setting_once(self):
+        text = read_script("Settings.reds")
+        fields = re.findall(r"^\s*public let (\w+):", text, re.M)
+        self.assertGreater(len(fields), 50)
+        body = text[text.index("public func Snapshot() -> String"):]
+        body = body[:body.index("\n  }\n")]
+        for field in fields:
+            n = len(re.findall(r"this\." + field + r"\b", body))
+            # hideLowerRecipes is display only (flipped in memory by the crafting button)
+            self.assertEqual(n, 0 if field == "hideLowerRecipes" else 1, field)
+
+    def test_listener_only_compares_and_defers(self):
+        system = read_script("System.reds")
+        cb = system[system.index("public cb func OnModSettingsChange"):]
+        cb = cb[:cb.index("\n  }\n")]
+        self.assertIn("LACSnapshotChanged", cb)
+        self.assertIn("DelayCallback", cb)
+        for work in ("ApplyTweakValues", "LACApplyQuestTags", "ScheduleScan", "AcceptChanges"):
+            self.assertNotIn(work, cb)
+
+    def test_listener_model(self):
+        """Another mod's save: no work. Our value changed: one deferred apply, even for two saves in a row."""
+        state = {"last": "a", "pending": False, "applied": 0}
+
+        def listener(now):
+            if not R.snapshot_changed(state["last"], now):
+                return
+            state["last"] = now
+            state["pending"] = True
+
+        def tick():
+            if state["pending"]:
+                state["pending"] = False
+                state["applied"] += 1
+
+        listener("a")
+        tick()
+        self.assertEqual(state["applied"], 0)
+        listener("b")
+        listener("c")
+        self.assertEqual(state["applied"], 0)  # nothing runs inside the listener
+        tick()
+        self.assertEqual(state["applied"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

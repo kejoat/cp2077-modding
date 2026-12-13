@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.4.1 (unreleased)
+
+Settings saves of other mods (issue #23). Compile-checked; not yet tested in the game.
+
+- Mod Settings calls every mod's listener whenever any mod saves, and the mod used to redo its full apply work (loot,
+  prices, boosts, quest tags, session scan) each time. The listener now only compares a snapshot of this mod's own
+  values and returns at once when none changed. When one did, the work runs in a one-shot callback 0.1 s later,
+  never inside the listener. "Hide lower-quality recipes" is not part of the snapshot (display only; the crafting
+  screen button flips it in memory), so its deferred save no longer triggers the apply work either. No other change.
+- Session start line says `loaded v0.4.1`.
+
 ## 0.4.0 (unreleased)
 
 Progression package (owner decisions of 2026-12-13, issue #12; analysis and the obtainability check in RECIPES.md,

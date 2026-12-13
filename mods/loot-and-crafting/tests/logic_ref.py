@@ -579,3 +579,8 @@ def blocks_replace(rules_on: bool, occupied: bool, weapon_part: bool, part_iconi
 def learns_installed_parts(learn_on: bool, parts_on: bool, weapon: bool) -> bool:
     """LACLearnsInstalledParts (item 4)."""
     return learn_on and parts_on and weapon
+
+
+def snapshot_changed(last: str, now: str) -> bool:
+    """LACSnapshotChanged (issue #23): the Mod Settings listener acts only when this mod's own values changed."""
+    return last != now

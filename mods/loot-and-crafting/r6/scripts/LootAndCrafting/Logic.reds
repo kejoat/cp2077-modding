@@ -471,6 +471,12 @@ public func LACPersistStepFor(dirty: Bool, menuOpen: Bool, busy: Bool) -> LACPer
   return LACPersistStep.Write;
 }
 
+// Issue #23: did any of this mod's own settings change since the last
+// snapshot? Mod Settings notifies every listener for any mod's save.
+public func LACSnapshotChanged(last: String, now: String) -> Bool {
+  return NotEquals(last, now);
+}
+
 // Neutral item icon on a recipe tile: only the crafting list's recipe tiles
 // (display context Crafting with recipe data), never the backpack or stash.
 public func LACNeutralIconApplies(option: Bool, craftingContext: Bool, hasRecipe: Bool) -> Bool {
