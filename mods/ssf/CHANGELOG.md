@@ -11,6 +11,9 @@ sat right on the box's frame. Compile-checked (redscript 0.5.32 and 1.0.5) and u
   the list's scroll bar; 760 when a measure looks wrong. The measured values are in the debug log.
 - The counter stays right of the box with its normal gap. The old "counter left" option only moved its margin, so it
   ended up on the box's frame.
+- With "Search descriptions too" the yellow effect text of weapons (for example the iconic "Crafted for perfect
+  balance ...") is searched as well, in upgrades, crafting, backpack, vendor, stash and the item chooser. The game keeps
+  it apart from the description (`WeaponItem_Record.GameplayDescription`). Owner report.
 
 ## 0.4.3 (unreleased)
 

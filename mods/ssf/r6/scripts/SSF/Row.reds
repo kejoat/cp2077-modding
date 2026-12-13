@@ -108,7 +108,8 @@ public abstract class SSFRowBuilder {
     row.name = UTF8StrLower(item.GetName());
     row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()));
     if IsDefined(pane) && pane.searchDescriptions {
-      let desc: String = item.GetDescription();
+      let desc: String = SSFTextRows.WithGameplay(item.GetDescription(),
+        SSFTextRows.Gameplay(RPGManager.GetItemRecord(item.GetID())));
       if StrLen(desc) > 0 {
         row.search = row.search + "\n" + UTF8StrLower(desc);
       }
@@ -159,7 +160,8 @@ public abstract class SSFRowBuilder {
     row.name = UTF8StrLower(SSFTextRows.Loc(InventoryItemData.GetName(w.ItemData)));
     row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(id));
     if IsDefined(pane) && pane.searchDescriptions {
-      let desc: String = SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData));
+      let desc: String = SSFTextRows.WithGameplay(SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData)),
+        SSFTextRows.Gameplay(RPGManager.GetItemRecord(id)));
       if StrLen(desc) > 0 {
         row.search = row.search + "\n" + UTF8StrLower(StrLeft(desc, SSFTextRows.MaxDescription()));
       }

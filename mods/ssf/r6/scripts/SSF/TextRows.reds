@@ -45,12 +45,35 @@ public abstract class SSFTextRows {
     return out;
   }
 
+  // The yellow effect text of a weapon (iconics: "Crafted for perfect
+  // balance ..."), kept apart from the description by the game (0.4.4).
+  public static func Gameplay(record: wref<Item_Record>) -> String {
+    let weapon: wref<WeaponItem_Record> = record as WeaponItem_Record;
+    if !IsDefined(weapon) {
+      return "";
+    }
+    return SSFTextRows.Loc(LocKeyToString(weapon.GameplayDescription()));
+  }
+
+  // Description plus the yellow effect text, for "Search descriptions too".
+  public static func WithGameplay(description: String, gameplay: String) -> String {
+    if StrLen(gameplay) == 0 {
+      return description;
+    }
+    if StrLen(description) == 0 {
+      return gameplay;
+    }
+    return gameplay + "\n" + description;
+  }
+
   public static func Crafting(item: ref<IScriptable>, pane: ref<SSFPane>) -> String {
     let withDescription: Bool = IsDefined(pane) && pane.searchDescriptions;
     let recipe: ref<RecipeData> = item as RecipeData;
     if IsDefined(recipe) {
       if !recipe.ssf_ready {
-        recipe.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(recipe.label, recipe.id), SSFTextRows.Loc(recipe.description), withDescription);
+        let recipeText: String = withDescription
+          ? SSFTextRows.WithGameplay(SSFTextRows.Loc(recipe.description), SSFTextRows.Gameplay(recipe.id)) : "";
+        recipe.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(recipe.label, recipe.id), recipeText, withDescription);
         recipe.ssf_ready = true;
       }
       return recipe.ssf_search;
@@ -59,8 +82,9 @@ public abstract class SSFTextRows {
     if IsDefined(upgrade) {
       if !upgrade.ssf_ready {
         let name: String = SSFTextRows.Loc(InventoryItemData.GetName(upgrade.inventoryItem));
-        let description: String = withDescription ? SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)) : "";
         let record: wref<Item_Record> = RPGManager.GetItemRecord(InventoryItemData.GetID(upgrade.inventoryItem));
+        let description: String = withDescription
+          ? SSFTextRows.WithGameplay(SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)), SSFTextRows.Gameplay(record)) : "";
         upgrade.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(name, record), description, withDescription);
         upgrade.ssf_ready = true;
       }

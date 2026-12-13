@@ -1217,6 +1217,15 @@ class ToolbarStableTests(unittest.TestCase):
         tb = read_script("Toolbar.reds")
         self.assertIn("return inkMargin(0.0, -(rowHeight + h) * 0.5, right, (rowHeight - h) * 0.5);", tb)
 
+    def test_yellow_weapon_text_is_searched_with_descriptions(self):
+        # 0.4.4 owner report: the yellow effect text (WeaponItem_Record.GameplayDescription) was not searched
+        text = read_script("TextRows.reds")
+        row = read_script("Row.reds")
+        self.assertIn("return SSFTextRows.Loc(LocKeyToString(weapon.GameplayDescription()));", text)
+        self.assertIn("SSFTextRows.Gameplay(recipe.id)", text)
+        self.assertIn("SSFTextRows.Gameplay(record)", text)
+        self.assertEqual(row.count("SSFTextRows.Gameplay(RPGManager.GetItemRecord("), 2)
+
     def test_quest_toolbar_clears_the_tab_hints(self):
         # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
         def max_width(bar_right, tabs_right, fallback=760.0, gap=24.0):
