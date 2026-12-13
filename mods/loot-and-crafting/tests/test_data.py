@@ -10,6 +10,7 @@ without it they are skipped. Run from the repository root:
 
 from __future__ import annotations
 
+import collections
 import os
 import re
 import sys
@@ -494,62 +495,45 @@ class GameData(unittest.TestCase):
         self.assertEqual(self._kept(frags), frags)
 
 
-    # -- learn recipes by scrapping (0.2.2) -----------------------------------------------
+    # -- learn recipes by scrapping (0.2.2, list rule 0.2.4) + the recipe review (RECIPES.md) ------------------
 
-    def _quality_value(self, r):
-        return self.db.resolve(r["quality"]).get("value", -1) if r.get("quality") else -1
+    _review_cache = None
 
-    def _weapon_recipe_targets(self):
-        """The rule of RecipeTargets.reds: craftable, fixed quality, weapon type, not iconic, no pure copy,
-        no progression-build preset."""
-        out = []
-        for name in sorted(self.db.raw):
-            if not name.startswith("Items.") or "progression_builds" in self.db.raw[name][2]:
-                continue
-            r = self.db.resolve(name)
-            if not r.get("CraftingData") or not (r.get("itemType") or "").startswith("ItemType.Wea_"):
-                continue
-            if "IconicWeapon" in (r.get("tags") or []) or self._quality_value(r) < 0:
-                continue
-            base = self.db.base_of(name)
-            if base and not self._own_fields(name):
-                rb = self.db.resolve(base)
-                if (rb.get("CraftingData") and rb.get("displayName") == r.get("displayName")
-                        and self._quality_value(rb) == self._quality_value(r)):
-                    continue  # a pure copy
-            out.append(name)
-        return out
+    @classmethod
+    def review(cls):
+        """tools/recipe_review.py on the installed game: (Data, rows, by_target, table, learnable list)."""
+        if GameData._review_cache is None:
+            tools = os.path.join(MOD, "tools")
+            if tools not in sys.path:
+                sys.path.insert(0, tools)
+            import recipe_review as RR
+            d, rows, by_target, table = RR.compute(GAME)
+            GameData._review_cache = (RR, d, rows, by_target, table, RR.learnable_targets(d, table))
+        return GameData._review_cache
 
-    def test_weapon_recipe_targets_match_game_data(self):
-        text = script_texts()["RecipeTargets.reds"]
-        listed = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text)
+    def _learn(self, name, tier=2):
+        RR, d, _rows, _bt, _table, learnable = self.review()
+        t = RR.lac_learn_target(d, "Items." + name, tier, learnable)
+        return t.split(".", 1)[1] if t else None
+
+    def test_learnable_targets_match_game_data(self):
+        RR, d, _rows, _bt, table, learnable = self.review()
+        listed = re.findall(r'ArrayPush\(a, t"([^"]+)"\);', script_texts()["RecipeTargets.reds"])
         self.assertEqual(len(listed), len(set(listed)))
-        self.assertEqual(sorted(listed), self._weapon_recipe_targets())
+        self.assertEqual(listed, learnable)  # regenerate: tools/recipe_review.py --write-targets
+        byt = {r["target"]: r for r in table}
+        for t in listed:
+            self.assertEqual(byt[t]["obtainable"], "new-game", t)
+            self.assertIn(byt[t]["category"], ("weapon", "weapon mod", "attachment", "quickhack"), t)
+            self.assertGreaterEqual(d.qvalue(t), 0, t)
+        cats = collections.Counter(byt[t]["category"] for t in listed)
+        self.assertEqual(cats, {"weapon": 328, "weapon mod": 128, "quickhack": 73, "attachment": 7})
 
-    def _learn(self, name, tier=None):
-        """Mirror of LACLearnFromScrap's target choice (without the craft book)."""
-        import logic_ref as R
-        full = "Items." + name
-        r = self.db.resolve(full)
-        tags = r.get("tags") or []
-        guarded = any(t in tags for t in ("Quest", "UnequipBlocked", "IconicWeapon", "DeprecatedIconic",
-                                          "CraftingPart"))
-        itype = (r.get("itemType") or "").replace("ItemType.", "")
-        pkg = r.get("CraftingData")
-        own = bool(pkg) and bool((pkg if isinstance(pkg, dict) else self.db.resolve(pkg)).get("craftingRecipe"))
-        src = R.learn_source(guarded, R.recipe_exempt(itype, False), r.get("itemCategory") == "ItemCategory.Cyberware",
-                             own, self._quality_value(r), itype.startswith("Wea_"))
-        if src == R.LEARN_OWN:
-            return name
-        if src == R.LEARN_FAMILY:
-            rank = R.learn_rank(tier)
-            text = script_texts()["RecipeTargets.reds"]
-            for t in re.findall(r'ArrayPush\(a, t"([^"]+)"\);', text):
-                rt = self.db.resolve(t)
-                if (rt.get("displayName"), rt.get("itemType"), self._quality_value(rt)) == \
-                        (r.get("displayName"), r.get("itemType"), rank):
-                    return t.split(".", 1)[1]
-        return None
+    def test_learnable_weapon_keys_are_unique(self):
+        _RR, d, _rows, _bt, _table, learnable = self.review()
+        keys = collections.Counter((d.r(t).get("displayName"), d.item_type(t), d.qvalue(t))
+                                   for t in learnable if d.item_type(t).startswith("Wea_"))
+        self.assertEqual([k for k, n in keys.items() if n > 1], [])
 
     def test_learn_targets(self):
         self.assertEqual(self._learn("Preset_Copperhead_Default", 2), "Craftable_Rare_Copperhead")
@@ -559,6 +543,7 @@ class GameData(unittest.TestCase):
         self.assertEqual(self._learn("EMPOverloadLvl2Program"), "EMPOverloadLvl2Program")
         self.assertEqual(self._learn("EMPOverloadLvl4PlusPlusProgram"), "EMPOverloadLvl4PlusPlusProgram")
         self.assertEqual(self._learn("w_silencer_01_Craftable"), "w_silencer_01_Craftable")
+        self.assertEqual(self._learn("Preset_Overture_Legendary", 4), "Preset_Overture_Legendary")
         # nothing for: loot attachments without a recipe, components, iconics, the quest Ping,
         # cyberware, grenades, a weapon without craftable records
         for name in ("w_silencer_01", "UncommonMaterial1", "QuickHackRareMaterial1", "Preset_Overture_Kerry",
@@ -566,17 +551,99 @@ class GameData(unittest.TestCase):
                      "GrenadeFragRegular", "Preset_HMG_Default"):
             self.assertIsNone(self._learn(name, 2), name)
 
+    def test_learn_never_teaches_unobtainable_recipes(self):
+        # 0.2.4 regression: 0.2.3 taught any record with crafting data and a fixed quality.
+        # Common quickhacks: their recipes are debug-only or deprecated in 2.51
+        for name in ("PingProgram", "BlindProgram", "EMPOverloadProgram", "OverheatProgram", "WhistleLvl0Program"):
+            self.assertIsNone(self._learn(name), name)
+        # knuckles have crafting data but no recipe source
+        for name in ("Preset_Knuckles_Default", "Preset_Knuckles_Golden", "Preset_Knuckles_Military1"):
+            self.assertIsNone(self._learn(name, 0), name)
+        # Common Metel / Warden: the recipe items exist but nothing hands them out; Uncommon does
+        self.assertIsNone(self._learn("Preset_Metel_Default", 0))
+        self.assertIsNone(self._learn("Preset_Warden_Default", 0))
+        self.assertEqual(self._learn("Preset_Metel_Default", 1), "Craftable_Uncommon_Metel")
+        # quest-only recipes (Chimera mods from the Chimera core)
+        self.assertIsNone(self._learn("ChimeraPowerMod"))
+        # crafted pure copies map to the real recipe of the same weapon and tier
+        self.assertEqual(self._learn("Craftable_Rare_Butchers_Knife", 2), "Craftable_Rare_Knife")
+        self.assertEqual(self._learn("Craftable_Epic_Pipe_Wrench", 3), "Craftable_Epic_Tire_Iron")
+        self.assertEqual(self._learn("Proficiency_Craftable_Legendary_Katana", 4), "Craftable_Legendary_Katana")
+        self.assertEqual(self._learn("Proficiency_Craftable_Epic_Sor22", 3), "Craftable_Epic_Sor22")
+
     def test_most_loot_weapons_have_recipes(self):
+        RR, d, _rows, _bt, _table, learnable = self.review()
         found = total = 0
-        for name in self.db.raw:
+        for name in d.db.raw:
             if not name.startswith("Items.Preset_"):
                 continue
-            r = self.db.resolve(name)
+            r = d.r(name)
             if (r.get("itemType") or "").startswith("ItemType.Wea_") and r.get("quality") == "Quality.Random" \
                     and "IconicWeapon" not in (r.get("tags") or []):
                 total += 1
-                found += self._learn(name.split(".", 1)[1], 2) is not None
+                found += RR.lac_learn_target(d, name, 2, learnable) is not None
         self.assertGreater(found / total, 0.9)
+
+    # -- recipe review facts (RECIPES.md) ---------------------------------------------------------------------
+
+    def test_recipes_csv_is_current(self):
+        RR, _d, _rows, _bt, table, learnable = self.review()
+        path = os.path.join(MOD, "data", "recipes.csv")
+        import csv
+        with open(path, encoding="utf-8", newline="") as f:
+            committed = list(csv.DictReader(f))
+        learn = set(learnable)
+        cols = [c for c in RR.COLUMNS if c not in ("name", "learn_by_scrap")]
+        self.assertEqual([[r.get(c, "") for c in cols] for r in committed],
+                         [[str(r.get(c, "")) for c in cols] for r in table])
+        self.assertEqual({r["target"] for r in committed if r["learn_by_scrap"]}, learn)
+
+    def test_no_common_quickhack_recipe_is_obtainable(self):
+        _RR, _d, _rows, _bt, table, _l = self.review()
+        qh = {r["target"]: r for r in table if r["category"] == "quickhack" and r["obtainable"] == "new-game"}
+        self.assertEqual(len(qh), 73)
+        self.assertNotIn("Tier 1", {r["rank"] for r in qh.values()})
+        # Ping: Rare, Legendary, Legendary++ only (Epic PingLvl3Program is deprecated)
+        self.assertEqual(sorted(t for t in qh if "Ping" in t),
+                         ["Items.PingLvl2Program", "Items.PingLvl4PlusPlusProgram", "Items.PingLvl4Program"])
+
+    def test_weapon_mod_recipes_come_from_looting_the_tier_below(self):
+        for mod in ("GenericMod1", "PowerMod3", "ThrowMod2", "SmartMod1"):
+            for lower, upper in zip(TIERS, TIERS[1:]):
+                name = f"Items.{mod}_{lower}"
+                if not self.db.exists(name):
+                    continue
+                items = [i.get("item") for p in self.db.resolve(name).get("OnLooted") or [] if isinstance(p, dict)
+                         for i in p.get("items") or [] if isinstance(i, dict)]
+                self.assertEqual(len(items), 1, name)
+                self.assertTrue(items[0].startswith(f"Items.{mod}_{upper}_Recipe"), (name, items))
+
+    def test_component_chains(self):
+        for prefix, first in (("", "Common"), ("QuickHack", "Uncommon")):
+            prev = f"Items.{prefix}{first}Material1"
+            for q in TIERS[TIERS.index(first) + 1:]:
+                cur = f"Items.{prefix}{q}Material1"
+                pkg = self.db.resolve(cur)["CraftingData"]
+                body = pkg if isinstance(pkg, dict) else self.db.resolve(pkg)
+                self.assertEqual([(e["ingredient"], e["amount"]) for e in body["craftingRecipe"]], [(prev, 5)], cur)
+                prev = cur
+        _RR, _d, _rows, _bt, table, _l = self.review()
+        byt = {r["target"]: r for r in table}
+        for q in TIERS[1:]:
+            self.assertEqual(byt[f"Items.{q}Material1"]["obtainable"], "new-game", q)
+        for q in TIERS[2:]:
+            self.assertEqual(byt[f"Items.QuickHack{q}Material1"]["obtainable"], "new-game", q)
+
+    def test_common_metel_and_warden_recipes_have_no_source(self):
+        _RR, _d, _rows, _bt, table, _l = self.review()
+        byt = {r["target"]: r for r in table}
+        for w in ("Metel", "Warden"):
+            self.assertEqual(byt[f"Items.Craftable_Common_{w}"]["obtainable"], "none", w)
+            for q in TIERS[1:]:
+                self.assertEqual(byt[f"Items.Craftable_{q}_{w}"]["obtainable"], "new-game", (w, q))
+
+
+TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
 
 
 if __name__ == "__main__":

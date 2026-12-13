@@ -367,20 +367,17 @@ class RecipeFilter(unittest.TestCase):
 
 class LearnByScrapping(unittest.TestCase):
     def test_source(self):
-        # weapon mod / quickhack / cyberware mod: its own record (fixed quality, crafting data)
-        self.assertEqual(R.learn_source(False, False, False, True, 4, False), R.LEARN_OWN)
-        # looted weapon: Quality.Random, no crafting data -> craftable record of the same weapon
-        self.assertEqual(R.learn_source(False, False, False, False, -1, True), R.LEARN_FAMILY)
-        # a crafted weapon (Craftable_Rare_X) is its own recipe
-        self.assertEqual(R.learn_source(False, False, False, True, 4, True), R.LEARN_OWN)
-        # quest / iconic / component, consumables and grenades, cyberware: never
-        for args in ((True, False, False, True, 4, True), (False, True, False, True, 2, False),
-                     (False, False, True, True, 6, False)):
+        # weapon mod / quickhack / attachment / crafted weapon on the learnable list: its own record
+        self.assertEqual(R.learn_source(False, False, False, True, False), R.LEARN_OWN)
+        self.assertEqual(R.learn_source(False, False, False, True, True), R.LEARN_OWN)
+        # any other weapon (looted Quality.Random, or a crafted copy record that is not listed): family lookup
+        self.assertEqual(R.learn_source(False, False, False, False, True), R.LEARN_FAMILY)
+        # quest / iconic / component, consumables and grenades, cyberware: never, even when listed
+        for args in ((True, False, False, True, True), (False, True, False, True, False),
+                     (False, False, True, True, False)):
             self.assertEqual(R.learn_source(*args), R.LEARN_NONE, args)
-        # no recipe at all: clothing, junk
-        self.assertEqual(R.learn_source(False, False, False, False, -1, False), R.LEARN_NONE)
-        # crafting data but Random quality (not a recipe tier) and not a weapon
-        self.assertEqual(R.learn_source(False, False, False, True, -1, False), R.LEARN_NONE)
+        # not listed and not a weapon: clothing, junk, Common quickhacks (0.2.4: their recipes are not obtainable)
+        self.assertEqual(R.learn_source(False, False, False, False, False), R.LEARN_NONE)
 
     def test_rank_from_scrapped_tier(self):
         self.assertEqual([R.learn_rank(t) for t in range(5)], [0, 2, 4, 6, 8])
@@ -431,6 +428,9 @@ class LearnByScrapping(unittest.TestCase):
         self.assertNotIn("ModSettings", code)  # no settings writes from the disassembly callback
         self.assertNotIn("SetFlat", code)
         self.assertIn("CanItemBeDisassembled", code)  # vanilla rules decide what can be scrapped
+        # 0.2.4: own recipes only from the generated list of recipes the game hands out
+        self.assertIn("index.Contains(rec.GetID())", code)
+        self.assertNotIn("GetCraftingRecipeCount", code)
         self.assertIn("DelayCallback(cb, this.m_learnDelay, false)", system)
         settings = read_script("Settings.reds")
         self.assertIn("public let learnRecipesByScrapping: Bool = true;", settings)

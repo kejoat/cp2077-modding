@@ -233,12 +233,11 @@ def filter_recipe_list(entries: list[dict], collapse: bool) -> list[bool]:
 LEARN_NONE, LEARN_OWN, LEARN_FAMILY = range(3)
 
 
-def learn_source(guarded: bool, exempt: bool, cyberware: bool, own_craftable: bool, own_quality: int,
-                 weapon: bool) -> int:
-    """LACLearnSourceFor."""
+def learn_source(guarded: bool, exempt: bool, cyberware: bool, own_listed: bool, weapon: bool) -> int:
+    """LACLearnSourceFor. own_listed: the record is in LACLearnableRecipeTargets (RecipeTargets.reds)."""
     if guarded or exempt or cyberware:
         return LEARN_NONE
-    if own_craftable and own_quality >= 0:
+    if own_listed:
         return LEARN_OWN
     if weapon:
         return LEARN_FAMILY

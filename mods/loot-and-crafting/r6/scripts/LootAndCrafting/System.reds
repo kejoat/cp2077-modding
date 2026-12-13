@@ -83,7 +83,7 @@ public class LACSystem extends ScriptableSystem {
   private let m_learned: array<String>;
   private let m_learnedMore: Int32;
   private let m_learnPending: Bool;
-  private let m_weaponRecipes: ref<LACWeaponRecipeIndex>;
+  private let m_learnable: ref<LACLearnableRecipeIndex>;
   // Crafting-screen toggle of "Hide lower-quality recipes": the wanted value
   // lives here until the deferred write (another mod's AcceptChanges in the
   // meantime may push the stored value back into m_settings).
@@ -97,7 +97,7 @@ public class LACSystem extends ScriptableSystem {
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.2.3 (session start)");
+    LACDebug(this.m_settings, "loaded v0.2.4 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -397,12 +397,12 @@ public class LACSystem extends ScriptableSystem {
 
   // ----- learn recipes by scrapping -----
 
-  public func WeaponRecipes() -> ref<LACWeaponRecipeIndex> {
-    if !IsDefined(this.m_weaponRecipes) {
-      this.m_weaponRecipes = LACWeaponRecipeIndex.Build();
-      this.Debug("weapon recipe index: " + IntToString(this.m_weaponRecipes.Size()) + " records");
+  public func LearnableRecipes() -> ref<LACLearnableRecipeIndex> {
+    if !IsDefined(this.m_learnable) {
+      this.m_learnable = LACLearnableRecipeIndex.Build();
+      this.Debug("learnable recipe index: " + IntToString(this.m_learnable.Size()) + " records");
     }
-    return this.m_weaponRecipes;
+    return this.m_learnable;
   }
 
   // Collects the names of one batch: the first learn starts a short window,

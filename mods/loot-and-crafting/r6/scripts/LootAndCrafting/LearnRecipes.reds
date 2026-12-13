@@ -6,14 +6,20 @@
 // disassembly route passes (backpack, crafting screen, batch scrapping, this
 // mod's auto-disassembly), before vanilla removes the item.
 //
-// Recipe target, from record data only:
-// - the item's own record when it has crafting data and a fixed quality
-//   (weapon mods, attachments, quickhacks, cyberware mods, crafted weapons):
-//   the recipe has that record's quality;
-// - a looted weapon (Quality.Random, no crafting data of its own): the
-//   craftable record (LACWeaponRecipeTargets) with the same display name and
-//   item type at the scrapped weapon's tier (Plus ignored; weapon recipes
-//   exist only for the five base tiers).
+// Only recipes the game itself hands out to a new game are taught: the list
+// LACLearnableRecipeTargets (RecipeTargets.reds, generated from the game data,
+// see RECIPES.md). Recipe target:
+// - the item's own record when it is on that list (weapon mods, the craftable
+//   attachments, quickhacks from Tier 2 up, crafted weapons): the recipe has
+//   that record's quality;
+// - any other weapon (looted, Quality.Random, or a crafted copy record such as
+//   an old Butcher's Knife): the listed weapon record with the same display
+//   name and item type at the scrapped weapon's tier (Plus ignored; weapon
+//   recipes exist only for the five base tiers).
+// 0.2.3 also taught recipes no new game can get (Common quickhacks, Common
+// Metel/Warden, knuckles, the copy records of Butcher's Knife, Pipe Wrench,
+// military katana and proficiency rewards); 0.2.4 does not. A crafted copy
+// record now teaches the real recipe of the same weapon and tier.
 // Never: what vanilla refuses to disassemble (iconic weapons, quest items),
 // tags Quest/UnequipBlocked/IconicWeapon/DeprecatedIconic/CraftingPart,
 // cyberware, ammo, consumables, grenades (vanilla manages their recipe tiers),
@@ -24,17 +30,18 @@
 
 module LootAndCrafting
 
-// Weapon recipe targets keyed by display name, item type and rank; built once
-// per session on the first weapon scrap (a few hundred record lookups).
-public class LACWeaponRecipeIndex {
+// Learnable recipe targets keyed by ID, and for weapons by display name, item
+// type and rank; built once per session on the first scrap (536 record
+// lookups).
+public class LACLearnableRecipeIndex {
   private let m_ids: array<TweakDBID>;
   private let m_names: array<CName>;
   private let m_types: array<Int32>;
   private let m_ranks: array<Int32>;
 
-  public static func Build() -> ref<LACWeaponRecipeIndex> {
-    let idx: ref<LACWeaponRecipeIndex> = new LACWeaponRecipeIndex();
-    for id in LACWeaponRecipeTargets() {
+  public static func Build() -> ref<LACLearnableRecipeIndex> {
+    let idx: ref<LACLearnableRecipeIndex> = new LACLearnableRecipeIndex();
+    for id in LACLearnableRecipeTargets() {
       let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(id);
       if IsDefined(rec) && IsDefined(rec.ItemType()) && IsDefined(rec.Quality()) {
         ArrayPush(idx.m_ids, id);
@@ -50,7 +57,20 @@ public class LACWeaponRecipeIndex {
     return ArraySize(this.m_ids);
   }
 
-  // The recipe target of a weapon record at a rank, or an invalid ID.
+  public func Contains(id: TweakDBID) -> Bool {
+    let i: Int32 = 0;
+    let n: Int32 = ArraySize(this.m_ids);
+    while i < n {
+      if this.m_ids[i] == id {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  // The listed recipe of a weapon record at a rank, or an invalid ID. Only
+  // weapon entries can match (the item type must be the scrapped weapon's).
   public func Find(rec: wref<Item_Record>, rank: Int32) -> TweakDBID {
     let name: CName = rec.DisplayName();
     let t: Int32 = EnumInt(rec.ItemType().Type());
@@ -86,16 +106,14 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     || rec.TagsContains(n"CraftingPart");
   let exempt: Bool = LACRecipeExempt(rec.ItemType().Type(), false);
   let category: gamedataItemCategory = RPGManager.GetItemCategory(itemID);
-  let pkg: wref<CraftingPackage_Record> = rec.CraftingData();
-  let ownCraftable: Bool = IsDefined(pkg) && pkg.GetCraftingRecipeCount() > 0;
-  let ownQuality: Int32 = IsDefined(rec.Quality()) ? rec.Quality().Value() : -1;
-  let source: LACLearnSource = LACLearnSourceFor(guarded, exempt, Equals(category, gamedataItemCategory.Cyberware),
-    ownCraftable, ownQuality, Equals(category, gamedataItemCategory.Weapon));
-  let target: TweakDBID;
   let sys: ref<LACSystem> = LACSystem.Get(game);
   if !IsDefined(sys) {
     return;
   }
+  let index: ref<LACLearnableRecipeIndex> = sys.LearnableRecipes();
+  let source: LACLearnSource = LACLearnSourceFor(guarded, exempt, Equals(category, gamedataItemCategory.Cyberware),
+    index.Contains(rec.GetID()), Equals(category, gamedataItemCategory.Weapon));
+  let target: TweakDBID;
   if Equals(source, LACLearnSource.Own) {
     target = rec.GetID();
   } else if Equals(source, LACLearnSource.Family) {
@@ -107,7 +125,7 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     if rank < 0 {
       return;
     }
-    target = sys.WeaponRecipes().Find(rec, rank);
+    target = index.Find(rec, rank);
   } else {
     return;
   }

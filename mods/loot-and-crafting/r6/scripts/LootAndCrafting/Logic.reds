@@ -331,17 +331,19 @@ public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins:
 // Learn recipes by scrapping: where the recipe of a scrapped item comes from.
 enum LACLearnSource {
   None = 0,
-  Own = 1,     // the item's own record is a recipe target (fixed quality + crafting data)
-  Family = 2,  // a looted weapon: the craftable record of the same weapon at its tier
+  Own = 1,     // the item's own record is a learnable recipe (LACLearnableRecipeTargets)
+  Family = 2,  // any other weapon: the listed record of the same weapon at its tier
 }
 
 // guarded: quest, iconic or component item; exempt: LACRecipeExempt (ammo,
-// consumables, grenades, components); cyberware: item category Cyberware.
-public func LACLearnSourceFor(guarded: Bool, exempt: Bool, cyberware: Bool, ownCraftable: Bool, ownQualityValue: Int32, weapon: Bool) -> LACLearnSource {
+// consumables, grenades, components); cyberware: item category Cyberware;
+// ownListed: the item's own record is in LACLearnableRecipeTargets (a recipe a
+// new game can obtain in vanilla, fixed quality, with ingredients).
+public func LACLearnSourceFor(guarded: Bool, exempt: Bool, cyberware: Bool, ownListed: Bool, weapon: Bool) -> LACLearnSource {
   if guarded || exempt || cyberware {
     return LACLearnSource.None;
   }
-  if ownCraftable && ownQualityValue >= 0 {
+  if ownListed {
     return LACLearnSource.Own;
   }
   if weapon {

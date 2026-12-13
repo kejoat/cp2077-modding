@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.2.4 (unreleased)
+
+- Fix (issue #12, recipe review): "Learn recipes by scrapping" taught recipes that no new game can obtain, because
+  any record with crafting data and a fixed quality counted as its own recipe: the five Tier 1 quickhacks (Ping,
+  Bait, Reboot Optics, Short Circuit, Overheat; their recipes are debug-only or deprecated in 2.51), knuckles
+  (including Divided We Stand), Common Metel and Common Warden (their recipe items exist, but nothing hands them out),
+  and the copy records of Butcher's Knife, Pipe Wrench, the military katana and the proficiency rewards. Now only
+  recipes on a list generated from the game data are taught (`RecipeTargets.reds`, 536 recipes: weapons, weapon mods,
+  the seven craftable attachments, quickhacks from Tier 2). A crafted copy record now teaches the real recipe of the
+  same weapon and tier (e.g. an old Butcher's Knife teaches the Knife).
+- New: `RECIPES.md`, a review of every crafting recipe in 2.51 + Phantom Liberty (sources, tiers, game data bugs,
+  proposals), with the full table in `data/recipes.csv` and the generator `tools/recipe_review.py`.
+- Docs: the README no longer claims that cyberware mods teach recipes (2.51 has no obtainable cyberware-mod recipe).
+
 ## 0.2.3 (unreleased)
 
 - New (issue #12): a toggle button for "Hide lower-quality recipes" at the end of the crafting tab's category filter

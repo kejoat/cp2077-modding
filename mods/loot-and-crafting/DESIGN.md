@@ -2,8 +2,9 @@
 
 # loot-and-crafting: design
 
-Status: v0.2.3 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix and the 0.2.3
-crafting-screen toggle and neutral icons are **not yet tested in the game** (issue #12). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
+Status: v0.2.4 implemented, unreleased; 0.2.1 was tested in the game by the owner, the 0.2.2 recipe fix, the 0.2.3
+crafting-screen toggle and neutral icons and the 0.2.4 scrapping list are **not yet tested in the game** (issue #12).
+The recipe review is in [RECIPES.md](RECIPES.md). See "Implementation notes (v0.1.0)" and the later notes at the end for where the code
 differs from this design. Research date: 2026-12, against game 2.51 +
 Phantom Liberty (PL). Items marked **[unverified]** must be checked in the game or a prototype before they are built
 on. The duplicate-item decision list is in [DUPLICATES.md](DUPLICATES.md).
@@ -724,3 +725,49 @@ Owner's in-game checklist additions (0.2.3; debug log on):
 19. Neutral icons: an Uncommon quickhack or cyberware recipe tile shows a white icon and no green blueprint
     background; the bar on the left is still green. Off: vanilla tint again (after reopening the screen). Backpack and
     Upgrade tab look unchanged.
+
+### Implementation notes (0.2.4): recipe review and the scrapping list
+
+A review of every recipe of 2.51 + PL against this mod (issue #12) is in [RECIPES.md](RECIPES.md); the generator
+`tools/recipe_review.py` (standard library, reads the REDmod tweak sources plus `data/vanilla_script_recipes.json`,
+the recipe IDs the 2.51 scripts add or hide) writes `data/recipes.csv` and `RecipeTargets.reds`.
+
+**Error found and fixed.** "Learn recipes by scrapping" (0.2.2) took an item's own record as its recipe whenever the
+record had crafting data and a fixed quality. In 2.51 that also holds for records whose recipe no new game can get:
+the Tier 1 quickhacks (`PingProgram`, `WhistleLvl0Program`, `BlindProgram`, `EMPOverloadProgram`,
+`OverheatProgram`: no recipe source, or only the debug craft book and the test table `ItemPass_Recipe11`; vanilla
+hides them on load), the knuckles (`Preset_Knuckles_Default`, `_Military1`, `_Pimp`, `_Golden`,
+`StartingWeaponCorpo`: crafting data, no recipe item), the copy records (`Craftable_<Tier>_Butchers_Knife`,
+`_Pipe_Wrench`, `_Katana_Military`, `Proficiency_Craftable_<Tier>_<Weapon>`, `Normal_20_Melee_Weapon3`) and, through
+the weapon list, `Craftable_Common_Metel` and `Craftable_Common_Warden` (recipe items exist, no loot table, query or
+vendor carries them).
+
+**Rule (0.2.4).** Only recipes on `LACLearnableRecipeTargets()` are taught. The list holds every recipe target that a
+new game can obtain in vanilla (starting craft book, loot tables and loot queries, vendors, access-point breach pools,
+the weapon mods' "learn on loot" packages; not quest-only, old-save migration or debug), with a fixed quality and
+ingredients, of category weapon, weapon mod, attachment or quickhack, without the learn guards (`Quest`,
+`UnequipBlocked`, `IconicWeapon`, `DeprecatedIconic`, `CraftingPart`), not exempt, not cyberware: 536 records (328
+weapons, 128 weapon mods, 73 quickhacks, 7 attachments). `LACLearnSourceFor(guarded, exempt, cyberware, ownListed,
+weapon)`: own record if listed; else any weapon goes through the family lookup (display name, item type and quality
+value = tier x 2, listed weapons only), so a crafted copy record teaches the real recipe of the same weapon. The
+index is built once per session on the first scrap (536 record lookups); per scrap one linear `Contains` and, for
+weapons, one linear `Find`. No settings writes, nothing per frame.
+
+Unchanged after the review (no error found): the hide-lower families (no two different obtainable items share a
+family; the only family with two record lines is the Overture, whose Legendary recipe targets
+`Preset_Overture_Legendary`, the same weapon), the ranks (no obtainable recipe has a Plus quality; Tier 5++ only on
+quickhacks and the fixed-tier iconic Legendary records), "merge duplicates" (all same-tier copies are records vanilla
+hides on load, so on 2.51 saves the option merges nothing), the component exemption (all 10 component targets have
+`CraftingPart`), and the neutral-icon option (display only).
+
+Tests: `tests/test_data.py` recomputes the list and the CSV from the game data (`test_learnable_targets_match_game_data`,
+`test_recipes_csv_is_current`), checks unique weapon keys, the regression cases
+(`test_learn_never_teaches_unobtainable_recipes`) and the review facts (quickhack tiers, weapon mod loot chain,
+component chains, Common Metel/Warden); `tests/test_logic.py` the new `learn_source` signature and that
+LearnRecipes.reds uses the list. Compiles with redscript 0.5.32 and 1.0.5.
+
+Owner's in-game checklist additions (0.2.4; debug log on):
+
+20. Scrap a Tier 1 quickhack (e.g. Ping): no recipe learned. Scrap a Tier 2 quickhack you have no recipe for: learned.
+21. Scrap knuckles: no recipe learned. Scrap a looted Common Metel: nothing; an Uncommon Metel: "Metel (Tier 2)".
+22. The debug log line "learnable recipe index: 536 records" appears on the first scrap of a session.
