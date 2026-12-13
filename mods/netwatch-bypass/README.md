@@ -6,7 +6,7 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
-Status: **0.2.0, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
+Status: **0.2.2, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
 tested in the game.**
 
 ## Features
@@ -189,6 +189,10 @@ the save game, so uninstalling the mod ends them.
   also has additive-percentage bonuses (some cyberware); those scale the extra kg too, so the total can be slightly
   higher than (vanilla + extra) x multiplier.
 - **Infinite stamina** sets the pool back to full on every change, so a single frame of lower stamina can happen.
+  Switching it off unregisters it and leaves nothing behind (a leftover exhaustion effect is removed, also on load).
+- **HUD stamina bar (vanilla behaviour):** the bar is hidden while stamina is full outside combat and danger zones,
+  and the game toggles it hidden or shown with every press of the holster-weapon key (`HolsterWeapon`). If the bar
+  never shows although V pants, press that key once; the diagnostics mod's input trace logs these presses.
 - **Shards:** blocked shards are removed from loot containers, loot bags and dead or defeated NPCs. A shard that the
   game hands out directly (quest reward into your inventory) or that lies in the world as a single item is not
   removed. Shards you already learned keep their effect.

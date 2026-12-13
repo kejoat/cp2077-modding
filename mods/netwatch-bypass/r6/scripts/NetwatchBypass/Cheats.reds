@@ -3,8 +3,11 @@
 //
 // Infinite health (god mode), infinite stamina and carry capacity. Applied by
 // NetwatchBypassSystem on player attach, player ready and every settings
-// change; each apply first removes what the mod added before, so it is
-// idempotent.
+// change. Since 0.2.2 every apply is idempotent without touching the game:
+// it compares the wanted state with what the mod applied (god mode sources,
+// modifier key, listener present) and changes nothing when they match, so a
+// Mod Settings broadcast caused by another mod never removes and re-adds god
+// mode, stat modifiers or the stamina value (issue #16 / #22).
 //
 // - Health: the game's GodModeSystem with a source tag owned by this mod
 //   (n"NetwatchBypass"), so quest scripts that set god mode under their own
@@ -21,7 +24,11 @@
 module NetwatchBypass
 
 // Stamina pool values are percentages (the vanilla StaminaListener compares
-// them with 100).
+// them with 100). Registered only while infinite stamina is on; switching it
+// off unregisters it, and nothing else is left behind (no modifier, no
+// effect). A stale BaseStatusEffect.PlayerExhausted (the vanilla state machine
+// adds it in its Exhausted state) is removed when the option goes off and on
+// player ready with the option off (NetwatchBypassSystem.RestoreVanillaStamina).
 public class NWBStaminaListener extends ScriptStatPoolsListener {
   public let player: wref<PlayerPuppet>;
 
@@ -99,8 +106,30 @@ public abstract class NWBCheats {
     return out;
   }
 
-  // Removes the mod's own god mode (any type), then adds the wanted one.
-  // Returns whether the game reports the god mode afterwards.
+  // Whether the mod's own source is listed for the given type.
+  public static func HasOwnSource(player: ref<PlayerPuppet>, type: gameGodModeType) -> Bool {
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(player.GetGame());
+    if !IsDefined(gms) {
+      return false;
+    }
+    let sources: array<CName> = gms.GetGodModeSources(player.GetEntityID(), type);
+    return ArrayContains(sources, NWBCheats.GodModeSource());
+  }
+
+  // 0 = nothing to do, 1 = set, 2 = clear (NWBMath.GodModeAction).
+  public static func GodModeAction(player: ref<PlayerPuppet>, mode: NWBHealthMode) -> Int32 {
+    return NWBMath
+      .GodModeAction(
+        EnumInt(mode),
+        NWBCheats.HasOwnSource(player, gameGodModeType.Immortal),
+        NWBCheats.HasOwnSource(player, gameGodModeType.Invulnerable)
+      );
+  }
+
+  // Removes the mod's own god mode (any type), then adds the wanted one. Only
+  // called when GodModeAction says so. Returns whether the game reports the
+  // god mode right afterwards (it may report it only a frame later; the
+  // system re-checks after a short delay and logs that result).
   public static func ApplyGodMode(player: ref<PlayerPuppet>, mode: NWBHealthMode) -> Bool {
     let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(player.GetGame());
     if !IsDefined(gms) {

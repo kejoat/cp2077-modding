@@ -445,6 +445,36 @@ in the game. New file `Cheats.reds`; hooks in `System.reds` (`ApplyAll`), settin
   extra kg (small difference). Pure math: `NWBMath.CarryBonus/CarryMultiplier/CarryTotal`, mirrored in
   `tests/nwb_ref.py`.
 
+### Addendum (2026-12-13): idempotent apply, stamina restore (v0.2.2, issues #16 / #22)
+
+Owner log: `infinite health Immortal: god mode NOT reported by the game, Immortal sources [NetwatchBypass]` every
+7 to 50 s. Every mod's log showed "settings changed" at the same moments, except Apartment Companions, which hides
+its own: its 2-second tick wrote the iguana status row whenever the text changed, and the text showed minutes, so
+`ModSettings.AcceptChanges()` ran once per in-game minute (7.5 s). Mod Settings then calls every registered
+`OnModSettingsChange` synchronously (and rewrites `user.ini` and re-runs the input overrides, a suspect for #22).
+Fixed at the source (Apartment Companions 0.2.1: day steps) and here:
+
+- `OnModSettingsChange` has a re-entrancy guard; `ApplyAll` returns whether anything changed.
+- God mode: `NWBMath.GodModeAction(mode, ownImmortal, ownInvulnerable)` from `GetGodModeSources` (0 nothing, 1 set,
+  2 clear). Only 1 and 2 touch the `GodModeSystem`; tested to reach a fixed point in one step. `HasGodMode` is false
+  right after `AddGodMode` (presumably evaluated a frame later; it lists the source at once), so it no longer drives
+  any decision; with Debug log on one `DelayCallback` 1 s later logs what the game reports **[result unverified]**.
+  The same applies to the Health listener's re-check (`RecheckHealth`).
+- Stat modifiers: `NWBMath.ModifierKey`; rebuilt (and `EvaluateEncumbrance()`) only when the key changes.
+- Health listener: registered once; `OnPlayerReady` drops it first (the pool may not exist at attach time).
+- Stamina: the pool is set to 100 % only when the option goes on. Off: unregister, then `RestoreVanillaStamina`:
+  reads `PlayerStateMachine.Stamina` (0 rested, 2 exhausted), `BaseStatusEffect.PlayerExhausted` and the pool, and
+  removes the effect if it is present without the Exhausted state (`NWBMath.IsStaleExhaustion`). Also on player ready
+  with the option off (a save made with it on). The mod adds no stamina modifier, effect or HUD flag.
+- HUD bar (`StaminabarWidgetGameController`, vanilla 2.51): visible only when not full or in combat / a restricted or
+  dangerous zone; opacity `1.05 - value`; `m_forceHidden` toggles on every `HolsterWeapon` press
+  (`OnAction`, `IsButtonJustPressed`). Nothing of this depends on the mod. A hidden bar while V pants means the HUD's
+  last value was 100 % (no pool update reached it) or the holster toggle; the diagnostics trace logs both the pool
+  crossings and the holster presses.
+- The vanilla `StaminaListener` adds the Stamina state machine on demand below 100 % and removes it at 100 %; the old
+  "refill on every drop" made that add/remove happen on every drain tick while sprinting. Whether that can strand the
+  Exhausted state is **unverified**; the restore above covers the leftover effect.
+
 ### Addendum (2026-12-12): infinite health hardening (v0.2.1, issue #16)
 
 Report: Immortal set, player still flatlined; damage scaling worked. Reading the 2.51 scripts: Immortal is honoured in

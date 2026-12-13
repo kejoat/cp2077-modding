@@ -2,6 +2,30 @@
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- Fix (issue #16, coordinator report from the owner's log, linked to #22): god mode, stat modifiers and the stamina
+  value were re-applied every ~7.5 s. Cause: Mod Settings calls every mod's settings callback whenever any mod saves
+  (`AcceptChanges`), and Apartment Companions 0.2.0 saved its status row once per in-game minute (fixed there in
+  0.2.1). Each callback ran the whole apply, which removed and re-added the god mode (`ClearGodMode` + `AddGodMode`),
+  removed and re-added the stat modifiers, ran `EvaluateEncumbrance()` and, with infinite stamina on, set the pool to
+  100 %. Every apply step is now idempotent: the god mode source is changed only when the mod's own entry differs from
+  the setting (never remove-and-re-add), the stat modifiers only when their key (Edgerunner / Overclock fix, carry kg,
+  multiplier) changed, the Health listener is registered once, the stamina pool is filled only when infinite stamina
+  is switched on. A broadcast without a change for this mod touches nothing and logs one debug line. Re-entrancy guard
+  on the settings callback.
+- God mode check: right after `AddGodMode` the game's `HasGodMode` reports false even though `GetGodModeSources`
+  lists the mod's source (the "NOT reported by the game" lines). The Health listener now decides by the mod's own
+  source, not by `HasGodMode`; with Debug log on, one check 1 s after each change logs what the game reports then.
+- Infinite stamina off restores vanilla completely (issue #16): the listener is unregistered (the mod adds no
+  modifier or effect), and a leftover `BaseStatusEffect.PlayerExhausted` without the state machine's Exhausted state
+  is removed, when the option goes off and on player ready (a save made with it on). The debug log shows the stamina
+  pool, the state machine's stamina state and the effect. The HUD stamina bar itself is vanilla: it hides when the
+  pool is full outside combat and danger zones, and vanilla toggles it hidden or shown with every `HolsterWeapon`
+  press (see README, Known limits).
+- With the diagnostics mod's input trace on, god mode and stamina changes also appear in its log (`CPDiagNote`,
+  optional, compiled only when the CPDiag module exists).
+
 ## 0.2.1 (unreleased)
 
 - Fix (issue #16): Infinite health "Immortal" did not keep the player alive (the god mode was applied from a single event, with no check; not reproducible without the game). The god mode is now applied when the player entity attaches (not only after the spawn grace period), on player ready and on every settings change, checked with `HasGodMode` after each apply, and re-applied from a Health pool listener (event driven) if the game dropped it. As a second layer, the damage pipeline clamps hits on the player (last stage before damage is dealt): Immortal never lets health fall below 1, Invulnerable lets no damage through. Debug log shows the apply result and every clamped hit.

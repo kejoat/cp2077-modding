@@ -348,9 +348,52 @@ class HealthProtection(unittest.TestCase):
         self.assertTrue(R.needs_god_mode_check(1, 39.9))
         self.assertTrue(R.needs_god_mode_check(2, 0.0))
 
+    def test_god_mode_action_is_idempotent(self):
+        f = R.god_mode_action
+        # Already as wanted: nothing to do (no remove-and-re-add).
+        self.assertEqual(f(1, True, False), R.GM_NOTHING)
+        self.assertEqual(f(2, False, True), R.GM_NOTHING)
+        self.assertEqual(f(0, False, False), R.GM_NOTHING)
+        # Missing or wrong type: set.
+        self.assertEqual(f(1, False, False), R.GM_SET)
+        self.assertEqual(f(1, False, True), R.GM_SET)
+        self.assertEqual(f(1, True, True), R.GM_SET)
+        self.assertEqual(f(2, True, False), R.GM_SET)
+        # Off with something left: clear.
+        self.assertEqual(f(0, True, False), R.GM_CLEAR)
+        self.assertEqual(f(0, False, True), R.GM_CLEAR)
+        # Applying the result of an action reaches a fixed point in one step.
+        for mode in (0, 1, 2):
+            for imm in (False, True):
+                for inv in (False, True):
+                    act = f(mode, imm, inv)
+                    if act == R.GM_SET:
+                        imm2, inv2 = mode == 1, mode == 2
+                    elif act == R.GM_CLEAR:
+                        imm2, inv2 = False, False
+                    else:
+                        imm2, inv2 = imm, inv
+                    self.assertEqual(f(mode, imm2, inv2), R.GM_NOTHING, (mode, imm, inv))
+
+    def test_stale_exhaustion(self):
+        self.assertFalse(R.is_stale_exhaustion(False, 0))
+        self.assertFalse(R.is_stale_exhaustion(True, 2))   # really exhausted: vanilla handles it
+        self.assertTrue(R.is_stale_exhaustion(True, 0))    # rested, effect left behind
+        self.assertTrue(R.is_stale_exhaustion(True, 1))
+
+    def test_apply_paths_are_idempotent(self):
+        """0.2.2: a Mod Settings broadcast without a change for this mod touches nothing."""
+        text = read_script("System.reds")
+        self.assertIn("GodModeAction(", text)
+        self.assertIn("ModifierKey(", text)
+        self.assertIn("m_inSettingsChange", text)
+        # The stamina pool is refilled only when infinite stamina is switched on, not on every apply.
+        self.assertEqual(text.count("RequestSettingStatPoolValue("), 1)
+
     def test_reds_mirrors_reference(self):
         text = read_script("Math.reds")
-        for name in ("HealthDamageCap", "HealthDamageFactor", "NeedsGodModeCheck"):
+        for name in ("HealthDamageCap", "HealthDamageFactor", "NeedsGodModeCheck", "GodModeAction",
+                     "ModifierKey", "IsStaleExhaustion"):
             self.assertIn("static func " + name + "(", text)
         self.assertIn("40.0", text)
 

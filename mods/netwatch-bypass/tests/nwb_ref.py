@@ -135,6 +135,21 @@ def needs_god_mode_check(mode: int, health_percent: float) -> bool:
     return mode != 0 and health_percent < 40.0
 
 
+GM_NOTHING, GM_SET, GM_CLEAR = 0, 1, 2
+
+
+def god_mode_action(mode: int, own_immortal: bool, own_invulnerable: bool) -> int:
+    if mode == 1:
+        return GM_NOTHING if own_immortal and not own_invulnerable else GM_SET
+    if mode == 2:
+        return GM_NOTHING if own_invulnerable and not own_immortal else GM_SET
+    return GM_CLEAR if own_immortal or own_invulnerable else GM_NOTHING
+
+
+def is_stale_exhaustion(has_exhausted_effect: bool, psm_stamina_state: int) -> bool:
+    return has_exhausted_effect and psm_stamina_state != 2
+
+
 class Ledger:
     """Simulates the point sync in Points.reds: quest facts given/taken plus the
     game's unspent/spent counters for one point type."""

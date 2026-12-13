@@ -5,6 +5,13 @@
 // listens for Mod Settings changes and re-applies everything that is not a
 // per-event hook: point sync, TweakDB values, stat modifiers, disabled perk
 // packages and the Focus hotkey listener.
+//
+// Mod Settings calls OnModSettingsChange for every mod whenever any mod calls
+// ModSettings.AcceptChanges (also another mod writing its own status rows).
+// So every apply step compares before it changes anything (0.2.2): TweakDB
+// flats, point ledger and perk packages already did; god mode, stat
+// modifiers, the Health listener and the stamina listener now do too. A
+// broadcast without a change for this mod touches nothing in the game.
 
 module NetwatchBypass
 
@@ -22,6 +29,11 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   private let m_forcedLevelDepth: Int32;
   private let m_xpRemainder: array<Float>;
   private let m_removedPerks: array<gamedataNewPerkType>;
+  // Idempotent apply (0.2.2).
+  private let m_inSettingsChange: Bool;
+  private let m_modKey: String;
+  private let m_staminaOn: Bool;
+  private let m_godCheckPending: Bool;
 
   public static func Get(game: GameInstance) -> ref<NetwatchBypassSystem> {
     return GameInstance
@@ -33,7 +45,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_settings = NWBSettings.Create();
     NWBRegisterChangeListener(this);
     NWBTweaks.Apply(this.m_settings);
-    NWBDebug(this.m_settings, "loaded v0.2.1 (session start)");
+    NWBDebug(this.m_settings, "loaded v0.2.2 (session start)");
   }
 
   public func OnDetach() {
@@ -93,10 +105,16 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     }
   }
 
-  // Mod Settings callback (by name), after the user applied changes.
+  // Mod Settings callback (by name). Fires for every AcceptChanges of any
+  // mod, so ApplyAll changes only what differs; re-entrancy guarded.
   public func OnModSettingsChange() -> Void {
-    NWBDebug(this.m_settings, "settings changed");
-    this.ApplyAll();
+    if this.m_inSettingsChange {
+      return;
+    }
+    this.m_inSettingsChange = true;
+    let changed: Bool = this.ApplyAll();
+    NWBDebug(this.m_settings, changed ? "settings changed: applied (see above)" : "settings broadcast: nothing changed for this mod");
+    this.m_inSettingsChange = false;
   }
 
   // Called once the player is in the world (new game or loaded save).
@@ -105,7 +123,13 @@ public class NetwatchBypassSystem extends ScriptableSystem {
       return;
     }
     this.m_player = player;
+    // The Health pool may not have existed when the player attached.
+    this.UnregisterHealthListener();
     this.ApplyAll();
+    if !this.m_settings.infiniteStamina {
+      // A save made with infinite stamina on may carry a leftover exhaustion.
+      this.RestoreVanillaStamina("player ready, infinite stamina off");
+    }
   }
 
   // Player entity exists (every spawn, load and session start): protect health
@@ -119,19 +143,53 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.ApplyHealth();
   }
 
-  // Idempotent: god mode (own source tag), verification, Health listener.
-  public func ApplyHealth() {
+  // Idempotent: changes the mod's god mode source only when it differs from
+  // the setting (never remove-and-re-add), keeps the Health listener.
+  // Returns whether something changed.
+  public func ApplyHealth() -> Bool {
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) || !IsDefined(this.m_settings) {
+      return false;
+    }
+    let mode: NWBHealthMode = this.m_settings.healthMode;
+    this.UpdateHealthListener();
+    let action: Int32 = NWBCheats.GodModeAction(player, mode);
+    if action == 0 {
+      return false;
+    }
+    let ok: Bool = NWBCheats.ApplyGodMode(player, mode);
+    let line: String = "infinite health " + ToString(mode) + ": own god mode source "
+      + (action == 2 ? "cleared" : "set") + ", game reports it at once: " + BoolToString(ok)
+      + ", Immortal sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Immortal)
+      + "], Invulnerable sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Invulnerable) + "]";
+    NWBDebug(this.m_settings, line);
+    NWBDiagNote(line);
+    this.ScheduleGodModeCheck();
+    return true;
+  }
+
+  // Debug only: logs once, 1 s (real time) after an apply, whether the game
+  // reports the god mode by then (it does not right after AddGodMode).
+  private func ScheduleGodModeCheck() {
+    if this.m_godCheckPending || !this.m_settings.debugLog || Equals(this.m_settings.healthMode, NWBHealthMode.Off) {
+      return;
+    }
+    this.m_godCheckPending = true;
+    let cb: ref<NWBGodModeCheckCallback> = new NWBGodModeCheckCallback();
+    cb.system = this;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 1.0, false);
+  }
+
+  public func CheckGodModeFromDelay() {
+    this.m_godCheckPending = false;
+    if !IsDefined(this.m_player) || !IsDefined(this.m_settings) {
       return;
     }
     let mode: NWBHealthMode = this.m_settings.healthMode;
-    let ok: Bool = NWBCheats.ApplyGodMode(player, mode);
-    NWBDebug(this.m_settings, "infinite health " + ToString(mode) + ": god mode "
-      + (ok ? "active" : "NOT reported by the game")
-      + ", Immortal sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Immortal)
-      + "], Invulnerable sources [" + NWBCheats.SourcesToString(player, gameGodModeType.Invulnerable) + "]");
-    this.UpdateHealthListener();
+    NWBDebug(this.m_settings, "god mode check 1 s after apply: game reports " + ToString(mode) + ": "
+      + BoolToString(NWBCheats.HasGodMode(this.m_player, mode)) + ", Immortal sources ["
+      + NWBCheats.SourcesToString(this.m_player, gameGodModeType.Immortal) + "], Invulnerable sources ["
+      + NWBCheats.SourcesToString(this.m_player, gameGodModeType.Invulnerable) + "]");
   }
 
   // From the Health listener when health drops low: re-adds the god mode if
@@ -141,19 +199,27 @@ public class NetwatchBypassSystem extends ScriptableSystem {
       return;
     }
     let mode: NWBHealthMode = this.m_settings.healthMode;
-    if !NWBMath.NeedsGodModeCheck(EnumInt(mode), healthPercent) || NWBCheats.HasGodMode(this.m_player, mode) {
+    // Only when the mod's own source is really gone (HasGodMode lags behind
+    // AddGodMode, so it is not used to decide).
+    if !NWBMath.NeedsGodModeCheck(EnumInt(mode), healthPercent) || NWBCheats.GodModeAction(this.m_player, mode) == 0 {
       return;
     }
     let ok: Bool = NWBCheats.ApplyGodMode(this.m_player, mode);
-    NWBDebug(this.m_settings, "god mode was missing at " + FloatToString(healthPercent)
-      + " % health, re-applied: " + (ok ? "active" : "still NOT reported"));
+    let line: String = "own god mode source was missing at " + FloatToString(healthPercent)
+      + " % health, set again; game reports it at once: " + BoolToString(ok);
+    NWBDebug(this.m_settings, line);
+    NWBDiagNote(line);
   }
 
-  // The Health listener exists only while infinite health is on; registered
-  // anew on every apply, in case the pool did not exist yet at attach time.
+  // The Health listener exists only while infinite health is on. Registered
+  // once; OnPlayerReady drops it first, in case the pool did not exist yet
+  // when the player attached.
   private func UpdateHealthListener() {
-    this.UnregisterHealthListener();
     if Equals(this.m_settings.healthMode, NWBHealthMode.Off) || !IsDefined(this.m_player) {
+      this.UnregisterHealthListener();
+      return;
+    }
+    if IsDefined(this.m_healthListener) {
       return;
     }
     this.m_healthListener = new NWBHealthListener();
@@ -183,55 +249,94 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_healthListener = null;
   }
 
-  public func ApplyAll() {
+  // Returns whether anything in the game changed (stat modifiers, god mode,
+  // stamina listener). TweakDB values, point sync and perk packages compare
+  // before writing on their own and log their changes themselves.
+  public func ApplyAll() -> Bool {
     NWBTweaks.Apply(this.m_settings);
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) {
-      return;
+      return false;
     }
     let data: ref<PlayerDevelopmentData> = PlayerDevelopmentSystem.GetData(player);
     if IsDefined(data) {
       data.NWBSyncPoints(this.m_settings);
       data.NWBEnforceDisabledPerks(this.m_settings);
     }
-    this.ApplyStatModifiers();
+    let changed: Bool = false;
+    if this.ApplyStatModifiers() {
+      changed = true;
+    }
     this.UpdateFocusListener();
-    this.ApplyHealth();
-    this.UpdateStaminaListener();
-    NWBDebug(this.m_settings, "god mode " + ToString(this.m_settings.healthMode) + ", infinite stamina "
-      + BoolToString(this.m_settings.infiniteStamina) + ", carry capacity "
-      + FloatToString(NWBMath.CarryBonus(this.m_settings.carryBonus)) + " kg x "
-      + FloatToString(NWBMath.CarryMultiplier(this.m_settings.carryMultiplier)));
+    if this.ApplyHealth() {
+      changed = true;
+    }
+    if this.UpdateStaminaListener() {
+      changed = true;
+    }
+    if changed {
+      let line: String = "applied: god mode " + ToString(this.m_settings.healthMode) + ", infinite stamina "
+        + BoolToString(this.m_settings.infiniteStamina) + ", carry capacity "
+        + FloatToString(NWBMath.CarryBonus(this.m_settings.carryBonus)) + " kg x "
+        + FloatToString(NWBMath.CarryMultiplier(this.m_settings.carryMultiplier));
+      NWBDebug(this.m_settings, line);
+      NWBDiagNote(line);
+    }
+    return changed;
   }
 
-  // The stamina listener exists only while infinite stamina is on.
-  private func UpdateStaminaListener() {
-    if this.m_settings.infiniteStamina {
-      if !IsDefined(this.m_staminaListener) && IsDefined(this.m_player) {
-        this.m_staminaListener = new NWBStaminaListener();
-        this.m_staminaListener.player = this.m_player;
-        GameInstance
-          .GetStatPoolsSystem(this.m_player.GetGame())
-          .RequestRegisteringListener(
-            Cast<StatsObjectID>(this.m_player.GetEntityID()),
-            gamedataStatPoolType.Stamina,
-            this.m_staminaListener
-          );
-      }
-      if IsDefined(this.m_player) {
-        GameInstance
-          .GetStatPoolsSystem(this.m_player.GetGame())
-          .RequestSettingStatPoolValue(
-            Cast<StatsObjectID>(this.m_player.GetEntityID()),
-            gamedataStatPoolType.Stamina,
-            100.0,
-            this.m_player,
-            true
-          );
-      }
-    } else {
+  // The stamina listener exists only while infinite stamina is on. The pool
+  // is filled once when the option goes on (not on every apply). Switching it
+  // off unregisters the listener and removes a leftover exhaustion effect.
+  // Returns whether something changed.
+  private func UpdateStaminaListener() -> Bool {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !this.m_settings.infiniteStamina || !IsDefined(player) {
+      let wasOn: Bool = this.m_staminaOn || IsDefined(this.m_staminaListener);
       this.UnregisterStaminaListener();
+      this.m_staminaOn = false;
+      if wasOn && IsDefined(player) {
+        this.RestoreVanillaStamina("infinite stamina switched off");
+      }
+      return wasOn;
     }
+    if this.m_staminaOn && IsDefined(this.m_staminaListener) {
+      return false;
+    }
+    this.m_staminaListener = new NWBStaminaListener();
+    this.m_staminaListener.player = player;
+    let pools: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(player.GetGame());
+    let id: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+    pools.RequestRegisteringListener(id, gamedataStatPoolType.Stamina, this.m_staminaListener);
+    pools.RequestSettingStatPoolValue(id, gamedataStatPoolType.Stamina, 100.0, player, true);
+    this.m_staminaOn = true;
+    return true;
+  }
+
+  // Back to vanilla after infinite stamina (issue #16): the mod adds no
+  // modifier or effect, so only the vanilla state machine's exhaustion effect
+  // can be left over (PlayerExhausted without the Exhausted state). Logs the
+  // stamina state the HUD bar depends on.
+  private func RestoreVanillaStamina(reason: String) {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) {
+      return;
+    }
+    let bb: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    let state: Int32 = IsDefined(bb) ? bb.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Stamina) : -1;
+    let exhausted: Bool = StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.PlayerExhausted");
+    let stale: Bool = NWBMath.IsStaleExhaustion(exhausted, state);
+    if stale {
+      StatusEffectHelper.RemoveStatusEffect(player, t"BaseStatusEffect.PlayerExhausted");
+    }
+    let pool: Float = GameInstance
+      .GetStatPoolsSystem(player.GetGame())
+      .GetStatPoolValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatPoolType.Stamina, true);
+    let line: String = reason + ": stamina " + FloatToString(pool) + " %, state machine stamina state "
+      + IntToString(state) + " (0 rested, 2 exhausted), PlayerExhausted effect " + BoolToString(exhausted)
+      + (stale ? ", removed as a leftover" : "");
+    NWBDebug(this.m_settings, line);
+    NWBDiagNote(line);
   }
 
   private func UnregisterStaminaListener() {
@@ -252,27 +357,35 @@ public class NetwatchBypassSystem extends ScriptableSystem {
 
   // Edgerunner and Overclock "no health cost": a non-saved Multiplier 0 on
   // the cost stat. Non-saved modifiers vanish on load and on uninstall.
-  private func ApplyStatModifiers() {
-    this.RemoveStatModifiers();
+  // Rebuilt only when the wanted set differs from the applied one; returns
+  // whether it was rebuilt.
+  private func ApplyStatModifiers() -> Bool {
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) {
-      return;
+      return false;
     }
+    let edgerunner: Bool = Equals(this.m_settings.perkEdgerunner, NWBPerkOption.Fix);
+    let overclock: Bool = Equals(this.m_settings.perkOverclock, NWBPerkOption.Fix);
+    let carryBonus: Float = NWBMath.CarryBonus(this.m_settings.carryBonus);
+    let carryMult: Float = NWBMath.CarryMultiplier(this.m_settings.carryMultiplier);
+    let key: String = NWBMath.ModifierKey(edgerunner, overclock, carryBonus, carryMult);
+    if Equals(key, this.m_modKey) {
+      return false;
+    }
+    this.RemoveStatModifiers();
     let stats: ref<StatsSystem> = GameInstance.GetStatsSystem(player.GetGame());
     let id: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
-    if Equals(this.m_settings.perkEdgerunner, NWBPerkOption.Fix) {
+    if edgerunner {
       this.m_edgerunnerMod = RPGManager
         .CreateStatModifier(gamedataStatType.EdgerunnerHealthReduction, gameStatModifierType.Multiplier, 0.0);
       stats.AddModifier(id, this.m_edgerunnerMod);
     }
-    if Equals(this.m_settings.perkOverclock, NWBPerkOption.Fix) {
+    if overclock {
       this.m_overclockMod = RPGManager
         .CreateStatModifier(gamedataStatType.OverclockedStateHealthCost, gameStatModifierType.Multiplier, 0.0);
       stats.AddModifier(id, this.m_overclockMod);
     }
     // Carry capacity: (vanilla total + extra kg) x multiplier.
-    let carryBonus: Float = NWBMath.CarryBonus(this.m_settings.carryBonus);
-    let carryMult: Float = NWBMath.CarryMultiplier(this.m_settings.carryMultiplier);
     if carryBonus > 0.0 {
       this.m_carryAddMod = RPGManager
         .CreateStatModifier(gamedataStatType.CarryCapacity, gameStatModifierType.Additive, carryBonus);
@@ -283,7 +396,9 @@ public class NetwatchBypassSystem extends ScriptableSystem {
         .CreateStatModifier(gamedataStatType.CarryCapacity, gameStatModifierType.Multiplier, carryMult);
       stats.AddModifier(id, this.m_carryMultMod);
     }
+    this.m_modKey = key;
     player.EvaluateEncumbrance();
+    return true;
   }
 
   private func RemoveStatModifiers() {
@@ -308,6 +423,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_overclockMod = null;
     this.m_carryAddMod = null;
     this.m_carryMultMod = null;
+    this.m_modKey = "";
   }
 
   // The hotkey listener exists only while Focus auto-start is off.
@@ -332,6 +448,17 @@ public class NetwatchBypassSystem extends ScriptableSystem {
       }
     }
     this.m_focusListener = null;
+  }
+}
+
+// One-shot debug check after a god mode change (see ScheduleGodModeCheck).
+public class NWBGodModeCheckCallback extends DelayCallback {
+  public let system: wref<NetwatchBypassSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.CheckGodModeFromDelay();
+    }
   }
 }
 

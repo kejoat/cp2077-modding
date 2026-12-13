@@ -205,4 +205,32 @@ public abstract class NWBMath {
   public static func NeedsGodModeCheck(mode: Int32, healthPercent: Float) -> Bool {
     return mode != 0 && healthPercent < 40.0;
   }
+
+  // What an apply has to do with the mod's own god mode source (0.2.2,
+  // idempotent apply): 0 = nothing (already as wanted), 1 = set the wanted
+  // type (clear the own source, then add it), 2 = clear the own source only.
+  // ownImmortal / ownInvulnerable: the mod's source is listed for that type.
+  public static func GodModeAction(mode: Int32, ownImmortal: Bool, ownInvulnerable: Bool) -> Int32 {
+    if mode == 1 {
+      return ownImmortal && !ownInvulnerable ? 0 : 1;
+    }
+    if mode == 2 {
+      return ownInvulnerable && !ownImmortal ? 0 : 1;
+    }
+    return ownImmortal || ownInvulnerable ? 2 : 0;
+  }
+
+  // Key of the stat modifiers an apply wants; the modifiers are rebuilt only
+  // when it differs from the applied one (0.2.2).
+  public static func ModifierKey(edgerunnerFix: Bool, overclockFix: Bool, carryBonus: Float, carryMult: Float) -> String {
+    return (edgerunnerFix ? "E" : "e") + (overclockFix ? "O" : "o") + "|" + FloatToString(carryBonus) + "|"
+      + FloatToString(carryMult);
+  }
+
+  // The vanilla stamina state machine adds BaseStatusEffect.PlayerExhausted
+  // in its Exhausted state (PlayerStateMachine.Stamina = 2) and removes it on
+  // exit. The effect without that state is a leftover (issue #16).
+  public static func IsStaleExhaustion(hasExhaustedEffect: Bool, psmStaminaState: Int32) -> Bool {
+    return hasExhaustedEffect && psmStaminaState != 2;
+  }
 }

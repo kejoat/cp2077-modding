@@ -20,6 +20,9 @@ import RedFileSystem.*
 @if(ModuleExists("CPModLog"))
 import CPModLog.*
 
+@if(ModuleExists("CPDiag"))
+import CPDiag.*
+
 @if(ModuleExists("RedFileSystem") && ModuleExists("Codeware"))
 public class NWBLogService extends ScriptableService {
   private let m_file: ref<File>;
@@ -91,3 +94,14 @@ public func NWBDebug(s: ref<NWBSettings>, msg: String) {
     NWBLog(msg);
   }
 }
+
+// Optional: also records the line in the input trace of the diagnostics mod
+// (module CPDiag), so god mode / stamina changes can be lined up with input
+// events (issue #22). A no-op without that mod or with the trace off.
+@if(ModuleExists("CPDiag"))
+public func NWBDiagNote(msg: String) {
+  CPDiagNote("netwatch-bypass", msg);
+}
+
+@if(!ModuleExists("CPDiag"))
+public func NWBDiagNote(msg: String) {}
