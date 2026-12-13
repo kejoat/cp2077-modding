@@ -117,7 +117,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.displayName", "Extra perk points at start")
   @runtimeProperty("ModSettings.description", "Added once (also to existing saves). Vanilla: 0.")
   @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "1")
   public let startPerkBonus: Int32 = 0;
 
@@ -126,7 +126,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.displayName", "Extra attribute points at start")
   @runtimeProperty("ModSettings.description", "Added once (also to existing saves). Vanilla: 0. Attributes stay capped at 20.")
   @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "30")
+  @runtimeProperty("ModSettings.max", "80")
   @runtimeProperty("ModSettings.step", "1")
   public let startAttrBonus: Int32 = 0;
 

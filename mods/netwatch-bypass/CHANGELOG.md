@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.2.4 (unreleased)
+
+- "Extra perk points at start" now 0-100 (was 0-30) and "Extra attribute points at start" 0-80 (was 0-30), so a
+  fresh character can be planned to be fully maxed at level 60 (e.g. 3 perk points per level + 41 at start).
+
 ## 0.2.3 (unreleased)
 
 Thread-safety audit (issue #19, after the better-hacking crash dumps of 2026-12-13: hooks that wrote shared script
