@@ -2,7 +2,7 @@
 
 # choombox: design
 
-Status: v0.3.5 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+Status: v0.3.6 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
 CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
@@ -112,8 +112,9 @@ stations). **[inferred]** = from the graph, not measured in the game.
 - **Jingles / idents:** no rule in the data (see §1.4). The engine plays them; the 0.3.4 status line measures how
   often. The blip count per station (3-5) is a variety pool, not a rate, so 0.3.5 uses an estimate (about every 4
   songs, setting).
-- **Skipping (0.3.5):** these timers keep running while the player skips; only the song boundaries are missing. "Keep
-  segments when skipping" models them on NEXT (§4.3, implementation notes v0.3.5).
+- **Skipping:** these timers keep running while the player skips; only the song boundaries are missing. 0.3.5's "Keep
+  segments when skipping" tried to make room on NEXT; 0.3.6 removed it (the game plays no jingle on request, and a
+  sought song end does not move the station on; implementation notes v0.3.6, issue #56).
 
 ## 2. Inventory (2.51, from the data above)
 
@@ -171,7 +172,7 @@ Module `Choombox`. Components:
   reads station + track key and detects transitions. A transition is classified as *ours* (key requested in the last
   2 s), *natural* (known track of that station), or *segment/none* (key not a track: announcement, ident, tuning).
 - **`Selector`** (pure functions, unit-testable offline): the weighted draw (§4.2).
-- **`Skip`**: hotkey → `Selector` → play. Single-track stations (Impulse) → notification "nothing to skip".
+- **`Skip`**: radio key tap (0.3.6; F8 before) or NEXT TRACK → `Selector` → play. Single-track stations (Impulse) → notification "nothing to skip".
 - **Play** = `RequestSongOnRadioStation(station, event)`. Cross-station = `SendRadioEvent(true, true, uiIndex)`.
   Once the next tick sees the new station, request the track (no race with the station change).
 
@@ -212,10 +213,8 @@ off mechanism and reactive replacement the fallback.
   - *News, ads, DJ talk*: blank the `announcementScene` refs of the `questRadioAnnouncementNodeType` nodes in the
     loaded `radio_content.questphase` (keep originals, restore on re-enable). The graph keeps its shape. In-memory edits
     also apply on top of an archive that replaces the file (Radio Hosts Fix), so no file conflict.
-- **Keep segments when skipping (0.3.5, default on):** only NEXT is shaped, natural playback stays vanilla. Per station a
-  count of songs since the last segment against a jittered "about every N songs" target makes NEXT play a station
-  jingle first; a due host announcement (the questphase timers of §1.5) is preferred by letting the current song end
-  (plugin seek) or, without the plugin, by a jingle as the boundary. Details in the v0.3.5 notes.
+- **Segments while skipping:** not shaped (0.3.6). 0.3.5's "Keep segments when skipping" (a jingle request on NEXT,
+  or a seek to the song's end for due news) did not work in the game and was removed; see the v0.3.6 notes and #56.
 - Suspend all forcing during scenes and quest locks (`QuestContentLock`, `VehicleScene`, PSM `SceneTier` > 1) so
   quest-forced songs and `questRadioTrack_ConditionType` checks are not disturbed.
 
@@ -232,8 +231,8 @@ off mechanism and reactive replacement the fallback.
 - **Input:** mouse (hover, click title = play now and switch station if needed, click a segment = set state).
   Keyboard/gamepad: up/down move, left/right change the state or weight, confirm = play, expand/collapse, back =
   close. The popup registers its own input listener. Menu edits and Mod Settings share one state object (§6).
-- **Open:** hotkey (§6) in the on-foot and vehicle contexts, also when the radio is off (it can then start a station).
-  Blocked in scenes, braindance, menus, photo mode.
+- **Open:** hold the game's radio key (0.3.6 gestures; 0.2.0-0.3.5 also F7), on foot and in vehicles, also when the
+  radio is off (it can then start a station). Blocked in scenes, braindance, menus, photo mode.
 - **Time:** default slow motion like the vanilla radio popup (`TimeDilationHelper`, profile `vehicleRadioMenu`). Option:
   full pause. While driving the car coasts, as with the vanilla popup.
 
@@ -246,14 +245,14 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | General | Enabled; Mode (Vanilla / Station shuffle / Cross-station) | Bool true; enum Vanilla |
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
-| Between songs (0.3.5) | Keep segments when skipping; jingle about every N songs | Bool true; Int 2-10 = 4 |
 | Menu | Pause instead of slow motion | Bool false |
-| Hotkeys | Next track; open menu | `EInputKey` (defaults to be chosen in testing), via Input Loader `overridableUI` |
+| Radio key (0.3.6) | Gestures; double tap window; hold time; hold opens Choombox (gestures off) | Bool true; Float 0.15-0.6 = 0.3; Float 0.3-1.5 = 0.5; Bool true |
 | Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
 | Playlist | track states (code) | String ×2, maxLength 1000 |
 
-- **Hotkeys:** an Input Loader XML adds actions `ChoomboxNext`, `ChoomboxMenu` to the contexts `Exploration`,
-  `VehicleDriveBase`, `VehiclePassenger` with `overridableUI`. Mod Settings rebinds them (documented Mod Settings path).
+- **Keys (superseded 0.3.6):** 0.1.0-0.3.5 had an Input Loader XML with the actions `ChoomboxNext` (F8) and
+  `ChoomboxMenu` (F7). 0.3.6 uses the game's own radio key instead (gestures, implementation notes v0.3.6); no own
+  key, no Input Loader.
 - **Per-track states:** Mod Settings rows cannot be created at runtime from script (only Mod Settings' C++
   `AddVariable` can). Proposal: the menu edits track states, and they persist as a compact code in two Mod Settings
   String fields. Only non-default entries are stored, `<primaryLocKey><v|o>` comma-separated (about 7 chars each, so
@@ -273,7 +272,7 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | c) cross-station weighted shuffle | yes via station hop. Requesting another station's track on the current one is E2 |
 | d) shuffle within station | vanilla already shuffles (bag) **[RadioXL]**. The weighted option is the "Station shuffle" mode |
 | e) news / ads / DJ / idents off | yes (in-memory, reversible). Default stays vanilla |
-| f) hotkeys skip + menu | yes (Input Loader + Mod Settings keybinds) |
+| f) hotkeys skip + menu | yes; since 0.3.6 through the game's radio key (tap / double tap / hold) |
 | Menu: dropdowns, click-to-play, on/VIP/off, shared state | yes (Codeware popup) |
 | Vehicle and on foot | yes (vehicle receiver / Radioport / metro via vehicle receiver) |
 | All stations/tracks at runtime incl. PL | yes (dial list + cooked metadata + variants) |
@@ -287,10 +286,10 @@ song (skip), are queued announcements and idents still played (log the segment/n
 ## 8. Dependencies, files, tests, risks
 
 - **Requires:** RED4ext 1.31.1, redscript 1.0.5, Codeware 1.21.6 (ResourceDepot, Resource/Load and Session callbacks,
-  audio/quest type imports, InGamePopup), Mod Settings 0.2.38 (String fields, keybinds; needs ArchiveXL 1.28.x),
-  Input Loader 0.2.6. Not needed: CET, TweakXL, own `.archive`. Game 2.51 (+PL optional).
+  audio/quest type imports, InGamePopup), Mod Settings 0.2.38 (String fields; needs ArchiveXL 1.28.x). Input Loader
+  0.2.6 up to 0.3.5 only. Not needed: CET, TweakXL, own `.archive`. Game 2.51 (+PL optional).
 - **Files:** `r6/scripts/Choombox/*.reds` (Catalog, Receiver, Director, Selector, Segments, Menu, Settings,
-  Compat), `r6/input/choombox.xml`, `README.md`, `tests/` (selector cases).
+  Compat), `README.md`, `tests/` (selector cases). `r6/input/choombox.xml` up to 0.3.5.
 - **Compat:** `@if(ModuleExists("RadioXL"))` etc. detect other song-forcing mods (RadioXL; CET mods can't be detected
   from script) and show one warning. README: uninstall Skip Radio Song, BVR, Improved Radio.
 - **Offline tests:** compile with redscript-cli against `final.redscripts` + Codeware/Mod Settings stubs. Selector
@@ -329,12 +328,130 @@ song (skip), are queued announcements and idents still played (log the segment/n
 3. Between songs: **three separate toggles** (news, ads, DJ talk), all on by default. **The skip key also cuts a
    running announcement.**
 4. The menu **pauses the game** while open (the radio keeps playing). Default keys **F7 = menu, F8 = skip**, both
-   rebindable.
+   rebindable. *Superseded 2026-12-14 (issue #51): the game's radio key (tap = next, double tap = on/off, hold =
+   menu); F7 / F8 removed.*
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.6, issues #49, #50, #51)
+
+Owner test of 0.3.5 (2026-12-14): no jingles, ads or news between songs; NEXT sometimes pauses and restarts the same
+song; a "between songs" text flashes (#50). The track bar's knob sometimes stays grey after a pick in the list (#49).
+Wanted: the game's radio key for everything, F7 / F8 removed (#51).
+
+### #50: what 0.3.5 did when a segment was due
+
+NEXT drew the next song as a fallback, then (action 1 / 3) called `RequestSongOnRadioStation(station, <blip event>)`
+or (action 2, never reached in the test) sought the current song to its end. The 2026-12-14 log (Body Heat Radio on
+the Radioport, plugin loaded, all 40 blip events watched): 8 jingle requests, not one blip seen live by the plugin
+(no `jingle playing` line); every request ended with `done (NEXT pressed again)` 1 to 3 s later, because the owner
+heard a short pause and then the **same song again**. So the song request does not play a blip **[inferred: the
+station drops the non-song request and posts its current song again; the station state is the song and its start,
+receivers only select a station through a Wwise switch]**. The 2.51 scripts have no other way to start a blip
+(0.3.4 notes). The seek-to-end path: in the 0.3.0 test log (2026-12-13) Lizzy Wizzy - 4ÆM was sought to 1 s before
+its end and the Radioport kept reporting it for three more minutes (34 s of them with the menu closed and the game
+running) **[inferred: the station keeps its own clock; the sound's end does not end the station's song]**, so letting
+a song "end" would leave silence. Both paths are removed: `CBXCadence`, `keepSegmentsOnSkip`, `segmentEvery`, the
+jingle and cadence state of the director and the `on NEXT` count of the status line. NEXT is a plain skip. Stale
+keys in Mod Settings' user.ini are ignored. Native route for an on-demand jingle: #56.
+
+**Natural flow with Choombox.** Choombox changes nothing between songs while the switches are on (log: `0
+announcement events muted, jingles muted on 0 stations`); a natural transition is only replaced by a song (shuffle
+modes, OFF, VIP) after the station already started it, so whatever came before it played. The logs hold only eight
+natural song changes in all sessions (the owner skips), none after a phase of 2 s or more, so the game's jingle rate
+is still unmeasured. **Found:** the radio questphase is never captured (no `segments: N announcement nodes` line in
+any log), so News and DJ talk mute nothing (#54).
+
+**"Between songs" flash.** The menu showed "Between songs" whenever the receiver reported no catalog track, which it
+does for about 0.5 s after every song change (`Gameplay-Devices-Radio-NoneTrack`). Now the title stays on the song
+asked for (`CBXSystem.RequestedTrack`, up to 3 s) or on the last song for up to `CBXSegmentLogic.GapSeconds()`
+(2 s); only a longer phase shows "Between songs".
+
+**Debug lines added.** `next (<source>): <song> on <station>, mode <mode>` per skip; `no track: "<name>" on
+<station> (...)` when the receiver stops reporting a song; every `natural:` / `ours:` line ends with what came before
+it (`(after 0.5 s of "...": a song change, not a segment)`, `(after jingle, 6.2 s)`, `(after news, 41.0 s)`);
+`between songs:` lines name what the receiver reported during the phase; a jingle the plugin sees logs what the
+receiver reported meanwhile.
+
+### #49: grey track bar after a pick
+
+The bar is usable when `CBXSeek.Position(event) >= 0` and `Duration(event) > 0`. CPRadio answers for the newest
+instance of the event that has not ended. A station's song can have several instances: every receiver tuned to the
+station posts it (world radios and elevators select a station through the `radio_station` switch on their `radio`
+emitter, the Radioport through `radio_port_station` on `pocket_radio_emitter`), and the plugin's log shows the same
+song event posted again within seconds (2026-12-13: one event at :41.9, :56.6 and :58.2). Some posts never report a
+length: in the 0.3.5 log `song end possible false` (length unknown) appears for forced songs 1 to 8 s after they
+started, while others had a length after about 1 s. Which part was missing in the owner's case is not in the log
+(0.3.5 did not log the bar).
+
+0.3.6: `CBXSystem.TrackLength` remembers a song's length once any instance reported it and serves it when the newest
+instance has none; the director samples two catalog tracks per tick plus the current one (all in about 25 s), so the
+stations' songs are mostly known before a pick. A missing **position** cannot be fixed from script (the plugin chooses
+the instance): native follow-up #55 (position from the newest instance that has one, length from any, seek all). The
+bar's hover text says which part is missing; `track bar: <title>: position ..., length ... -> usable | grey` is
+logged on every change (at most six per song). After a seek the director logs whether the station moved on when the
+sound should have ended (`seek: ...`), to settle the clock question above. On foot and in a car the path is the same
+[unverified whether the vehicle receiver posts differently].
+
+### #51: radio key gestures
+
+**Vanilla (2.51 scripts, `r6/config/inputContexts.xml`, `inputUserMappings.xml`).** On foot the action is
+`PocketRadio` (Z, D-pad left; `overridableUI="pocketRadio"`), in vehicles `VehicleInsideWheel` (R, right shoulder;
+`overridableUI="radio"`); both have `<hold ... timeout="0.3"/>`. Tap: `PlayerPuppet.OnAction` calls
+`PocketRadio.HandleInputAction`, which returns while mounted (except `MetroRide`) and queues `RadioToggleEvent` on a
+release within 0.2 s; `VehicleComponent.OnAction` (listener registered on the player at every player mount, so also
+for passengers and the metro) does the same for `VehicleInsideWheel`, only without the vehicle tag
+`VehicleBlockRadioInput` and while `UIGameData.Popup_Radio_Enabled` is set, and with the game's cycling option queues
+`VehicleRadioEvent(toggle)` (next station) instead. Hold: the player state machine (`PocketRadioWheelDecisions` /
+`VehicleInsideWheelDecisions`, `IsActionJustHeld`) enters the quick-slot hold state, which queues
+`QuickSlotButtonHoldStartEvent` for `PopupsManager` (0.2.0 notes).
+
+**Implementation.** `@wrapMethod(PocketRadio) HandleInputAction` (on foot or metro) and `@wrapMethod(VehicleComponent)
+OnAction` (`VehicleInsideWheel` only, radio not blocked) skip the vanilla code while the gestures are on
+(`CBXService.GesturesReady`: setting on, Choombox enabled, session and catalog ready; read-only) and hand each press
+or release with its engine time to `CBXSystem.OnRadioKey` in a new `CBXRadioKeyCallback`, next frame (thread rule).
+`CBXGesture` (pure, `RadioControl.reds`, mirrored in `tests/choombox_ref.py`): phases idle / pressed / released once /
+used up; a press held for the hold time is a hold, a second press within the window after a release is a double tap
+(acts on the press), otherwise the tap acts when the window has passed. `Update(now)` runs before every press or
+release, so a late timer is decided first; one `DelayCallback` (not affected by time dilation) per pending decision,
+stale ones dropped by a generation counter. Presses closer than 50 ms count once (on the metro both actions may report
+the key); a press while a release is missing (the menu took it) starts a new gesture. Actions: tap = `Skip("radio
+key")`, or `ToggleRadio()` with the radio off; double tap = `ToggleRadio()` (the PLAY / STOP path); hold =
+`OpenMenu`. The game's own 0.3 s hold still reaches `PopupsManager`: `CBXRadioLogic.RadioHoldAction` swallows it with
+the gestures on (and leaves the hold state at once with `RadialWheelCloseRequest`), opens Choombox with the gestures
+off and "Hold opens Choombox" on, else runs vanilla (also for a blocked vehicle radio: "action blocked"). Wrapping the
+state machine's `EnterCondition` instead would avoid the hold state entirely, but the `PopupsManager` route is the
+one already tested in the game since 0.2.0. F7 / F8 removed: `r6/input/choombox.xml`, the `EInputKey` settings and
+`CBXInputListener`; Input Loader is no longer needed. Settings: `radioKeyGestures` (true), `doubleTapWindow` (0.3 s,
+0.15-0.6, clamped 0.1-1.0), `holdTime` (0.5 s, 0.3-1.5, clamped 0.2-3.0), `replaceRadioMenu` kept (now "Hold opens
+Choombox (gestures off)").
+
+**Checked:** redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors (none in Choombox; a probe error
+in `Hooks.reds` was reported by both). Python tests: 101.
+
+**In-game test checklist (0.3.6, Debug log on, plugin deployed):**
+
+1. On foot, Radioport playing: tap the radio key: about 0.3 s later the next song (toast), no vanilla on/off; log
+   `radio key pressed (on foot)`, `radio key: tap -> next song`, `next (radio key): ...`.
+2. Double tap: radio off; again: on (last station). Log `radio key: double tap -> radio off` / `on`.
+3. Hold for half a second: the Choombox menu, no vanilla radio popup flashing; Esc closes it; no stuck input.
+4. Radio off, single tap: radio on.
+5. 1-4 in a car as driver (and as a passenger); a police car or driver combat keeps the vanilla key ("blocked").
+6. Mod Settings: gestures off: vanilla tap, hold opens Choombox; "Hold opens Choombox" off as well: the game's radio
+   popup. Changing the double tap window and hold time takes effect without a restart.
+7. Metro (if reachable): one press is one action; the train's radio follows.
+8. NEXT TRACK in the menu ten times quickly: never a pause with the same song again; the title does not flash
+   "Between songs".
+9. A jingle station (Pacific Dreams) for 20-30 minutes without skipping: `natural: ... (after ...)` and `between
+   songs:` lines and the status line show whether and how often jingles and news play.
+10. Track bar after picks in the list, on foot and in a car, several times (the playing track, one on another
+    station): the knob is usable; if grey, the hover text and `track bar: ... -> grey` say what is missing.
+11. Drag the knob near the end of a song: `seek: the station moved on ...` or `seek: ... still reports it`.
+
 ## Implementation notes (v0.3.5, issue #14)
+
+*Superseded by 0.3.6: the mechanisms below did not work in the game and were removed (see the v0.3.6 notes).*
 
 Owner correction (2026-12-13) of 0.3.4's "Next track: play a station jingle first": not a jingle on every NEXT, but
 segments about as often while skipping as when songs run on their own (if every ~5th track would be a jingle or DJ

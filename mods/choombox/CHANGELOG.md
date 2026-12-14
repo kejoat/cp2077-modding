@@ -2,6 +2,44 @@
 
 # Changelog
 
+## 0.3.6 (unreleased)
+
+Owner test of 0.3.5 (issues #49, #50, #51). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet
+seen in the game**. No plugin rebuild needed.
+
+- **The game's radio key does it all (#51).** On foot (Radioport) and in vehicles: **tap = next song** (with the radio
+  off: turns it on), **double tap = radio on / off**, **hold = Choombox menu**. The game's own tap action (radio on/off
+  or next station) and its radio menu no longer fire as well. A vehicle whose radio the game blocks (police car, driver
+  combat, quest) keeps the vanilla key. New Mod Settings category *Radio key*: *Radio key gestures* (on), *Double tap
+  window* (0.3 s, 0.15-0.6), *Hold time* (0.5 s, 0.3-1.5), and the old menu replacement, now *Hold opens Choombox
+  (gestures off)*. Gestures off = the vanilla key.
+- **F7 and F8 are gone (#51)**, with their Input Loader file `r6/input/choombox.xml` and the two key rows in Mod
+  Settings. Input Loader is no longer needed. Manual installs: delete `r6/input/choombox.xml` from the game folder
+  (Vortex and the repository's deploy script remove it themselves).
+- **NEXT no longer pauses and restarts the same song (#50).** Cause: 0.3.5's "Keep segments when skipping" asked the
+  station for a jingle through the game's song request (`RequestSongOnRadioStation` with a jingle event). The game
+  does not play a jingle that way: in the log the jingle never started (8 of 8 requests; the plugin, which watches
+  every jingle event, saw none in the 1 to 3 seconds before the next press), and the station paused and restarted its
+  song. The option is removed, and with it the "let the song end for due news" path (a song sought to its end did
+  not make the station move on in the 0.3.0 test log). NEXT is a plain skip again. Jingles, news and DJ talk play
+  where the game puts them: at the end of a song that ran to its end. Playing a jingle on demand needs a native
+  extension (#56).
+- **No more "Between songs" flash in the menu (#50).** Every song change has about half a second in which the radio
+  reports no song; the menu now keeps the title of the song asked for (or the last one) and shows *Between songs*
+  only after 2 seconds (a real jingle or announcement).
+- **Track bar (#49):** a song's length, once the sound engine reported it for any copy of the song, is remembered for
+  the session and used when the copy the plugin follows has none, so the knob is usable. The bar's description says
+  what is missing (position or length). Lengths of the stations' songs are collected in the background while a radio
+  plays. A missing *position* cannot be fixed from script: the plugin follows the newest copy of a song, which is not
+  always the one the player hears (#55).
+- **Found:** the News and DJ talk switches mute nothing (the radio quest data is never captured; #54). Ads and jingles
+  works.
+- **Debug log:** each radio key press / release and the gesture it made (`radio key: tap -> next song`), every skip
+  (`next (radio key): ...`), every song change with what came before it (`natural: ... (after 0.5 s of "...": a song
+  change, not a segment)` or `(after jingle, 6.2 s)`), each change of the track bar's state with position and length
+  (`track bar: ...: position unknown, length 213000 ms -> grey`), and after a seek whether the station moved on when
+  the sound ended (`seek: ...`).
+
 ## 0.3.5 (unreleased)
 
 Owner correction (issue #14): the 0.3.4 option played a jingle on *every* NEXT. Wanted instead: skipping with NEXT

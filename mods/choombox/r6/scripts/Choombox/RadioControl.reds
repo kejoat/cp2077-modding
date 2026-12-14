@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Radio on/off, volume and the radio-key decision (0.2.0, issue #14).
+// Radio on/off, volume, the radio-key hold decision (0.2.0, issue #14) and the
+// radio key gestures (0.3.6, issue #51).
 //
 // On/off use the paths of the vanilla radio popup
 // (VehicleRadioPopupGameController.Activate): QuickSlotsManager.
@@ -12,7 +13,7 @@
 // vehicle (also the metro), else RadioportVolume (int 0..100, step 5, update
 // policy "immediately", r6/config/settings/options.json).
 //
-// CBXRadioLogic is pure (mirrored by tests/choombox_ref.py).
+// CBXRadioLogic and CBXGesture are pure (mirrored by tests/choombox_ref.py).
 
 module Choombox
 
@@ -141,20 +142,154 @@ public abstract class CBXRadioLogic {
     return -1;
   }
 
-  // Whether a hold of the radio key opens Choombox instead of the vanilla
-  // popup. vehicleSlot: the hold came from the vehicle radio key
-  // (EDPadSlot.VehicleInsideWheel), which vanilla gates with
-  // UIGameData.Popup_Radio_Enabled (driver combat, police car, quest block);
-  // when that is false vanilla shows "action blocked", and so do we.
-  public static func InterceptRadioHold(radioSlot: Bool, vehicleSlot: Bool, enabled: Bool, replace: Bool,
-    radioEnabled: Bool, popupShown: Bool, canShowPopup: Bool) -> Bool {
-    if !radioSlot || !enabled || !replace || popupShown || !canShowPopup {
-      return false;
+  // What the game's own hold of the radio key (player state machine, 0.3 s,
+  // QuickSlotButtonHoldStartEvent) does (0.3.6). vehicleSlot: the hold came
+  // from the vehicle radio key (EDPadSlot.VehicleInsideWheel), which vanilla
+  // gates with UIGameData.Popup_Radio_Enabled (driver combat, police car,
+  // quest block); when that is false vanilla shows "action blocked", and so
+  // do we.
+  //   HoldVanilla   the game's radio popup (or its "blocked" message)
+  //   HoldSwallow   nothing: the gestures measure the hold themselves
+  //   HoldOpen      the Choombox menu instead of the game's popup
+  public static func HoldVanilla() -> Int32 {
+    return 0;
+  }
+
+  public static func HoldSwallow() -> Int32 {
+    return 1;
+  }
+
+  public static func HoldOpen() -> Int32 {
+    return 2;
+  }
+
+  public static func RadioHoldAction(enabled: Bool, gestures: Bool, replace: Bool, vehicleSlot: Bool,
+    radioEnabled: Bool, popupShown: Bool, canShowPopup: Bool) -> Int32 {
+    if !enabled || (vehicleSlot && !radioEnabled) {
+      return CBXRadioLogic.HoldVanilla();
     }
-    if vehicleSlot && !radioEnabled {
-      return false;
+    if gestures {
+      return CBXRadioLogic.HoldSwallow();
     }
-    return true;
+    if replace && !popupShown && canShowPopup {
+      return CBXRadioLogic.HoldOpen();
+    }
+    return CBXRadioLogic.HoldVanilla();
+  }
+}
+
+// Radio key gestures (0.3.6, issue #51), pure (mirrored by
+// tests/choombox_ref.py): tap = next song, double tap = radio on/off, hold =
+// Choombox menu. Fed with the key's press and release times (engine seconds)
+// and polled by a timer at Deadline(). The caller runs Update(now) before
+// every Press / Release, so a timer that fired late is decided first.
+// Phases: 0 idle, 1 pressed, 2 released once (a tap, waiting for a second
+// one), 3 the press was used up (double tap or hold; waits for its release).
+// A press in phase 1 or 3 means a release was missed (the menu took the
+// input): it starts a new gesture. The on-foot and vehicle actions can both
+// report one key press in the same frame: presses closer than DedupeSeconds
+// count once (a second release changes nothing).
+public class CBXGesture {
+  public let phase: Int32;
+  public let pressTime: Float;
+  public let releaseTime: Float;
+  public let lastPress: Float;
+  public let seen: Bool;
+
+  public static func None() -> Int32 {
+    return 0;
+  }
+
+  public static func Tap() -> Int32 {
+    return 1;
+  }
+
+  public static func DoubleTap() -> Int32 {
+    return 2;
+  }
+
+  public static func Hold() -> Int32 {
+    return 3;
+  }
+
+  public static func DedupeSeconds() -> Float {
+    return 0.05;
+  }
+
+  // Mod Settings values, clamped to sane ranges.
+  public static func ClampWindow(seconds: Float) -> Float {
+    return MinF(MaxF(seconds, 0.1), 1.0);
+  }
+
+  public static func ClampHold(seconds: Float) -> Float {
+    return MinF(MaxF(seconds, 0.2), 3.0);
+  }
+
+  public static func Name(action: Int32) -> String {
+    switch action {
+      case 1:
+        return "tap";
+      case 2:
+        return "double tap";
+      case 3:
+        return "hold";
+      default:
+        break;
+    }
+    return "none";
+  }
+
+  public func Reset() {
+    this.phase = 0;
+  }
+
+  // Timers that ran out by time t.
+  public func Update(t: Float, window: Float, hold: Float) -> Int32 {
+    if this.phase == 1 && t - this.pressTime >= hold {
+      this.phase = 3;
+      return CBXGesture.Hold();
+    }
+    if this.phase == 2 && t - this.releaseTime > window {
+      this.phase = 0;
+      return CBXGesture.Tap();
+    }
+    return CBXGesture.None();
+  }
+
+  public func Press(t: Float, window: Float) -> Int32 {
+    if this.seen && t - this.lastPress < CBXGesture.DedupeSeconds() && t >= this.lastPress {
+      return CBXGesture.None();
+    }
+    this.seen = true;
+    this.lastPress = t;
+    if this.phase == 2 && t - this.releaseTime <= window {
+      this.phase = 3;
+      return CBXGesture.DoubleTap();
+    }
+    this.phase = 1;
+    this.pressTime = t;
+    return CBXGesture.None();
+  }
+
+  public func Release(t: Float) -> Int32 {
+    if this.phase == 1 {
+      this.phase = 2;
+      this.releaseTime = t;
+    } else if this.phase == 3 {
+      this.phase = 0;
+    }
+    return CBXGesture.None();
+  }
+
+  // Engine time at which the pending timer runs out; -1 = none pending.
+  public func Deadline(window: Float, hold: Float) -> Float {
+    if this.phase == 1 {
+      return this.pressTime + hold;
+    }
+    if this.phase == 2 {
+      return this.releaseTime + window;
+    }
+    return -1.0;
   }
 }
 

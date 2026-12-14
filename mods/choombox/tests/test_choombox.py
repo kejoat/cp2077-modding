@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Johannes Skalla
 """Tests for the pure logic of Choombox (reference: choombox_ref.py), plus
-consistency checks between the reference and the redscript sources, the Input
-Loader XML and the repository rules.
+consistency checks between the reference and the redscript sources and the
+repository rules.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/choombox/tests
@@ -15,7 +15,6 @@ import random
 import re
 import sys
 import unittest
-import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -26,7 +25,6 @@ import choombox_ref as R  # noqa: E402
 MOD = os.path.normpath(os.path.join(HERE, ".."))
 SCRIPTS = os.path.join(MOD, "r6", "scripts", "Choombox")
 INPUT_XML = os.path.join(MOD, "r6", "input", "choombox.xml")
-REFERENCE_XML = os.path.join(MOD, "..", "netwatch-bypass", "r6", "input", "netwatch-bypass.xml")
 
 DRAWS = 100_000
 
@@ -435,17 +433,19 @@ class RadioLogicTests(unittest.TestCase):
         self.assertEqual(R.resume_station(-1, 99, 15), -1)
         self.assertEqual(R.resume_station(0, 5, 0), -1)
 
-    def test_intercept_radio_hold(self):
-        f = R.intercept_radio_hold
-        # radio_slot, vehicle_slot, enabled, replace, radio_enabled, popup_shown, can_show
-        self.assertTrue(f(True, True, True, True, True, False, True))
-        self.assertTrue(f(True, False, True, True, False, False, True))  # Radioport ignores the vehicle gate
-        self.assertFalse(f(False, False, True, True, True, False, True))  # other quick slot
-        self.assertFalse(f(True, True, False, True, True, False, True))  # Choombox disabled
-        self.assertFalse(f(True, True, True, False, True, False, True))  # setting off: vanilla
-        self.assertFalse(f(True, True, True, True, False, False, True))  # vehicle radio blocked: vanilla message
-        self.assertFalse(f(True, False, True, True, True, True, True))  # vanilla popup already shown
-        self.assertFalse(f(True, False, True, True, True, False, False))  # menu, photo mode, phone
+    def test_radio_hold_action(self):
+        f = R.radio_hold_action
+        V, S, O = R.HOLD_VANILLA, R.HOLD_SWALLOW, R.HOLD_OPEN
+        # enabled, gestures, replace, vehicle_slot, radio_enabled, popup_shown, can_show
+        self.assertEqual(f(True, True, True, True, True, False, True), S)    # gestures time the hold themselves
+        self.assertEqual(f(True, True, False, False, True, False, True), S)  # ... whatever "replace" says
+        self.assertEqual(f(True, False, True, True, True, False, True), O)   # gestures off: Choombox menu
+        self.assertEqual(f(True, False, True, False, False, False, True), O)  # Radioport ignores the vehicle gate
+        self.assertEqual(f(False, True, True, True, True, False, True), V)   # Choombox disabled
+        self.assertEqual(f(True, False, False, True, True, False, True), V)  # both off: vanilla popup
+        self.assertEqual(f(True, True, True, True, False, False, True), V)   # vehicle radio blocked: vanilla message
+        self.assertEqual(f(True, False, True, False, True, True, True), V)   # vanilla popup already shown
+        self.assertEqual(f(True, False, True, False, True, False, False), V)  # menu, photo mode, phone
 
 
 class RedscriptConsistencyTests(unittest.TestCase):
@@ -458,8 +458,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
                        "return IntToString(minutes) + \":\" + (seconds < 10 ? \"0\" : \"\") + IntToString(seconds);",
                        "v = minValue + (v - minValue) / s * s;",
                        "if remembered >= 0 && remembered < stationCount {",
-                       "if !radioSlot || !enabled || !replace || popupShown || !canShowPopup {",
-                       "if vehicleSlot && !radioEnabled {"):
+                       "if !enabled || (vehicleSlot && !radioEnabled) {",
+                       "if replace && !popupShown && canShowPopup {"):
             self.assertIn(needle, rc)
         # The game's own settings (r6/config/settings/options.json).
         self.assertIn('n"/audio/volume"', rc)
@@ -477,6 +477,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("EDPadSlot.VehicleInsideWheel", hooks)
         self.assertIn("EDPadSlot.PocketRadio", hooks)
         self.assertIn("return wrappedMethod(evt);", hooks)
+        self.assertIn("if action == CBXRadioLogic.HoldSwallow() {\n          sys.SwallowRadioHold();\n          return true;",
+                      hooks)
         director = read_script("Director.reds")
         self.assertIn("CBXRadioControl.ReleaseRadioHold(this.m_player);", director)
         self.assertIn('evt.id = n"RadialWheelCloseRequest";', read_script("RadioControl.reds"))
@@ -564,52 +566,47 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("public let newsOn: Bool = true;", s)
         self.assertIn("public let adsOn: Bool = true;", s)
         self.assertIn("public let djTalkOn: Bool = true;", s)
-        self.assertIn("public let choomboxMenuKey: EInputKey = EInputKey.IK_F7;", s)
-        self.assertIn("public let choomboxSkipKey: EInputKey = EInputKey.IK_F8;", s)
+        self.assertIn("public let radioKeyGestures: Bool = true;", s)
+        self.assertIn("public let doubleTapWindow: Float = 0.3;", s)
+        self.assertIn("public let holdTime: Float = 0.5;", s)
         self.assertIn("public let vipMultiplier: Int32 = 4;", s)
         self.assertIn("public let noRepeatWindow: Int32 = 5;", s)
         self.assertIn("public let debugLog: Bool = false;", s)
         self.assertIn("public let replaceRadioMenu: Bool = true;", s)
 
 
-class InputXmlTests(unittest.TestCase):
-    def test_structure_like_reference(self):
-        ours = ET.parse(INPUT_XML).getroot()
-        self.assertEqual(ours.tag, "bindings")
-        if os.path.exists(REFERENCE_XML):
-            ref = ET.parse(REFERENCE_XML).getroot()
-            self.assertEqual(ref.tag, ours.tag)
-            self.assertEqual({c.tag for c in ref}, {c.tag for c in ours})
-        contexts = ours.findall("context")
-        mappings = {m.get("name"): m for m in ours.findall("mapping")}
-        self.assertEqual(len(contexts), 1)
-        ctx = contexts[0]
-        self.assertEqual(ctx.get("name"), "UIExploration")
-        self.assertEqual(ctx.get("append"), "true")
-        actions = {a.get("name"): a.get("map") for a in ctx.findall("action")}
-        self.assertEqual(set(actions), {"ChoomboxMenu", "ChoomboxNext"})
-        settings = read_script("Settings.reds")
-        defaults = {"ChoomboxMenu": "IK_F7", "ChoomboxNext": "IK_F8"}
-        for action, mapping in actions.items():
-            self.assertIn(mapping, mappings)
-            m = mappings[mapping]
-            self.assertEqual(m.get("type"), "Button")
-            buttons = m.findall("button")
-            self.assertEqual(len(buttons), 1)
-            self.assertEqual(buttons[0].get("id"), defaults[action])
-            field = buttons[0].get("overridableUI")
-            self.assertRegex(settings, rf"public let {field}: EInputKey = EInputKey\.{defaults[action]};")
+class NoOwnHotkeysTests(unittest.TestCase):
+    """0.3.6 (issue #51): the F7 / F8 hotkeys and their Input Loader file are gone."""
 
-    def test_actions_used_in_scripts(self):
-        director = read_script("Director.reds")
-        self.assertIn('n"ChoomboxNext"', director)
-        self.assertIn('n"ChoomboxMenu"', director)
+    def test_no_input_file_and_no_key_rows(self):
+        self.assertFalse(os.path.exists(INPUT_XML))
+        self.assertFalse(os.path.exists(os.path.join(MOD, "r6", "input")))
+        settings = read_script("Settings.reds")
+        self.assertNotIn("EInputKey", settings)
+        self.assertNotIn('"Hotkeys"', settings)
+        for name, text in all_scripts().items():
+            for needle in ('n"ChoomboxNext"', 'IsAction(action, n"ChoomboxMenu")', "RegisterInputListener(", "IK_F7",
+                           "IK_F8"):
+                self.assertNotIn(needle, text, name)
+
+    def test_radio_key_settings(self):
+        s = read_script("Settings.reds")
+        for field, lo, hi, step in (("doubleTapWindow", "0.15", "0.6", "0.05"), ("holdTime", "0.3", "1.5", "0.1")):
+            block = s[:s.index(f"public let {field}")]
+            block = block[block.rindex("public let"):]
+            self.assertIn(f'@runtimeProperty("ModSettings.min", "{lo}")', block, field)
+            self.assertIn(f'@runtimeProperty("ModSettings.max", "{hi}")', block, field)
+            self.assertIn(f'@runtimeProperty("ModSettings.step", "{step}")', block, field)
+            self.assertIn('@runtimeProperty("ModSettings.category", "Radio key")', block, field)
+        # The defaults sit inside the clamps the director applies.
+        self.assertEqual(R.clamp_window(0.3), 0.3)
+        self.assertEqual(R.clamp_hold(0.5), 0.5)
 
 
 class RepoRuleTests(unittest.TestCase):
     def test_headers(self):
         files = [os.path.join(SCRIPTS, n) for n in os.listdir(SCRIPTS)]
-        files += [INPUT_XML, os.path.join(HERE, "choombox_ref.py"), os.path.abspath(__file__)]
+        files += [os.path.join(HERE, "choombox_ref.py"), os.path.abspath(__file__)]
         for path in files:
             with open(path, encoding="utf-8") as f:
                 head = f.read(400)
@@ -732,34 +729,27 @@ class BetweenSongsTests(unittest.TestCase):
 
     def test_status_line(self):
         now = 10_000.0
-        self.assertEqual(R.status_line([0, 0, 0, 0], [0.0] * 4, 0, now),
+        self.assertEqual(R.status_line([0, 0, 0, 0], [0.0] * 4, now),
                          "This session:  Jingles 0  |  News 0  |  DJ talk 0")
-        self.assertEqual(R.status_line([0, 1, 3, 0], [0.0, now - 840.0, now - 130.0, 0.0], 1, now),
-                         "This session:  Jingles 3 (2 min ago, 1 on NEXT)  |  News 1 (14 min ago)  |  DJ talk 0")
-        self.assertTrue(R.status_line([2, 0, 0, 1], [now - 10.0, 0.0, 0.0, now - 61.0], 0, now)
+        self.assertEqual(R.status_line([0, 1, 3, 0], [0.0, now - 840.0, now - 130.0, 0.0], now),
+                         "This session:  Jingles 3 (2 min ago)  |  News 1 (14 min ago)  |  DJ talk 0")
+        self.assertTrue(R.status_line([2, 0, 0, 1], [now - 10.0, 0.0, 0.0, now - 61.0], now)
                         .endswith("DJ talk 1 (1 min ago)  |  Other 2 (just now)"))
-        self.assertEqual(R.status_line([1, 2], [0.0], 0, now), "")
+        self.assertEqual(R.status_line([1, 2], [0.0], now), "")
 
     def test_script_matches_reference(self):
         seg = read_script("Segments.reds")
         for needle in ("public static func GapSeconds() -> Float {\n    return 2.0;",
                        "public static func JingleMaxSeconds() -> Float {\n    return 20.0;",
-                       "public static func JingleConfirmSeconds() -> Float {\n    return 2.5;",
-                       "public static func JingleTimeoutSeconds() -> Float {\n    return 25.0;",
                        "if secs >= CBXSegmentLogic.JingleMaxSeconds() + 10.0 {",
                        "if hasBlips && !pluginWatches && secs < CBXSegmentLogic.JingleMaxSeconds() {",
                        "return Min(Max(FloorF(r * Cast<Float>(count)), 0), count - 1);",
                        'return "just now";',
-                       'let extra: String = requested > 0 ? ", " + IntToString(requested) + " on NEXT" : "";',
-                       'let line: String = "This session:  "'):
+                       'let line: String = "This session:  " + CBXSegmentLogic.Part("Jingles", counts[2], last[2], now, "")'):
             self.assertIn(needle, seg)
 
     def test_wiring(self):
         director = read_script("Director.reds")
-        # NEXT keeps the 0.3.4 jingle transport and a fallback song.
-        self.assertIn("RequestSongOnRadioStation(station.audioName, blip);", director)
-        self.assertIn("if !segmentPending && this.StartSegment(st, current, pick) {", director)
-        self.assertIn('this.Play(pick, "skip");', director)
         # Status line and phases.
         self.assertIn("this.EndPhase(station, now);", director)
         self.assertIn("this.PollBlips(station, now);", director)
@@ -775,146 +765,167 @@ class BetweenSongsTests(unittest.TestCase):
 
 
 
-class KeepSegmentsTests(unittest.TestCase):
-    """0.3.5: "Keep segments when skipping" (CBXCadence)."""
+class PlainSkipTests(unittest.TestCase):
+    """0.3.6 (issue #50): NEXT is a plain skip again. The 0.3.5 jingle request
+    (RequestSongOnRadioStation with a jingle event) made the station pause and
+    restart its song, and a song sought to its end does not end early."""
 
-    STANLEY, MIKE, KURTZ, ASH, NONE = 0, 1, 3, 4, 5
+    def test_no_segment_shaping_left(self):
+        for name, text in all_scripts().items():
+            for needle in ("CBXCadence", "keepSegmentsOnSkip", "segmentEvery", "StartJingle", "StartSongEnd",
+                           "JingleFallback", "m_jingle"):
+                self.assertNotIn(needle, text, name)
 
-    def test_intervals_from_the_quest_graph(self):
-        self.assertEqual(R.announcement_interval(self.STANLEY), 720.0)
-        self.assertEqual(R.announcement_interval(self.MIKE), 720.0)
-        self.assertEqual(R.announcement_interval(self.ASH), 600.0)
-        # Kurtz starts at once (not queued), the police has none: not shaped.
-        for sp in (self.KURTZ, 2, self.NONE):
-            self.assertEqual(R.announcement_interval(sp), 0.0)
+    def test_song_requests_only_for_tracks(self):
+        calls = []
+        for name, text in all_scripts().items():
+            calls += re.findall(r"RequestSongOnRadioStation\(([^;]*)\);", text)
+        self.assertEqual(calls, ["station.audioName, t.eventName"])
 
-    def test_announcement_due(self):
-        self.assertFalse(R.announcement_due(self.STANLEY, True, True, 719.0, 1e6))
-        self.assertTrue(R.announcement_due(self.STANLEY, True, True, 720.0, 1e6))
-        self.assertTrue(R.announcement_due(self.ASH, True, True, 600.0, 1e6))
-        self.assertFalse(R.announcement_due(self.ASH, True, True, 599.0, 1e6))
-        # Switches: Stanley = news, Mike and Ash = DJ talk.
-        self.assertFalse(R.announcement_due(self.STANLEY, False, True, 9999.0, 1e6))
-        self.assertTrue(R.announcement_due(self.STANLEY, True, False, 9999.0, 1e6))
-        self.assertFalse(R.announcement_due(self.MIKE, True, False, 9999.0, 1e6))
-        self.assertTrue(R.announcement_due(self.MIKE, False, True, 9999.0, 1e6))
-        self.assertFalse(R.announcement_due(self.KURTZ, True, True, 9999.0, 1e6))
-        # A try that brought nothing waits for the retry pause.
-        self.assertFalse(R.announcement_due(self.STANLEY, True, True, 9999.0, 179.0))
-        self.assertTrue(R.announcement_due(self.STANLEY, True, True, 9999.0, 180.0))
+    def test_skip_is_a_plain_skip(self):
+        director = read_script("Director.reds")
+        body = director[director.index("public func Skip(source: String) {"):]
+        body = body[:body.index("\n  }\n")]
+        self.assertIn('this.Play(pick, "skip");', body)
+        self.assertNotIn("Seek", body)
+        menu = read_script("Menu.reds")
+        self.assertIn('this.m_system.Skip("menu");', menu)
+        self.assertIn('this.Skip("radio key");', director)
 
-    def test_jitter_and_target(self):
-        self.assertEqual(R.jitter(0.0), -1)
-        self.assertEqual(R.jitter(0.5), 0)
-        self.assertEqual(R.jitter(0.99), 1)
-        self.assertEqual(R.jingle_target(4, -1), 3)
-        self.assertEqual(R.jingle_target(4, 1), 5)
-        self.assertEqual(R.jingle_target(2, -1), 1)
-        self.assertEqual(R.jingle_target(1, -1), 1)
-        self.assertEqual(R.songs_left(1, 4), 3)
-        self.assertEqual(R.songs_left(6, 4), 0)
+    def test_transitions_say_what_came_before(self):
+        director = read_script("Director.reds")
+        self.assertIn("let before: String = this.EndPhase(station, now);", director)
+        self.assertIn('CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + before);', director)
+        self.assertIn('CBXDebug(s, "ours: " + track.title + before);', director)
 
-    def test_next_action(self):
-        A = R
-        # Off, or a segment is playing (NEXT cuts it): a song.
-        self.assertEqual(R.next_action(False, True, True, 3, 9, 4, True, True), A.ACTION_SONG)
-        self.assertEqual(R.next_action(True, False, True, 3, 9, 4, True, True), A.ACTION_SONG)
-        # Jingle when the count reached the target; not before.
-        self.assertEqual(R.next_action(True, True, True, 3, 4, 4, False, False), A.ACTION_JINGLE)
-        self.assertEqual(R.next_action(True, True, True, 3, 3, 4, False, False), A.ACTION_SONG)
-        # Muted jingles or a station without any: never a jingle.
-        self.assertEqual(R.next_action(True, True, False, 3, 9, 4, False, False), A.ACTION_SONG)
-        self.assertEqual(R.next_action(True, True, True, 0, 9, 4, False, False), A.ACTION_SONG)
-        # Due news / DJ talk wins over a jingle: let the song end when possible ...
-        self.assertEqual(R.next_action(True, True, True, 3, 9, 4, True, True), A.ACTION_END_SONG)
-        self.assertEqual(R.next_action(True, True, True, 0, 0, 4, True, True), A.ACTION_END_SONG)
-        # ... else a jingle as the song boundary, else a plain skip.
-        self.assertEqual(R.next_action(True, True, True, 3, 0, 4, True, False), A.ACTION_JINGLE_THEN_ANNOUNCEMENT)
-        self.assertEqual(R.next_action(True, True, True, 0, 9, 4, True, False), A.ACTION_SONG)
-        self.assertEqual(R.next_action(True, True, False, 3, 9, 4, True, False), A.ACTION_SONG)
+    def test_menu_title_waits_out_the_gap(self):
+        menu = read_script("Menu.reds")
+        self.assertIn("let asked: Int32 = this.m_system.RequestedTrack();", menu)
+        self.assertIn("return now - this.m_gapStart < CBXSegmentLogic.GapSeconds() ? this.m_titleTrack : -1;", menu)
+        self.assertIn('title = "Between songs";', menu)
 
-    def test_repeated_next_brings_a_jingle_about_every_n_songs(self):
-        rng = random.Random(11)
-        for every in (2, 4, 5, 10):
-            sim = R.CadenceSim(every, 3, rng=rng)
-            presses = 20_000
-            jingles = sum(1 for _ in range(presses) if sim.next() == R.ACTION_JINGLE)
-            # One jingle per `every` songs; each jingle press also brings a song.
-            self.assertAlmostEqual(presses / jingles, every, delta=0.1 * every)
 
-    def test_not_strictly_every_nth(self):
-        sim = R.CadenceSim(4, 3, rng=random.Random(3))
-        gaps, last = set(), 0
-        for i in range(1, 400):
-            if sim.next() == R.ACTION_JINGLE:
-                gaps.add(i - last)
-                last = i
-        self.assertEqual(gaps - {3, 4, 5}, set())
-        self.assertGreater(len(gaps), 1)
+class GestureTests(unittest.TestCase):
+    """0.3.6 (issue #51): tap = next song, double tap = radio on/off, hold = menu."""
 
-    def test_without_jitter_exactly_every_n(self):
-        sim = R.CadenceSim(4, 3)
-        actions = [sim.next() for _ in range(12)]
-        # The song playing counts: skips 1-3 bring songs 2-4, skip 4 the jingle.
-        self.assertEqual([i for i, a in enumerate(actions, 1) if a == R.ACTION_JINGLE], [4, 8, 12])
+    W, H = 0.3, 0.5
 
-    def test_no_jingles_on_stations_without_them(self):
-        sim = R.CadenceSim(4, 0, rng=random.Random(1))
-        self.assertEqual({sim.next() for _ in range(100)}, {R.ACTION_SONG})
-        sim = R.CadenceSim(4, 3, ads_on=False, rng=random.Random(1))
-        self.assertEqual({sim.next() for _ in range(100)}, {R.ACTION_SONG})
+    def run_g(self, events, **kw):
+        return R.run_gestures(events, self.W, self.H, **kw)
 
-    def test_status_text(self):
-        self.assertEqual(R.cadence_status(False, True, 2, True, 0), "")
-        self.assertEqual(R.cadence_status(True, True, 2, True, self.STANLEY), "News due")
-        self.assertEqual(R.cadence_status(True, False, 0, True, self.ASH), "DJ talk due")
-        self.assertEqual(R.cadence_status(True, False, 2, False, self.MIKE), "")
-        self.assertEqual(R.cadence_status(True, True, 0, False, 0), "Jingle on the next skip")
-        self.assertEqual(R.cadence_status(True, True, 1, False, 0), "Next jingle in ~1 song")
-        self.assertEqual(R.cadence_status(True, True, 3, False, 0), "Next jingle in ~3 songs")
+    def test_single_tap_after_the_window(self):
+        out = self.run_g([(10.0, True), (10.1, False)])
+        self.assertEqual(out, [(10.41, R.G_TAP)])
+
+    def test_double_tap_on_the_second_press(self):
+        out = self.run_g([(10.0, True), (10.1, False), (10.3, True), (10.38, False)])
+        self.assertEqual(out, [(10.3, R.G_DOUBLE)])
+
+    def test_second_tap_too_late_is_two_taps(self):
+        out = self.run_g([(10.0, True), (10.1, False), (10.45, True), (10.5, False)])
+        self.assertEqual([a for _, a in out], [R.G_TAP, R.G_TAP])
+
+    def test_hold_fires_while_held(self):
+        out = self.run_g([(10.0, True), (11.2, False)])
+        self.assertEqual(out, [(10.51, R.G_HOLD)])
+
+    def test_hold_decided_late_at_the_release(self):
+        # The timer did not run (paused game): the release decides it first.
+        g = R.Gesture()
+        g.press(10.0, self.W)
+        self.assertEqual(g.update(10.9, self.W, self.H), R.G_HOLD)
+        self.assertEqual(g.release(10.9), R.G_NONE)
+        self.assertEqual(g.phase, 0)
+
+    def test_tap_then_hold_is_tap_and_hold(self):
+        out = self.run_g([(10.0, True), (10.1, False), (11.0, True), (12.0, False)])
+        self.assertEqual([a for _, a in out], [R.G_TAP, R.G_HOLD])
+
+    def test_press_just_under_hold_is_a_tap(self):
+        out = self.run_g([(10.0, True), (10.49, False)])
+        self.assertEqual([a for _, a in out], [R.G_TAP])
+
+    def test_duplicate_events_from_both_actions_count_once(self):
+        # On the metro both the on-foot and the vehicle action can report a press.
+        out = self.run_g([(10.0, True), (10.0, True), (10.1, False), (10.1, False)])
+        self.assertEqual([a for _, a in out], [R.G_TAP])
+        out = self.run_g([(10.0, True), (10.0, True), (10.1, False), (10.1, False),
+                          (10.25, True), (10.25, True), (10.3, False), (10.3, False)])
+        self.assertEqual([a for _, a in out], [R.G_DOUBLE])
+
+    def test_missed_release_does_not_block(self):
+        # The hold opened the menu, which took the release: the next press starts afresh.
+        g = R.Gesture()
+        g.press(10.0, self.W)
+        self.assertEqual(g.update(10.6, self.W, self.H), R.G_HOLD)
+        self.assertEqual(g.press(20.0, self.W), R.G_NONE)
+        self.assertEqual(g.phase, 1)
+        g.release(20.1)
+        self.assertEqual(g.update(20.5, self.W, self.H), R.G_TAP)
+
+    def test_triple_tap_is_double_then_tap(self):
+        out = self.run_g([(10.0, True), (10.1, False), (10.2, True), (10.25, False), (10.35, True), (10.4, False)])
+        self.assertEqual([a for _, a in out], [R.G_DOUBLE, R.G_TAP])
+
+    def test_deadlines(self):
+        g = R.Gesture()
+        self.assertEqual(g.deadline(self.W, self.H), -1.0)
+        g.press(5.0, self.W)
+        self.assertEqual(g.deadline(self.W, self.H), 5.5)
+        g.release(5.1)
+        self.assertAlmostEqual(g.deadline(self.W, self.H), 5.4)
+
+    def test_clamps(self):
+        self.assertEqual(R.clamp_window(0.0), 0.1)
+        self.assertEqual(R.clamp_window(5.0), 1.0)
+        self.assertEqual(R.clamp_hold(0.0), 0.2)
+        self.assertEqual(R.clamp_hold(9.0), 3.0)
 
     def test_script_matches_reference(self):
-        seg = read_script("Segments.reds")
-        for needle in ("public static func RetrySeconds() -> Float {\n    return 180.0;",
-                       "public static func EndConfirmSeconds() -> Float {\n    return 5.0;",
-                       "public static func EndLeadMs() -> Int32 {\n    return 1500;",
-                       "public static func AnnouncementTimeoutSeconds() -> Float {\n    return 180.0;",
-                       "if speaker == 0 || speaker == 1 {\n      return 720.0;",
-                       "if speaker == 4 {\n      return 600.0;",
-                       "return sinceHeard >= interval && sinceTry >= CBXCadence.RetrySeconds();",
-                       "return CBXSegmentLogic.PickIndex(3, r) - 1;",
-                       "return Max(every + jitter, 1);",
-                       "return Max(target - songs, 0);",
-                       "let jingles: Bool = adsOn && blipCount > 0;",
-                       "if jingles && songs >= target {",
-                       'return speaker == 0 ? "News due" : "DJ talk due";',
-                       'return "Jingle on the next skip";'):
-            self.assertIn(needle, seg)
-        for name, value in (("ActionSong", 0), ("ActionJingle", 1), ("ActionEndSong", 2),
-                            ("ActionJingleThenAnnouncement", 3)):
-            self.assertIn(f"public static func {name}() -> Int32 {{\n    return {value};", seg)
+        rc = read_script("RadioControl.reds")
+        for needle in ("if this.phase == 1 && t - this.pressTime >= hold {",
+                       "if this.phase == 2 && t - this.releaseTime > window {",
+                       "if this.seen && t - this.lastPress < CBXGesture.DedupeSeconds() && t >= this.lastPress {",
+                       "if this.phase == 2 && t - this.releaseTime <= window {",
+                       "return this.pressTime + hold;",
+                       "return this.releaseTime + window;",
+                       "public static func DedupeSeconds() -> Float {\n    return 0.05;",
+                       "return MinF(MaxF(seconds, 0.1), 1.0);",
+                       "return MinF(MaxF(seconds, 0.2), 3.0);"):
+            self.assertIn(needle, rc)
+        for name, value in (("None", 0), ("Tap", 1), ("DoubleTap", 2), ("Hold", 3)):
+            self.assertIn(f"public static func {name}() -> Int32 {{\n    return {value};", rc)
 
     def test_wiring(self):
+        hooks = read_script("Hooks.reds")
+        self.assertIn("@wrapMethod(PocketRadio)\npublic final func HandleInputAction(action: ListenerAction) {", hooks)
+        self.assertIn("@wrapMethod(VehicleComponent)\nprotected cb func OnAction(action: ListenerAction, "
+                      "consumer: ListenerActionConsumer) -> Bool {", hooks)
+        self.assertIn('if Equals(ListenerAction.GetName(action), n"VehicleInsideWheel") && CBXGesturesOn() {', hooks)
+        # Vanilla's own gates stay: a blocked vehicle radio keeps the vanilla key.
+        self.assertIn('!StatusEffectSystem.ObjectHasStatusEffectWithTag(vehicle, n"VehicleBlockRadioInput")', hooks)
+        self.assertIn("this.IsRadioEnabled(vehicle.GetGame())", hooks)
+        self.assertIn('StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"MetroRide")', hooks)
         director = read_script("Director.reds")
-        self.assertIn("let action: Int32 = CBXCadence.NextAction(s.keepSegmentsOnSkip, IsDefined(current), s.adsOn,",
-                      director)
-        # Songs are counted once: natural songs, skips and menu picks; not replacements.
-        self.assertIn("this.CountSong(track.station);", director)
-        self.assertIn('if NotEquals(reason, "auto") {\n      this.CountSong(t.station);', director)
-        # Every counted segment restarts the station's count.
-        self.assertIn("this.SegmentHeard(station, kind, now);", director)
-        self.assertIn("this.SegmentHeard(station, 2, now);", director)
-        # Song end through the plugin's seek, with the confirm / fallback stages.
-        self.assertIn("if !CBXSeek.Seek(current.eventName, to) {", director)
-        self.assertIn('this.JingleFallback("the song did not end after the seek");', director)
-        self.assertIn("let next: String = this.CadenceStatus(now);", director)
+        for needle in ("this.RunGesture(this.m_gesture.Update(time, window, hold));",
+                       "action = this.m_gesture.Press(time, window);",
+                       "if generation != this.m_gestureGen || !IsDefined(this.m_gesture) {",
+                       ".DelayCallback(cb, MaxF(deadline - this.Now(), 0.0) + 0.01, false);",
+                       'this.OpenMenu(true, "radio key hold");'):
+            self.assertIn(needle, director)
 
-    def test_settings(self):
-        s = read_script("Settings.reds")
-        self.assertNotIn("jingleOnNext", s)
-        self.assertIn("public let keepSegmentsOnSkip: Bool = true;", s)
-        self.assertIn('@runtimeProperty("ModSettings.displayName", "Keep segments when skipping")', s)
-        self.assertIn("public let segmentEvery: Int32 = 4;", s)
-        block = s[s.index('"Jingle about every N songs"'):s.index("public let segmentEvery")]
-        self.assertIn('@runtimeProperty("ModSettings.min", "2")', block)
-        self.assertIn('@runtimeProperty("ModSettings.max", "10")', block)
+
+class TrackLengthTests(unittest.TestCase):
+    """0.3.6 (issue #49): a length seen once for a song is reused."""
+
+    def test_wiring(self):
+        menu = read_script("Menu.reds")
+        self.assertIn("dur = this.m_system.TrackLength(this.m_playTrack, live);", menu)
+        self.assertIn("this.m_system.NoteSeek(this.m_playTrack, target, this.m_trackDur);", menu)
+        director = read_script("Director.reds")
+        for needle in ("public func TrackLength(idx: Int32, live: Int32) -> Int32 {",
+                       "this.m_lengths[idx] = live;",
+                       "this.SampleLengths();",
+                       "this.CheckSeekEnd(now);",
+                       "this.SeekMovedOn(now);"):
+            self.assertIn(needle, director)

@@ -6,7 +6,7 @@ Mirrors, function by function (snake_case here):
   - r6/scripts/Choombox/Selector.reds  (CBXSelector)
   - r6/scripts/Choombox/Codec.reds     (CBXCodec, CBXPlaylist)
   - r6/scripts/Choombox/Segments.reds  (CBXSegments.Classify, CBXSegmentLogic)
-  - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic)
+  - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic, CBXGesture)
 redscript uses 32-bit floats; the tests avoid values where that matters.
 """
 
@@ -342,13 +342,109 @@ def resume_station(remembered: int, receiver: int, station_count: int) -> int:
     return -1
 
 
-def intercept_radio_hold(radio_slot: bool, vehicle_slot: bool, enabled: bool, replace: bool,
-                         radio_enabled: bool, popup_shown: bool, can_show_popup: bool) -> bool:
-    if not radio_slot or not enabled or not replace or popup_shown or not can_show_popup:
-        return False
-    if vehicle_slot and not radio_enabled:
-        return False
-    return True
+HOLD_VANILLA, HOLD_SWALLOW, HOLD_OPEN = 0, 1, 2
+
+
+def radio_hold_action(enabled: bool, gestures: bool, replace: bool, vehicle_slot: bool, radio_enabled: bool,
+                      popup_shown: bool, can_show_popup: bool) -> int:
+    """CBXRadioLogic.RadioHoldAction (0.3.6): what the game's own hold event does."""
+    if not enabled or (vehicle_slot and not radio_enabled):
+        return HOLD_VANILLA
+    if gestures:
+        return HOLD_SWALLOW
+    if replace and not popup_shown and can_show_popup:
+        return HOLD_OPEN
+    return HOLD_VANILLA
+
+
+# ------------------------------------------------- radio key gestures (0.3.6)
+# Mirrors CBXGesture in RadioControl.reds.
+
+G_NONE, G_TAP, G_DOUBLE, G_HOLD = 0, 1, 2, 3
+DEDUPE_SECONDS = 0.05
+
+
+def clamp_window(seconds: float) -> float:
+    return min(max(seconds, 0.1), 1.0)
+
+
+def clamp_hold(seconds: float) -> float:
+    return min(max(seconds, 0.2), 3.0)
+
+
+class Gesture:
+    """Phases: 0 idle, 1 pressed, 2 released once (tap pending), 3 press used up."""
+
+    def __init__(self) -> None:
+        self.phase = 0
+        self.press_time = 0.0
+        self.release_time = 0.0
+        self.last_press = 0.0
+        self.seen = False
+
+    def update(self, t: float, window: float, hold: float) -> int:
+        if self.phase == 1 and t - self.press_time >= hold:
+            self.phase = 3
+            return G_HOLD
+        if self.phase == 2 and t - self.release_time > window:
+            self.phase = 0
+            return G_TAP
+        return G_NONE
+
+    def press(self, t: float, window: float) -> int:
+        if self.seen and t - self.last_press < DEDUPE_SECONDS and t >= self.last_press:
+            return G_NONE
+        self.seen = True
+        self.last_press = t
+        if self.phase == 2 and t - self.release_time <= window:
+            self.phase = 3
+            return G_DOUBLE
+        self.phase = 1
+        self.press_time = t
+        return G_NONE
+
+    def release(self, t: float) -> int:
+        if self.phase == 1:
+            self.phase = 2
+            self.release_time = t
+        elif self.phase == 3:
+            self.phase = 0
+        return G_NONE
+
+    def deadline(self, window: float, hold: float) -> float:
+        if self.phase == 1:
+            return self.press_time + hold
+        if self.phase == 2:
+            return self.release_time + window
+        return -1.0
+
+
+def run_gestures(events: list[tuple[float, bool]], window: float = 0.3, hold: float = 0.5,
+                 until: float | None = None) -> list[tuple[float, int]]:
+    """Drives a Gesture like CBXSystem: Update before every event, the timer at
+    Deadline(). events = (time, pressed). Returns (time, action) for every action."""
+    g = Gesture()
+    out: list[tuple[float, int]] = []
+
+    def timers(upto: float) -> None:
+        while True:
+            d = g.deadline(window, hold)
+            if d < 0 or d + 0.01 > upto:
+                return
+            a = g.update(d + 0.01, window, hold)
+            if a:
+                out.append((round(d + 0.01, 3), a))
+
+    for t, pressed in events:
+        timers(t)
+        a = g.update(t, window, hold)
+        if a:
+            out.append((t, a))
+        a = g.press(t, window) if pressed else g.release(t)
+        if a:
+            out.append((t, a))
+    timers(until if until is not None else (events[-1][0] + 10.0 if events else 0.0))
+    return out
 
 
 # ------------------------------------------------------------- store (0.3.2)
@@ -365,8 +461,6 @@ def segments_to_save(stored: list[bool], wanted: list[bool]) -> list[int]:
 
 GAP_SECONDS = 2.0
 JINGLE_MAX_SECONDS = 20.0
-JINGLE_CONFIRM_SECONDS = 2.5
-JINGLE_TIMEOUT_SECONDS = 25.0
 
 
 def speaker_kind(speaker: int) -> int:
@@ -414,111 +508,11 @@ def part(name: str, count: int, last: float, now: float, extra: str) -> str:
     return f"{name} {count} ({ago_text(now - last)}{extra})"
 
 
-def status_line(counts: list[int], last: list[float], requested: int, now: float) -> str:
+def status_line(counts: list[int], last: list[float], now: float) -> str:
     if len(counts) < 4 or len(last) < 4:
         return ""
-    extra = f", {requested} on NEXT" if requested > 0 else ""
-    line = ("This session:  " + part("Jingles", counts[2], last[2], now, extra) + "  |  "
+    line = ("This session:  " + part("Jingles", counts[2], last[2], now, "") + "  |  "
             + part("News", counts[1], last[1], now, "") + "  |  " + part("DJ talk", counts[3], last[3], now, ""))
     if counts[0] > 0:
         line += "  |  " + part("Other", counts[0], last[0], now, "")
     return line
-
-
-# ------------------------------------- keep segments when skipping (0.3.5)
-# Mirrors CBXCadence in Segments.reds.
-
-ACTION_SONG, ACTION_JINGLE, ACTION_END_SONG, ACTION_JINGLE_THEN_ANNOUNCEMENT = 0, 1, 2, 3
-RETRY_SECONDS = 180.0
-END_CONFIRM_SECONDS = 5.0
-END_LEAD_MS = 1500
-ANNOUNCEMENT_TIMEOUT_SECONDS = 180.0
-
-
-def announcement_interval(speaker: int) -> float:
-    """Real-time pause of the host's loop in radio_content.questphase (2.51)."""
-    if speaker in (0, 1):
-        return 720.0
-    if speaker == 4:
-        return 600.0
-    return 0.0
-
-
-def announcement_enabled(speaker: int, news_on: bool, dj_on: bool) -> bool:
-    if speaker == 0:
-        return news_on
-    if speaker in (1, 4):
-        return dj_on
-    return False
-
-
-def announcement_due(speaker: int, news_on: bool, dj_on: bool, since_heard: float, since_try: float) -> bool:
-    interval = announcement_interval(speaker)
-    if interval <= 0.0 or not announcement_enabled(speaker, news_on, dj_on):
-        return False
-    return since_heard >= interval and since_try >= RETRY_SECONDS
-
-
-def jitter(r: float) -> int:
-    return pick_index(3, r) - 1
-
-
-def jingle_target(every: int, jit: int) -> int:
-    return max(every + jit, 1)
-
-
-def songs_left(songs: int, target: int) -> int:
-    return max(target - songs, 0)
-
-
-def next_action(keep_on: bool, song_playing: bool, ads_on: bool, blip_count: int, songs: int, target: int,
-                ann_due: bool, can_end_song: bool) -> int:
-    if not keep_on or not song_playing:
-        return ACTION_SONG
-    jingles = ads_on and blip_count > 0
-    if ann_due:
-        if can_end_song:
-            return ACTION_END_SONG
-        if jingles:
-            return ACTION_JINGLE_THEN_ANNOUNCEMENT
-    if jingles and songs >= target:
-        return ACTION_JINGLE
-    return ACTION_SONG
-
-
-def cadence_status(keep_on: bool, jingles: bool, left: int, ann_due: bool, speaker: int) -> str:
-    if not keep_on:
-        return ""
-    if ann_due:
-        return "News due" if speaker == 0 else "DJ talk due"
-    if not jingles:
-        return ""
-    if left <= 0:
-        return "Jingle on the next skip"
-    return f"Next jingle in ~{left} " + ("song" if left == 1 else "songs")
-
-
-class CadenceSim:
-    """The director's per-station bookkeeping (CBXSystem: CountSong, SegmentHeard,
-    StartSegment), for simulations. A jingle the director requests restarts the
-    count; natural songs and skips add one."""
-
-    def __init__(self, every: int, blips: int, ads_on: bool = True, rng=None):
-        self.every = every
-        self.blips = blips
-        self.ads_on = ads_on
-        self.rng = rng
-        self.songs = 1  # the song playing now
-        self.jit = jitter(rng.random()) if rng else 0
-
-    def segment_heard(self) -> None:
-        self.songs = 0
-        self.jit = jitter(self.rng.random()) if self.rng else 0
-
-    def next(self, ann_due: bool = False, can_end_song: bool = False) -> int:
-        target = jingle_target(self.every, self.jit)
-        action = next_action(True, True, self.ads_on, self.blips, self.songs, target, ann_due, can_end_song)
-        if action in (ACTION_JINGLE, ACTION_JINGLE_THEN_ANNOUNCEMENT):
-            self.segment_heard()
-        self.songs += 1  # the next song (after the segment, or the skip's own song)
-        return action

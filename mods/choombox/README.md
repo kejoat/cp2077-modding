@@ -3,19 +3,20 @@
 # Choombox
 
 A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
-stations by weight, skip songs with a key, and mute news, ads and DJ talk. It works with the car radio and the
+stations by weight, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.5, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
-are **not yet tested in the game** (the native seek itself passed a main-menu self-test).
+are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
+gestures are **not yet seen in the game** either.
 
 ## Features
 
 - **Pure vanilla by default.** Until you pick a shuffle mode, the game chooses every song; Choombox only acts on
-  tracks you set to OFF or VIP, and on the skip key and the menu.
+  tracks you set to OFF or VIP, and on the radio key and the menu.
 - **Three modes** (Mod Settings or the menu):
   - *Vanilla:* the game picks. An OFF track it starts is replaced at once by another track of the station. VIP tracks
     are played more often (the same share as in station shuffle, with the game's own order for the rest).
@@ -24,11 +25,12 @@ are **not yet tested in the game** (the native seek itself passed a main-menu se
     switches the station when the pick is on another one. Station weight 0 keeps a station out of the shuffle.
 - **No repeats:** the last N tracks (default 5) are never picked again by Choombox.
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
-- **Skip key** (default **F8**): next track by the current mode. It also cuts a running news or DJ segment.
-- **Replaces the game's radio menu:** holding the game's radio key (in a vehicle or with the Radioport) opens the
-  Choombox menu instead of the game's station list. A short tap still turns the radio on or off (or goes to the next
-  station, if you turned on cycling in the game's settings), as in vanilla. Can be turned off in Mod Settings.
-- **Menu** (default **F7**, or hold the radio key), medium-sized and centred, styled like the game's own Settings
+- **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = next song** by the
+  current mode (with the radio off: turns it on; it also cuts a running news or DJ segment), **double tap = radio on
+  or off**, **hold = Choombox menu**. The game's own tap action and its station list no longer fire as well. Double
+  tap window and hold time are settings; turn the gestures off for the vanilla key. A vehicle whose radio the game
+  blocks (police car, driver combat, quests) keeps the vanilla key.
+- **Menu** (hold the radio key), medium-sized and centred, styled like the game's own Settings
   menu (its frames, colours, hover states, sliders, scrollbar and button hints). The game pauses while it is open; the
   radio keeps playing. At the top: what plays (receiver, station, track, with the game's equaliser bars), **PLAY /
   STOP** (turns the car radio or the Radioport on and off, resuming the last station) and **NEXT TRACK**. Below: the
@@ -42,18 +44,14 @@ are **not yet tested in the game** (the native seek itself passed a main-menu se
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
   it in memory; turning it back on restores it without a restart. Nothing is written to game files.
 - **What played between songs** (0.3.4): a line at the bottom of the menu counts the jingles, news and DJ talk heard
-  in this session, with how long ago the last one was, for example `This session:  Jingles 3 (2 min ago, 1 on NEXT)
-  |  News 1 (14 min ago)  |  DJ talk 0`. With the optional native plugin, jingles are seen directly in the sound
+  in this session, with how long ago the last one was, for example `This session:  Jingles 3 (2 min ago)  |  News 1
+  (14 min ago)  |  DJ talk 0`. With the optional native plugin, jingles are seen directly in the sound
   engine; otherwise a short pause between songs on a station with jingles counts as a jingle and a longer one as news
   or DJ talk (by the station's host). The debug log writes one line per segment with its length.
-- **Keep segments when skipping** (0.3.5, on by default): skipping with NEXT still brings jingles, news and DJ talk
-  about as often as letting songs run. Each station counts the songs since its last segment; about every N songs
-  (setting, default 4, varied by one either way) NEXT plays one of the station's jingles first, then the next song.
-  When the host's news or talk is due (Stanley about every 12 minutes, Maximum Mike 12, Ash 10), NEXT lets the
-  current song end instead (with the native plugin: it jumps to the song's last second), so the game plays what it
-  queued for that moment; without the plugin a station jingle serves as the song end. The three switches are
-  respected; songs that run on their own are never changed. The status line adds what comes next, for example
-  `Next jingle in ~2 songs` or `News due`. Experimental, see Known limits.
+- **Skipping and segments:** jingles, news and DJ talk play where the game puts them, at the end of a song that ran
+  to its end. A skip starts the next song at once, so a station that is skipped all the time plays no segments
+  (0.3.5's "Keep segments when skipping" was removed in 0.3.6: the game does not play a jingle on request, see Known
+  limits).
 - **How often the game plays segments** (from the 2.51 radio data, see DESIGN.md): news-type blocks about every 12
   minutes of real time on stations with Stanley as host, Maximum Mike (Att Rock) and Ash (Growl FM) about every 12 and
   10 minutes while their station plays, each waiting for the current song to end. How often jingles play is decided
@@ -68,11 +66,10 @@ are **not yet tested in the game** (the native seek itself passed a main-menu se
 | What | Minimum | Notes |
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 | Needed by Codeware, Mod Settings and Input Loader |
+| RED4ext | 1.31.1 | Needed by Codeware and Mod Settings |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | Hotkeys (menu, skip). Without it there are no keys |
 | BreachSolverNative | 0.2.4 | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. Without it the track bar is hidden |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
@@ -80,20 +77,21 @@ until the game is closed.
 
 ## Install
 
-1. Install RED4ext, redscript, Codeware, ArchiveXL, Mod Settings and Input Loader.
-2. Copy the mod's `r6` folder into the game folder, so the files end up in:
-   - `<game folder>/r6/scripts/Choombox/` (scripts)
-   - `<game folder>/r6/input/choombox.xml` (hotkeys, used by Input Loader)
-
+1. Install RED4ext, redscript, Codeware, ArchiveXL and Mod Settings.
+2. Copy the mod's `r6` folder into the game folder, so the scripts end up in `<game folder>/r6/scripts/Choombox/`.
    With Vortex, use "install from file" on a release zip instead.
+
+   **Upgrading from 0.3.5 or older by hand:** delete `<game folder>/r6/input/choombox.xml` (the old F7 / F8 keys;
+   Vortex removes it itself).
 3. Remove other mods that change radio songs: Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued),
    RadioXL. Archive mods that replace the radio news (`radio_content.questphase`) still work, but Choombox's news
    switches then act on their version.
-4. Start the game, open Mods > Choombox in the main or pause menu, then press F7 in the game.
+4. Start the game, open Mods > Choombox in the main or pause menu, then hold the game's radio key in the game (Z on
+   foot and R in vehicles by default).
 
 ## Uninstall
 
-Delete the two paths above. Choombox writes nothing into saves and changes no game files: the radio is vanilla on
+Delete `r6/scripts/Choombox/` (and `r6/input/choombox.xml` if an old version left it). Choombox writes nothing into saves and changes no game files: the radio is vanilla on
 the next start. Your playlist stays in Mod Settings' own file (`red4ext/plugins/mod_settings/user.ini`, section of
 Choombox) until you remove it there.
 
@@ -112,11 +110,10 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM), Kurtz |
-| Between songs | Keep segments when skipping | on | NEXT keeps about the usual rate of jingles, news and DJ talk: a station jingle about every N songs, and room for the host's news or talk when it is due |
-| Between songs | Jingle about every N songs | 4 | 2 to 10: songs (played or skipped) between two station jingles, per station, varied by one either way |
-| Hotkeys | Open menu | F7 | Any key |
-| Hotkeys | Next track | F8 | Any key |
-| Hotkeys | Replace the game's radio menu | on | Holding the game's radio key opens the Choombox menu instead of the game's station list. Off: the game's own radio menu |
+| Radio key | Radio key gestures | on | Tap: next song (radio off: on). Double tap: radio on / off. Hold: Choombox menu. Off: the vanilla key |
+| Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
+| Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: how long a hold opens the menu; a shorter press is a tap |
+| Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
 | Experimental | Hide OFF tracks from the game | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |
 | Debug | Debug log | off | Verbose log for bug reports and the first in-game tests |
@@ -134,14 +131,14 @@ you release the button, even outside the bar (far left = 0 %, far right = 100 %)
 half a second after you release the bar (not while dragging), unless another game setting is waiting for a
 confirmation in the settings menu.
 
-## Hotkeys and menu
+## Radio key and menu
 
 | Key | Where | Action |
 | --- | --- | --- |
-| F7 | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
-| Radio key, hold | in vehicles (car radio), on foot (Radioport) | Open the menu instead of the game's radio menu (setting on) |
-| Radio key, tap | in vehicles, on foot | Unchanged: radio on/off (or next station with the game's cycling option) |
-| F8 | on foot, in vehicles | Next track (cuts a running announcement; a jingle or due news first, see Keep segments when skipping) |
+| Radio key, tap | on foot (Radioport), in vehicles | Next track by the current mode (cuts a running announcement). Radio off: turns it on |
+| Radio key, double tap | on foot, in vehicles | Radio on / off (on: the last station) |
+| Radio key, hold | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
+| Radio key, gestures off | on foot, in vehicles | Vanilla tap (radio on/off, or next station with the game's cycling option); hold opens the Choombox menu or, with that setting off, the game's radio menu |
 | Click PLAY / STOP | menu | Radio on (last station) / off |
 | Click News / Ads & jingles / DJ talk | menu header | Switch that segment type on or off at once (saved to Mod Settings after the menu closes) |
 | Click or drag the volume slider, < / > | menu | Radio volume (car radio or Radioport, the game's own setting) |
@@ -169,15 +166,14 @@ confirmation in the settings menu.
 - **Ads:** the 2.51 radio data has no separate ad segments (all 672 announcement events are news, host talk or one
   quest bit). The "Ads and jingles" switch therefore mutes the stations' short between-song spots; ad segments a
   later patch adds by name are covered too.
-- **Keep segments when skipping (0.3.5) is untested in the game.** The jingle is requested with the same call that
-  forces songs; whether the game accepts a non-song event there is not known. If the jingle does not start within
-  2.5 seconds (or nothing follows it within 25 seconds), the next song plays directly, so NEXT always works. Letting a
-  song end for due news jumps to its last 1.5 seconds; if it has not ended 5 seconds later, the next song plays. The
-  game's own jingle rate is not in its data, so "about every 4 songs" is an estimate (the status line counts what
-  really plays; adjust the setting to match). News and DJ talk follow the game's timers, which Choombox can only
-  estimate: it cannot see whether one is really queued, so a due one that does not come is tried again after 3
-  minutes. Stations without jingles (Att Rock, Growl FM, Impulse, HKGN) never get one. The debug log says what
-  happened (`keep segments: ...`).
+- **No jingles on request.** 0.3.5 tried to keep segments while skipping by asking the station for a jingle through
+  the game's song request; the game does not play a jingle that way (it paused and restarted the song instead), and a
+  song sought to its end does not make the station move on early. With the game's scripts there is no other way to
+  start a station jingle between two songs, so a skip always starts the next song directly. A future version of the
+  optional native plugin may add this.
+- **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
+  default) before it skips. While the Choombox menu is open the key may not reach the game (the menu has its own
+  NEXT TRACK and PLAY / STOP).
 - **Segment counts are inferred.** The receivers report "no track" between songs; which segment played is inferred
   from its length and the station's host, except jingles, which the native plugin sees directly. Whether news and DJ
   talk show up as such a pause at all (or play over a song) is not yet confirmed in the game.
@@ -187,11 +183,12 @@ confirmation in the settings menu.
   plugin BreachSolverNative 0.2.4+ asks the sound engine (Wwise) directly. Without it, or on a game version its
   addresses do not cover, the bar is hidden. The bar knows a song only if it started after the mod registered the
   radio tracks (a few seconds after loading a save): a song already playing at load shows a grey bar until the next
-  song. Seeking only moves the sound; whether the game's own idea of the station's progress follows (it starts the
-  next song when the sound ends) is not tested yet.
+  song. Seeking only moves the sound; the station keeps its own clock [inferred from the 0.3.0 test log: after a seek
+  to the end, the station kept reporting the song for minutes], so a seek far forward may leave a silence until the
+  station's next song. The debug log tells (`seek: ...`). 0.3.6: a length the sound engine reported once for a song
+  is reused; a grey bar says in its description whether the position or the length is missing.
 - **Cross-station shuffle** visibly changes the station on the dial.
-- **Hotkeys** are keyboard keys (Input Loader). The menu closes with Esc / B; whether F7 also closes it depends on
-  the game passing the key while a popup is open.
+- **The menu** closes with Esc / B (the radio key does not close it).
 - **Quest-unlocked songs** (Kerry's songs) are used only after the game has played one of them itself since the game
   was started.
 - **Other radio mods** that force songs (RadioXL, Skip Radio Song, Improved Radio, Better Vehicle Radio) conflict.
@@ -200,15 +197,16 @@ confirmation in the settings menu.
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- No keys: check that Input Loader is installed (`red4ext/logs/input_loader.log`) and the keys in Mods > Choombox.
+- The radio key does nothing new: check Mods > Choombox > Radio key gestures and Enabled; the gestures start once
+  the radio data is loaded (a few seconds after loading a save). The debug log writes every press (`radio key
+  pressed ...`).
 - **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/choombox.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `choombox.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Choombox/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits
 
 - Prior art (approach only, no code or assets used; see DESIGN.md): Skip Radio Song, Better Vehicle Radio, Improved
   Radio (Continued), RadioXL (MIT; read for mechanics only), Radio Hosts (DJs) Fix.
-- redscript by jac3km4; RED4ext by WopsS; Codeware and ArchiveXL by psiberx; Mod Settings and Input Loader by
-  jackhumbert.
+- redscript by jac3km4; RED4ext by WopsS; Codeware and ArchiveXL by psiberx; Mod Settings by jackhumbert.
 
 ## For developers
 

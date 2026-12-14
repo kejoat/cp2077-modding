@@ -13,10 +13,11 @@
 // RequestSongOnRadioStation (DESIGN.md risk 1); one second after every forced
 // song the debug log says whether the receiver really reports it.
 //
-// The system also opens the menu (F7, or the game's radio key through the
-// PopupsManager hook), switches the radio on and off for the menu's PLAY /
-// STOP, and applies and saves the menu's volume from one-shot delay callbacks
-// (never inside an ink callback; issue #20 lesson).
+// The system also runs the radio key gestures (0.3.6, issue #51: tap = next
+// song, double tap = radio on/off, hold = menu; Hooks.reds hands the key over),
+// opens the menu, switches the radio on and off for the menu's PLAY / STOP and
+// the double tap, and applies and saves the menu's volume from one-shot delay
+// callbacks (never inside an ink callback; issue #20 lesson).
 
 module Choombox
 
@@ -81,26 +82,22 @@ public class CBXMenuRefreshCallback extends DelayCallback {
   }
 }
 
-public class CBXInputListener {
+// Radio key gestures (0.3.6): runs when a tap or hold timer may have run out;
+// `generation` drops timers made stale by a later press or release.
+public class CBXGestureCallback extends DelayCallback {
   public let system: wref<CBXSystem>;
+  public let generation: Int32;
 
-  protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
-    if !IsDefined(this.system) || !ListenerAction.IsButtonJustPressed(action) {
-      return false;
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.GestureTimer(this.generation);
     }
-    if ListenerAction.IsAction(action, n"ChoomboxNext") {
-      this.system.Skip();
-    } else if ListenerAction.IsAction(action, n"ChoomboxMenu") {
-      this.system.ToggleMenu();
-    }
-    return false;
   }
 }
 
 public class CBXSystem extends ScriptableSystem {
   private let m_service: wref<CBXService>;
   private let m_player: wref<PlayerPuppet>;
-  private let m_listener: ref<CBXInputListener>;
   private let m_tickId: DelayID;
   private let m_savePending: Bool;
   private let m_ticking: Bool;
@@ -127,7 +124,8 @@ public class CBXSystem extends ScriptableSystem {
   // Guards Observe against re-entry (a hook fires Poke while the tick or a
   // forced song is being handled).
   private let m_observing: Bool;
-  // Guards OpenMenu against re-entry (radio key and F7 in the same frame).
+  // Guards OpenMenu against re-entry (gesture hold and the game's hold event
+  // in the same frame).
   private let m_opening: Bool;
   // Last station (ERadioStationList value) seen playing: PLAY resumes it.
   private let m_lastOnEnum: Int32;
@@ -146,36 +144,23 @@ public class CBXSystem extends ScriptableSystem {
   private let m_phaseActive: Bool;
   private let m_phaseStart: Float;
   private let m_phaseBlip: Bool;
-  private let m_phaseRequested: Bool;
+  private let m_phaseName: CName;
   // One of the current station's jingles is live (plugin only).
   private let m_blipLive: Bool;
-  // A segment made room for by NEXT (0.3.4 transport, 0.3.5 cadence): 0 idle,
-  // 1 requested (waiting for the jingle to start or the song to end), 2
-  // playing (until the station starts its next song).
-  private let m_jingleStage: Int32;
-  // CBXCadence action: jingle, song end, jingle then announcement.
-  private let m_jingleAction: Int32;
-  // The requested jingle, or the song whose end was sought.
-  private let m_jingleName: CName;
-  private let m_jingleStation: Int32;
-  private let m_jingleTime: Float;
-  private let m_jingleOldHash: Uint64;
-  private let m_jinglePick: Int32;
-  private let m_jingleSeen: Bool;
-  private let m_jingleEnded: Bool;
-  private let m_jingleEndTime: Float;
-  // 0.3.5 "Keep segments when skipping", per catalog station index: songs
-  // since the station's last segment, the jitter of its target, when its
-  // host's announcement was last heard and last made room for (-1 = never).
-  // Stanley's loop covers all his stations: one value for them.
-  private let m_cadSongs: array<Int32>;
-  private let m_cadJitter: array<Int32>;
-  private let m_cadHeard: array<Float>;
-  private let m_cadTry: array<Float>;
-  private let m_newsHeard: Float;
-  private let m_newsTry: Float;
-  private let m_cadStart: Float;
-  private let m_cadStarted: Bool;
+  // 0.3.6 radio key gestures (CBXGesture in RadioControl.reds).
+  private let m_gesture: ref<CBXGesture>;
+  private let m_gestureGen: Int32;
+  // 0.3.6 (issue #49): song lengths seen in this session, per catalog track
+  // (0 = not known). A song's length is the same for every instance, so a
+  // length the plugin reported once is used when the instance the plugin
+  // tracks now has none (the track bar then still works).
+  private let m_lengths: array<Int32>;
+  private let m_lengthNext: Int32;
+  // 0.3.6: after a seek, when the sought song's sound should end (debug log:
+  // does the station move on then, or only on its own clock?).
+  private let m_seekTrack: Int32;
+  private let m_seekEnd: Float;
+  private let m_seekState: Int32;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -188,10 +173,8 @@ public class CBXSystem extends ScriptableSystem {
     this.m_requestedTrack = -1;
     this.m_pendingTrack = -1;
     this.m_lastOnEnum = -1;
-    this.m_jingleStation = -1;
-    this.m_jinglePick = -1;
-    this.m_newsHeard = -1.0;
-    this.m_newsTry = -1.0;
+    this.m_seekTrack = -1;
+    this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
       this.m_service.AttachSystem(this);
@@ -200,7 +183,6 @@ public class CBXSystem extends ScriptableSystem {
 
   public func OnDetach() {
     this.StopTick();
-    this.UnregisterInput();
     if IsDefined(this.m_service) {
       this.m_service.SavePlaylist();
     }
@@ -212,7 +194,6 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     this.m_player = player;
-    this.RegisterInput();
     this.StartTick();
     CBXDebug(this.Settings(), "player attached");
     let warning: String = CBXConflictWarning();
@@ -232,7 +213,6 @@ public class CBXSystem extends ScriptableSystem {
       .GetLocalPlayerMainGameObject() as PlayerPuppet;
     if IsDefined(player) {
       this.m_player = player;
-      this.RegisterInput();
       this.StartTick();
       CBXDebug(this.Settings(), "player found at session ready");
     }
@@ -240,7 +220,6 @@ public class CBXSystem extends ScriptableSystem {
 
   private final func OnPlayerDetach(request: ref<PlayerDetachRequest>) {
     this.StopTick();
-    this.UnregisterInput();
   }
 
   public func GetPlayer() -> ref<PlayerPuppet> {
@@ -260,25 +239,6 @@ public class CBXSystem extends ScriptableSystem {
 
   private func Now() -> Float {
     return EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance()));
-  }
-
-  // ------------------------------------------------------------ input
-
-  private func RegisterInput() {
-    if IsDefined(this.m_listener) || !IsDefined(this.m_player) {
-      return;
-    }
-    this.m_listener = new CBXInputListener();
-    this.m_listener.system = this;
-    this.m_player.RegisterInputListener(this.m_listener, n"ChoomboxNext");
-    this.m_player.RegisterInputListener(this.m_listener, n"ChoomboxMenu");
-  }
-
-  private func UnregisterInput() {
-    if IsDefined(this.m_listener) && IsDefined(this.m_player) {
-      this.m_player.UnregisterInputListener(this.m_listener);
-    }
-    this.m_listener = null;
   }
 
   // ------------------------------------------------------------ tick
@@ -364,7 +324,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_lastHash = 0ul;
       this.m_phaseActive = false;
       this.m_blipLive = false;
-      this.EndJingle("radio off");
+      this.m_seekState = 0;
       if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
         CBXDebug(s, "hop: radio did not come on, request dropped");
         this.m_pendingTrack = -1;
@@ -376,11 +336,7 @@ public class CBXSystem extends ScriptableSystem {
     }
     this.m_lastOn = true;
     this.m_lastOnEnum = st.stationEnum;
-    if !this.m_cadStarted {
-      // 0.3.5: the hosts' loops are counted from the first radio of the session.
-      this.m_cadStarted = true;
-      this.m_cadStart = now;
-    }
+    this.SampleLengths();
     // A station hop waits for the receiver to arrive, then requests the track.
     if this.m_pendingTrack >= 0 {
       if st.stationEnum == this.m_pendingStation {
@@ -412,11 +368,9 @@ public class CBXSystem extends ScriptableSystem {
       // 0.3.4: a phase cut by tuning is not classified; one tuned into starts now.
       this.m_phaseActive = false;
       this.m_blipLive = false;
-      if st.stationEnum != this.m_jingleStation {
-        this.EndJingle("station changed");
-      }
+      this.m_seekState = 0;
       if !IsDefined(t) {
-        this.BeginPhase(now);
+        this.BeginPhase(st.trackName, now);
       }
       // An OFF track found playing on a station just tuned in is replaced too.
       if IsDefined(t) && Equals(t.state, CBXTrackState.Off)
@@ -432,30 +386,30 @@ public class CBXSystem extends ScriptableSystem {
     }
     let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
     this.PollBlips(station, now);
-    if this.m_jingleStage > 0 {
-      this.UpdateJingle(hash, now);
-    }
     if hash == this.m_lastHash {
+      this.CheckSeekEnd(now);
       return true;
     }
     this.m_lastHash = hash;
+    this.SeekMovedOn(now);
     let track: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
     if !IsDefined(track) {
       this.m_segmentActive = true;
       this.m_lastTrack = -1;
-      CBXDebug(s, "segment/none: \"" + NameToString(st.trackName) + "\" on " + NameToString(st.audioName));
+      // 0.3.6: after every song change the receivers report a non-track for
+      // about 0.5 s; a segment (jingle, news, DJ talk) is a longer phase.
+      CBXDebug(s, "no track: \"" + NameToString(st.trackName) + "\" on " + NameToString(st.audioName)
+        + " (a song change, or a jingle / announcement starts)");
       if !this.m_phaseActive {
-        this.BeginPhase(now);
+        this.BeginPhase(st.trackName, now);
       }
       return true;
     }
-    let afterSegment: Bool = this.m_segmentActive;
     this.m_segmentActive = false;
     this.m_lastTrack = track.index;
-    this.EndPhase(station, now);
-    this.EndJingle("the station started its next song: " + track.title);
+    let before: String = this.EndPhase(station, now);
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
-      CBXDebug(s, "ours: " + track.title);
+      CBXDebug(s, "ours: " + track.title + before);
       this.m_requestedTrack = -1;
       return true;
     }
@@ -463,9 +417,7 @@ public class CBXSystem extends ScriptableSystem {
       track.seenNatural = true;
       CBXDebug(s, "gated track unlocked by the game: " + track.title);
     }
-    CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + (afterSegment ? " after a segment" : ""));
-    // 0.3.5: a song the station started itself (a replacement is not counted again).
-    this.CountSong(track.station);
+    CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + before);
     if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
       CBXDebug(s, "  scene or quest lock active: left alone");
       this.PushRecent(track.index);
@@ -617,17 +569,19 @@ public class CBXSystem extends ScriptableSystem {
 
   // ------------------------------------------------------------ between songs (0.3.4)
 
-  private func BeginPhase(now: Float) {
+  private func BeginPhase(name: CName, now: Float) {
     this.m_phaseActive = true;
     this.m_phaseStart = now;
     this.m_phaseBlip = this.m_blipLive;
-    this.m_phaseRequested = this.m_jingleStage > 0;
+    this.m_phaseName = name;
   }
 
-  // The next song started: count what played in between.
-  private func EndPhase(station: ref<CBXStation>, now: Float) {
+  // The next song started: count what played in between. Returns a note for
+  // the transition's debug line ("" when no phase ran), so every song change
+  // in the log says what came before it (0.3.6, issue #50).
+  private func EndPhase(station: ref<CBXStation>, now: Float) -> String {
     if !this.m_phaseActive {
-      return;
+      return "";
     }
     this.m_phaseActive = false;
     let s: ref<CBXSettings> = this.Settings();
@@ -638,22 +592,21 @@ public class CBXSystem extends ScriptableSystem {
     let kind: Int32 = CBXSegmentLogic.ClassifyPhase(secs, this.m_phaseBlip, plugin, hasBlips, speaker);
     let length: String = FloatToStringPrec(secs, 1) + " s";
     if kind < 0 {
-      if secs >= CBXSegmentLogic.GapSeconds() {
-        CBXDebug(s, "between songs: " + length + ", the jingle seen by the plugin (counted when it started)");
+      if this.m_phaseBlip {
+        return " (after a jingle, " + length + ")";
       }
-      return;
+      return " (after " + length + " of \"" + NameToString(this.m_phaseName) + "\": a song change, not a segment)";
     }
-    let requested: Bool = kind == 2 && this.m_phaseRequested;
-    this.m_stats.Count(kind, now, requested);
-    this.SegmentHeard(station, kind, now);
+    this.m_stats.Count(kind, now);
     let how: String;
     if kind == 2 {
-      how = "short phase on a station with jingles" + (requested ? ", requested by NEXT" : "");
+      how = "short phase on a station with jingles";
     } else {
       how = "from the station's host (speaker " + IntToString(speaker) + ")" + (this.m_phaseBlip ? " after a jingle" : "");
     }
-    CBXDebug(s, "between songs: " + CBXSegmentLogic.KindName(kind) + " (" + length + ", " + how + ") [counts: "
-      + this.m_stats.Line(now) + "]");
+    CBXDebug(s, "between songs: " + CBXSegmentLogic.KindName(kind) + " (" + length + ", " + how + ", receiver reported \""
+      + NameToString(this.m_phaseName) + "\") [counts: " + this.m_stats.Line(now) + "]");
+    return " (after " + CBXSegmentLogic.KindName(kind) + ", " + length + ")";
   }
 
   // Plugin only: is one of the station's jingles playing? Counted when it starts.
@@ -673,38 +626,27 @@ public class CBXSystem extends ScriptableSystem {
     if live && this.m_phaseActive {
       this.m_phaseBlip = true;
     }
-    if live && this.m_jingleStage > 0 && Equals(name, this.m_jingleName) {
-      this.m_jingleSeen = true;
-    }
     if live && !this.m_blipLive {
-      let requested: Bool = this.m_jingleStage > 0 && Equals(name, this.m_jingleName);
-      this.m_stats.Count(2, now, requested);
-      this.SegmentHeard(station, 2, now);
+      this.m_stats.Count(2, now);
+      let reported: ref<CBXReceiverState> = this.CurrentState();
       CBXDebug(this.Settings(), "between songs: jingle " + NameToString(name) + " on " + NameToString(station.audioName)
-        + (requested ? " (requested by NEXT)" : " (played by the game)") + ", length "
-        + IntToString(CBXSeek.Duration(name)) + " ms [counts: " + this.m_stats.Line(now) + "]");
+        + " (played by the game), length " + IntToString(CBXSeek.Duration(name)) + " ms, the receiver reports \""
+        + NameToString(reported.trackName) + "\" [counts: " + this.m_stats.Line(now) + "]");
     }
     this.m_blipLive = live;
   }
 
-  // For the menu: the session counts, then what the next skips bring (0.3.5).
+  // For the menu: what played between songs in this session.
   public func SegmentStatus() -> String {
     if !IsDefined(this.m_stats) {
       return "";
     }
-    let now: Float = this.Now();
-    let line: String = this.m_stats.Line(now);
-    let next: String = this.CadenceStatus(now);
-    if StrLen(next) > 0 {
-      line = line + "  |  " + next;
-    }
-    return line;
+    return this.m_stats.Line(this.Now());
   }
 
-  // ------------------------------------------------------------ keep segments when skipping (0.3.5)
+  // ------------------------------------------------------------ track lengths and seeks (0.3.6, issue #49)
 
-  // Per-station arrays, sized to the catalog (rebuilt once per session).
-  private func EnsureCadence() -> Bool {
+  private func EnsureLengths() -> Bool {
     if !IsDefined(this.m_service) {
       return false;
     }
@@ -712,259 +654,97 @@ public class CBXSystem extends ScriptableSystem {
     if !IsDefined(catalog) {
       return false;
     }
-    let n: Int32 = ArraySize(catalog.stations);
-    if ArraySize(this.m_cadSongs) != n {
-      ArrayClear(this.m_cadSongs);
-      ArrayClear(this.m_cadJitter);
-      ArrayClear(this.m_cadHeard);
-      ArrayClear(this.m_cadTry);
+    let n: Int32 = ArraySize(catalog.tracks);
+    if ArraySize(this.m_lengths) != n {
+      ArrayClear(this.m_lengths);
       let i: Int32 = 0;
       while i < n {
-        ArrayPush(this.m_cadSongs, 0);
-        ArrayPush(this.m_cadJitter, CBXCadence.Jitter(RandF()));
-        ArrayPush(this.m_cadHeard, -1.0);
-        ArrayPush(this.m_cadTry, -1.0);
+        ArrayPush(this.m_lengths, 0);
         i += 1;
       }
+      this.m_lengthNext = 0;
     }
     return n > 0;
   }
 
-  // A song started on this station (natural, skipped to or picked).
-  private func CountSong(stationIdx: Int32) {
-    if this.EnsureCadence() && stationIdx >= 0 && stationIdx < ArraySize(this.m_cadSongs) {
-      this.m_cadSongs[stationIdx] += 1;
+  // The length to show for a track: the one the plugin reports now (and
+  // remembered), else one remembered from an earlier instance of the song.
+  public func TrackLength(idx: Int32, live: Int32) -> Int32 {
+    if !this.EnsureLengths() || idx < 0 || idx >= ArraySize(this.m_lengths) {
+      return live;
     }
+    if live > 0 {
+      this.m_lengths[idx] = live;
+      return live;
+    }
+    return this.m_lengths[idx];
   }
 
-  // Any segment on this station restarts its song count with a new jitter;
-  // news and DJ talk also restart the host's clock.
-  private func SegmentHeard(station: ref<CBXStation>, kind: Int32, now: Float) {
-    if !IsDefined(station) || kind < 0 || !this.EnsureCadence() {
+  // Every observation with a radio on: the current song plus two catalog
+  // tracks in turn (all of them in about 25 s at 4 Hz). The stations and the
+  // world's radios post their songs all the time, so most lengths are known
+  // before a song is picked.
+  private func SampleLengths() {
+    if !CBXSeek.Available() || !this.EnsureLengths() {
       return;
-    }
-    let i: Int32 = station.index;
-    if i < 0 || i >= ArraySize(this.m_cadSongs) {
-      return;
-    }
-    this.m_cadSongs[i] = 0;
-    this.m_cadJitter[i] = CBXCadence.Jitter(RandF());
-    if kind == 1 || kind == 3 {
-      this.m_cadHeard[i] = now;
-      if station.speaker == 0 {
-        this.m_newsHeard = now;
-      }
-    }
-  }
-
-  private func SinceHeard(station: ref<CBXStation>, now: Float) -> Float {
-    let last: Float = station.speaker == 0 ? this.m_newsHeard : this.m_cadHeard[station.index];
-    return last >= 0.0 ? now - last : now - this.m_cadStart;
-  }
-
-  private func SinceTry(station: ref<CBXStation>, now: Float) -> Float {
-    let last: Float = station.speaker == 0 ? this.m_newsTry : this.m_cadTry[station.index];
-    return last >= 0.0 ? now - last : 1000000.0;
-  }
-
-  private func MarkTry(station: ref<CBXStation>, now: Float) {
-    this.m_cadTry[station.index] = now;
-    if station.speaker == 0 {
-      this.m_newsTry = now;
-    }
-  }
-
-  private func AnnouncementDue(station: ref<CBXStation>, now: Float) -> Bool {
-    let s: ref<CBXSettings> = this.Settings();
-    if !this.m_cadStarted {
-      return false;
-    }
-    return CBXCadence.AnnouncementDue(station.speaker, s.newsOn, s.djTalkOn, this.SinceHeard(station, now),
-      this.SinceTry(station, now));
-  }
-
-  private func CadenceStatus(now: Float) -> String {
-    let s: ref<CBXSettings> = this.Settings();
-    if !IsDefined(s) || !this.m_lastOn || !this.EnsureCadence() {
-      return "";
     }
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
-    let station: ref<CBXStation> = catalog.GetStationByEnum(this.m_lastStation);
-    if !IsDefined(station) || station.index < 0 || station.index >= ArraySize(this.m_cadSongs) {
-      return "";
+    let n: Int32 = ArraySize(this.m_lengths);
+    if this.m_lastTrack >= 0 && this.m_lastTrack < n && this.m_lengths[this.m_lastTrack] <= 0 {
+      this.TrackLength(this.m_lastTrack, CBXSeek.Duration(catalog.tracks[this.m_lastTrack].eventName));
     }
-    let target: Int32 = CBXCadence.JingleTarget(s.segmentEvery, this.m_cadJitter[station.index]);
-    let left: Int32 = CBXCadence.SongsLeft(this.m_cadSongs[station.index], target);
-    return CBXCadence.StatusText(s.keepSegmentsOnSkip, s.adsOn && ArraySize(station.blips) > 0, left,
-      this.AnnouncementDue(station, now), station.speaker);
+    let k: Int32 = 0;
+    while k < 2 {
+      let i: Int32 = this.m_lengthNext % n;
+      this.m_lengthNext = (i + 1) % n;
+      if this.m_lengths[i] <= 0 {
+        this.TrackLength(i, CBXSeek.Duration(catalog.tracks[i].eventName));
+      }
+      k += 1;
+    }
   }
 
-  // NEXT with "Keep segments when skipping": decides whether a segment is due
-  // on the current station and makes room for it. The skip draw `pick` is
-  // kept as the fallback. False: play `pick` now.
-  private func StartSegment(st: ref<CBXReceiverState>, current: ref<CBXTrack>, pick: Int32) -> Bool {
-    let s: ref<CBXSettings> = this.Settings();
+  // The track bar sought (menu): from when on its sound should have ended.
+  public func NoteSeek(idx: Int32, targetMs: Int32, lengthMs: Int32) {
+    if idx < 0 || lengthMs <= 0 {
+      return;
+    }
+    this.m_seekTrack = idx;
+    this.m_seekEnd = this.Now() + Cast<Float>(Max(lengthMs - targetMs, 0)) / 1000.0;
+    this.m_seekState = 1;
+  }
+
+  // Debug evidence for the open question whether a station follows a seek:
+  // its song's sound ended, does the station move on at once or keep
+  // reporting the song until its own clock says it is over?
+  private func CheckSeekEnd(now: Float) {
+    if this.m_seekState != 1 || this.m_lastTrack != this.m_seekTrack || now < this.m_seekEnd + 2.0 {
+      return;
+    }
+    this.m_seekState = 2;
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
-    let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
-    if !IsDefined(station) || pick < 0 || pick >= ArraySize(catalog.tracks) || !this.EnsureCadence() {
-      return false;
-    }
-    let i: Int32 = station.index;
-    if i < 0 || i >= ArraySize(this.m_cadSongs) {
-      return false;
-    }
-    let now: Float = this.Now();
-    let annDue: Bool = this.AnnouncementDue(station, now);
-    let canEnd: Bool = IsDefined(current) && CBXSeek.Duration(current.eventName) > 2 * CBXCadence.EndLeadMs();
-    let target: Int32 = CBXCadence.JingleTarget(s.segmentEvery, this.m_cadJitter[i]);
-    let action: Int32 = CBXCadence.NextAction(s.keepSegmentsOnSkip, IsDefined(current), s.adsOn,
-      ArraySize(station.blips), this.m_cadSongs[i], target, annDue, canEnd);
-    CBXDebug(s, "keep segments: " + station.displayName + " songs " + IntToString(this.m_cadSongs[i]) + " of ~"
-      + IntToString(target) + ", announcement due " + BoolToString(annDue) + ", song end possible "
-      + BoolToString(canEnd) + " -> action " + IntToString(action));
-    if action == CBXCadence.ActionEndSong() {
-      return this.StartSongEnd(st, station, current, pick, now);
-    }
-    if action == CBXCadence.ActionJingle() || action == CBXCadence.ActionJingleThenAnnouncement() {
-      return this.StartJingle(st, station, pick, action, now);
-    }
-    return false;
+    let t: ref<CBXTrack> = catalog.tracks[this.m_seekTrack];
+    CBXDebug(this.Settings(), "seek: the sound of " + t.title + " should have ended 2 s ago; the station still reports it "
+      + "(plugin position " + IntToString(CBXSeek.Position(t.eventName)) + " ms)");
   }
 
-  // Asks the station to play one of its jingles now (0.3.4 transport:
-  // RequestSongOnRadioStation with the jingle event); the station then starts
-  // its next song by itself, which the usual natural transition handles.
-  // [Unverified whether the game plays a non-song event this way; the log
-  // tells.]
-  private func StartJingle(st: ref<CBXReceiverState>, station: ref<CBXStation>, pick: Int32, action: Int32,
-    now: Float) -> Bool {
-    let s: ref<CBXSettings> = this.Settings();
-    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
-    let fallback: ref<CBXTrack> = catalog.tracks[pick];
-    let i: Int32 = CBXSegmentLogic.PickIndex(ArraySize(station.blips), RandF());
-    if i < 0 {
-      return false;
-    }
-    let blip: CName = station.blips[i];
-    this.m_jingleStage = 1;
-    this.m_jingleAction = action;
-    this.m_jingleName = blip;
-    this.m_jingleStation = st.stationEnum;
-    this.m_jingleTime = now;
-    this.m_jingleOldHash = NameToHash(st.trackName);
-    this.m_jinglePick = pick;
-    this.m_jingleSeen = false;
-    this.m_jingleEnded = false;
-    // The jingle restarts the station's song count; an announcement that does
-    // not follow is tried again after the retry pause.
-    this.m_cadSongs[station.index] = 0;
-    this.m_cadJitter[station.index] = CBXCadence.Jitter(RandF());
-    if action == CBXCadence.ActionJingleThenAnnouncement() {
-      this.MarkTry(station, now);
-    }
-    GameInstance.GetAudioSystem(this.GetGameInstance()).RequestSongOnRadioStation(station.audioName, blip);
-    CBXDebug(s, "keep segments: requested jingle " + NameToString(blip) + " on " + NameToString(station.audioName)
-      + (action == CBXCadence.ActionJingleThenAnnouncement() ? " (an announcement is due after it)" : "")
-      + " (fallback song: " + fallback.title + ")");
-    if s.skipToast {
-      this.Toast(station.displayName + "  -  station jingle");
-    }
-    return true;
-  }
-
-  // An announcement is due and the plugin knows the song's length: seek near
-  // its end, so the song ends the natural way and the game plays what it
-  // queued for that boundary (or its own next song). [Unverified in game that
-  // the station continues on a sought song's end; the fallback covers it.]
-  private func StartSongEnd(st: ref<CBXReceiverState>, station: ref<CBXStation>, current: ref<CBXTrack>, pick: Int32,
-    now: Float) -> Bool {
-    let s: ref<CBXSettings> = this.Settings();
-    let length: Int32 = CBXSeek.Duration(current.eventName);
-    let to: Int32 = Max(length - CBXCadence.EndLeadMs(), 0);
-    if !CBXSeek.Seek(current.eventName, to) {
-      CBXDebug(s, "keep segments: seek to the song's end refused");
-      return false;
-    }
-    this.m_jingleStage = 1;
-    this.m_jingleAction = CBXCadence.ActionEndSong();
-    this.m_jingleName = current.eventName;
-    this.m_jingleStation = st.stationEnum;
-    this.m_jingleTime = now;
-    this.m_jingleOldHash = NameToHash(st.trackName);
-    this.m_jinglePick = pick;
-    this.m_jingleSeen = false;
-    this.m_jingleEnded = false;
-    this.MarkTry(station, now);
-    let what: String = station.speaker == 0 ? "news" : "DJ talk";
-    CBXDebug(s, "keep segments: " + what + " due on " + NameToString(station.audioName) + ", letting " + current.title
-      + " end (seek to " + IntToString(to) + " of " + IntToString(length) + " ms)");
-    if s.skipToast {
-      this.Toast(station.displayName + "  -  " + what);
-    }
-    return true;
-  }
-
-  private func UpdateJingle(hash: Uint64, now: Float) {
-    let s: ref<CBXSettings> = this.Settings();
-    let age: Float = now - this.m_jingleTime;
-    let plugin: Bool = this.m_service.BlipsWatched();
-    let endSong: Bool = this.m_jingleAction == CBXCadence.ActionEndSong();
-    if this.m_jingleStage == 1 {
-      if endSong {
-        if hash != this.m_jingleOldHash || !CBXSeek.IsLive(this.m_jingleName) {
-          this.m_jingleStage = 2;
-          CBXDebug(s, "keep segments: the song ended after " + FloatToStringPrec(age, 2) + " s");
-          return;
-        }
-        if age > CBXCadence.EndConfirmSeconds() {
-          this.JingleFallback("the song did not end after the seek");
-        }
-        return;
-      }
-      if this.m_jingleSeen || (!plugin && hash != this.m_jingleOldHash) {
-        this.m_jingleStage = 2;
-        CBXDebug(s, "keep segments: jingle playing after " + FloatToStringPrec(age, 2) + " s ("
-          + (plugin ? "seen by the plugin" : "the receiver no longer reports the song") + ")");
-        return;
-      }
-      if age > CBXSegmentLogic.JingleConfirmSeconds() {
-        this.JingleFallback(plugin ? "the jingle did not start" : "the receiver still reports the song");
-      }
+  private func SeekMovedOn(now: Float) {
+    if this.m_seekState == 0 || this.m_lastTrack != this.m_seekTrack {
       return;
     }
-    // An announcement may follow: no 3 s rule, the longer timeout.
-    let announcement: Bool = this.m_jingleAction != CBXCadence.ActionJingle();
-    if !announcement && plugin && this.m_jingleSeen && !this.m_blipLive {
-      if !this.m_jingleEnded {
-        this.m_jingleEnded = true;
-        this.m_jingleEndTime = now;
-        CBXDebug(s, "keep segments: jingle ended after " + FloatToStringPrec(age, 1) + " s");
-      } else {
-        if now - this.m_jingleEndTime > 3.0 {
-          this.JingleFallback("no song 3 s after the jingle");
-        }
-      }
-      return;
-    }
-    let timeout: Float = announcement ? CBXCadence.AnnouncementTimeoutSeconds() : CBXSegmentLogic.JingleTimeoutSeconds();
-    if age > timeout {
-      this.JingleFallback("no song within " + FloatToStringPrec(timeout, 0) + " s");
-    }
+    CBXDebug(this.Settings(), "seek: the station moved on " + FloatToStringPrec(now - this.m_seekEnd, 1)
+      + " s after the sought song's sound ended");
+    this.m_seekState = 0;
+    this.m_seekTrack = -1;
   }
 
-  private func JingleFallback(reason: String) {
-    let pick: Int32 = this.m_jinglePick;
-    this.m_jingleStage = 0;
-    CBXDebug(this.Settings(), "keep segments: " + reason + "; playing the next song directly");
-    this.Play(pick, "skip");
-  }
-
-  private func EndJingle(reason: String) {
-    if this.m_jingleStage == 0 {
-      return;
+  // The song a skip or a menu pick asked for while it is starting (the menu
+  // shows its title during the short gap), -1 = none.
+  public func RequestedTrack() -> Int32 {
+    if this.m_requestedTrack >= 0 && this.Now() - this.m_requestTime < 3.0 {
+      return this.m_requestedTrack;
     }
-    this.m_jingleStage = 0;
-    CBXDebug(this.Settings(), "keep segments: done (" + reason + ")");
+    return this.m_pendingTrack;
   }
 
   // ------------------------------------------------------------ playing
@@ -978,11 +758,6 @@ public class CBXSystem extends ScriptableSystem {
     }
     let t: ref<CBXTrack> = catalog.tracks[idx];
     let station: ref<CBXStation> = catalog.stations[t.station];
-    // 0.3.5: a skip or a menu pick is a song for the station's segment count (a
-    // replacement ("auto") was already counted as the natural song it replaces).
-    if NotEquals(reason, "auto") {
-      this.CountSong(t.station);
-    }
     let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
     if !st.IsOn() || st.stationEnum != station.enumIndex {
       this.m_pendingTrack = idx;
@@ -1034,8 +809,12 @@ public class CBXSystem extends ScriptableSystem {
     }
   }
 
-  // Skip key (decision 3: also cuts a running announcement).
-  public func Skip() {
+  // Next song: the radio key's tap or the menu's NEXT TRACK (decision 3: also
+  // cuts a running announcement). 0.3.6: always a plain skip. The 0.3.5
+  // "keep segments" shapes are gone: the song request does not play a jingle
+  // (the station paused and restarted its song instead, issue #50), and a song
+  // sought to its end does not end the station's song early.
+  public func Skip(source: String) {
     let s: ref<CBXSettings> = this.Settings();
     if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
       return;
@@ -1046,14 +825,10 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: radio is off");
       return;
     }
-    // NEXT during a segment it made room for cuts it (no second one).
-    let segmentPending: Bool = this.m_jingleStage > 0;
-    this.EndJingle("NEXT pressed again");
     let current: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
-    if !IsDefined(current) {
-      CBXDebug(s, "skip during a segment/ident (\"" + NameToString(st.trackName) + "\"): cutting it");
-    }
+    CBXDebug(s, "next (" + source + "): " + (IsDefined(current) ? current.title : "\"" + NameToString(st.trackName)
+      + "\" (no song: cutting a segment or a gap)") + " on " + NameToString(st.audioName) + ", mode " + ToString(s.mode));
     let pick: Int32;
     if Equals(s.mode, CBXMode.CrossStation) {
       pick = this.DrawCross(currentIdx);
@@ -1067,11 +842,6 @@ public class CBXSystem extends ScriptableSystem {
     }
     if pick < 0 || pick == currentIdx {
       this.Toast("Choombox: nothing to skip to on this station");
-      return;
-    }
-    // 0.3.5 "Keep segments when skipping": a jingle, or room for due news /
-    // DJ talk, about as often as without skipping.
-    if !segmentPending && this.StartSegment(st, current, pick) {
       return;
     }
     this.Play(pick, "skip");
@@ -1107,18 +877,6 @@ public class CBXSystem extends ScriptableSystem {
 
   // ------------------------------------------------------------ menu
 
-  // The F7 key: opens, or closes an open menu.
-  public func ToggleMenu() {
-    this.ResetStaleMenu();
-    if this.m_menuOpen {
-      if IsDefined(this.m_menu) {
-        this.m_menu.Close();
-      }
-      return;
-    }
-    this.OpenMenu(true, "F7");
-  }
-
   private func ResetStaleMenu() {
     if this.m_menuOpen && !this.m_menuShown && this.Now() - this.m_menuRequestTime > 2.0 {
       // The popup never attached (Codeware's popup manager not ready?).
@@ -1129,8 +887,8 @@ public class CBXSystem extends ScriptableSystem {
   }
 
   // Opens the menu; true when it was opened (the popup attaches a frame later).
-  // `verbose`: toast when the radio data is missing (F7); the radio key falls
-  // back to the vanilla popup silently instead.
+  // `verbose`: toast when the radio data is missing (gesture hold); the game's
+  // hold falls back to the vanilla popup silently instead.
   private func OpenMenu(verbose: Bool, source: String) -> Bool {
     let s: ref<CBXSettings> = this.Settings();
     if this.m_opening || this.m_menuOpen {
@@ -1161,14 +919,22 @@ public class CBXSystem extends ScriptableSystem {
     return true;
   }
 
-  // Asked by the PopupsManager hook before the vanilla radio popup spawns.
-  public func WantsRadioKey(vehicleSlot: Bool, radioEnabled: Bool, popupShown: Bool, canShowPopup: Bool) -> Bool {
+  // Asked by the PopupsManager hook before the vanilla radio popup spawns
+  // (CBXRadioLogic.HoldVanilla / HoldSwallow / HoldOpen).
+  public func RadioHoldAction(vehicleSlot: Bool, radioEnabled: Bool, popupShown: Bool, canShowPopup: Bool) -> Int32 {
     let s: ref<CBXSettings> = this.Settings();
     if !IsDefined(s) || !IsDefined(this.m_player) {
-      return false;
+      return CBXRadioLogic.HoldVanilla();
     }
-    return CBXRadioLogic.InterceptRadioHold(true, vehicleSlot, s.enabled, s.replaceRadioMenu, radioEnabled, popupShown,
+    let gestures: Bool = IsDefined(this.m_service) && this.m_service.GesturesReady();
+    return CBXRadioLogic.RadioHoldAction(s.enabled, gestures, s.replaceRadioMenu, vehicleSlot, radioEnabled, popupShown,
       canShowPopup);
+  }
+
+  // Gestures on: the game's own hold does nothing (the gesture timer opens the
+  // menu); the player state machine leaves its hold state at once.
+  public func SwallowRadioHold() {
+    CBXRadioControl.ReleaseRadioHold(this.m_player);
   }
 
   // Radio key held: opens the Choombox menu instead of the vanilla popup.
@@ -1185,6 +951,86 @@ public class CBXSystem extends ScriptableSystem {
     }
     CBXRadioControl.ReleaseRadioHold(this.m_player);
     return true;
+  }
+
+  // ------------------------------------------------------------ radio key gestures (0.3.6, issue #51)
+
+  private func GestureWindow() -> Float {
+    let s: ref<CBXSettings> = this.Settings();
+    return CBXGesture.ClampWindow(IsDefined(s) ? s.doubleTapWindow : 0.3);
+  }
+
+  private func GestureHold() -> Float {
+    let s: ref<CBXSettings> = this.Settings();
+    return CBXGesture.ClampHold(IsDefined(s) ? s.holdTime : 0.5);
+  }
+
+  // A press or release of the game's radio key (Hooks.reds, next frame).
+  // `time` is the engine time of the input; source 0 on foot, 1 vehicle.
+  public func OnRadioKey(pressed: Bool, time: Float, source: Int32) {
+    if !IsDefined(this.m_gesture) {
+      this.m_gesture = new CBXGesture();
+    }
+    let window: Float = this.GestureWindow();
+    let hold: Float = this.GestureHold();
+    // A timer that ran out late is decided first.
+    this.RunGesture(this.m_gesture.Update(time, window, hold));
+    let action: Int32;
+    if pressed {
+      action = this.m_gesture.Press(time, window);
+    } else {
+      action = this.m_gesture.Release(time);
+    }
+    CBXDebug(this.Settings(), "radio key " + (pressed ? "pressed" : "released") + " (" + (source == 1 ? "vehicle" : "on foot")
+      + "), gesture phase " + IntToString(this.m_gesture.phase));
+    this.RunGesture(action);
+    this.ScheduleGesture();
+  }
+
+  public func GestureTimer(generation: Int32) {
+    if generation != this.m_gestureGen || !IsDefined(this.m_gesture) {
+      return;
+    }
+    this.RunGesture(this.m_gesture.Update(this.Now(), this.GestureWindow(), this.GestureHold()));
+    this.ScheduleGesture();
+  }
+
+  // One timer for the pending tap or hold decision; earlier ones go stale.
+  private func ScheduleGesture() {
+    this.m_gestureGen += 1;
+    let deadline: Float = this.m_gesture.Deadline(this.GestureWindow(), this.GestureHold());
+    if deadline < 0.0 {
+      return;
+    }
+    let cb: ref<CBXGestureCallback> = new CBXGestureCallback();
+    cb.system = this;
+    cb.generation = this.m_gestureGen;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, MaxF(deadline - this.Now(), 0.0) + 0.01, false);
+  }
+
+  private func RunGesture(action: Int32) {
+    if action == CBXGesture.None() {
+      return;
+    }
+    let s: ref<CBXSettings> = this.Settings();
+    if action == CBXGesture.Tap() {
+      if this.IsRadioOn() {
+        CBXDebug(s, "radio key: tap -> next song");
+        this.Skip("radio key");
+      } else {
+        CBXDebug(s, "radio key: tap with the radio off -> radio on");
+        this.ToggleRadio();
+      }
+    } else if action == CBXGesture.DoubleTap() {
+      CBXDebug(s, "radio key: double tap -> radio " + (this.IsRadioOn() ? "off" : "on"));
+      this.ToggleRadio();
+    } else if action == CBXGesture.Hold() {
+      CBXDebug(s, "radio key: hold -> menu");
+      this.ResetStaleMenu();
+      if !this.m_menuOpen {
+        this.OpenMenu(true, "radio key hold");
+      }
+    }
   }
 
   // ------------------------------------------------------------ radio on/off

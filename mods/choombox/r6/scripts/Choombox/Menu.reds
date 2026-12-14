@@ -470,6 +470,11 @@ public class CBXMenu extends InGamePopup {
   private let m_trackPos: Int32;
   private let m_trackDur: Int32;
   private let m_trackTotalText: String;
+  // 0.3.6 (issue #49): what the bar's debug line said last, per track.
+  private let m_barLogTrack: Int32;
+  private let m_barLogs: Int32;
+  // Why the bar is grey: 1 position unknown, 2 length unknown.
+  private let m_barWhy: Int32;
   // Mode selector.
   private let m_modePrev: ref<CBXButton>;
   private let m_mode: ref<CBXButton>;
@@ -508,6 +513,11 @@ public class CBXMenu extends InGamePopup {
   private let m_playOn: Bool;
   private let m_playEnum: Int32;
   private let m_playTrack: Int32;
+  // 0.3.6 (issue #50): the title shown. During the short gap after a song
+  // change it stays on the song asked for (or the last one) instead of
+  // flashing "Between songs"; -1 = between songs.
+  private let m_titleTrack: Int32;
+  private let m_gapStart: Float;
   private let m_rows: array<ref<CBXMenuRow>>;
   // Flat list: kind 0 = station (ref = station index), 1 = track (track index).
   private let m_kind: array<Int32>;
@@ -628,7 +638,10 @@ public class CBXMenu extends InGamePopup {
     this.m_segStatus.SetOpacity(0.9);
     this.m_playEnum = -1;
     this.m_playTrack = -1;
+    this.m_titleTrack = -1;
+    this.m_gapStart = -1.0;
     this.m_trackShown = -1;
+    this.m_barLogTrack = -1;
     this.InitEntries();
   }
 
@@ -1107,7 +1120,10 @@ public class CBXMenu extends InGamePopup {
   }
 
   // Shown only with the native plugin and a known track. Disabled (grey) while
-  // the length is unknown (the song started before the catalog registered it).
+  // the plugin has no position for the song or its length is not known.
+  // 0.3.6 (issue #49): a length seen earlier for the same song is used when the
+  // instance the plugin tracks now reports none, and every change of the bar's
+  // state is logged (Debug log) with what was missing.
   private func UpdateTrackBar() {
     if !IsDefined(this.m_track) {
       return;
@@ -1116,9 +1132,11 @@ public class CBXMenu extends InGamePopup {
     let show: Int32 = 0;
     let pos: Int32 = -1;
     let dur: Int32 = -1;
+    let live: Int32 = -1;
     if this.m_seekAvailable && NotEquals(event, n"") {
       pos = CBXSeek.Position(event);
-      dur = CBXSeek.Duration(event);
+      live = CBXSeek.Duration(event);
+      dur = this.m_system.TrackLength(this.m_playTrack, live);
       show = pos >= 0 && dur > 0 ? 2 : 1;
     }
     if show != this.m_trackShown {
@@ -1126,6 +1144,8 @@ public class CBXMenu extends InGamePopup {
       this.m_track.button.root.SetVisible(show > 0);
       this.m_trackTotal.SetVisible(show > 0);
       this.m_track.button.SetBaseState(show == 2 ? n"Default" : n"Disabled");
+      this.m_barWhy = show != 1 ? 0 : (pos < 0 ? 1 : 2);
+      this.LogTrackBar(show, pos, live, dur);
     }
     this.m_trackPos = pos;
     this.m_trackDur = dur;
@@ -1144,6 +1164,27 @@ public class CBXMenu extends InGamePopup {
     this.m_track.SetFraction(CBXRadioLogic.TrackFraction(pos, dur));
   }
 
+  // At most 6 lines per song (a bar that flickers between states must not
+  // flood the log).
+  private func LogTrackBar(show: Int32, pos: Int32, live: Int32, dur: Int32) {
+    let s: ref<CBXSettings> = this.m_service.GetSettings();
+    if !CBXIsDebug(s) || this.m_playTrack < 0 || show == 0 {
+      return;
+    }
+    if this.m_playTrack != this.m_barLogTrack {
+      this.m_barLogTrack = this.m_playTrack;
+      this.m_barLogs = 0;
+    }
+    this.m_barLogs += 1;
+    if this.m_barLogs > 6 {
+      return;
+    }
+    let length: String = live > 0 ? "length " + IntToString(live) + " ms"
+      : (dur > 0 ? "length " + IntToString(dur) + " ms remembered (the plugin's instance reports none)" : "length unknown");
+    CBXDebug(s, "track bar: " + this.Catalog().tracks[this.m_playTrack].title + ": position "
+      + (pos >= 0 ? IntToString(pos) + " ms" : "unknown") + ", " + length + " -> " + (show == 2 ? "usable" : "grey"));
+  }
+
   private func TrackDragTo(fraction: Float) {
     this.m_dragFraction = fraction;
     this.m_track.SetFraction(fraction);
@@ -1158,7 +1199,9 @@ public class CBXMenu extends InGamePopup {
       let ok: Bool = CBXSeek.Seek(event, target);
       CBXDebug(this.m_service.GetSettings(), "seek " + NameToString(event) + " to " + IntToString(target) + " ms: "
         + (ok ? "ok" : "refused"));
-      if !ok {
+      if ok {
+        this.m_system.NoteSeek(this.m_playTrack, target, this.m_trackDur);
+      } else {
         this.m_system.Toast("Choombox: this song cannot be scrubbed right now");
         this.m_trackShown = -1;
         this.UpdateTrackBar();
@@ -1350,14 +1393,40 @@ public class CBXMenu extends InGamePopup {
         track = t.index;
       }
     }
-    let changed: Bool = NotEquals(on, this.m_playOn) || stationEnum != this.m_playEnum || track != this.m_playTrack;
+    let titleTrack: Int32 = this.TitleTrack(on, stationEnum, track);
+    let changed: Bool = NotEquals(on, this.m_playOn) || stationEnum != this.m_playEnum || track != this.m_playTrack
+      || titleTrack != this.m_titleTrack;
     this.m_playOn = on;
     this.m_playEnum = stationEnum;
     this.m_playTrack = track;
+    this.m_titleTrack = titleTrack;
     if changed {
       this.m_trackShown = -1;
     }
     return changed;
+  }
+
+  // 0.3.6 (issue #50): every song change has a short phase without a track
+  // (about 0.5 s); the title stays on the song asked for or the last one then.
+  // Only a phase longer than CBXSegmentLogic.GapSeconds() (a jingle or an
+  // announcement) shows "Between songs".
+  private func TitleTrack(on: Bool, stationEnum: Int32, track: Int32) -> Int32 {
+    if !on || track >= 0 {
+      this.m_gapStart = -1.0;
+      return track;
+    }
+    let asked: Int32 = this.m_system.RequestedTrack();
+    if asked >= 0 {
+      return asked;
+    }
+    if stationEnum != this.m_playEnum || this.m_titleTrack < 0 {
+      return -1;
+    }
+    let now: Float = this.Now();
+    if this.m_gapStart < 0.0 {
+      this.m_gapStart = now;
+    }
+    return now - this.m_gapStart < CBXSegmentLogic.GapSeconds() ? this.m_titleTrack : -1;
   }
 
   private func UpdateNowPlaying() {
@@ -1378,8 +1447,8 @@ public class CBXMenu extends InGamePopup {
       station = IsDefined(st) ? st.displayName : NameToString(state.audioName);
       receiver = "Now playing  /  " + (Equals(state.kind, CBXReceiverKind.Vehicle) ? "Car radio" : "Radioport");
       title = "Between songs";
-      if this.m_playTrack >= 0 {
-        title = catalog.tracks[this.m_playTrack].title;
+      if this.m_titleTrack >= 0 && this.m_titleTrack < ArraySize(catalog.tracks) {
+        title = catalog.tracks[this.m_titleTrack].title;
       }
     }
     if NotEquals(receiver, this.m_receiverText) {
@@ -1546,7 +1615,7 @@ public class CBXMenu extends InGamePopup {
       case 32:
         return "DJ talk: host chatter between songs (Stanley, Maximum Mike, Ash, Kurtz). Click to switch on or off.";
       case 21:
-        return "Skip to the next song (the selected mode decides which; jingles and news keep their usual rate).";
+        return "Skip to the next song (the selected mode decides which). A tap on the game's radio key does the same.";
       case 24:
       case 25:
       case 50:
@@ -1582,7 +1651,8 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     if action == 51 && this.m_trackShown == 1 {
-      this.Describe("Song length not known yet: the bar works from the next song on.");
+      this.Describe(this.m_barWhy == 1 ? "Song position not known: the sound engine has no playing copy of this song it can read."
+        : "Song length not known yet: the bar works once the song's length was seen.");
       return;
     }
     this.Describe(CBXMenu.Description(-1, action));
@@ -1638,7 +1708,7 @@ public class CBXMenu extends InGamePopup {
         return;
       case 21:
         if this.m_playOn {
-          this.m_system.Skip();
+          this.m_system.Skip("menu");
           this.Refresh();
         }
         return;

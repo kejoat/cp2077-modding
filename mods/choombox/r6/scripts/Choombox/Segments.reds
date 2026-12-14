@@ -302,16 +302,6 @@ public abstract class CBXSegmentLogic {
     return 20.0;
   }
 
-  // Jingle-first: how long the receiver may keep reporting the song before
-  // the request counts as refused, and the longest jingle phase.
-  public static func JingleConfirmSeconds() -> Float {
-    return 2.5;
-  }
-
-  public static func JingleTimeoutSeconds() -> Float {
-    return 25.0;
-  }
-
   // CBXSegmentKind of an announcement on a station with this host.
   public static func SpeakerKind(speaker: Int32) -> Int32 {
     if speaker == 1 || speaker == 3 || speaker == 4 {
@@ -388,13 +378,12 @@ public abstract class CBXSegmentLogic {
   }
 
   // counts / last indexed by CBXSegmentKind (0 other, 1 news, 2 jingle,
-  // 3 DJ talk); requested = jingles started by NEXT.
-  public static func StatusLine(counts: array<Int32>, last: array<Float>, requested: Int32, now: Float) -> String {
+  // 3 DJ talk).
+  public static func StatusLine(counts: array<Int32>, last: array<Float>, now: Float) -> String {
     if ArraySize(counts) < 4 || ArraySize(last) < 4 {
       return "";
     }
-    let extra: String = requested > 0 ? ", " + IntToString(requested) + " on NEXT" : "";
-    let line: String = "This session:  " +CBXSegmentLogic.Part("Jingles", counts[2], last[2], now, extra)
+    let line: String = "This session:  " + CBXSegmentLogic.Part("Jingles", counts[2], last[2], now, "")
       + "  |  " + CBXSegmentLogic.Part("News", counts[1], last[1], now, "") + "  |  "
       + CBXSegmentLogic.Part("DJ talk", counts[3], last[3], now, "");
     if counts[0] > 0 {
@@ -404,155 +393,10 @@ public abstract class CBXSegmentLogic {
   }
 }
 
-// ----------------------------------------------------------------- 0.3.5
-// "Keep segments when skipping": NEXT keeps about the vanilla share of
-// segments (pure helpers, mirrored by tests/choombox_ref.py; DESIGN.md §1.5,
-// §4.3). Natural playback is never shaped.
-// - Jingles: the engine decides how often (no data), so a per-station counter
-//   of songs since the last segment against "about every N songs" (setting)
-//   with a per-station jitter of -1, 0 or +1 (redrawn after each segment).
-// - News and DJ talk: the radio quest graph's real-time loops (2.51): Stanley
-//   12 min (one loop for all his stations), Maximum Mike 12 min, Ash 10 min,
-//   each queued for the next song end. When one is due, NEXT lets the current
-//   song end (seek to its end, plugin only) so the queued one can play;
-//   otherwise a station jingle is the song boundary.
-public abstract class CBXCadence {
-  // What NEXT does.
-  public static func ActionSong() -> Int32 {
-    return 0;
-  }
-
-  public static func ActionJingle() -> Int32 {
-    return 1;
-  }
-
-  // Let the current song end (seek near its end): the game plays what it has
-  // queued for the song boundary.
-  public static func ActionEndSong() -> Int32 {
-    return 2;
-  }
-
-  // A jingle as the song boundary, an announcement is due after it.
-  public static func ActionJingleThenAnnouncement() -> Int32 {
-    return 3;
-  }
-
-  // An announcement that is due but did not come is tried again after this.
-  public static func RetrySeconds() -> Float {
-    return 180.0;
-  }
-
-  // Song-end path: the song must have ended this long after the seek.
-  public static func EndConfirmSeconds() -> Float {
-    return 5.0;
-  }
-
-  // How far before the song's end the seek lands (ms).
-  public static func EndLeadMs() -> Int32 {
-    return 1500;
-  }
-
-  // Longest wait for the next song while an announcement may play.
-  public static func AnnouncementTimeoutSeconds() -> Float {
-    return 180.0;
-  }
-
-  // Real-time pause of the host's loop in radio_content.questphase (2.51), 0 =
-  // not shaped (Kurtz starts at once, not queued; the police has none).
-  public static func AnnouncementInterval(speaker: Int32) -> Float {
-    if speaker == 0 || speaker == 1 {
-      return 720.0;
-    }
-    if speaker == 4 {
-      return 600.0;
-    }
-    return 0.0;
-  }
-
-  // The host's announcements are switched on: Stanley's blocks are news,
-  // Maximum Mike and Ash are DJ talk.
-  public static func AnnouncementEnabled(speaker: Int32, newsOn: Bool, djOn: Bool) -> Bool {
-    if speaker == 0 {
-      return newsOn;
-    }
-    if speaker == 1 || speaker == 4 {
-      return djOn;
-    }
-    return false;
-  }
-
-  // sinceHeard: seconds since the host's last announcement (or since the
-  // session started); sinceTry: since NEXT last made room for one.
-  public static func AnnouncementDue(speaker: Int32, newsOn: Bool, djOn: Bool, sinceHeard: Float,
-    sinceTry: Float) -> Bool {
-    let interval: Float = CBXCadence.AnnouncementInterval(speaker);
-    if interval <= 0.0 || !CBXCadence.AnnouncementEnabled(speaker, newsOn, djOn) {
-      return false;
-    }
-    return sinceHeard >= interval && sinceTry >= CBXCadence.RetrySeconds();
-  }
-
-  // Jitter -1, 0 or +1 for r in [0, 1).
-  public static func Jitter(r: Float) -> Int32 {
-    return CBXSegmentLogic.PickIndex(3, r) - 1;
-  }
-
-  // Songs between two segments on a station: about every N, at least 1.
-  public static func JingleTarget(every: Int32, jitter: Int32) -> Int32 {
-    return Max(every + jitter, 1);
-  }
-
-  // Songs still to come before the next skip brings a jingle.
-  public static func SongsLeft(songs: Int32, target: Int32) -> Int32 {
-    return Max(target - songs, 0);
-  }
-
-  // songs: songs started on this station since its last segment (the
-  // current one included). canEndSong: the plugin knows the current song's
-  // length (seek possible).
-  public static func NextAction(keepOn: Bool, songPlaying: Bool, adsOn: Bool, blipCount: Int32, songs: Int32,
-    target: Int32, annDue: Bool, canEndSong: Bool) -> Int32 {
-    if !keepOn || !songPlaying {
-      return CBXCadence.ActionSong();
-    }
-    let jingles: Bool = adsOn && blipCount > 0;
-    if annDue {
-      if canEndSong {
-        return CBXCadence.ActionEndSong();
-      }
-      if jingles {
-        return CBXCadence.ActionJingleThenAnnouncement();
-      }
-    }
-    if jingles && songs >= target {
-      return CBXCadence.ActionJingle();
-    }
-    return CBXCadence.ActionSong();
-  }
-
-  // Status line part: what the next skips bring on the current station.
-  public static func StatusText(keepOn: Bool, jingles: Bool, left: Int32, annDue: Bool, speaker: Int32) -> String {
-    if !keepOn {
-      return "";
-    }
-    if annDue {
-      return speaker == 0 ? "News due" : "DJ talk due";
-    }
-    if !jingles {
-      return "";
-    }
-    if left <= 0 {
-      return "Jingle on the next skip";
-    }
-    return "Next jingle in ~" + IntToString(left) + (left == 1 ? " song" : " songs");
-  }
-}
-
 // Counters for the menu's status line (one per game session).
 public class CBXSegmentStats {
   public let counts: array<Int32>;
   public let last: array<Float>;
-  public let requested: Int32;
 
   public static func Create() -> ref<CBXSegmentStats> {
     let s: ref<CBXSegmentStats> = new CBXSegmentStats();
@@ -561,18 +405,15 @@ public class CBXSegmentStats {
     return s;
   }
 
-  public func Count(kind: Int32, now: Float, requested: Bool) {
+  public func Count(kind: Int32, now: Float) {
     if kind < 0 || kind >= ArraySize(this.counts) {
       return;
     }
     this.counts[kind] += 1;
     this.last[kind] = now;
-    if requested {
-      this.requested += 1;
-    }
   }
 
   public func Line(now: Float) -> String {
-    return CBXSegmentLogic.StatusLine(this.counts, this.last, this.requested, now);
+    return CBXSegmentLogic.StatusLine(this.counts, this.last, now);
   }
 }

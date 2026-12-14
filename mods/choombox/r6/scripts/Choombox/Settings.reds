@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Settings page (Mods > Choombox) through Mod Settings. Defaults follow the
-// decisions in DESIGN.md: pure vanilla mode, all segments on, F7 menu, F8 skip,
-// holding the game's radio key opens the Choombox menu (0.2.0).
+// decisions in DESIGN.md: pure vanilla mode, all segments on. 0.3.6 (issue
+// #51): the game's radio key does it all (tap = next song, double tap = radio
+// on/off, hold = Choombox menu); the F7 / F8 hotkeys are gone.
 // Per-track states and station weights are edited in the in-game menu and
 // stored as a compact code in the three "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
@@ -17,7 +18,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Off: Choombox does nothing (no song forcing, no hotkeys, segments as in vanilla).")
+  @runtimeProperty("ModSettings.description", "Off: Choombox does nothing (no song forcing, the radio key works as in the game, segments as in vanilla).")
   public let enabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -50,13 +51,13 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Respect scenes")
-  @runtimeProperty("ModSettings.description", "No automatic song changes during scenes and quest locks, so quest songs play as intended. The skip key and the menu still work.")
+  @runtimeProperty("ModSettings.description", "No automatic song changes during scenes and quest locks, so quest songs play as intended. The radio key and the menu still work.")
   public let respectScenes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Show song on skip")
-  @runtimeProperty("ModSettings.description", "Short on-screen message with station and title after a skip or a menu pick.")
+  @runtimeProperty("ModSettings.description", "Short on-screen message with station and title after a skip (radio key tap or NEXT TRACK) or a menu pick.")
   public let skipToast: Bool = true;
 
   // ---------------------------------------------------------------- Between songs
@@ -79,39 +80,36 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.description", "Host talk: Stanley's chatter, Maximum Mike, Ash on Growl FM, Kurtz.")
   public let djTalkOn: Bool = true;
 
+  // ---------------------------------------------------------------- Radio key (0.3.6)
   @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Between songs")
-  @runtimeProperty("ModSettings.displayName", "Keep segments when skipping")
-  @runtimeProperty("ModSettings.description", "Skipping with Next track still brings jingles, news and DJ talk about as often as when songs run on their own: a station jingle about every N songs (below), and when the host's news or talk is due (about every 10 to 12 minutes), the song ends so it can play. Respects the three switches above. Songs that run on their own are not changed.")
-  public let keepSegmentsOnSkip: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Between songs")
-  @runtimeProperty("ModSettings.displayName", "Jingle about every N songs")
-  @runtimeProperty("ModSettings.description", "For Keep segments when skipping: about how many songs (played or skipped) pass between two station jingles, counted per station and varied by one either way. The game's own rate is not in its data; 4 is an estimate.")
-  @runtimeProperty("ModSettings.min", "2")
-  @runtimeProperty("ModSettings.max", "10")
-  @runtimeProperty("ModSettings.step", "1")
-  public let segmentEvery: Int32 = 4;
-
-  // ---------------------------------------------------------------- Hotkeys
-  @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.category", "Radio key")
   @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.displayName", "Open menu")
-  @runtimeProperty("ModSettings.description", "Opens the Choombox menu on foot and in vehicles. Needs Input Loader.")
-  public let choomboxMenuKey: EInputKey = EInputKey.IK_F7;
+  @runtimeProperty("ModSettings.displayName", "Radio key gestures")
+  @runtimeProperty("ModSettings.description", "The game's radio key (Radioport on foot, car radio in vehicles). Tap: next song (radio off: turns it on). Double tap: radio on or off. Hold: Choombox menu. Off: the key works as in the game (tap = radio on/off or next station, hold = see below).")
+  public let radioKeyGestures: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Hotkeys")
-  @runtimeProperty("ModSettings.displayName", "Next track")
-  @runtimeProperty("ModSettings.description", "Skips to the next track (also cuts a running announcement; with Keep segments when skipping, a jingle or news first when one is due). Needs Input Loader.")
-  public let choomboxSkipKey: EInputKey = EInputKey.IK_F8;
+  @runtimeProperty("ModSettings.category", "Radio key")
+  @runtimeProperty("ModSettings.displayName", "Double tap window (seconds)")
+  @runtimeProperty("ModSettings.description", "How soon the second tap must follow the first to count as a double tap. A single tap acts once this time has passed.")
+  @runtimeProperty("ModSettings.min", "0.15")
+  @runtimeProperty("ModSettings.max", "0.6")
+  @runtimeProperty("ModSettings.step", "0.05")
+  public let doubleTapWindow: Float = 0.3;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Hotkeys")
-  @runtimeProperty("ModSettings.displayName", "Replace the game's radio menu")
-  @runtimeProperty("ModSettings.description", "Holding the game's radio key (vehicle radio or Radioport) opens the Choombox menu instead of the game's station list. A short tap still does what it does in vanilla (radio on/off or next station). Off: the game's own radio menu.")
+  @runtimeProperty("ModSettings.category", "Radio key")
+  @runtimeProperty("ModSettings.displayName", "Hold time (seconds)")
+  @runtimeProperty("ModSettings.description", "How long to hold the radio key to open the Choombox menu. A shorter press is a tap.")
+  @runtimeProperty("ModSettings.min", "0.3")
+  @runtimeProperty("ModSettings.max", "1.5")
+  @runtimeProperty("ModSettings.step", "0.1")
+  public let holdTime: Float = 0.5;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Radio key")
+  @runtimeProperty("ModSettings.displayName", "Hold opens Choombox (gestures off)")
+  @runtimeProperty("ModSettings.description", "Only while Radio key gestures is off: holding the radio key opens the Choombox menu instead of the game's station list. With both off the key is fully vanilla and the Choombox menu cannot be opened.")
   public let replaceRadioMenu: Bool = true;
 
   // ---------------------------------------------------------------- Experimental

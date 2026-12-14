@@ -9,7 +9,9 @@ hooks only read plain values and post a new DelaySystem callback per event; shar
 callbacks. These static checks keep it that way:
 - Codeware's Resource/Load callbacks hand the resource to a `CBXResourceCallback` during a session; outside one
   they only capture, and the segments and the catalog are not touched on the game thread before Session/Ready;
-- the vehicle radio event posts a `CBXPokeCallback`; the Radioport restriction hook never creates the settings.
+- the vehicle radio event posts a `CBXPokeCallback`; the Radioport restriction hook never creates the settings;
+- the radio key hooks (0.3.6 gestures) only read the settings through `GesturesReady` and post a
+  `CBXRadioKeyCallback` per press or release.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/choombox/tests
@@ -119,10 +121,15 @@ WORKER_HOOKS = (
     ("Service.reds", "", "OnQuestphaseLoad", "this.HandOver("),
     ("Hooks.reds", "VehicleComponent", "OnVehicleRadioEvent", "new CBXPokeCallback()"),
     ("Hooks.reds", "PocketRadio", "HandleRestriction", "service.HookSettings()"),
+    ("Hooks.reds", "PocketRadio", "HandleInputAction", "CBXQueueRadioKey("),
+    ("Hooks.reds", "VehicleComponent", "OnAction", "CBXQueueRadioKey("),
+    ("Hooks.reds", "", "CBXQueueRadioKey", "new CBXRadioKeyCallback()"),
+    ("Hooks.reds", "", "CBXGesturesOn", "service.GesturesReady()"),
+    ("Service.reds", "", "GesturesReady", "this.m_settings"),
 )
 FORBIDDEN_IN_HOOKS = ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog", "GetSettings()", "sys.Poke()",
                       "Settings.Create(")
-ENTRY = {r"\.OnResourceHandedOver\(": {"Call"}, r"\bsys\.Poke\(": {"Call"}}
+ENTRY = {r"\.OnResourceHandedOver\(": {"Call"}, r"\bsys\.Poke\(": {"Call"}, r"\bsys\.OnRadioKey\(": {"Call"}}
 
 
 class SessionGateTests(unittest.TestCase):

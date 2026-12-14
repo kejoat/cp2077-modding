@@ -86,7 +86,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.5, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.6, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -113,6 +113,15 @@ public class CBXService extends ScriptableService {
 
   public func IsActive() -> Bool {
     return this.GetSettings().enabled && this.m_catalog.ready;
+  }
+
+  // 0.3.6: read by the radio key hooks (input callbacks): the radio key
+  // gestures are on and Choombox can act. Only reads; never creates the
+  // settings (a session that has not created them yet keeps the vanilla key).
+  public func GesturesReady() -> Bool {
+    let s: ref<CBXSettings> = this.m_settings;
+    return IsDefined(s) && s.enabled && s.radioKeyGestures && this.m_sessionActive && IsDefined(this.m_catalog)
+      && this.m_catalog.ready;
   }
 
   public func AttachSystem(system: ref<CBXSystem>) {
