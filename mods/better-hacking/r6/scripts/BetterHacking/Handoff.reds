@@ -17,6 +17,18 @@
 // object per event, nothing shared). The callbacks run in the delay system's
 // update, one after the other, next frame, together with the systems' pumps;
 // all shared state is written there.
+//
+// Pump scheduling (0.3.5, issue #52). A DelayCallbackNextFrame that is posted
+// from inside a delay system callback never ran in the game (2.51). Since 0.3.2
+// the systems' pumps are started from the hand-over callbacks, so after the first
+// hand-over that started a pump, that pump never ran again for the whole session:
+// the owner's debug log showed the Ping intake filling up to its cap and never
+// draining, and no jackpot, witness check or sold-out reset of the vend system.
+// Hand-overs posted by hooks (outside the delay system) do run next frame, and a
+// timed DelayCallback posted from inside a callback runs too (the 1 s ticks and
+// loot-and-crafting's scan have always done that). So every next step of a pump
+// is a short timed callback (BHSchedule), and a pump that was asked for but did
+// not run within a second is asked again with a new token (BHPumpDue).
 
 module BetterHacking
 
@@ -66,6 +78,40 @@ public func BHPost(hand: ref<BHHandoffCallback>) {
     }
     GameInstance.GetDelaySystem(hand.game).DelayCallbackNextFrame(hand);
   }
+}
+
+// Seconds (real time) until a scheduled pump step runs: the next frame or the
+// one after it at common frame rates. Not affected by time dilation, so the
+// pumps also run while the breach screen holds the game time.
+public func BHPumpDelay() -> Float {
+  return 0.01;
+}
+
+// A pump asked for this many engine seconds ago that has not run yet counts as
+// lost and is asked again.
+public func BHPumpStaleAfter() -> Float {
+  return 1.0;
+}
+
+// Game thread only (the systems' pumps and hand-over callbacks, never a hook).
+// (The parameter is not named "cb": a keyword for redscript 0.5.32.)
+public func BHSchedule(game: GameInstance, step: ref<DelayCallback>) {
+  GameInstance.GetDelaySystem(game).DelayCallback(step, BHPumpDelay(), false);
+}
+
+// Engine seconds (real time since the game started; runs on during pauses and
+// time dilation).
+public func BHEngineNow(game: GameInstance) -> Float {
+  return EngineTime.ToFloat(GameInstance.GetEngineTime(game));
+}
+
+// Whether a pump must be (re)scheduled: none pending, or the pending one was
+// asked for at least BHPumpStaleAfter() ago (or the clock went back).
+public func BHPumpDue(pending: Bool, askedAt: Float, now: Float) -> Bool {
+  if !pending {
+    return true;
+  }
+  return now < askedAt || now - askedAt >= BHPumpStaleAfter();
 }
 
 public func BHHandTag(game: GameInstance, kind: BHIntakeKind, id: EntityID, altId: EntityID) {

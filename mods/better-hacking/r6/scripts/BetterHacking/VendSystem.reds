@@ -33,10 +33,11 @@ module BetterHacking
 
 public class BHVendPumpCallback extends DelayCallback {
   public let system: wref<VendSystem>;
+  public let token: Int32;
 
   public func Call() {
     if IsDefined(this.system) {
-      this.system.Pump();
+      this.system.Pump(this.token);
     }
   }
 }
@@ -92,6 +93,8 @@ public class VendSystem extends ScriptableSystem {
   private let m_recentJackpotTimes: array<Float>;
 
   private let m_pumpPending: Bool;
+  private let m_pumpAskedAt: Float;
+  private let m_pumpToken: Int32;
   private let m_inPump: Bool;
   private let m_pumpFrames: Int32;
   private let m_detached: Bool;
@@ -110,6 +113,7 @@ public class VendSystem extends ScriptableSystem {
 
   public func OnDetach() {
     this.m_detached = true;
+    this.m_pumpToken += 1;
     this.EndBreach("session end");
     this.ClearWork();
   }
@@ -338,6 +342,11 @@ public class VendSystem extends ScriptableSystem {
         this.m_touched[i] = now;
       }
     }
+    // 0.3.5: what this mod's HackedEffect did (it ran before this hand-over).
+    if this.m_lastDropId == id {
+      this.Debug("hack on " + EntityID.ToDebugString(id) + ": " + (this.m_lastDropCount < 0
+        ? "nothing dropped, the machine shows sold out" : IntToString(this.m_lastDropCount) + " drops"));
+    }
     if byPlayer && !s.safeMode && !Equals(s.vendWitness, BHVendWitness.Off) && this.m_witnessJobs < this.m_maxJobs {
       this.m_witnessJobs += 1;
       this.EnsurePump();
@@ -349,7 +358,8 @@ public class VendSystem extends ScriptableSystem {
     }
   }
 
-  // HackedEffect of this mod dropped `count` items (for the notification).
+  // HackedEffect of this mod dropped `count` items (for the notification and
+  // the debug log); -1: nothing, the machine showed sold out.
   public func NoteDrops(id: EntityID, count: Int32) {
     this.m_lastDropId = id;
     this.m_lastDropCount = count;
@@ -436,9 +446,11 @@ public class VendSystem extends ScriptableSystem {
       return;
     }
     if ArrayContains(this.m_jackpots, id) || this.RecentJackpot(id) {
+      this.Debug("jackpot for " + EntityID.ToDebugString(id) + " dropped: already queued or given in the last 10 s");
       return;
     }
     ArrayPush(this.m_jackpots, id);
+    this.Debug("jackpot queued for " + EntityID.ToDebugString(id));
     this.EnsurePump();
   }
 
@@ -482,14 +494,31 @@ public class VendSystem extends ScriptableSystem {
 
   // ---- pump: one job per frame ----
 
+  // 0.3.5 (issue #52): every caller runs inside a delay system callback (hand-
+  // overs, the pump, the breach listener), where DelayCallbackNextFrame was lost
+  // and left m_pumpPending set for the rest of the session: no jackpot,
+  // standalone breach, witness check, sold-out reset or message ran (0.3.2 to
+  // 0.3.4). Now a short timed callback with a token; a step that did not run
+  // within a second is asked again.
   private func EnsurePump() {
-    if this.m_pumpPending || this.m_detached {
+    if this.m_detached {
       return;
     }
+    let game: GameInstance = this.GetGameInstance();
+    let now: Float = BHEngineNow(game);
+    if !BHPumpDue(this.m_pumpPending, this.m_pumpAskedAt, now) {
+      return;
+    }
+    if this.m_pumpPending {
+      this.Debug("pump: the last step did not run, asked again");
+    }
     this.m_pumpPending = true;
+    this.m_pumpAskedAt = now;
+    this.m_pumpToken += 1;
     let cb: ref<BHVendPumpCallback> = new BHVendPumpCallback();
     cb.system = this;
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+    cb.token = this.m_pumpToken;
+    BHSchedule(game, cb);
   }
 
   private func HasWork() -> Bool {
@@ -508,7 +537,10 @@ public class VendSystem extends ScriptableSystem {
     this.m_pumpFrames = 0;
   }
 
-  public func Pump() {
+  public func Pump(token: Int32) {
+    if token != this.m_pumpToken {
+      return;
+    }
     this.m_pumpPending = false;
     if this.m_inPump || this.m_detached {
       return;

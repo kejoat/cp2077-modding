@@ -1002,3 +1002,66 @@ the same script list at the same time free and reuse the same block, and the gam
 - That `DelaySystem.DelayCallbackNextFrame` may be called from worker threads (vanilla queues delay events and tasks
   from such callbacks, so the native side is assumed to be thread-safe).
 - That delay callbacks never run in parallel with each other (the pumps have relied on this since 0.2.1).
+
+## Implementation notes (v0.3.5, issue #52): pumps that never ran
+
+### Evidence (owner logs, 2026-12-14, game 2.51)
+
+- Three won breaches (breach-solver log `state 2`) on the networked drink machine of the owner's test save, with
+  vending options on (Mix drops, jackpot on, witnesses Trace, Debug log on): not one `vend:` line. 0.3.1 logged
+  `vend: jackpot on ...: 20 drops` for the same machine in the same frame as the breach result (2026-12-13); every
+  version from 0.3.2 on logged nothing.
+- The 0.3.4 scan lines show the tag system's intake growing (`tag pump intake 1`, 8, 9, 34, 42, 48 = its cap) and
+  never shrinking, with `queue 0, ops 0, auto-tags 0` all session, while `hand-overs posted N, run N` balanced. So the
+  hand-over callbacks ran, but the tag pump never did; the vend pump never ran either (no witness line although every
+  hack by V queues one).
+- What the two have in common: since 0.3.2 every `EnsurePump` runs inside a delay system callback (hand-overs, the
+  pump itself, the breach listener) and used `DelayCallbackNextFrame`. Its first request of the session never ran, so
+  `m_pumpPending` stayed true and every later request returned early. In 0.3.1 the jackpot's request came straight
+  from the `OnAccessPointMiniGameStatus` hook, outside the delay system, and ran.
+- A timed `DelayCallback` posted from inside a callback does run: the 1 s stats tick and the breach watch reschedule
+  themselves that way, and loot-and-crafting's session scan is a timed callback posted from its attach hand-over (its
+  `session scan:` lines appear in the same sessions).
+- Conclusion (inferred, the engine side was not inspected): a next-frame callback posted while the delay system runs
+  its callbacks is dropped. Hooks keep `DelayCallbackNextFrame` for their hand-overs (they are called from outside the
+  delay system, and the counters show those run).
+
+### Change
+
+- `Handoff.reds`: `BHSchedule(game, cb)` = `DelayCallback(cb, 0.01, false)` (real time, not affected by time
+  dilation, so the jackpot also runs while the breach screen holds the game time); `BHEngineNow`; `BHPumpDue(pending,
+  askedAt, now)`: schedule when nothing is pending, or when the pending request is at least 1 s (engine time) old or
+  the clock went back.
+- `TagSystem`, `VendSystem`: `EnsurePump` uses `BHPumpDue`, stores the request time, bumps a token and schedules a
+  callback that carries it; `Pump(token)` ignores callbacks of older requests, so a re-asked request never makes two
+  pump chains. `OnDetach` bumps the token. A re-ask logs `pump: the last step did not run, asked again`.
+- `TraceSystem`: the down check (`OfferDown`, from the `TraceDown` hand-over) and the ceiling apply (`ScheduleApply`,
+  from `ApplyBump` and the tick) use `BHSchedule`; `m_downsPending` is reset when a trace starts.
+- Debug lines: `vend: hack on <id>: N drops` / `nothing dropped, the machine shows sold out` (from `NoteHack`, with the
+  count that `HackedEffect` left via `NoteDrops`; -1 = shown sold out), `vend: jackpot queued for <id>` and the reason
+  when a jackpot offer is dropped (queued already or given in the last 10 s).
+- loot-and-crafting checked: its loot gates are prereqs on loot-table elements, its vendor filter takes grenades,
+  health items, components and quickhacks out of `Vendor.m_stock` (vending machines sell drinks, snacks, ice; weapon
+  machines are off by default here), its tier cap lowers Legendary weapons in drop objects, and its pickup handling
+  runs after the player picked an item up. None of it touches the junk, money shard or eddies drops or the drink/ice
+  stock of a machine.
+
+### Unverified
+
+- The native cause (next-frame callbacks posted during the delay system's update are dropped) is inferred from the
+  logs. A hook that runs synchronously inside one of this mod's callbacks (for example the trace hook when a witness
+  starts a trace) still posts with `DelayCallbackNextFrame` and may be lost the same way.
+- That 0.01 s is one or two frames at the owner's frame rate (the pumps only need "soon", not an exact frame).
+
+### In-game test (owner, 0.3.5; Debug log on)
+
+1. Load the test save, Remote Breach the networked drink machine, win: `vend: jackpot queued for ...`, then
+   `vend: jackpot on ...: 20 drops`; 20 items drop, the machine shows sold out.
+2. A standalone machine (no network): its quickhack menu lists Remote Breach; the breach opens (`vend: standalone
+   breach opened on ...`), a win drops the jackpot (`... ends: succeeded`).
+3. Distraction hack on a full machine: `vend: hack on ...: 10 drops` and 10 items by the Mix rule; with Witnesses on
+   and someone looking, a `vend: witnesses: ...` line. The `vend: hack on` line also proves that the hack's hand-over
+   (posted from the machine's PS while the hack executes) runs; if items drop but the line is missing, that hand-over
+   is lost the same way and must move to the timed callback too.
+4. Ping a group of enemies: the scan line's `tag pump intake` goes back to 0 and `auto-tags` counts the new tags.
+5. No `pump: the last step did not run` line in normal play (one now and then after a pause menu is harmless).

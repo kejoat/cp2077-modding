@@ -63,10 +63,11 @@ public class BHOp {
 
 public class BHPumpCallback extends DelayCallback {
   public let system: wref<TagSystem>;
+  public let token: Int32;
 
   public func Call() {
     if IsDefined(this.system) {
-      this.system.Pump();
+      this.system.Pump(this.token);
     }
   }
 }
@@ -159,6 +160,8 @@ public class TagSystem extends ScriptableSystem {
   private let m_recentTimes: array<Float>;
 
   private let m_pumpPending: Bool;
+  private let m_pumpAskedAt: Float;
+  private let m_pumpToken: Int32;
   private let m_inPump: Bool;
   private let m_pumpFrames: Int32;
   private let m_flushPending: Bool;
@@ -210,7 +213,7 @@ public class TagSystem extends ScriptableSystem {
     this.m_scan = new BHScanStats();
     this.m_scan.on = this.m_settings.debugLog;
     this.ScheduleStats();
-    BHDebug(this.m_settings, "loaded v0.3.4 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.3.5 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
     BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
       + IntToString(this.Budget(this.m_settings)));
   }
@@ -227,6 +230,7 @@ public class TagSystem extends ScriptableSystem {
   public func OnDetach() {
     this.m_detached = true;
     this.m_statsToken += 1;
+    this.m_pumpToken += 1;
     if IsDefined(this.m_scan) {
       this.m_scan.on = false;
     }
@@ -419,17 +423,31 @@ public class TagSystem extends ScriptableSystem {
 
   // ---- the pump: all deferred work, a fixed amount per frame ----
 
+  // 0.3.5 (issue #52): a short timed callback instead of DelayCallbackNextFrame
+  // (lost when posted from inside a callback, see Handoff.reds), one token per
+  // pending step, and a step that did not run within a second is asked again.
   private func EnsurePump() {
-    if this.m_pumpPending {
+    let game: GameInstance = this.GetGameInstance();
+    let now: Float = BHEngineNow(game);
+    if !BHPumpDue(this.m_pumpPending, this.m_pumpAskedAt, now) {
       return;
     }
+    if this.m_pumpPending {
+      this.Debug("pump: the last step did not run, asked again");
+    }
     this.m_pumpPending = true;
+    this.m_pumpAskedAt = now;
+    this.m_pumpToken += 1;
     let cb: ref<BHPumpCallback> = new BHPumpCallback();
     cb.system = this;
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+    cb.token = this.m_pumpToken;
+    BHSchedule(game, cb);
   }
 
-  public func Pump() {
+  public func Pump(token: Int32) {
+    if token != this.m_pumpToken {
+      return;
+    }
     this.m_pumpPending = false;
     if this.m_inPump {
       return;

@@ -2,6 +2,33 @@
 
 # Changelog
 
+## 0.3.5 (unreleased)
+
+Owner report (issue #52): a breached vending machine gives no jackpot any more. Compile-checked (redscript 0.5.32 and
+1.0.5) and unit-tested, not yet seen in the game.
+
+- **Cause (in the owner's debug logs):** since 0.3.2 the systems' deferred work runs in "pumps" that are started from
+  the hand-over callbacks. They were scheduled with `DelaySystem.DelayCallbackNextFrame`, and a next-frame callback
+  posted from inside another delay system callback evidently never runs (inferred from the logs; the engine side was
+  not inspected). The first pump request of a session
+  therefore never ran, its "pending" flag stayed set, and every later request was skipped. The logs of 2026-12-14
+  show it: three won breaches on a networked drink machine without a single `vend:` line (0.3.1 logged
+  `vend: jackpot on ...` in the same frame as the breach result), and the Ping intake growing to its cap of 48 and
+  never shrinking (`tag pump intake 1 ... 48`, `auto-tags 0`). Affected since 0.3.2: the jackpot, the standalone
+  breach, witness checks, sold-out display resets and notifications (vending machines), Ping auto-tags (tag system),
+  ceiling steps and seen kills during a trace (trace system). The drops of a normal hack never used the pump.
+- **Fix:** every pump step is now a short timed callback (`DelayCallback`, 0.01 s real time, not slowed by time
+  dilation), the kind the 1 s ticks have always rescheduled from inside their own callbacks. Each request carries a
+  token, so a late callback of an old request does nothing, and a request that has not run within one second is asked
+  again (debug log `pump: the last step did not run, asked again`). Hand-overs posted by the hooks still use the
+  next-frame call; the logs show they run.
+- **loot-and-crafting is not involved:** its loot filters act on loot tables, vendor stock (grenades, health items,
+  components; not drinks, snacks or ice) and items picked up; a vending machine's junk, money shard and eddies drops
+  and its drink or ice stock are untouched.
+- Debug log: `vend: hack on <machine>: N drops` (or `nothing dropped, the machine shows sold out`) after each hack by
+  V, `vend: jackpot queued for <machine>` when a won breach reaches the vend system.
+- Tests: no pump uses the next-frame call, pump steps carry and check a token, the re-ask rule (`BHPumpDue`).
+
 ## 0.3.4 (unreleased)
 
 Audit of an owner report: "while scanning, moving gets slower and slower until I barely move" (unknown whether slow

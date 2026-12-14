@@ -271,6 +271,19 @@ def is_recent(age, window):
     return 0.0 <= age < window
 
 
+# Pump scheduling (0.3.5, issue #52; Handoff.reds)
+PUMP_DELAY = 0.01
+PUMP_STALE_AFTER = 1.0
+
+
+def pump_due(pending, asked_at, now):
+    """BHPumpDue: schedule a pump step when none is pending, or when the pending one was asked for at least
+    PUMP_STALE_AFTER engine seconds ago (it was lost), or the clock went back."""
+    if not pending:
+        return True
+    return now < asked_at or now - asked_at >= PUMP_STALE_AFTER
+
+
 def clamp_budget(budget):
     """BHClampBudget: the slider range 4..32."""
     return max(4, min(32, budget))

@@ -275,7 +275,7 @@ class TagPathTests(unittest.TestCase):
         self.assertEqual(callers(r"\bthis\.ApplyUntag\("), {"OpsChunk"})
         self.assertEqual(callers(r"\bthis\.OpsChunk\("), {"PumpStep"})
         self.assertEqual(callers(r"\bthis\.PumpStep\("), {"Pump"})
-        self.assertEqual(callers(r"\.Pump\(\)"), {"Call"})
+        self.assertEqual(callers(r"\.Pump\(this\.token\)"), {"Call"})  # 0.3.5: token per pump step
         self.assertEqual(callers(r"\.RequestUntagAll\("), {"OnHoldStage"})
 
     def test_checks_right_before_the_request(self):
@@ -374,7 +374,7 @@ class PumpTests(unittest.TestCase):
         self.assertLess(body.index("this.PumpStep()"), body.index("this.m_inPump = false;"))
         self.assertLess(body.index("this.m_pumpFrames > this.m_maxPumpFrames"), body.index("this.EnsurePump();"))
         ensure = body_of("TagSystem.reds", "EnsurePump")
-        self.assertIn("if this.m_pumpPending {", ensure)
+        self.assertIn("if !BHPumpDue(this.m_pumpPending, this.m_pumpAskedAt, now) {", ensure)
 
     def test_one_phase_per_frame(self):
         body = body_of("TagSystem.reds", "PumpStep")
@@ -399,6 +399,58 @@ class PumpTests(unittest.TestCase):
             self.assertNotIn("BHLog(", body, name)
             self.assertNotIn("this.Debug(", body, name)
         self.assertNotIn("private func Trace(", text)
+
+
+class PumpSchedulingTests(unittest.TestCase):
+    """0.3.5, issue #52: a next-frame callback posted from inside a delay system callback never ran, so the pumps
+    (always started from callbacks since 0.3.2) stopped for the session after their first request."""
+
+    PUMPS = ("TagSystem.reds", "VendSystem.reds")
+
+    def test_next_frame_only_for_hook_hand_overs(self):
+        users = {(f, n) for f, d, n, b in all_functions() if "DelayCallbackNextFrame(" in b}
+        self.assertEqual(users, {("Handoff.reds", "BHPost")})
+
+    def test_schedule_is_a_short_timed_callback(self):
+        self.assertIn("DelayCallback(step, BHPumpDelay(), false)", body_of("Handoff.reds", "BHSchedule"))
+        self.assertIn(f"return {R.PUMP_DELAY};", body_of("Handoff.reds", "BHPumpDelay"))
+        self.assertIn(f"return {R.PUMP_STALE_AFTER};", body_of("Handoff.reds", "BHPumpStaleAfter"))
+        self.assertIn("GetEngineTime(game)", body_of("Handoff.reds", "BHEngineNow"))
+        due = body_of("Handoff.reds", "BHPumpDue")
+        self.assertIn("now < askedAt || now - askedAt >= BHPumpStaleAfter()", due)
+
+    def test_pump_due_model(self):
+        self.assertTrue(R.pump_due(False, 0.0, 5.0))
+        self.assertTrue(R.pump_due(False, 4.99, 5.0))   # nothing pending: always schedule
+        self.assertFalse(R.pump_due(True, 4.5, 5.0))    # pending and fresh: wait for it
+        self.assertTrue(R.pump_due(True, 4.0, 5.0))     # pending for 1 s: lost, ask again
+        self.assertTrue(R.pump_due(True, 9.0, 5.0))     # clock went back (new session)
+
+    def test_pumps_carry_and_check_a_token(self):
+        for file in self.PUMPS:
+            ensure = body_of(file, "EnsurePump")
+            self.assertIn("if !BHPumpDue(this.m_pumpPending, this.m_pumpAskedAt, now) {", ensure, file)
+            self.assertLess(ensure.index("BHPumpDue("), ensure.index("this.m_pumpToken += 1;"), file)
+            self.assertIn("cb.token = this.m_pumpToken;", ensure, file)
+            self.assertIn("BHSchedule(game, cb);", ensure, file)
+            self.assertNotIn("DelayCallbackNextFrame", ensure, file)
+            pump = body_of(file, "Pump")
+            self.assertLess(pump.index("if token != this.m_pumpToken {"), pump.index("this.m_pumpPending = false;"),
+                            file)
+            self.assertIn("this.m_pumpToken += 1;", body_of(file, "OnDetach"), file)
+            self.assertIn("this.system.Pump(this.token);", sources()[file], file)
+
+    def test_trace_steps_are_timed(self):
+        for name in ("OfferDown", "ScheduleApply"):
+            body = body_of("TraceSystem.reds", name)
+            self.assertIn("BHSchedule(this.GetGameInstance(), cb);", body, name)
+        self.assertIn("this.m_downsPending = false;", body_of("TraceSystem.reds", "OnRegenSet"))
+
+    def test_schedule_never_from_a_hook(self):
+        hooks = [(f, n, b) for f, d, n, b in all_functions() if d.startswith("@wrapMethod")]
+        for f, n, b in hooks:
+            self.assertNotIn("BHSchedule(", b, f"{f}: {n}")
+            self.assertNotIn("EnsurePump(", b, f"{f}: {n}")
 
 
 class SettingsWriteTests(unittest.TestCase):

@@ -237,6 +237,7 @@ public class TraceSystem extends ScriptableSystem {
       ArrayClear(this.m_downs);
       this.m_tickPending = false;
       this.m_applyPending = false;
+      this.m_downsPending = false;
       this.ScheduleTick();
     }
   }
@@ -301,7 +302,8 @@ public class TraceSystem extends ScriptableSystem {
       let cb: ref<BHTraceDownCallback> = new BHTraceDownCallback();
       cb.system = this;
       cb.token = this.m_token;
-      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+      // 0.3.5 (issue #52): timed, a next-frame callback posted here was lost.
+      BHSchedule(this.GetGameInstance(), cb);
     }
   }
 
@@ -326,7 +328,8 @@ public class TraceSystem extends ScriptableSystem {
     let cb: ref<BHTraceApplyCallback> = new BHTraceApplyCallback();
     cb.system = this;
     cb.token = this.m_token;
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+    // 0.3.5 (issue #52): timed, a next-frame callback posted here was lost.
+    BHSchedule(this.GetGameInstance(), cb);
   }
 
   // A new ceiling from a hack: regeneration up to it (or uncapped when loud).

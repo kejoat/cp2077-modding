@@ -224,6 +224,7 @@ public final func BHVendHacked() -> Bool {
   }
   // As vanilla: a machine shown as sold out gives nothing.
   if this.GetBlackboard().GetBool(GetAllBlackboardDefs().VendingMachineDeviceBlackboard.SoldOut) {
+    system.NoteDrops(this.GetEntityID(), -1);
     return true;
   }
   let scale: Float = BHVendPlayerScale(GetPlayer(this.GetGame()), s);

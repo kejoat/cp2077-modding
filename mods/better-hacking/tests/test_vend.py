@@ -232,7 +232,22 @@ class VendAuditTests(unittest.TestCase):
         for call in ("this.ResetSoldOutDisplay(", "this.FinishBreach()", "this.Jackpot(", "this.StartBreach(",
                      "this.CheckWitnesses(", "this.ShowMessage("):
             self.assertIn(call, step)
-        self.assertIn("if this.m_pumpPending || this.m_detached {", body_of(self.FILE, "EnsurePump"))
+        ensure = body_of(self.FILE, "EnsurePump")
+        self.assertLess(ensure.index("if this.m_detached {"), ensure.index("BHSchedule(game, cb);"))
+        self.assertIn("if !BHPumpDue(this.m_pumpPending, this.m_pumpAskedAt, now) {", ensure)
+
+    def test_debug_lines_for_hacks_and_jackpots(self):
+        # 0.3.5 (issue #52): the log shows each step of a hack and of a won breach (sources() blanks strings)
+        with open(os.path.join(HERE, "..", "r6", "scripts", "BetterHacking", self.FILE), encoding="utf-8") as f:
+            raw = f.read()
+        note = raw[raw.index("private func NoteHack("):raw.index("public func NoteDrops(")]
+        self.assertIn('"nothing dropped, the machine shows sold out"', note)
+        self.assertIn("this.m_lastDropId == id", note)
+        offer = raw[raw.index("private func OfferJackpot("):raw.index("private func OfferBreach(")]
+        self.assertLess(offer.index('"jackpot queued for "'), offer.index("this.EnsurePump();"))
+        hacked = body_of("VendHooks.reds", "BHVendHacked", "@addMethod(VendingMachine)")
+        sold = hacked.index("VendingMachineDeviceBlackboard.SoldOut")
+        self.assertLess(sold, hacked.index("system.NoteDrops(this.GetEntityID(), -1);"))
 
     def test_lookups_right_before_use(self):
         resolve = body_of(self.FILE, "ResolveMachine")

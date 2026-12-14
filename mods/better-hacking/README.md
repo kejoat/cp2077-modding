@@ -13,11 +13,13 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.4, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
+Status: **0.3.5, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
 the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
 0.3.2 hands everything over to callbacks that run one after the other (see Known issues), 0.3.3 the trace hooks too;
 not yet confirmed in the game. 0.3.4 throttles the optics and vending machine hooks and adds a scanner load line to
-the debug log (report of a slowdown while scanning, cause not found yet). The trace options and the vending machine options are not tested in the game yet.
+the debug log. 0.3.5 fixes the deferred work that 0.3.2 to 0.3.4 never ran (issue #52: no vending machine jackpot,
+no Ping auto-tags, see Known issues). The trace options and most vending machine options are not tested in the game
+yet.
 
 ## Features
 
@@ -209,6 +211,12 @@ a loud hack does not jump the bar; to get the vanilla trace, turn suspicion mode
      `<game folder>/r6/storages/BetterHacking/debug.log`. Its last lines show the last Ping and what was decided.
   2. Turn on **Safe mode** and Ping again. If the crash is gone, it is in the device, optics, re-tag or background
      untag paths; if it stays, it is in NPC Ping tagging itself.
+- **0.3.2 to 0.3.4: no breach jackpot, no Ping auto-tags (issue #52, fixed in 0.3.5).** Since 0.3.2 the mod's
+  deferred work ("pumps") was started from inside its own hand-over callbacks with a call that the game never runs
+  from there, so after a load the jackpot, the standalone breach, witness checks, sold-out display resets,
+  notifications, Ping auto-tags and trace ceiling steps never happened. 0.3.5 schedules that work with a short timed
+  callback instead and asks again if a step did not run within a second (debug log: `pump: the last step did not
+  run, asked again`). The drop of a normal hack did not depend on it. Not yet confirmed in the game.
 - In safe mode a Ping on a device tags nothing, but the guards that the device's Ping reaches can be tagged as if they
   had been pinged themselves, and auto-tags stay until death, defeat or the tag key removes them.
 
@@ -274,6 +282,10 @@ Tagging:
   on (and while many hand-overs are posted or a time dilation runs): the scanner state, global and V's time dilation,
   how often the scanner-related hooks fired (vending machine quickhack queries, optics reveals, Pings) and how many
   callbacks they posted, ran and left waiting, and the size of the tag queues. Scan for a while, then attach the log.
+- **Vending machines** (0.3.5): with Debug log on, each hack by V logs `vend: hack on <machine>: N drops` (or
+  `nothing dropped, the machine shows sold out`), a won breach `vend: jackpot queued for <machine>` and then
+  `vend: jackpot on <machine>: N drops` (or `jackpot skipped, ... is sold out`), a standalone breach `vend: standalone
+  breach opened on ...` and `... ends: succeeded`.
 
 ## Credits
 
