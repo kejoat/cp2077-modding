@@ -8,9 +8,11 @@
     1. make_assets.py draws the four PNGs (next to this script) and writes the packed atlas texture and the
        .inkatlas JSON into a temporary folder.
     2. WolvenKit.CLI `import` turns the atlas PNG into an .xbm (WolvenKit's default texture setup), `convert
-       serialize` + `make_assets.py --patch-xbm` + `convert deserialize` set the UI texture setup (TEXG_Generic_UI,
-       uncompressed, mip chain, not streamed).
+       serialize` + `make_assets.py --patch-xbm` + `convert deserialize` set the texture group TEXG_Generic_UI and
+       gamma (uncompressed, mip chain, streamable as imported; see XBM_SETUP in make_assets.py for why it must
+       stay streamable).
     3. `convert deserialize` builds the .inkatlas, and `pack` packs both into breach-solver-ui.archive.
+    4. `make_assets.py --check-archive` checks the archive: both resource paths (hashes), segments, index checksum.
     The resource paths are breach_solver\ui\breach_solver_ui.{inkatlas,xbm}: new paths in the archive, so the game
     loads them from archive\pc\mod without ArchiveXL.
 
@@ -76,6 +78,8 @@ try {
     $archive = Join-Path $outDir "$name.archive"
     if (Test-Path $archive) { Remove-Item $archive }
     Invoke-Step 'pack' { & $WolvenKit pack $pack -o $outDir } @($archive)
+    & $Python (Join-Path $assets 'make_assets.py') --check-archive $archive
+    if ($LASTEXITCODE -ne 0) { throw "archive check failed: $archive" }
     Write-Host "built $archive ($((Get-Item $archive).Length) bytes)"
 }
 finally {

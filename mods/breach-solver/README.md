@@ -6,9 +6,10 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.9, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+Status: **0.2.10, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
 0.2.8 restyled the overlay (angular frames, solid arrows) and added a pick sound; 0.2.9 draws the overlay from the
-mod's own images (`breach-solver-ui.archive`). Both are compile-checked, not yet seen in a breach.
+mod's own images (`breach-solver-ui.archive`), which did not load in the game; 0.2.10 fixes the image texture, the
+classic frames and the last auto-solve pick. 0.2.10 is compile-checked, not yet seen in a breach.
 
 ## Features
 
@@ -39,10 +40,12 @@ mod's own images (`breach-solver-ui.archive`). Both are compile-checked, not yet
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
 | BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file; 0.2.5+ also fixes the tag marker limit (see CPTagMarkers). Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
+| Codeware | 1.22 | **Optional.** Only lets the overlay check at once whether its image archive is installed (and tell "not installed" from "not loaded" in the log) |
 
-Codeware, ArchiveXL and Cyber Engine Tweaks are not needed (ArchiveXL only as a requirement of Mod Settings). The
-overlay images (`archive/pc/mod/breach-solver-ui.archive`) use their own resource paths, which the game loads from
-`archive/pc/mod/` by itself. Without that archive the mod draws the simpler 0.2.8 frames and logs it.
+ArchiveXL and Cyber Engine Tweaks are not needed (ArchiveXL only as a requirement of Mod Settings). The overlay
+images (`archive/pc/mod/breach-solver-ui.archive`) use their own resource paths, which the game loads from
+`archive/pc/mod/` by itself. Without that archive the mod draws the same frames from rectangles (the "classic
+frames") and logs it.
 
 Disable other breach solvers and breach overlays while using this mod (for example Daemon - Skip Breach Protocol,
 Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make this mod pointless.
@@ -81,12 +84,13 @@ In the pause menu: Mods > Breach Solver (needs Mod Settings).
 | Number size | 100 % | Size of the order numbers in the bottom-right corner of each route cell (50-200 %; 100 % = font size 30). Large numbers move outwards so they never cover the hex code |
 | Frame size | 88 % | Size of the frame around route cells, in percent of the cell (70-100). The frame stays centred; the arrows start and end on its edge |
 | Line thickness | 2 | Thickness of the line between route cells (1-6); the arrowhead and the dot grow with it |
+| Fill strength | 12 % | Opacity of the dark tinted fill inside the frames (0-50 %; 0 = no fill) |
 | Highlight color | Cyan | Color of frames, cell fill, numbers, arrows and summary |
 | Show arrows | on | A solid line with an arrowhead from each route cell to the next |
+| Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 0.2.9 replaced "Number size" (a font size) with a percentage and "Frame thickness" with "Frame size" and "Line
 thickness" (the frame is an image now, its stroke is fixed). Values stored for the old settings are no longer read.
-| Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 Auto-solve (category "Auto-solve", shown only when the native plugin is installed):
 
@@ -94,7 +98,7 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
 | --- | --- | --- |
 | Start | Only with the hotkey | The hotkey always enters the route for you. "Also on open": auto-solve also starts by itself when the breach begins and after a retry |
 | Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there. Shown as "H Auto-solve" in the screen's bottom hint row |
-| Step delay (ms) | 150 | Pause between two picks (0-1000), so you can follow them |
+| Step delay (ms) | 150 | Pause between two picks (0-1000), so you can follow them. The last pick waits at least 0.45 s (see "Auto-solve") |
 | Auto-solve effects | on | A short pulse on each cell as it is picked, and a pulse over the route when it is complete. Off: no pulses |
 | Pick sound | Ding | Sound on every confirmed pick: Ding (a short confirmation tone), Breach click (the grid's own press sound) or Off |
 
@@ -108,18 +112,23 @@ Auto-solve (category "Auto-solve", shown only when the native plugin is installe
   tutorial breach runs, you turn the mod or auto-solve off, or there is no route. The summary line then says why.
   After a pick that was not confirmed it does not pick again on that board.
 - It never changes the timer, the rewards or daemon states; the game does all of that as for a manual pick.
+- **Last pick:** the game shows its result screen the moment it accepts the pick that completes the breach. So the
+  last pick's pulse and sound play first, and the pick itself follows one step later (the step delay, at least
+  0.45 s), so you see and hear it before the breach ends. With "Auto-solve effects" and "Pick sound" both off there
+  is no such pause.
 - **Game patches:** the plugin works only on the exact game build it was made for (2.51, exe file version
   3.0.88.65183) and checks the game code before it acts. On any other build it does nothing (the log says "not the
   supported build"), and highlight mode keeps working. Each patch needs an updated plugin.
 
 ## Known limits
 
-- **The 0.2.9 overlay images, the pick sound, the "H Auto-solve" hint and the auto-solve pulses are not yet confirmed
-  in the game.** Frames are centred on the cells and arrows anchored at the cell edges; the frame size assumes the
-  2.51 cell pitch of 128 units. The number's position uses estimated font metrics. With the debug log on, the hint
-  row's widgets are logged ("hint probe"), and the overlay logs whether its image atlas loaded.
-- If the overlay images do not load (archive missing or not readable), the log says "overlay atlas ... not found" and
-  the frames are drawn the 0.2.8 way (about 2 seconds after the breach opens).
+- **The overlay images (0.2.10 texture), the pick sound, the "H Auto-solve" hint and the auto-solve pulses are not yet
+  confirmed in the game.** Frames are centred on the cells and arrows anchored at the cell edges; the frame size
+  assumes the 2.51 cell pitch of 128 units. The number's position uses estimated font metrics. With the debug log on,
+  the hint row's widgets are logged ("hint probe"), and the overlay logs "overlay atlas loaded" once its images load.
+- If the overlay images do not load, the log says why ("not in the game's resources" with Codeware when the archive
+  is missing, "installed but the game did not load it", or "did not load" without Codeware) and the classic frames
+  are drawn instead (at once with Codeware and no archive, otherwise about 3 seconds after the breach opens).
 - The overlay draws inside the grid's cell widgets. If a game update changes the breach screen layout, the highlight
   may not appear; the mod then logs "grid widget not found" and otherwise stays out of the way.
 - Daemon matching is modelled conservatively: after a wrong symbol, a daemon's progress restarts (counting the symbol
@@ -192,8 +201,11 @@ like the DLL) with WolvenKit.CLI (9.1.1 tested):
 $env:WOLVENKIT_CLI = '<path>\WolvenKit.CLI.exe'; mods/breach-solver/assets/build.ps1
 ```
 
-The archive holds `breach_solver\ui\breach_solver_ui.xbm` (512 x 512, uncompressed, with mips, UI texture group) and
-`breach_solver\ui\breach_solver_ui.inkatlas` (one part per image, the same texture in all three resolution slots).
+The archive holds `breach_solver\ui\breach_solver_ui.xbm` (512 x 512, uncompressed, with mips, UI texture group,
+streamable) and `breach_solver\ui\breach_solver_ui.inkatlas` (one part per image, the same texture in all three
+resolution slots). The texture must stay streamable: WolvenKit packs its pixels as a separate block, which the game
+reads only for streamed textures (issue #27). The script ends with `make_assets.py --check-archive`, which checks the
+resource paths, the segments and the index checksum of the built archive.
 
 ### Building the native plugin
 

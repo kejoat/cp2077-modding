@@ -42,6 +42,16 @@ def reds_float(name):
     return v
 
 
+def reds_int(name):
+    """The value a constant function `name() -> Int32 { return n; }` in Overlay.reds returns."""
+    with open(OVERLAY, encoding="utf-8") as f:
+        src = f.read()
+    m = re.search(r"func " + name + r"\(\) -> Int32 \{\s*return ([0-9]+);", src)
+    if not m:
+        raise AssertionError(name + " not found")
+    return int(m.group(1))
+
+
 def png_size(path):
     with open(path, "rb") as f:
         head = f.read(24)
@@ -57,9 +67,23 @@ class Agreement(unittest.TestCase):
         self.assertEqual(reds_float("BSTexChamfer"), A.CHAMFER)
         self.assertAlmostEqual(reds_float("BSHeadImageScale"), A.ARROW_SIZE / (A.ARROW_SIZE - 2.0 * A.MARGIN))
         self.assertAlmostEqual(reds_float("BSDotImageScale"), A.DOT_SIZE / (A.DOT_SIZE - A.MARGIN))
+        self.assertEqual(reds_float("BSTexAccent"), A.ACCENT)
+        self.assertEqual(reds_float("BSTexAccentInset"), A.ACCENT_INSET)
+        self.assertEqual(reds_float("BSTexAccentArm"), A.ACCENT_ARM)
         # and the Python mirror of the script
         self.assertEqual((O.TEX_FRAME, O.TEX_MARGIN, O.TEX_STROKE, O.TEX_CHAMFER),
                          (A.FRAME_SIZE, A.MARGIN, A.STROKE, A.CHAMFER))
+        self.assertEqual((O.TEX_ACCENT, O.TEX_ACCENT_INSET, O.TEX_ACCENT_ARM),
+                         (A.ACCENT, A.ACCENT_INSET, A.ACCENT_ARM))
+
+    def test_script_constants_match_the_mirror(self):
+        self.assertEqual(reds_float("BSClassicMinStroke"), O.CLASSIC_MIN_STROKE)
+        self.assertEqual(reds_float("BSClassicMinAccent"), O.CLASSIC_MIN_ACCENT)
+        self.assertEqual(reds_float("BSFillBrightness"), O.FILL_BRIGHTNESS)
+        self.assertEqual(reds_int("BSFillDefaultPct"), O.FILL_DEFAULT_PCT)
+        self.assertEqual(reds_int("BSAtlasChecks"), O.ATLAS_CHECKS)
+        with open(os.path.join(MOD, "r6", "scripts", "BreachSolver", "Settings.reds"), encoding="utf-8") as f:
+            self.assertIn("public let fillStrength: Int32 = %d;" % O.FILL_DEFAULT_PCT, f.read())
 
     def test_script_uses_the_atlas_path_and_parts(self):
         with open(OVERLAY, encoding="utf-8") as f:
@@ -157,6 +181,40 @@ class Atlas(unittest.TestCase):
                 self.assertAlmostEqual(uv["Bottom"] * A.ATLAS_H, y + h)
 
 
+class Texture(unittest.TestCase):
+    def test_xbm_stays_streamable(self):
+        # issue #27: a non-streamed texture needs its pixel buffer inline with the file, which
+        # WolvenKit 9.1.1 does not write; the game never loaded the 0.2.9 atlas
+        self.assertEqual(A.XBM_SETUP["isStreamable"], 1)
+        self.assertEqual(A.XBM_SETUP["group"], "TEXG_Generic_UI")
+
+    def test_patch_keeps_other_fields(self):
+        import json
+        import tempfile
+        d = {"Data": {"RootChunk": {"$type": "CBitmapTexture", "setup": {
+            "group": "TEXG_Generic_Color", "isStreamable": 1, "rawFormat": "TRF_TrueColor"}}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "t.xbm.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            A.patch_xbm(path)
+            with open(path, encoding="utf-8") as f:
+                setup = json.load(f)["Data"]["RootChunk"]["setup"]
+        self.assertEqual(setup["rawFormat"], "TRF_TrueColor")
+        for k, v in A.XBM_SETUP.items():
+            self.assertEqual(setup[k], v)
+
+
+class ArchiveFormat(unittest.TestCase):
+    def test_hashes(self):
+        # FNV-1a 64 of the lower-case depot path (WolvenKit `hash` gives the same numbers)
+        self.assertEqual(A.fnv1a64("breach_solver\\ui\\breach_solver_ui.inkatlas"), 16605294770765559401)
+        self.assertEqual(A.fnv1a64("Breach_Solver/UI/breach_solver_ui.xbm"), 12805951941386207195)
+
+    def test_crc64_xz(self):
+        self.assertEqual(A.crc64(b"123456789"), 0x995DC9BBDF1939FA)
+
+
 class Files(unittest.TestCase):
     def test_pngs_are_current(self):
         """The committed PNGs are what the generator draws (regenerate with make_assets.py)."""
@@ -175,6 +233,7 @@ class Files(unittest.TestCase):
             self.skipTest("not built (assets/build.ps1)")
         with open(path, "rb") as f:
             self.assertEqual(f.read(4), b"RDAR")
+        self.assertEqual(A.check_archive(path), [])
 
 
 if __name__ == "__main__":

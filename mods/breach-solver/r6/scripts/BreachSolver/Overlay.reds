@@ -5,7 +5,7 @@
 // widgets (named BreachSolver_*); vanilla cell states, tint and text are never
 // touched. Everything is removed on Clear().
 //
-// Look (0.2.9, owner mockup): each route cell gets a square frame in the
+// Look (0.2.9/0.2.10, owner mockup): each route cell gets a square frame in the
 // game's angular style, centred on the cell: corners cut at the top right and
 // bottom left, thin inner accents there, a soft translucent fill, and the order
 // number small in the bottom-right corner, clear of the hex code. The shapes
@@ -27,9 +27,18 @@
 // reports the 100 x 100 layout size of a 128 x 128 cell); only the frame
 // size and the arrows' inset use the measured pitch BSCellPitch().
 //
-// Classic drawing: when the atlas does not load (archive missing), the 0.2.8
-// look is drawn instead (rectangle frames, the game's `status_cell_bg` fill and
-// `arrow_down_bg` head) with the same geometry, and the log says so.
+// Classic drawing: when the atlas does not load (archive missing or rejected),
+// the same look is drawn from rectangles (frame, corner accents), the game's
+// `status_cell_bg` fill and `arrow_down_bg` head, in the same geometry, and
+// the log says so.
+//
+// Atlas check (0.2.10, issue #27): an image only knows its atlas once the
+// game's async load has finished (inkImage.IsTexturePartExist looks at the
+// atlas loaded for that very image). The check therefore asks the images
+// that are really drawn, a few times, and falls back to the classic drawing
+// only when none of them ever has the atlas. With Codeware installed the
+// game's resource depot is asked first, so a missing archive is known at once
+// and the log tells "not installed" from "installed but not loaded".
 //
 // Pure geometry: BSFramePlacement, BSNumberBox, BSArrowPieces, BSFramePieces
 // (mirrored in tests/overlay_ref.py).
@@ -51,9 +60,13 @@ public class Overlay {
   private let m_flashProxies: array<ref<inkAnimProxy>>; // kept so their OnFinish fires
   // Atlas check: 0 not known yet (images are drawn), 1 loaded, 2 missing (classic drawing).
   private let m_atlasState: Int32;
-  private let m_probe: wref<inkImage>;
-  private let m_probeProxy: ref<inkAnimProxy>;
-  private let m_probeTries: Int32;
+  private let m_checkStarted: Bool;
+  private let m_atlasInDepot: Int32; // 1 yes, 0 no, -1 unknown (no Codeware)
+  private let m_atlasImages: array<wref<inkImage>>; // our atlas images of this draw
+  private let m_checkTicker: wref<inkCanvas>;
+  private let m_checkProxy: ref<inkAnimProxy>;
+  private let m_checkTries: Int32; // checks with images to ask
+  private let m_checkTicks: Int32; // all checks
   // The last Draw, repeated when the atlas turns out to be missing.
   private let m_hasLast: Bool;
   private let m_lastN: Int32;
@@ -87,11 +100,20 @@ public class Overlay {
     }
   }
 
-  // The inner corner accents of the classic drawing: the highlight color,
-  // darker (opaque, so the overlapping joints do not show).
-  private func AccentDim() -> HDRColor {
+  // The cell fill: the highlight color, darker (0.2.10, owner: the fill was
+  // too bright), at the "Fill strength" opacity.
+  private func FillColor() -> HDRColor {
     let c: HDRColor = this.Accent();
-    return HDRColor(c.Red * 0.55, c.Green * 0.55, c.Blue * 0.55, 1.0);
+    let k: Float = BSFillBrightness();
+    return HDRColor(c.Red * k, c.Green * k, c.Blue * k, 1.0);
+  }
+
+  private func FillOpacity() -> Float {
+    let pct: Int32 = BSFillDefaultPct();
+    if IsDefined(this.m_settings) {
+      pct = this.m_settings.fillStrength;
+    }
+    return BSFillOpacity(pct);
   }
 
   private func NumberFont() -> Int32 {
@@ -216,8 +238,8 @@ public class Overlay {
     if !IsDefined(grid) {
       return false;
     }
-    if this.m_atlasState == 0 {
-      this.StartAtlasProbe();
+    if !this.m_checkStarted {
+      this.StartAtlasCheck(); // may switch to the classic drawing at once (Codeware: archive not installed)
     }
     let showNumbers: Bool = true;
     let showArrows: Bool = true;
@@ -270,8 +292,11 @@ public class Overlay {
 
     if this.UseImages() {
       let fp: array<Float> = BSFramePlacement(side);
-      this.AddAtlasImage(mark, n"cell_fill", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color,
-        BSCellFillOpacity());
+      let fillOpacity: Float = this.FillOpacity();
+      if fillOpacity > 0.0 {
+        this.AddAtlasImage(mark, n"cell_fill", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, this.FillColor(),
+          fillOpacity);
+      }
       this.AddAtlasImage(mark, n"cell_frame", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color, 1.0);
     } else {
       this.DrawClassicFrame(mark, side, color);
@@ -340,42 +365,39 @@ public class Overlay {
     img.SetOpacity(opacity);
     img.SetInteractive(false);
     img.Reparent(parent);
+    ArrayPush(this.m_atlasImages, img);
     return img;
   }
 
-  // ---- classic drawing (0.2.8 look; used when our atlas is missing) ----
+  // ---- classic drawing (used when our atlas is missing) ----
 
+  // 0.2.10: every piece is centred on the cell with an explicit size (no
+  // edge-fill anchors), so no edge can run past another (the "+" at the
+  // bottom-right corner in 0.2.8/0.2.9), and the corner accents are drawn in
+  // the full highlight color with the image's proportions (they were too dim
+  // and short to see).
   private func DrawClassicFrame(mark: wref<inkCanvas>, side: Float, color: HDRColor) {
-    let inset: Float = BSInsetFor(side);
-    let frame: ref<inkCanvas> = new inkCanvas();
-    frame.SetName(n"BreachSolver_ClassicFrame");
-    frame.SetAnchor(inkEAnchor.Fill);
-    frame.SetHAlign(inkEHorizontalAlign.Fill);
-    frame.SetVAlign(inkEVerticalAlign.Fill);
-    frame.SetMargin(inset, inset, inset, inset);
-    frame.SetInteractive(false);
-    frame.Reparent(mark);
-    this.AddChamferFill(frame, color, BSCellFillOpacity(), 0.0);
-    let dim: HDRColor = this.AccentDim();
-    let pieces: array<Float> = BSFramePieces(MaxF(1.0, BSFrameStroke(side)), BSChamferFor(side));
+    let fillOpacity: Float = this.FillOpacity();
+    if fillOpacity > 0.0 {
+      this.AddChamferFill(mark, this.FillColor(), fillOpacity, side);
+    }
+    let pieces: array<Float> = BSFramePieces(side);
     let p: Int32 = 0;
     while p + 6 < ArraySize(pieces) {
-      let pc: HDRColor = color;
       let name: CName = n"BreachSolver_Frame";
       if pieces[p] != 0.0 {
-        pc = dim;
         name = n"BreachSolver_Accent";
       }
-      this.AddPiece(frame, Cast<Int32>(pieces[p + 1]), pieces[p + 2], pieces[p + 3], pieces[p + 4], pieces[p + 5],
-        pieces[p + 6], pc, name);
+      this.AddPiece(mark, Cast<Int32>(pieces[p + 1]), pieces[p + 2], pieces[p + 3], pieces[p + 4], pieces[p + 5],
+        pieces[p + 6], color, name);
       p += 7;
     }
   }
 
   // The game's chamfered cell shape (atlas_shapes_sync `status_cell_bg`, 50 x 51,
-  // corners cut top right and bottom left, nine-slice margins 15/16), stretched
-  // over the parent with margin `inset` on every side.
-  private func AddChamferFill(parent: wref<inkCompoundWidget>, color: HDRColor, opacity: Float, inset: Float)
+  // corners cut top right and bottom left, nine-slice margins 15/16), side x
+  // side, centred in the parent (a canvas filling the cell).
+  private func AddChamferFill(parent: wref<inkCompoundWidget>, color: HDRColor, opacity: Float, side: Float)
     -> ref<inkImage> {
     let img: ref<inkImage> = new inkImage();
     img.SetName(n"BreachSolver_Fill");
@@ -383,12 +405,9 @@ public class Overlay {
     img.SetTexturePart(n"status_cell_bg");
     img.useNineSliceScale = true; // native fields (what Codeware's SetNineSliceScale/-Grid write)
     img.nineSliceScale = inkMargin(15.0, 16.0, 15.0, 16.0); // the atlas's own slice margins for this part
-    img.SetAnchor(inkEAnchor.Fill);
-    img.SetHAlign(inkEHorizontalAlign.Fill);
-    img.SetVAlign(inkEVerticalAlign.Fill);
-    if inset > 0.0 {
-      img.SetMargin(inset, inset, inset, inset);
-    }
+    img.SetAnchor(inkEAnchor.Centered);
+    img.SetAnchorPoint(0.5, 0.5);
+    img.SetSize(side, side);
     img.SetTintColor(color);
     img.SetOpacity(opacity);
     img.SetInteractive(false);
@@ -530,12 +549,21 @@ public class Overlay {
 
   // ---- atlas check ----
 
-  // An invisible image of our atlas on the minigame root. Our images load
-  // the atlas asynchronously, so the check waits (BSAtlasCheckDelay, up to
-  // BSAtlasChecks times) before it decides [IsTexturePartExist on an atlas set
-  // from script: unverified in game].
-  private func StartAtlasProbe() {
-    if IsDefined(this.m_probe) {
+  // 0.2.9 asked an invisible probe image and decided "not found" in the game
+  // although the archive was installed (issue #27). Now: with Codeware, the
+  // resource depot says at once whether the archive is installed; then the
+  // images really drawn are asked (BSAtlasCheckDelay apart, up to
+  // BSAtlasChecks times) whether their atlas has loaded.
+  private func StartAtlasCheck() {
+    if this.m_checkStarted {
+      return;
+    }
+    this.m_checkStarted = true;
+    this.m_atlasInDepot = BSAtlasInDepot();
+    if this.m_atlasInDepot == 0 {
+      this.m_atlasState = 2;
+      BSLog("overlay atlas " + BSAtlasPathText() + " is not in the game's resources (is archive/pc/mod/"
+        + "breach-solver-ui.archive installed?); drawing the classic frames instead");
       return;
     }
     let ctrl: wref<HackingMinigameGameController> = this.m_ctrl;
@@ -546,56 +574,72 @@ public class Overlay {
     if !IsDefined(root) {
       return;
     }
-    let probe: ref<inkImage> = new inkImage();
-    probe.SetName(n"BreachSolver_AtlasProbe");
-    probe.SetAtlasResource(r"breach_solver\\ui\\breach_solver_ui.inkatlas");
-    probe.SetTexturePart(n"line_dot");
-    probe.SetSize(4.0, 4.0);
-    probe.SetOpacity(0.0);
-    probe.SetInteractive(false);
-    probe.Reparent(root);
-    this.m_probe = probe;
-    this.m_probeTries = 0;
+    let ticker: ref<inkCanvas> = new inkCanvas();
+    ticker.SetName(n"BreachSolver_AtlasCheck");
+    ticker.SetSize(1.0, 1.0);
+    ticker.SetInteractive(false);
+    ticker.Reparent(root);
+    this.m_checkTicker = ticker;
+    this.m_checkTries = 0;
+    this.m_checkTicks = 0;
     this.ScheduleAtlasCheck();
   }
 
   private func ScheduleAtlasCheck() {
-    let probe: wref<inkImage> = this.m_probe;
-    if !IsDefined(probe) {
+    let ticker: wref<inkCanvas> = this.m_checkTicker;
+    if !IsDefined(ticker) {
       return;
     }
     let anim: ref<inkAnimDef> = new inkAnimDef();
     let wait: ref<inkAnimTransparency> = new inkAnimTransparency();
-    wait.SetStartTransparency(0.0);
-    wait.SetEndTransparency(0.0);
+    wait.SetStartTransparency(1.0);
+    wait.SetEndTransparency(1.0);
     wait.SetDuration(BSAtlasCheckDelay());
     anim.AddInterpolator(wait);
-    this.m_probeProxy = probe.PlayAnimation(anim);
-    if IsDefined(this.m_probeProxy) {
-      this.m_probeProxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnAtlasCheck");
+    this.m_checkProxy = ticker.PlayAnimation(anim);
+    if IsDefined(this.m_checkProxy) {
+      this.m_checkProxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnAtlasCheck");
     }
   }
 
   protected cb func OnAtlasCheck(proxy: ref<inkAnimProxy>) -> Bool {
-    let probe: wref<inkImage> = this.m_probe;
-    if this.m_atlasState != 0 || !IsDefined(probe) {
+    this.m_checkProxy = null;
+    if this.m_atlasState != 0 || !IsDefined(this.m_checkTicker) {
+      this.RemoveAtlasTicker();
       return true; // decided already, or the minigame is gone
     }
-    if probe.IsTexturePartExist(n"cell_frame") {
-      this.m_atlasState = 1;
-      BSDebug(this.m_settings, "overlay atlas loaded (check " + IntToString(this.m_probeTries + 1) + ")");
-      this.RemoveProbe();
-      return true;
+    let alive: Int32 = 0;
+    let loaded: Bool = false;
+    for img in this.m_atlasImages {
+      if IsDefined(img) {
+        alive += 1;
+        if img.IsTexturePartExist(n"cell_frame") {
+          loaded = true;
+        }
+      }
     }
-    this.m_probeTries += 1;
-    if this.m_probeTries < BSAtlasChecks() {
+    this.m_checkTicks += 1;
+    if alive > 0 {
+      this.m_checkTries += 1;
+    }
+    let decision: Int32 = BSAtlasCheckDecision(loaded, this.m_checkTries, this.m_checkTicks);
+    if decision == 0 {
       this.ScheduleAtlasCheck();
       return true;
     }
+    this.RemoveAtlasTicker();
+    if decision == 1 {
+      this.m_atlasState = 1;
+      BSDebug(this.m_settings, "overlay atlas loaded (check " + IntToString(this.m_checkTicks) + ", "
+        + IntToString(alive) + " images, in resources " + IntToString(this.m_atlasInDepot) + ")");
+      return true;
+    }
+    if decision == 3 {
+      BSDebug(this.m_settings, "overlay atlas check: no images drawn to ask; keeping the images");
+      return true;
+    }
     this.m_atlasState = 2;
-    BSLog("overlay atlas breach_solver\\ui\\breach_solver_ui.inkatlas not found (is archive/pc/mod/"
-      + "breach-solver-ui.archive installed?); drawing the classic frames instead");
-    this.RemoveProbe();
+    BSLog(BSAtlasFailText(this.m_atlasInDepot));
     if this.m_hasLast {
       let route: array<Int32> = this.m_lastRoute;
       this.Draw(this.m_lastN, route, this.m_lastPicked, this.m_lastSummary);
@@ -603,12 +647,17 @@ public class Overlay {
     return true;
   }
 
-  private func RemoveProbe() {
-    let probe: wref<inkImage> = this.m_probe;
-    if IsDefined(probe) {
-      this.RemoveWidget(probe);
+  private func RemoveAtlasTicker() {
+    if IsDefined(this.m_checkProxy) {
+      this.m_checkProxy.UnregisterFromAllCallbacks(inkanimEventType.OnFinish);
+      this.m_checkProxy.Stop(true);
+      this.m_checkProxy = null;
     }
-    this.m_probe = null;
+    let ticker: wref<inkCanvas> = this.m_checkTicker;
+    if IsDefined(ticker) {
+      this.RemoveWidget(ticker);
+    }
+    this.m_checkTicker = null;
   }
 
   // The summary line sits at the top of the minigame root [layout unverified].
@@ -666,6 +715,7 @@ public class Overlay {
       }
     }
     ArrayClear(this.m_marks);
+    ArrayClear(this.m_atlasImages);
     this.ShowSummary("");
   }
 
@@ -714,7 +764,7 @@ public class Overlay {
         if this.UseImages() {
           this.AddAtlasImage(holder, n"cell_fill", Cast<Int32>(fp[0]), fp[1], fp[2], fp[3], fp[4], 0.0, color, 1.0);
         } else {
-          this.AddChamferFill(holder, color, 1.0, BSInsetFor(side));
+          this.AddChamferFill(holder, color, 1.0, side);
         }
         holder.SetOpacity(peak);
         holder.SetRenderTransformPivot(Vector2(0.5, 0.5));
@@ -806,13 +856,66 @@ public func BSArrowRotationSign() -> Float {
   return 1.0;
 }
 
-// Atlas check: wait this long between checks, at most this many times (about 2 s).
+// Atlas check: wait this long between checks, and decide after this many
+// checks that had images to ask (about 3 s).
 public func BSAtlasCheckDelay() -> Float {
   return 0.5;
 }
 
 public func BSAtlasChecks() -> Int32 {
-  return 4;
+  return 6;
+}
+
+// After a check: 0 check again, 1 loaded, 2 not loaded (classic drawing),
+// 3 give up without a decision (no image was ever drawn to ask; the images
+// stay). tries = checks with images to ask, ticks = all checks.
+public func BSAtlasCheckDecision(loaded: Bool, tries: Int32, ticks: Int32) -> Int32 {
+  if loaded {
+    return 1;
+  }
+  if tries >= BSAtlasChecks() {
+    return 2;
+  }
+  if ticks >= 3 * BSAtlasChecks() {
+    return 3;
+  }
+  return 0;
+}
+
+public func BSAtlasPathText() -> String {
+  return "breach_solver\\ui\\breach_solver_ui.inkatlas";
+}
+
+// The log line when the atlas did not load; inDepot from BSAtlasInDepot.
+public func BSAtlasFailText(inDepot: Int32) -> String {
+  let head: String = "overlay atlas " + BSAtlasPathText();
+  let tail: String = "; drawing the classic frames instead";
+  if inDepot == 1 {
+    return head + " is installed but the game did not load it (atlas or texture rejected)" + tail;
+  }
+  return head + " did not load (is archive/pc/mod/breach-solver-ui.archive installed? With Codeware the log "
+    + "tells a missing archive from one the game rejects)" + tail;
+}
+
+// Is our atlas (and its texture) in the game's resources? 1 yes, 0 no,
+// -1 unknown. Needs Codeware's ResourceDepot (optional).
+@if(ModuleExists("Codeware"))
+public func BSAtlasInDepot() -> Int32 {
+  let depot: ref<ResourceDepot> = GameInstance.GetResourceDepot();
+  if !IsDefined(depot) {
+    return -1;
+  }
+  let atlas: Bool = depot.ResourceExists(r"breach_solver\\ui\\breach_solver_ui.inkatlas");
+  let texture: Bool = depot.ResourceExists(r"breach_solver\\ui\\breach_solver_ui.xbm");
+  if atlas && texture {
+    return 1;
+  }
+  return 0;
+}
+
+@if(!ModuleExists("Codeware"))
+public func BSAtlasInDepot() -> Int32 {
+  return -1;
 }
 
 // The drawn size of a grid cell (the cells touch; no gaps).
@@ -832,8 +935,10 @@ public func BSInsetFor(side: Float) -> Float {
 
 // Texture geometry of the atlas parts (assets/make_assets.py): cell_frame and
 // cell_fill are 256 texels with the shape in the inner 252 (margin 2), stroke
-// 6, cut corners 28; arrow_head is 64 with the triangle in the inner 60;
-// line_dot is 32 with the diamond's diagonal 30.
+// 6, cut corners 28, corner accents 4 wide whose centre line runs 16 inside
+// the outer edge, their straight arms ending 29 % of the shape from the
+// corner; arrow_head is 64 with the triangle in the inner 60; line_dot is 32
+// with the diamond's diagonal 30.
 public func BSTexFrame() -> Float {
   return 256.0;
 }
@@ -848,6 +953,18 @@ public func BSTexStroke() -> Float {
 
 public func BSTexChamfer() -> Float {
   return 28.0;
+}
+
+public func BSTexAccent() -> Float {
+  return 4.0;
+}
+
+public func BSTexAccentInset() -> Float {
+  return 16.0;
+}
+
+public func BSTexAccentArm() -> Float {
+  return 0.29;
 }
 
 public func BSHeadImageScale() -> Float {
@@ -881,9 +998,19 @@ public func BSFramePlacement(side: Float) -> array<Float> {
   return out;
 }
 
-// Opacity of the fill on every route cell.
-public func BSCellFillOpacity() -> Float {
-  return 0.18;
+// The fill on every route cell: the highlight color at this brightness, at
+// the "Fill strength" opacity (percent, 0-50; 0.2.9 drew it at full
+// brightness and 0.18, which the owner found too bright).
+public func BSFillBrightness() -> Float {
+  return 0.5;
+}
+
+public func BSFillDefaultPct() -> Int32 {
+  return 12;
+}
+
+public func BSFillOpacity(pct: Int32) -> Float {
+  return ClampF(Cast<Float>(pct), 0.0, 50.0) / 100.0;
 }
 
 // Font size of the order numbers for the "Number size" setting (percent, 50-200).
@@ -951,33 +1078,64 @@ public func BSDotSize(t: Float) -> Float {
   return MaxF(6.0, 3.0 * t);
 }
 
-// Classic frame (rectangles), relative to the frame box: 7 floats each, kind
-// (0 frame, 1 inner accent), anchor, x, y, w, h, angle. Frame: four edges of
-// thickness t, shortened by the chamfer c at the top right and bottom left,
-// and two diagonals whose outer edge runs from corner to corner of the cut.
-// Accents: an L with a cut corner inside each cut corner, thickness
-// max(2, t/2), centre line t + 3 from the outer edge.
-public func BSFramePieces(t: Float, c: Float) -> array<Float> {
+// Accent width and stroke of the classic drawing: the image's, but never
+// thinner than these (so they stay visible at 1080p).
+public func BSClassicMinStroke() -> Float {
+  return 1.5;
+}
+
+public func BSClassicMinAccent() -> Float {
+  return 2.0;
+}
+
+// Classic frame (rectangles) of visible side `side`, centred on the cell: 7
+// floats each, kind (0 frame, 1 corner accent), anchor (always 4, Centered),
+// x, y (centre offset from the cell centre), w, h, angle. The proportions are
+// the image's (BSTex*). Frame: four edges of stroke t, shortened by the cut c
+// at the top right and bottom left, and two diagonals whose outer edge runs
+// from corner to corner of the cut; every edge ends exactly at the frame's
+// outline (0.2.10: explicit sizes instead of edge-fill anchors, which ran past
+// each other at the bottom right). Accents: inside each cut corner a line
+// parallel to the outline at distance d (centre line), from 29 % of the side
+// along the top (bottom) edge over the cut to 29 % along the right (left) edge.
+public func BSFramePieces(side: Float) -> array<Float> {
   let out: array<Float>;
+  let u: Float = side / (BSTexFrame() - 2.0 * BSTexMargin()); // ink units per texel
+  let t: Float = MaxF(BSClassicMinStroke(), BSTexStroke() * u);
+  let c: Float = BSTexChamfer() * u;
+  let h: Float = side / 2.0;
   let k: Float = 0.35355339 * t; // t / (2 * sqrt 2): from the diagonal's outer edge to its centre line
   let diag: Float = 1.41421356 * c;
-  BSPushFramePiece(out, 0.0, 9, 0.0, c, 0.0, t, 0.0); // top
-  BSPushFramePiece(out, 0.0, 14, c, 0.0, t, 0.0, 0.0); // right
-  BSPushFramePiece(out, 0.0, 11, c, 0.0, 0.0, t, 0.0); // bottom
-  BSPushFramePiece(out, 0.0, 12, 0.0, c, t, 0.0, 0.0); // left
-  BSPushFramePiece(out, 0.0, 2, -(c / 2.0 + k), c / 2.0 + k, diag, t, 45.0); // top-right cut
-  BSPushFramePiece(out, 0.0, 6, c / 2.0 + k, -(c / 2.0 + k), diag, t, 45.0); // bottom-left cut
-  let ta: Float = MaxF(2.0, 0.5 * t);
-  let dd: Float = t + 3.0;
-  let e: Float = MaxF(2.0, c - 0.58578644 * dd); // keeps the accent's diagonal parallel at distance dd
-  let a: Float = 16.0;
-  let ed: Float = 1.41421356 * e + 0.5 * ta;
-  BSPushFramePiece(out, 1.0, 2, -(dd + e + a / 2.0), dd, a, ta, 0.0);
-  BSPushFramePiece(out, 1.0, 2, -(dd + e / 2.0), dd + e / 2.0, ed, ta, 45.0);
-  BSPushFramePiece(out, 1.0, 2, -dd, dd + e + a / 2.0, ta, a, 0.0);
-  BSPushFramePiece(out, 1.0, 6, dd, -(dd + e + a / 2.0), ta, a, 0.0);
-  BSPushFramePiece(out, 1.0, 6, dd + e / 2.0, -(dd + e / 2.0), ed, ta, 45.0);
-  BSPushFramePiece(out, 1.0, 6, dd + e + a / 2.0, -dd, a, ta, 0.0);
+  BSPushFramePiece(out, 0.0, 4, -c / 2.0, -h + t / 2.0, side - c, t, 0.0); // top
+  BSPushFramePiece(out, 0.0, 4, h - t / 2.0, c / 2.0, t, side - c, 0.0); // right
+  BSPushFramePiece(out, 0.0, 4, c / 2.0, h - t / 2.0, side - c, t, 0.0); // bottom
+  BSPushFramePiece(out, 0.0, 4, -h + t / 2.0, -c / 2.0, t, side - c, 0.0); // left
+  BSPushFramePiece(out, 0.0, 4, h - c / 2.0 - k, -h + c / 2.0 + k, diag, t, 45.0); // top-right cut
+  BSPushFramePiece(out, 0.0, 4, -h + c / 2.0 + k, h - c / 2.0 - k, diag, t, 45.0); // bottom-left cut
+  // top-right accent in frame-box coordinates (0..side, y down): p1 -> p2 along
+  // the top, p2 -> p3 parallel to the cut, p3 -> p4 down the right side
+  let d: Float = BSTexAccentInset() * u;
+  let ta: Float = MaxF(BSClassicMinAccent(), BSTexAccent() * u);
+  let arm: Float = BSTexAccentArm() * side;
+  let p1x: Float = side - arm;
+  let p2x: Float = side - c - 1.41421356 * d + d;
+  let p3x: Float = side - d;
+  let p3y: Float = c + 1.41421356 * d - d;
+  let p4y: Float = arm;
+  let ax: Float = (p1x + p2x) / 2.0 - h;
+  let ay: Float = d - h;
+  let bx: Float = (p2x + p3x) / 2.0 - h;
+  let by: Float = (d + p3y) / 2.0 - h;
+  let blen: Float = 1.41421356 * (p3x - p2x) + 0.41421356 * ta; // the joints' outer notches closed
+  let cx: Float = p3x - h;
+  let cy: Float = (p3y + p4y) / 2.0 - h;
+  BSPushFramePiece(out, 1.0, 4, ax, ay, p2x - p1x, ta, 0.0);
+  BSPushFramePiece(out, 1.0, 4, bx, by, blen, ta, 45.0);
+  BSPushFramePiece(out, 1.0, 4, cx, cy, ta, p4y - p3y, 0.0);
+  // bottom-left accent: the same, mirrored through the centre
+  BSPushFramePiece(out, 1.0, 4, -ax, -ay, p2x - p1x, ta, 0.0);
+  BSPushFramePiece(out, 1.0, 4, -bx, -by, blen, ta, 45.0);
+  BSPushFramePiece(out, 1.0, 4, -cx, -cy, ta, p4y - p3y, 0.0);
   return out;
 }
 

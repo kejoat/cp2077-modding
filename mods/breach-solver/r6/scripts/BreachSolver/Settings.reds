@@ -123,6 +123,16 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "1")
   public let lineThickness: Int32 = 2;
 
+  // 0.2.10 (issue #27): the fill was too bright; now darker and adjustable.
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.displayName", "Fill strength")
+  @runtimeProperty("ModSettings.description", "Opacity of the dark tinted fill inside the frames of route cells, in percent. 0 = no fill.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "50")
+  @runtimeProperty("ModSettings.step", "2")
+  public let fillStrength: Int32 = 12;
+
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
   @runtimeProperty("ModSettings.displayName", "Highlight color")

@@ -85,7 +85,7 @@ class Effects(unittest.TestCase):
         s, nat, auto = make("async")
         auto.on_hotkey()
         self.assertEqual(auto.cues, [])  # no lock-on pulse
-        for _ in range(len(ROUTE)):
+        for _ in range(len(ROUTE) + 1):  # +1: the hold before the last pick (issue #28)
             auto.fire_timer()
             nat.deliver()
         self.assertEqual(auto.phase, A.DONE)
@@ -109,6 +109,103 @@ class Effects(unittest.TestCase):
         self.assertEqual(auto.stops, [A.NO_CONFIRM])
         self.assertEqual(auto.cues, [])
         self.assertEqual(auto.sounds, [])
+
+
+class LastPick(unittest.TestCase):
+    """Issue #28: the game ends the breach on the last pick, so its cue plays before it."""
+
+    def test_pure(self):
+        self.assertEqual(A.last_hold(150, True, True), 0.45)
+        self.assertEqual(A.last_hold(800, True, False), 0.8)
+        self.assertEqual(A.last_hold(0, False, True), 0.45)
+        self.assertEqual(A.last_hold(300, False, False), 0.0)
+        self.assertTrue(A.is_last_pick(3, 4))
+        self.assertFalse(A.is_last_pick(2, 4))
+        self.assertTrue(A.is_last_pick(0, 1))
+
+    def test_last_cue_before_its_pick(self):
+        s, nat, auto = make("sync")
+        auto.on_hotkey()
+        auto.run()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(len(nat.calls), len(ROUTE))
+        # every cue once, in route order; the earlier ones after their pick, the last one before it
+        self.assertEqual([c for c, _ in auto.cue_log], ROUTE)
+        for i, (c, sent) in enumerate(auto.cue_log[:-1]):
+            self.assertEqual(sent, i + 1)
+        self.assertEqual(auto.cue_log[-1][1], len(ROUTE) - 1)
+        self.assertEqual(auto.sounds, ["ui_menu_map_pin_created"] * len(ROUTE))
+
+    def test_hold_length(self):
+        for delay, want in ((150, 0.45), (0, 0.45), (700, 0.7)):
+            s, nat, auto = make("async", step_delay_ms=delay)
+            auto.on_hotkey()
+            for _ in range(len(ROUTE) - 1):
+                auto.fire_timer()
+                nat.deliver()
+            auto.fire_timer()  # the last cell: cue, then the hold
+            with self.subTest(delay=delay):
+                self.assertEqual(len(nat.calls), len(ROUTE) - 1)
+                self.assertEqual(auto.timer, A.TIMER_DELAY)
+                self.assertAlmostEqual(auto.timer_seconds, want)
+                auto.fire_timer()  # the pick goes out
+                self.assertEqual(len(nat.calls), len(ROUTE))
+                nat.deliver()
+                self.assertEqual(auto.phase, A.DONE)
+                self.assertEqual(len(auto.sounds), len(ROUTE))
+
+    def test_no_hold_without_any_cue(self):
+        s, nat, auto = make("async", effects=False, sound=A.SOUND_OFF)
+        auto.on_hotkey()
+        for _ in range(len(ROUTE)):
+            auto.fire_timer()
+            nat.deliver()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(auto.cues, [])
+        self.assertEqual(auto.sounds, [])
+        self.assertEqual(auto.cue_log[-1], (ROUTE[-1], len(ROUTE)))  # no hold: nothing to show first
+
+    def test_breach_ends_during_the_hold(self):
+        s, nat, auto = make("async")
+        auto.on_hotkey()
+        for _ in range(len(ROUTE) - 1):
+            auto.fire_timer()
+            nat.deliver()
+        auto.fire_timer()  # last cue, hold
+        s.state = A.FAILED  # e.g. the timer ran out
+        auto.fire_timer()
+        self.assertEqual(auto.stops, [A.NOT_IN_PROGRESS])
+        self.assertEqual(len(nat.calls), len(ROUTE) - 1)  # the last pick never went out
+
+    def test_player_pick_during_the_hold(self):
+        s, nat, auto = make("async")
+        auto.on_hotkey()
+        for _ in range(len(ROUTE) - 1):
+            auto.fire_timer()
+            nat.deliver()
+        auto.fire_timer()
+        s.on_pick(ROUTE[-1])  # the player clicks the last cell
+        self.assertEqual(auto.stops, [A.PLAYER_PICK])
+
+    def test_one_pick_route(self):
+        s, nat, auto = make("sync", route=[7])
+        auto.on_hotkey()
+        auto.run()
+        self.assertEqual(auto.phase, A.DONE)
+        self.assertEqual(auto.cue_log, [(7, 0)])
+        self.assertEqual(nat.calls, [(1, 2)])
+
+    def test_new_board_resets_the_hold(self):
+        s, nat, auto = make("async")
+        auto.on_hotkey()
+        for _ in range(len(ROUTE) - 1):
+            auto.fire_timer()
+            nat.deliver()
+        auto.fire_timer()  # last cue, hold
+        self.assertTrue(auto.pre_cued)
+        s.serial += 1
+        auto.on_capture(s.serial)
+        self.assertFalse(auto.pre_cued)
 
 
 class PickSound(unittest.TestCase):
@@ -160,7 +257,7 @@ class Sequencer(unittest.TestCase):
         nat.deliver()  # the game confirms
         self.assertFalse(auto.in_flight)
         self.assertEqual(auto.timer, A.TIMER_DELAY)
-        for _ in range(3):
+        for _ in range(4):  # picks 2 and 3, the last cue's hold, the last pick
             auto.fire_timer()
             nat.deliver()
         self.assertEqual(auto.phase, A.DONE)

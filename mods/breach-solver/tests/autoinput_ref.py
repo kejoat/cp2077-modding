@@ -4,7 +4,7 @@
 
 The pure functions mirror their redscript namesakes line by line
 (BSAutoGuard, BSAutoConfirm, BSAutoNextCell, BSAutoDelaySeconds,
-BSAutoPickSound). ``AutoSolver``
+BSAutoPickSound, BSAutoLastHold, BSAutoIsLastPick). ``AutoSolver``
 mirrors the redscript class's state machine (phases, one pick in flight,
 timers, stop rules) against a fake session, so the abort logic can be tested
 offline. Keep both in sync with the .reds file.
@@ -88,6 +88,18 @@ def pick_sound(sound):
 
 
 DEFAULT_STEP_DELAY_MS = 150  # AutoSettings.stepDelayMs (0..1000)
+PICK_PULSE_SECONDS = 0.45  # BSAutoPickPulseSeconds
+
+
+def last_hold(step_delay_ms, effects, sound):
+    """BSAutoLastHold: how long the last pick's cue plays before the pick goes out (issue #28)."""
+    if not effects and not sound:
+        return 0.0
+    return max(delay_seconds(step_delay_ms), PICK_PULSE_SECONDS)
+
+
+def is_last_pick(picks_made, route_length):
+    return picks_made + 1 == route_length
 
 
 # ---- state machine (AutoSolver) ----
@@ -171,6 +183,9 @@ class AutoSolver:
         self.cues = []  # effects played: ("pick", cell), ("finish", cells)
         self.sound = sound
         self.sounds = []  # sound events played, one per confirmed pick
+        self.pre_cued = False  # the last pick's cue played, its pick held back (issue #28)
+        self.pre_cued_cell = 0
+        self.cue_log = []  # (cell, picks sent before the cue): shows whether a cue came before its pick
 
     def is_active(self):
         return self.phase in (ARMED, RUNNING)
@@ -185,6 +200,7 @@ class AutoSolver:
             self.stop(NEW_BOARD)
         self.blocked = False
         self.phase = IDLE
+        self.pre_cued = False
         self.serial_start = serial
         if self.auto_mode and self.on_open:
             self.arm()
@@ -212,6 +228,7 @@ class AutoSolver:
         self.phase = RUNNING
         self.serial_start = s.serial
         self.sent = 0
+        self.pre_cued = False
         self.start_timer(TIMER_DELAY, delay_seconds(0))  # 0.2.8: no lock-on pulse, no start pause
 
     def step(self):
@@ -236,6 +253,14 @@ class AutoSolver:
         if not s.logic:
             self.stop(CONTROLLER_GONE)
             return
+        if is_last_pick(len(s.picks), len(s.route)) and not (self.pre_cued and self.pre_cued_cell == nxt):
+            hold = last_hold(self.step_delay_ms, self.effects, pick_sound(self.sound) is not None)
+            if hold > 0.0:
+                self.pre_cued = True
+                self.pre_cued_cell = nxt
+                self.pick_cue(nxt)
+                self.start_timer(TIMER_DELAY, hold)
+                return
         row, col = divmod(nxt, s.n)
         self.pick_id += 1
         self.in_flight = True
@@ -260,15 +285,23 @@ class AutoSolver:
             self.stop(code)
             return
         self.in_flight = False
+        if self.pre_cued and self.pre_cued_cell == cell:
+            self.pre_cued = False  # its cue played before the pick
+        else:
+            self.pick_cue(cell)
+        if next_cell(self.s.route, self.s.picks) == -2:
+            self.finish()
+            return
+        self.start_timer(TIMER_DELAY, delay_seconds(self.step_delay_ms))
+
+    def pick_cue(self, cell):
+        """PickCue: the pulse (with effects) and the pick sound."""
+        self.cue_log.append((cell, len(self.native.calls)))
         if self.effects:
             self.cues.append(("pick", cell))
         ev = pick_sound(self.sound)
         if ev is not None:
             self.sounds.append(ev)
-        if next_cell(self.s.route, self.s.picks) == -2:
-            self.finish()
-            return
-        self.start_timer(TIMER_DELAY, delay_seconds(self.step_delay_ms))
 
     def on_state(self, value):
         self.s.state = value

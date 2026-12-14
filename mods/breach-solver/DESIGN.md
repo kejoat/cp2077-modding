@@ -822,7 +822,7 @@ the hex codes. Request: draw the overlay from image assets so it matches the moc
   bleed between parts.
 - `assets/build.ps1` (WolvenKit.CLI 9.1.1): `import <raw dir> -o <dir>` makes an `.xbm` from the PNG (WolvenKit's
   default setup: `TEXG_Generic_Color`, `TCM_None`, mips, streamable); `convert serialize` + `make_assets.py
-  --patch-xbm` set `TEXG_Generic_UI`, `isGamma 1`, `isStreamable 0`, `allowTextureDowngrade 0` (kept uncompressed with
+  --patch-xbm` set `TEXG_Generic_UI`, `isGamma 1`, `isStreamable 0` (0.2.10: streamable again, see below), `allowTextureDowngrade 0` (kept uncompressed with
   10 mips, 1.4 MB in memory); `convert deserialize` builds the `.xbm` and the `.inkatlas` (written by make_assets.py:
   three `inkTextureSlot`s, all pointing to the one texture, UV rectangles per part, `textureResolution`
   UltraHD); `pack <folder> -o archive/pc/mod` writes `breach-solver-ui.archive` (12 KB). A round trip (unbundle,
@@ -864,6 +864,9 @@ the hex codes. Request: draw the overlay from image assets so it matches the moc
 
 ### Atlas check and classic fallback
 
+(Superseded in 0.2.10: the probe reported "not found" in the game although the archive was installed; see
+"Implementation notes (v0.2.10)".)
+
 - The first Draw adds an invisible probe `inkImage` (our atlas, part `line_dot`) to the minigame root and checks
   `IsTexturePartExist(n"cell_frame")` every 0.5 s (ink animation `OnFinish` as the timer), up to 4 times. Found: debug
   log "overlay atlas loaded". Not found: log "overlay atlas ... not found", and the last Draw is repeated with the
@@ -879,6 +882,77 @@ the hex codes. Request: draw the overlay from image assets so it matches the moc
 2. Arrows: dot on the source frame edge, head tip on the target frame edge (inside between neighbours), solid line.
 3. Settings: Frame size 70 and 100, Number size 50 and 200, Line thickness 1 and 6, colors.
 4. Remove `breach-solver-ui.archive`: after about 2 s the classic frames appear and the log says "not found".
+
+## Implementation notes (v0.2.10, 2026-12-14): overlay texture, atlas check, last pick (issues #27, #28)
+
+### Why the 0.2.9 atlas "was not found" (#27)
+
+In-game log of 0.2.9: `overlay atlas ... not found`, 2.0 s after the grid was found (4 checks of 0.5 s, so the timer
+ran), although `breach-solver-ui.archive` was in `archive/pc/mod`. Checked offline:
+
+- **Paths and hashes are right.** The compiled script stores `breach_solver\ui\breach_solver_ui.inkatlas` with
+  single backslashes (like the vanilla `base\...` paths); the archive's entries are FNV-1a 64 of the same lower-case
+  paths (16605294770765559401 / 12805951941386207195). The archive (RDAR v12) parses, its index checksum
+  (CRC-64/XZ over the index after the checksum field) matches, and every segment unpacks with the game's own Oodle
+  (`oo2ext_7_win64.dll`). The `.inkatlas` has the same structure as `atlas_shapes_sync.inkatlas` (three slots,
+  parts per slot, soft texture references). No ArchiveXL registration is needed for new paths.
+- **What `IsTexturePartExist` checks** (2.51 exe, handler of the native): the atlas the image itself holds (a
+  pointer at `inkImage+0x270`, filled by the completion callback of the async atlas load that `SetAtlasResource`
+  starts, released on `SetVisible(false)` or a failed load), and the part name in the atlas's active resolution
+  slot. Opacity does not matter. So "false after 2 s" means the atlas load did not complete for the probe; the
+  load result also carries a second resource (likely the slot texture).
+- **The texture was unlike any the game ships:** the 0.2.9 build set `isStreamable 0` on a texture WolvenKit had
+  imported as streamable. In the game's archives every texture keeps its pixel buffer inline with the file (entry
+  field `numInlineBufferSegments` = number of buffers; checked: all textures in `basegame_1_engine`, and no texture
+  among the non-inline entries of `basegame_1_engine`, `_2_mainmenu`, `_4_appearance`, `_4_gamedata`; 656 of 657
+  UI-group textures in `basegame_1_engine` are not streamed). WolvenKit 9.1.1 `pack` writes every buffer as non-inline (also when repacking a vanilla `.xbm`), the
+  layout vanilla uses only for resources whose buffers are loaded on demand (animation sets, appearance resources);
+  WolvenKit-made texture mods work because their textures are streamable. A non-streamed texture without its
+  inline buffer is the most likely reason the atlas never loaded **[likely, not proven in game]**.
+- Fix: `XBM_SETUP` keeps `isStreamable 1` (WolvenKit's import default), still `TEXG_Generic_UI`, gamma, uncompressed,
+  mip chain. `build.ps1` now ends with `make_assets.py --check-archive` (paths, segments, index checksum).
+
+### Atlas check (replaces the probe)
+
+- With Codeware (`@if(ModuleExists("Codeware"))`): `GameInstance.GetResourceDepot().ResourceExists()` for the atlas
+  and the texture at the first Draw. Missing: classic frames at once, log "is not in the game's resources".
+- Then every 0.5 s (a 1 x 1 ticker canvas on the minigame root), the images really drawn (`m_atlasImages`, refilled
+  by every Draw) are asked `IsTexturePartExist(n"cell_frame")`. Any yes: "overlay atlas loaded" (debug log). No
+  after 6 checks that had images (3 s): classic frames, log "installed but the game did not load it" (Codeware said
+  it is there) or "did not load" (no Codeware). No images to ask for 18 checks: give up, keep the images
+  (`BSAtlasCheckDecision`, mirrored in `tests/overlay_ref.py`).
+
+### Look
+
+- Fill: the highlight color at half brightness (`BSFillBrightness`), opacity from the new setting `fillStrength`
+  (percent 0-50, default 12; 0.2.9: full color at 0.18). Used by the image fill and the classic fill.
+- Corner accents in the texture 4 texels wide (was 3: 1.3 units, under one pixel at 1080p).
+- Classic frames (`BSFramePieces(side)`): every rectangle anchored `Centered` with an explicit size and an offset
+  from the cell centre, in the image's proportions (stroke 6/252 of the side, at least 1.5; cut 28/252; accents
+  4/252 wide, at least 2, centre line 16/252 inside the outline, arms ending at 29 % of the side). 0.2.8/0.2.9 used
+  edge-fill anchors, whose bottom and right edges ran past each other (a "+" at the bottom right in the game).
+  Accents now use the full highlight color (0.2.9: 55 % and 16-unit arms, too faint to see). The classic fill
+  (`status_cell_bg`) is `Centered` with size side x side, also in the auto-solve pulse.
+
+### Last auto-solve pick (#28)
+
+- The game's log of 0.2.9 shows the last pick confirmed (`OnPositionSelected`) and its pulse started in the same
+  frame; the owner saw the result screen right away and never the pulse. `HackingMinigameState` turns to 2 only when
+  the result screen is closed (48 s later in that log). The switch to the result screen is native, with no script
+  hook to hold it.
+- So the sequencer plays the last pick's cue (pulse with effects on, the pick sound) before the pick, then waits
+  `BSAutoLastHold` = max(step delay, pulse length 0.45 s) and sends the pick from the next step (all guards run
+  again; the confirmation then skips the cue). No hold when effects and sound are both off. The native plugin is
+  unchanged; rewards and the result screen run as for a manual pick.
+
+### To verify in game (0.2.10)
+
+1. Debug log: "overlay atlas loaded"; frames from the images (thin accents visible in both cut corners), faint dark
+   fill; Fill strength 0 / 12 / 50.
+2. If the log says "installed but the game did not load it": the texture is still rejected (next step: an inline
+   buffer layout like vanilla). "not in the game's resources": the archive is not mounted.
+3. Without the archive: classic frames with clean corners (no "+"), accents visible.
+4. Auto-solve: the last cell pulses and dings, then the result screen appears; rewards as usual.
 
 ## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
 

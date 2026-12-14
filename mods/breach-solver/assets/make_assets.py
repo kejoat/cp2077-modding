@@ -8,6 +8,7 @@ tints them with the highlight colour and sets the opacity from script.
     python make_assets.py                     # writes the four PNGs next to this file
     python make_assets.py --build <dir>       # also writes the atlas sources into <dir>
     python make_assets.py --patch-xbm <json>  # sets the UI texture setup in a serialized .xbm
+    python make_assets.py --check-archive <archive>  # checks the packed archive (paths, index)
 
 ``--build`` writes, under <dir>:
   raw/<RES_DIR>/breach_solver_ui.png             the packed atlas texture (WolvenKit `import`)
@@ -47,7 +48,7 @@ FRAME_SIZE = 256
 MARGIN = 2.0  # transparent border of every image, in texels
 STROKE = 6.0  # frame stroke
 CHAMFER = 28.0  # cut corner, measured along the edge of the shape box
-ACCENT = 3.0  # accent line width
+ACCENT = 4.0  # accent line width (0.2.10: 3 -> 4, so the corner lines show at 1080p)
 ACCENT_INSET = 16.0  # distance of the accent's centre line from the shape's outer edge
 ACCENT_ARM = 0.29  # where the accent's straight arms end, as a fraction of the shape box from the corner
 
@@ -239,14 +240,20 @@ def atlas_json() -> dict:
                                          "EmbeddedFiles": []}}
 
 
-# Texture setup for the UI (as the game's own UI atlases, but uncompressed
-# and with a mip chain so the shapes stay clean when drawn smaller).
+# Texture setup. 0.2.9 set isStreamable 0 (as the game's own UI atlases) on the
+# texture WolvenKit had imported as streamable, and the game never loaded the
+# atlas (issue #27). The game's non-streamed textures keep their pixel buffer
+# inline with the file, but WolvenKit 9.1.1 packs every buffer as a separate
+# (not inline) segment, which the game uses for streamed textures. So the
+# texture stays streamable, as WolvenKit imports it and as WolvenKit-made
+# texture mods ship; only the group (UI) and gamma are set. Uncompressed RGBA
+# with a mip chain, so the shapes stay clean when drawn smaller.
 XBM_SETUP = {
     "group": "TEXG_Generic_UI",
     "compression": "TCM_None",
     "hasMipchain": 1,
     "isGamma": 1,
-    "isStreamable": 0,
+    "isStreamable": 1,
     "allowTextureDowngrade": 0,
 }
 
@@ -263,10 +270,95 @@ def patch_xbm(path: str) -> None:
         json.dump(d, f, indent=2)
 
 
+# ---- archive check (RDAR, the game's .archive format) ----
+
+def fnv1a64(text: str) -> int:
+    """Hash of a resource path in an archive (FNV-1a 64 of the lower-case path with backslashes)."""
+    h = 0xCBF29CE484222325
+    for b in text.lower().replace("/", "\\").encode("utf-8"):
+        h ^= b
+        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def _crc64_table() -> list[int]:
+    table = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = (c >> 1) ^ 0xC96C5795D7870F42 if c & 1 else c >> 1
+        table.append(c)
+    return table
+
+
+_CRC64 = _crc64_table()
+
+
+def crc64(data: bytes) -> int:
+    """CRC-64/XZ, the checksum of an archive's index (as WolvenKit writes it)."""
+    c = 0xFFFFFFFFFFFFFFFF
+    for b in data:
+        c = _CRC64[(c ^ b) & 0xFF] ^ (c >> 8)
+    return c ^ 0xFFFFFFFFFFFFFFFF
+
+
+def read_archive(path: str) -> dict:
+    """Header and index of an .archive: {version, crc_ok, files: {hash: (inline, [(offset, zsize, size)])}}."""
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, version, ipos, isize = struct.unpack_from("<4sIQI", data, 0)
+    if magic != b"RDAR":
+        raise ValueError("not an archive: " + path)
+    index = data[ipos:ipos + isize]
+    _, _, crc, nfiles, nsegs, ndeps = struct.unpack_from("<IIQIII", index, 0)
+    entries = [struct.unpack_from("<QqIIIII", index, 28 + 56 * i) for i in range(nfiles)]
+    segbase = 28 + 56 * nfiles
+    segs = [struct.unpack_from("<QII", index, segbase + 16 * i) for i in range(nsegs)]
+    files = {}
+    for h, _, inline, s0, s1, _, _ in entries:
+        files[h] = (inline, segs[s0:s1])
+    return {"version": version, "crc_ok": crc64(index[16:]) == crc, "files": files, "size": len(data)}
+
+
+def check_archive(path: str) -> list[str]:
+    """Problems with the built archive (empty list = fine)."""
+    a = read_archive(path)
+    problems = []
+    if a["version"] != 12:
+        problems.append("archive version %d (expected 12)" % a["version"])
+    if not a["crc_ok"]:
+        problems.append("index checksum does not match")
+    want = {
+        RES_DIR + "\\" + ATLAS_NAME + ".inkatlas": 1,  # segments: the file
+        RES_DIR + "\\" + ATLAS_NAME + ".xbm": 2,  # the file and its pixel buffer
+    }
+    for res, nseg in want.items():
+        entry = a["files"].get(fnv1a64(res))
+        if entry is None:
+            problems.append("missing " + res)
+        elif len(entry[1]) != nseg:
+            problems.append("%s has %d segments (expected %d)" % (res, len(entry[1]), nseg))
+        else:
+            for off, zsize, size in entry[1]:
+                if off + zsize > a["size"]:
+                    problems.append(res + ": segment beyond the end of the file")
+    if len(a["files"]) != len(want):
+        problems.append("%d files in the archive (expected %d)" % (len(a["files"]), len(want)))
+    return problems
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "--patch-xbm":
         patch_xbm(argv[1])
         print("patched", argv[1])
+        return 0
+    if len(argv) == 2 and argv[0] == "--check-archive":
+        problems = check_archive(argv[1])
+        for p in problems:
+            print("archive check: " + p)
+        if problems:
+            return 1
+        print("archive check: OK", argv[1])
         return 0
     images = {}
     for name, (size, factory) in SHAPES.items():

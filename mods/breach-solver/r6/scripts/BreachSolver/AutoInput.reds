@@ -21,6 +21,13 @@
 // setting turned off, the plugin refusing a pick, or no route. After a pick
 // that was not confirmed (or refused) nothing is picked again automatically on
 // this board.
+//
+// Last pick (0.2.10, issue #28): the game switches to its result screen as
+// soon as it accepts the pick that completes the breach (native, no script
+// hook to hold it), so a cue played on that confirmation is never seen. The
+// last pick's cue (pulse and sound) therefore plays first, and the pick itself
+// goes out one hold later (BSAutoLastHold: the step delay, at least the pulse
+// length). The game's own end flow (rewards, result screen) is untouched.
 
 module BreachSolver
 
@@ -89,7 +96,7 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
   @runtimeProperty("ModSettings.displayName", "Step delay (ms)")
-  @runtimeProperty("ModSettings.description", "Pause between two picks, so you can follow them.")
+  @runtimeProperty("ModSettings.description", "Pause between two picks, so you can follow them. The last pick waits at least the length of its pulse, so its flash and sound come before the breach ends.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
@@ -261,6 +268,26 @@ public func BSAutoDelaySeconds(stepDelayMs: Int32) -> Float {
   return Cast<Float>(ms) / 1000.0;
 }
 
+// Length of the pulse on a picked cell (seconds).
+public func BSAutoPickPulseSeconds() -> Float {
+  return 0.45;
+}
+
+// The last pick of the route: how long its cue plays before the pick goes
+// out (the game ends the breach right on that pick, issue #28). One step
+// delay, at least the pulse length; 0 (no hold) when there is no cue at all.
+public func BSAutoLastHold(stepDelayMs: Int32, effects: Bool, sound: Bool) -> Float {
+  if !effects && !sound {
+    return 0.0;
+  }
+  return MaxF(BSAutoDelaySeconds(stepDelayMs), BSAutoPickPulseSeconds());
+}
+
+// Is the next pick (k picks made so far) the route's last one?
+public func BSAutoIsLastPick(picksMade: Int32, routeLength: Int32) -> Bool {
+  return picksMade + 1 == routeLength;
+}
+
 // Sound event for a confirmed pick (setting "Pick sound"); n"None" = silent.
 // Ding: the world map's "pin created" confirmation (played by vanilla through
 // AudioSystem.Play) [unverified: chosen by name and use, not heard yet].
@@ -298,6 +325,8 @@ public class AutoSolver {
   private let m_blocked: Bool; // after an unconfirmed or refused pick (until a new board)
   private let m_waitLogged: Bool;
   private let m_logic: wref<inkLogicController>;
+  private let m_preCued: Bool; // the last pick's cue has played, its pick is held back (issue #28)
+  private let m_preCuedCell: Int32;
 
   public func Init(session: wref<Session>, ctrl: wref<HackingMinigameGameController>, settings: wref<Settings>) {
     this.m_session = session;
@@ -347,11 +376,20 @@ public class AutoSolver {
     return BSPickSound.Ding;
   }
 
+  private func StepDelayMs() -> Int32 {
+    let s: wref<Settings> = this.m_settings;
+    if IsDefined(s) && IsDefined(s.auto) {
+      return s.auto.stepDelayMs;
+    }
+    return 150;
+  }
+
   // ---- cues: pulses with "Auto-solve effects" on, the sound per "Pick sound" ----
   // (0.2.8: no lock-on pulse over the route at the start any more; owner
   // feedback: too noisy. The first pick goes out after the minimum delay.)
 
-  // A confirmed pick: a pulse on the cell and the pick sound.
+  // A pick: a pulse on the cell and the pick sound (on the confirmation; for
+  // the last pick before it is sent, see Step).
   private func PickCue(cell: Int32) {
     let session: wref<Session> = this.m_session;
     if !IsDefined(session) {
@@ -360,7 +398,7 @@ public class AutoSolver {
     if this.Effects() {
       let one: array<Int32>;
       ArrayPush(one, cell);
-      session.Flash(one, 1.0, 0.45);
+      session.Flash(one, 1.0, BSAutoPickPulseSeconds());
     }
     let ev: CName = BSAutoPickSound(this.PickSound());
     if NotEquals(ev, n"None") {
@@ -391,6 +429,7 @@ public class AutoSolver {
     }
     this.m_blocked = false;
     this.m_phase = 0;
+    this.m_preCued = false;
     this.m_serialStart = serial;
     if this.OnOpenTrigger() {
       this.Arm("breach opened");
@@ -441,6 +480,7 @@ public class AutoSolver {
     this.m_phase = 2;
     this.m_serialStart = session.GetCaptureSerial();
     this.m_sent = 0;
+    this.m_preCued = false;
     BSLog("auto: start, route " + BSCellsToString(session.GetRoute(), session.GetGridN()));
     this.StartTimer(1, BSAutoDelaySeconds(0)); // first pick from a fresh UI timer
   }
@@ -485,6 +525,19 @@ public class AutoSolver {
       this.Stop(4);
       return;
     }
+    // The last pick ends the breach at once: play its cue now, pick one hold later (issue #28).
+    if BSAutoIsLastPick(ArraySize(picks), ArraySize(route)) && !(this.m_preCued && this.m_preCuedCell == next) {
+      let hold: Float = BSAutoLastHold(this.StepDelayMs(), this.Effects(),
+        NotEquals(BSAutoPickSound(this.PickSound()), n"None"));
+      if hold > 0.0 {
+        this.m_preCued = true;
+        this.m_preCuedCell = next;
+        BSLog("auto: last pick: cue first, pick in " + FloatToString(hold) + " s");
+        this.PickCue(next);
+        this.StartTimer(1, hold);
+        return;
+      }
+    }
     let n: Int32 = session.GetGridN();
     let row: Int32 = next / n;
     let col: Int32 = next % n;
@@ -519,7 +572,11 @@ public class AutoSolver {
     }
     this.m_inFlight = false;
     BSDebug(this.m_settings, "auto: confirmed cell " + IntToString(cell));
-    this.PickCue(cell);
+    if this.m_preCued && this.m_preCuedCell == cell {
+      this.m_preCued = false; // its cue already played before the pick (last pick, issue #28)
+    } else {
+      this.PickCue(cell);
+    }
     let session: wref<Session> = this.m_session;
     if IsDefined(session) {
       let route: array<Int32> = session.GetRoute();
@@ -529,11 +586,7 @@ public class AutoSolver {
         return;
       }
     }
-    let delayMs: Int32 = 150;
-    if IsDefined(this.m_settings) && IsDefined(this.m_settings.auto) {
-      delayMs = this.m_settings.auto.stepDelayMs;
-    }
-    this.StartTimer(1, BSAutoDelaySeconds(delayMs));
+    this.StartTimer(1, BSAutoDelaySeconds(this.StepDelayMs()));
   }
 
   public func OnState(value: Int32) {

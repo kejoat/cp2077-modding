@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.2.10 (unreleased)
+
+Fixes for issues #27 and #28. Scripts and the overlay archive; the native plugin is unchanged. Compile-checked
+(redscript 0.5.32 and 1.0.5), not yet seen in the game.
+
+- **Overlay images did not load (#27).** In 0.2.9 the game logged "overlay atlas ... not found" although
+  `breach-solver-ui.archive` was installed, and drew the classic frames. Findings: the resource paths and hashes in
+  the archive are right and its data unpacks with the game's own decompressor. The texture was the odd one out: the
+  build switched it to "not streamed" (like the game's own UI textures), but the game keeps the pixels of every
+  non-streamed texture inline with the file, and WolvenKit 9.1.1 packs them as a separate block, the layout the game
+  uses for streamed textures. The texture now stays streamable, as WolvenKit imports it (most likely cause; to be
+  confirmed in the game).
+- **Atlas check rebuilt (#27).** 0.2.9 asked an invisible probe image. Now the images really drawn are asked
+  whether their atlas has loaded (every 0.5 s, decided after 3 s). With Codeware installed, the game's resource list
+  is checked first: a missing archive switches to the classic frames at once, and the log tells "not installed"
+  from "installed but not loaded".
+- **Look (#27):** the fill is darker (half the highlight brightness) and fainter, with a new setting **Fill
+  strength** (0-50 %, default 12 %; 0.2.9: full brightness at 18 %). The corner accents are wider (4 instead of 3
+  texels) so they show at 1080p.
+- **Classic frames (used without the archive):** drawn in the same shape as the images. Every piece is centred on
+  the cell with an explicit size, so the bottom and right edges no longer run past each other (the "+" at the
+  bottom right), and the corner accents are drawn in the full highlight color with the image's proportions (they
+  were dim and short).
+- **Auto-solve: last pick visible (#28).** The game shows its result screen as soon as it accepts the pick that
+  completes the breach, so the last pick's pulse and ding were never seen. Now the last pick's pulse and sound play
+  first and the pick goes out one step later (the step delay, at least the pulse length of 0.45 s). With effects
+  and pick sound both off, nothing changes. The game's end of the breach (rewards, result screen) is untouched.
+
 ## 0.2.9 (unreleased)
 
 Owner feedback on 0.2.8 (issue #2): frames looked off-centre, frame ends stuck out at a corner, the fill was too

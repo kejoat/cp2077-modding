@@ -2,9 +2,10 @@
 # Copyright (C) 2026 Johannes Skalla
 """Reference of the overlay geometry in r6/scripts/BreachSolver/Overlay.reds.
 
-``frame_placement``, ``number_box``, ``frame_pieces`` and ``arrow_pieces``
-mirror BSFramePlacement, BSNumberBox, BSFramePieces and BSArrowPieces line by
-line, the other functions the constants around them. A frame piece is (kind,
+``frame_placement``, ``number_box``, ``frame_pieces``, ``arrow_pieces`` and
+``atlas_check_decision`` mirror BSFramePlacement, BSNumberBox, BSFramePieces,
+BSArrowPieces and BSAtlasCheckDecision line by line, the other functions the
+constants around them. A frame piece is (kind,
 anchor, x, y, w, h, angle), an arrow piece (cell, kind, anchor, x, y, w, h,
 angle); kind 1 of an arrow is the arrowhead (a triangle pointing down before
 rotation, w x h visible), kind 2 the dot (a diamond, w = h = its diagonal). Anchor codes are inkEAnchor
@@ -40,6 +41,9 @@ TEX_FRAME = 256.0
 TEX_MARGIN = 2.0
 TEX_STROKE = 6.0
 TEX_CHAMFER = 28.0
+TEX_ACCENT = 4.0
+TEX_ACCENT_INSET = 16.0
+TEX_ACCENT_ARM = 0.29
 HEAD_IMAGE_SCALE = 64.0 / 60.0
 DOT_IMAGE_SCALE = 32.0 / 30.0
 
@@ -91,28 +95,68 @@ def dot_size(t):
     return max(6.0, 3.0 * t)
 
 
-def frame_pieces(t, c):
+CLASSIC_MIN_STROKE = 1.5
+CLASSIC_MIN_ACCENT = 2.0
+
+
+def frame_pieces(side):
+    """BSFramePieces: the classic frame of visible side `side`, centred on the cell (anchor 4)."""
     out = []
+    u = side / (TEX_FRAME - 2.0 * TEX_MARGIN)
+    t = max(CLASSIC_MIN_STROKE, TEX_STROKE * u)
+    c = TEX_CHAMFER * u
+    h = side / 2.0
     k = 0.35355339 * t
     diag = 1.41421356 * c
-    out.append((0.0, 9, 0.0, c, 0.0, t, 0.0))
-    out.append((0.0, 14, c, 0.0, t, 0.0, 0.0))
-    out.append((0.0, 11, c, 0.0, 0.0, t, 0.0))
-    out.append((0.0, 12, 0.0, c, t, 0.0, 0.0))
-    out.append((0.0, 2, -(c / 2.0 + k), c / 2.0 + k, diag, t, 45.0))
-    out.append((0.0, 6, c / 2.0 + k, -(c / 2.0 + k), diag, t, 45.0))
-    ta = max(2.0, 0.5 * t)
-    dd = t + 3.0
-    e = max(2.0, c - 0.58578644 * dd)
-    a = 16.0
-    ed = 1.41421356 * e + 0.5 * ta
-    out.append((1.0, 2, -(dd + e + a / 2.0), dd, a, ta, 0.0))
-    out.append((1.0, 2, -(dd + e / 2.0), dd + e / 2.0, ed, ta, 45.0))
-    out.append((1.0, 2, -dd, dd + e + a / 2.0, ta, a, 0.0))
-    out.append((1.0, 6, dd, -(dd + e + a / 2.0), ta, a, 0.0))
-    out.append((1.0, 6, dd + e / 2.0, -(dd + e / 2.0), ed, ta, 45.0))
-    out.append((1.0, 6, dd + e + a / 2.0, -dd, a, ta, 0.0))
+    out.append((0.0, 4, -c / 2.0, -h + t / 2.0, side - c, t, 0.0))
+    out.append((0.0, 4, h - t / 2.0, c / 2.0, t, side - c, 0.0))
+    out.append((0.0, 4, c / 2.0, h - t / 2.0, side - c, t, 0.0))
+    out.append((0.0, 4, -h + t / 2.0, -c / 2.0, t, side - c, 0.0))
+    out.append((0.0, 4, h - c / 2.0 - k, -h + c / 2.0 + k, diag, t, 45.0))
+    out.append((0.0, 4, -h + c / 2.0 + k, h - c / 2.0 - k, diag, t, 45.0))
+    d = TEX_ACCENT_INSET * u
+    ta = max(CLASSIC_MIN_ACCENT, TEX_ACCENT * u)
+    arm = TEX_ACCENT_ARM * side
+    p1x = side - arm
+    p2x = side - c - 1.41421356 * d + d
+    p3x = side - d
+    p3y = c + 1.41421356 * d - d
+    p4y = arm
+    ax, ay = (p1x + p2x) / 2.0 - h, d - h
+    bx, by = (p2x + p3x) / 2.0 - h, (d + p3y) / 2.0 - h
+    blen = 1.41421356 * (p3x - p2x) + 0.41421356 * ta
+    cx, cy = p3x - h, (p3y + p4y) / 2.0 - h
+    out.append((1.0, 4, ax, ay, p2x - p1x, ta, 0.0))
+    out.append((1.0, 4, bx, by, blen, ta, 45.0))
+    out.append((1.0, 4, cx, cy, ta, p4y - p3y, 0.0))
+    out.append((1.0, 4, -ax, -ay, p2x - p1x, ta, 0.0))
+    out.append((1.0, 4, -bx, -by, blen, ta, 45.0))
+    out.append((1.0, 4, -cx, -cy, ta, p4y - p3y, 0.0))
     return out
+
+
+# ---- fill and atlas check (BSFill*, BSAtlasCheckDecision) ----
+
+FILL_BRIGHTNESS = 0.5
+FILL_DEFAULT_PCT = 12
+
+
+def fill_opacity(pct):
+    return min(50.0, max(0.0, float(pct))) / 100.0
+
+
+ATLAS_CHECKS = 6
+
+
+def atlas_check_decision(loaded, tries, ticks):
+    """0 check again, 1 loaded, 2 not loaded (classic), 3 no images ever drawn (keep the images)."""
+    if loaded:
+        return 1
+    if tries >= ATLAS_CHECKS:
+        return 2
+    if ticks >= 3 * ATLAS_CHECKS:
+        return 3
+    return 0
 
 
 def edge_anchor(fx, fy):

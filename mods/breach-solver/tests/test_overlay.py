@@ -310,42 +310,131 @@ class NumberPlacement(unittest.TestCase):
 
 
 class ClassicFrameGeometry(unittest.TestCase):
+    """BSFramePieces: every piece is centred on the cell (anchor 4) with an explicit size, so the
+    frame box is [0, side] x [0, side] when the piece's parent is side x side."""
+
+    def frame_polys(self, side):
+        return [(p[0], O.polygon(*p[1:], side, side)) for p in O.frame_pieces(side)]
+
+    def test_all_centred(self):
+        for side in (O.frame_side(70), O.frame_side(88), O.frame_side(100)):
+            for p in O.frame_pieces(side):
+                self.assertEqual(p[1], 4)
+
     def test_edges_and_cut_corners(self):
-        for t in range(1, 11):
-            for box in (86.0, 114.0):
-                c = O.chamfer_for(box)
-                with self.subTest(t=t, box=box):
-                    polys = [O.polygon(*p[1:], box, box) for p in O.frame_pieces(float(t), c)]
-                    frame = polys[:6]
-                    self.assertEqual(frame[0], [(0.0, 0.0), (box - c, 0.0), (box - c, t), (0.0, t)])
-                    self.assertEqual(frame[1], [(box - t, c), (box, c), (box, box), (box - t, box)])
-                    self.assertEqual(frame[2], [(c, box - t), (box, box - t), (box, box), (c, box)])
-                    self.assertEqual(frame[3], [(0.0, 0.0), (t, 0.0), (t, box - c), (0.0, box - c)])
-                    # the diagonals' outer edges run exactly from cut corner to cut corner
-                    self.assert_has_corners(frame[4], [(box - c, 0.0), (box, c)])
-                    self.assert_has_corners(frame[5], [(0.0, box - c), (c, box)])
+        for pct in (70, 80, 88, 100):
+            side = O.frame_side(pct)
+            u = side / (O.TEX_FRAME - 2.0 * O.TEX_MARGIN)
+            t = max(O.CLASSIC_MIN_STROKE, O.TEX_STROKE * u)
+            c = O.TEX_CHAMFER * u
+            with self.subTest(pct=pct):
+                frame = [poly for kind, poly in self.frame_polys(side) if kind == 0.0]
+                self.assertEqual(len(frame), 6)
+                self.assert_rect(frame[0], (0.0, 0.0), (side - c, t))  # top
+                self.assert_rect(frame[1], (side - t, c), (side, side))  # right
+                self.assert_rect(frame[2], (c, side - t), (side, side))  # bottom
+                self.assert_rect(frame[3], (0.0, 0.0), (t, side - c))  # left
+                # the diagonals' outer edges run exactly from cut corner to cut corner
+                self.assert_has_corners(frame[4], [(side - c, 0.0), (side, c)])
+                self.assert_has_corners(frame[5], [(0.0, side - c), (c, side)])
+
+    def test_nothing_sticks_out(self):
+        # 0.2.8/0.2.9: the bottom and right edges ran past each other (a "+" at the bottom right)
+        for pct in (70, 88, 100):
+            side = O.frame_side(pct)
+            with self.subTest(pct=pct):
+                for kind, poly in self.frame_polys(side):
+                    for x, y in poly:
+                        self.assertGreaterEqual(x, -EPS)
+                        self.assertGreaterEqual(y, -EPS)
+                        self.assertLessEqual(x, side + EPS)
+                        self.assertLessEqual(y, side + EPS)
+                    # and nothing beyond the cut corners
+                    for x, y in poly:
+                        self.assertLessEqual(x - y, side - O.TEX_CHAMFER * side / 252.0 + EPS)
+                        self.assertLessEqual(y - x, side - O.TEX_CHAMFER * side / 252.0 + EPS)
+
+    def test_bottom_right_corner_is_a_clean_l(self):
+        side = O.frame_side(88)
+        frame = [poly for kind, poly in self.frame_polys(side) if kind == 0.0]
+        right, bottom = frame[1], frame[2]
+        self.assertAlmostEqual(max(x for x, _ in bottom), side)
+        self.assertAlmostEqual(max(y for _, y in right), side)
+        self.assertAlmostEqual(max(x for x, _ in right), side)
+        self.assertAlmostEqual(max(y for _, y in bottom), side)
+
+    def assert_rect(self, poly, lo, hi):
+        xs = [x for x, _ in poly]
+        ys = [y for _, y in poly]
+        self.assertAlmostEqual(min(xs), lo[0])
+        self.assertAlmostEqual(min(ys), lo[1])
+        self.assertAlmostEqual(max(xs), hi[0])
+        self.assertAlmostEqual(max(ys), hi[1])
 
     def assert_has_corners(self, poly, want):
         for w in want:
             self.assertTrue(any(math.dist(p, w) < 1e-4 for p in poly), (poly, w))
 
-    def test_accents_inside_the_frame(self):
-        for t in range(1, 6):
-            for box in (90.0, 114.0):
-                c = O.chamfer_for(box)
-                with self.subTest(t=t, box=box):
-                    pieces = O.frame_pieces(float(t), c)
-                    accents = [p for p in pieces if p[0] == 1.0]
-                    self.assertEqual(len(accents), 6)
-                    inner = c + t * math.sqrt(2.0)  # inner line of the diagonal stroke: x - y = box - inner
-                    for p in accents:
-                        for x, y in O.polygon(*p[1:], box, box):
-                            self.assertGreater(x, t)
-                            self.assertGreater(y, t)
-                            self.assertLess(x, box - t)
-                            self.assertLess(y, box - t)
-                            self.assertLess(x - y, box - inner)
-                            self.assertLess(y - x, box - inner)
+    def test_accents_inside_the_frame_and_visible(self):
+        for pct in (70, 88, 100):
+            side = O.frame_side(pct)
+            u = side / (O.TEX_FRAME - 2.0 * O.TEX_MARGIN)
+            t = max(O.CLASSIC_MIN_STROKE, O.TEX_STROKE * u)
+            c = O.TEX_CHAMFER * u
+            with self.subTest(pct=pct):
+                pieces = O.frame_pieces(side)
+                accents = [p for p in pieces if p[0] == 1.0]
+                self.assertEqual(len(accents), 6)
+                inner = c + t * math.sqrt(2.0)  # inner line of the diagonal stroke: x - y = side - inner
+                for p in accents:
+                    self.assertGreaterEqual(min(p[4], p[5]), O.CLASSIC_MIN_ACCENT)  # at least 2 units thick
+                    self.assertGreater(max(p[4], p[5]), 10.0)  # long enough to see
+                    for x, y in O.polygon(*p[1:], side, side):
+                        self.assertGreater(x, t)
+                        self.assertGreater(y, t)
+                        self.assertLess(x, side - t)
+                        self.assertLess(y, side - t)
+                        self.assertLess(x - y, side - inner)
+                        self.assertLess(y - x, side - inner)
+
+    def test_accents_follow_the_image(self):
+        # the accent's centre line: TEX_ACCENT_INSET inside the outline, arms ending at TEX_ACCENT_ARM
+        side = O.frame_side(88)
+        u = side / (O.TEX_FRAME - 2.0 * O.TEX_MARGIN)
+        d = O.TEX_ACCENT_INSET * u
+        acc = [p for p in O.frame_pieces(side) if p[0] == 1.0]
+        top, diag, right = acc[0], acc[1], acc[2]
+        self.assertAlmostEqual(top[3], d - side / 2.0)  # centre line d below the top edge
+        self.assertAlmostEqual(top[2] - top[4] / 2.0, side / 2.0 - O.TEX_ACCENT_ARM * side)  # arm start
+        self.assertAlmostEqual(right[2], side / 2.0 - d)
+        self.assertAlmostEqual(right[3] + right[5] / 2.0, O.TEX_ACCENT_ARM * side - side / 2.0)
+        self.assertEqual(diag[6], 45.0)
+        # point symmetry of the bottom-left accent
+        for a, b in zip(acc[:3], acc[3:]):
+            self.assertAlmostEqual(a[2], -b[2])
+            self.assertAlmostEqual(a[3], -b[3])
+            self.assertEqual(a[4:], b[4:])
+
+
+class FillAndAtlasCheck(unittest.TestCase):
+    def test_fill_opacity(self):
+        self.assertAlmostEqual(O.fill_opacity(O.FILL_DEFAULT_PCT), 0.12)
+        self.assertEqual(O.fill_opacity(0), 0.0)
+        self.assertEqual(O.fill_opacity(-5), 0.0)
+        self.assertEqual(O.fill_opacity(80), 0.5)
+        # 0.2.10 is darker and more transparent than 0.2.9 (full color at 0.18)
+        self.assertLess(O.FILL_BRIGHTNESS * O.fill_opacity(O.FILL_DEFAULT_PCT), 0.18)
+
+    def test_atlas_check(self):
+        n = O.ATLAS_CHECKS
+        self.assertEqual(O.atlas_check_decision(True, 1, 1), 1)
+        self.assertEqual(O.atlas_check_decision(True, 0, 3 * n), 1)
+        self.assertEqual(O.atlas_check_decision(False, 1, 1), 0)
+        self.assertEqual(O.atlas_check_decision(False, n - 1, n - 1), 0)
+        self.assertEqual(O.atlas_check_decision(False, n, n), 2)
+        # no image to ask: never falls back to the classic drawing, gives up after 3n checks
+        self.assertEqual(O.atlas_check_decision(False, 0, 3 * n - 1), 0)
+        self.assertEqual(O.atlas_check_decision(False, 0, 3 * n), 3)
 
 
 if __name__ == "__main__":
