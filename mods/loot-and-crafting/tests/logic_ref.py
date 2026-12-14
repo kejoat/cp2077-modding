@@ -159,10 +159,47 @@ def recipe_rank(quality_value: int, plus_plus: bool) -> int:
 
 
 def recipe_exempt(item_type: str | None, crafting_part: bool) -> bool:
-    """LACRecipeExempt: components (tag CraftingPart / Gen_CraftingMaterial), ammo, consumables, grenades."""
+    """LACRecipeExempt (learn by scrapping): components (tag CraftingPart / Gen_CraftingMaterial), ammo, consumables,
+    grenades."""
     if crafting_part:
         return True
     return item_type in RECIPE_EXEMPT_TYPES
+
+
+# 0.4.9 (issue #48): the hide-lower filter's own list; grenades and healing items are filtered.
+RECIPE_HIDE_EXEMPT_TYPES = ["Gen_CraftingMaterial", "Con_Ammo", "Con_Edible", "Con_LongLasting", "Con_Skillbook"]
+
+# LACRecipeConsumableType: the family of these is vanilla's consumable tag.
+CONSUMABLE_FAMILY_TYPES = ["Gad_Grenade", "Con_Inhaler", "Con_Injector"]
+
+# ConsumablesChargesHelper.GetConsumableTag (2.51 scripts): the first tag of this list the record has, else "None".
+CONSUMABLE_TAGS = ["FragGrenade", "FlashGrenade", "SmokeGrenade", "EMPGrenade", "BiohazardGrenade",
+                   "IncendiaryGrenade", "ReconGrenade", "CuttingGrenade", "Inhaler", "Injector"]
+
+
+def recipe_hide_exempt(item_type: str | None, crafting_part: bool) -> bool:
+    """LACRecipeHideExempt: components, ammo, food and drink, boosters, skill shards."""
+    if crafting_part:
+        return True
+    return item_type in RECIPE_HIDE_EXEMPT_TYPES
+
+
+def consumable_tag(tags) -> str:
+    """ConsumablesChargesHelper.GetConsumableTag."""
+    for tag in CONSUMABLE_TAGS:
+        if tag in (tags or []):
+            return tag
+    return "None"
+
+
+def recipe_family_key(e: dict) -> tuple:
+    """LACRecipeTable.FamilyOf: grenades and healing items by (consumable tag, type), everything else by
+    (display-name key, label, type, iconic)."""
+    if e.get("type") in CONSUMABLE_FAMILY_TYPES:
+        tag = consumable_tag(e.get("tags"))
+        if tag != "None":
+            return ("consumable", tag, e.get("type"))
+    return (e["name"], e.get("label", e["name"]), e.get("type"), e.get("iconic", False))
 
 
 def filter_recipes(families: list[int], ranks: list[int], twins: list[int], collapse: bool) -> list[bool]:
@@ -214,15 +251,15 @@ class RecipeTable:
 
 def filter_recipe_list(entries: list[dict], collapse: bool) -> list[bool]:
     """The GetRecipesList wrapper: entries are dicts with name, label, type, iconic, crafting_part,
-    quality, plus_plus, package (record data of each target)."""
+    quality, plus_plus, package, tags (record data of each target)."""
     table = RecipeTable()
     families, ranks, twins = [], [], []
     for e in entries:
         f = r = t = -1
-        if not recipe_exempt(e.get("type"), e.get("crafting_part", False)) and e.get("name"):
+        if not recipe_hide_exempt(e.get("type"), e.get("crafting_part", False)) and e.get("name"):
             r = recipe_rank(e["quality"], e.get("plus_plus", False))
             if r >= 0:
-                f = table.family_of((e["name"], e.get("label", e["name"]), e.get("type"), e.get("iconic", False)))
+                f = table.family_of(recipe_family_key(e))
                 t = table.twin_of(f, r, e.get("package"))
         families.append(f)
         ranks.append(r)

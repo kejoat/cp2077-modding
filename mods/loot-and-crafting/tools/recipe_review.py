@@ -49,7 +49,7 @@ QUEST_LOOT_PATH = re.compile(r"loot[\\/](main_quests|side_quests)[\\/]|quest_loo
 QUEST_NAME = re.compile(r"^(q\d|sq\d|mq\d|Q\d|SQ\d|MQ\d|ep1_q|Ep1_q)", re.I)
 
 RECIPE_EXEMPT_TYPES = {"Gen_CraftingMaterial", "Con_Ammo", "Con_Edible", "Con_Inhaler", "Con_Injector",
-                       "Con_LongLasting", "Con_Skillbook", "Gad_Grenade"}  # = LACRecipeExempt
+                       "Con_LongLasting", "Con_Skillbook", "Gad_Grenade"}  # = LACRecipeExempt (learn by scrapping)
 
 # Access-point quickhack recipe pools read by AccessPointControllerPS.GetQuickhackReward (2.51 scripts).
 BREACH_POOLS = {
@@ -560,11 +560,19 @@ def compact_sources(row, limit=6):
 # -- loot-and-crafting mirrors ---------------------------------------------------------------------------------------
 
 def lac_filterable(d: Data, t):
-    return not (d.item_type(t) in RECIPE_EXEMPT_TYPES or "CraftingPart" in d.tags(t)) and \
+    """LACRecipeFilterable (0.4.9: LACRecipeHideExempt, grenades and healing items are filtered)."""
+    import logic_ref as LR
+    return not LR.recipe_hide_exempt(d.item_type(t), "CraftingPart" in d.tags(t)) and \
         bool(d.r(t).get("displayName"))
 
 
 def lac_family(d: Data, t):
+    """LACRecipeTable.FamilyOf: grenades and healing items by vanilla's consumable tag (0.4.9)."""
+    import logic_ref as LR
+    if d.item_type(t) in LR.CONSUMABLE_FAMILY_TYPES:
+        tag = LR.consumable_tag(d.tags(t))
+        if tag != "None":
+            return ("consumable", tag, d.item_type(t))
     return (d.r(t).get("displayName") or "", d.item_type(t), "IconicWeapon" in d.tags(t))
 
 

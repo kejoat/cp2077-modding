@@ -543,7 +543,8 @@ records), also holds a recipe of the **same base item at a higher quality**. Eve
   ranks 10. `Quality.Random` and `Quality.Iconic` (value -1) are never filtered and never hide anything.
 - **Never filtered**: tag `CraftingPart` or item type `Gen_CraftingMaterial` (the crafting and quickhack component
   upgrade recipes `Items.<Tier>Material1` and `Items.QuickHack<Tier>Material1`), ammo, consumables, skill shards and
-  grenades (vanilla hides their lower tiers itself), and records without a display name.
+  grenades (vanilla hides their lower tiers itself), and records without a display name. **Superseded in 0.4.9
+  (issue #48):** grenades and healing items are filtered, by consumable tag; see "Implementation notes (0.4.9)".
 - **Merge same-quality duplicates** now merges only true copies: same family, same rank **and** the same
   `CraftingData` package record. These are records with an empty body that copy another one, e.g.
   `Proficiency_Craftable_*`, `Craftable_*_Katana_Military`, `KiroshiOpticsFragment3`. Items with the same name and
@@ -1188,3 +1189,54 @@ crafting screen has 5 ingredient slots, the Upgrade tab 8. `Items.money` has no 
     eddies), then an Uncommon one from 3 Commons + 10 Tier 2 components; set the slider to 2 and reopen the screen: 2
     pieces. Craft an Epic mod: the Legendary recipe is learned (debug log / crafting list).
 48. Every switch off: loot, vendors, costs and upgrades as in 0.3.0.
+
+### Implementation notes (0.4.9, issue #48): grenade and healing recipe tiers
+
+Owner report: with "Hide lower-quality recipes" on, the crafting list showed both the Tier 5 and the Tier 5+ recipe
+of a grenade.
+
+**Cause.** `LACRecipeExempt` (0.2.2) kept the filter away from grenades, inhalers and injectors, on the assumption
+that vanilla hides their lower tiers. It does not, for recipes: vanilla 2.51 keeps only the best *item* of each
+consumable in the inventory (`PlayerPuppet.OnItemAddedToInventory` -> `ConsumablesChargesHelper.
+LeaveTheBestQualityConsumable`, by consumable tag) and then hides the recipe of the item that triggered it
+(`HideConsumableRecipe`); recipe items carry no `hideOnItemsAdded`. Vanilla also has no Plus recipes for these items,
+so the question never came up. This mod hands out Tier 2+ to Tier 5+ recipes (loot swap, `progression_recipes.yaml`)
+and the 0.4.7 cheat teaches every obtainable tier with `CraftBook.AddRecipe`; all of them were listed. The cheat's
+recipes are normal craft-book entries, so the filter covers them like any other once the types are filtered.
+
+**Rule (0.4.9)**
+
+- `LACRecipeHideExempt` is the filter's own exemption list: tag `CraftingPart`, `Gen_CraftingMaterial`, `Con_Ammo`,
+  `Con_Edible`, `Con_LongLasting`, `Con_Skillbook`. `LACRecipeExempt` stays as it was for "Learn recipes by
+  scrapping" (never consumables or grenades).
+- Family of a grenade or healing item (`LACRecipeConsumableType`: `Gad_Grenade`, `Con_Inhaler`, `Con_Injector`): the
+  game's consumable tag (`ConsumablesChargesHelper.GetConsumableTag(record.Tags())`, first of FragGrenade,
+  FlashGrenade, SmokeGrenade, EMPGrenade, BiohazardGrenade, IncendiaryGrenade, ReconGrenade, CuttingGrenade, Inhaler,
+  Injector) plus the item type, in a key space of its own. A record without such a tag (Ozob's Nose) keeps the
+  display-name family.
+- Data (2.51 REDmod sources): every grenade tag has one display name for all its crafted tiers (Sticky and Homing are
+  tiers, e.g. `GrenadeFragSticky` is Frag Tier 3), so for grenades the tag and the name agree. MaxDoc and Bounce Back
+  have one name per Mk (`FirstAidWhiffVUncommon` Mk.2 `LocKey#2679`, `V1` Mk.3, `VEpic` Mk.4, `V2` Mk.5; the Plus
+  records share the name of their Mk), so only the tag puts Mk.2 to Mk.5+ in one family. Rank as before (quality
+  value: Uncommon 2, UncommonPlus 3, ..., Legendary 8, LegendaryPlus 9).
+- Result with the cheat's 66 targets: 10 families, one recipe each (the Plus Legendary where it exists; Flash grenade
+  Tier 5, which has no Plus record).
+- Debug line: `recipe hidden: <shown name> (<tier>, family N)`; `TDBID.ToStringDEBUG` printed an empty string in the
+  release game.
+
+Tests: `tests/test_logic.py` (exemption lists against Logic.reds, grenade and healing families, tag order, learning
+unchanged, Recipes.reds wiring), `tests/test_data.py` with the game (`test_cheat_recipes_list_only_the_best_tier`,
+`test_grenade_tiers_share_one_display_name`; `_entry` now resolves the grenade item type from the record's root type
+like the review tool). `data/recipes.csv` regenerated: only `family_key` and `lac_filtered` of the 76 grenade and
+healing rows changed.
+
+Unverified: that `Item_Record.Tags()` in the game returns the inherited tags as the REDmod sources list them (the
+vanilla helper is called with exactly that in `OnItemAddedToInventory`).
+
+Owner's in-game check (0.4.9; debug log on):
+
+49. "Know all healing and grenade recipes" and "Hide lower-quality recipes" on: the crafting list shows one recipe per
+    grenade (Tier 5+, Flash Tier 5), one MaxDoc (Mk.5+) and one Bounce Back (Mk.5+). The debug log lists the hidden
+    ones with name and tier. Toggle button off: all tiers are back.
+50. Without the cheat, with only Tier 3 and Tier 3+ of a grenade known: only Tier 3+ shows. A grenade known at one tier
+    only still shows.

@@ -10,10 +10,14 @@
 // recipes) also holds a recipe of the same base item at a higher quality.
 // Everything is read from the target record, never from name strings:
 // - family = display-name key (compared as CName, never via NameToString) +
-//   shown label + item type + iconic-weapon tag;
+//   shown label + item type + iconic-weapon tag; for grenades and healing
+//   items (0.4.9, issue #48) vanilla's consumable tag + item type instead, so
+//   MaxDoc Mk.5+ also hides Mk.2 to Mk.5 (different names, one consumable);
 // - rank = quality record value, Legendary with the ++ marker = Legendary++;
-// - never filtered: crafting/quickhack components (tag CraftingPart, type
-//   Gen_CraftingMaterial), ammo, consumables, grenades, Random/Iconic quality.
+// - never filtered (LACRecipeHideExempt): crafting/quickhack components (tag
+//   CraftingPart, type Gen_CraftingMaterial), ammo, food and drink, boosters,
+//   skill shards, Random/Iconic quality. Grenades and healing items were exempt
+//   until 0.4.8; recipes the cheat teaches are ordinary craft-book entries.
 // Cost: one pass per list refresh (menu open, after crafting), linear scans
 // over at most a few hundred entries; nothing runs per frame.
 
@@ -25,19 +29,29 @@ public class LACRecipeTable {
   private let m_labels: array<String>;
   private let m_types: array<Int32>;
   private let m_iconic: array<Bool>;
+  // 0.4.9: true for a consumable-tag family (m_names holds the tag).
+  private let m_consumable: array<Bool>;
   private let m_twinFamily: array<Int32>;
   private let m_twinRank: array<Int32>;
   private let m_twinPackage: array<TweakDBID>;
 
   public func FamilyOf(rec: wref<Item_Record>, label: String) -> Int32 {
-    let name: CName = rec.DisplayName();
-    let t: Int32 = EnumInt(rec.ItemType().Type());
-    let iconic: Bool = rec.TagsContains(n"IconicWeapon");
+    let itemType: gamedataItemType = rec.ItemType().Type();
+    if LACRecipeConsumableType(itemType) {
+      let tag: CName = LACRecipeConsumableTag(rec);
+      if NotEquals(tag, n"None") {
+        return this.Find(tag, "", EnumInt(itemType), false, true);
+      }
+    }
+    return this.Find(rec.DisplayName(), label, EnumInt(itemType), rec.TagsContains(n"IconicWeapon"), false);
+  }
+
+  private func Find(name: CName, label: String, t: Int32, iconic: Bool, consumable: Bool) -> Int32 {
     let i: Int32 = 0;
     let n: Int32 = ArraySize(this.m_names);
     while i < n {
       if Equals(this.m_names[i], name) && this.m_types[i] == t && Equals(this.m_iconic[i], iconic)
-          && Equals(this.m_labels[i], label) {
+          && Equals(this.m_labels[i], label) && Equals(this.m_consumable[i], consumable) {
         return i;
       }
       i += 1;
@@ -46,6 +60,7 @@ public class LACRecipeTable {
     ArrayPush(this.m_labels, label);
     ArrayPush(this.m_types, t);
     ArrayPush(this.m_iconic, iconic);
+    ArrayPush(this.m_consumable, consumable);
     return n;
   }
 
@@ -107,9 +122,10 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
     if keep[i] {
       ArrayPush(out, list[i]);
     } else if s.debugLog && logged < 60 {
+      // 0.4.9: the shown name (record IDs print empty in the release game)
       let hidden: ref<RecipeData> = list[i] as RecipeData;
-      LACLog("recipe hidden: " + TDBID.ToStringDEBUG(hidden.id.GetID()) + " family " + IntToString(families[i])
-        + " rank " + IntToString(ranks[i]));
+      LACLog("recipe hidden: " + hidden.label + " (" + LACTierLabel(ranks[i]) + ", family "
+        + IntToString(families[i]) + ")");
       logged += 1;
     }
     i += 1;
@@ -118,17 +134,24 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
   return out;
 }
 
-// False for targets the filter never touches (see LACRecipeExempt) and for
+// False for targets the filter never touches (see LACRecipeHideExempt) and for
 // records without a display name.
 public func LACRecipeFilterable(rec: wref<Item_Record>) -> Bool {
   let typeRec: wref<ItemType_Record> = rec.ItemType();
   if !IsDefined(typeRec) {
     return false;
   }
-  if LACRecipeExempt(typeRec.Type(), rec.TagsContains(n"CraftingPart")) {
+  if LACRecipeHideExempt(typeRec.Type(), rec.TagsContains(n"CraftingPart")) {
     return false;
   }
   return IsNameValid(rec.DisplayName());
+}
+
+// 0.4.9: vanilla's consumable tag of a grenade or healing item record
+// (n"None" for others, e.g. Ozob's Nose), from the game's own helper.
+public func LACRecipeConsumableTag(rec: wref<Item_Record>) -> CName {
+  let tags: array<CName> = rec.Tags();
+  return ConsumablesChargesHelper.GetConsumableTag(tags);
 }
 
 public func LACRecipeRankOf(rec: wref<Item_Record>) -> Int32 {

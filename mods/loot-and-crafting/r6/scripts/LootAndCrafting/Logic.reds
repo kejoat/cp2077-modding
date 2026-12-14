@@ -255,10 +255,11 @@ public func LACRecipeRank(qualityValue: Int32, plusPlus: Bool) -> Int32 {
   return qualityValue;
 }
 
-// Recipe targets the filter never touches: crafting and quickhack components
-// (the component upgrade recipes; record tag CraftingPart or item type
-// Gen_CraftingMaterial), ammo, consumables and grenades (vanilla hides their
-// lower tiers itself).
+// Recipe targets that "Learn recipes by scrapping" never teaches: crafting and
+// quickhack components (the component upgrade recipes; record tag CraftingPart
+// or item type Gen_CraftingMaterial), ammo, consumables and grenades. Until
+// 0.4.8 the hide-lower filter used this list too; since 0.4.9 it has its own
+// (LACRecipeHideExempt), which filters grenades and healing items.
 public func LACRecipeExempt(t: gamedataItemType, craftingPart: Bool) -> Bool {
   if craftingPart {
     return true;
@@ -277,6 +278,41 @@ public func LACRecipeExempt(t: gamedataItemType, craftingPart: Bool) -> Bool {
       break;
   }
   return false;
+}
+
+// 0.4.9 (issue #48): recipe targets the hide-lower filter never touches. The
+// component upgrade recipes (tag CraftingPart, Gen_CraftingMaterial), ammo,
+// food and drink, long-lasting boosters and skill shards. Grenades and healing
+// items (inhalers: MaxDoc, injectors: Bounce Back) are filtered: vanilla 2.51
+// has no Plus recipes for them and never hides a lower tier in the craft book,
+// but this mod's loot swap and the recipe cheat teach Tier 2+ to Tier 5+, and
+// the list then showed Tier 5 next to Tier 5+.
+public func LACRecipeHideExempt(t: gamedataItemType, craftingPart: Bool) -> Bool {
+  if craftingPart {
+    return true;
+  }
+  switch t {
+    case gamedataItemType.Gen_CraftingMaterial:
+    case gamedataItemType.Con_Ammo:
+    case gamedataItemType.Con_Edible:
+    case gamedataItemType.Con_LongLasting:
+    case gamedataItemType.Con_Skillbook:
+      return true;
+    default:
+      break;
+  }
+  return false;
+}
+
+// 0.4.9 (issue #48): item types whose recipe family is vanilla's consumable tag
+// (ConsumablesChargesHelper.GetConsumableTag: FragGrenade, ..., CuttingGrenade,
+// Inhaler, Injector), the same grouping the game uses when it keeps only the
+// best quality of a grenade or healing item in the inventory. Grenades share
+// their display name across tiers anyway; healing items do not (MaxDoc Mk.2 to
+// Mk.5), so for them the tag is what makes Mk.5+ hide Mk.4.
+public func LACRecipeConsumableType(t: gamedataItemType) -> Bool {
+  return Equals(t, gamedataItemType.Gad_Grenade) || Equals(t, gamedataItemType.Con_Inhaler)
+    || Equals(t, gamedataItemType.Con_Injector);
 }
 
 // Recipe filter over the known (listed) recipes.

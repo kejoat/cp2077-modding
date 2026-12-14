@@ -414,9 +414,25 @@ class GameData(unittest.TestCase):
         q = self.db.resolve(r["quality"]).get("value", -1) if r.get("quality") else -1
         tags = r.get("tags") or []
         return {"id": full.split(".", 1)[1], "name": r.get("displayName") or None,
-                "type": (r.get("itemType") or "").replace("ItemType.", "") or None, "quality": q,
+                "type": self._item_type(full, r), "quality": q,
                 "plus_plus": self._plus_plus(r), "iconic": "IconicWeapon" in tags,
-                "crafting_part": "CraftingPart" in tags, "package": self._package(full)}
+                "crafting_part": "CraftingPart" in tags, "package": self._package(full), "tags": list(tags)}
+
+    def _item_type(self, full, r):
+        """The record's item type; grenade records leave it to their schema default (root type Grenade), as
+        tools/recipe_review.py Data.item_type does."""
+        t = (r.get("itemType") or "").replace("ItemType.", "")
+        if t:
+            return t
+        cur, depth = full, 0
+        while cur in self.db.raw and depth < 64:
+            base = self.db.raw[cur][0]
+            if base is None:
+                return None
+            if base not in self.db.raw:
+                return "Gad_Grenade" if base.split(".")[-1] == "Grenade" else None
+            cur, depth = base, depth + 1
+        return None
 
     def _kept(self, names, collapse=True):
         import logic_ref as R
@@ -515,6 +531,43 @@ class GameData(unittest.TestCase):
                                    "Craftable_Epic_Dian"])
         self.assertEqual(kept, white + ["Rare_Nekomata_Breakthrough", "Craftable_Legendary_Nekomata",
                                         "Legendary_Dian_Yinglong", "Craftable_Epic_Dian"])
+
+    def test_cheat_recipes_list_only_the_best_tier(self):
+        # 0.4.9 (issue #48): the recipe cheat teaches every healing and grenade tier; one entry per consumable stays
+        with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
+            src = f.read()
+        teach = src[src.index("LACCheatRecipeTargets()"):src.index("LACCheatDeprecatedTargets()")]
+        names = [n.split(".", 1)[1] for n in re.findall(r'ArrayPush\(out, t"([^"]+)"\);', teach)]
+        import logic_ref as R
+        kept = self._kept(names)
+        families = {R.recipe_family_key(self._entry(n)) for n in names}
+        self.assertEqual(len(kept), len(families))
+        self.assertTrue(all(f[0] == "consumable" for f in families), families)
+        self.assertEqual({R.consumable_tag(self._entry(n)["tags"]) for n in names},
+                         {"FragGrenade", "FlashGrenade", "SmokeGrenade", "EMPGrenade", "BiohazardGrenade",
+                          "IncendiaryGrenade", "ReconGrenade", "CuttingGrenade", "Inhaler", "Injector"})
+        for best in ("GrenadeFragLegendaryPlus", "GrenadeFlashLegendary", "CuttingGrenadeLegendaryPlus",
+                     "FirstAidWhiffVLegendaryPlus", "BonesMcCoy70VLegendaryPlus"):
+            self.assertIn(best, kept)
+        for lower in ("GrenadeFragLegendary", "GrenadeCuttingRegular", "FirstAidWhiffV2", "FirstAidWhiffVUncommon",
+                      "BonesMcCoy70V2"):
+            self.assertNotIn(lower, kept)
+
+    def test_grenade_tiers_share_one_display_name(self):
+        # the consumable-tag family never joins two different grenades: every tag has one display name
+        import logic_ref as R
+        by_tag = collections.defaultdict(set)
+        for name in self.db.raw:
+            if not name.startswith("Items."):
+                continue
+            r = self.db.resolve(name)
+            if r.get("CraftingData") and self._item_type(name, r) == "Gad_Grenade":
+                tag = R.consumable_tag(r.get("tags") or [])
+                if tag != "None":
+                    by_tag[tag].add(r.get("displayName"))
+        self.assertGreaterEqual(len(by_tag), 8)
+        for tag, shown in by_tag.items():
+            self.assertEqual(len(shown), 1, tag)
 
     def test_collapse_merges_only_copies(self):
         self.assertEqual(self._kept(["Craftable_Epic_Yukimura", "Proficiency_Craftable_Epic_Yukimura"]),

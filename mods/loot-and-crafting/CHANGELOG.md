@@ -2,6 +2,30 @@
 
 # Changelog
 
+## 0.4.9 (unreleased)
+
+Owner report (issue #48): with "Hide lower-quality recipes" on, the crafting list showed the Tier 5 and the Tier 5+
+recipe of a grenade. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested (also on the game's 2.51 data), not
+yet seen in the game.
+
+- **Cause:** the filter never touched grenades and healing items (item types `Gad_Grenade`, `Con_Inhaler`,
+  `Con_Injector`; "vanilla hides their lower tiers itself"). Vanilla 2.51 has no Plus recipes for them and never hides
+  a lower tier in the craft book (it only keeps the best item of each consumable in the inventory). This mod's loot
+  swap hands out Tier 2+ to Tier 5+ recipes, and the recipe cheat teaches every tier, so the list showed them all. The
+  cheat was not the problem itself: its recipes are ordinary craft-book entries and go through the same filter.
+- **Fix:** the filter has its own exemption list now (`LACRecipeHideExempt`: components, ammo, food and drink,
+  boosters, skill shards). Grenades, MaxDoc and Bounce Back are grouped by the game's own consumable tag
+  (`ConsumablesChargesHelper.GetConsumableTag`: FragGrenade ... CuttingGrenade, Inhaler, Injector), the grouping the
+  game uses when it keeps the best item. So Tier 5+ hides Tier 5 and below of the same grenade, and MaxDoc Mk.5+ hides
+  Mk.2 to Mk.5 (four display names, one consumable). Ozob's Nose has no such tag and stays on its own.
+- "Learn recipes by scrapping" still never teaches grenades or healing items (`LACRecipeExempt` unchanged).
+- Debug log: "recipe hidden:" lines show the recipe's name and tier (the record ID printed empty in the game).
+- Data: `data/recipes.csv` regenerated (`family_key` / `lac_filtered` of the 76 grenade and healing rows); the review
+  tool mirrors the new rule.
+- Tests: the new exemption lists against the scripts, grenade and healing families (model and the game's records: every
+  cheat-taught consumable keeps exactly its best tier; every grenade tag has one display name), learning still skips
+  them.
+
 ## 0.4.8 (unreleased)
 
 Owner report (issue #12): after the 0.4.7 cheat an "Oxy Booster" recipe showed up, a deprecated 1.x item (tags

@@ -344,17 +344,67 @@ class RecipeFilter(unittest.TestCase):
         d = rec("ArmsCyberwareSharedFragment2", "LocKey#51201", "Prt_Fragment", 4)
         self.assertEqual(kept([c, d]), ["ArmsCyberwareSharedFragment1", "ArmsCyberwareSharedFragment2"])
 
-    def test_exempt_types_stay(self):
-        entries = [rec("GrenadeFragRegular", "LocKey#g", "Gad_Grenade", 2),
-                   rec("GrenadeFragLegendary", "LocKey#g", "Gad_Grenade", 8),
-                   rec("FirstAidWhiffV1", "LocKey#h", "Con_Inhaler", 2),
-                   rec("FirstAidWhiffVEpic", "LocKey#h", "Con_Inhaler", 6)]
-        self.assertEqual(len(kept(entries)), 4)
+    def test_hide_exempt_types_stay(self):
+        entries = [rec("HandgunAmmo", "LocKey#a", "Con_Ammo", 0), rec("RifleAmmo", "LocKey#a", "Con_Ammo", 2),
+                   rec("Burrito", "LocKey#f", "Con_Edible", 0), rec("BurritoXL", "LocKey#f", "Con_Edible", 4),
+                   rec("HealthBooster", "LocKey#b", "Con_LongLasting", 4),
+                   rec("HealthBoosterX", "LocKey#b", "Con_LongLasting", 6)]
+        self.assertEqual(len(kept(entries)), 6)
+
+    # 0.4.9 (issue #48): grenades and healing items, also when the recipe cheat taught every tier.
+
+    def test_grenade_tier5_plus_hides_tier5(self):
+        frag = ["FragGrenade", "Preload"]
+        entries = [rec("GrenadeFragUncommon", "LocKey#5163", "Gad_Grenade", 2, tags=frag),
+                   rec("GrenadeFragSticky", "LocKey#5163", "Gad_Grenade", 4, tags=frag),
+                   rec("GrenadeFragLegendary", "LocKey#5163", "Gad_Grenade", 8, tags=frag),
+                   rec("GrenadeFragLegendaryPlus", "LocKey#5163", "Gad_Grenade", 9, tags=frag + ["LegendaryPlus"]),
+                   rec("GrenadeEMPRare", "LocKey#5169", "Gad_Grenade", 4, tags=["EMPGrenade"]),
+                   rec("GrenadeOzobsNose", "LocKey#51646", "Gad_Grenade", 8, tags=["Ozob"])]
+        self.assertEqual(kept(entries), ["GrenadeFragLegendaryPlus", "GrenadeEMPRare", "GrenadeOzobsNose"])
+
+    def test_healing_family_spans_the_mk_names(self):
+        # MaxDoc Mk.2 .. Mk.5+ have four display names but are one consumable (tag Inhaler).
+        inh, inj = ["Inhaler", "Medical"], ["Injector", "Medical"]
+        entries = [rec("FirstAidWhiffVUncommon", "LocKey#2679", "Con_Inhaler", 2, tags=inh),
+                   rec("FirstAidWhiffV1", "LocKey#35387", "Con_Inhaler", 4, tags=inh),
+                   rec("FirstAidWhiffVEpicPlus", "LocKey#92394", "Con_Inhaler", 7, tags=inh + ["InhalerPlus"]),
+                   rec("FirstAidWhiffV2", "LocKey#92395", "Con_Inhaler", 8, tags=inh),
+                   rec("BonesMcCoy70VUncommonPlus", "LocKey#34157", "Con_Injector", 3, tags=inj),
+                   rec("BonesMcCoy70VEpic", "LocKey#92392", "Con_Injector", 6, tags=inj)]
+        self.assertEqual(kept(entries), ["FirstAidWhiffV2", "BonesMcCoy70VEpic"])
+
+    def test_consumable_tag_order(self):
+        # the game's helper checks the tags in this order; a record with none keeps its name family
+        self.assertEqual(R.consumable_tag(["Preload", "SmokeGrenade", "Uncommon"]), "SmokeGrenade")
+        self.assertEqual(R.consumable_tag(["Injector", "Inhaler"]), "Inhaler")
+        self.assertEqual(R.consumable_tag(["Ozob"]), "None")
+        self.assertEqual(R.recipe_family_key(rec("Ozob", "LocKey#o", "Gad_Grenade", 8, tags=["Ozob"]))[0], "LocKey#o")
+
+    def test_learning_still_skips_grenades_and_healing(self):
+        for t in ("Gad_Grenade", "Con_Inhaler", "Con_Injector"):
+            self.assertTrue(R.recipe_exempt(t, False), t)
+            self.assertFalse(R.recipe_hide_exempt(t, False), t)
+        self.assertTrue(R.recipe_hide_exempt("Gen_Misc", True))
 
     def test_reds_exempt_list_matches(self):
         src = read_script("Logic.reds")
-        body = src[src.index("public func LACRecipeExempt"):src.index("public func LACFilterRecipes")]
+        body = src[src.index("public func LACRecipeExempt"):src.index("public func LACRecipeHideExempt")]
         self.assertEqual(re.findall(r"case gamedataItemType\.(\w+):", body), R.RECIPE_EXEMPT_TYPES)
+        body = src[src.index("public func LACRecipeHideExempt"):src.index("public func LACRecipeConsumableType")]
+        self.assertEqual(re.findall(r"case gamedataItemType\.(\w+):", body), R.RECIPE_HIDE_EXEMPT_TYPES)
+        body = src[src.index("public func LACRecipeConsumableType"):src.index("public func LACFilterRecipes")]
+        self.assertEqual(re.findall(r"gamedataItemType\.(\w+)\)", body), R.CONSUMABLE_FAMILY_TYPES)
+
+    def test_recipes_reds_uses_the_hide_rules(self):
+        src = read_script("Recipes.reds")
+        filterable = src[src.index("public func LACRecipeFilterable"):src.index("public func LACRecipeConsumableTag")]
+        self.assertIn("LACRecipeHideExempt(typeRec.Type(), rec.TagsContains(n\"CraftingPart\"))", filterable)
+        self.assertNotIn("LACRecipeExempt(", filterable)
+        self.assertIn("ConsumablesChargesHelper.GetConsumableTag(tags)", src)
+        family = src[src.index("public func FamilyOf"):src.index("private func Find")]
+        self.assertLess(family.index("LACRecipeConsumableType(itemType)"), family.index("rec.DisplayName()"))
+        self.assertIn('NotEquals(tag, n"None")', family)
 
     def test_recipes_reds_uses_no_name_strings(self):
         # The 0.2.1 bug: NameToString on a display-name key is not unique in 2.51.
