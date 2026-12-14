@@ -277,6 +277,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "For Optical Camo in a quickslot. Off (as in the game): the camo starts only with a full charge; ending it early with a second press still leaves it locked (red) until it is fully recharged. On: press to turn the camo on, press again to turn it off. While it is on its charge drains, while it is off it refills, and you can turn it on again whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed stay the game's (the camo's duration and recharge time). The game's own gadget key (where the game puts Optical Camo) still needs a full charge.")
   public let quickslotCamoLikeSandevistan: Bool = false;
 
+  // v0.2.8 (issue #59): Healing.reds (UseBlackLaceAnimated), BlackLace.reds,
+  // r6/tweaks/Cyberpsycho/blacklace.yaml.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Black Lace with the inhaler animation")
+  @runtimeProperty("ModSettings.description", "On: Black Lace from a quickslot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Its effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk, climbing, swimming, another item in use), Black Lace is used at once as before. Off: used at once, as from the backpack.")
+  public let quickslotBlackLaceAnimation: Bool = true;
+
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Hide empty slots")
@@ -497,6 +505,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Allow grenades")
   @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk blocks grenades. On: grenades can be thrown during Berserk with the grenade key and from the quickslots, with the game's charges and recharge times. Only grenades: Optical Camo and the Projectile Launcher stay blocked. Everything else of Berserk stays.")
   public let berserkAllowGrenades: Bool = false;
+
+  // v0.2.8 (issue #60): Berserk.reds, CPBerserkCells.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Berserk")
+  @runtimeProperty("ModSettings.displayName", "Keep the HUD cells")
+  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk hides the healing, grenade, car and radio cells of the HUD. On: they stay. A cell whose item Berserk blocks is shown red, the way the game shows any item you cannot use right now; with the two options above on, healing items and grenades look and work as usual. Applies from the next Berserk.")
+  public let berserkKeepHudCells: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
@@ -751,14 +766,15 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot3Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot4Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot5Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot6Key))
-      + CPSnapI(EnumInt(this.quickslotEmptySlotIcon)) + CPSnapB(this.quickslotCamoLikeSandevistan);
+      + CPSnapI(EnumInt(this.quickslotEmptySlotIcon)) + CPSnapB(this.quickslotCamoLikeSandevistan)
+      + CPSnapB(this.quickslotBlackLaceAnimation);
     s += CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
       + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
       + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)
       + CPSnapI(this.bounceBackCharges) + CPSnapF(this.bounceBackRecharge)
       + CPSnapI(this.bloodPumpCharges) + CPSnapF(this.bloodPumpRecharge);
     s += CPSnapB(this.berserkAllowRanged) + CPSnapB(this.berserkAllowHealing) + CPSnapB(this.berserkAllowGrenades)
-      + CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
+      + CPSnapB(this.berserkKeepHudCells) + CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
       + CPSnapF(this.berserkMinInterval) + CPSnapB(this.overclockOnDeniedHack) + CPSnapB(this.overclockOnRamLow)
       + CPSnapI(this.overclockRamBelow) + CPSnapI(this.overclockMinHealth) + CPSnapI(this.overclockRearmRamAbove)
       + CPSnapB(this.overclockOnCrowd) + CPSnapI(this.overclockCrowdRamBelow) + CPSnapI(this.overclockCrowdEnemies)

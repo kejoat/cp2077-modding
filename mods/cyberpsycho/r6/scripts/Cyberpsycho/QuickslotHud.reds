@@ -84,6 +84,16 @@
 // cyberware cells), drawn on top of the frame like vanilla. The vanilla
 // canvas clips its fixed-size image with an inkMaskEffect, which a script
 // cannot add without Codeware; so the image here takes the canvas size.
+//
+// v0.2.8 (issue #35, owner: the fill now sits in the frame, but the
+// stretched picture showed squashed cut corners): the fill is two plain
+// rectangles with a straight top edge inside a canvas of the frame's size
+// (CPLogic.ChargeFill*: the frame picture itemSlot_fg measured in pixels).
+// The upper one is as wide as the frame is at the charge line, so its top
+// corners stay inside the cut corners at every height; the lower one fills
+// the bottom rows right of the bottom-left cut. Same colour binding and
+// opacity as the vanilla bar. Clipping a full-size picture (as vanilla
+// does) needs a mask effect, which only Codeware can add from a script.
 
 module Cyberpsycho
 
@@ -99,8 +109,10 @@ public class CPQsCell {
   public let keyCode: EInputKey;
   public let icon: wref<inkImage>;
   // v0.2.7 (issue #35): the vanilla charge bar (canvas + image).
+  // v0.2.8: a canvas of the frame's size with two rectangles.
   public let charge: wref<inkCanvas>;
-  public let chargeFill: wref<inkImage>;
+  public let chargeFill: wref<inkRectangle>;
+  public let chargeFoot: wref<inkRectangle>;
   public let counter: wref<inkCanvas>;
   public let counterText: wref<inkText>;
   public let key: wref<inkText>;
@@ -489,41 +501,71 @@ public class CPQuickslotHud {
     cell.itemMode = -1;
   }
 
-  // v0.2.7 (issue #35): the vanilla charge bar, same widgets and layout as
-  // dpad_hint.inkwidget's item_wrapper > chargebarSize > chargebarOpacity
-  // (see the header), on top of the frame, the item display and the icon.
+  // v0.2.7 (issue #35): the vanilla charge bar, on top of the frame, the
+  // item display and the icon (vanilla order). v0.2.8: a canvas laid over
+  // the frame exactly like the frame pictures (frame size, centred), holding
+  // two rectangles placed in frame units (PlaceChargeFill).
   private func BuildChargeBar(frame: ref<inkFlex>, cell: ref<CPQsCell>) {
-    let full: Vector2 = Vector2(CPLogic.ChargeBarWidth(), CPLogic.ChargeBarHeight(1.0));
     let bar: ref<inkCanvas> = new inkCanvas();
     bar.SetName(n"chargebarSize");
     bar.SetAnchor(inkEAnchor.Centered);
     bar.SetAnchorPoint(Vector2(0.5, 0.5));
     bar.SetHAlign(inkEHorizontalAlign.Center);
-    bar.SetVAlign(inkEVerticalAlign.Bottom);
-    bar.SetRenderTransformPivot(Vector2(0.5, 1.0));
-    bar.SetSize(full);
+    bar.SetVAlign(inkEVerticalAlign.Center);
+    bar.SetSize(Vector2(CPLogic.ChargeFrameWidth(), CPLogic.ChargeFrameHeight()));
+    bar.SetOpacity(CPLogic.ChargeBarOpacity(false));
     bar.SetVisible(false);
     bar.Reparent(frame);
-    let fill: ref<inkImage> = new inkImage();
-    fill.SetName(n"chargebarOpacity");
-    fill.SetAtlasResource(CPQuickslotHud.Atlas());
-    fill.SetTexturePart(n"itemSlot_bg");
-    fill.SetAnchor(inkEAnchor.BottomCenter);
-    fill.SetAnchorPoint(Vector2(0.5, 1.0));
-    fill.SetHAlign(inkEHorizontalAlign.Center);
-    fill.SetVAlign(inkEVerticalAlign.Center);
-    fill.SetRenderTransformPivot(Vector2(0.5, 1.0));
-    fill.SetFitToContent(false);
-    fill.SetContentHAlign(inkEHorizontalAlign.Fill);
-    fill.SetContentVAlign(inkEVerticalAlign.Fill);
-    fill.SetSize(full);
-    fill.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
-    fill.SetStyle(CPQuickslotHud.Style());
-    fill.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");
-    fill.SetOpacity(CPLogic.ChargeBarOpacity(false));
-    fill.Reparent(bar);
     cell.charge = bar;
-    cell.chargeFill = fill;
+    cell.chargeFill = this.ChargeRect(bar, n"chargebarBody");
+    cell.chargeFoot = this.ChargeRect(bar, n"chargebarFoot");
+  }
+
+  private func ChargeRect(bar: ref<inkCanvas>, name: CName) -> ref<inkRectangle> {
+    let rect: ref<inkRectangle> = new inkRectangle();
+    rect.SetName(name);
+    rect.SetAnchor(inkEAnchor.TopLeft);
+    rect.SetAnchorPoint(Vector2(0.0, 0.0));
+    rect.SetSize(Vector2(0.0, 0.0));
+    rect.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
+    rect.SetStyle(CPQuickslotHud.Style());
+    rect.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");
+    rect.SetVisible(false);
+    rect.Reparent(bar);
+    return rect;
+  }
+
+  // v0.2.8 (issue #35): the fill up to the charge line (frame units, see
+  // CPLogic.ChargeFillTop): the body from the line down to the foot, as wide
+  // as the frame is at the line; the foot below it.
+  private func PlaceChargeFill(cell: ref<CPQsCell>, fraction: Float) {
+    let top: Float = CPLogic.ChargeFillTop(fraction);
+    let footTop: Float = CPLogic.ChargeFootTop();
+    let body: ref<inkRectangle> = cell.chargeFill;
+    if IsDefined(body) {
+      let showBody: Bool = top < footTop;
+      if showBody {
+        let left: Float = CPLogic.ChargeBodyLeft(top);
+        body.SetMargin(inkMargin(left, top, 0.0, 0.0));
+        body.SetSize(Vector2(CPLogic.ChargeBodyRight(top) - left, footTop - top));
+      }
+      if NotEquals(body.IsVisible(), showBody) {
+        body.SetVisible(showBody);
+      }
+    }
+    let foot: ref<inkRectangle> = cell.chargeFoot;
+    if IsDefined(foot) {
+      let start: Float = MaxF(top, footTop);
+      let height: Float = CPLogic.ChargeFillBottom() - start;
+      let showFoot: Bool = height > 0.0;
+      if showFoot {
+        foot.SetMargin(inkMargin(CPLogic.ChargeFootLeft(), start, 0.0, 0.0));
+        foot.SetSize(Vector2(CPLogic.ChargeFillRight() - CPLogic.ChargeFootLeft(), height));
+      }
+      if NotEquals(foot.IsVisible(), showFoot) {
+        foot.SetVisible(showFoot);
+      }
+    }
   }
 
   private func FrameImage(frame: ref<inkFlex>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
@@ -710,18 +752,16 @@ public class CPQuickslotHud {
         cell.counter.SetSize(Vector2(18.0 + 20.0 * Cast<Float>(StrLen(text)), 36.0));
       }
     }
-    // Recharge: a bar rising from the bottom of the frame while it refills.
-    // v0.2.7 (issue #35): the vanilla bar (BuildChargeBar); canvas and image
-    // get the vanilla size for the charge (119 x 116 x fraction).
+    // Recharge: a fill rising from the bottom of the frame while it refills.
+    // v0.2.7 (issue #35): the vanilla bar (BuildChargeBar). v0.2.8: two
+    // rectangles with a straight top inside the frame (PlaceChargeFill).
     let cooling: Bool = CPLogic.ChargeBarShown(v.assigned, v.fraction);
     if NotEquals(cell.charge.IsVisible(), cooling) {
       cell.charge.SetVisible(cooling);
     }
     if cooling {
-      let size: Vector2 = Vector2(CPLogic.ChargeBarWidth(), CPLogic.ChargeBarHeight(v.fraction));
-      cell.charge.SetSize(size);
-      cell.chargeFill.SetSize(size);
-      cell.chargeFill.SetOpacity(v.barOpacity);
+      this.PlaceChargeFill(cell, v.fraction);
+      cell.charge.SetOpacity(v.barOpacity);
     }
     // An empty slot shows only its frame, the display's empty look and key.
     if !v.assigned && cell.icon.IsVisible() {

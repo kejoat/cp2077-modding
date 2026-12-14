@@ -8,7 +8,7 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.7, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.8, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -33,9 +33,13 @@ cell the plain "+" look, can hide the tooltips of empty slots, empties a used-up
 fill of the HUD cells where the game's own cells have it, can make Optical Camo work like the Sandevistan, adds a
 short flash to Black Lace, shows the own Overclock / Berserk keys under their HUD cells, lines up the left and right
 rows of the compact Cyberware screen, allows 7 nervous system slots, can allow healing items and grenades during
-Berserk and makes Plus the default empty-cell icon (Pill and None removed). The quickslots of 0.2.6 (all item types, icons, places on the HUD and in the inventory) and the 0.2.6 fixes
-of the used-up slot look, empty Cyberware cells and empty-slot tooltips are confirmed in the game; 0.1.2 to 0.2.7 are
-otherwise **not yet tested in the game** (0.2.0 to 0.2.6 partly: see Known limits).
+Berserk and makes Plus the default empty-cell icon (Pill and None removed); 0.2.8 shows the own Overclock / Berserk
+keys under their HUD cells through the game's own key binding, gives the charge fill a straight top edge, keeps the
+healing, grenade, car and radio cells on the HUD during Berserk, can use Black Lace from a quickslot with the MaxDoc's
+inhaler animation and adds a Food button to the slot chooser. The quickslots of 0.2.6 (all item types, icons, places on the HUD and in the inventory) and the 0.2.6 fixes
+of the used-up slot look, empty Cyberware cells and empty-slot tooltips are confirmed in the game, from 0.2.7 the
+charge fill inside the frame, "Optical Camo like Sandevistan", the Plus empty icon and the aligned rows; 0.1.2 to 0.2.8
+are otherwise **not yet tested in the game** (0.2.0 to 0.2.7 partly: see Known limits).
 
 ## Features
 
@@ -92,7 +96,7 @@ otherwise **not yet tested in the game** (0.2.0 to 0.2.6 partly: see Known limit
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
 | RED4ext | 1.31.1 (on 2.51: a build with the 2.51 fix) | Needed by TweakXL, Mod Settings and Input Loader |
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
-| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap and adds one icon record (`r6/tweaks`) |
+| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap, adds two icon records and gives Black Lace the inhaler model and timings (`r6/tweaks`) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
 | Input Loader | 0.2.6 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
@@ -251,6 +255,7 @@ installed item with the inventory's faint frame. Off: the game's read-only look 
 | Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Optical Camo like Sandevistan | off | Off (as in the game): the camo starts only with a full charge, and ending it early (second press) still locks it (red) until it is full. On (0.2.7): press to turn it on, press again to turn it off; its charge drains while on and refills while off, and it can be turned on whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed are the game's (camo duration, recharge time). The game's own gadget key still needs a full charge |
+| Black Lace with the inhaler animation | **on** | On (0.2.8): Black Lace from a slot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk without "Allow healing items", climbing, swimming, another item in use) it is used at once as before. Off: used at once, as from the backpack |
 | Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
 | Empty quickslot icon | **Plus** | What an empty slot cell shows, inventory and HUD: Plus (the game's generic empty slot, the default since 0.2.7), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Grenade (the game's empty grenade cell, the look before 0.2.4). 0.2.7 removed Pill and None (None left the game's own empty image of the cell visible) and renamed the setting, so a stored choice starts over at Plus once (pick it again) |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
@@ -270,8 +275,9 @@ Empty slot cells show only their frame and key (or the icon chosen under "Empty 
   like for the game's healing and grenade cells. The list shows only what a slot can hold: MaxDoc, Bounce Back,
   grenades, food, drinks, boosters, and the installed Projectile Launcher, Optical Camo and Blood Pump (0.2.4:
   Sandevistan, Berserk and the cyberdeck are no longer slot items; a slot that still holds one is emptied on load).
-  Filter buttons above the list (0.2.4, the backpack's own): All items, Grenades, Consumables (healing items, food,
-  drinks, boosters), Cyberware; only the categories present are shown. The cell and the HUD cell show the pick at
+  Filter buttons above the list (0.2.4, the backpack's own): All items, Consumables (healing items, boosters, Black
+  Lace), Food (0.2.8: food and drinks, the mod's own button with the game's burger map icon: the game has no food
+  filter), Grenades, Cyberware; only the categories present are shown. The cell and the HUD cell show the pick at
   once; the game's own two cells are not changed.
 - An item that is already in another slot moves. The item of the game's healing or grenade cell can be picked too.
 - **Empty a slot:** the unequip button in the list, or the unequip key on the cell (as for the game's cells), or
@@ -311,7 +317,9 @@ back right after the throw or heal; the game's cell shows the borrowed item for 
 Pick own keys the game does not use: with the game's default keys, T (phone, notifications), Z (pocket radio,
 quickhack info) or Y (vehicle paint) would trigger both. The log names an own key that is a default key of the game
 (0.2.7; keys rebound in the game's controls menu are not seen). Under the HUD cells the own key is shown on keyboard
-and mouse (0.2.7; 0.2.4 to 0.2.6 wrote it to the hidden gamepad label, so E stayed).
+and mouse: since 0.2.8 the cell's key label is bound to the own key's action, so the game draws the key set in Mod
+Settings itself (0.2.4 to 0.2.7 set the key directly, which a label bound to the ability action ignores, so E stayed).
+On a gamepad the cells keep the game's LB + RB hint (the own keys are keyboard keys).
 
 Sandevistan always stays on E. With both options off the game's (or Cyberware-EX's) own key handling runs unchanged.
 **Keys unassigned by default (0.2.4):** to clear a key again, point at its row in Mod Settings and press the reset key
@@ -355,6 +363,7 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 | --- | --- | --- |
 | Allow healing items | off | On (0.2.7): MaxDoc, Bounce Back and Blood Pump work during Berserk, with the healing key and from the quickslots; the game's charges and recharge times stay. Off: as in the game |
 | Allow grenades | off | On (0.2.7): grenades can be thrown during Berserk, with the grenade key and from the quickslots; the game's charges and recharge times stay. Only grenades: Optical Camo and the Projectile Launcher stay blocked. Off: as in the game |
+| Keep the HUD cells | **on** | On (0.2.8): the healing, grenade, car and radio cells stay on the HUD during Berserk (the game hides them). A healing or grenade cell that Berserk blocks is red, the way the game shows any item you cannot use right now (the mod's quickslot cells too); with the two options above on they look and work as usual. Off: hidden as in the game. Applies from the next Berserk |
 | Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. The full HUD stays during the whole Berserk (0.2.3: Berserk's reduced HUD mode is lifted: crosshair, ammo, hit markers, loot and quest markers, quest list, notifications); its screen effect follows the Screen effects settings. Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
 | Automatic Berserk at low health | off | Starts an installed, charged Berserk in combat |
 | Health threshold | 30 % | Fires at or below |
@@ -447,8 +456,13 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   MaxDoc's effect on the player), the own key under the Overclock and Berserk cells (if the game redraws that label
   on its own, for example when switching between gamepad and keyboard, report it), the aligned rows of the compact
   Cyberware screen (a circulatory system of 7 now sits at the integumentary system's height and may reach 40 units
-  into the x range of the marks at the right screen edge), healing items and grenades during Berserk (the game's
-  healing and grenade cells may still be hidden on the HUD during Berserk; that is the game's HUD, the keys work).
+  into the x range of the marks at the right screen edge), healing items and grenades during Berserk.
+- **0.2.8, not seen in the game yet:** the own key under the Overclock and Berserk cells through the own key's
+  action (if the label stays empty, the game does not resolve an Input Loader action there: report it), the straight
+  charge fill (two plain rectangles measured from the frame picture; the game clips its full picture with a mask that
+  scripts cannot add), the HUD cells during Berserk, Black Lace with the inhaler animation (when it was the last Black
+  Lace, the animation may end early at the moment of use, as the item is gone; a dropped Black Lace may now show the
+  inhaler model), the Food button (its icon, its tooltip text "Food and drinks").
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
   (the game sends it before the mod lets the weapon through; not verified). The full HUD (0.2.3) comes back up to
   0.25 s after Berserk starts. Berserk's HUD mode hides every HUD element except health bar, quickslot cells,

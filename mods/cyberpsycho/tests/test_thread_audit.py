@@ -26,6 +26,11 @@ callbacks. These static checks keep it that way:
 - v0.2.7: the Black Lace flash runs in the existing status-effect VFX hook (reads the setting, starts the vanilla
   effect event, posts a new delay callback); the Optical Camo start with partial charge runs from the input listener,
   its drain-to-empty end and lock from the tick; the ability cells' key label is set by the ink controller wraps.
+- v0.2.8: the HUD cells during Berserk and the chooser's Food button are ink controllers / the item list's data view
+  (UI = game thread) and change widgets or their return value only. The Black Lace hooks run in the consumable state
+  machine and a perk prereq listener (possibly workers): they read records, the player's state and a blackboard and
+  do what vanilla does at that place (the animation feature, the item's own action); the container item is set only
+  by the healing state (input listener, tick).
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests
@@ -179,7 +184,10 @@ UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "Qui
                    # v0.2.1: the inventory's gear cell (icon / name of our cells)
                    "InventoryWeaponDisplayController",
                    # v0.2.4: every item display (ink logic controller): the empty-cell icon of our cells
-                   "InventoryItemDisplayController"}
+                   "InventoryItemDisplayController",
+                   # v0.2.8: the HUD hotkey cells (Berserk), the chooser's filter buttons and its item list's data view
+                   "ChargedHotkeyItemConsumableController", "ChargedHotkeyItemGadgetController", "GenericHotkeyController",
+                   "BackpackFilterButtonController", "ItemModeGridView"}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -196,6 +204,16 @@ BERSERK_ITEM_HOOKS = {("PlayerGameplayRestrictions", "IsHotkeyRestricted"), ("De
 # v0.2.1 crosshair during Berserk: vanilla pops the Berserk HUD context from the status-effect event (possibly a
 # worker). The hook only reads the system's flag and skips the pop; the flag is written only from the tick.
 BERSERK_HUD_HOOKS = {("UISystem", "PopGameContext")}
+# v0.2.8 (issue #60): the HUD cells during Berserk (ink controllers, UI thread): widgets and the cell state only.
+BERSERK_CELL_HOOKS = {("HotkeysWidgetController", "HandleBerserkActive"),
+                      ("ChargedHotkeyItemConsumableController", "UpdateCurrentItem"),
+                      ("ChargedHotkeyItemGadgetController", "UpdateCurrentItem"),
+                      ("GenericHotkeyController", "IsAllowedByGameplay")}
+# v0.2.8 (issue #59): Black Lace with the inhaler animation. The consumable state machine (possibly a worker) and the
+# perk prereq's blackboard listener: read records, the player's state and a blackboard; set the animation feature or
+# run the item's own Consume action exactly where vanilla runs UseHealCharge; never touch the mod's state.
+BLACK_LACE_HOOKS = {("ItemActionsHelper", "UseHealCharge"), ("ConsumableTransitions", "ChangeConsumableAnimFeature"),
+                    ("StartedUsingHealingItemOrCyberwarePrereqState", "OnStateUpdate")}
 
 
 # v0.1.8 screen effects: the Overclock effector and the status-effect VFX start (effector / status-effect event,
@@ -230,7 +248,7 @@ class QuickslotThreadTests(unittest.TestCase):
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
                      or (cls, name) in BERSERK_HUD_HOOKS or (cls, name) in BERSERK_ITEM_HOOKS
                      or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or (cls, name) in ARM_HOOKS
-                     or cls in UI_HOOK_CLASSES)
+                     or (cls, name) in BLACK_LACE_HOOKS or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
     def test_os_key_hooks(self):
@@ -262,7 +280,9 @@ class QuickslotThreadTests(unittest.TestCase):
         found = {(cls, name) for f, cls, name in wraps() if f == "InventoryQuickAccess.reds"}
         self.assertEqual({cls for cls, _ in found},
                          {"gameuiInventoryGameController", "InventoryItemModeLogicController", "InventoryDataManagerV2",
-                          "InventoryWeaponDisplayController", "InventoryItemDisplayController"})
+                          "InventoryWeaponDisplayController", "InventoryItemDisplayController",
+                          # v0.2.8 (issue #61): the Food button and the list's filtering
+                          "BackpackFilterButtonController", "ItemModeGridView"})
         # the display hook only reads
         body = wrap_body("InventoryQuickAccess.reds", "InventoryDataManagerV2", "GetEquippedItemIdInArea")
         self.assertIsNone(SHARED_WRITE.search(body))
@@ -279,7 +299,8 @@ class QuickslotThreadTests(unittest.TestCase):
     def test_heal_packages_and_container_from_the_healing_state(self):
         self.assertEqual(callers(r"CyberpsychoApplyHealPackages\("), {"UseByContainer", "RestoreGlp"})
         self.assertEqual(callers(r"CyberpsychoRemoveHealPackages\("), {"UseByContainer", "RestoreGlp"})
-        self.assertEqual(callers(r"containerConsumable"), {"UseByContainer", "CheckContainer"})
+        self.assertEqual(callers(r"containerConsumable"), {"UseByContainer", "CheckContainer", "UseBlackLaceAnimated"})
+        self.assertEqual(callers(r"\.UseBlackLaceAnimated\("), {"Consume"})
         self.assertEqual(callers(r"this\.UseByContainer\("), {"UseItem"})
         self.assertEqual(callers(r"this\.RestoreGlp\("), {"UseByContainer", "CheckContainer", "Tick"})
         self.assertEqual(callers(r"this\.CheckContainer\("), {"Tick"})
@@ -287,6 +308,17 @@ class QuickslotThreadTests(unittest.TestCase):
             body = wrap_body(file, cls, name) if cls else body_of(file, name)
             for bad in ("HealPackages(", "containerConsumable", "RestoreGlp("):
                 self.assertNotIn(bad, body, f"{cls}.{name}")
+
+    def test_black_lace_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "BlackLace.reds"}
+        self.assertEqual(found, BLACK_LACE_HOOKS)
+        text = sources()["BlackLace.reds"]
+        self.assertIsNone(SHARED_WRITE.search(text))
+        for bad in ("SetFact(", "CPLog(", "CPDebug(", "CPToast(", "Settings.Create(", "CPGetSettings(", "GetHealing()",
+                    "GetQuickslots()", "QueueRequest(", "SetVariant(", "DelayCallback", "this.m_"):
+            self.assertNotIn(bad, text, bad)
+        for cls, name in BLACK_LACE_HOOKS:
+            self.assertIn("wrappedMethod(", wrap_body("BlackLace.reds", cls, name), name)
 
     def test_worker_hooks_leave_quickslots_alone(self):
         for file, cls, name, _ in WORKER_HOOKS:
@@ -296,7 +328,14 @@ class QuickslotThreadTests(unittest.TestCase):
 
     def test_berserk_hooks_only_read(self):
         found = {(cls, name) for f, cls, name in wraps() if f == "Berserk.reds"}
-        self.assertEqual(found, READ_ONLY_HOOKS | BERSERK_HUD_HOOKS | BERSERK_ITEM_HOOKS)
+        self.assertEqual(found, READ_ONLY_HOOKS | BERSERK_HUD_HOOKS | BERSERK_ITEM_HOOKS | BERSERK_CELL_HOOKS)
+        for cls, name in BERSERK_CELL_HOOKS:
+            body = wrap_body("Berserk.reds", cls, name)
+            self.assertIn("wrappedMethod(", body)
+            self.assertIsNone(SHARED_WRITE.search(body), name)
+            for bad in ("SetFact(", "Settings.Create(", "QueueRequest(", "GetQuickslots()", "ApplyStatusEffect(",
+                        "RemoveStatusEffect(", "SetBerserkContextPopped("):
+                self.assertNotIn(bad, body, f"{name}: {bad}")
         helpers = [body_of("Berserk.reds", n) for n in ("Lifted", "OnlyBerserk", "GrenadeOnGadgetKey")]
         for cls, name in BERSERK_ITEM_HOOKS:
             body = wrap_body("Berserk.reds", cls, name)

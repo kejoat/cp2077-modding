@@ -1011,13 +1011,77 @@ def camo_key_action(active: bool, since_start: float) -> int:
 
 
 # ---------------------------------------------------------------- v0.2.7
-def charge_bar_width() -> float:
-    """Issue #35: the vanilla HUD charge bar (dpad_hint.inkwidget controllers: startSize 119 x 0, endSize 119 x 116)."""
-    return 119.0
+# v0.2.8 (issue #35): the fill as two rectangles with a straight top edge inside the frame picture itemSlot_fg
+# (new_phone_assets.inkatlas, 123 x 115 px, drawn 123 x 116; frame units = its pixels).
+CHARGE_FRAME = (123.0, 116.0)
+CHARGE_FOOT_TOP = 104.0
+CHARGE_FOOT_LEFT = 16.0
+CHARGE_FILL_RIGHT = 121.0
+CHARGE_FILL_BOTTOM = 113.0
 
 
-def charge_bar_height(fraction: float) -> float:
-    return 116.0 * min(max(fraction, 0.0), 1.0)
+def charge_frame_width() -> float:
+    return CHARGE_FRAME[0]
+
+
+def charge_frame_height() -> float:
+    return CHARGE_FRAME[1]
+
+
+def charge_foot_top() -> float:
+    return CHARGE_FOOT_TOP
+
+
+def charge_foot_left() -> float:
+    return CHARGE_FOOT_LEFT
+
+
+def charge_fill_right() -> float:
+    return CHARGE_FILL_RIGHT
+
+
+def charge_fill_bottom() -> float:
+    return CHARGE_FILL_BOTTOM
+
+
+def charge_fill_top(fraction: float) -> float:
+    """The charge line: y 113 (empty) .. y 2 (full), the frame's inner area."""
+    return 113.0 - 111.0 * min(max(fraction, 0.0), 1.0)
+
+
+def charge_body_left(top: float) -> float:
+    """Inner edge of the 45-degree top-left cut (x = 17 - y), else the 2 px line."""
+    return max(2.0, 17.0 - top)
+
+
+def charge_body_right(top: float) -> float:
+    """Inner edge of the top-right cut (x = 96 + y, exclusive), else the line at x 121."""
+    return min(121.0, 96.0 + top)
+
+
+def charge_fill_rects(fraction: float) -> list:
+    """(left, top, right, bottom) of the shown rectangles, as QuickslotHud.PlaceChargeFill places them."""
+    top = charge_fill_top(fraction)
+    rects = []
+    if top < CHARGE_FOOT_TOP:
+        rects.append((charge_body_left(top), top, charge_body_right(top), CHARGE_FOOT_TOP))
+    start = max(top, CHARGE_FOOT_TOP)
+    if CHARGE_FILL_BOTTOM - start > 0.0:
+        rects.append((CHARGE_FOOT_LEFT, start, CHARGE_FILL_RIGHT, CHARGE_FILL_BOTTOM))
+    return rects
+
+
+def frame_outline(row: int) -> tuple:
+    """Outer edge of itemSlot_fg per pixel row (first opaque x, last opaque x + 1), measured from the 2.51 texture:
+    top-left cut 14 px and top-right cut 24 px at 45 degrees, bottom-left cut from row 105, rounded bottom-right."""
+    if row < 0 or row > 114:
+        return None
+    left, right = 0, 123
+    if row <= 23:
+        left, right = max(0, 14 - row), min(123, 99 + row)
+    bottom_left = {105: 1, 106: 2, 107: 3, 108: 4, 109: 5, 110: 10, 111: 11, 112: 13, 113: 14, 114: 15}
+    bottom_right = {111: 122, 112: 121, 113: 120, 114: 119}
+    return bottom_left.get(row, left), bottom_right.get(row, right)
 
 
 def charge_bar_shown(assigned: bool, fraction: float) -> bool:
@@ -1122,3 +1186,45 @@ GAME_KEYS = {
 def game_key_use(enum_name: str) -> str:
     """Issue #38: what the game's default keyboard bindings (2.51) use a key for ("" = nothing)."""
     return GAME_KEYS.get(enum_name, "")
+
+
+# ---------------------------------------------------------------- v0.2.8
+def own_key_rebind(shown: bool, last_key: int, key: int) -> bool:
+    """Issue #38: a changed own key unbinds the label first, so the display looks the binding up anew."""
+    return shown and last_key != key
+
+
+FOOD_FILTER = 40          # the chooser's own filter value (ItemFilterCategory ends at 15)
+CONSUMABLES_FILTER = 3
+
+
+def food_filter() -> int:
+    return FOOD_FILTER
+
+
+def chooser_filter_keeps(filter_value: int, consumable: bool, food: bool) -> int:
+    """Issue #61: 1 keep, 0 drop, -1 the game decides. Food: food and drinks; Consumables: the rest."""
+    if filter_value == FOOD_FILTER:
+        return 1 if food else 0
+    if filter_value == CONSUMABLES_FILTER:
+        return 1 if consumable and not food else 0
+    return -1
+
+
+def food_filter_index(filters: list) -> int:
+    """Right after Consumables, else right after All items, else first."""
+    if CONSUMABLES_FILTER in filters:
+        return filters.index(CONSUMABLES_FILTER) + 1
+    if ALL_ITEMS_FILTER in filters:
+        return filters.index(ALL_ITEMS_FILTER) + 1
+    return 0
+
+
+def black_lace_animated(option: bool, is_black_lace: bool, healing_possible: bool, busy: bool) -> bool:
+    """Issue #59: the MaxDoc's hand animation for Black Lace, else used directly as before."""
+    return option and is_black_lace and healing_possible and not busy
+
+
+def inhaler_anim_scale(in_combat: bool, faster_healing_perk: bool) -> float:
+    """ConsumableTransitions.ChangeConsumableAnimFeature, Con_Inhaler case (2.51)."""
+    return 1.5 if in_combat and faster_healing_perk else 1.15

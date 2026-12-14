@@ -848,7 +848,7 @@ public class CPQuickslotState {
         ok = this.ThrowGrenade(player, s, index, now);
         break;
       case CPQsKind.Consumable:
-        ok = this.Consume(player, s, index);
+        ok = this.Consume(player, sys, s, index, now);
         break;
       case CPQsKind.Ability:
         ok = this.UseAbility(player, s, index, now);
@@ -869,7 +869,7 @@ public class CPQuickslotState {
     this.RefreshHud(player, sys);
   }
 
-  private func Consume(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32) -> Bool {
+  private func Consume(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, s: ref<CPSettings>, index: Int32, now: Float) -> Bool {
     let item: ItemID = this.m_item[index];
     let game: GameInstance = player.GetGame();
     if !ItemID.IsValid(item) || GameInstance.GetTransactionSystem(game).GetItemQuantity(player, item) <= 0 {
@@ -878,6 +878,12 @@ public class CPQuickslotState {
     }
     if !CPQuickslots.CanUseItemNow(player) {
       return false;
+    }
+    // v0.2.8 (issue #59): Black Lace with the MaxDoc's hand animation when
+    // the option is on and the game would allow a healing use now.
+    if CPBlackLace.IsBlackLace(item) && sys.GetHealing().UseBlackLaceAnimated(player, s, item, now) {
+      this.m_useNote = " (Black Lace, inhaler animation)";
+      return true;
     }
     let action: wref<ObjectAction_Record> = CPQuickslots.ConsumeAction(item);
     if !IsDefined(action) {

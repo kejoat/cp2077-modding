@@ -563,9 +563,13 @@ private func CyberpsychoUpdateSlotItems(slot: Int32) {
   this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Grenades);
   this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Consumables);
   this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Cyberware);
+  // v0.2.8 (issue #61): food and drinks get their own button (CPLogic
+  // .FoodFilter); Consumables keeps the rest of the backpack's consumables.
+  this.m_itemGridDataView.cyberpsychoFoodSplit = true;
   this.UpdateAvailableItemsGrid(items);
   this.m_filterManager.GetSortedFiltersList();
   this.m_filterManager.InsertFilter(0, ItemFilterCategory.AllItems);
+  this.CyberpsychoFoodButton(items);
   let current: ItemFilterCategory = this.m_itemGridDataView.GetFilterType();
   let filter: ItemFilterCategory = IntEnum<ItemFilterCategory>(CPLogic.ChooserFilter(EnumInt(current),
     this.m_filterManager.Contains(current)));
@@ -578,13 +582,100 @@ private func CyberpsychoUpdateSlotItems(slot: Int32) {
   this.m_itemGridDataView.SetFilterTypeAndSortMode(filter, this.m_itemGridDataView.GetSortMode());
   CPDebug(CPGetSettings(game), "quick access: chooser for slot " + IntToString(slot + 1) + " lists "
     + IntToString(ArraySize(items)) + " items, " + IntToString(this.m_filterManager.GetFiltersListSize())
-    + " filters, active " + ToString(filter));
+    + " filters, active " + IntToString(EnumInt(filter)));
+}
+
+// ---------------------------------------------------------------- v0.2.8: Food button (issue #61)
+// The game (2.51) has no food filter: ItemFilterCategory knows no food, and
+// the backpack lists food, drinks, boosters, Black Lace and healing items
+// under Consumables (tag "Consumable", icon UIIcon.Filter_Consumables, the
+// map-pin pill). Our chooser adds a button with its own value
+// (CPLogic.FoodFilter, outside the game's range, so no game list ever shows
+// it) for food and drinks (item type Con_Edible), with the map-pin burger
+// (UIIcon.CyberpsychoFilterFood, icons.yaml) and the tooltip "Food and
+// drinks". Consumables then keeps the rest, as the backpack sorts it:
+// healing items, boosters and Black Lace. Cyberware items stay under
+// Cyberware. The list's data view marks itself (cyberpsychoFoodSplit) so
+// that only our chooser's filtering changes; the game's own choosers clear
+// the mark.
+@addField(ItemModeGridView)
+public let cyberpsychoFoodSplit: Bool;
+
+@addMethod(ItemCategoryFliterManager)
+public final func CyberpsychoRemoveFilter(filter: ItemFilterCategory) {
+  ArrayRemove(this.m_filters, filter);
+}
+
+@addMethod(InventoryItemModeLogicController)
+private func CyberpsychoFoodButton(items: array<InventoryItemData>) {
+  let food: Bool = false;
+  let other: Bool = false;
+  for data in items {
+    let id: ItemID = InventoryItemData.GetID(data);
+    let gameData: wref<gameItemData> = InventoryItemData.GetGameItemData(data);
+    let isFood: Bool = Equals(RPGManager.GetItemType(id), gamedataItemType.Con_Edible);
+    if isFood {
+      food = true;
+    } else {
+      if IsDefined(gameData) && gameData.HasTag(n"Consumable") {
+        other = true;
+      }
+    }
+  }
+  if !food {
+    return;
+  }
+  if !other {
+    this.m_filterManager.CyberpsychoRemoveFilter(ItemFilterCategory.Consumables);
+  }
+  let at: Int32 = CPLogic.FoodFilterIndex(this.m_filterManager.GetIntFiltersList());
+  this.m_filterManager.InsertFilter(at, IntEnum<ItemFilterCategory>(CPLogic.FoodFilter()));
+}
+
+@wrapMethod(ItemModeGridView)
+public func FilterItem(data: ref<IScriptable>) -> Bool {
+  if this.cyberpsychoFoodSplit {
+    let wrapped: ref<WrappedInventoryItemData> = data as WrappedInventoryItemData;
+    if IsDefined(wrapped) {
+      let id: ItemID = InventoryItemData.GetID(wrapped.ItemData);
+      if ItemID.IsValid(id) {
+        let gameData: wref<gameItemData> = InventoryItemData.GetGameItemData(wrapped.ItemData);
+        let consumable: Bool = IsDefined(gameData) && gameData.HasTag(n"Consumable");
+        let food: Bool = Equals(RPGManager.GetItemType(id), gamedataItemType.Con_Edible);
+        let keep: Int32 = CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food);
+        if keep >= 0 {
+          return keep == 1;
+        }
+      }
+    }
+  }
+  return wrappedMethod(data);
+}
+
+@wrapMethod(BackpackFilterButtonController)
+public final func Setup(filterType: ItemFilterCategory) {
+  if EnumInt(filterType) != CPLogic.FoodFilter() {
+    wrappedMethod(filterType);
+    return;
+  }
+  this.m_filterType = filterType;
+  InkImageUtils.RequestSetImage(this, this.m_icon, "UIIcon.CyberpsychoFilterFood");
+}
+
+@wrapMethod(BackpackFilterButtonController)
+public final func GetLabelKey() -> CName {
+  if EnumInt(this.m_filterType) == CPLogic.FoodFilter() {
+    return n"Food and drinks";
+  }
+  return wrappedMethod();
 }
 
 @wrapMethod(InventoryItemModeLogicController)
 private final func UpdateAvailableHotykeyItems(hotkey: EHotkey, opt itemsToSkip: array<ItemID>) {
   let slot: Int32 = Equals(hotkey, EHotkey.RB) ? this.CyberpsychoChooserSlot() : -1;
   if slot < 0 {
+    // v0.2.8: the game's own chooser filters as the game does.
+    this.m_itemGridDataView.cyberpsychoFoodSplit = false;
     wrappedMethod(hotkey, itemsToSkip);
     return;
   }

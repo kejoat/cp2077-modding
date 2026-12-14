@@ -1781,3 +1781,111 @@ input listener, the drain end and the lock from the tick. The key label is set i
   nothing over the legs or the meters; check the right screen edge at the circulatory row. Inventory and ripperdoc.
 - Berserk with the two options on: healing key and grenade key work, quickslot healing and grenades work; Optical
   Camo and the launcher stay blocked. Options off: blocked as in the game.
+
+## Implementation notes (v0.2.8): owner test of 0.2.7 (issues #35, #38, #59, #60, #61)
+
+Sources: the owner's 0.2.7 report, log and screenshot, the 2.51 scripts (redscript 0.5.32 decompile),
+`dpad_hint.inkwidget`, `buttonhints.inkwidget`, `dpad_style.inkstyle`, `new_phone_assets.inkatlas` / `.xbm`,
+`mappin_icons.inkatlas` / `.xbm`, `base_inhaler_item.ent` / `.app` (WolvenKit CLI unbundle / serialize / export), REDmod
+tweaks (`items/consumables/{schema,inhalers,longlasting}.tweak`, `object_actions/item_actions.tweak`,
+`new_perks/body_new_perks.tweak`, `prereqs/rpg_prereqs.tweak`, `ui/icons/filters.tweak`).
+
+### Own ability keys: bound to the own action (`OsKey.reds`, issue #38)
+
+0.2.7 wrote the own key into the keyboard label (widget `E`) with `SetInputKey`; the owner still saw E. In the file
+that display has `inputActionName` IconicCyberware, while the display of `ButtonHintListItem` (`buttonhints.inkwidget`)
+that the mod's quickslot key icons use has `None`, and those icons show their key. So an `inkInputDisplayController`
+bound to an action draws that action's key and ignores `SetInputKey`. The label is now bound to the own Input Loader
+action (`SetInputAction(n"CyberpsychoOverclock")` / `n"CyberpsychoBerserk"`), like every vanilla HUD label
+(`GenericHotkeyController.InitializeButtonHint`: `SetInputAction(n"UseCombatGadget")` etc.). The game then resolves the
+key bound to that action (mapping `CyberpsychoOverclock_Button`, `overridableUI` = the Mod Settings field) and keeps it
+across its own HUD updates and input-device switches. A changed key unbinds the label first (`CPLogic.OwnKeyRebind`).
+Back on the ability key: `SetInputAction(n"IconicCyberware")`. Gamepad: the LB + RB hint stays (the own keys are
+keyboard keys). Assumed, not seen: the display resolves an Input Loader action like a vanilla one.
+
+### Straight charge fill (`QuickslotHud.reds`, `Logic.reds`, issue #35)
+
+The frame picture `itemSlot_fg` (123 x 115 px, drawn 123 x 116) measured from the exported texture: a 2 px line;
+inside it x 2 .. 120, y 2 .. 112; top-left corner cut at 45 degrees (inner edge x = 17 - y, outer 14 - y), top-right
+(inner edge x = 96 + y exclusive, outer 99 + y), bottom-left cut from y 104 plus a small tab under y 108, rounded
+bottom-right (rows 110 to 114). `itemSlot_bg` (120 x 112) is a solid silhouette of the same shape. Options weighed:
+clipping a full-size picture needs a mask (`inkMaskEffect`, Codeware only from scripts; `inkScrollArea
+.SetUseInternalMask` exists but whether it clips in the HUD and how its content is placed cannot be checked offline),
+so the fill is two `inkRectangle`s in a canvas laid over the frame like the frame pictures: the body from the charge
+line (y = 113 - 111 x charge) down to y 104, from `max(2, 17 - top)` to `min(121, 96 + top)` (as wide as the frame at
+the charge line, so its top corners stay inside the cut corners), and the foot y 104 .. 113 from x 16. The tests
+check every charge in steps of 0.001 against the measured outline (`frame_outline`). Same tint binding
+(`DpadDefault.hoverBackgroundColor`) and opacity (0.2 / 0.12) as the vanilla bar, on the canvas.
+
+### HUD cells during Berserk (`Berserk.reds`, `Settings.reds`, issue #60)
+
+Two vanilla mechanisms hide them: `HotkeysWidgetController.HandleBerserkActive` (UIGameData.BerserkActive; on attach
+from the BerserkBuff tag) hides car, radio, healing and grenade cells and, when Berserk ends, shows car and radio and
+sends `UI_Hotkeys.ModifiedHotkey` DPAD_UP / RB; `ChargedHotkeyItemConsumableController` /
+`ChargedHotkeyItemGadgetController.UpdateCurrentItem` show their root only while `!IsBerserkActive()`. With "Keep the
+HUD cells" (default on) both are followed by the opposite step (car and radio visible, hotkey refresh sent, the item
+cells shown by the vanilla rule minus Berserk). The cell look: `GenericHotkeyController.ResolveState` -> "Unavailable"
+while `IsAllowedByGameplay` finds an effect with the hotkey's restriction tags (it reads the tags directly, not
+`IsHotkeyRestricted`), and the charged cells also while below one charge. `dpad_style.inkstyle` Unavailable:
+borderColor MainColors.MildRed, hoverBackgroundColor (the charge fill) MainColors.Red; Default: Blue; Active*:
+ActiveBlue. The owner's red fill on our cells during Berserk is this state (`CPLogic.SlotState` 2: the item is blocked,
+`canAct` false), the same the vanilla cells use; no Berserk colour theme. `IsAllowedByGameplay` is wrapped to also
+answer yes while `CPBerserkItems.Lifted` lifts that hotkey, so with the allow options on the vanilla cells look usable.
+
+### Black Lace with the inhaler animation (`BlackLace.reds`, `Healing.reds`, `blacklace.yaml`, issue #59)
+
+Vanilla MaxDoc path: `RequestConsumable` draws `GetActiveConsumable()` (container item, else the healing hotkey's)
+into WeaponLeft; a Consumable-category item there adds the `Consumable` state machine; `ConsumableStartupEvents`
+takes the container item (sets `consumableBeingUsed`), `ChangeConsumableAnimFeature` sets `consumableType` by item
+type (Injector 0, Inhaler 1; scale 1.15, 1.5 in combat with Tech_Left_Perk_2_3), bumps
+`PlayerPerkData.StartedUsingHealingItemOrCyberware` (prereq of Body_Central_Perk_1_4, a mitigation buff);
+`ConsumableUseEvents` calls `ItemActionsHelper.UseHealCharge` at `castPoint` (only caller) and unequips at
+`removePoint`; the use ends after `cycleDuration` or at once (`forceExit`) when the item is gone. Black Lace
+(`Items.BlackLaceV0/V1`, Con_LongLasting): placement WeaponLeft and equip area Consumable from the schema,
+`appearanceName "drug_1"`, but `entityName ""`, schema timings 0.5 / 0.9 / 0.9, no UseHealCharge action (its use is
+`Consume`, removeAfterUse). `base_inhaler_item.ent` lists the appearance `drug_1`. Implementation: TweakXL gives both
+records `entityName base_inhaler_item` and the MaxDoc timings (0.30 / 0.75 / 0.75; read only by the consumable state
+machine; Consume removes after use, so `removePoint` does not delay the backpack use); the quickslot's Consume path
+calls `CPHealing.UseBlackLaceAnimated` (container item + RequestConsumable, no heal packages, no pool override, no
+hotkey change) when the option is on and `CanUseHealingNow` (else directly as before); wraps: `UseHealCharge` runs
+`ConsumeItem` for a Black Lace without a UseHealCharge action, `ChangeConsumableAnimFeature` sets the inhaler type and
+scale after vanilla, `StartedUsingHealingItemOrCyberwarePrereqState.OnStateUpdate` is skipped while
+`consumableBeingUsed` is a Black Lace. If the game does not take the container item within 2 s, the tick clears it and
+uses the Black Lace directly; 3 s after the start a "being used" mark that a cut-short use left behind is cleared.
+Known: the last Black Lace ends the animation at the cast point (`!hasConsumable` -> forceExit); a dropped Black Lace
+may show the inhaler model (entityName) [not seen].
+
+### Food button (`InventoryQuickAccess.reds`, `icons.yaml`, issue #61)
+
+2.51 has no food filter: `ItemFilterCategory` (0 .. 15) has none, the backpack lists food, drinks, boosters, Black Lace
+and healing items under Consumables (tag Consumable, `UIIcon.Filter_Consumables` = `mappin_icons` "medicine", a pill),
+and `ui/icons/filters.tweak` has no food icon. The chooser adds value 40 (`CPLogic.FoodFilter`, outside the enum
+range, so no game list produces it) right after Consumables (`FoodFilterIndex`) when food is in the list; Consumables
+is removed when only food is. `ItemModeGridView.FilterItem` (while the list's `cyberpsychoFoodSplit` mark is set by
+our chooser; the game's chooser clears it) keeps Con_Edible for Food and the other Consumable-tagged items for
+Consumables (`ChooserFilterKeeps`). `BackpackFilterButtonController.Setup` requests `UIIcon.CyberpsychoFilterFood`
+(`mappin_icons` "loot_consumable", the burger, the same atlas and style as the filter icons) instead of the game's
+icon; `GetLabelKey` returns the plain text "Food and drinks" (no vanilla key for food found). Not used:
+`food_vendor` (sushi), `drink` / `bar` (a glass).
+
+### Threads (v0.2.8)
+
+New hooks: the HUD cells (`HandleBerserkActive`, two `UpdateCurrentItem`, `IsAllowedByGameplay`) and the chooser
+(`FilterItem`, filter button `Setup` / `GetLabelKey`) are ink controllers / the list's data view (UI thread), widgets
+and return values only. The Black Lace hooks run in the consumable state machine and a prereq's blackboard listener
+(possibly workers): they read and do what vanilla does at that place; the container item is set only by the healing
+state (input listener, tick).
+
+### In-game test checklist (v0.2.8)
+
+- Overclock key T, Berserk key U, both removed from E: their cells show T and U on keyboard; switch to a gamepad and
+  back: still T and U. Change a key in Mod Settings: the label follows. Options off: E again. Sandevistan: E.
+- Use a grenade / MaxDoc / Optical Camo from a slot: the fill rises with a straight top, near the top it narrows
+  with the frame's corners and never pokes out of the frame.
+- Berserk (options at their defaults): healing, grenade, car and radio cells stay; healing and grenade cells red.
+  "Allow healing items" / "Allow grenades" on: those cells normal (cyan) and usable. "Keep the HUD cells" off: hidden.
+- Black Lace from a slot: V raises the Black Lace inhaler with the MaxDoc animation, the effect and the flash come at
+  the inhale, one Black Lace is used, the MaxDoc cell and its charges do not change. During Berserk (healing not
+  allowed): used at once. Option off: at once.
+- Quickslot chooser with food, drinks, healing items, boosters: buttons All, Consumables (pill), Food (burger),
+  Grenades, Cyberware; Food lists food and drinks only, Consumables no food or drinks; tooltip "Food and drinks".

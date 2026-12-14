@@ -10,3 +10,12 @@ UIIcon.CyberpsychoQuickslotFood:
   $type: UIIcon
   atlasResourcePath: base\gameplay\gui\fullscreen\inventory\shadow_icons.inkatlas
   atlasPartName: consumable
+
+# v0.2.8 (issue #61): icon of the quickslot chooser's Food button. The game's
+# filter buttons use parts of the map-pin atlas (Consumables: "medicine", a
+# pill); 2.51 has no food filter, so this record points at the same atlas's
+# burger ("loot_consumable"). New record only.
+UIIcon.CyberpsychoFilterFood:
+  $type: UIIcon
+  atlasResourcePath: base\gameplay\gui\common\icons\mappin_icons.inkatlas
+  atlasPartName: loot_consumable

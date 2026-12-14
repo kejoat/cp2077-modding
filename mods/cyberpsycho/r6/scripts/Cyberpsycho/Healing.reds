@@ -129,6 +129,12 @@ public class CPHealing {
   private let m_containerAt: Float;
   private let m_poolOverride: Bool;
   private let m_poolKind: Int32;
+  // v0.2.8 (issue #59): the container item is a Black Lace (used directly if
+  // the game does not take it), and the watch that clears its "being used"
+  // mark if the use was cut short before the cast point.
+  private let m_containerBlackLace: Bool;
+  private let m_blackLaceWatch: Bool;
+  private let m_blackLaceAt: Float;
 
   // ------------------------------------------------------------ charges
   public func Load(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
@@ -150,6 +156,8 @@ public class CPHealing {
     this.m_restorePending = false;
     this.m_glpPending = false;
     this.m_containerPending = false;
+    this.m_containerBlackLace = false;
+    this.m_blackLaceWatch = false;
     this.m_poolOverride = false;
     this.RemoveRegenMod(player);
     this.m_regenSnapshot = 0.0;
@@ -209,6 +217,9 @@ public class CPHealing {
     this.UpdateRegenTopUp(player, s, now);
     if this.m_containerPending {
       this.CheckContainer(player, s, now);
+    }
+    if this.m_blackLaceWatch {
+      this.CheckBlackLaceMark(player, now);
     }
     let regen: Bool = (this.m_restorePending || this.m_glpPending)
       && StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"InjectorBuff");
@@ -361,6 +372,7 @@ public class CPHealing {
     this.m_containerPending = true;
     this.m_containerItem = item;
     this.m_containerAt = now;
+    this.m_containerBlackLace = false;
     let request: ref<EquipmentSystemWeaponManipulationRequest> = new EquipmentSystemWeaponManipulationRequest();
     request.owner = player;
     request.requestType = EquipmentManipulationAction.RequestConsumable;
@@ -368,6 +380,51 @@ public class CPHealing {
     CPDebug(s, "quickslot: requested " + CPHeal.KindName(kind) + " (container path, heal packages "
       + IntToString(plan) + ")");
     return true;
+  }
+
+  // v0.2.8 (issue #59): Black Lace with the MaxDoc's hand animation, through
+  // the same container path (BlackLace.reds explains the hooks). Nothing of
+  // the healing hotkey is lent or changed. False: not possible now (the
+  // caller then uses it directly).
+  public func UseBlackLaceAnimated(player: ref<PlayerPuppet>, s: ref<CPSettings>, item: ItemID, now: Float) -> Bool {
+    let bb: ref<IBlackboard> = CPHealing.QuickSlotsBlackboard(player.GetGame());
+    let busy: Bool = this.m_containerPending || this.m_glpPending || this.m_restorePending;
+    if !IsDefined(bb) || !CPLogic.BlackLaceAnimated(s.quickslotBlackLaceAnimation, CPBlackLace.IsBlackLace(item),
+      CPHealing.CanUseHealingNow(player), busy) {
+      return false;
+    }
+    bb.SetVariant(GetAllBlackboardDefs().UI_QuickSlotsData.containerConsumable, ToVariant(item));
+    this.m_containerPending = true;
+    this.m_containerItem = item;
+    this.m_containerAt = now;
+    this.m_containerBlackLace = true;
+    this.m_blackLaceWatch = true;
+    this.m_blackLaceAt = now;
+    let request: ref<EquipmentSystemWeaponManipulationRequest> = new EquipmentSystemWeaponManipulationRequest();
+    request.owner = player;
+    request.requestType = EquipmentManipulationAction.RequestConsumable;
+    EquipmentSystem.GetInstance(player).QueueRequest(request);
+    CPDebug(s, "quickslot: requested Black Lace with the inhaler animation (container path)");
+    return true;
+  }
+
+  // From the tick, a few seconds after an animated Black Lace: if the use
+  // ended before the cast point (the Consume action clears the mark), the
+  // "being used" mark of the consumable state machine is cleared, so it
+  // does not block dropping Black Lace or hide the perk trigger later.
+  private func CheckBlackLaceMark(player: ref<PlayerPuppet>, now: Float) {
+    if now - this.m_blackLaceAt < 3.0 {
+      return;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if IsDefined(psm) && psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Consumable) != 0 {
+      return;
+    }
+    this.m_blackLaceWatch = false;
+    let bb: ref<IBlackboard> = CPHealing.QuickSlotsBlackboard(player.GetGame());
+    if IsDefined(bb) && CPBlackLace.InUse(player.GetGame()) {
+      bb.SetVariant(GetAllBlackboardDefs().UI_QuickSlotsData.consumableBeingUsed, ToVariant(ItemID.None()));
+    }
   }
 
   // The 0.1.7 to 0.1.9 way (Blood Pump, or the fallback option): the heal
@@ -419,6 +476,7 @@ public class CPHealing {
     let stillSet: Bool = ItemID.IsValid(current) && current == this.m_containerItem;
     if !stillSet {
       this.m_containerPending = false;
+      this.m_containerBlackLace = false;
       return;
     }
     if CPLogic.ContainerStale(stillSet, now, this.m_containerAt, 2.0) {
@@ -426,6 +484,16 @@ public class CPHealing {
       this.m_containerPending = false;
       if this.m_glpPending {
         this.RestoreGlp(player, s);
+      }
+      if this.m_containerBlackLace {
+        // v0.2.8: the press is not lost: used directly, as without the option.
+        this.m_containerBlackLace = false;
+        this.m_blackLaceWatch = false;
+        if GameInstance.GetTransactionSystem(player.GetGame()).GetItemQuantity(player, this.m_containerItem) > 0 {
+          ItemActionsHelper.ConsumeItem(player, this.m_containerItem, true);
+        }
+        CPDebug(s, "quickslot: the game did not start the Black Lace animation, used directly");
+        return;
       }
       CPDebug(s, "quickslot: healing was not started by the game, container cleared");
     }
@@ -560,6 +628,8 @@ public class CPHealing {
   public func Shutdown(player: ref<PlayerPuppet>) {
     this.m_glpPending = false;
     this.m_containerPending = false;
+    this.m_containerBlackLace = false;
+    this.m_blackLaceWatch = false;
     this.m_poolOverride = false;
     this.RemoveRegenMod(player);
     ArrayClear(this.m_regenEffectors);

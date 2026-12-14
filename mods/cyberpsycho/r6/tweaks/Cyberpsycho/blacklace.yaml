@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# v0.2.8 (issue #59): Black Lace can be held in the hand like a MaxDoc.
+# The game's Black Lace records (2.51, items/consumables/longlasting.tweak)
+# already name the inhaler appearance "drug_1" and the left-hand placement
+# slot, but have no entity to hold (entityName "") and the schema's default
+# timings (castPoint 0.5, removePoint 0.9, cycleDuration 0.9). These flats
+# give them the MaxDoc's inhaler entity (base_inhaler_item, which has the
+# appearance drug_1) and the MaxDoc's timings (items/consumables/inhalers.tweak).
+# Only the consumable state machine reads the timings, and only a Black Lace
+# that the mod's quickslot draws into the hand reaches it (option "Black Lace
+# with the inhaler animation"); backpack and loot use Black Lace directly.
+# Effects, duration, price and count are unchanged.
+Items.BlackLaceV0:
+  entityName: base_inhaler_item
+  castPoint: 0.3
+  removePoint: 0.75
+  cycleDuration: 0.75
+
+Items.BlackLaceV1:
+  entityName: base_inhaler_item
+  castPoint: 0.3
+  removePoint: 0.75
+  cycleDuration: 0.75

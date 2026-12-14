@@ -1856,10 +1856,15 @@ class QuickAccess(unittest.TestCase):
                                  ("gameuiInventoryGameController", "GetCategoryHeader"),
                                  # v0.2.4: the empty-cell icon of our cells
                                  ("InventoryItemDisplayController", "UpdateIcon"),
-                                 ("InventoryItemDisplayController", "NewUpdateIcon")})
+                                 ("InventoryItemDisplayController", "NewUpdateIcon"),
+                                 # v0.2.8 (issue #61): the chooser's Food button and its filtering
+                                 ("ItemModeGridView", "FilterItem"),
+                                 ("BackpackFilterButtonController", "Setup"),
+                                 ("BackpackFilterButtonController", "GetLabelKey")})
         # every hook falls back to vanilla for the game's cells
         for name in ("GetEquippedItemIdInArea", "UpdateAvailableHotykeyItems", "EquipItem",
-                     "OnItemChooserUnequipItem", "OnEquipmentClick", "IsLeftWeapon", "GetSlotName", "GetCategoryHeader"):
+                     "OnItemChooserUnequipItem", "OnEquipmentClick", "IsLeftWeapon", "GetSlotName", "GetCategoryHeader",
+                     "FilterItem", "Setup", "GetLabelKey"):
             body = text[text.index(f"func {name}("):]
             body = body[:body.index("\n}\n")]
             self.assertIn("wrappedMethod(", body, name)
@@ -2607,7 +2612,8 @@ class Keys024(unittest.TestCase):
         hide = os_key[os_key.index("private func CyberpsychoHideRemoved() {"):]
         hide = hide[:hide.index("\n}\n")]
         self.assertIn("CPLogic.AbilityCellShown(removed, CPLogic.KeyAssigned(key))", hide)
-        self.assertIn("CPQsKeyIcon.Set(display, key);", hide)
+        # v0.2.8 (issue #38): the label is bound to the own action (SetInputKey is ignored by a bound display)
+        self.assertIn("display.SetInputAction(action);", hide)
         system = read_script("System.reds")
         self.assertIn("let state: Int32 = CPOsKey.CellState(s);", system)
         # order on the HUD: Sandevistan moves in front of the Cyberdeck (Overclock) cell, Berserk follows
@@ -2847,11 +2853,6 @@ class Fixes027(unittest.TestCase):
     Black Lace flash, the own ability keys' labels."""
 
     def test_charge_bar_values(self):
-        self.assertEqual(R.charge_bar_width(), 119.0)
-        self.assertEqual(R.charge_bar_height(1.0), 116.0)
-        self.assertEqual(R.charge_bar_height(0.5), 58.0)
-        self.assertEqual(R.charge_bar_height(-1.0), 0.0)
-        self.assertEqual(R.charge_bar_height(2.0), 116.0)
         self.assertTrue(R.charge_bar_shown(True, 0.5))
         self.assertFalse(R.charge_bar_shown(True, 1.0))
         self.assertFalse(R.charge_bar_shown(False, 0.5))
@@ -2861,26 +2862,26 @@ class Fixes027(unittest.TestCase):
     def test_charge_bar_is_the_vanilla_one(self):
         hud = read_script("QuickslotHud.reds")
         build = body_of(hud, "private func BuildChargeBar(")
-        # the vanilla chargebarSize canvas inside the frame flex
+        # v0.2.8: a canvas laid over the frame like the frame pictures (frame size, centred in the frame flex)
         for line in ("let bar: ref<inkCanvas> = new inkCanvas();", "bar.SetAnchor(inkEAnchor.Centered);",
                      "bar.SetAnchorPoint(Vector2(0.5, 0.5));", "bar.SetHAlign(inkEHorizontalAlign.Center);",
-                     "bar.SetVAlign(inkEVerticalAlign.Bottom);", "bar.SetRenderTransformPivot(Vector2(0.5, 1.0));",
+                     "bar.SetVAlign(inkEVerticalAlign.Center);",
+                     "bar.SetSize(Vector2(CPLogic.ChargeFrameWidth(), CPLogic.ChargeFrameHeight()));",
                      "bar.Reparent(frame);"):
             self.assertIn(line, build)
-        # the vanilla chargebarOpacity image inside it
-        for line in ('fill.SetTexturePart(n"itemSlot_bg");', "fill.SetAnchor(inkEAnchor.BottomCenter);",
-                     "fill.SetAnchorPoint(Vector2(0.5, 1.0));",
-                     'fill.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");', "fill.Reparent(bar);"):
-            self.assertIn(line, build)
-        self.assertNotIn("SetMargin", build)
-        self.assertNotIn("charge: ref<inkRectangle>", hud)
+        # no stretched picture any more (issue #35: squashed cut corners)
+        self.assertNotIn("itemSlot_bg", build)
+        rect = body_of(hud, "private func ChargeRect(")
+        for line in ("let rect: ref<inkRectangle> = new inkRectangle();", "rect.SetAnchor(inkEAnchor.TopLeft);",
+                     'rect.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");', "rect.Reparent(bar);"):
+            self.assertIn(line, rect)
         # drawn on top, after the item display (vanilla order: chargebarSize is the frame's last child)
         cell = body_of(hud, "private func BuildCell(")
         self.assertLess(cell.index("this.SpawnItemDisplay(frame, cell);"), cell.index("this.BuildChargeBar(frame, cell);"))
         slot = body_of(hud, "public func SetSlot(")
         self.assertIn("CPLogic.ChargeBarShown(v.assigned, v.fraction)", slot)
-        self.assertIn("cell.charge.SetSize(size);", slot)
-        self.assertIn("cell.chargeFill.SetSize(size);", slot)
+        self.assertIn("this.PlaceChargeFill(cell, v.fraction);", slot)
+        self.assertIn("cell.charge.SetOpacity(v.barOpacity);", slot)
         self.assertNotIn("108.0", hud)
 
     def test_camo_sande_action(self):
@@ -3061,8 +3062,187 @@ class Fixes027(unittest.TestCase):
         self.assertEqual(flash["ModSettings.category"], "Screen effects")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.7 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.7", log)
         self.assertLess(log.index("## 0.2.7"), log.index("## 0.2.6"))
+
+
+class Fixes028(unittest.TestCase):
+    """v0.2.8: owner test of 0.2.7 (issues #35, #38, #59, #60, #61): the straight charge fill, the own key labels
+    bound to the own actions, Black Lace with the inhaler animation, the HUD cells during Berserk, the Food button."""
+
+    def test_charge_fill_geometry(self):
+        self.assertEqual(R.charge_fill_top(0.0), 113.0)
+        self.assertEqual(R.charge_fill_top(1.0), 2.0)
+        self.assertEqual(R.charge_fill_top(-1.0), 113.0)
+        self.assertEqual(R.charge_fill_top(2.0), 2.0)
+        self.assertEqual(R.charge_body_left(50.0), 2.0)
+        self.assertEqual(R.charge_body_left(5.0), 12.0)
+        self.assertEqual(R.charge_body_right(50.0), 121.0)
+        self.assertEqual(R.charge_body_right(5.0), 101.0)
+        self.assertEqual(R.charge_fill_rects(0.0), [])
+        # never past the frame's outer edge or its cut corners, at any charge, and straight on top
+        for i in range(0, 1001):
+            f = i / 1000.0
+            rects = R.charge_fill_rects(f)
+            if f >= 0.01:
+                self.assertTrue(rects, f)
+            tops = [r[1] for r in rects]
+            if tops:
+                self.assertEqual(min(tops), R.charge_fill_top(f))
+            for (left, top, right, bottom) in rects:
+                self.assertLess(top, bottom)
+                self.assertLess(left, right)
+                row = int(top)
+                while row < bottom:
+                    outline = R.frame_outline(row)
+                    self.assertIsNotNone(outline, (f, row))
+                    self.assertGreaterEqual(left, outline[0], (f, row))
+                    self.assertLessEqual(right, outline[1], (f, row))
+                    row += 1
+            # the two rectangles never overlap (the opacity would add up)
+            if len(rects) == 2:
+                self.assertLessEqual(rects[0][3], rects[1][1])
+        # the reference matches the script
+        logic = read_script("Logic.reds")
+        for frag in ("return 113.0 - 111.0 * ClampF(fraction, 0.0, 1.0);", "return MaxF(2.0, 17.0 - top);",
+                     "return MinF(121.0, 96.0 + top);"):
+            self.assertIn(frag, logic)
+        self.assertIn("return 104.0;", body_of(logic, "public static func ChargeFootTop("))
+        self.assertIn("return 16.0;", body_of(logic, "public static func ChargeFootLeft("))
+        self.assertIn("return 121.0;", body_of(logic, "public static func ChargeFillRight("))
+        self.assertIn("return 113.0;", body_of(logic, "public static func ChargeFillBottom("))
+        place = body_of(read_script("QuickslotHud.reds"), "private func PlaceChargeFill(")
+        for frag in ("let showBody: Bool = top < footTop;", "CPLogic.ChargeBodyLeft(top)", "CPLogic.ChargeBodyRight(top) - left",
+                     "let start: Float = MaxF(top, footTop);", "CPLogic.ChargeFillBottom() - start"):
+            self.assertIn(frag, place)
+
+    def test_own_key_bound_to_own_action(self):
+        self.assertFalse(R.own_key_rebind(False, 0, 5))
+        self.assertFalse(R.own_key_rebind(True, 5, 5))
+        self.assertTrue(R.own_key_rebind(True, 5, 6))
+        os_key = read_script("OsKey.reds")
+        hide = os_key[os_key.index("private func CyberpsychoHideRemoved() {"):]
+        hide = hide[:hide.index("\n}\n")]
+        self.assertIn("action = CPOsKey.OverclockAction();", hide)
+        self.assertIn("action = CPOsKey.BerserkAction();", hide)
+        self.assertIn("display.SetInputAction(action);", hide)
+        self.assertIn('display.SetInputAction(n"None");', hide)
+        # SetInputKey has no effect on a display bound to an action (0.2.7 bug)
+        self.assertNotIn("CPQsKeyIcon.Set(display, key);", hide)
+        self.assertIn('back.SetInputAction(n"IconicCyberware");', hide)
+        xml = open(os.path.join(MOD, "r6", "input", "cyberpsycho.xml"), encoding="utf-8").read()
+        self.assertIn('<action name="CyberpsychoOverclock" map="CyberpsychoOverclock_Button" />', xml)
+        self.assertIn('<action name="CyberpsychoBerserk" map="CyberpsychoBerserk_Button" />', xml)
+
+    def test_black_lace_animation(self):
+        self.assertTrue(R.black_lace_animated(True, True, True, False))
+        self.assertFalse(R.black_lace_animated(False, True, True, False))
+        self.assertFalse(R.black_lace_animated(True, False, True, False))
+        self.assertFalse(R.black_lace_animated(True, True, False, False))   # e.g. Berserk: used directly
+        self.assertFalse(R.black_lace_animated(True, True, True, True))
+        self.assertEqual(R.inhaler_anim_scale(True, True), 1.5)
+        self.assertEqual(R.inhaler_anim_scale(False, True), 1.15)
+        self.assertEqual(R.inhaler_anim_scale(True, False), 1.15)
+        bl = read_script("BlackLace.reds")
+        self.assertIn('record == t"Items.BlackLaceV0" || record == t"Items.BlackLaceV1"', bl)
+        heal = bl[bl.index("public final static func UseHealCharge("):]
+        heal = heal[:heal.index("\n}\n")]
+        self.assertIn("!IsDefined(ItemActionsHelper.GetUseHealChargeAction(itemID))", heal)
+        self.assertIn("ItemActionsHelper.ConsumeItem(executor, itemID, true);", heal)
+        self.assertIn("wrappedMethod(executor, itemID);", heal)
+        anim = bl[bl.index("protected final func ChangeConsumableAnimFeature("):]
+        anim = anim[:anim.index("\n}\n")]
+        self.assertLess(anim.index("wrappedMethod(stateContext, scriptInterface, newState);"), anim.index("feature.consumableType = 1;"))
+        self.assertIn('SetAnimationParameterFeature(n"ConsumableFeature", feature, owner)', anim)
+        perk = bl[bl.index("protected cb func OnStateUpdate("):]
+        perk = perk[:perk.index("\n}\n")]
+        self.assertIn("CPBlackLace.InUse(player.GetGame())", perk)
+        healing = read_script("Healing.reds")
+        use = body_of(healing, "public func UseBlackLaceAnimated(")
+        self.assertIn("CPHealing.CanUseHealingNow(player)", use)
+        self.assertIn("containerConsumable, ToVariant(item)", use)
+        self.assertIn("EquipmentManipulationAction.RequestConsumable", use)
+        # nothing of the healing hotkey is lent or changed
+        for bad in ("AssignItemToHotkey", "HealPackages", "m_poolOverride", "m_charges"):
+            self.assertNotIn(bad, use)
+        check = body_of(healing, "private func CheckContainer(")
+        self.assertIn("ItemActionsHelper.ConsumeItem(player, this.m_containerItem, true);", check)
+        quick = body_of(read_script("Quickslots.reds"), "private func Consume(")
+        self.assertLess(quick.index("CPQuickslots.CanUseItemNow(player)"), quick.index("UseBlackLaceAnimated"))
+        self.assertLess(quick.index("UseBlackLaceAnimated"), quick.index("CPQuickslots.ConsumeAction(item)"))
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "blacklace.yaml"), encoding="utf-8") as f:
+            yaml = f.read()
+        for rec in ("Items.BlackLaceV0:", "Items.BlackLaceV1:"):
+            self.assertIn(rec, yaml)
+        self.assertEqual(yaml.count("entityName: base_inhaler_item"), 2)
+        self.assertEqual(yaml.count("castPoint: 0.3"), 2)
+        self.assertNotIn("appearanceName", yaml)
+        self.assertNotIn("itemType", yaml)
+
+    def test_berserk_hud_cells(self):
+        text = read_script("Berserk.reds")
+        handle = text[text.index("private final func HandleBerserkActive("):]
+        handle = handle[:handle.index("\n}\n")]
+        self.assertLess(handle.index("wrappedMethod(isBerserkActive);"), handle.index("this.m_car.SetVisible(true);"))
+        self.assertIn("this.m_radio.SetVisible(true);", handle)
+        self.assertIn("this.SendBlackboardHotkeyUpdates();", handle)
+        show = body_of(text, "protected func CyberpsychoShowInBerserk(", "\n}\n")
+        self.assertIn("ItemID.IsValid(this.m_currentItem.ID) && !this.IsControllingDevice()", show)
+        for cls in ("ChargedHotkeyItemConsumableController", "ChargedHotkeyItemGadgetController"):
+            self.assertIn(f"@wrapMethod({cls})\nprotected func UpdateCurrentItem() {{\n  wrappedMethod();\n"
+                          "  this.CyberpsychoShowInBerserk();", text)
+        allowed = text[text.index("protected func IsAllowedByGameplay("):]
+        allowed = allowed[:allowed.index("\n}\n")]
+        self.assertIn("CPBerserkItems.Lifted(player.GetGame(), this.m_hotkey)", allowed)
+        f = settings_fields()
+        keep = f["berserkKeepHudCells"]
+        self.assertEqual(keep["default"], "true")
+        self.assertEqual(keep["ModSettings.category"], "Berserk")
+
+    def test_food_filter(self):
+        self.assertEqual(R.chooser_filter_keeps(R.FOOD_FILTER, True, True), 1)
+        self.assertEqual(R.chooser_filter_keeps(R.FOOD_FILTER, True, False), 0)      # healing, boosters
+        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, True, False), 1)
+        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, True, True), 0)  # food and drinks
+        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, False, False), 0)
+        self.assertEqual(R.chooser_filter_keeps(R.ALL_ITEMS_FILTER, True, True), -1)
+        self.assertEqual(R.chooser_filter_keeps(4, False, False), -1)
+        self.assertEqual(R.food_filter_index([14, 3, 4, 8]), 2)
+        self.assertEqual(R.food_filter_index([14, 4, 8]), 1)
+        self.assertEqual(R.food_filter_index([4]), 0)
+        self.assertGreater(R.FOOD_FILTER, 15)   # outside the game's ItemFilterCategory
+        inv = read_script("InventoryQuickAccess.reds")
+        body = body_of(inv, "private func CyberpsychoUpdateSlotItems(", "\n}\n")
+        self.assertLess(body.index("this.m_itemGridDataView.cyberpsychoFoodSplit = true;"), body.index("this.UpdateAvailableItemsGrid(items);"))
+        self.assertLess(body.index("InsertFilter(0, ItemFilterCategory.AllItems)"), body.index("this.CyberpsychoFoodButton(items);"))
+        self.assertLess(body.index("this.CyberpsychoFoodButton(items);"), body.index("this.CreateFilterButtons(filters);"))
+        self.assertNotIn("ToString(filter)", body.replace("IntToString(EnumInt(filter))", ""))
+        hot = inv[inv.index("private final func UpdateAvailableHotykeyItems("):]
+        hot = hot[:hot.index("\n}\n")]
+        self.assertLess(hot.index("cyberpsychoFoodSplit = false;"), hot.index("wrappedMethod(hotkey, itemsToSkip);"))
+        filt = inv[inv.index("public func FilterItem(data: ref<IScriptable>) -> Bool {"):]
+        filt = filt[:filt.index("\n}\n")]
+        self.assertIn("CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food)", filt)
+        self.assertIn("gamedataItemType.Con_Edible", filt)
+        self.assertIn('"UIIcon.CyberpsychoFilterFood"', inv)
+        logic = read_script("Logic.reds")
+        self.assertIn("return 40;", body_of(logic, "public static func FoodFilter("))
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "icons.yaml"), encoding="utf-8") as f:
+            yaml = f.read()
+        self.assertIn("UIIcon.CyberpsychoFilterFood:\n  $type: UIIcon", yaml)
+        self.assertIn("atlasPartName: loot_consumable", yaml)
+
+    def test_new_settings(self):
+        f = settings_fields()
+        anim = f["quickslotBlackLaceAnimation"]
+        self.assertEqual(anim["default"], "true")
+        self.assertEqual(anim["ModSettings.category"], "Quickslots")
+
+    def test_version(self):
+        self.assertIn('"loaded v0.2.8 (session start)"', read_script("System.reds"))
+        with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("## 0.2.8", log)
+        self.assertLess(log.index("## 0.2.8"), log.index("## 0.2.7"))

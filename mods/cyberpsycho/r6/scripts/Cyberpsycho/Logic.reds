@@ -926,12 +926,52 @@ public abstract class CPLogic {
   // the controllers grow chargebarSize from startSize 119 x 0 to endSize
   // 119 x 116; chargebarOpacity 0.2 in the healing cell, 0.12 in the gadget
   // and cyberware cells).
-  public static func ChargeBarWidth() -> Float {
-    return 119.0;
+  // v0.2.8 (issue #35, owner: the stretched itemSlot_bg picture showed
+  // squashed cut corners): the fill is two plain rectangles inside the frame
+  // with a straight top edge. Frame units = pixels of the frame picture
+  // itemSlot_fg (new_phone_assets.inkatlas, 123 x 115 px, drawn 123 x 116):
+  // a 2 px line; inside it x 2 .. 120 and y 2 .. 112; the top-left corner is
+  // cut at 45 degrees (inner edge x = 17 - y), the top-right one too (inner
+  // edge x = 96 + y, exclusive); from y 104 the bottom-left corner is cut and
+  // a small tab sits under y 108, so below y 104 the fill starts at x 16.
+  // The "body" rectangle runs from the charge line down to y 104, as wide as
+  // the frame is at the charge line (so its top corners never cross the cut
+  // corners); the "foot" fills y 104 .. 113 from x 16. The charge line moves
+  // from y 113 (empty) to y 2 (full).
+  public static func ChargeFrameWidth() -> Float {
+    return 123.0;
   }
 
-  public static func ChargeBarHeight(fraction: Float) -> Float {
-    return 116.0 * ClampF(fraction, 0.0, 1.0);
+  public static func ChargeFrameHeight() -> Float {
+    return 116.0;
+  }
+
+  public static func ChargeFillTop(fraction: Float) -> Float {
+    return 113.0 - 111.0 * ClampF(fraction, 0.0, 1.0);
+  }
+
+  public static func ChargeBodyLeft(top: Float) -> Float {
+    return MaxF(2.0, 17.0 - top);
+  }
+
+  public static func ChargeBodyRight(top: Float) -> Float {
+    return MinF(121.0, 96.0 + top);
+  }
+
+  public static func ChargeFootTop() -> Float {
+    return 104.0;
+  }
+
+  public static func ChargeFootLeft() -> Float {
+    return 16.0;
+  }
+
+  public static func ChargeFillRight() -> Float {
+    return 121.0;
+  }
+
+  public static func ChargeFillBottom() -> Float {
+    return 113.0;
   }
 
   public static func ChargeBarShown(assigned: Bool, fraction: Float) -> Bool {
@@ -1055,5 +1095,68 @@ public abstract class CPLogic {
     if Equals(k, "IK_F9") { return "quick load"; }
     if Equals(k, "IK_Up") || Equals(k, "IK_Down") || Equals(k, "IK_Left") || Equals(k, "IK_Right") { return "vehicle driving"; }
     return "";
+  }
+
+  // ------------------------------------------------------------ v0.2.8
+  // Issue #38: the own key label is bound to the own action; when the key
+  // changed while it was shown, it is unbound first so the display looks
+  // the binding up anew.
+  public static func OwnKeyRebind(shown: Bool, lastKey: Int32, key: Int32) -> Bool {
+    return shown && lastKey != key;
+  }
+
+  // Issue #61: the quickslot chooser's Food button. The game (2.51) has no
+  // food filter: the backpack lists food, drinks, boosters, Black Lace and
+  // healing items all under Consumables (tag "Consumable"). The chooser adds
+  // its own filter value for food and drinks (item type Con_Edible), outside
+  // the game's ItemFilterCategory range (0 .. 15); its Consumables button
+  // then keeps everything else the backpack calls a consumable (healing
+  // items, boosters, Black Lace). Consumables = 3, AllItems = 14.
+  public static func FoodFilter() -> Int32 {
+    return 40;
+  }
+
+  // 1 keep, 0 drop, -1 the game decides (other filters).
+  public static func ChooserFilterKeeps(filter: Int32, consumable: Bool, food: Bool) -> Int32 {
+    if filter == CPLogic.FoodFilter() {
+      return food ? 1 : 0;
+    }
+    if filter == 3 {
+      return consumable && !food ? 1 : 0;
+    }
+    return -1;
+  }
+
+  // Where the Food button goes in the sorted filter list: right after
+  // Consumables, else right after All items, else first.
+  public static func FoodFilterIndex(filters: array<Int32>) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(filters) {
+      if filters[i] == 3 {
+        return i + 1;
+      }
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(filters) {
+      if filters[i] == 14 {
+        return i + 1;
+      }
+      i += 1;
+    }
+    return 0;
+  }
+
+  // Issue #59: Black Lace from a quickslot with the MaxDoc's hand animation
+  // (option): only while the game's healing use would be possible too,
+  // otherwise it is used directly as before.
+  public static func BlackLaceAnimated(option: Bool, isBlackLace: Bool, healingPossible: Bool, busy: Bool) -> Bool {
+    return option && isBlackLace && healingPossible && !busy;
+  }
+
+  // The inhaler animation's speed (ConsumableTransitions
+  // .ChangeConsumableAnimFeature, Con_Inhaler case, 2.51).
+  public static func InhalerAnimScale(inCombat: Bool, fasterHealingPerk: Bool) -> Float {
+    return inCombat && fasterHealingPerk ? 1.5 : 1.15;
   }
 }

@@ -35,6 +35,18 @@
 // own key that the game's default bindings also use (T phone, Z pocket
 // radio, ...) gets a warning in the log (CPOsKey.KeyClash).
 //
+// v0.2.8 (issue #38, owner: still E under both cells with 0.2.7): the "E"
+// display is bound to the game's action IconicCyberware in the file
+// (inputActionName). An inkInputDisplayController bound to an action shows
+// that action's key and ignores SetInputKey: the mod's own key icons work
+// with SetInputKey only because their display (buttonhints.inkwidget,
+// ButtonHintListItem) has no action. Now the display is bound to the own
+// Input Loader action instead (CyberpsychoOverclock / CyberpsychoBerserk),
+// the same way the game binds every HUD key label: the game itself then
+// draws the key that action is bound to (the Mod Settings key, through the
+// mapping's overridableUI), in the game's style, and keeps it after its own
+// HUD updates and input-device switches.
+//
 // Threads: PlayerPuppet.OnAction (input) and the HUD controllers run on the
 // game thread; nothing here writes settings.
 
@@ -312,19 +324,26 @@ public class CPAbilityKeyListener {
 @addField(ChargedHotkeyItemCyberwareController)
 private let cyberpsychoOwnKeyShown: Bool;
 
+// v0.2.8: the key the label was last bound for (a changed key rebinds it).
+@addField(ChargedHotkeyItemCyberwareController)
+private let cyberpsychoOwnKeyCode: EInputKey;
+
 @addMethod(ChargedHotkeyItemCyberwareController)
 private func CyberpsychoHideRemoved() {
   let s: ref<CPSettings> = CPGetSettings(this.GetPlayerControlledObject().GetGame());
   let kind: CName = this.GetItemType(this.m_currentItem.ID, n"None");
   let removed: Bool = false;
   let key: EInputKey = EInputKey.IK_None;
+  let action: CName = n"None";
   if CPOsKey.Filtering(s) && s.osKeyRemoveOverclock && Equals(kind, this.c_cyberdeckKey) {
     removed = true;
     key = s.cyberpsychoOverclockKey;
+    action = CPOsKey.OverclockAction();
   }
   if CPOsKey.Filtering(s) && s.osKeyRemoveBerserk && Equals(kind, this.c_berserkKey) {
     removed = true;
     key = s.cyberpsychoBerserkKey;
+    action = CPOsKey.BerserkAction();
   }
   if !removed {
     if this.cyberpsychoOwnKeyShown {
@@ -342,12 +361,18 @@ private func CyberpsychoHideRemoved() {
     return;
   }
   // v0.2.7 (issue #38): the keyboard label ("E" widget), not the hidden
-  // gamepad hold indicator. Set again after every vanilla update of the cell
-  // (the wraps below call this after the game's own code).
+  // gamepad hold indicator. v0.2.8: bound to the own action (header), so the
+  // game draws the own key itself. Bound again after every vanilla update
+  // of the cell (the wraps below call this after the game's own code); a
+  // changed key is unbound first, so the display looks the binding up anew.
   let display: wref<inkInputDisplayController> = CPOsKey.KeyboardKeyDisplay(this.GetRootWidget());
   if IsDefined(display) {
-    CPQsKeyIcon.Set(display, key);
+    if CPLogic.OwnKeyRebind(this.cyberpsychoOwnKeyShown, EnumInt(this.cyberpsychoOwnKeyCode), EnumInt(key)) {
+      display.SetInputAction(n"None");
+    }
+    display.SetInputAction(action);
     this.cyberpsychoOwnKeyShown = true;
+    this.cyberpsychoOwnKeyCode = key;
   }
 }
 

@@ -312,3 +312,92 @@ public final func PopGameContext(context: UIGameContext, opt invalidate: Bool) {
   }
   wrappedMethod(context, invalidate);
 }
+
+// ---------------------------------------------------------------- v0.2.8: HUD cells during Berserk (issue #60)
+// Owner: during Berserk the healing, grenade, car and radio cells vanished
+// (the phone cell stayed), also with the Berserk HUD context lifted. Two
+// vanilla mechanisms hide them (2.51):
+// - HotkeysWidgetController.HandleBerserkActive (UIGameData.BerserkActive,
+//   on attach from the BerserkBuff tag) hides the car, radio, healing and
+//   grenade cells; when Berserk ends it shows car and radio again and sends
+//   UI_Hotkeys.ModifiedHotkey DPAD_UP / RB so the two item cells redraw;
+// - ChargedHotkeyItemConsumableController / ChargedHotkeyItemGadgetController
+//   .UpdateCurrentItem show their root only while
+//   !IsBerserkActive() (tag BerserkBuff) and an item is set and no device is
+//   controlled.
+// With "Keep the HUD cells" on, both are followed by the opposite step: car
+// and radio visible, the two item cells redrawn and shown by the vanilla
+// rule minus the Berserk part. Whether they look usable is the game's cell
+// state: GenericHotkeyController.ResolveState sets "Unavailable" (red frame,
+// red charge fill: dpad_style.inkstyle, MildRed / Red) while
+// IsAllowedByGameplay finds a status effect with the hotkey's restriction
+// tags (Berserk: NoInhalerOrInjector, NoGrenadeOrGadget). That check reads
+// the tags directly, not IsHotkeyRestricted, so with "Allow healing items" /
+// "Allow grenades" on the vanilla cells stayed red although usable: it now
+// also asks CPBerserkItems.Lifted (the same rule as the actual block). The
+// mod's own quickslot cells already use the same state (their red fill in
+// Berserk is that "Unavailable" state of a blocked item, not a Berserk
+// colour theme). Only widgets and return values; UI thread.
+public abstract class CPBerserkCells {
+  public static func Keep(game: GameInstance) -> Bool {
+    let s: ref<CPSettings> = CPGetSettings(game);
+    return IsDefined(s) && s.berserkKeepHudCells;
+  }
+}
+
+@wrapMethod(HotkeysWidgetController)
+private final func HandleBerserkActive(isBerserkActive: Bool) {
+  wrappedMethod(isBerserkActive);
+  if !isBerserkActive {
+    return;
+  }
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  if !IsDefined(player) || !CPBerserkCells.Keep(player.GetGame()) {
+    return;
+  }
+  if IsDefined(this.m_car) {
+    this.m_car.SetVisible(true);
+  }
+  if IsDefined(this.m_radio) {
+    this.m_radio.SetVisible(true);
+  }
+  this.SendBlackboardHotkeyUpdates();
+}
+
+@addMethod(ChargedHotkeyItemBaseController)
+protected func CyberpsychoShowInBerserk() {
+  if !this.IsBerserkActive() {
+    return;
+  }
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  if !IsDefined(player) || !CPBerserkCells.Keep(player.GetGame()) {
+    return;
+  }
+  this.GetRootWidget().SetVisible(ItemID.IsValid(this.m_currentItem.ID) && !this.IsControllingDevice());
+}
+
+@wrapMethod(ChargedHotkeyItemConsumableController)
+protected func UpdateCurrentItem() {
+  wrappedMethod();
+  this.CyberpsychoShowInBerserk();
+}
+
+@wrapMethod(ChargedHotkeyItemGadgetController)
+protected func UpdateCurrentItem() {
+  wrappedMethod();
+  this.CyberpsychoShowInBerserk();
+}
+
+// The cell state: usable-looking while the option lifts Berserk's block of
+// that hotkey (read-only).
+@wrapMethod(GenericHotkeyController)
+protected func IsAllowedByGameplay() -> Bool {
+  if wrappedMethod() {
+    return true;
+  }
+  if !Equals(this.m_hotkey, EHotkey.DPAD_UP) && !Equals(this.m_hotkey, EHotkey.RB) {
+    return false;
+  }
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  return IsDefined(player) && CPBerserkItems.Lifted(player.GetGame(), this.m_hotkey);
+}

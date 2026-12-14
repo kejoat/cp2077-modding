@@ -2,6 +2,44 @@
 
 # Changelog
 
+## 0.2.8 (unreleased)
+
+Owner test of 0.2.7 (issues #35, #38, #59, #60, #61). The owner confirmed in the game that the charge fill now sits
+inside the cell frame, "Optical Camo like Sandevistan", the Plus empty-cell icon and the aligned rows of the compact
+Cyberware screen. Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: only the 48 known errors in other frameworks)
+and unit-tested (229 tests); **not yet seen in the game**.
+
+- **Fix: the Overclock and Berserk HUD cells still showed E** (issue #38). The keyboard key label of the game's
+  ability cell is bound to the game's ability action, and a label bound to an action shows that action's key and
+  ignores a key set directly (0.2.7 set the key directly, so E stayed). The label is now bound to the mod's own
+  Overclock / Berserk key action instead, the same way the game binds all its HUD key labels: the game itself draws
+  the key set in Mod Settings, in its own style, and keeps it after its own HUD updates and after switching between
+  keyboard and gamepad. Turning the option off binds it to the ability key again. Sandevistan keeps E.
+- **Charge fill with a straight top edge** (issue #35). 0.2.7 stretched the frame's background picture to the
+  charge, which squashed its cut corners. The fill is now plain colour with a straight top edge that rises from the
+  bottom of the frame; near the top it narrows with the frame's cut corners, so it never reaches past the frame's
+  edges or corners at any charge. Same colour and opacity as before (the game's).
+- **New setting "Keep the HUD cells"** (Berserk, on by default, issue #60). The game hides the healing, grenade, car
+  and radio cells during Berserk (also with the full HUD of "Allow ranged weapons"). On: they stay. A healing or
+  grenade cell that Berserk blocks is shown red, the way the game shows any item that cannot be used right now; with
+  "Allow healing items" / "Allow grenades" on, the game's healing and grenade cells now also look usable during
+  Berserk (they stayed red although they worked). The red charge fill of the mod's own quickslot cells during
+  Berserk is the same "cannot be used now" look of a blocked item (the game's cells use it too), not a colour theme
+  of Berserk; it stays.
+- **New setting "Black Lace with the inhaler animation"** (Quickslots, on by default, issue #59). Black Lace from a
+  quickslot is used like a MaxDoc: V raises the Black Lace inhaler (the game's inhaler model with its Black Lace
+  look) with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Its effects, duration and
+  count are the game's; the healing item, its HUD cell and its charges are not touched, and the Body perk that reacts
+  to healing items does not fire (as with Black Lace from the backpack). Where the game would not allow healing at
+  that moment (Berserk without "Allow healing items", climbing, swimming, another item in use) Black Lace is used at
+  once as before. The Black Lace records get the MaxDoc's inhaler model and timings through TweakXL
+  (`blacklace.yaml`); only this quickslot use reads them.
+- **Food button in the quickslot chooser** (issue #61). The chooser's filter buttons now have a Food button (food
+  and drinks, the game's burger map icon) next to Consumables, which keeps the other consumables the way the
+  backpack sorts them: healing items, boosters and Black Lace. The game has no food filter of its own (its backpack
+  lists everything under Consumables), so the button and its icon record are the mod's. Without food in the list
+  there is no Food button, without other consumables no Consumables button.
+
 ## 0.2.7 (unreleased)
 
 Owner test of 0.2.6 (issues #35 to #40, #44). The owner confirmed in the game that all quickslots, item types and item
