@@ -25,11 +25,16 @@ updates (read-only; never changes game, Vortex or mod files):
   Vortex's own state (%APPDATA%/Vortex/state.v2) is a snappy-compressed LevelDB and is not parsed.
   Latest versions: Nexus GraphQL v2 (no key; by mod id if known, otherwise by exact name match) and, for the
   frameworks (RED4ext, ArchiveXL, TweakXL, Codeware, redscript, Mod Settings, Input Loader), the newest non-prerelease
-  GitHub release. The game dir comes from --game-dir or the environment variable CP2077_GAME_DIR.
+  GitHub release. For those frameworks the installed DLL's product version and file date are checked too: a CI/beta
+  build reports the final's version number, so "pre-release/CI build ... final available" is flagged when the product
+  version carries a CI hash or a beta/rc marker. With equal version numbers, a DLL dated more than a day before the
+  release gives the hint "check build" (only a hint: finals are often built days before release and Vortex keeps the
+  zip's file dates). The game dir comes from --game-dir or the environment variable CP2077_GAME_DIR.
 """
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import os
 import re
@@ -42,7 +47,7 @@ import urllib.request
 
 API = "https://api.nexusmods.com/v1"
 APP_NAME = "cp2077-modding-tools"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 
 
 class NexusError(RuntimeError):
@@ -131,6 +136,15 @@ FRAMEWORKS = {
     "modsettings": "jackhumbert/mod_settings",
     "inputloader": "jackhumbert/cyberpunk2077-input-loader",
 }
+# normalized framework name -> plugin DLL (relative to the game dir) whose build is checked
+FRAMEWORK_DLLS = {
+    "red4ext": "red4ext/RED4ext.dll",
+    "archivexl": "red4ext/plugins/ArchiveXL/ArchiveXL.dll",
+    "tweakxl": "red4ext/plugins/TweakXL/TweakXL.dll",
+    "codeware": "red4ext/plugins/Codeware/Codeware.dll",
+    "modsettings": "red4ext/plugins/mod_settings/mod_settings.dll",
+    "inputloader": "red4ext/plugins/input_loader/input_loader.dll",
+}
 # normalized name -> (major.minor line to stay on, reason); newer releases are reported as held, not as updates
 HOLDS = {
     "redscript": ("0.5", "Codeware/Mod Settings still need redscript 0.5.x (jac3km4/redscript#231)"),
@@ -156,7 +170,12 @@ def _http_json(url: str, payload: dict | None = None, headers: dict | None = Non
 def parse_staging_name(src: str) -> dict:
     """Split a Vortex staging folder name into name / version / nexus mod id / build."""
     base = re.sub(r"\.artifact$", "", src)
-    # Nexus download: <name>-<modId>-<version parts joined by '-'>-<unix time>
+    # Current Vortex: <name> <modId> <version> <ISO time with dashes> <hash>. The mod id is the integer field right
+    # before the version field and the time; the name may itself contain digits, versions and dashes (greedy).
+    m = re.match(r"^(?P<n>.+) (?P<id>\d+) (?P<v>\S+) (?P<t>\d{4}-\d\d-\d\dT[\d-]+Z?) (?P<h>\S+)$", base)
+    if m:
+        return {"name": m["n"].strip(), "version": m["v"], "modId": int(m["id"]), "build": None}
+    # Older Vortex, Nexus download: <name>-<modId>-<version parts joined by '-'>-<unix time>
     m = re.match(r"^(?P<n>.+?)-(?P<id>\d+)-(?P<v>\d+(?:-\d+)*)-(?P<t>\d{9,11})$", base)
     if m:
         return {"name": m["n"], "version": m["v"].replace("-", "."), "modId": int(m["id"]), "build": None}
@@ -169,6 +188,51 @@ def parse_staging_name(src: str) -> dict:
     if m:  # CI build without a version number
         return {"name": m["n"], "version": None, "modId": None, "build": m["h"]}
     return {"name": base, "version": None, "modId": None, "build": None}
+
+
+def pe_product_version(path: str) -> str | None:
+    """ProductVersion string of a Windows DLL, read from its version resource (UTF-16 key, no ctypes needed)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    key = "ProductVersion".encode("utf-16-le") + b"\0\0"
+    i = data.find(key)
+    if i < 0:
+        return None
+    i += len(key)
+    i = (i + 3) & ~3  # the value is DWORD aligned
+    out = bytearray()
+    while i + 1 < len(data) and data[i:i + 2] != b"\0\0" and len(out) < 400:
+        out += data[i:i + 2]
+        i += 2
+    try:
+        return out.decode("utf-16-le").strip() or None
+    except UnicodeDecodeError:
+        return None
+
+
+def build_flag(product: str | None, dll_time: float | None, release_time: float | None) -> str | None:
+    """Text when the installed framework DLL looks like a CI/beta build although the version number matches."""
+    if product and re.search(r"\+[\w.]*[0-9a-f]{7,40}|-(beta|rc|alpha|dev|nightly)", product, re.I):
+        return f"pre-release/CI build ({product}), final available"
+    # Only a hint: finals are often built days before they are published, and Vortex keeps the zip's file dates
+    # (TweakXL 1.13.0 final: DLL 2026-12-11, release 2026-12-14). Shown only when the version numbers match.
+    if dll_time and release_time and release_time - dll_time > 86400:
+        days = int((release_time - dll_time) // 86400)
+        return (f"check build: DLL dated {days} day(s) before the release; betas report the final's version, "
+                "compare the file hash with the release zip")
+    return None
+
+
+def _iso_time(s: str | None) -> float | None:
+    if not s:
+        return None
+    try:
+        return calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None
 
 
 def _vkey(v: str | None) -> tuple | None:
@@ -291,7 +355,8 @@ def github_latest(repo: str) -> dict | None:
             return None
     for r in rels:
         if not r.get("prerelease") and not r.get("draft"):
-            return {"version": str(r.get("tag_name", "")).lstrip("v"), "url": r.get("html_url")}
+            return {"version": str(r.get("tag_name", "")).lstrip("v"), "url": r.get("html_url"),
+                    "published": _iso_time(r.get("published_at"))}
     return None
 
 
@@ -305,9 +370,12 @@ def _gql(query: str) -> dict:
 def nexus_by_ids(game: str, ids: list[int]) -> dict[int, dict]:
     if not ids:
         return {}
-    spec = ",".join(f"{{gameId:{GAME_IDS[game]},modId:{int(i)}}}" for i in ids)
-    nodes = _gql(f"query{{legacyMods(ids:[{spec}]){{nodes{{modId name version updatedAt}}}}}}")["legacyMods"]["nodes"]
-    return {n["modId"]: n for n in nodes}
+    out: dict[int, dict] = {}
+    for k in range(0, len(ids), 10):  # chunks: a long id list silently returns only part of the mods
+        spec = ",".join(f"{{gameId:{GAME_IDS[game]},modId:{int(i)}}}" for i in ids[k:k + 10])
+        nodes = _gql(f"query{{legacyMods(ids:[{spec}]){{nodes{{modId name version updatedAt}}}}}}")["legacyMods"]["nodes"]
+        out.update({n["modId"]: n for n in nodes})
+    return out
 
 
 def nexus_by_name(game: str, name: str) -> dict | None:
@@ -335,7 +403,7 @@ def _status(row: dict, is_framework: bool) -> str:
     return "up to date" if c == 0 else "up to date (ahead of release)"
 
 
-def check_updates(items: list[dict], game: str, offline: bool = False) -> list[dict]:
+def check_updates(items: list[dict], game: str, offline: bool = False, game_dir: str | None = None) -> list[dict]:
     rows = []
     id_lookup: dict[int, dict] = {}
     if not offline:
@@ -356,6 +424,11 @@ def check_updates(items: list[dict], game: str, offline: bool = False) -> list[d
                 latest = github_latest(repo)
                 if latest:
                     row.update(latest=latest["version"], latest_source="github", url=latest["url"])
+                    dll = FRAMEWORK_DLLS.get(_norm(it["name"]))
+                    if game_dir and dll and os.path.isfile(os.path.join(game_dir, dll)):
+                        full = os.path.join(game_dir, *dll.split("/"))
+                        row["product_version"] = pe_product_version(full)
+                        row["_flag"] = build_flag(row["product_version"], os.path.getmtime(full), latest.get("published"))
             if not row["latest"]:
                 n = id_lookup.get(it["modId"]) if it.get("modId") else None
                 if n is None and not repo:
@@ -367,6 +440,11 @@ def check_updates(items: list[dict], game: str, offline: bool = False) -> list[d
             row["status"] = f"lookup failed ({e})"
             continue
         row["status"] = _status(row, bool(repo)) if row["latest"] else "no match"
+        flag = row.pop("_flag", None)
+        if flag and flag.startswith("check build:") and row["status"] != "up to date":
+            flag = None  # the date hint only matters when the version numbers match
+        if flag and row["status"] in ("up to date", "up to date (ahead of release)", "update available"):
+            row["status"] = flag if row["status"] != "update available" else f"update available; {flag}"
     return rows
 
 
@@ -388,7 +466,7 @@ def run_updates(game_dir: str | None, game: str, export: str | None, offline: bo
         known = {_norm(i["name"]) for i in items}
         items += [e for e in read_export(export) if _norm(e["name"]) not in known]
     items += scan_game_dir(game_dir, deployed)
-    return check_updates(items, game, offline)
+    return check_updates(items, game, offline, game_dir)
 
 
 def main(argv: list[str]) -> int:

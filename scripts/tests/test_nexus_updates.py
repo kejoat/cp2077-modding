@@ -30,6 +30,29 @@ class ParseTests(unittest.TestCase):
         n = p("Some Cool Mod-1234-1-2-3-1700000000")
         self.assertEqual((n["name"], n["modId"], n["version"]), ("Some Cool Mod", 1234, "1.2.3"))
 
+    def test_new_vortex_names(self):
+        p = nexus.parse_staging_name
+        a = p("Cyberware-EX 9429 1.7.2 2026-12-03T12-43Z ozVyzb31b")
+        self.assertEqual((a["name"], a["modId"], a["version"]), ("Cyberware-EX", 9429, "1.7.2"))
+        b = p("Dum Dum Drops Doom Doom 33137 1 2026-08-25T16-28Z MTheTjE5w")
+        self.assertEqual((b["name"], b["modId"], b["version"]), ("Dum Dum Drops Doom Doom", 33137, "1"))
+        c = p("CET 1.39.2 - Game version 2.51 107 1.39.2 2026-12-14T15-08Z lcXrcZ0am")
+        self.assertEqual((c["name"], c["modId"], c["version"]), ("CET 1.39.2 - Game version 2.51", 107, "1.39.2"))
+        d = p("Air Traffic Fix 1.0.0 38677 1 2026-11-16T15-23Z 6ZNKZcYYG")
+        self.assertEqual((d["modId"], d["version"]), (38677, "1"))
+
+    def test_pe_product_version_and_flag(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = os.path.join(t, "x.dll")
+            with open(f, "wb") as fh:
+                fh.write(b"MZ" + b"\0" * 6 + "ProductVersion".encode("utf-16-le") + b"\0\0\0\0"
+                         + "1.31.1+master.2.f4e4ea7".encode("utf-16-le") + b"\0\0")
+            self.assertEqual(nexus.pe_product_version(f), "1.31.1+master.2.f4e4ea7")
+        self.assertIn("CI build", nexus.build_flag("1.31.1+master.2.f4e4ea7", None, None))
+        self.assertIsNone(nexus.build_flag("1.29.0", 1000.0, 1000.0 + 3600))
+        self.assertTrue(nexus.build_flag("1.29.0", 1000.0, 1000.0 + 3 * 86400).startswith("check build:"))
+        self.assertIsNone(nexus.build_flag(None, None, None))
+
     def test_compare(self):
         self.assertEqual(nexus.compare("1.2.0", "1.10"), -1)
         self.assertEqual(nexus.compare("v1.0", "1.0.0"), 0)
