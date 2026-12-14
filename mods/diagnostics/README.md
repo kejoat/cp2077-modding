@@ -6,7 +6,7 @@ A debug tool for Cyberpunk 2077: an **input trace** that writes what the game di
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
 the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing.
 
-Status: **0.1.2, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.1.3, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.**
 
 ## What the trace records

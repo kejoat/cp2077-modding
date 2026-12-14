@@ -200,8 +200,11 @@ public class CPDiagPollCallback extends DelayCallback {
   }
 }
 
-// Frame meter (0.1.2): one pending next-frame callback while the scanner is
-// on; a stale generation ends the chain.
+// Frame meter (0.1.2): one pending callback while the scanner is on; a stale
+// generation ends the chain. Since 0.1.3 it is a short timed callback, not a
+// DelayCallbackNextFrame: a next-frame callback posted from inside a delay
+// callback never ran in the game (2.51, better-hacking issue #52). One run is
+// counted as one frame, which holds up to about 100 fps (the timer is 0.01 s).
 public class CPDiagFrameCallback extends DelayCallback {
   public let system: wref<CPDiagSystem>;
   public let generation: Int32;
@@ -241,6 +244,8 @@ public class CPDiagSystem extends ScriptableSystem {
   private let m_frameGeneration: Int32;
   private let m_meterOn: Bool;
   private let m_frames: Int32;
+  private let m_framePending: Bool;
+  private let m_frameAskedAt: Float;
   private let m_meterPolls: Int32;
   private let m_meterStart: Float;
   private let m_meterSimStart: Float;
@@ -367,7 +372,7 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_moveX = 0.0;
     this.m_moveY = 0.0;
     this.m_staminaBand = -1;
-    this.WriteNow("=== input trace on (diagnostics 0.1.2)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
+    this.WriteNow("=== input trace on (diagnostics 0.1.3)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
 
     this.m_input = new CPDiagInputListener();
     this.m_input.system = this;
@@ -693,6 +698,12 @@ public class CPDiagSystem extends ScriptableSystem {
       }
       return;
     }
+    // A frame callback asked for but not run within a second is lost: ask again
+    // (new generation, so a late old one is ignored).
+    if this.m_framePending && this.Now() - this.m_frameAskedAt >= 1.0 {
+      this.m_frameGeneration += 1;
+      this.ScheduleFrame();
+    }
     this.m_meterPolls += 1;
     if CPDiagLogic.MeterLineDue(this.m_meterPolls, scanning) {
       // The polls run on real time (not slowed by time dilation): they are the
@@ -720,13 +731,16 @@ public class CPDiagSystem extends ScriptableSystem {
     let cb: ref<CPDiagFrameCallback> = new CPDiagFrameCallback();
     cb.system = this;
     cb.generation = this.m_frameGeneration;
-    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallbackNextFrame(cb);
+    this.m_framePending = true;
+    this.m_frameAskedAt = this.Now();
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.01, false);
   }
 
   public func OnFrame(generation: Int32) {
     if !this.m_active || !this.m_meterOn || generation != this.m_frameGeneration {
       return;
     }
+    this.m_framePending = false;
     this.m_frames += 1;
     this.ScheduleFrame();
   }

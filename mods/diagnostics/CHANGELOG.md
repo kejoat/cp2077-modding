@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.1.3 (unreleased)
+
+Fix for issue #57: the frame meter re-posted itself with `DelayCallbackNextFrame` from inside its own callback, and such nested next-frame callbacks never run in the game, so the frame counts could stall after the first frame. It now uses a short timed callback (0.01 s) with a generation token, and the 0.25 s poll asks again when none ran for a second. The `perf:` line keeps its meaning; one callback run still counts as one frame, which holds up to about 100 fps. Compile-checked (redscript 0.5.32 and 1.0.5), not yet tested in the game.
+
 ## 0.1.2 (unreleased)
 
 Instrumentation for an owner report: "while scanning, moving gets slower and slower" (slow motion or frame rate?).
