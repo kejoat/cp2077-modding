@@ -141,11 +141,11 @@ public abstract class CPQuickAccess {
     return areas;
   }
 
-  // v0.2.4: the UIIcon record of the empty-cell icon (setting); v0.2.6:
-  // n"None" for no icon (the default).
+  // v0.2.4: the UIIcon record of the empty-cell icon (setting); v0.2.7
+  // (issue #44): Plus by default.
   public static func EmptyIcon(game: GameInstance) -> CName {
     let s: ref<CPSettings> = CPGetSettings(game);
-    let choice: Int32 = IsDefined(s) ? EnumInt(s.quickslotEmptyCellIcon) : EnumInt(CPEmptyIcon.None);
+    let choice: Int32 = IsDefined(s) ? EnumInt(s.quickslotEmptySlotIcon) : EnumInt(CPEmptySlotIcon.Plus);
     return StringToName(CPLogic.EmptyIconRecord(choice));
   }
 

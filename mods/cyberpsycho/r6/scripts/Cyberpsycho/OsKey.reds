@@ -27,6 +27,14 @@
 // quickslot items. Order on the HUD: Sandevistan (E), then the shown
 // Overclock and Berserk cells (QuickslotHud.SetSandeFirst).
 //
+// v0.2.7 (issue #38, owner: both cells still showed E): the own key went to
+// the cell's first input display, the gamepad hold indicator, which is
+// hidden on keyboard and mouse; the visible label is the display of the
+// widget "E" (CPOsKey.KeyboardKeyDisplay). Back on the ability key (option
+// off), the label is bound to the game's action IconicCyberware again. An
+// own key that the game's default bindings also use (T phone, Z pocket
+// radio, ...) gets a warning in the log (CPOsKey.KeyClash).
+//
 // Threads: PlayerPuppet.OnAction (input) and the HUD controllers run on the
 // game thread; nothing here writes settings.
 
@@ -168,6 +176,64 @@ public abstract class CPOsKey {
     return null;
   }
 
+  // v0.2.7 (issue #38): the key label the player sees on keyboard and mouse.
+  // The vanilla cyberware cell (dpad_hint.inkwidget, library item cyberware)
+  // has four inkInputDisplayControllers under buttonHints: LbRbHoldIndicators
+  // (two, action IconicCyberware) and LbRb (LB + RB) for the gamepad, and the
+  // widget "E" (action IconicCyberware) for keyboard and mouse. Two
+  // inkInputActionValidityControllers on buttonHints show one group or the
+  // other (action LeftShoulder valid or not). 0.2.4 to 0.2.6 set the own key
+  // on the first display found (FindKeyDisplay), the hidden gamepad hold
+  // indicator, so "E" stayed. Now the display of the widget named "E";
+  // without it (other layout) the first one as before.
+  public static func KeyboardKeyDisplay(root: wref<inkWidget>) -> wref<inkInputDisplayController> {
+    let named: wref<inkWidget> = CPOsKey.FindNamed(root, n"E", 0);
+    if IsDefined(named) {
+      let ctrl: wref<inkInputDisplayController> = named.GetController() as inkInputDisplayController;
+      if IsDefined(ctrl) {
+        return ctrl;
+      }
+    }
+    return CPOsKey.FindKeyDisplay(root, 0);
+  }
+
+  public static func FindNamed(w: wref<inkWidget>, name: CName, depth: Int32) -> wref<inkWidget> {
+    if !IsDefined(w) || depth > 6 {
+      return null;
+    }
+    if Equals(w.GetName(), name) {
+      return w;
+    }
+    let box: wref<inkCompoundWidget> = w as inkCompoundWidget;
+    if !IsDefined(box) {
+      return null;
+    }
+    let i: Int32 = 0;
+    while i < box.GetNumChildren() {
+      let found: wref<inkWidget> = CPOsKey.FindNamed(box.GetWidgetByIndex(i), name, depth + 1);
+      if IsDefined(found) {
+        return found;
+      }
+      i += 1;
+    }
+    return null;
+  }
+
+  // v0.2.7 (issue #38): an own key that the game's default bindings also
+  // use (CPLogic.GameKeyUse) gets a log line; "" when none.
+  public static func KeyClash(label: String, key: EInputKey) -> String {
+    if !CPLogic.KeyAssigned(key) {
+      return "";
+    }
+    let name: String = EnumValueToString("EInputKey", Cast<Int64>(EnumInt(key)));
+    let use: String = CPLogic.GameKeyUse(name);
+    if StrLen(use) == 0 {
+      return "";
+    }
+    return "ability key: WARNING: the own " + label + " key " + CPLogic.KeyLabel(name)
+      + " is also a default key of the game (" + use + "); a press does both unless the game's binding was changed";
+  }
+
   // State of the ability-key options and own keys (System.RefreshAbilityCells
   // refreshes the vanilla cells when it changes).
   public static func CellState(s: ref<CPSettings>) -> Int32 {
@@ -241,33 +307,47 @@ public class CPAbilityKeyListener {
 // (item change, perk change, vehicle state) is followed by this check.
 // v0.2.4: hidden only while the ability has no own key; with one, the
 // cell's key label shows that key.
+// v0.2.7 (issue #38): whether this cell's keyboard label shows an own key
+// (so it goes back to the ability key when the option is turned off).
+@addField(ChargedHotkeyItemCyberwareController)
+private let cyberpsychoOwnKeyShown: Bool;
+
 @addMethod(ChargedHotkeyItemCyberwareController)
 private func CyberpsychoHideRemoved() {
   let s: ref<CPSettings> = CPGetSettings(this.GetPlayerControlledObject().GetGame());
-  if !CPOsKey.Filtering(s) {
-    return;
-  }
   let kind: CName = this.GetItemType(this.m_currentItem.ID, n"None");
   let removed: Bool = false;
   let key: EInputKey = EInputKey.IK_None;
-  if s.osKeyRemoveOverclock && Equals(kind, this.c_cyberdeckKey) {
+  if CPOsKey.Filtering(s) && s.osKeyRemoveOverclock && Equals(kind, this.c_cyberdeckKey) {
     removed = true;
     key = s.cyberpsychoOverclockKey;
   }
-  if s.osKeyRemoveBerserk && Equals(kind, this.c_berserkKey) {
+  if CPOsKey.Filtering(s) && s.osKeyRemoveBerserk && Equals(kind, this.c_berserkKey) {
     removed = true;
     key = s.cyberpsychoBerserkKey;
   }
   if !removed {
+    if this.cyberpsychoOwnKeyShown {
+      // Back on the ability key: the label follows the game's action again.
+      let back: wref<inkInputDisplayController> = CPOsKey.KeyboardKeyDisplay(this.GetRootWidget());
+      if IsDefined(back) {
+        back.SetInputAction(n"IconicCyberware");
+      }
+      this.cyberpsychoOwnKeyShown = false;
+    }
     return;
   }
   if !CPLogic.AbilityCellShown(removed, CPLogic.KeyAssigned(key)) {
     this.GetRootWidget().SetVisible(false);
     return;
   }
-  let display: wref<inkInputDisplayController> = CPOsKey.FindKeyDisplay(this.GetRootWidget(), 0);
+  // v0.2.7 (issue #38): the keyboard label ("E" widget), not the hidden
+  // gamepad hold indicator. Set again after every vanilla update of the cell
+  // (the wraps below call this after the game's own code).
+  let display: wref<inkInputDisplayController> = CPOsKey.KeyboardKeyDisplay(this.GetRootWidget());
   if IsDefined(display) {
     CPQsKeyIcon.Set(display, key);
+    this.cyberpsychoOwnKeyShown = true;
   }
 }
 

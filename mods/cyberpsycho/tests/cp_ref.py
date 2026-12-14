@@ -475,14 +475,15 @@ def qs_kind_for(type_code: int, area: int) -> int:
     return {1: 1, 2: 2, 3: 7, 4: 3}.get(type_code, 0)
 
 
-EMPTY_ICONS = ["UIIcon.Filter_Consumables", "UIIcon.CyberpsychoQuickslotFood", "UIIcon.ItemShadow_Consumable",
-               "UIIcon.ItemShadow_Default", "UIIcon.ItemShadow_Grenade", "None"]
-EMPTY_ICON_NONE = 5  # v0.2.6 (issue #31): frame only, the default
+# v0.2.7 (issue #44): Plus (the default), Food, Inhaler, Grenade; Pill and None are gone.
+EMPTY_ICONS = ["UIIcon.ItemShadow_Default", "UIIcon.CyberpsychoQuickslotFood", "UIIcon.ItemShadow_Consumable",
+               "UIIcon.ItemShadow_Grenade"]
+EMPTY_ICON_PLUS = 0
 
 
 def empty_icon_record(choice: int) -> str:
-    """v0.2.6: unknown values fall back to "None" (the default), not to the pill."""
-    return EMPTY_ICONS[choice] if 0 <= choice < len(EMPTY_ICONS) else "None"
+    """v0.2.7: unknown values fall back to Plus, the default."""
+    return EMPTY_ICONS[choice] if 0 <= choice < len(EMPTY_ICONS) else EMPTY_ICONS[EMPTY_ICON_PLUS]
 
 
 ALL_ITEMS_FILTER = 14
@@ -662,8 +663,9 @@ ROW_TOP = (300, 600, 900, 1200, 1500, 1810)
 LEFT_INNER = (1717, 1567, 1417, 1717, 1717)
 RIGHT_INNER = (2273, 2393, 2546, 2273, 2273)
 LEFT_FAR, RIGHT_FAR_ROW4, RIGHT_FAR_ROW5 = 100, 3730, 3550
-# v0.1.7: the wide right bottom row (circulatory system above 6 slots).
-WIDE_R4_INNER, WIDE_R4_FAR, WIDE_R4_TOP = 2232, 3800, 1456
+# v0.1.7: the wide right bottom row (circulatory system above 6 slots). v0.2.7 (issue #39): at the left bottom
+# row's height (was lifted to 1456), first frame at 2213, ending at most at 3780 (40 into the right-edge marks' x range).
+WIDE_R4_INNER, WIDE_R4_FAR = 2213, 3780
 METER_SHIFT = 100
 # v0.1.9: both meters lifted by METER_LIFT; nothing of a meter is below METER_BOTTOM (the capacity value badge at
 # an empty meter reaches y 1420 before the lift). Deep variant: left rows 3 and 4 move down to these label tops.
@@ -757,6 +759,14 @@ def deep_top3() -> int:
 
 def deep_top4() -> int:
     return DEEP_TOP4
+
+
+def wide_inner() -> int:
+    return WIDE_R4_INNER
+
+
+def wide_far() -> int:
+    return WIDE_R4_FAR
 
 
 def score(cost: int, spare_l: int, spare_r: int, deep: bool) -> int:
@@ -914,21 +924,20 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
     else:
         edge5_l = FEET_LEFT
         edge5_r = FEET_RIGHT
-    right_top4 = ROW_TOP[4]
     far_r4 = RIGHT_FAR_ROW4
     if counts[A_CARDIO] > cap(far_r4 - inner_r[4]):
         inner_r[4] = WIDE_R4_INNER
         far_r4 = WIDE_R4_FAR
-        right_top4 = WIDE_R4_TOP
     edge_l = inner_l + [edge5_l]
     edge_r = inner_r + [edge5_r]
     best: list[Seg] = []
     best_score = -1
     for deep in (False, True):
         top_l = [row_top(r) for r in range(6)]
-        top_r = [right_top4 if r == 4 else row_top(r) for r in range(6)]
+        top_r = [row_top(r) for r in range(6)]
         if deep:
             top_l[3], top_l[4] = DEEP_TOP3, DEEP_TOP4
+            top_r[3], top_r[4] = DEEP_TOP3, DEEP_TOP4  # v0.2.7 (issue #39): both sides aligned
         cap_l = []
         cap_r = []
         for r in range(5):
@@ -999,3 +1008,117 @@ def camo_key_action(active: bool, since_start: float) -> int:
     if 0.0 <= since_start < 0.5:
         return 2
     return 1 if active else 0
+
+
+# ---------------------------------------------------------------- v0.2.7
+def charge_bar_width() -> float:
+    """Issue #35: the vanilla HUD charge bar (dpad_hint.inkwidget controllers: startSize 119 x 0, endSize 119 x 116)."""
+    return 119.0
+
+
+def charge_bar_height(fraction: float) -> float:
+    return 116.0 * min(max(fraction, 0.0), 1.0)
+
+
+def charge_bar_shown(assigned: bool, fraction: float) -> bool:
+    return assigned and fraction < 0.999
+
+
+def charge_bar_opacity(heal: bool) -> float:
+    """chargebarOpacity of the vanilla cells: 0.2 healing, 0.12 gadget and cyberware."""
+    return 0.2 if heal else 0.12
+
+
+def camo_min_start_percent() -> float:
+    return 1.0
+
+
+def camo_empty_percent() -> float:
+    return 0.5
+
+
+def camo_full_percent() -> float:
+    return 99.9
+
+
+def camo_locked(was_locked: bool, percent: float) -> bool:
+    """Issue #36: locked when the charge ran out, until it is full again."""
+    if percent <= camo_empty_percent():
+        return True
+    if percent >= camo_full_percent():
+        return False
+    return was_locked
+
+
+def camo_sande_action(active: bool, since_start: float, percent: float, locked: bool) -> int:
+    """0 item action (full), 1 end, 2 ignore, 3 start with the charge left, 4 refuse (locked / empty)."""
+    if 0.0 <= since_start < 0.5:
+        return 2
+    if active:
+        return 1
+    if locked or percent < camo_min_start_percent():
+        return 4
+    return 0 if percent >= camo_full_percent() else 3
+
+
+def camo_ready(sande_mode: bool, percent: float, locked: bool) -> bool:
+    if not sande_mode:
+        return percent >= camo_full_percent()
+    return not locked and percent >= camo_min_start_percent()
+
+
+def camo_drain_end(sande_mode: bool, active: bool, percent: float) -> bool:
+    return sande_mode and active and percent <= camo_empty_percent()
+
+
+def berserk_item_option(heal: bool, gadget: bool, allow_healing: bool, allow_grenades: bool) -> bool:
+    """Issue #40: the Berserk option for the hotkey's restriction (healing DPAD_UP, gadget RB)."""
+    return (heal and allow_healing) or (gadget and allow_grenades)
+
+
+def booster_flash_seconds() -> float:
+    """Issue #37: the MaxDoc's status effect (and its VFX loop) lasts 0.1 s (FirstAidWhiffDuration)."""
+    return 0.1
+
+
+def booster_flash(option: bool, is_booster: bool, on_spawn: bool) -> bool:
+    return option and is_booster and not on_spawn
+
+
+GAME_KEYS = {
+    "IK_T": "phone, notifications, cycle objectives",
+    "IK_Z": "pocket radio, quickhack info, vehicle horn",
+    "IK_Y": "vehicle paint, skip dialogue",
+    "IK_E": "ability key",
+    "IK_F": "interact, leave vehicle",
+    "IK_R": "reload, vehicle radio",
+    "IK_Q": "quick melee",
+    "IK_X": "healing item",
+    "IK_V": "call vehicle, vehicle lights",
+    "IK_G": "walk, autodrive",
+    "IK_B": "holster weapon",
+    "IK_C": "crouch",
+    "IK_N": "photo mode",
+    "IK_H": "hub menu",
+    "IK_I": "inventory",
+    "IK_J": "journal",
+    "IK_K": "crafting",
+    "IK_M": "map",
+    "IK_P": "perks",
+    "IK_W": "movement", "IK_A": "movement", "IK_S": "movement", "IK_D": "movement",
+    "IK_Space": "jump",
+    "IK_Tab": "scanner", "IK_CapsLock": "scanner",
+    "IK_LShift": "sprint", "IK_RShift": "sprint",
+    "IK_LControl": "crouch, dodge", "IK_RControl": "crouch, dodge",
+    "IK_Alt": "switch item",
+    "IK_1": "weapon slot", "IK_2": "weapon slot", "IK_3": "weapon slot", "IK_4": "weapon slot",
+    "IK_F5": "quick save",
+    "IK_F9": "quick load",
+    "IK_Up": "vehicle driving", "IK_Down": "vehicle driving", "IK_Left": "vehicle driving",
+    "IK_Right": "vehicle driving",
+}
+
+
+def game_key_use(enum_name: str) -> str:
+    """Issue #38: what the game's default keyboard bindings (2.51) use a key for ("" = nothing)."""
+    return GAME_KEYS.get(enum_name, "")

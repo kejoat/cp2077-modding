@@ -23,6 +23,9 @@ callbacks. These static checks keep it that way:
   written only by the input listener and the tick.
 - v0.2.6: the new Cyberware screen hooks (empty-cell tooltip, cell look, the watcher's redraw) are ink controllers
   (UI = game thread) and change widgets only; the Optical Camo end runs from the input listener like its start.
+- v0.2.7: the Black Lace flash runs in the existing status-effect VFX hook (reads the setting, starts the vanilla
+  effect event, posts a new delay callback); the Optical Camo start with partial charge runs from the input listener,
+  its drain-to-empty end and lock from the tick; the ability cells' key label is set by the ink controller wraps.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests
@@ -187,6 +190,9 @@ FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPl
 READ_ONLY_HOOKS = {("PlayerGameplayRestrictions", "RequestMeleeWeapon"),
                    ("EquipmentSystemPlayerData", "CheckWeaponAgainstGameplayRestrictions"),
                    ("QuickSlotsManager", "ChooseWeaponsWheel")}
+# v0.2.7 (issue #40) healing items and grenades during Berserk: the hotkey restriction check and the state machine's
+# left-hand check run in the state machine, equipment requests and UI (possibly workers); read-only, own return value.
+BERSERK_ITEM_HOOKS = {("PlayerGameplayRestrictions", "IsHotkeyRestricted"), ("DefaultTransition", "IsUsingLeftHandAllowed")}
 # v0.2.1 crosshair during Berserk: vanilla pops the Berserk HUD context from the status-effect event (possibly a
 # worker). The hook only reads the system's flag and skips the pop; the flag is written only from the tick.
 BERSERK_HUD_HOOKS = {("UISystem", "PopGameContext")}
@@ -222,7 +228,7 @@ class QuickslotThreadTests(unittest.TestCase):
         worker = {(cls, name) for _, cls, name, _ in WORKER_HOOKS}
         for f, cls, name in wraps():
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
-                     or (cls, name) in BERSERK_HUD_HOOKS
+                     or (cls, name) in BERSERK_HUD_HOOKS or (cls, name) in BERSERK_ITEM_HOOKS
                      or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or (cls, name) in ARM_HOOKS
                      or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
@@ -290,7 +296,17 @@ class QuickslotThreadTests(unittest.TestCase):
 
     def test_berserk_hooks_only_read(self):
         found = {(cls, name) for f, cls, name in wraps() if f == "Berserk.reds"}
-        self.assertEqual(found, READ_ONLY_HOOKS | BERSERK_HUD_HOOKS)
+        self.assertEqual(found, READ_ONLY_HOOKS | BERSERK_HUD_HOOKS | BERSERK_ITEM_HOOKS)
+        helpers = [body_of("Berserk.reds", n) for n in ("Lifted", "OnlyBerserk", "GrenadeOnGadgetKey")]
+        for cls, name in BERSERK_ITEM_HOOKS:
+            body = wrap_body("Berserk.reds", cls, name)
+            self.assertIn("CPBerserkItems.Lifted(", body)
+            self.assertIn("wrappedMethod(", body)
+            for text in [body] + helpers:
+                self.assertIsNone(SHARED_WRITE.search(text), name)
+                for bad in ("SetFact(", "CPLog(", "CPDebug(", "CPToast(", "Settings.Create(", "QueueRequest(",
+                            "GetQuickslots()", "ApplyStatusEffect(", "RemoveStatusEffect("):
+                    self.assertNotIn(bad, text, f"{name}: {bad}")
         for cls, name in BERSERK_HUD_HOOKS:
             body = wrap_body("Berserk.reds", cls, name)
             self.assertIsNone(SHARED_WRITE.search(body), name)
@@ -323,7 +339,8 @@ class ScreenFxThreadTests(unittest.TestCase):
         self.assertEqual(found, SCREEN_FX_HOOKS)
 
     def test_hooks_only_read_and_post(self):
-        helpers = [body_of("ScreenFx.reds", n) for n in ("OverclockMode", "BerserkMode", "PostBreak")]
+        helpers = [body_of("ScreenFx.reds", n) for n in ("OverclockMode", "BerserkMode", "PostBreak",
+                                                         "BlackLaceFlashOn", "IsBlackLace", "PostFlashBreak")]
         for cls, name in SCREEN_FX_HOOKS:
             body = wrap_body("ScreenFx.reds", cls, name)
             self.assertIn("CPLogic.ScreenFxAction(", body)
@@ -339,6 +356,10 @@ class ScreenFxThreadTests(unittest.TestCase):
         post = body_of("ScreenFx.reds", "PostBreak")
         self.assertIn("new CPScreenFxBreak()", post)
         self.assertIn(".DelayCallback(cb, CPLogic.ScreenFxShortSeconds(), false)", post)
+        # v0.2.7 (issue #37): the Black Lace flash's loop break, a new callback per use as well
+        flash = body_of("ScreenFx.reds", "PostFlashBreak")
+        self.assertIn("new CPScreenFxBreak()", flash)
+        self.assertIn(".DelayCallback(cb, CPLogic.BoosterFlashSeconds(), false)", flash)
 
     def test_writes_only_from_the_tick(self):
         self.assertEqual(callers(r"\bCPSetCNameArrayFlat\("), {"Tick"})

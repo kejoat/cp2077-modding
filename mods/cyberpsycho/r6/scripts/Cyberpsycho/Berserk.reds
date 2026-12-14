@@ -181,6 +181,125 @@ public abstract class CPBerserkHud {
   }
 }
 
+// ---------------------------------------------------------------- v0.2.7: healing items and grenades (issue #40)
+// What Berserk blocks in 2.51: the 2.x Berserk effects (BaseStatusEffect
+// .AdvancedBerserk*, status_effect\breserk_advanced.tweak) carry the tags
+// Berserk, GameplayRestriction, Melee, NoInhalerOrInjector,
+// NoGrenadeOrGadget, VehicleNoInteraction, PreventLowHealthOverlay,
+// PreventFuryVFX. Healing and gadgets are not checked by name in any script:
+// PlayerGameplayRestrictions.IsHotkeyRestricted(game, hotkey) reads the
+// hotkey's restriction tags from TweakDB (DPadUIData.DPAD_UP:
+// NoInhalerOrInjector; DPadUIData.RB: NoGrenadeOrGadget) and asks whether
+// any status effect carries one. Its callers: the healing key
+// (UpperBodyTransition.IsUsingConsumableRestricted), the equipment system's
+// RequestConsumable / RequestGadget (WeaponManipulation), the vehicle key,
+// and this mod's quickslots (CanUseHealingNow, CanThrowNow). Grenades are
+// held off a second time by the Melee tag: DefaultTransition
+// .IsUsingLeftHandAllowed is false while melee is forced, which blocks the
+// gadget key in the upper-body state machine and makes the grenade state
+// machine unequip a drawn grenade (ShouldForceUnequipGrenade).
+//
+// With an option on, the hotkey's restriction is lifted only while every
+// status effect carrying its tags is a Berserk, and for the gadget key only
+// while it holds a grenade (Optical Camo and the Projectile Launcher stay
+// blocked); IsUsingLeftHandAllowed then also says yes when Berserk's melee
+// rule was its only reason. Charges, costs and recharge times are the
+// game's. Both hooks run inside the state machine and other systems
+// (possibly worker threads): they only read (settings, status effects,
+// equipment data) and change their own return value.
+public abstract class CPBerserkItems {
+  // True when the option for `hotkey` is on and the hotkey's restriction
+  // comes only from Berserk effects (gadget key: only with a grenade on it).
+  public static func Lifted(game: GameInstance, hotkey: EHotkey) -> Bool {
+    let s: ref<CPSettings> = CPGetSettings(game);
+    if !IsDefined(s) {
+      return false;
+    }
+    let heal: Bool = Equals(hotkey, EHotkey.DPAD_UP);
+    let gadget: Bool = Equals(hotkey, EHotkey.RB);
+    if !CPLogic.BerserkItemOption(heal, gadget, s.berserkAllowHealing, s.berserkAllowGrenades) {
+      return false;
+    }
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(game).GetLocalPlayerControlledGameObject();
+    if !IsDefined(player) || !player.IsPlayer() {
+      return false;
+    }
+    if gadget && !CPBerserkItems.GrenadeOnGadgetKey(player) {
+      return false;
+    }
+    let tags: array<CName>;
+    if !PlayerGameplayRestrictions.AcquireHotkeyRestrictionTags(hotkey, tags) {
+      return false;
+    }
+    return CPBerserkItems.OnlyBerserk(player, tags);
+  }
+
+  // Every applied effect carrying one of the tags is a Berserk (and there is
+  // at least one).
+  public static func OnlyBerserk(player: ref<GameObject>, tags: array<CName>) -> Bool {
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(player.GetGame());
+    let sources: Int32 = 0;
+    let berserk: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(tags) {
+      let effects: array<ref<StatusEffect>>;
+      ses.GetAppliedEffectsWithTag(player.GetEntityID(), tags[i], effects);
+      let j: Int32 = 0;
+      while j < ArraySize(effects) {
+        let e: ref<StatusEffect> = effects[j];
+        sources += 1;
+        if IsDefined(e) && IsDefined(e.GetRecord()) && IsDefined(e.GetRecord().StatusEffectType())
+          && Equals(e.GetRecord().StatusEffectType().Type(), gamedataStatusEffectType.Berserk) {
+          berserk += 1;
+        }
+        j += 1;
+      }
+      i += 1;
+    }
+    return CPLogic.BerserkRangedAllowed(true, sources, berserk);
+  }
+
+  public static func GrenadeOnGadgetKey(player: ref<GameObject>) -> Bool {
+    let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+    if !IsDefined(data) {
+      return false;
+    }
+    let item: ItemID = data.GetItemIDFromHotkey(EHotkey.RB);
+    return ItemID.IsValid(item) && Equals(RPGManager.GetItemType(item), gamedataItemType.Gad_Grenade);
+  }
+}
+
+// The healing key, the gadget key and the quickslots ask this.
+@wrapMethod(PlayerGameplayRestrictions)
+public final static func IsHotkeyRestricted(game: GameInstance, hotkey: EHotkey) -> Bool {
+  let restricted: Bool = wrappedMethod(game, hotkey);
+  if restricted && CPBerserkItems.Lifted(game, hotkey) {
+    return false;
+  }
+  return restricted;
+}
+
+// Grenades: the left hand is free when Berserk's melee rule was the only
+// reason against it (the other reasons of vanilla checked again).
+@wrapMethod(DefaultTransition)
+protected const final func IsUsingLeftHandAllowed(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if wrappedMethod(scriptInterface) {
+    return true;
+  }
+  let owner: ref<GameObject> = scriptInterface.executionOwner;
+  if !IsDefined(owner) || !owner.IsPlayer() || !CPBerserkItems.Lifted(owner.GetGame(), EHotkey.RB) {
+    return false;
+  }
+  if StatusEffectSystem.ObjectHasStatusEffectOfType(owner, gamedataStatusEffectType.Stunned)
+    || this.IsNoCombatActionsForced(scriptInterface) || this.IsUsingFirearmsForced(scriptInterface)
+    || this.IsUsingFistsForced(scriptInterface) || this.IsCarryingBody(scriptInterface) {
+    return false;
+  }
+  let melee: array<CName>;
+  ArrayPush(melee, n"Melee");
+  return CPBerserkItems.OnlyBerserk(owner, melee);
+}
+
 // Berserk ended while its context is lifted by the mod: vanilla's pop is
 // skipped (the context is not on the stack). Read-only.
 @wrapMethod(UISystem)

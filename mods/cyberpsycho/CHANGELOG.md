@@ -2,6 +2,57 @@
 
 # Changelog
 
+## 0.2.7 (unreleased)
+
+Owner test of 0.2.6 (issues #35 to #40, #44). The owner confirmed in the game that all quickslots, item types and item
+icons of 0.2.6 work, that their places on the HUD and in the inventory look right, that the 0.2.6 fixes for issues
+#30, #32 and #33 work, and the short Overclock and Berserk flashes. Compile-checked (redscript 0.5.32: 0 errors;
+1.0.5: only the 48 known errors in other frameworks) and unit-tested (221 tests); **not yet seen in
+the game**.
+
+- **Fix: the charge fill of the HUD quickslot cells sat up and left of the cell** (issue #35). The fill was an own
+  rectangle with its own anchor and margins inside the cell's frame, which lays its children out differently. It is
+  now built like the charge bar of the game's own cells (grenade, healing, cyberware): the same widgets, anchors,
+  size (119 x 116 at full charge, rising from the bottom) and colour, drawn on top of the cell like the game's. Its
+  opacity is the game's too (healing cells a little stronger than the others). All slot types with a charge use it
+  (healing items, grenades, Projectile Launcher, Optical Camo). Difference left: the game clips a full-size image
+  with a mask that a script cannot add, so the fill here is the same image scaled to the charge.
+- **New setting "Optical Camo like Sandevistan"** (Quickslots, off by default, issue #36). On: the Optical Camo
+  key turns the camo on and off. While it is on its charge drains, while it is off it refills, and it can be turned
+  on again whenever charge is left. Only running completely empty locks it (red cell) until it is fully recharged;
+  turning it off early never does. Drain and refill speed stay the game's (the camo's duration and recharge time:
+  the game's camo charge already drains and refills at those rates; only its start needs a full charge). With charge
+  left the mod applies the camo's own effect directly; a camo still running on an empty charge is ended. The HUD
+  cell shows the charge left. The game's own gadget key still needs a full charge.
+- **Clearer log for the Optical Camo key** (issue #36 note): the line after "Optical Camo ended early" was the
+  key's usual one-line summary, not a second activation; the summary now says what the press did ("Optical Camo
+  ended early, ... nothing started").
+- **New setting "Black Lace flash"** (Screen effects, on by default, issue #37): using Black Lace shows the game's
+  short MaxDoc flash (the game has no visible effect for Black Lace). Every use counts: quickslot, backpack, radial
+  menu; not when a running Black Lace is restored on loading a save.
+- **Fix: the Overclock and Berserk HUD cells showed E instead of their own keys** (issue #38). The game's ability
+  cell has separate key labels for gamepad and for keyboard and mouse; the own key went to the first one found, the
+  gamepad label, which is hidden on keyboard. The keyboard label now shows the own key, and goes back to the ability
+  key when the option is turned off. An own key that the game's default keys also use (for example T: phone, Z:
+  pocket radio) gets a warning line in the log; the settings text says so too.
+- **Compact Cyberware screen: left and right rows line up** (issue #39). The arms now sit at the nervous system's
+  height and the circulatory system at the integumentary system's (both 1260 / 1540 when the left rows move down to
+  fit a long nervous system row, else 1200 / 1500). The upper rows and the legs row stay. A circulatory system of 7
+  no longer rises above the others: it starts right of the legs and may reach about 40 units into the x range of
+  the marks at the right screen edge. Inventory and ripperdoc.
+- **Nervous system up to 7 slots** (issue #39, with Cyberware-EX): the maximum is raised through Cyberware-EX's
+  slot settings like the other raised maxima, and the slider goes to 7. Seven cells fit one row. Nothing installed
+  moves; a 7th slot appears only when the setting asks for it.
+- **New settings "Allow healing items" and "Allow grenades" during Berserk** (Berserk, both off, issue #40).
+  Berserk blocks them through the restriction tags NoInhalerOrInjector (healing key) and NoGrenadeOrGadget
+  (grenade key), and grenades a second time through its melee-only rule (the left hand). With an option on, that
+  block is lifted while it comes only from Berserk (for the grenade key only with a grenade on it); the game's own
+  keys and the quickslots both follow it. Charges, costs and recharge times stay the game's.
+- **"Empty quickslot icon": Plus is the default, Pill and None are gone** (issue #44, owner decision). None did not
+  work: the game's own empty image of the copied grenade cell stayed visible. Choices now: Plus, Food, Inhaler,
+  Grenade. **One-time reset:** the setting has a new internal name again, so every stored choice starts over at Plus
+  once (pick Food, Inhaler or Grenade again if you had them).
+
 ## 0.2.6 (unreleased)
 
 Owner test of 0.2.5 (issues #29 to #34). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: only the 48 known

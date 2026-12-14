@@ -37,7 +37,7 @@ SLIDERS = {k: v for k, v in VANILLA_SLOTS.items() if k not in NO_SLIDER}
 CWEX_DEFAULT_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
                     "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
 # v0.1.7: the maxima Cyberware-EX uses with this mod (CyberwareEx.Customization.reds -> CPSlots.RaisedMax).
-RAISED = {"Frontal": 9, "Skeleton": 7, "Integumentary": 7, "Cardio": 7}  # v0.1.9: frontal 9
+RAISED = {"Frontal": 9, "Skeleton": 7, "Integumentary": 7, "Cardio": 7, "Nervous": 7}  # v0.1.9: frontal 9; v0.2.7: nervous 7
 CWEX_MAX = {k: max(v, RAISED.get(k, 0)) for k, v in CWEX_DEFAULT_MAX.items()}
 # Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
 # sliders count drawn slots only (v0.1.2), so their range is shifted down by these.
@@ -703,7 +703,8 @@ class RaisedMaxima(unittest.TestCase):
     customization module (its classes cannot be wrapped from another mod)."""
 
     AREA = {"Frontal": "FrontalCortexCW", "Skeleton": "MusculoskeletalSystemCW",
-            "Integumentary": "IntegumentarySystemCW", "Cardio": "CardiovascularSystemCW"}
+            "Integumentary": "IntegumentarySystemCW", "Cardio": "CardiovascularSystemCW",
+            "Nervous": "NervousSystemCW"}
 
     def test_sliders_reach_the_raised_maxima(self):
         s = settings_fields()
@@ -714,7 +715,7 @@ class RaisedMaxima(unittest.TestCase):
             self.assertEqual(R.clamp_slot_target(mx + 3, 3, CWEX_MAX[area]), mx, area)
             # vanilla counts (slot repair) are unaffected
             self.assertEqual(R.plan_target(1, 3, mx, CWEX_MAX[area], 0), 3, area)
-        for area in ("OS", "Arms", "Hands", "Legs", "Nervous"):
+        for area in ("OS", "Arms", "Hands", "Legs"):
             self.assertEqual(CWEX_MAX[area], CWEX_DEFAULT_MAX[area])
 
     def test_raised_max_function(self):
@@ -744,16 +745,18 @@ class RaisedMaxima(unittest.TestCase):
                 segs = R.compute(counts, R.meter_limit_left(True), R.meter_limit_right(True))
                 self.assertFalse(any(s.crammed for s in segs), counts)
                 p = place(segs)
-                # v0.1.9: frontal cortex 9 = 5 (head row) + 4 below, nervous system 6 in its own row
+                # v0.1.9: frontal cortex 9 = 5 (head row) + 4 below; v0.2.7: nervous system 7 in its own row
                 self.assertEqual(p[("frontal", 0)], (0, 0, 5), counts)
                 self.assertEqual(p[("frontal", 5)], (0, 1, 4), counts)
-                self.assertEqual(p[("nervous", 0)], (0, 3, 6), counts)
+                self.assertEqual(p[("nervous", 0)], (0, 3, 7), counts)
                 self.assertEqual(p[("skeleton", 0)], (0, 2, 4), counts)
                 self.assertEqual(p[("skeleton", 4)], (1, 2, 3), counts)
                 self.assertEqual(p[("integumentary", 0)], (0, 4, 7), counts)
                 self.assertEqual(p[("cardio", 0)], (1, 4, 7), counts)
                 cardio = next(s for s in segs if s.area == R.A_CARDIO)
-                self.assertEqual((cardio.edge, cardio.top), (R.WIDE_R4_INNER, R.WIDE_R4_TOP))
+                integ = next(s for s in segs if s.area == R.A_INTEGUMENTARY)
+                # v0.2.7 (issue #39): the wide row at the left bottom row's height
+                self.assertEqual((cardio.edge, cardio.top), (R.WIDE_R4_INNER, integ.top))
         # up to 6 circulatory slots keep the old bottom row
         counts = [5, 4, 5, 5, 4, 3, 4, 6, 1, 4]
         cardio = next(s for s in R.compute(counts, 512, 3300) if s.area == R.A_CARDIO)
@@ -1063,7 +1066,7 @@ BODY = ((255, 480, 1893, 2043), (480, 560, 1765, 2178), (560, 860, 1600, 2343), 
 # measured; v0.1.9: the compact layout lifts both by METER_LIFT.
 METER_Y = (330 - R.METER_LIFT, 1420 - R.METER_LIFT)
 # Maxima (Cyberware-EX with this mod's raised ones) for the drawn slots; the face has 1 optics + 1 faceplate slot.
-CWEX_DRAWN_MAX = {R.A_FRONTAL: 9, R.A_SKELETON: 7, R.A_NERVOUS: 6, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
+CWEX_DRAWN_MAX = {R.A_FRONTAL: 9, R.A_SKELETON: 7, R.A_NERVOUS: 7, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
                   R.A_ARMS: 4, R.A_CARDIO: 7, R.A_FACE: 2, R.A_LEGS: 4}  # v0.1.7: raised maxima
 VANILLA_DRAWN = [3, 3, 3, 3, 1, 2, 1, 3, 1, 1]
 
@@ -1111,11 +1114,14 @@ class ScreenLayout(unittest.TestCase):
             frames, label = boxes(s)
             # on the screen, clear of the screen edges and the button hints
             self.assertGreaterEqual(min(frames[0], label[0]), 100, where)
-            # 40 from the right edge above the right-edge marks (y 1712), 110 below them
-            self.assertLessEqual(max(frames[2], label[2]), 3800 if frames[3] <= 1712 else 3730, where)
+            # 40 from the right edge above the right-edge marks (y 1712), 110 below them; v0.2.7 (issue #39): the
+            # wide circulatory row (over 6 slots) at the aligned bottom height may reach 3780 (into the marks' x range)
+            wide = s.area == R.A_CARDIO and s.edge == R.WIDE_R4_INNER
+            below = 3780 if wide else 3730
+            self.assertLessEqual(max(frames[2], label[2]), 3800 if frames[3] <= 1712 else below, where)
             self.assertLessEqual(frames[3], 2070, where)
             if frames[3] > 1712:  # right-edge marks from y 1712 at x 3740+
-                self.assertLessEqual(frames[2], 3730, where)
+                self.assertLessEqual(frames[2], below, where)
             if frames[3] > 2040:  # button hints at the bottom right
                 self.assertLessEqual(frames[2], 3550, where)
             # meters
@@ -1317,9 +1323,11 @@ class ScreenLayout(unittest.TestCase):
         self.assertIn("fs == pSide[p] && fr == pRow[p] + 1 && n == excess", text)
         self.assertIn("r == 4 ? farR4 : rightLimit", text)
         self.assertIn("let farR4: Int32 = %d;" % R.RIGHT_FAR_ROW4, text)
-        self.assertIn("innerR[4] = %d;" % R.WIDE_R4_INNER, text)
-        self.assertIn("farR4 = %d;" % R.WIDE_R4_FAR, text)
-        self.assertIn("rightTop4 = %d;" % R.WIDE_R4_TOP, text)
+        self.assertIn("innerR[4] = CPLayoutLogic.WideInner();", text)
+        self.assertIn("farR4 = CPLayoutLogic.WideFar();", text)
+        self.assertIn("return %d;" % R.WIDE_R4_INNER, text)
+        self.assertIn("return %d;" % R.WIDE_R4_FAR, text)
+        self.assertNotIn("rightTop4", text)
         self.assertIn("return %d;" % R.METER_SHIFT, text)
         self.assertIn("Cap(%d - edge5R)" % R.RIGHT_FAR_ROW5, text)
         self.assertIn("Min(lx - %d - %d - 40, %d)" % (R.LABEL_LEAD, R.LABEL_OVER, R.FEET_LEFT), text)
@@ -2661,23 +2669,28 @@ class Items024(unittest.TestCase):
 
     def test_empty_icon(self):
         fields = settings_fields()
-        # v0.2.6 (issue #31): new field name so the new default None reaches stored settings too
+        # v0.2.6 (issue #31) and v0.2.7 (issue #44): a new field name each time, so the new default reaches
+        # stored settings too (and a stored removed choice cannot survive)
         self.assertNotIn("quickslotEmptyIcon", fields)
-        s = fields["quickslotEmptyCellIcon"]
-        self.assertEqual(s["default"], "CPEmptyIcon.None")
+        self.assertNotIn("quickslotEmptyCellIcon", fields)
+        s = fields["quickslotEmptySlotIcon"]
+        self.assertEqual(s["default"], "CPEmptySlotIcon.Plus")
         self.assertEqual(s["ModSettings.category"], "Quickslots")
         settings = read_script("Settings.reds")
-        enum = settings[settings.index("enum CPEmptyIcon {"):]
+        enum = settings[settings.index("enum CPEmptySlotIcon {"):]
         enum = enum[:enum.index("}")]
         values = re.findall(r"(\w+) = (\d+),", enum)
         self.assertEqual([int(v) for _, v in values], list(range(len(R.EMPTY_ICONS))))
+        self.assertEqual([n for n, _ in values], ["Plus", "Food", "Inhaler", "Grenade"])
         for name, v in values:
             self.assertIn("ModSettings.displayValues." + name, s)
+        self.assertNotIn("ModSettings.displayValues.Pill", s)
+        self.assertNotIn("ModSettings.displayValues.None", s)
+        self.assertNotIn("enum CPEmptyIcon {", settings)
         self.assertEqual([R.empty_icon_record(i) for i in range(len(R.EMPTY_ICONS))], R.EMPTY_ICONS)
-        self.assertEqual(R.empty_icon_record(R.EMPTY_ICON_NONE), "None")
-        self.assertEqual(R.empty_icon_record(99), "None")
-        self.assertEqual(R.empty_icon_record(0), "UIIcon.Filter_Consumables")
-        self.assertIn("None = 5,", enum)
+        self.assertEqual(R.empty_icon_record(99), "UIIcon.ItemShadow_Default")   # unknown -> Plus
+        self.assertEqual(R.empty_icon_record(-1), "UIIcon.ItemShadow_Default")
+        self.assertEqual(R.empty_icon_record(R.EMPTY_ICON_PLUS), "UIIcon.ItemShadow_Default")
         logic = read_script("Logic.reds")
         for rec in R.EMPTY_ICONS:
             self.assertIn(f'"{rec}"', logic)
@@ -2817,9 +2830,239 @@ class Fixes026(unittest.TestCase):
         # no stat pool writes: the game's own regeneration takes over when the effect goes
         self.assertNotIn("StatPool", end)
 
-    def test_version(self):
-        self.assertIn('"loaded v0.2.6 (session start)"', read_script("System.reds"))
+    def test_changelog(self):
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.6", log)
         self.assertLess(log.index("## 0.2.6"), log.index("## 0.2.5"))
+
+
+def body_of(text: str, head: str, end: str = "\n  }\n") -> str:
+    part = text[text.index(head):]
+    return part[:part.index(end)]
+
+
+class Fixes027(unittest.TestCase):
+    """v0.2.7: owner test of 0.2.6 (issues #35 to #38): the HUD charge bar, Optical Camo like the Sandevistan, the
+    Black Lace flash, the own ability keys' labels."""
+
+    def test_charge_bar_values(self):
+        self.assertEqual(R.charge_bar_width(), 119.0)
+        self.assertEqual(R.charge_bar_height(1.0), 116.0)
+        self.assertEqual(R.charge_bar_height(0.5), 58.0)
+        self.assertEqual(R.charge_bar_height(-1.0), 0.0)
+        self.assertEqual(R.charge_bar_height(2.0), 116.0)
+        self.assertTrue(R.charge_bar_shown(True, 0.5))
+        self.assertFalse(R.charge_bar_shown(True, 1.0))
+        self.assertFalse(R.charge_bar_shown(False, 0.5))
+        self.assertEqual(R.charge_bar_opacity(True), 0.2)
+        self.assertEqual(R.charge_bar_opacity(False), 0.12)
+
+    def test_charge_bar_is_the_vanilla_one(self):
+        hud = read_script("QuickslotHud.reds")
+        build = body_of(hud, "private func BuildChargeBar(")
+        # the vanilla chargebarSize canvas inside the frame flex
+        for line in ("let bar: ref<inkCanvas> = new inkCanvas();", "bar.SetAnchor(inkEAnchor.Centered);",
+                     "bar.SetAnchorPoint(Vector2(0.5, 0.5));", "bar.SetHAlign(inkEHorizontalAlign.Center);",
+                     "bar.SetVAlign(inkEVerticalAlign.Bottom);", "bar.SetRenderTransformPivot(Vector2(0.5, 1.0));",
+                     "bar.Reparent(frame);"):
+            self.assertIn(line, build)
+        # the vanilla chargebarOpacity image inside it
+        for line in ('fill.SetTexturePart(n"itemSlot_bg");', "fill.SetAnchor(inkEAnchor.BottomCenter);",
+                     "fill.SetAnchorPoint(Vector2(0.5, 1.0));",
+                     'fill.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");', "fill.Reparent(bar);"):
+            self.assertIn(line, build)
+        self.assertNotIn("SetMargin", build)
+        self.assertNotIn("charge: ref<inkRectangle>", hud)
+        # drawn on top, after the item display (vanilla order: chargebarSize is the frame's last child)
+        cell = body_of(hud, "private func BuildCell(")
+        self.assertLess(cell.index("this.SpawnItemDisplay(frame, cell);"), cell.index("this.BuildChargeBar(frame, cell);"))
+        slot = body_of(hud, "public func SetSlot(")
+        self.assertIn("CPLogic.ChargeBarShown(v.assigned, v.fraction)", slot)
+        self.assertIn("cell.charge.SetSize(size);", slot)
+        self.assertIn("cell.chargeFill.SetSize(size);", slot)
+        self.assertNotIn("108.0", hud)
+
+    def test_camo_sande_action(self):
+        # running: a press ends it (and nothing else)
+        self.assertEqual(R.camo_sande_action(True, -1.0, 40.0, False), 1)
+        self.assertEqual(R.camo_sande_action(True, 2.0, 40.0, False), 1)
+        # double press right after the key's own start
+        self.assertEqual(R.camo_sande_action(True, 0.2, 40.0, False), 2)
+        self.assertEqual(R.camo_sande_action(False, 0.2, 40.0, False), 2)
+        # off: full -> the item's own action, partial -> the effect directly, locked or empty -> refused
+        self.assertEqual(R.camo_sande_action(False, -1.0, 100.0, False), 0)
+        self.assertEqual(R.camo_sande_action(False, -1.0, 40.0, False), 3)
+        self.assertEqual(R.camo_sande_action(False, -1.0, 40.0, True), 4)
+        self.assertEqual(R.camo_sande_action(False, -1.0, 0.2, False), 4)
+
+    def test_camo_lock_cycle(self):
+        # use the whole charge: locked until full, then free again
+        locked, seen = False, []
+        for p in (100.0, 60.0, 20.0, 0.0, 10.0, 50.0, 99.0, 100.0, 70.0):
+            locked = R.camo_locked(locked, p)
+            seen.append(locked)
+        self.assertEqual(seen, [False, False, False, True, True, True, True, False, False])
+        # ended early (no drain to 0): never locked
+        locked = False
+        for p in (100.0, 50.0, 55.0, 80.0):
+            locked = R.camo_locked(locked, p)
+            self.assertFalse(locked)
+        self.assertTrue(R.camo_ready(True, 40.0, False))
+        self.assertFalse(R.camo_ready(True, 40.0, True))
+        self.assertFalse(R.camo_ready(False, 40.0, False))   # vanilla: only a full charge
+        self.assertTrue(R.camo_ready(False, 100.0, False))
+        self.assertTrue(R.camo_drain_end(True, True, 0.0))
+        self.assertFalse(R.camo_drain_end(False, True, 0.0))
+        self.assertFalse(R.camo_drain_end(True, False, 0.0))
+        self.assertFalse(R.camo_drain_end(True, True, 30.0))
+
+    def test_camo_sande_code(self):
+        quick = read_script("Quickslots.reds")
+        use = body_of(quick, "private func UseAbility(")
+        self.assertIn("if s.quickslotCamoLikeSandevistan {", use)
+        self.assertIn("CPLogic.CamoSandeAction(ArraySize(running) > 0, since, percent, this.m_camoLocked)", use)
+        # the ending press returns before anything could start the camo
+        end = use[use.index("case 1:"):use.index("case 2:")]
+        self.assertIn("CPQuickslots.EndCamo(player, running);", end)
+        self.assertIn("return true;", end)
+        self.assertNotIn("UseItem", end)
+        self.assertNotIn("StartCamoEffect", end)
+        self.assertLess(use.index("case 1:"), use.index("ItemActionsHelper.UseItem(player, item)"))
+        self.assertIn("ok = CPQuickslots.StartCamoEffect(player, item);", use)
+        start = body_of(quick, "public static func StartCamoEffect(")
+        self.assertIn("action.StartEffects(effects);", start)
+        self.assertIn('ArrayContains(tags, n"CamoActiveOnPlayer")', start)
+        self.assertIn("StatusEffectHelper.ApplyStatusEffect(player, se.GetID())", start)
+        self.assertNotIn("StatPool", start)   # the game's own decay / regeneration do the charge
+        tick = body_of(quick, "private func TickCamo(")
+        self.assertIn("CPLogic.CamoDrainEnd(true, ArraySize(running) > 0, percent)", tick)
+        self.assertIn("this.m_camoLocked = CPLogic.CamoLocked(was, percent);", tick)
+        self.assertIn("this.TickCamo(player, s);", body_of(quick, "public func Tick("))
+        view = body_of(quick, "public func View(")
+        self.assertIn("ready = CPLogic.CamoReady(s.quickslotCamoLikeSandevistan, camoPercent, this.m_camoLocked);", view)
+        # one summary line per press, with what the press did
+        self.assertIn("ToString(kind) + this.m_useNote", body_of(quick, "public func Use("))
+
+    def test_booster_flash(self):
+        self.assertEqual(R.booster_flash_seconds(), 0.1)
+        self.assertTrue(R.booster_flash(True, True, False))
+        self.assertFalse(R.booster_flash(False, True, False))
+        self.assertFalse(R.booster_flash(True, False, False))
+        self.assertFalse(R.booster_flash(True, True, True))   # restored on loading a save
+        fx = read_script("ScreenFx.reds")
+        hook = fx[fx.index("protected func StartStatusEffectVFX("):]
+        hook = hook[:hook.index("\n}\n")]
+        self.assertIn("CPScreenEffects.IsBlackLace(evt.staticData.GetID()), evt.isAppliedOnSpawn)", hook)
+        self.assertIn("GameObjectEffectHelper.StartEffectEvent(this, CPScreenEffects.BoosterFlashFx());", hook)
+        self.assertIn("CPScreenEffects.PostFlashBreak(this);", hook)
+        self.assertIn('t"BaseStatusEffect.BlackLaceV0"', fx)
+        self.assertIn('t"BaseStatusEffect.BlackLaceV1"', fx)
+        self.assertIn('n"splinter_buff"', fx)
+        post = body_of(fx, "public static func PostFlashBreak(")
+        self.assertIn("DelayCallback(cb, CPLogic.BoosterFlashSeconds(), false)", post)
+
+    def test_game_key_table_matches(self):
+        text = read_script("Logic.reds")
+        body = body_of(text, "public static func GameKeyUse(")
+        found = {}
+        for m in re.finditer(r'if (.+?) \{ return "([^"]*)"; \}', body):
+            for k in re.findall(r'Equals\(k, "(IK_\w+)"\)', m.group(1)):
+                found[k] = m.group(2)
+        self.assertEqual(found, R.GAME_KEYS)
+        self.assertEqual(R.game_key_use("IK_T"), "phone, notifications, cycle objectives")
+        self.assertIn("pocket radio", R.game_key_use("IK_Z"))
+        self.assertEqual(R.game_key_use("IK_NumPad3"), "")
+        self.assertEqual(R.game_key_use("IK_F24"), "")
+
+    def test_own_key_label(self):
+        os_key = read_script("OsKey.reds")
+        kb = body_of(os_key, "public static func KeyboardKeyDisplay(")
+        self.assertIn('CPOsKey.FindNamed(root, n"E", 0)', kb)
+        hide = os_key[os_key.index("private func CyberpsychoHideRemoved() {"):]
+        hide = hide[:hide.index("\n}\n")]
+        self.assertIn("CPOsKey.KeyboardKeyDisplay(this.GetRootWidget())", hide)
+        self.assertNotIn("FindKeyDisplay", hide)
+        self.assertIn('back.SetInputAction(n"IconicCyberware");', hide)
+        clash = body_of(os_key, "public static func KeyClash(")
+        self.assertIn("CPLogic.GameKeyUse(name)", clash)
+        refresh = body_of(read_script("System.reds"), "private func RefreshAbilityCells(")
+        self.assertIn('CPOsKey.KeyClash("Overclock", s.cyberpsychoOverclockKey)', refresh)
+        self.assertIn('CPOsKey.KeyClash("Berserk", s.cyberpsychoBerserkKey)', refresh)
+
+    def test_rows_aligned(self):
+        """Issue #39: nervous system and arms, integumentary and circulatory systems at the same heights; the upper
+        rows and the legs row stay; nervous system 7 in one row."""
+        tops = lambda segs, side, row: {s.top for s in segs if s.side == side and s.row == row}
+        owner = [9, 7, 7, 7, 4, 4, 4, 7, 2, 4]
+        segs = layout(owner)
+        p = place(segs)
+        self.assertEqual(p[("nervous", 0)], (0, 3, 7))
+        self.assertEqual(p[("arms", 0)], (1, 3, 4))
+        self.assertEqual(p[("integumentary", 0)], (0, 4, 7))
+        self.assertEqual(p[("cardio", 0)], (1, 4, 7))
+        top = {NAMES[s.area]: s.top for s in segs if s.first == 0}
+        self.assertEqual(top["nervous"], top["arms"])
+        self.assertEqual(top["integumentary"], top["cardio"])
+        self.assertEqual((top["nervous"], top["integumentary"]), (R.DEEP_TOP3, R.DEEP_TOP4))
+        self.assertEqual((top["frontal"], top["os"], top["skeleton"]), (300, 300, 900))
+        self.assertEqual(top["legs"], R.ROW_TOP[5])
+        rng = random.Random(39)
+        for _ in range(2000):
+            counts = [rng.randint(VANILLA_DRAWN[a], CWEX_DRAWN_MAX[a]) for a in range(10)]
+            segs = layout(counts)
+            for row in (3, 4):
+                both = tops(segs, R.SIDE_LEFT, row) | tops(segs, R.SIDE_RIGHT, row)
+                self.assertLessEqual(len(both), 1, (counts, row, both))
+
+    def test_berserk_items(self):
+        """Issue #40: healing items and grenades during Berserk, per option; only the Berserk part of the block."""
+        self.assertTrue(R.berserk_item_option(True, False, True, False))
+        self.assertFalse(R.berserk_item_option(True, False, False, True))
+        self.assertTrue(R.berserk_item_option(False, True, False, True))
+        self.assertFalse(R.berserk_item_option(False, True, True, False))
+        self.assertFalse(R.berserk_item_option(False, False, True, True))
+        text = read_script("Berserk.reds")
+        lifted = body_of(text, "public static func Lifted(")
+        self.assertIn("CPLogic.BerserkItemOption(heal, gadget, s.berserkAllowHealing, s.berserkAllowGrenades)", lifted)
+        self.assertIn("PlayerGameplayRestrictions.AcquireHotkeyRestrictionTags(hotkey, tags)", lifted)
+        self.assertIn("gadget && !CPBerserkItems.GrenadeOnGadgetKey(player)", lifted)
+        only = body_of(text, "public static func OnlyBerserk(")
+        self.assertIn("gamedataStatusEffectType.Berserk", only)
+        self.assertIn("CPLogic.BerserkRangedAllowed(true, sources, berserk)", only)
+        self.assertIn("gamedataItemType.Gad_Grenade", body_of(text, "public static func GrenadeOnGadgetKey("))
+        hot = text[text.index("public final static func IsHotkeyRestricted("):]
+        hot = hot[:hot.index("\n}\n")]
+        self.assertIn("if restricted && CPBerserkItems.Lifted(game, hotkey) {", hot)
+        left = text[text.index("protected const final func IsUsingLeftHandAllowed("):]
+        left = left[:left.index("\n}\n")]
+        # vanilla's other reasons still refuse the left hand
+        for check in ("gamedataStatusEffectType.Stunned", "this.IsNoCombatActionsForced(scriptInterface)",
+                      "this.IsUsingFirearmsForced(scriptInterface)", "this.IsUsingFistsForced(scriptInterface)",
+                      "this.IsCarryingBody(scriptInterface)", 'ArrayPush(melee, n"Melee");'):
+            self.assertIn(check, left)
+        # the quickslots ask the same restriction check
+        self.assertIn("PlayerGameplayRestrictions.IsHotkeyRestricted(game, EHotkey.RB)", read_script("Quickslots.reds"))
+        self.assertIn("PlayerGameplayRestrictions.IsHotkeyRestricted(game, EHotkey.DPAD_UP)", read_script("Healing.reds"))
+        f = settings_fields()
+        for name in ("berserkAllowHealing", "berserkAllowGrenades"):
+            self.assertEqual(f[name]["default"], "false", name)
+            self.assertEqual(f[name]["ModSettings.category"], "Berserk", name)
+
+    def test_new_settings(self):
+        f = settings_fields()
+        camo = f["quickslotCamoLikeSandevistan"]
+        self.assertEqual(camo["default"], "false")
+        self.assertEqual(camo["ModSettings.category"], "Quickslots")
+        self.assertEqual(camo["ModSettings.displayName"], "Optical Camo like Sandevistan")
+        self.assertEqual(f["slotsNervous"]["ModSettings.max"], "7")
+        flash = f["screenFxBlackLaceFlash"]
+        self.assertEqual(flash["default"], "true")
+        self.assertEqual(flash["ModSettings.category"], "Screen effects")
+
+    def test_version(self):
+        self.assertIn('"loaded v0.2.7 (session start)"', read_script("System.reds"))
+        with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("## 0.2.7", log)
+        self.assertLess(log.index("## 0.2.7"), log.index("## 0.2.6"))

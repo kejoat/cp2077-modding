@@ -856,21 +856,18 @@ public abstract class CPLogic {
   }
 
   // Empty quickslot icon (setting): the UIIcon record for each choice.
-  // 0 pill (the backpack's Consumables filter), 1 food (own record of the
-  // game's shadow-style "consumable" part), 2 inhaler (the game's healing
-  // cell), 3 plus (the game's generic empty slot), 4 grenade (the game's
-  // grenade cell, the 0.2.3 look). v0.2.6 (issue #31, owner decision): 5
-  // none, the default: the cell shows only its frame (and key); returned as
-  // "None", which the cells read as "hide the empty image". Unknown values
-  // fall back to none, like the setting's default.
+  // v0.2.7 (issue #44, owner decision; CPEmptySlotIcon): 0 plus (the game's
+  // generic empty slot, the default), 1 food (own record of the game's
+  // shadow-style "consumable" part), 2 inhaler (the game's healing cell),
+  // 3 grenade (the game's grenade cell, the 0.2.3 look). Pill and None are
+  // gone (None, 0.2.6, left the copied grenade cell's own empty image in
+  // place); unknown values fall back to plus, like the default.
   public static func EmptyIconRecord(choice: Int32) -> String {
     switch choice {
-      case 0: return "UIIcon.Filter_Consumables";
       case 1: return "UIIcon.CyberpsychoQuickslotFood";
       case 2: return "UIIcon.ItemShadow_Consumable";
-      case 3: return "UIIcon.ItemShadow_Default";
-      case 4: return "UIIcon.ItemShadow_Grenade";
-      default: return "None";
+      case 3: return "UIIcon.ItemShadow_Grenade";
+      default: return "UIIcon.ItemShadow_Default";
     }
   }
 
@@ -922,5 +919,141 @@ public abstract class CPLogic {
       return 2;
     }
     return active ? 1 : 0;
+  }
+
+  // ------------------------------------------------------------ v0.2.7
+  // Issue #35: the vanilla HUD cells' charge bar (dpad_hint.inkwidget, 2.51:
+  // the controllers grow chargebarSize from startSize 119 x 0 to endSize
+  // 119 x 116; chargebarOpacity 0.2 in the healing cell, 0.12 in the gadget
+  // and cyberware cells).
+  public static func ChargeBarWidth() -> Float {
+    return 119.0;
+  }
+
+  public static func ChargeBarHeight(fraction: Float) -> Float {
+    return 116.0 * ClampF(fraction, 0.0, 1.0);
+  }
+
+  public static func ChargeBarShown(assigned: Bool, fraction: Float) -> Bool {
+    return assigned && fraction < 0.999;
+  }
+
+  public static func ChargeBarOpacity(heal: Bool) -> Float {
+    return heal ? 0.2 : 0.12;
+  }
+
+  // Issue #36: Optical Camo like the Sandevistan (option). The camo's pool
+  // OpticalCamoCharges (percent) drains while the camo runs and refills
+  // while it is off (the game's own decay / regeneration, switched by the
+  // camo status effect); the mod only decides when the key may start or end
+  // it. Locked ("red") only after the charge ran out, until it is full again.
+  public static func CamoMinStartPercent() -> Float {
+    return 1.0;
+  }
+
+  public static func CamoEmptyPercent() -> Float {
+    return 0.5;
+  }
+
+  public static func CamoFullPercent() -> Float {
+    return 99.9;
+  }
+
+  public static func CamoLocked(wasLocked: Bool, percent: Float) -> Bool {
+    if percent <= CPLogic.CamoEmptyPercent() {
+      return true;
+    }
+    if percent >= CPLogic.CamoFullPercent() {
+      return false;
+    }
+    return wasLocked;
+  }
+
+  // The key in that mode: 0 start with the item's own action (full charge),
+  // 1 end the running camo, 2 ignore (within half a second of the key's own
+  // start), 3 start with the charge that is left (the item's camo effect
+  // applied directly; the action itself needs a full charge), 4 refuse
+  // (locked after running empty, or nothing left).
+  public static func CamoSandeAction(active: Bool, sinceStart: Float, percent: Float, locked: Bool) -> Int32 {
+    if sinceStart >= 0.0 && sinceStart < 0.5 {
+      return 2;
+    }
+    if active {
+      return 1;
+    }
+    if locked || percent < CPLogic.CamoMinStartPercent() {
+      return 4;
+    }
+    return percent >= CPLogic.CamoFullPercent() ? 0 : 3;
+  }
+
+  // HUD cell "ready" (Default look, no red frame).
+  public static func CamoReady(sandeMode: Bool, percent: Float, locked: Bool) -> Bool {
+    if !sandeMode {
+      return percent >= CPLogic.CamoFullPercent();
+    }
+    return !locked && percent >= CPLogic.CamoMinStartPercent();
+  }
+
+  // The running camo ends when the charge is empty (that mode only; the
+  // game's own camo effect may last a little longer than its charge).
+  public static func CamoDrainEnd(sandeMode: Bool, active: Bool, percent: Float) -> Bool {
+    return sandeMode && active && percent <= CPLogic.CamoEmptyPercent();
+  }
+
+  // Issue #40: whether the Berserk option for a hotkey's restriction is on
+  // (healing key DPAD_UP, gadget key RB).
+  public static func BerserkItemOption(heal: Bool, gadget: Bool, allowHealing: Bool, allowGrenades: Bool) -> Bool {
+    return heal && allowHealing || gadget && allowGrenades;
+  }
+
+  // Issue #37: the MaxDoc's flash is the VFX "splinter_buff" of its status
+  // effect (InhalerBuff), started when the effect is applied and broken when
+  // it is removed 0.1 s later (FirstAidWhiffDuration). Black Lace
+  // (BlackLaceV0 / V1, ConsumableBuff) has no VFX in 2.51. Not on the
+  // re-application of a loaded save.
+  public static func BoosterFlashSeconds() -> Float {
+    return 0.1;
+  }
+
+  public static func BoosterFlash(option: Bool, isBooster: Bool, onSpawn: Bool) -> Bool {
+    return option && isBooster && !onSpawn;
+  }
+
+  // Issue #38: what the game's default keyboard bindings (2.51,
+  // r6/config/inputUserMappings.xml, menus left out) use a key for; "" =
+  // nothing. Keys rebound in the game's controls menu are not seen.
+  public static func GameKeyUse(enumName: String) -> String {
+    let k: String = enumName;
+    if Equals(k, "IK_T") { return "phone, notifications, cycle objectives"; }
+    if Equals(k, "IK_Z") { return "pocket radio, quickhack info, vehicle horn"; }
+    if Equals(k, "IK_Y") { return "vehicle paint, skip dialogue"; }
+    if Equals(k, "IK_E") { return "ability key"; }
+    if Equals(k, "IK_F") { return "interact, leave vehicle"; }
+    if Equals(k, "IK_R") { return "reload, vehicle radio"; }
+    if Equals(k, "IK_Q") { return "quick melee"; }
+    if Equals(k, "IK_X") { return "healing item"; }
+    if Equals(k, "IK_V") { return "call vehicle, vehicle lights"; }
+    if Equals(k, "IK_G") { return "walk, autodrive"; }
+    if Equals(k, "IK_B") { return "holster weapon"; }
+    if Equals(k, "IK_C") { return "crouch"; }
+    if Equals(k, "IK_N") { return "photo mode"; }
+    if Equals(k, "IK_H") { return "hub menu"; }
+    if Equals(k, "IK_I") { return "inventory"; }
+    if Equals(k, "IK_J") { return "journal"; }
+    if Equals(k, "IK_K") { return "crafting"; }
+    if Equals(k, "IK_M") { return "map"; }
+    if Equals(k, "IK_P") { return "perks"; }
+    if Equals(k, "IK_W") || Equals(k, "IK_A") || Equals(k, "IK_S") || Equals(k, "IK_D") { return "movement"; }
+    if Equals(k, "IK_Space") { return "jump"; }
+    if Equals(k, "IK_Tab") || Equals(k, "IK_CapsLock") { return "scanner"; }
+    if Equals(k, "IK_LShift") || Equals(k, "IK_RShift") { return "sprint"; }
+    if Equals(k, "IK_LControl") || Equals(k, "IK_RControl") { return "crouch, dodge"; }
+    if Equals(k, "IK_Alt") { return "switch item"; }
+    if Equals(k, "IK_1") || Equals(k, "IK_2") || Equals(k, "IK_3") || Equals(k, "IK_4") { return "weapon slot"; }
+    if Equals(k, "IK_F5") { return "quick save"; }
+    if Equals(k, "IK_F9") { return "quick load"; }
+    if Equals(k, "IK_Up") || Equals(k, "IK_Down") || Equals(k, "IK_Left") || Equals(k, "IK_Right") { return "vehicle driving"; }
+    return "";
   }
 }

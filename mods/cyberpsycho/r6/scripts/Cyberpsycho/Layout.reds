@@ -38,6 +38,16 @@
 // its overflow row are balanced only when the overflow row is directly below
 // it (frontal cortex 8 = 4 + 4, 9 = 5 + 4); otherwise the own row is filled
 // first.
+//
+// v0.2.7 (issue #39, owner): the rows of both sides line up. The right rows
+// 3 and 4 (arms, circulatory system) take the left rows' heights in both
+// variants (normal 1200 / 1500, deep 1260 / 1540); before, the right side
+// stayed at 1200 and the wide circulatory row at 1456. The wide right bottom
+// row (circulatory system over 6 slots) can no longer rise above the
+// right-edge marks (y 1712), so it starts at 2213 (its label just right of
+// the legs at y 1460 to 1800) and may end at 3780, up to 40 units into the x
+// range of those marks (x 3740+) [verify in game]. The nervous system goes up
+// to 7 (CPSlots.RaisedMax); 7 fit the deep row 3 (x 157 to 1717).
 
 module Cyberpsycho
 
@@ -128,6 +138,16 @@ public abstract class CPLayoutLogic {
 
   public static func DeepTop4() -> Int32 {
     return 1540;
+  }
+
+  // v0.2.7 (issue #39): the wide right bottom row (circulatory system over 6
+  // slots): first frame at WideInner, may end at WideFar.
+  public static func WideInner() -> Int32 {
+    return 2213;
+  }
+
+  public static func WideFar() -> Int32 {
+    return 3780;
   }
 
   // Lower wins. One overflow step costs 10; a spare row 0 (frontal cortex or
@@ -407,15 +427,13 @@ public abstract class CPLayoutLogic {
       edge5R = 2261;
     }
     // v0.1.7: a circulatory system too long for the right bottom row (more
-    // than 6 slots) gets the wide variant: starts right of the legs, ends 40
-    // from the screen edge, sits higher (its frames end above the right-edge
-    // marks at y 1712).
-    let rightTop4: Int32 = CPLayoutLogic.RowTop(4);
+    // than 6 slots) gets the wide variant, starting right of the legs.
+    // v0.2.7 (issue #39): at the left bottom row's height (no longer lifted
+    // to 1456), from WideInner to at most WideFar.
     let farR4: Int32 = 3730;
     if counts[7] > CPLayoutLogic.Cap(farR4 - innerR[4]) {
-      innerR[4] = 2232;
-      farR4 = 3800;
-      rightTop4 = 1456;
+      innerR[4] = CPLayoutLogic.WideInner();
+      farR4 = CPLayoutLogic.WideFar();
     }
     ArrayPush(innerL, edge5L);
     ArrayPush(innerR, edge5R);
@@ -444,12 +462,15 @@ public abstract class CPLayoutLogic {
       r = 0;
       while r < 6 {
         ArrayPush(topL, CPLayoutLogic.RowTop(r));
-        ArrayPush(topR, r == 4 ? rightTop4 : CPLayoutLogic.RowTop(r));
+        ArrayPush(topR, CPLayoutLogic.RowTop(r));
         r += 1;
       }
       if deep {
         topL[3] = CPLayoutLogic.DeepTop3();
         topL[4] = CPLayoutLogic.DeepTop4();
+        // v0.2.7 (issue #39): the right rows at the same heights.
+        topR[3] = CPLayoutLogic.DeepTop3();
+        topR[4] = CPLayoutLogic.DeepTop4();
       }
       // A left row whose frames start below the meter may reach the margin.
       r = 0;

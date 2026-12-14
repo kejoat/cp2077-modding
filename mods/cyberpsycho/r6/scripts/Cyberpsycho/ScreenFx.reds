@@ -31,6 +31,18 @@
 // Off (the flat gets a placeholder reason that never occurs, written only
 // while no time dilation runs; Vanilla writes the original back).
 //
+// v0.2.7 (issue #37): Black Lace flash. The MaxDoc's short flash is the
+// VFX "splinter_buff" of its status effect (FirstAidWhiff* : InhalerBuff;
+// Bounce Back's injector effects have "reflex_buster"): GameObject
+// .StartStatusEffectVFX starts it when the effect is applied, and
+// StopStatusEffectVFX breaks its loop at the final removal, 0.1 s later
+// (FirstAidWhiffDuration). Black Lace (BaseStatusEffect.BlackLaceV0 / V1,
+// ConsumableBuff) has no VFX in 2.51. With the option on, the same hook
+// starts "splinter_buff" when a Black Lace effect is applied to the player
+// (any use: quickslot, backpack, radial) and posts the loop break after
+// 0.1 s, the MaxDoc's own life cycle. Not when the effect is restored on
+// loading a save (isAppliedOnSpawn).
+//
 // Threads: the two hooks run in effectors and in the status-effect event
 // (possibly a worker thread). They only read the settings, start or skip the
 // vanilla effect event and post a new delay callback (nothing shared). The
@@ -96,6 +108,34 @@ public class CPScreenEffects {
   public static func BerserkMode(game: GameInstance) -> Int32 {
     let s: ref<CPSettings> = CPGetSettings(game);
     return IsDefined(s) ? EnumInt(s.screenFxBerserk) : 0;
+  }
+
+  // v0.2.7 (issue #37): Black Lace flash (setting, default on).
+  public static func BlackLaceFlashOn(game: GameInstance) -> Bool {
+    let s: ref<CPSettings> = CPGetSettings(game);
+    return IsDefined(s) && s.screenFxBlackLaceFlash;
+  }
+
+  public static func IsBlackLace(id: TweakDBID) -> Bool {
+    return id == t"BaseStatusEffect.BlackLaceV0" || id == t"BaseStatusEffect.BlackLaceV1";
+  }
+
+  // The MaxDoc's flash (InhalerBuff VFX).
+  public static func BoosterFlashFx() -> CName {
+    return n"splinter_buff";
+  }
+
+  // The flash's loop is broken after the MaxDoc's effect time: a new
+  // callback per use.
+  public static func PostFlashBreak(obj: ref<GameObject>) {
+    if !IsDefined(obj) {
+      return;
+    }
+    let cb: ref<CPScreenFxBreak> = new CPScreenFxBreak();
+    cb.game = obj.GetGame();
+    cb.id = obj.GetEntityID();
+    cb.effect = CPScreenEffects.BoosterFlashFx();
+    GameInstance.GetDelaySystem(obj.GetGame()).DelayCallback(cb, CPLogic.BoosterFlashSeconds(), false);
   }
 
   // Short flash: a new callback per start, handed to the native delay system.
@@ -215,6 +255,13 @@ protected func ActionOn(owner: ref<GameObject>) {
 // Berserk: the VFX list of the Berserk status effect on the player.
 @wrapMethod(GameObject)
 protected func StartStatusEffectVFX(evt: ref<ApplyStatusEffectEvent>) {
+  // v0.2.7 (issue #37): the MaxDoc's flash for Black Lace.
+  if this.IsPlayer() && IsDefined(evt) && IsDefined(evt.staticData)
+    && CPLogic.BoosterFlash(CPScreenEffects.BlackLaceFlashOn(this.GetGame()),
+      CPScreenEffects.IsBlackLace(evt.staticData.GetID()), evt.isAppliedOnSpawn) {
+    GameObjectEffectHelper.StartEffectEvent(this, CPScreenEffects.BoosterFlashFx());
+    CPScreenEffects.PostFlashBreak(this);
+  }
   if !this.IsPlayer() || !IsDefined(evt) || !IsDefined(evt.staticData) || !IsDefined(evt.staticData.StatusEffectType())
     || NotEquals(evt.staticData.StatusEffectType().Type(), gamedataStatusEffectType.Berserk) {
     wrappedMethod(evt);

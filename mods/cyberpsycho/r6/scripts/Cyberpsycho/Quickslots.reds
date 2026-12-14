@@ -60,6 +60,23 @@
 // (OpticalCamoSlideCoolPerk, OpticalCamoGrapple) are left alone. A press
 // within half a second of the start is ignored (CPLogic.CamoKeyAction).
 //
+// v0.2.7 (issue #36): option "Optical Camo like Sandevistan" (default off).
+// The camo's charge model is the Sandevistan's already: the pool
+// OpticalCamoCharges has max = recharge duration x camo duration points,
+// drains at recharge-duration points per second while the camo runs (empty
+// after the camo's duration) and refills at duration points per second while
+// it is off (full after the recharge time); only the item's action insists on
+// a full pool (prereq OpticalCamoCharges >= 100 %). The vanilla Sandevistans
+// without a cooldown (UseSandevistan: pool > 0) work the same way. With the
+// option, the key ends a running camo (no lockout, the charge refills from
+// where it is), starts it with a full pool through the item's action and with
+// a partial pool by applying the action's camo status effect directly (the
+// pool then drains from where it is), and refuses while locked. The tick ends
+// a running camo when the pool is empty and locks the key until the pool is
+// full again (the only "red" state, CPLogic.CamoLocked / CamoDrainEnd). The
+// balance knobs stay the game's: drain = the camo's duration, refill = its
+// recharge time. The game's own gadget key still needs a full pool.
+//
 // The listener and the menu hooks run on the game thread (input dispatch,
 // ink controllers); the tick runs from the DelaySystem. No worker-thread hook
 // is involved.
@@ -471,6 +488,41 @@ public abstract class CPQuickslots {
     }
   }
 
+  // v0.2.7 (issue #36): starts the item's camo without its action (whose
+  // prereq is a full pool): the status effects with CamoActiveOnPlayer that
+  // the item's own actions apply at their start (UseOpticalCamo<quality> ->
+  // OpticalCamoPlayerBuff<quality>). PlayerPuppet then switches the pool to
+  // decay, as for a normal start. From the input listener only.
+  public static func StartCamoEffect(player: ref<PlayerPuppet>, item: ItemID) -> Bool {
+    let applied: Bool = false;
+    let actions: array<wref<ObjectAction_Record>> = ItemActionsHelper.GetItemCustonActions(item);
+    let i: Int32 = 0;
+    while i < ArraySize(actions) {
+      let action: wref<ObjectAction_Record> = actions[i];
+      if IsDefined(action) {
+        let effects: array<wref<ObjectActionEffect_Record>>;
+        action.StartEffects(effects);
+        let j: Int32 = 0;
+        while j < ArraySize(effects) {
+          let effect: wref<ObjectActionEffect_Record> = effects[j];
+          let se: wref<StatusEffect_Record>;
+          if IsDefined(effect) {
+            se = effect.StatusEffect();
+          }
+          if IsDefined(se) {
+            let tags: array<CName> = se.GameplayTags();
+            if ArrayContains(tags, n"CamoActiveOnPlayer") && StatusEffectHelper.ApplyStatusEffect(player, se.GetID()) {
+              applied = true;
+            }
+          }
+          j += 1;
+        }
+      }
+      i += 1;
+    }
+    return applied;
+  }
+
   public static func IsSandevistanActive(player: ref<PlayerPuppet>) -> Bool {
     return StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.SandevistanPlayerBuff")
       || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.CooldownedSandevistanPlayerBuff")
@@ -489,6 +541,8 @@ public class CPQsView {
   public let count: Int32;
   public let showCount: Bool;
   public let fraction: Float;
+  // v0.2.7 (issue #35): opacity of the charge bar (vanilla 0.2 healing, 0.12 others).
+  public let barOpacity: Float;
   public let state: Int32;
   public let key: String;
   public let keyCode: EInputKey;
@@ -524,6 +578,11 @@ public class CPQuickslotState {
   // v0.2.6: when a slot key last started Optical Camo (CamoKeyAction).
   private let m_camoStarted: Bool;
   private let m_camoAt: Float;
+  // v0.2.7 (issue #36): Sandevistan mode: the charge ran out, locked until
+  // full (CPLogic.CamoLocked; kept for the session only).
+  private let m_camoLocked: Bool;
+  // v0.2.7: what the last key press did, for the debug line of Use.
+  private let m_useNote: String;
 
   private func Ensure() {
     while ArraySize(this.m_a) < CPQuickslots.MaxSlots() {
@@ -581,6 +640,7 @@ public class CPQuickslotState {
     this.m_rbPending = false;
     this.m_keysChecked = false;
     this.m_camoStarted = false;
+    this.m_camoLocked = false;
     this.Resolve(player);
     this.m_statusDirty = true;
     CPDebug(s, "quickslots: loaded " + this.AssignedText(s));
@@ -779,6 +839,7 @@ public class CPQuickslotState {
       return;
     }
     let ok: Bool = false;
+    this.m_useNote = "";
     switch kind {
       case CPQsKind.Heal:
         ok = sys.GetHealing().UseItem(player, s, CPHeal.KindOfItem(ItemID.FromTDBID(this.m_record[index])), item, now);
@@ -801,7 +862,10 @@ public class CPQuickslotState {
     if !ok {
       CPAbilities.PlayFailSound(player);
     }
-    CPDebug(s, "quickslot " + IntToString(index + 1) + ": " + ToString(kind) + (ok ? "" : " (not possible now)"));
+    // v0.2.7 (issue #36 log note): one summary line per press; for Optical
+    // Camo it says what the press did (an ending press never also starts).
+    CPDebug(s, "quickslot " + IntToString(index + 1) + ": " + ToString(kind) + this.m_useNote
+      + (ok ? "" : " (not possible now)"));
     this.RefreshHud(player, sys);
   }
 
@@ -933,18 +997,34 @@ public class CPQuickslotState {
       return false;
     }
     let camo: Bool = Equals(TweakDBInterface.GetCName(this.m_record[index] + t".cyberwareType", n"None"), n"OpticalCamo");
+    // v0.2.7 (issue #36): 3 = start with the charge left (Sandevistan mode).
+    let partial: Bool = false;
     if camo {
       let running: array<TweakDBID> = CPQuickslots.CamoEffects(player);
       let since: Float = this.m_camoStarted ? now - this.m_camoAt : -1.0;
-      switch CPLogic.CamoKeyAction(ArraySize(running) > 0, since) {
+      let percent: Float = CPQuickslots.PoolPercent(player, gamedataStatPoolType.OpticalCamoCharges);
+      let action: Int32 = CPLogic.CamoKeyAction(ArraySize(running) > 0, since);
+      if s.quickslotCamoLikeSandevistan {
+        action = CPLogic.CamoSandeAction(ArraySize(running) > 0, since, percent, this.m_camoLocked);
+      }
+      switch action {
         case 1:
+          // Ends only: no activation follows in this press.
           CPQuickslots.EndCamo(player, running);
           this.m_camoStarted = false;
-          CPDebug(s, "quickslot " + IntToString(index + 1) + ": Optical Camo ended early ("
-            + IntToString(ArraySize(running)) + " effect(s) removed)");
+          this.m_useNote = " (Optical Camo ended early, " + IntToString(ArraySize(running)) + " effect(s) removed, charge "
+            + FloatToStringPrec(percent, 0) + " %, nothing started)";
           return true;
         case 2:
+          this.m_useNote = " (pressed again right after the start: ignored)";
           return true;
+        case 3:
+          partial = true;
+          break;
+        case 4:
+          this.m_useNote = this.m_camoLocked ? " (Optical Camo ran empty: locked until fully recharged)" : " (no charge left)";
+          CPQuickslots.Message(player, s, CPQuickslots.ItemName(this.m_record[index]) + " recharging");
+          return false;
         default:
           break;
       }
@@ -952,12 +1032,54 @@ public class CPQuickslotState {
     if !CPQuickslots.CanUseItemNow(player) {
       return false;
     }
-    let ok: Bool = ItemActionsHelper.UseItem(player, item);
+    let ok: Bool = false;
+    if !partial {
+      ok = ItemActionsHelper.UseItem(player, item);
+    }
+    if camo && s.quickslotCamoLikeSandevistan && !ok {
+      // The action needs a full pool: with charge left, the action's own
+      // camo effect is applied directly (also when the pool was just short
+      // of full).
+      ok = CPQuickslots.StartCamoEffect(player, item);
+      this.m_useNote = ok ? " (Optical Camo started with the charge left)" : " (Optical Camo effect not found)";
+    } else {
+      if camo && ok {
+        this.m_useNote = " (Optical Camo started)";
+      }
+    }
     if ok && camo {
       this.m_camoStarted = true;
       this.m_camoAt = now;
     }
     return ok;
+  }
+
+  // v0.2.7 (issue #36): Sandevistan mode, from the tick: the lock follows
+  // the pool (set when it runs empty, cleared when it is full); a camo still
+  // running on an empty pool is ended (then locked, the only red state).
+  private func TickCamo(player: ref<PlayerPuppet>, s: ref<CPSettings>) {
+    if !s.quickslotCamoLikeSandevistan {
+      this.m_camoLocked = false;
+      return;
+    }
+    let percent: Float = CPQuickslots.PoolPercent(player, gamedataStatPoolType.OpticalCamoCharges);
+    let was: Bool = this.m_camoLocked;
+    if CPQuickslots.PoolMax(player, gamedataStatPoolType.OpticalCamoCharges) <= 0.0 {
+      // No Optical Camo installed: nothing to lock.
+      this.m_camoLocked = false;
+      return;
+    }
+    let running: array<TweakDBID> = CPQuickslots.CamoEffects(player);
+    if CPLogic.CamoDrainEnd(true, ArraySize(running) > 0, percent) {
+      CPQuickslots.EndCamo(player, running);
+      this.m_camoStarted = false;
+      CPDebug(s, "quickslots: Optical Camo charge empty: camo ended (" + IntToString(ArraySize(running)) + " effect(s))");
+    }
+    this.m_camoLocked = CPLogic.CamoLocked(was, percent);
+    if NotEquals(was, this.m_camoLocked) {
+      CPDebug(s, this.m_camoLocked ? "quickslots: Optical Camo empty: locked until fully recharged"
+        : "quickslots: Optical Camo fully recharged: unlocked");
+    }
   }
 
   // ------------------------------------------------------------ tick
@@ -981,6 +1103,7 @@ public class CPQuickslotState {
         this.Resolve(player);
       }
     }
+    this.TickCamo(player, s);
     this.RefreshHud(player, sys);
     if !inMenu {
       this.MigrateKeys(player);
@@ -1072,8 +1195,9 @@ public class CPQuickslotState {
     v.shown = CPLogic.SlotShown(index, s.SlotCount(), v.assigned, s.quickslotHideEmpty);
     v.key = CPQuickslots.KeyLabel(s, index);
     v.keyCode = s.SlotKey(index);
-    v.emptyIcon = StringToName(CPLogic.EmptyIconRecord(EnumInt(s.quickslotEmptyCellIcon)));
+    v.emptyIcon = StringToName(CPLogic.EmptyIconRecord(EnumInt(s.quickslotEmptySlotIcon)));
     v.fraction = 1.0;
+    v.barOpacity = CPLogic.ChargeBarOpacity(Equals(this.KindAt(index), CPQsKind.Heal));
     if !v.assigned || !v.shown {
       v.state = 0;
       return v;
@@ -1132,12 +1256,17 @@ public class CPQuickslotState {
         break;
       case CPQsKind.Ability:
         owned = ItemID.IsValid(item) && EquipmentSystem.GetData(player).IsEquipped(item);
+        ready = v.fraction >= 0.999;
         if Equals(TweakDBInterface.GetCName(v.record + t".cyberwareType", n"None"), n"OpticalCamo") {
-          v.fraction = ClampF(CPQuickslots.PoolPercent(player, gamedataStatPoolType.OpticalCamoCharges) / 100.0, 0.0, 1.0);
+          let camoPercent: Float = CPQuickslots.PoolPercent(player, gamedataStatPoolType.OpticalCamoCharges);
+          v.fraction = ClampF(camoPercent / 100.0, 0.0, 1.0);
           active = GameInstance.GetStatsSystem(game).GetStatBoolValue(Cast<StatsObjectID>(player.GetEntityID()),
             gamedataStatType.OpticalCamoIsActive);
+          // v0.2.7 (issue #36): in Sandevistan mode the cell is ready while
+          // charge is left and red only after running empty (until full).
+          ready = CPLogic.CamoReady(s.quickslotCamoLikeSandevistan, camoPercent, this.m_camoLocked);
         }
-        ready = v.fraction >= 0.999 || active;
+        ready = ready || active;
         break;
       case CPQsKind.Launcher:
         let launcher: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.ArmsCW, n"ProjectileLauncher");

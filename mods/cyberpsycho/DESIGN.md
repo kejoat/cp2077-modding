@@ -1666,3 +1666,118 @@ the key listener (input dispatch, game thread), like the camo start.
 - Empty quickslot icon: None by default (inventory and HUD cells show frame and key only); switch to Pill and back.
 - Optical Camo slot: press: camo starts; press again after a second: camo ends with its sound, the HUD cell's charge
   bar refills from where it was; a quick double press does not end it.
+
+## Implementation notes (v0.2.7): owner test of 0.2.6 (issues #35 to #40)
+
+Sources: the owner's 0.2.6 report and log, the 2.51 scripts (redscript 0.5.32 decompile), `dpad_hint.inkwidget` and
+`new_phone_assets.inkatlas` (WolvenKit CLI serialize / export), REDmod tweaks (`object_actions/cyberware_actions.tweak`,
+`status_effect/camos.tweak`, `stat_buffs.tweak`, `player_cooldowns.tweak`, `breserk_advanced.tweak`,
+`player_base_stat_pools.tweak`, `ui/dpad/dpad_ui_data.tweak`), the game's default `r6/config/inputUserMappings.xml`.
+
+### HUD charge bar (`QuickslotHud.reds`, issue #35)
+
+The vanilla cells' charge bar: `item_wrapper` (flex) > `chargebarSize` (canvas, anchor Centered, anchor point
+(0.5, 0.5), HAlign Center, VAlign Bottom, render pivot (0.5, 1), an `inkMaskEffect` "Mask_0") > `chargebarOpacity`
+(image `itemSlot_bg`, anchor BottomCenter, anchor point (0.5, 1), tint `DpadDefault.hoverBackgroundColor`, opacity 0
+in the file). `ChargedHotkeyItemBaseController.SetRechargeProgress` sizes the canvas from `startSize` 119 x 0 to
+`endSize` 119 x 116 and sets the image's opacity to `chargebarOpacity` (0.2 consumable cell, 0.12 gadget and cyberware
+cells); the mask clips the fixed-size image. 0.2.6 used an own `inkRectangle` (anchor BottomCenter, anchor point
+(0.5, 1), 108 wide, margin bottom -4) as a child of the frame flex; the owner saw it up and left of the frame. The flex
+lays its children out by its own rules (the exact cause is not visible offline), so 0.2.7 builds the vanilla pair with
+the vanilla layout values, drawn after the item display (vanilla order). A script cannot add the mask effect without
+Codeware (optional for this mod), so the image gets the canvas size (`CPLogic.ChargeBarWidth / Height / Shown /
+Opacity`).
+
+### Optical Camo like Sandevistan (`Quickslots.reds`, issue #36)
+
+Charge model (2.51): the item's `OnEquip` stats set `OpticalCamoRechargeDuration` (e.g. 75) and `OpticalCamoDuration`
+(e.g. 3 + Cool attunement); the pool `OpticalCamoCharges` has max = recharge x duration; regeneration (on while no camo
+effect) adds `OpticalCamoDuration` points per second (full after the recharge time), decay (on while an effect with
+`CamoActiveOnPlayer` runs) removes `OpticalCamoRechargeDuration` points per second (empty after the duration). Only
+the action `UseOpticalCamo<quality>` requires a full pool (`StatPoolPrereq >= 100 %`); its `startEffects` apply
+`OpticalCamoPlayerBuff<quality>`. Sandevistan: `UseSandevistan` (pool > 0, `SandevistanPlayerBuff`) for the models
+that can be turned on and off; `UseCooldownedSandevistan` applies `CooldownedSandevistanPlayerBuff`, which applies
+`SandevistanCooldown` (duration `TimeDilationSandevistanCooldownBase`) when it ends; the HUD treats the Apogee / C4MK4
+/ C4MK5 models as ready while `SandevistanCooldown` is absent. The PSM leaves Sandevistan when the pool reaches min.
+
+With the option: `CPLogic.CamoSandeAction(active, sinceStart, percent, locked)`: 1 end (no lockout), 2 ignore
+(0.5 s after the key's own start), 0 full pool -> the item's action, 3 partial pool -> `CPQuickslots.StartCamoEffect`
+(the action's start effects with `CamoActiveOnPlayer`, applied with `StatusEffectHelper.ApplyStatusEffect`; also the
+fallback when the action refuses), 4 refuse. The tick (`TickCamo`) ends a camo still running on an empty pool
+(`CamoDrainEnd`, <= 0.5 %) and keeps `m_camoLocked` (`CamoLocked`: set at <= 0.5 %, cleared at >= 99.9 %); the HUD
+cell is ready while not locked and >= 1 % (`CamoReady`). The lock is per session. The log note of #36 (`Optical Camo
+ended early` then `quickslot 3: Ability`) was the key's one-line summary after the end; the end returns before any
+start. The summary now carries what the press did (`m_useNote`).
+
+### Black Lace flash (`ScreenFx.reds`, issue #37)
+
+MaxDoc = `FirstAidWhiff*` : `InhalerBuff` (VFX `splinter_buff`, duration 0.1 s); Bounce Back = `BonesMcCoy70*` :
+`InjectorBuff` (VFX `reflex_buster`). `GameObject.StartStatusEffectVFX` starts the record's VFX on apply,
+`StopStatusEffectVFX` breaks them at the final removal. Black Lace `BlackLaceV0` / `V1` : `ConsumableBuff` has no VFX.
+The existing `StartStatusEffectVFX` wrap starts `splinter_buff` for a Black Lace effect (option on, not
+`isAppliedOnSpawn`) and posts the loop break after 0.1 s (`CPLogic.BoosterFlash`, `BoosterFlashSeconds`). Other
+consumable buffs without VFX: HealthBooster, StaminaBooster, MemoryBooster, CarryCapacityBooster, OxyBooster (and their
+Blackmarket_ variants), the food and drink buffs (WellFed, Sated, ...), AlcoholDebuff.
+
+### Own ability keys under the HUD cells (`OsKey.reds`, issue #38)
+
+The vanilla `cyberware` cell has four input displays under `buttonHints`: `LbRbHoldIndicators` (two, action
+`IconicCyberware`) and `LbRb` (LB + RB) for the gamepad, and the widget `E` (action `IconicCyberware`) for keyboard
+and mouse; two `inkInputActionValidityController`s (action `LeftShoulder`, one inverted) show one group. 0.2.4 to
+0.2.6 set the own key on the first display found, the hidden gamepad hold indicator. Now `KeyboardKeyDisplay` (the
+widget named `E`); back on the ability key, `SetInputAction(n"IconicCyberware")`. `CPLogic.GameKeyUse` holds the
+game's default on-foot / vehicle keyboard bindings (2.51); `CPOsKey.KeyClash` logs an own key found there.
+
+### Aligned rows, nervous system 7 (`Layout.reds`, `Slots.reds`, issue #39)
+
+The right rows 3 and 4 take the left rows' tops in both variants (normal 1200 / 1500, deep 1260 / 1540). The wide right
+bottom row (circulatory over 6) can no longer rise to 1456: it starts at `WideInner` 2213 (label just right of the
+legs' silhouette at y 1460-1800, x <= 2190) and may end at `WideFar` 3780, up to 40 units into the x range of the
+right-edge marks (from y 1712, x 3740+) [verify in game]. Geometry limits that rule out a fully clean layout for
+nervous 7 + circulatory 7: the nervous row needs frames below `MeterBottom` (label >= 1260), the next row needs about
+280 more, and a 7-wide right bottom row at that height cannot both clear the legs and end at 3730. `RaisedMax`:
+nervous system 7; the deep row 3 holds 7 (x 157 to 1717).
+
+### Healing items and grenades during Berserk (`Berserk.reds`, issue #40)
+
+Berserk's tags (2.x `AdvancedBerserk*`): Berserk, GameplayRestriction, Melee, NoInhalerOrInjector, NoGrenadeOrGadget,
+VehicleNoInteraction, PreventLowHealthOverlay, PreventFuryVFX. `PlayerGameplayRestrictions.IsHotkeyRestricted(game,
+hotkey)` reads `DPadUIData.<hotkey>.restrictionTags` (DPAD_UP NoInhalerOrInjector, RB NoGrenadeOrGadget); callers: the
+healing key, `WeaponManipulation` (RequestConsumable / RequestGadget), the vehicle key, our quickslots.
+`DefaultTransition.IsUsingLeftHandAllowed` is false while melee is forced (tags Melee / Fists), which blocks the
+gadget key and makes the grenade state machine unequip (`ShouldForceUnequipGrenade`). Both are wrapped read-only:
+lifted while the option is on and every effect with the hotkey's tags (and Melee for the left hand) is a Berserk;
+gadget key only with a grenade on RB. Other Berserk blocks, no options: ranged weapons (own option), the Projectile
+Launcher and Optical Camo (gadget key), vehicle interaction, the low-health overlay, the HUD's Berserk context (the
+game hides the healing and grenade cells while `UIGameData.BerserkActive`).
+
+### Empty quickslot icon (`Settings.reds`, `Logic.reds`, issue #44)
+
+Owner decision: Plus is the default, Pill and None are removed. None (0.2.6) hid the display's `m_itemEmptyImage`,
+but the owner still saw the game's grenade silhouette in the cell, so it is dropped rather than chased further. New
+enum `CPEmptySlotIcon` (Plus 0, Food 1, Inhaler 2, Grenade 3) and a new field name `quickslotEmptySlotIcon`: Mod
+Settings keeps stored values by field name, so the rename is the reliable way to map every stored choice (including
+the removed ones) to the new default; the cost is a one-time reset of Food / Inhaler / Grenade too (CHANGELOG).
+`EmptyIconRecord` returns Plus (`UIIcon.ItemShadow_Default`) for unknown values; the "None" branch of
+`CyberpsychoApplyEmptyIcon` stays as a harmless guard.
+
+### Threads (v0.2.7)
+
+New hooks: `PlayerGameplayRestrictions.IsHotkeyRestricted`, `DefaultTransition.IsUsingLeftHandAllowed` (state
+machine, equipment requests; read-only, own return value). The Black Lace flash runs in the existing status-effect
+VFX hook (read, start the vanilla effect event, post a new delay callback). The partial camo start runs from the
+input listener, the drain end and the lock from the tick. The key label is set in the ink controller wraps.
+
+### In-game test checklist (v0.2.7)
+
+- Use a grenade / MaxDoc / Optical Camo from a slot: the cyan fill rises from the bottom of the cell's frame, exactly
+  over it like the game's grenade and healing cells.
+- "Optical Camo like Sandevistan" on: press, wait a second, press: camo ends, cell stays cyan, charge refills; press
+  again at half charge: camo runs until empty, then the cell is red until full. Off: as in 0.2.6.
+- Black Lace from a slot and from the backpack: short MaxDoc flash; option off: none.
+- Overclock key T, Berserk key Z, both removed from E: their cells show T and Z; the log warns that T and Z are game
+  keys. Turn the options off: E again.
+- Compact layout with nervous 7, circulatory 7: arms beside the nervous row, circulatory beside the integumentary row,
+  nothing over the legs or the meters; check the right screen edge at the circulatory row. Inventory and ripperdoc.
+- Berserk with the two options on: healing key and grenade key work, quickslot healing and grenades work; Optical
+  Camo and the launcher stay blocked. Options off: blocked as in the game.

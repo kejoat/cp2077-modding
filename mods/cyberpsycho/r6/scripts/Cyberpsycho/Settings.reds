@@ -23,13 +23,13 @@ enum CPQuickslotClear {
 
 // v0.2.4: the icon of an empty quickslot cell (inventory and HUD).
 // v0.2.6 (issue #31, owner decision): None, the frame only, is the default.
-enum CPEmptyIcon {
-  Pill = 0,
+// v0.2.7 (issue #44, owner): Plus first and the default; Pill and None are
+// gone (None left the copied grenade cell's own empty image visible).
+enum CPEmptySlotIcon {
+  Plus = 0,
   Food = 1,
   Inhaler = 2,
-  Plus = 3,
-  Grenade = 4,
-  None = 5,
+  Grenade = 3,
 }
 
 enum CPChargeModel {
@@ -126,9 +126,9 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Nervous system")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3.")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3. Up to 7 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.max", "7")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsNervous: Int32 = 3;
 
@@ -270,6 +270,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Off: a MaxDoc or Bounce Back in a slot is used the way the game uses one from a loot container, and the game's healing cell keeps its item (only the heal values of the slot's item are lent for the use). On: the 0.1.9 way, the item is put into the game's healing cell for the use and the previous one goes back right after. Blood Pump always uses the second way.")
   public let quickslotHealSwap: Bool = false;
 
+  // v0.2.7 (issue #36): Quickslots.reds, CPLogic.CamoSandeAction.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Quickslots")
+  @runtimeProperty("ModSettings.displayName", "Optical Camo like Sandevistan")
+  @runtimeProperty("ModSettings.description", "For Optical Camo in a quickslot. Off (as in the game): the camo starts only with a full charge; ending it early with a second press still leaves it locked (red) until it is fully recharged. On: press to turn the camo on, press again to turn it off. While it is on its charge drains, while it is off it refills, and you can turn it on again whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed stay the game's (the camo's duration and recharge time). The game's own gadget key (where the game puts Optical Camo) still needs a full charge.")
+  public let quickslotCamoLikeSandevistan: Bool = false;
+
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Hide empty slots")
@@ -277,20 +284,20 @@ public class CPSettings {
   public let quickslotHideEmpty: Bool = false;
 
   // v0.2.4 (owner): own empty-cell icon instead of the grenade outline.
-  // v0.2.6 (issue #31): new name, so the new default None (frame only)
-  // applies to everyone; a value Mod Settings saved for the old name
-  // (quickslotEmptyIcon) is ignored.
+  // v0.2.6 (issue #31): new name (quickslotEmptyCellIcon), default None.
+  // v0.2.7 (issue #44, owner): Plus is the default, Pill and None are gone;
+  // new name and enum again, so every stored choice (also one of the removed
+  // values) starts over at Plus once; values saved for the old names are
+  // ignored.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Empty quickslot icon")
-  @runtimeProperty("ModSettings.description", "What an empty quickslot cell shows, in the inventory and on the HUD. None (default): only the cell's frame and its key. Pill: the backpack's Consumables filter icon. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Plus: the game's generic empty slot. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). A slot whose item is used up looks empty too. Takes effect the next time the inventory opens or a cell changes.")
-  @runtimeProperty("ModSettings.displayValues.Pill", "Pill")
+  @runtimeProperty("ModSettings.description", "What an empty quickslot cell shows, in the inventory and on the HUD. Plus (default): the game's generic empty slot. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). A slot whose item is used up looks empty too. Takes effect the next time the inventory opens or a cell changes.")
+  @runtimeProperty("ModSettings.displayValues.Plus", "Plus")
   @runtimeProperty("ModSettings.displayValues.Food", "Food")
   @runtimeProperty("ModSettings.displayValues.Inhaler", "Inhaler")
-  @runtimeProperty("ModSettings.displayValues.Plus", "Plus")
   @runtimeProperty("ModSettings.displayValues.Grenade", "Grenade")
-  @runtimeProperty("ModSettings.displayValues.None", "None (frame only)")
-  public let quickslotEmptyCellIcon: CPEmptyIcon = CPEmptyIcon.None;
+  public let quickslotEmptySlotIcon: CPEmptySlotIcon = CPEmptySlotIcon.Plus;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -478,6 +485,19 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). The full HUD stays during Berserk (crosshair, ammo, loot and quest markers, quest list; Berserk's reduced HUD mode is lifted), its screen effect stays as set under Screen effects. Takes effect at once, also during a running Berserk.")
   public let berserkAllowRanged: Bool = false;
 
+  // v0.2.7 (issue #40): Berserk.reds, CPBerserkItems.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Berserk")
+  @runtimeProperty("ModSettings.displayName", "Allow healing items")
+  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk blocks healing items (MaxDoc, Bounce Back, Blood Pump). On: they work during Berserk with the healing key and from the quickslots, with the game's charges and recharge times. Everything else of Berserk stays.")
+  public let berserkAllowHealing: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Berserk")
+  @runtimeProperty("ModSettings.displayName", "Allow grenades")
+  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk blocks grenades. On: grenades can be thrown during Berserk with the grenade key and from the quickslots, with the game's charges and recharge times. Only grenades: Optical Camo and the Projectile Launcher stay blocked. Everything else of Berserk stays.")
+  public let berserkAllowGrenades: Bool = false;
+
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Automatic Berserk at low health")
@@ -610,7 +630,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Overclock key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. Pick a key the game does not use: with the game's default keys, T (phone), Z (pocket radio) or Y (vehicle paint) would do both; the log file names such a key. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
   // v0.2.4 (owner): unassigned by default (was Num 3; a stored Num 3 is
   // cleared once per save by CPMigrateKeys).
   public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_F24;
@@ -618,7 +638,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Berserk key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. Pick a key the game does not use: with the game's default keys, T (phone), Z (pocket radio) or Y (vehicle paint) would do both; the log file names such a key. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
   // v0.2.4 (owner): unassigned by default (was Num 4, migrated like above).
   // v0.2.5: the "none" default is F24, a key no normal keyboard has: IK_None
   // in the input mapping crashed the game at startup.
@@ -681,6 +701,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
   public let screenFxSandevistan: CPScreenFxSandevistan = CPScreenFxSandevistan.Vanilla;
 
+  // v0.2.7 (issue #37): ScreenFx.reds (StartStatusEffectVFX wrap).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Screen effects")
+  @runtimeProperty("ModSettings.displayName", "Black Lace flash")
+  @runtimeProperty("ModSettings.description", "On: using Black Lace shows the game's short screen flash of a MaxDoc, so the use is visible (the game shows none for Black Lace). Works for every use: quickslot, backpack or radial menu. Black Lace itself is not changed. Off: as in the game.")
+  public let screenFxBlackLaceFlash: Bool = true;
+
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
@@ -724,20 +751,21 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot3Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot4Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot5Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot6Key))
-      + CPSnapI(EnumInt(this.quickslotEmptyCellIcon));
+      + CPSnapI(EnumInt(this.quickslotEmptySlotIcon)) + CPSnapB(this.quickslotCamoLikeSandevistan);
     s += CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
       + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
       + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)
       + CPSnapI(this.bounceBackCharges) + CPSnapF(this.bounceBackRecharge)
       + CPSnapI(this.bloodPumpCharges) + CPSnapF(this.bloodPumpRecharge);
-    s += CPSnapB(this.berserkAllowRanged) + CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
+    s += CPSnapB(this.berserkAllowRanged) + CPSnapB(this.berserkAllowHealing) + CPSnapB(this.berserkAllowGrenades)
+      + CPSnapB(this.autoBerserk) + CPSnapI(this.berserkHealthBelow) + CPSnapI(this.berserkRearmAbove)
       + CPSnapF(this.berserkMinInterval) + CPSnapB(this.overclockOnDeniedHack) + CPSnapB(this.overclockOnRamLow)
       + CPSnapI(this.overclockRamBelow) + CPSnapI(this.overclockMinHealth) + CPSnapI(this.overclockRearmRamAbove)
       + CPSnapB(this.overclockOnCrowd) + CPSnapI(this.overclockCrowdRamBelow) + CPSnapI(this.overclockCrowdEnemies)
       + CPSnapB(this.overclockAutoCancel) + CPSnapI(this.overclockCancelBelowHealth)
       + CPSnapF(this.overclockMinInterval) + CPSnapB(this.debugLog);
     s += CPSnapI(EnumInt(this.screenFxOverclock)) + CPSnapI(EnumInt(this.screenFxBerserk))
-      + CPSnapI(EnumInt(this.screenFxSandevistan));
+      + CPSnapI(EnumInt(this.screenFxSandevistan)) + CPSnapB(this.screenFxBlackLaceFlash);
     s += CPSnapB(this.osKeyRemoveOverclock) + CPSnapB(this.osKeyRemoveBerserk)
       + CPSnapI(EnumInt(this.cyberpsychoOverclockKey)) + CPSnapI(EnumInt(this.cyberpsychoBerserkKey));
     s += CPSnapB(this.armSwitching) + CPSnapB(this.armCycleOnKey) + CPSnapB(this.armShowName)

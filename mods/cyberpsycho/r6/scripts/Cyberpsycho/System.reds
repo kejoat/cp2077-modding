@@ -67,7 +67,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_arms = new CPArmState();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.2.6 (session start)");
+    CPDebug(this.m_settings, "loaded v0.2.7 (session start)");
   }
 
   public func OnDetach() {
@@ -409,6 +409,15 @@ public class CyberpsychoSystem extends ScriptableSystem {
     }
     let first: Bool = this.m_osKeyState < 0;
     this.m_osKeyState = state;
+    // v0.2.7 (issue #38): own keys that the game's default bindings use too.
+    let clash: String = CPOsKey.KeyClash("Overclock", s.cyberpsychoOverclockKey);
+    if StrLen(clash) > 0 {
+      CPLog(clash);
+    }
+    clash = CPOsKey.KeyClash("Berserk", s.cyberpsychoBerserkKey);
+    if StrLen(clash) > 0 {
+      CPLog(clash);
+    }
     if first && !CPOsKey.Filtering(s) {
       return;
     }

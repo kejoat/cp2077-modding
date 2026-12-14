@@ -69,6 +69,21 @@
 //   shown only while their own key is set, with that key as the label
 //   (OsKey.reds); they sit right after the Sandevistan cell already
 //   (SetSandeFirst).
+//
+// v0.2.7 (issue #35, owner: the cooldown fill of our cells sat up and left
+// of the frame): the fill was an own rectangle (anchor BottomCenter, anchor
+// point (0.5, 1), 108 wide, margin bottom -4) inside the frame flex, which
+// lays its children out differently from that. Now it is built like the
+// vanilla cells' charge bar (dpad_hint.inkwidget, item_wrapper >
+// chargebarSize > chargebarOpacity): a canvas "chargebarSize" (anchor
+// Centered, anchor point (0.5, 0.5), HAlign Center, VAlign Bottom, pivot
+// (0.5, 1)) whose height the game's ChargedHotkeyItemBaseController sets
+// from 119 x 0 (startSize) to 119 x 116 (endSize) with the charge, holding
+// the image itemSlot_bg (anchor BottomCenter, anchor point (0.5, 1), tint
+// DpadDefault.hoverBackgroundColor, opacity 0.2 healing / 0.12 gadget and
+// cyberware cells), drawn on top of the frame like vanilla. The vanilla
+// canvas clips its fixed-size image with an inkMaskEffect, which a script
+// cannot add without Codeware; so the image here takes the canvas size.
 
 module Cyberpsycho
 
@@ -83,7 +98,9 @@ public class CPQsCell {
   public let keyHint: wref<inkInputDisplayController>;
   public let keyCode: EInputKey;
   public let icon: wref<inkImage>;
-  public let charge: wref<inkRectangle>;
+  // v0.2.7 (issue #35): the vanilla charge bar (canvas + image).
+  public let charge: wref<inkCanvas>;
+  public let chargeFill: wref<inkImage>;
   public let counter: wref<inkCanvas>;
   public let counterText: wref<inkText>;
   public let key: wref<inkText>;
@@ -359,21 +376,6 @@ public class CPQuickslotHud {
     this.FrameImage(frame, n"itemSlot_bg", Vector2(120.0, 113.0), n"DpadDefault.background", n"DpadDefault.backgroundOpacity",
       HDRColor(0.0549, 0.0549, 0.0902, 1.0), 0.85);
 
-    let charge: ref<inkRectangle> = new inkRectangle();
-    charge.SetAnchor(inkEAnchor.BottomCenter);
-    charge.SetAnchorPoint(Vector2(0.5, 1.0));
-    charge.SetHAlign(inkEHorizontalAlign.Center);
-    charge.SetVAlign(inkEVerticalAlign.Bottom);
-    charge.SetMargin(inkMargin(0.0, 0.0, 0.0, -4.0));
-    charge.SetSize(Vector2(108.0, 0.0));
-    charge.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
-    charge.SetStyle(CPQuickslotHud.Style());
-    charge.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");
-    charge.SetOpacity(0.18);
-    charge.SetVisible(false);
-    charge.Reparent(frame);
-    cell.charge = charge;
-
     this.FrameImage(frame, n"itemSlot_fg", Vector2(123.0, 116.0), n"DpadDefault.borderColor", n"DpadDefault.borderOpacity",
       HDRColor(0.3686, 0.9647, 1.0, 1.0), 0.8);
     let decor: ref<inkImage> = this.FrameImage(frame, n"itemSlot_dec", Vector2(122.0, 113.0), n"DpadDefault.borderColor", n"",
@@ -393,6 +395,7 @@ public class CPQuickslotHud {
     icon.Reparent(frame);
     cell.icon = icon;
     this.SpawnItemDisplay(frame, cell);
+    this.BuildChargeBar(frame, cell);
 
     // Count badge, bottom right of the frame (vanilla CounterCanvas).
     let counter: ref<inkCanvas> = new inkCanvas();
@@ -484,6 +487,43 @@ public class CPQuickslotHud {
     cell.itemShown = ItemID.None();
     cell.itemCount = -1;
     cell.itemMode = -1;
+  }
+
+  // v0.2.7 (issue #35): the vanilla charge bar, same widgets and layout as
+  // dpad_hint.inkwidget's item_wrapper > chargebarSize > chargebarOpacity
+  // (see the header), on top of the frame, the item display and the icon.
+  private func BuildChargeBar(frame: ref<inkFlex>, cell: ref<CPQsCell>) {
+    let full: Vector2 = Vector2(CPLogic.ChargeBarWidth(), CPLogic.ChargeBarHeight(1.0));
+    let bar: ref<inkCanvas> = new inkCanvas();
+    bar.SetName(n"chargebarSize");
+    bar.SetAnchor(inkEAnchor.Centered);
+    bar.SetAnchorPoint(Vector2(0.5, 0.5));
+    bar.SetHAlign(inkEHorizontalAlign.Center);
+    bar.SetVAlign(inkEVerticalAlign.Bottom);
+    bar.SetRenderTransformPivot(Vector2(0.5, 1.0));
+    bar.SetSize(full);
+    bar.SetVisible(false);
+    bar.Reparent(frame);
+    let fill: ref<inkImage> = new inkImage();
+    fill.SetName(n"chargebarOpacity");
+    fill.SetAtlasResource(CPQuickslotHud.Atlas());
+    fill.SetTexturePart(n"itemSlot_bg");
+    fill.SetAnchor(inkEAnchor.BottomCenter);
+    fill.SetAnchorPoint(Vector2(0.5, 1.0));
+    fill.SetHAlign(inkEHorizontalAlign.Center);
+    fill.SetVAlign(inkEVerticalAlign.Center);
+    fill.SetRenderTransformPivot(Vector2(0.5, 1.0));
+    fill.SetFitToContent(false);
+    fill.SetContentHAlign(inkEHorizontalAlign.Fill);
+    fill.SetContentVAlign(inkEVerticalAlign.Fill);
+    fill.SetSize(full);
+    fill.SetTintColor(HDRColor(0.3686, 0.9647, 1.0, 1.0));
+    fill.SetStyle(CPQuickslotHud.Style());
+    fill.BindProperty(n"tintColor", n"DpadDefault.hoverBackgroundColor");
+    fill.SetOpacity(CPLogic.ChargeBarOpacity(false));
+    fill.Reparent(bar);
+    cell.charge = bar;
+    cell.chargeFill = fill;
   }
 
   private func FrameImage(frame: ref<inkFlex>, part: CName, size: Vector2, tint: CName, opacity: CName, color: HDRColor,
@@ -671,12 +711,17 @@ public class CPQuickslotHud {
       }
     }
     // Recharge: a bar rising from the bottom of the frame while it refills.
-    let cooling: Bool = v.assigned && v.fraction < 0.999;
+    // v0.2.7 (issue #35): the vanilla bar (BuildChargeBar); canvas and image
+    // get the vanilla size for the charge (119 x 116 x fraction).
+    let cooling: Bool = CPLogic.ChargeBarShown(v.assigned, v.fraction);
     if NotEquals(cell.charge.IsVisible(), cooling) {
       cell.charge.SetVisible(cooling);
     }
     if cooling {
-      cell.charge.SetSize(Vector2(108.0, 104.0 * ClampF(v.fraction, 0.0, 1.0)));
+      let size: Vector2 = Vector2(CPLogic.ChargeBarWidth(), CPLogic.ChargeBarHeight(v.fraction));
+      cell.charge.SetSize(size);
+      cell.chargeFill.SetSize(size);
+      cell.chargeFill.SetOpacity(v.barOpacity);
     }
     // An empty slot shows only its frame, the display's empty look and key.
     if !v.assigned && cell.icon.IsVisible() {
