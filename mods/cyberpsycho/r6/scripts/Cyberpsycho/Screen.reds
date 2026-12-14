@@ -411,6 +411,7 @@ private func CyberpsychoBuildSegments(grid: wref<CyberwareInventoryMiniGrid>) {
 private final func UpdateMinigrids() {
   if !this.cpLayoutOn {
     wrappedMethod();
+    this.CyberpsychoCellLooks();
     return;
   }
   let i: Int32 = 0;
@@ -438,12 +439,27 @@ private final func UpdateMinigrids() {
     this.m_equipmentMinigrids[i].CyberpsychoUnfold();
     i += 1;
   }
+  this.CyberpsychoCellLooks();
+}
+
+// v0.2.6 (issue #32): every cell's look after a redraw (Anywhere.reds).
+@addMethod(RipperDocGameController)
+private func CyberpsychoCellLooks() {
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_equipmentMinigrids) {
+    this.m_equipmentMinigrids[i].CyberpsychoCellLooks();
+    i += 1;
+  }
 }
 
 // ------------------------------------------------------------ grid
 @wrapMethod(CyberwareInventoryMiniGrid)
 protected cb func OnSlotSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
   let result: Bool = wrappedMethod(widget, userData);
+  // v0.2.6 (issue #32): one look for empty / filled cells (Anywhere.reds).
+  if IsDefined(widget) {
+    this.CyberpsychoCellLook(widget.GetController() as InventoryItemDisplayController);
+  }
   let owner: wref<RipperDocGameController> = this.m_parentObject as RipperDocGameController;
   if IsDefined(owner) {
     owner.CyberpsychoOnGridSlotSpawned(this);

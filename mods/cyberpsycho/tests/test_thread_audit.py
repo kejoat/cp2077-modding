@@ -21,6 +21,8 @@ callbacks. These static checks keep it that way:
 - v0.2.2 arm switching: the two equipment-data hooks (GetActiveMeleeWare, GetWeaponSlotItem) only read and change
   their return value; a key-4 switch posts a Handoff callback for the name message. The own key's waiting draw is
   written only by the input listener and the tick.
+- v0.2.6: the new Cyberware screen hooks (empty-cell tooltip, cell look, the watcher's redraw) are ink controllers
+  (UI = game thread) and change widgets only; the Optical Camo end runs from the input listener like its start.
 
 Run from the repository root:
     python -I -m unittest discover -s mods/cyberpsycho/tests

@@ -22,12 +22,14 @@ enum CPQuickslotClear {
 }
 
 // v0.2.4: the icon of an empty quickslot cell (inventory and HUD).
+// v0.2.6 (issue #31, owner decision): None, the frame only, is the default.
 enum CPEmptyIcon {
   Pill = 0,
   Food = 1,
   Inhaler = 2,
   Plus = 3,
   Grenade = 4,
+  None = 5,
 }
 
 enum CPChargeModel {
@@ -201,6 +203,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell (Faceplate) appears on the Cyberware screen (inventory and ripperdoc) only while you own a Behavioral Imprint-synced Faceplate (in the inventory or equipped). An equipped faceplate always keeps it visible. Only the cell is hidden; the slot itself and your save are not changed. Checked when the screen opens.")
   public let faceplateOnlyWhenOwned: Bool = true;
 
+  // v0.2.6 (owner request, issue #33).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Hide tooltips of empty slots")
+  @runtimeProperty("ModSettings.description", "On: pointing at an empty cyberware slot (inventory and ripperdoc) shows no \"No cyberware to install\" tooltip with the body part's description. Installed cyberware keeps its tooltip with the stats, a slot that needs a perk keeps its perk tooltip, and the body part's label keeps its tooltip. Off: as in the game.")
+  public let hideEmptySlotTooltips: Bool = true;
+
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
@@ -268,16 +277,20 @@ public class CPSettings {
   public let quickslotHideEmpty: Bool = false;
 
   // v0.2.4 (owner): own empty-cell icon instead of the grenade outline.
+  // v0.2.6 (issue #31): new name, so the new default None (frame only)
+  // applies to everyone; a value Mod Settings saved for the old name
+  // (quickslotEmptyIcon) is ignored.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Empty quickslot icon")
-  @runtimeProperty("ModSettings.description", "The icon an empty quickslot cell shows, in the inventory and on the HUD. Pill: the backpack's Consumables filter icon. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Plus: the game's generic empty slot. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). Takes effect the next time the inventory opens or a cell changes.")
+  @runtimeProperty("ModSettings.description", "What an empty quickslot cell shows, in the inventory and on the HUD. None (default): only the cell's frame and its key. Pill: the backpack's Consumables filter icon. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Plus: the game's generic empty slot. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). A slot whose item is used up looks empty too. Takes effect the next time the inventory opens or a cell changes.")
   @runtimeProperty("ModSettings.displayValues.Pill", "Pill")
   @runtimeProperty("ModSettings.displayValues.Food", "Food")
   @runtimeProperty("ModSettings.displayValues.Inhaler", "Inhaler")
   @runtimeProperty("ModSettings.displayValues.Plus", "Plus")
   @runtimeProperty("ModSettings.displayValues.Grenade", "Grenade")
-  public let quickslotEmptyIcon: CPEmptyIcon = CPEmptyIcon.Pill;
+  @runtimeProperty("ModSettings.displayValues.None", "None (frame only)")
+  public let quickslotEmptyCellIcon: CPEmptyIcon = CPEmptyIcon.None;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
@@ -702,7 +715,8 @@ public class CPSettings {
 
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
-      + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned)
+      + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryPerRow)
       + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)
@@ -710,7 +724,7 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.cyberpsychoSlot1Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot2Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot3Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot4Key))
       + CPSnapI(EnumInt(this.cyberpsychoSlot5Key)) + CPSnapI(EnumInt(this.cyberpsychoSlot6Key))
-      + CPSnapI(EnumInt(this.quickslotEmptyIcon));
+      + CPSnapI(EnumInt(this.quickslotEmptyCellIcon));
     s += CPSnapB(this.healNoCancel) + CPSnapB(this.healKeepRegenOnSwap)
       + CPSnapB(this.healStackRegen) + CPSnapI(EnumInt(this.healChargeModel))
       + CPSnapI(this.maxDocCharges) + CPSnapF(this.maxDocRecharge)

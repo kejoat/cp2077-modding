@@ -922,9 +922,11 @@ class QuickslotHud(unittest.TestCase):
         self.assertEqual(R.slot_state(True, True, True, True, False), 1)
         self.assertEqual(R.slot_state(True, True, False, True, False), 2)  # recharging
         self.assertEqual(R.slot_state(True, True, True, False, False), 2)  # scene, vehicle ...
-        self.assertEqual(R.slot_state(True, False, True, True, False), 2)  # not owned / not installed
+        # v0.2.6 (issue #30): used up / not installed looks empty, not red
+        self.assertEqual(R.slot_state(True, False, True, True, False), 0)
         self.assertEqual(R.slot_state(True, True, False, False, True), 3)  # Berserk running
-        self.assertEqual(R.slot_state(True, False, True, True, True), 2)
+        self.assertEqual(R.slot_state(True, False, True, True, True), 0)
+        self.assertEqual(R.slot_state(True, False, False, False, False), 0)
 
     def test_states_match_the_style(self):
         hud = read_script("QuickslotHud.reds")
@@ -1726,8 +1728,8 @@ class HudGeometry(unittest.TestCase):
         self.assertIn("data.GetInventoryManager()", text)
         # set up only when item, count or mode change (not every tick)
         self.assertIn("if mode != cell.itemMode || v.item != cell.itemShown || count != cell.itemCount {", text)
-        # own badge only without the display or for an item that is not owned
-        self.assertIn("(!useDisplay || !ItemID.IsValid(v.item))", text)
+        # own badge only without the display, and (v0.2.6) only for an owned item
+        self.assertIn("let showCount: Bool = owned && v.showCount && !useDisplay;", text)
         quick = read_script("Quickslots.reds")
         self.assertIn("public let item: ItemID;", quick)
         self.assertIn("v.item = ItemID.None();", quick)
@@ -2226,30 +2228,71 @@ class EquipWatcher(unittest.TestCase):
             self.assertEqual(R.swap_watch_action(self.D, in_slot, False, False, False, False), 4)
 
     def test_every_run_ends(self):
-        """Any sequence of observations ends in 1, 3 or 4 by the deadline, with at most one kick."""
+        """Any sequence of observations ends in 1, 3, 4 or 6 by the deadline (v0.2.6: plus at most one frame per
+        redraw left), with at most one kick and at most SWAP_MAX_REDRAWS redraws."""
         rnd = random.Random(17)
         for _ in range(500):
             kicked, kicks, end = False, 0, None
             waits, extra = rnd.random() < 0.5, rnd.random() < 0.5
-            for hop in range(self.D + 1):
-                a = R.swap_watch_action(hop, rnd.choice((0, 1, 1, 2)), waits, extra, kicked, rnd.random() < 0.1)
+            redraws = 0
+            for hop in range(self.D + R.SWAP_MAX_REDRAWS + 1):
+                a = R.swap_watch_action(hop, rnd.choice((0, 1, 1, 2)), waits, extra, kicked, rnd.random() < 0.1,
+                                        rnd.random() < 0.3, rnd.random() < 0.7, redraws)
                 if a == 2:
                     kicks += 1
                     kicked = True
-                elif a in (1, 3, 4):
+                elif a == 5:
+                    redraws += 1
+                elif a in (1, 3, 4, 6):
                     end = a
                     break
-            self.assertIn(end, (1, 3, 4))
+            self.assertIn(end, (1, 3, 4, 6))
             self.assertLessEqual(kicks, 1)
+            self.assertLessEqual(redraws, R.SWAP_MAX_REDRAWS)
 
     def test_logic_mirrors_reference(self):
         text = read_script("Logic.reds")
         body = text[text.index("public static func SwapWatchAction("):]
         body = body[:body.index("\n  }\n")]
         for frag in ("if inSlot == 0 {", "return hop >= CPLogic.SwapDeadlineHop() ? 3 : 0;", "if uiDone {",
+                     "if cellOk {", "if uiKnows && redraws < CPLogic.SwapMaxRedraws() {",
+                     "return hop >= CPLogic.SwapDeadlineHop() ? 6 : 0;",
                      "inSlot == 1 && waitsForBoost && extraSlot && !kicked && hop >= CPLogic.SwapKickHop()",
                      "return hop >= CPLogic.SwapDeadlineHop() ? 4 : 0;"):
             self.assertIn(frag, body)
+        self.assertIn(f"public static func SwapMaxRedraws() -> Int32 {{\n    return {R.SWAP_MAX_REDRAWS};", text)
+
+    def test_redraw_when_the_cell_looks_empty(self):
+        """v0.2.6 (issue #34): item in the slot, screen finished, cell still empty -> redraw, at most
+        SWAP_MAX_REDRAWS times, only once the screen's item list knows the item; done as soon as the cell shows it."""
+        for in_slot in (1, 2):
+            self.assertEqual(R.swap_watch_action(3, in_slot, True, False, False, True, False, True, 0), 5)
+            self.assertEqual(R.swap_watch_action(4, in_slot, True, False, False, True, True, True, 1), 1)
+            # the item list does not know the copy yet: wait, no redraw that would draw it empty again
+            self.assertEqual(R.swap_watch_action(3, in_slot, True, False, False, True, False, False, 0), 0)
+            # redraws used up: wait, give up at the deadline
+            self.assertEqual(R.swap_watch_action(10, in_slot, True, False, False, True, False, True,
+                                                 R.SWAP_MAX_REDRAWS), 0)
+            self.assertEqual(R.swap_watch_action(self.D, in_slot, True, False, False, True, False, True,
+                                                 R.SWAP_MAX_REDRAWS), 6)
+            self.assertEqual(R.swap_watch_action(self.D, in_slot, True, False, False, True, False, False, 0), 6)
+        # a screen still waiting is not redrawn early (its own refresh comes; recovery at the deadline as before)
+        self.assertEqual(R.swap_watch_action(3, 1, False, False, False, False, False, True, 0), 0)
+
+    def test_redraw_code(self):
+        text = read_script("Anywhere.reds")
+        cb = text[text.index("protected cb func OnCyberpsychoSwapCheck("):]
+        cb = cb[:cb.index("\n}\n")]
+        self.assertIn("cellOk = grid.CyberpsychoCellShows(at, held);", cb)
+        self.assertIn("this.m_uiInventorySystem.GetPlayerItem(held)", cb)
+        self.assertIn("cellOk, uiKnows, redraws)", cb)
+        self.assertIn("this.CyberpsychoRedraw();", cb)
+        self.assertIn("again.redraws = redraws;", cb)
+        shows = text[text.index("public func CyberpsychoCellShows(slot: Int32, item: ItemID) -> Bool {"):]
+        shows = shows[:shows.index("\n}\n")]
+        # the cell of the slot (its own index, whatever row it is drawn in), not a list position
+        self.assertIn("cell.GetSlotIndex() == slot", shows)
+        self.assertIn("IsDefined(shown) && shown.GetID() == item", shows)
 
     def test_code(self):
         text = read_script("Anywhere.reds")
@@ -2269,9 +2312,13 @@ class EquipWatcher(unittest.TestCase):
         rec = text[text.index("private func CyberpsychoSwapRecover() {"):]
         rec = rec[:rec.index("\n}\n")]
         for frag in ("this.m_hasEquipEventTriggered = true;", "this.m_isInEquipPopup = false;",
-                     "this.m_handleItemEquippedOnItemAdded = TDBID.None();", "this.PreparePlayerItems();",
-                     "this.UpdateMinigrids();", "this.RefreshInventoryNextFrame();"):
+                     "this.m_handleItemEquippedOnItemAdded = TDBID.None();", "this.CyberpsychoRedraw();"):
             self.assertIn(frag, rec)
+        redraw = text[text.index("private func CyberpsychoRedraw() {"):]
+        redraw = redraw[:redraw.index("\n}\n")]
+        for frag in ("this.PreparePlayerItems();", "this.UpdateCapacityBar(false);", "this.UpdateArmorBar(false);",
+                     "this.UpdateMinigrids();", "this.RefreshInventoryNextFrame();"):
+            self.assertIn(frag, redraw)
         for bad in ("RemoveItem(", "EquipItem(", "UnequipItem(", "ArrayResize(", "QueueRequest(", "SetFact("):
             self.assertNotIn(bad, text, bad)
         # the insta-swap goes through the same wrap
@@ -2613,8 +2660,11 @@ class Items024(unittest.TestCase):
         self.assertLess(body.index("this.UpdateAvailableItemsGrid(items);"), body.index("InsertFilter(0, ItemFilterCategory.AllItems)"))
 
     def test_empty_icon(self):
-        s = settings_fields()["quickslotEmptyIcon"]
-        self.assertEqual(s["default"], "CPEmptyIcon.Pill")
+        fields = settings_fields()
+        # v0.2.6 (issue #31): new field name so the new default None reaches stored settings too
+        self.assertNotIn("quickslotEmptyIcon", fields)
+        s = fields["quickslotEmptyCellIcon"]
+        self.assertEqual(s["default"], "CPEmptyIcon.None")
         self.assertEqual(s["ModSettings.category"], "Quickslots")
         settings = read_script("Settings.reds")
         enum = settings[settings.index("enum CPEmptyIcon {"):]
@@ -2623,8 +2673,11 @@ class Items024(unittest.TestCase):
         self.assertEqual([int(v) for _, v in values], list(range(len(R.EMPTY_ICONS))))
         for name, v in values:
             self.assertIn("ModSettings.displayValues." + name, s)
-        self.assertEqual([R.empty_icon_record(i) for i in range(5)], R.EMPTY_ICONS)
-        self.assertEqual(R.empty_icon_record(99), R.EMPTY_ICONS[0])
+        self.assertEqual([R.empty_icon_record(i) for i in range(len(R.EMPTY_ICONS))], R.EMPTY_ICONS)
+        self.assertEqual(R.empty_icon_record(R.EMPTY_ICON_NONE), "None")
+        self.assertEqual(R.empty_icon_record(99), "None")
+        self.assertEqual(R.empty_icon_record(0), "UIIcon.Filter_Consumables")
+        self.assertIn("None = 5,", enum)
         logic = read_script("Logic.reds")
         for rec in R.EMPTY_ICONS:
             self.assertIn(f'"{rec}"', logic)
@@ -2636,7 +2689,17 @@ class Items024(unittest.TestCase):
         qa = read_script("InventoryQuickAccess.reds")
         apply = qa[qa.index("public func CyberpsychoApplyEmptyIcon() {"):]
         apply = apply[:apply.index("\n}\n")]
-        self.assertIn("if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) {", apply)  # filled cells untouched
+        # filled cells untouched (the game hid the image, not us)
+        self.assertIn("if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) && !this.cyberpsychoEmptyHidden {", apply)
+        # None: hide the image (frame and key stay); another choice shows it again
+        self.assertIn('if Equals(icon, n"None") {', apply)
+        self.assertIn("inkWidgetRef.SetVisible(this.m_itemEmptyImage, false);", apply)
+        self.assertIn("inkWidgetRef.SetVisible(this.m_itemEmptyImage, true);", apply)
+        for name in ("protected func UpdateIcon() {", "public func NewUpdateIcon(itemData: ref<UIInventoryItem>) {"):
+            w = qa[qa.index(name):]
+            w = w[:w.index("\n}\n")]
+            self.assertLess(w.index("wrappedMethod("), w.index("this.cyberpsychoEmptyHidden = false;"))
+            self.assertLess(w.index("this.cyberpsychoEmptyHidden = false;"), w.index("this.CyberpsychoApplyEmptyIcon();"))
         self.assertIn("CPQuickAccess.SlotOfCell(game, gamedataEquipmentArea.QuickSlot, this.GetSlotIndex()) >= 0", apply)
 
     def test_hud_item_display_like_vanilla(self):
@@ -2657,3 +2720,106 @@ class Items024(unittest.TestCase):
         self.assertIn("box.SetMargin(inkMargin(offset + inset, inset, 0.0, 0.0));", icon)
         self.assertIn("w.SetAnchor(inkEAnchor.TopLeft);", icon)
         self.assertNotIn("SetAnchor(inkEAnchor.Centered)", icon)
+
+
+class Fixes026(unittest.TestCase):
+    """v0.2.6: owner test of 0.2.5 (issues #29 to #34): cell looks on the Cyberware screen, empty-cell tooltips,
+    used-up quickslots, the None empty icon, the Optical Camo toggle."""
+
+    def test_inventory_cell_look(self):
+        # only in the inventory tab with insta-swap on; perk-gated / locked cells keep the game's look
+        self.assertEqual(R.inventory_cell_look(True, True, False, False, False), 1)
+        self.assertEqual(R.inventory_cell_look(True, True, False, False, True), 2)
+        for args in ((False, True, False, False, False), (True, False, False, False, False),
+                     (True, True, True, False, False), (True, True, False, True, False), (False, True, False, False, True)):
+            self.assertEqual(R.inventory_cell_look(*args), 0, args)
+
+    def test_cell_look_code(self):
+        text = read_script("Anywhere.reds")
+        look = text[text.index("public func CyberpsychoInventoryLook(look: Int32) {"):]
+        look = look[:look.index("\n}\n")]
+        # no socket picture, no read-only state, the filled look is the game's own
+        self.assertIn("inkWidgetRef.SetVisible(this.m_cyberwareEmptyImage, false);", look)
+        self.assertIn('root.SetState(n"Default");', look)
+        self.assertIn("this.SetCyberwarePrieviewInInventroy();", look)
+        # empty: what the ripperdoc's empty cell shows ("+", circuit lines, dark background)
+        for frag in ("this.m_hideWhenCyberwareInInventory[i], true", "this.m_equippedWidgets[i], false",
+                     "this.m_hideWhenEquippedWidgets[i], true", "this.m_showInEmptyWidgets[i], true",
+                     "this.m_hideInEmptyWidgets[i], false", "inkWidgetRef.SetVisible(this.m_itemEmptyImage, true);"):
+            self.assertIn(frag, look)
+        # the background goes on before the equipped widgets go off (two lists share widgets)
+        self.assertLess(look.index("this.m_hideWhenCyberwareInInventory[i], true"), look.index("this.m_equippedWidgets[i], false"))
+        screen = read_script("Screen.reds")
+        spawned = screen[screen.index("protected cb func OnSlotSpawned("):]
+        spawned = spawned[:spawned.index("\n}\n")]
+        self.assertLess(spawned.index("wrappedMethod(widget, userData)"), spawned.index("this.CyberpsychoCellLook("))
+        update = screen[screen.index("private final func UpdateMinigrids() {"):]
+        update = update[:update.index("\n}\n")]
+        self.assertEqual(update.count("this.CyberpsychoCellLooks();"), 2)  # layout on and off
+
+    def test_empty_slot_tooltip(self):
+        self.assertTrue(R.skip_empty_slot_tooltip(True, False, False))
+        self.assertFalse(R.skip_empty_slot_tooltip(False, False, False))
+        self.assertFalse(R.skip_empty_slot_tooltip(True, True, False))   # installed item: stats tooltip stays
+        self.assertFalse(R.skip_empty_slot_tooltip(True, False, True))   # locked / perk cell: perk tooltip stays
+        s = settings_fields()["hideEmptySlotTooltips"]
+        self.assertEqual(s["default"], "true")
+        self.assertEqual(s["ModSettings.category"], "Cyberware screen")
+        text = read_script("Anywhere.reds")
+        hover = text[text.index("protected cb func OnSlotHover(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {"):]
+        hover = hover[:hover.index("\n}\n")]
+        # the flag is set only around vanilla's hover (the request is skipped, nothing hidden afterwards)
+        self.assertLess(hover.index("this.cpSkipCategoryTooltip = this.CyberpsychoSkipEmptyTooltip(evt);"),
+                        hover.index("wrappedMethod(evt)"))
+        self.assertLess(hover.index("wrappedMethod(evt)"), hover.index("this.cpSkipCategoryTooltip = false;"))
+        show = text[text.index("private final func ShowCategoryTooltip(equipArea: gamedataEquipmentArea) {"):]
+        show = show[:show.index("\n}\n")]
+        self.assertIn("if this.cpSkipCategoryTooltip {", show)
+        self.assertIn("wrappedMethod(equipArea);", show)
+        self.assertNotIn("HideTooltips", show)
+
+    def test_used_up_slot_looks_empty(self):
+        quick = read_script("Quickslots.reds")
+        view = quick[quick.index("public func View("):]
+        view = view[:view.index("\n  }\n")]
+        gone = view[view.index("if !owned {"):]
+        gone = gone[:gone.index("} else {")]
+        self.assertIn("v.showCount = false;", gone)
+        self.assertIn("v.item = ItemID.None();", gone)
+        hud = read_script("QuickslotHud.reds")
+        self.assertIn("let mode: Int32 = owned ? 1 : 0;", hud)
+        self.assertNotIn("mode != 2", hud)
+        # the own fallback picture never shows a used-up item (the stretched picture of issue #30)
+        self.assertIn("if !useDisplay && owned && v.record != cell.iconRecord {", hud)
+
+    def test_camo_key(self):
+        self.assertEqual(R.camo_key_action(False, -1.0), 0)
+        self.assertEqual(R.camo_key_action(True, -1.0), 1)
+        self.assertEqual(R.camo_key_action(True, 3.0), 1)
+        self.assertEqual(R.camo_key_action(False, 0.2), 2)   # double press right after the start
+        self.assertEqual(R.camo_key_action(True, 0.2), 2)
+        self.assertEqual(R.camo_key_action(False, 0.6), 0)   # ended by time meanwhile: start again
+        quick = read_script("Quickslots.reds")
+        use = quick[quick.index("private func UseAbility("):]
+        use = use[:use.index("\n  }\n")]
+        self.assertIn("CPLogic.CamoKeyAction(ArraySize(running) > 0, since)", use)
+        self.assertIn("CPQuickslots.EndCamo(player, running);", use)
+        self.assertLess(use.index("CPQuickslots.EndCamo("), use.index("ItemActionsHelper.UseItem(player, item)"))
+        effects = quick[quick.index("public static func CamoEffects("):]
+        effects = effects[:effects.index("\n  }\n")]
+        self.assertIn('ArrayContains(tags, n"CamoActiveOnPlayer")', effects)
+        # the Cool perks' own camo is not ended by the key
+        self.assertIn('!ArrayContains(tags, n"OpticalCamoSlideCoolPerk")', effects)
+        self.assertIn('!ArrayContains(tags, n"OpticalCamoGrapple")', effects)
+        end = quick[quick.index("public static func EndCamo("):]
+        end = end[:end.index("\n  }\n")]
+        self.assertIn("ses.RemoveStatusEffect(player.GetEntityID(), effects[i]);", end)
+        # no stat pool writes: the game's own regeneration takes over when the effect goes
+        self.assertNotIn("StatPool", end)
+
+    def test_version(self):
+        self.assertIn('"loaded v0.2.6 (session start)"', read_script("System.reds"))
+        with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("## 0.2.6", log)
+        self.assertLess(log.index("## 0.2.6"), log.index("## 0.2.5"))

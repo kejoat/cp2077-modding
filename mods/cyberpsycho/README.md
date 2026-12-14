@@ -8,7 +8,7 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.5, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -26,8 +26,11 @@ without a faceplate and keeps the crosshair during Berserk with a gun; 0.2.2 swi
 the boost) and keeps the full HUD during Berserk with ranged weapons allowed; 0.2.4 puts a skeleton (or any) cyberware
 into the cell you clicked, limits the quickslots to six on 5 to 0 (old stored keys are moved once), adds filter
 buttons and Optical Camo to the slot chooser, drops the OS abilities from the slots, fires the Projectile Launcher
-from its slot at once, fixes the item icons in the HUD cells and adds a choice of empty-cell icons. 0.1.2 to 0.2.4 are
-**not yet tested in the game** (0.2.0 to 0.2.3 partly: see Known limits).
+from its slot at once, fixes the item icons in the HUD cells and adds a choice of empty-cell icons; 0.2.5 fixes a
+crash at the main menu; 0.2.6 redraws a Cyberware cell that stayed empty after an equip, gives every empty Cyberware
+cell the plain "+" look, can hide the tooltips of empty slots, empties a used-up quickslot cell at once, makes "None"
+(frame only) the default empty-cell icon and lets the Optical Camo key end the camo early. 0.1.2 to 0.2.6 are
+**not yet tested in the game** (0.2.0 to 0.2.5 partly: see Known limits).
 
 ## Features
 
@@ -208,6 +211,7 @@ read, the slots drawn, the setting, the target and the action).
 | Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part fills its own row outward as far as the meters allow and continues in another row with the same label only when that row is full (a part and the row directly below it are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units outward (0.1.7) and 100 units up (0.1.9); when it saves a row, the left nervous and integumentary rows move down a little so the nervous row lies below the meter and may reach the screen margin. At the maxima: frontal cortex 5 + 4 on the left, skeleton 4 left + 3 right, nervous system 6 in one row, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
 | Show the faceplate slot only when you own a faceplate | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
+| Hide tooltips of empty slots | **on** | Pointing at an empty slot (inventory and ripperdoc) shows no "No cyberware to install" tooltip with the body part's description (0.2.6). Installed cyberware keeps its tooltip, a slot that needs a perk its perk tooltip, the body part's label its own tooltip. Off: as in the game |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -223,7 +227,13 @@ animations keep their targets). Send it with a screenshot if something overlaps.
 Every equip from the Cyberware screen (inventory and ripperdoc, 0.2.3) is watched for 90 frames (1.5 s at 60 fps): if the item does
 not arrive in its slot, the screen is refreshed, the item shows in the list again (it never leaves the inventory) and
 a notice plus a log line say so. Skeleton cyberware with License to Chrome at level 3 gets its boost in the extra
-slots 4 to 7 too (see Known limits).
+slots 4 to 7 too (see Known limits). Since 0.2.6 the watcher also checks that the cell shows the item: if the item
+is in its slot but the cell still looks empty, the body parts are redrawn the way the game does after an equip (log
+line "... its cell looked empty ...; body parts redrawn").
+
+With insta-swap on, every cell of the inventory's Cyberware tab looks the same whether it was drawn empty or emptied
+later (0.2.6): an empty slot like the ripperdoc's empty slot (dark background, circuit lines, a free "+"), an
+installed item with the inventory's faint frame. Off: the game's read-only look of that tab.
 
 ### Quickslots
 
@@ -236,7 +246,7 @@ slots 4 to 7 too (see Known limits).
 | Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
-| Empty quickslot icon | **Pill** | Icon of an empty slot cell, inventory and HUD (0.2.4): Pill (the backpack's Consumables filter icon), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Plus (the game's generic empty slot), Grenade (the game's empty grenade cell, the look before 0.2.4) |
+| Empty quickslot icon | **None** | What an empty slot cell shows, inventory and HUD: None (0.2.6, the default: only the frame and the key), Pill (the backpack's Consumables filter icon), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Plus (the game's generic empty slot), Grenade (the game's empty grenade cell, the look before 0.2.4). 0.2.6 renamed the setting, so a choice saved by 0.2.4 / 0.2.5 is not taken over (pick it again) |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
 | HUD scale | 100 % | 50 to 200 % |
 | Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
@@ -247,7 +257,8 @@ slots 4 to 7 too (see Known limits).
 **Assigning (in the inventory, 0.2.0, fixed in 0.2.1):** open the inventory. The **Quick Access** panel is one grid
 aligned with the Cyberware section above it: the game's healing cell, the game's grenade cell, then one cell per slot
 (key icon in the top left corner of the frame), 4 per row by default: `[healing][grenade][5][6]` / `[7][8][9][0]`.
-Empty slot cells show the icon chosen under "Empty quickslot icon" (a pill by default) and are named "Quickslot n".
+Empty slot cells show only their frame and key (or the icon chosen under "Empty quickslot icon") and are named
+"Quickslot n".
 
 - **Click a cell** (or select it with the controller's select button) and pick the item in the list that opens, just
   like for the game's healing and grenade cells. The list shows only what a slot can hold: MaxDoc, Bounce Back,
@@ -273,7 +284,7 @@ Empty slot cells show the icon chosen under "Empty quickslot icon" (a pill by de
 | Grenade | Thrown at once (quick throw). Hold the key (0.4 s) to put the next grenade type you own into this slot |
 | MaxDoc, Bounce Back, Blood Pump | Used with the normal animation. Per-item charges as set under Healing items. The game's healing cell keeps its item (Blood Pump: see below) |
 | Projectile Launcher | Fired at once (0.2.4; one shot, needs a charge). The grenade key keeps its grenade |
-| Optical Camo | Activated (0.2.4), like with the game's gadget key; needs a full charge |
+| Optical Camo | Activated (0.2.4), like with the game's gadget key; needs a full charge. Press again while it runs to end it early (0.2.6); the charge then refills from what is left, as after a normal end. A second press within half a second of the start is ignored |
 
 What the game's own cells show during a use: a MaxDoc or Bounce Back from a slot goes through the game's own "use
 from a container" path (0.2.0), so the healing cell keeps its item; only the heal values of the slot's item are lent
@@ -408,8 +419,13 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   request; inferred to fire once because the gadget button is not held), Optical Camo from a slot, the filter
   buttons in the slot chooser, the empty-cell icons (the game might set its own icon after ours), the key label inset
   and the HUD item display layout, the key migration (needs Mod Settings to take a value written from a script).
-- **Quickslot keys** are keyboard only (the Quick Access cells work with any input). An assigned food item that you have used up shows an empty cell with 0 after the
-  next load (the slot is kept and fills again when you have the item).
+- **Quickslot keys** are keyboard only (the Quick Access cells work with any input). A slot whose item you have used
+  up (the last food, grenade, healing item) looks empty at once on the HUD and in the inventory (0.2.6; it showed the
+  item stretched in a red frame before); the slot is kept and fills again when you have the item.
+- **0.2.6, not seen in the game yet:** the redraw of a cell that stayed empty after an equip (cause inferred from the
+  scripts and the 0.2.5 log), the ripperdoc look of empty cells in the inventory tab, the hidden empty-slot tooltips,
+  the "None" empty icon, the used-up quickslot look, ending Optical Camo early (the game itself never does that; the
+  mod removes the camo's status effect the way the game removes other camo effects).
 - **Berserk with ranged weapons:** an "action blocked" notice may still flash when a firearm is drawn during Berserk
   (the game sends it before the mod lets the weapon through; not verified). The full HUD (0.2.3) comes back up to
   0.25 s after Berserk starts. Berserk's HUD mode hides every HUD element except health bar, quickslot cells,
@@ -423,7 +439,8 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 - **Slots left over from a removed slot mod** are ignored by quickslots and the automatic triggers, and insta-swap
   never fills them; run the slot repair. Cyberware-EX in its expansion mode (slot records changed in TweakDB) is
   treated as vanilla counts by the repair.
-- **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip (not verified).
+- **Insta-swap:** the inventory screen may need a moment to refresh its slot grid after an equip; 0.2.6 redraws it
+  when a cell still looks empty (not seen in the game yet).
   **Skeleton slots 4 to 7 (0.2.0 owner report, fixed in 0.2.3, not seen in the game yet):** with License to Chrome
   at level 3 the Cyberware screen waits for the boosted copy of skeleton cyberware, which the slot's power-up puts
   in; for the slots Cyberware-EX adds that power-up did not come, so the screen kept waiting (empty-looking slot,

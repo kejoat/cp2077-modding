@@ -1522,7 +1522,7 @@ HUD displays our row marks (`cyberpsychoEmptyIcon`). Candidates (Mod Settings "E
 
 | Choice | Record | Atlas, part |
 | --- | --- | --- |
-| Pill (default) | `UIIcon.Filter_Consumables` | `base\gameplay\gui\common\icons\mappin_icons.inkatlas`, `medicine` (the backpack's Consumables filter) |
+| Pill (default up to 0.2.5; 0.2.6: None) | `UIIcon.Filter_Consumables` | `base\gameplay\gui\common\icons\mappin_icons.inkatlas`, `medicine` (the backpack's Consumables filter) |
 | Food | `UIIcon.CyberpsychoQuickslotFood` (own TweakXL record, `r6/tweaks/Cyberpsycho/icons.yaml`) | `base\gameplay\gui\fullscreen\inventory\shadow_icons.inkatlas`, `consumable` (outline style, unused by the game) |
 | Inhaler | `UIIcon.ItemShadow_Consumable` | `shadow_icons.inkatlas`, `inhaler` (the game's empty healing cell) |
 | Plus | `UIIcon.ItemShadow_Default` | `base\gameplay\gui\fullscreen\inventory\inventory4_atlas.inkatlas`, `icon_add` |
@@ -1556,3 +1556,113 @@ from the key listener like the grenade throw.
   filters; no Sandevistan, Berserk, cyberdeck; Optical Camo listed when installed; each empty-icon choice.
 - HUD: icons centred in our cells, count badge where the game's cells have it; launcher slot fires once; Optical Camo
   slot cloaks; Overclock / Berserk cells hidden without keys, shown after Sandevistan with their keys.
+
+## Implementation notes (v0.2.6): owner test of 0.2.5 (issues #29 to #34)
+
+Sources: the owner's 0.2.5 log and report, the decompiled 2.51 scripts (redscript 0.5.32 `decompile -m code`, whose
+loops are reliable; the 1.0.5 decompile renders some `while` loops as `if`), `slots.inkwidget` (WolvenKit CLI
+serialize, controller field `HandleRefId`s resolved to widget names), REDmod tweaks (`status_effect/camos.tweak`,
+`object_actions/cyberware_actions.tweak`), Cyberware-EX 1.7.2 source.
+
+### Cell stays empty after an equip (`Anywhere.reds`, issue #34)
+
+0.2.5 log: every pick reached the clicked slot within 1 to 3 frames, and the watcher saw the screen finish the equip
+(`m_hasEquipEventTriggered`), yet the cell looked empty until another cell changed. The screen's refresh is
+`HandleItemEquipped` -> `UpdateMinigrids` -> every grid's `UpdateData` -> `Setup(GetPlayerAreaItems(area)[i])` per
+cell; `GetPlayerAreaItems` looks each slot's item up in `UIInventoryScriptableSystem.m_playerItems`. The screen hears
+of the equip through `UI_Equipment.itemEquipped` with `RegisterDelayedListenerVariant`. For skeleton cyberware with
+License to Chrome at 3 it should wait for the boosted copy (`m_handleItemEquippedOnItemAdded`, set only when it saw
+the original); if the delayed listener reports only the copy, it refreshes at once, before the item list holds the
+new copy (the list learns it through a queued add request, then `UIInventoryItemAdded`, which refreshes only the item
+list): the slot is drawn empty and nothing draws it again. Inferred; the exact order cannot be seen offline.
+
+Fix: the watcher's "done" needs the cell too. `CPLogic.SwapWatchAction(..., cellOk, uiKnows, redraws)`: the item (or
+its copy) in the slot and the screen finished -> done only if the cell whose own `GetSlotIndex()` is that slot shows
+that item (`CyberpsychoCellShows`); else, once `m_uiInventorySystem.GetPlayerItem(item)` is defined, redraw
+(`CyberpsychoRedraw` = `PreparePlayerItems`, both bars, `UpdateMinigrids`, `RefreshInventoryNextFrame`, i.e. the
+game's own end-of-equip steps; also used by the recovery) and check again next frame; at most `SwapMaxRedraws` (3)
+redraws; at the deadline a log line (6). A screen that is still waiting is not redrawn early (its own refresh comes,
+or the 0.2.3 recovery at the deadline). Ripperdoc and inventory (every `EquipCyberware`).
+
+### Empty cells: one look (`Anywhere.reds`, `Screen.reds`, issue #32)
+
+`CyberwareInventoryMiniGrid.OnSlotSpawned`, inventory tab only: empty cell -> `SetCyberwareEmptyInInventroy` (hides
+`m_hideWhenCyberwareInInventory` = background, emptyItemLines (the circuit texture), backgroundEquipped,
+backgroundEquippedLines, and `m_itemEmptyImage` (the "+", `inventory4_atlas` `icon_add`); shows
+`m_cyberwareEmptyImage` = `cyberwareEmptyIcon`, `fullscreen_elements.inkatlas` part `socket`) + root state
+`ReadOnly`; filled cell -> `SetCyberwarePrieviewInInventroy` (faint frame, `m_isCyberwarePreviewInInventory`).
+`UpdateData` only calls `Setup` -> `NewRefreshUI`, which shows the "+" and the circuit lines for an empty cell but
+never hides the socket nor shows the background again. The game never redraws that tab (it is read-only); insta-swap
+does. Result, matching the report: no "+" on open, "+" over the socket ("in a small square") after a redraw, plain
+cells where an item was removed. Neither Cyberware-EX (it touches only `UpdateLocked` visibility and the perk icon)
+nor the compact layout (reparenting) is involved.
+
+Fix: `CPLogic.InventoryCellLook(inventory, equipAnywhere, perkCell, locked, hasItem)` after every spawn
+(`OnSlotSpawned` wrap) and every redraw (`UpdateMinigrids` wrap, layout on and off): empty -> what the ripperdoc's
+empty cell shows (the hide list visible, then equipped widgets off, hide-when-equipped on, show-in-empty on,
+hide-in-empty off, "+" on, socket off, `ReadOnly` -> `Default`); filled -> socket off, `SetCyberwarePrieviewInInventroy`
+again (idempotent), so a cell filled later matches the others. Only with insta-swap on; perk-gated and locked cells
+keep the game's look; the ripperdoc is not touched (its cells never get the inventory treatment).
+
+### Empty-cell tooltip (`Anywhere.reds`, `Settings.reds`, issue #33)
+
+`RipperDocGameController.OnSlotHover`: an empty, unlocked cell -> `ShowCategoryTooltip(m_dollHoverArea)` (library
+`RipperdocCategoryTooltip`: "No cyberware to install" + the body part's blurb, anchored at the grid's first or last
+slot, which the compact layout moves) and return. New setting `hideEmptySlotTooltips` (default on): our `OnSlotHover`
+wrap sets `cpSkipCategoryTooltip` around `wrappedMethod` when `CPLogic.SkipEmptySlotTooltip(option, hasItem, locked)`;
+a `ShowCategoryTooltip` wrap skips that one request. Nothing is hidden afterwards; hover state, doll, hints and
+gamepad navigation run as before. Installed items (`ShowCWTooltip`), perk-locked cells (`ShowCWPerkTooltip`) and the
+label (`OnCategoryHoverOverEvent` -> `ShowCategoryTooltip` outside the flag) keep theirs.
+
+### Used-up quickslot (`Quickslots.reds`, `QuickslotHud.reds`, issue #30)
+
+0.2.0 to 0.2.5 drew an assigned slot whose item was gone as "mode 2": the game's item display hidden, the item's icon
+requested into the cell's own fallback `inkImage` (a fixed box, so wide item icons were stretched) and the state
+Unavailable (red frame). Now `CPLogic.SlotState` returns 0 (empty look) for `!owned`, `View` clears count and item,
+and `SetSlot` has two modes only (owned item / empty look); the fallback image and badge are used only without the
+game's display and only for an owned item. The slot stays assigned (facts), so the same item fills it again.
+
+### "None" empty icon (`Settings.reds`, `InventoryQuickAccess.reds`, issue #31)
+
+`CPEmptyIcon.None = 5`, the new default; `CPLogic.EmptyIconRecord` returns "None" for it (and for unknown values).
+The field is renamed `quickslotEmptyCellIcon` so the default reaches stored settings (Mod Settings keeps a stored
+value when a default changes; the old name's value is ignored). `CyberpsychoApplyEmptyIcon` hides `m_itemEmptyImage`
+for "None" and remembers it (`cyberpsychoEmptyHidden`); the `UpdateIcon` / `NewUpdateIcon` wraps reset that flag (the
+game has just set the image's visibility) before applying again. Frame, key label (an own widget), hover and
+selection (states of the frame) are not touched.
+
+### Optical Camo toggle (`Quickslots.reds`, issue #29)
+
+The item's action `CyberwareAction.UseOpticalCamo<quality>` (prereq: `OpticalCamoCharges` at 100 %) applies
+`BaseStatusEffect.OpticalCamoPlayerBuff<quality>` (tags `Buff`, `Cloak`, `CamoActiveOnPlayer`, `ActiveCamo`,
+`CyberwareBuff`; package stat `OpticalCamoIsActive` +1, regeneration rate x0; SFX effector with a deactivation
+sound). `PlayerPuppet.OnStatusEffectApplied` with `CamoActiveOnPlayer` enables the pool's decay and disables its
+regeneration; `OnStatusEffectRemoved` does the reverse. The game's gadget key never ends it: with Optical Camo on RB
+and the pool not full, the upper-body PSM only plays `ui_grenade_empty`. Ending = removing the effect
+(`StatusEffectSystem.RemoveStatusEffect`, as `StatusEffectHelper` and the PSM do for the Cool perk camo); the pool
+then regenerates from its current value, the same as after the duration. `CPQuickslots.CamoEffects` lists applied
+effects with `CamoActiveOnPlayer` but not `OpticalCamoSlideCoolPerk` / `OpticalCamoGrapple` (the perks' own camo);
+`CPLogic.CamoKeyAction(active, sinceStart)`: within 0.5 s of the key's own start -> ignore, active -> end, else the
+item's action. The HUD cell already shows ActiveInterruptible while `OpticalCamoIsActive`.
+
+### Threads (v0.2.6)
+
+New hooks: `RipperDocGameController.ShowCategoryTooltip` (wrap), `OnSlotHover` / `OnSlotSpawned` / `UpdateMinigrids`
+(existing wraps extended), `InventoryItemDisplayController.UpdateIcon` / `NewUpdateIcon` (existing): ink
+controllers, UI thread, widgets only. The redraw runs in the watcher's own controller event. The camo end runs from
+the key listener (input dispatch, game thread), like the camo start.
+
+### In-game test checklist (v0.2.6)
+
+- Inventory, skeleton 7 with License to Chrome: fill all seven cells one after another: each shows its item at once
+  (log maybe "... its cell looked empty ...; body parts redrawn (1)"); replace a filled cell: the new item shows, the
+  old one is back in the list. Same at a ripperdoc.
+- Inventory Cyberware tab on open: every empty cell has the dark background, circuit lines and a free "+", no inner
+  square; the same after unequipping and equipping. Insta-swap off: the game's read-only look.
+- Hover empty cells (mouse and gamepad): no "No cyberware to install" tooltip; installed cyberware shows its tooltip;
+  option off: the tooltip is back.
+- A slot with one food item: use it: the HUD cell goes empty at once (frame and key only), no red frame; pick up the
+  same food: the cell fills again. Same with a grenade and a MaxDoc.
+- Empty quickslot icon: None by default (inventory and HUD cells show frame and key only); switch to Pill and back.
+- Optical Camo slot: press: camo starts; press again after a second: camo ends with its sound, the HUD cell's charge
+  bar refills from where it was; a quick double press does not end it.

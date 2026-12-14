@@ -2,6 +2,42 @@
 
 # Changelog
 
+## 0.2.6 (unreleased)
+
+Owner test of 0.2.5 (issues #29 to #34). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: only the 48 known
+errors in other frameworks) and unit-tested (209 tests); **not yet seen in the game**.
+
+- **Fix: a Cyberware cell stayed empty after an equip** (issue #34). The log showed every pick in the clicked slot
+  within 1 to 3 frames, but the cell was drawn empty and only showed the item after another cell changed, so the next
+  pick into that "empty" cell replaced the item. Cause, from the game's scripts: the screen's refresh after an equip
+  sets each cell up from its own item list; for License to Chrome skeleton cyberware the boosted copy is a new item
+  that list learns about a little later, and the screen hears of the equip through a delayed signal that can skip
+  the wait for the copy, so the refresh drew the slot empty and nothing drew it again (inferred). The equip watcher
+  now also checks the cell: if the item is in its slot and the screen has finished but the cell does not show it,
+  the body parts are redrawn the way the game does after an equip (cells, capacity and armor bars, item list), at
+  most three times. Inventory and ripperdoc. Log: "... its cell looked empty ...; body parts redrawn".
+- **Fix: empty Cyberware cells looked different** (issue #32): no "+" when the screen opened, later a "+" in a small
+  square on most cells. The inventory's Cyberware tab is drawn as a read-only screen (empty cells get a "socket"
+  picture instead of the "+" and the circuit background), and a redraw after an insta-swap never undid that, so the
+  socket stayed under the new "+". Not Cyberware-EX's style and not the compact layout. With insta-swap on, every
+  empty cell now looks like the ripperdoc's empty cell from the first draw (dark background, circuit lines, a free
+  "+"), and every installed item keeps the inventory's look after a redraw too.
+- **New setting "Hide tooltips of empty slots"** (Cyberware screen, on by default, issue #33): no "No cyberware to
+  install" tooltip on empty slots, inventory and ripperdoc. The game's request for that tooltip is skipped; the hover
+  itself (highlight, hints, gamepad navigation) is unchanged. Installed cyberware, perk-locked slots and the body-part
+  labels keep their tooltips.
+- **Fix: a used-up quickslot kept the item's picture, stretched, in a red frame** (issue #30). When the last item of a
+  slot is used (food, grenade, healing item), the HUD cell now looks empty at once: no picture, no count, no red frame
+  (the slot stays assigned and fills again when you get the item). The stretched picture was the cell's own fallback
+  image showing the item's icon.
+- **"Empty quickslot icon": new choice None, the new default** (issue #31, owner decision): an empty cell shows only
+  its frame and key, in the inventory and on the HUD. The other choices stay. The setting has a new internal name, so
+  a choice saved by 0.2.4 / 0.2.5 is not taken over.
+- **Optical Camo key toggles** (issue #29): pressing the slot's key again while the camo runs ends it early. The mod
+  removes the camo's status effect the way the game removes camo effects; the charge then refills from what is left,
+  as after a normal end. The game's own gadget key cannot do that. A second press within half a second of the start
+  is ignored. The Cool perks' own camo is not touched.
+
 ## 0.2.5 (unreleased)
 
 - **Fix: the game crashed at the main menu with 0.2.4.** The input file used `IK_None` for the unassigned Overclock and

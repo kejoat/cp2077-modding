@@ -30,6 +30,8 @@ public class CPSwapCheck extends Event {
   public let boosted: TweakDBID;
   public let waitsForBoost: Bool;
   public let kicked: Bool;
+  // v0.2.6 (issue #34): body-part redraws done for this equip.
+  public let redraws: Int32;
 }
 
 // "" when insta-swap may run now, else the reason (for the debug log).
@@ -347,6 +349,53 @@ private func CyberpsychoSwapRecover() {
   this.m_hasEquipEventTriggered = true;
   this.m_handleItemEquippedOnItemAdded = TDBID.None();
   this.m_equippedSlotIndex = -1;
+  this.CyberpsychoRedraw();
+}
+
+// ---------------------------------------------------------------- v0.2.6: redraw after the equip (issue #34)
+// Owner log of 0.2.5: every skeleton pick was in the clicked slot after 1 to
+// 3 frames and the screen had finished the equip, yet the cell looked empty
+// until another cell changed (and the next pick into that "empty" cell
+// replaced its item). The screen's refresh after an equip is
+// HandleItemEquipped -> UpdateMinigrids: every grid's UpdateData sets each
+// cell up with UIInventoryScriptableSystem.GetPlayerAreaItems(area), i.e. the
+// item in each slot looked up in the screen's own item list (m_playerItems).
+// Two things can make that refresh draw the slot empty although the equip is
+// done: the screen listens to UI_Equipment.itemEquipped with a *delayed*
+// blackboard listener, so for skeleton cyberware with the License to Chrome
+// boost the original's and the copy's equip can arrive as one call for the
+// copy, and the screen then refreshes at once instead of waiting for the
+// copy (HandleItemEquipped only waits when it saw the original); and the
+// copy is a new item that the item list learns about only a little later
+// (UIInventoryItemAdded, which refreshes the item list but not the grids).
+// Either way the cell is set up with "no item" and nothing draws it again
+// [inferred from the scripts and the log; the exact order is not visible
+// offline]. Fix: the 0.2.3 watcher now also checks the cell: once the item
+// (or its copy) is in the slot and the screen has finished, the cell of that
+// slot must show that item; if it does not and the screen's item list knows
+// the item, the body parts are redrawn with the game's own refresh steps
+// (CyberpsychoRedraw), at most SwapMaxRedraws times, and checked again on the
+// next frame. Ripperdoc and inventory alike (every EquipCyberware is watched).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCellShows(slot: Int32, item: ItemID) -> Bool {
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    let cell: wref<InventoryItemDisplayController> = this.m_gridData[i];
+    if IsDefined(cell) && cell.GetSlotIndex() == slot {
+      let shown: wref<UIInventoryItem> = cell.GetUIInventoryItem();
+      return IsDefined(shown) && shown.GetID() == item;
+    }
+    i += 1;
+  }
+  // No cell for that slot (not drawn): nothing to redraw.
+  return true;
+}
+
+// The game's own refresh steps after an equip (HandleItemEquipped): items,
+// both bars, every body part's cells (UpdateMinigrids: also our row split,
+// Screen.reds), the item list next frame.
+@addMethod(RipperDocGameController)
+private func CyberpsychoRedraw() {
   this.PreparePlayerItems();
   this.UpdateCapacityBar(false);
   this.UpdateArmorBar(false);
@@ -368,11 +417,45 @@ protected cb func OnCyberpsychoSwapCheck(evt: ref<CPSwapCheck>) -> Bool {
   let inSlot: Int32 = this.CyberpsychoSwapInSlot(data, evt, at);
   let extra: Bool = at >= CPSlots.VanillaCount(evt.area);
   let kicked: Bool = evt.kicked;
+  let redraws: Int32 = evt.redraws;
   let place: String = CPSlots.AreaName(evt.area) + " slot " + IntToString(at + 1);
-  switch CPLogic.SwapWatchAction(evt.hops, inSlot, evt.waitsForBoost, extra, kicked, this.m_hasEquipEventTriggered) {
+  // v0.2.6 (issue #34): does the cell of that slot show what is in it?
+  let cellOk: Bool = true;
+  let uiKnows: Bool = false;
+  if inSlot != 0 && at >= 0 {
+    let held: ItemID = data.CyberpsychoItemInSlot(evt.area, at);
+    let grid: wref<CyberwareInventoryMiniGrid> = this.GetMinigrid(evt.area);
+    if IsDefined(grid) {
+      cellOk = grid.CyberpsychoCellShows(at, held);
+    }
+    let known: wref<UIInventoryItem> = this.m_uiInventorySystem.GetPlayerItem(held);
+    uiKnows = IsDefined(known);
+  }
+  // Logged always for the skeleton and for slots above the record (as the
+  // equip line), else only with Debug log on.
+  let loud: Bool = Equals(evt.area, gamedataEquipmentArea.MusculoskeletalSystemCW) || extra;
+  switch CPLogic.SwapWatchAction(evt.hops, inSlot, evt.waitsForBoost, extra, kicked, this.m_hasEquipEventTriggered,
+      cellOk, uiKnows, redraws) {
     case 1:
       CPTrace(game, "equip: " + evt.name + (inSlot == 2 ? " (boosted)" : "") + " is in " + place + " after "
-        + IntToString(evt.hops) + " frames");
+        + IntToString(evt.hops) + " frames" + (redraws > 0 ? ", cell redrawn " + IntToString(redraws) + "x" : ""));
+      return false;
+    case 5:
+      redraws += 1;
+      this.CyberpsychoRedraw();
+      let line: String = "equip: " + evt.name + (inSlot == 2 ? " (boosted)" : "") + " is in " + place
+        + " but its cell looked empty after " + IntToString(evt.hops) + " frames; body parts redrawn ("
+        + IntToString(redraws) + ")";
+      if loud {
+        CPLog(line);
+      } else {
+        CPTrace(game, line);
+      }
+      break;
+    case 6:
+      CPLog("equip: " + evt.name + " is in " + place + ", but its cell still does not show it after "
+        + IntToString(evt.hops) + " frames and " + IntToString(redraws) + " redraws"
+        + (uiKnows ? "" : " (the screen's item list does not know the item yet)") + "; reopen the screen");
       return false;
     case 2:
       PowerUpCyberwareEffector.PowerUpCyberwareInSlot(this.m_player, evt.area, at);
@@ -405,6 +488,7 @@ protected cb func OnCyberpsychoSwapCheck(evt: ref<CPSwapCheck>) -> Bool {
   again.boosted = evt.boosted;
   again.waitsForBoost = evt.waitsForBoost;
   again.kicked = kicked;
+  again.redraws = redraws;
   this.QueueEvent(again);
   return false;
 }
@@ -434,7 +518,12 @@ protected cb func OnSlotClick(evt: ref<ItemDisplayClickEvent>) -> Bool {
 // added here; OnSlotUnhover removes "select" and "unequip_item" again.
 @wrapMethod(RipperDocGameController)
 protected cb func OnSlotHover(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {
+  // v0.2.6 (issue #33): vanilla shows the category tooltip for an empty cell
+  // from inside this callback; the flag makes our ShowCategoryTooltip wrap
+  // skip that one request (the label's own hover tooltip is not affected).
+  this.cpSkipCategoryTooltip = this.CyberpsychoSkipEmptyTooltip(evt);
   let result: Bool = wrappedMethod(evt);
+  this.cpSkipCategoryTooltip = false;
   // v0.1.7: quickslot assignment needs the hovered item (QuickslotMenu.reds).
   this.CyberpsychoQsHover(evt);
   let item: wref<UIInventoryItem> = evt.uiInventoryItem;
@@ -451,4 +540,125 @@ protected cb func OnSlotHover(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {
     this.m_buttonHintsController.AddButtonHint(n"select", GetLocalizedText("UI-UserActions-Equip"));
   }
   return result;
+}
+
+// ---------------------------------------------------------------- v0.2.6: no tooltip on empty cells (issue #33)
+// Hovering an empty, unlocked cell makes the game show its category tooltip
+// ("NO CYBERWARE TO INSTALL" and the body part's blurb, RipperdocCategoryTooltip)
+// at the body part's first or last cell: OnSlotHover -> ShowCategoryTooltip,
+// then return. With the compact layout that spot is often far from the cell
+// and covers other cells. With "Hide tooltips of empty slots" on, that one
+// request is skipped; the hover itself (highlight, doll, hints, the button
+// state for gamepad navigation) runs as before. Installed items keep their
+// tooltip (ShowCWTooltip), locked / perk-gated cells their perk tooltip, the
+// body-part label its category tooltip (OnCategoryHoverOverEvent).
+@addField(RipperDocGameController)
+private let cpSkipCategoryTooltip: Bool;
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoSkipEmptyTooltip(evt: ref<ItemDisplayHoverOverEvent>) -> Bool {
+  if !IsDefined(evt) || !IsDefined(this.m_player) {
+    return false;
+  }
+  let display: wref<InventoryItemDisplayController> = evt.display;
+  if !IsDefined(display) {
+    return false;
+  }
+  let s: ref<CPSettings> = CPGetSettings(this.m_player.GetGame());
+  return CPLogic.SkipEmptySlotTooltip(IsDefined(s) && s.hideEmptySlotTooltips, IsDefined(evt.uiInventoryItem),
+    display.IsLocked());
+}
+
+@wrapMethod(RipperDocGameController)
+private final func ShowCategoryTooltip(equipArea: gamedataEquipmentArea) {
+  if this.cpSkipCategoryTooltip {
+    this.cpSkipCategoryTooltip = false;
+    return;
+  }
+  wrappedMethod(equipArea);
+}
+
+// ---------------------------------------------------------------- v0.2.6: empty cells like the ripperdoc's (issue #32)
+// The inventory's Cyberware tab is drawn as a read-only screen
+// (CyberwareInventoryMiniGrid.OnSlotSpawned, inventory only): an empty cell
+// gets SetCyberwareEmptyInInventroy (hides its dark background, the circuit
+// lines and the "+" (icon_add), shows the "socket" picture
+// (cyberwareEmptyIcon, fullscreen_elements.inkatlas part "socket") and the
+// state ReadOnly), a filled cell SetCyberwarePrieviewInInventroy (faint
+// frame). A redraw (UpdateMinigrids -> UpdateData -> Setup, which only
+// happens because insta-swap equips and unequips there) sets the content but
+// never undoes either: so after an unequip a cell drawn empty showed the
+// "+" and the circuit lines over the socket ("+" in a small square), a cell
+// drawn filled and emptied later the plain look, and a cell drawn empty and
+// filled later the ripperdoc's filled look. Not Cyberware-EX's style (it
+// does not touch these widgets) and not the compact layout (it only moves
+// the widgets). With insta-swap on, every cell of the inventory tab now gets
+// one look after every draw: empty cells the ripperdoc's empty cell (dark
+// background, circuit lines, "+", no socket), filled cells the game's
+// inventory look. Widget lists from slots.inkwidget (itemDisplay).
+@addMethod(InventoryItemDisplayController)
+public func CyberpsychoInventoryLook(look: Int32) {
+  if look == 0 {
+    return;
+  }
+  let root: wref<inkWidget> = this.GetRootWidget();
+  if IsDefined(root) && Equals(root.GetState(), n"ReadOnly") {
+    root.SetState(n"Default");
+  }
+  inkWidgetRef.SetVisible(this.m_cyberwareEmptyImage, false);
+  if look == 2 {
+    // Idempotent: hides the background and lines again, faint frame.
+    this.SetCyberwarePrieviewInInventroy();
+    return;
+  }
+  // What NewRefreshUI leaves for an empty cell when nothing hid it before
+  // (the ripperdoc): background and lines on, equipped widgets off.
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_hideWhenCyberwareInInventory) {
+    inkWidgetRef.SetVisible(this.m_hideWhenCyberwareInInventory[i], true);
+    i += 1;
+  }
+  i = 0;
+  while i < ArraySize(this.m_equippedWidgets) {
+    inkWidgetRef.SetVisible(this.m_equippedWidgets[i], false);
+    i += 1;
+  }
+  i = 0;
+  while i < ArraySize(this.m_hideWhenEquippedWidgets) {
+    inkWidgetRef.SetVisible(this.m_hideWhenEquippedWidgets[i], true);
+    i += 1;
+  }
+  i = 0;
+  while i < ArraySize(this.m_showInEmptyWidgets) {
+    inkWidgetRef.SetVisible(this.m_showInEmptyWidgets[i], true);
+    i += 1;
+  }
+  i = 0;
+  while i < ArraySize(this.m_hideInEmptyWidgets) {
+    inkWidgetRef.SetVisible(this.m_hideInEmptyWidgets[i], false);
+    i += 1;
+  }
+  inkWidgetRef.SetVisible(this.m_itemEmptyImage, true);
+}
+
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCellLook(cell: wref<InventoryItemDisplayController>) {
+  if !IsDefined(cell) || !IsDefined(this.m_player) {
+    return;
+  }
+  let s: ref<CPSettings> = CPGetSettings(this.m_player.GetGame());
+  let look: Int32 = CPLogic.InventoryCellLook(Equals(this.m_screen, CyberwareScreenType.Inventory),
+    IsDefined(s) && s.equipAnywhere, cell.IsPerkRequiredCyberware(), cell.IsLocked(),
+    IsDefined(cell.GetUIInventoryItem()));
+  cell.CyberpsychoInventoryLook(look);
+}
+
+// After a redraw of every body part (UpdateMinigrids, Screen.reds).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCellLooks() {
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_gridData) {
+    this.CyberpsychoCellLook(this.m_gridData[i]);
+    i += 1;
+  }
 }

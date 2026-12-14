@@ -141,10 +141,11 @@ public abstract class CPQuickAccess {
     return areas;
   }
 
-  // v0.2.4: the UIIcon record of the empty-cell icon (setting).
+  // v0.2.4: the UIIcon record of the empty-cell icon (setting); v0.2.6:
+  // n"None" for no icon (the default).
   public static func EmptyIcon(game: GameInstance) -> CName {
     let s: ref<CPSettings> = CPGetSettings(game);
-    let choice: Int32 = IsDefined(s) ? EnumInt(s.quickslotEmptyIcon) : 0;
+    let choice: Int32 = IsDefined(s) ? EnumInt(s.quickslotEmptyCellIcon) : EnumInt(CPEmptyIcon.None);
     return StringToName(CPLogic.EmptyIconRecord(choice));
   }
 
@@ -683,12 +684,22 @@ public final func GetCategoryHeader(displayData: InventoryItemDisplayData) -> St
 // HotkeyItem displays of our row, marked by the HUD) request the icon of the
 // setting "Empty quickslot icon" into the same image. Only when the empty
 // image is shown; a filled cell is untouched.
+// v0.2.6 (issue #31): the choice None (the default) hides the empty image,
+// so the cell shows only its frame (and the key label, which is a widget of
+// its own); hover and selection are states of the frame and stay. The game
+// sets the image's visibility again on every icon update (UpdateIcon /
+// NewUpdateIcon), so the hide is redone after each; cyberpsychoEmptyHidden
+// remembers our own hide so another choice can show the image again without
+// a full update (the HUD cell when the setting changes).
 @addField(InventoryItemDisplayController)
 public let cyberpsychoEmptyIcon: CName;
 
+@addField(InventoryItemDisplayController)
+public let cyberpsychoEmptyHidden: Bool;
+
 @addMethod(InventoryItemDisplayController)
 public func CyberpsychoApplyEmptyIcon() {
-  if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) {
+  if !inkWidgetRef.IsVisible(this.m_itemEmptyImage) && !this.cyberpsychoEmptyHidden {
     return;
   }
   let icon: CName = this.cyberpsychoEmptyIcon;
@@ -698,19 +709,32 @@ public func CyberpsychoApplyEmptyIcon() {
       icon = CPQuickAccess.EmptyIcon(game);
     }
   }
-  if NotEquals(icon, n"") {
-    InkImageUtils.RequestSetImage(this, this.m_itemEmptyImage, icon);
+  if Equals(icon, n"") {
+    return;
   }
+  if Equals(icon, n"None") {
+    inkWidgetRef.SetVisible(this.m_itemEmptyImage, false);
+    this.cyberpsychoEmptyHidden = true;
+    return;
+  }
+  if this.cyberpsychoEmptyHidden {
+    inkWidgetRef.SetVisible(this.m_itemEmptyImage, true);
+    this.cyberpsychoEmptyHidden = false;
+  }
+  InkImageUtils.RequestSetImage(this, this.m_itemEmptyImage, icon);
 }
 
 @wrapMethod(InventoryItemDisplayController)
 protected func UpdateIcon() {
   wrappedMethod();
+  // The game has just decided the empty image's visibility itself.
+  this.cyberpsychoEmptyHidden = false;
   this.CyberpsychoApplyEmptyIcon();
 }
 
 @wrapMethod(InventoryItemDisplayController)
 public func NewUpdateIcon(itemData: ref<UIInventoryItem>) {
   wrappedMethod(itemData);
+  this.cyberpsychoEmptyHidden = false;
   this.CyberpsychoApplyEmptyIcon();
 }

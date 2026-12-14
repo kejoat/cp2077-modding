@@ -575,12 +575,16 @@ public class CPQuickslotHud {
       cell.key.SetText(v.key);
     }
     // v0.2.0: the game's item display, set up only when item or count change.
-    // Modes: 0 empty slot (the display's empty look), 1 owned item, 2 assigned
-    // but not owned (own record icon, display hidden).
+    // Modes: 0 empty look (the display's empty image, or none), 1 owned item.
+    // v0.2.6 (issue #30): an assigned slot whose item is used up (or not
+    // installed) has the empty look too. Up to 0.2.5 it was mode 2: display
+    // hidden and the item's picture drawn into the cell's own fallback image
+    // (stretched to that image's box) under a red (Unavailable) frame.
     let display: ref<InventoryItemDisplayController> = cell.item;
     let useDisplay: Bool = IsDefined(display) && IsDefined(this.m_inventory);
+    let owned: Bool = v.assigned && ItemID.IsValid(v.item);
     if useDisplay {
-      let mode: Int32 = !v.assigned ? 0 : (ItemID.IsValid(v.item) ? 1 : 2);
+      let mode: Int32 = owned ? 1 : 0;
       let count: Int32 = v.showCount ? Max(v.count, 0) : 0;
       if mode != cell.itemMode || v.item != cell.itemShown || count != cell.itemCount {
         cell.itemMode = mode;
@@ -595,7 +599,9 @@ public class CPQuickslotHud {
         cell.emptyIcon = v.emptyIcon;
         display.Setup(data, ItemDisplayContext.DPAD_RADIAL);
         display.CyberpsychoApplyEmptyIcon();
-        cell.itemWidget.SetVisible(mode != 2);
+        if IsDefined(cell.itemWidget) && !cell.itemWidget.IsVisible() {
+          cell.itemWidget.SetVisible(true);
+        }
       } else {
         if mode == 0 && NotEquals(cell.emptyIcon, v.emptyIcon) {
           // The setting changed while the cell stays empty.
@@ -605,19 +611,16 @@ public class CPQuickslotHud {
         }
       }
     }
-    // Icon: requested only when the record changes (own icon: no item
-    // display, or an assigned item that is not owned).
-    if useDisplay && v.assigned && ItemID.IsValid(v.item) {
+    // Own icon (fallback without the game's item display, owned items only):
+    // requested only when the record changes. v0.2.6: never for a used-up
+    // item (that was the stretched picture of issue #30).
+    if useDisplay || !owned {
       if cell.icon.IsVisible() {
         cell.icon.SetVisible(false);
       }
       cell.iconRecord = TDBID.None();
-    } else {
-      if useDisplay && !v.assigned {
-        cell.iconRecord = TDBID.None();
-      }
     }
-    if (!useDisplay || v.assigned && !ItemID.IsValid(v.item)) && v.record != cell.iconRecord {
+    if !useDisplay && owned && v.record != cell.iconRecord {
       cell.iconRecord = v.record;
       if TDBID.IsValid(v.record) {
         let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(v.record);
@@ -654,9 +657,9 @@ public class CPQuickslotHud {
         cell.itemWidget.SetOpacity(alpha);
       }
     }
-    // Count badge (own badge only without the game's item display, or for an
-    // assigned item that is not owned).
-    let showCount: Bool = v.assigned && v.showCount && (!useDisplay || !ItemID.IsValid(v.item));
+    // Count badge (own badge only without the game's item display; v0.2.6:
+    // not for a used-up item, the cell looks empty).
+    let showCount: Bool = owned && v.showCount && !useDisplay;
     if NotEquals(cell.counter.IsVisible(), showCount) {
       cell.counter.SetVisible(showCount);
     }

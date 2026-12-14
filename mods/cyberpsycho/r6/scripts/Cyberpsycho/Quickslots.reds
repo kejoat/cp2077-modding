@@ -44,6 +44,22 @@
 //   record has the tag QuickAction), i.e. one shot [inferred from the 2.51
 //   scripts, not seen in game]. The grenade key keeps its item.
 //
+// v0.2.6 (issue #29): the Optical Camo key toggles. The camo is the status
+// effect its action applies (UseOpticalCamo<quality> -> BaseStatusEffect
+// .OpticalCamoPlayerBuff<quality>, tags Cloak, CamoActiveOnPlayer,
+// ActiveCamo; the stat OpticalCamoIsActive comes from it). While an effect
+// with CamoActiveOnPlayer is on, PlayerPuppet lets the charge pool
+// OpticalCamoCharges decay and stops its regeneration; when the effect goes
+// (time up or removed) it turns regeneration back on and decay off. The game
+// itself never ends the item's camo early (its gadget key only plays the
+// "empty" sound while the pool is not full), but it removes camo effects the
+// same way elsewhere (StatusEffectHelper.RemoveStatusEffect, e.g. the Cool
+// perk camo). So a second press removes the item's camo effect: the camo
+// ends with its own end sound and look, and the charge refills from what is
+// left, exactly as after a normal end. The Cool perks' camo effects
+// (OpticalCamoSlideCoolPerk, OpticalCamoGrapple) are left alone. A press
+// within half a second of the start is ignored (CPLogic.CamoKeyAction).
+//
 // The listener and the menu hooks run on the game thread (input dispatch,
 // ink controllers); the tick runs from the DelaySystem. No worker-thread hook
 // is involved.
@@ -419,6 +435,42 @@ public abstract class CPQuickslots {
       .GetStatPoolValue(Cast<StatsObjectID>(player.GetEntityID()), pool, true);
   }
 
+  // v0.2.6 (issue #29): the running camo of the Optical Camo item: applied
+  // effects with the tag CamoActiveOnPlayer, without the Cool perks' camo
+  // (OpticalCamoSlideCoolPerk, OpticalCamoGrapple). Read only.
+  public static func CamoEffects(player: ref<PlayerPuppet>) -> array<TweakDBID> {
+    let out: array<TweakDBID>;
+    let effects: array<ref<StatusEffect>>;
+    GameInstance.GetStatusEffectSystem(player.GetGame()).GetAppliedEffects(player.GetEntityID(), effects);
+    let i: Int32 = 0;
+    while i < ArraySize(effects) {
+      let effect: ref<StatusEffect> = effects[i];
+      if IsDefined(effect) {
+        let rec: ref<StatusEffect_Record> = effect.GetRecord();
+        if IsDefined(rec) {
+          let tags: array<CName> = rec.GameplayTags();
+          if ArrayContains(tags, n"CamoActiveOnPlayer") && !ArrayContains(tags, n"OpticalCamoSlideCoolPerk")
+            && !ArrayContains(tags, n"OpticalCamoGrapple") {
+            ArrayPush(out, rec.GetID());
+          }
+        }
+      }
+      i += 1;
+    }
+    return out;
+  }
+
+  // Ends that camo the way the game removes status effects; PlayerPuppet's
+  // OnStatusEffectRemoved then turns the charge's regeneration back on.
+  public static func EndCamo(player: ref<PlayerPuppet>, effects: array<TweakDBID>) {
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(player.GetGame());
+    let i: Int32 = 0;
+    while i < ArraySize(effects) {
+      ses.RemoveStatusEffect(player.GetEntityID(), effects[i]);
+      i += 1;
+    }
+  }
+
   public static func IsSandevistanActive(player: ref<PlayerPuppet>) -> Bool {
     return StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.SandevistanPlayerBuff")
       || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.CooldownedSandevistanPlayerBuff")
@@ -469,6 +521,9 @@ public class CPQuickslotState {
   private let m_hud: wref<CPQuickslotHud>;
   // v0.2.0: last Quick Access log line key (logged once per distinct result).
   private let m_qaLogKey: String;
+  // v0.2.6: when a slot key last started Optical Camo (CamoKeyAction).
+  private let m_camoStarted: Bool;
+  private let m_camoAt: Float;
 
   private func Ensure() {
     while ArraySize(this.m_a) < CPQuickslots.MaxSlots() {
@@ -525,6 +580,7 @@ public class CPQuickslotState {
     this.m_loaded = true;
     this.m_rbPending = false;
     this.m_keysChecked = false;
+    this.m_camoStarted = false;
     this.Resolve(player);
     this.m_statusDirty = true;
     CPDebug(s, "quickslots: loaded " + this.AssignedText(s));
@@ -734,7 +790,7 @@ public class CPQuickslotState {
         ok = this.Consume(player, s, index);
         break;
       case CPQsKind.Ability:
-        ok = this.UseAbility(player, s, index);
+        ok = this.UseAbility(player, s, index, now);
         break;
       case CPQsKind.Launcher:
         ok = this.FireLauncher(player, s);
@@ -868,17 +924,40 @@ public class CPQuickslotState {
   }
 
   // v0.2.4: Optical Camo (active cyberware) with the item's own action.
-  private func UseAbility(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32) -> Bool {
+  // v0.2.6 (issue #29): pressed again while its camo runs, it ends the camo.
+  private func UseAbility(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32, now: Float) -> Bool {
     let item: ItemID = this.m_item[index];
     let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
     if !ItemID.IsValid(item) || !IsDefined(data) || !data.IsEquipped(item) {
       CPQuickslots.Message(player, s, CPQuickslots.ItemName(this.m_record[index]) + " is not installed");
       return false;
     }
+    let camo: Bool = Equals(TweakDBInterface.GetCName(this.m_record[index] + t".cyberwareType", n"None"), n"OpticalCamo");
+    if camo {
+      let running: array<TweakDBID> = CPQuickslots.CamoEffects(player);
+      let since: Float = this.m_camoStarted ? now - this.m_camoAt : -1.0;
+      switch CPLogic.CamoKeyAction(ArraySize(running) > 0, since) {
+        case 1:
+          CPQuickslots.EndCamo(player, running);
+          this.m_camoStarted = false;
+          CPDebug(s, "quickslot " + IntToString(index + 1) + ": Optical Camo ended early ("
+            + IntToString(ArraySize(running)) + " effect(s) removed)");
+          return true;
+        case 2:
+          return true;
+        default:
+          break;
+      }
+    }
     if !CPQuickslots.CanUseItemNow(player) {
       return false;
     }
-    return ItemActionsHelper.UseItem(player, item);
+    let ok: Bool = ItemActionsHelper.UseItem(player, item);
+    if ok && camo {
+      this.m_camoStarted = true;
+      this.m_camoAt = now;
+    }
+    return ok;
   }
 
   // ------------------------------------------------------------ tick
@@ -993,7 +1072,7 @@ public class CPQuickslotState {
     v.shown = CPLogic.SlotShown(index, s.SlotCount(), v.assigned, s.quickslotHideEmpty);
     v.key = CPQuickslots.KeyLabel(s, index);
     v.keyCode = s.SlotKey(index);
-    v.emptyIcon = StringToName(CPLogic.EmptyIconRecord(EnumInt(s.quickslotEmptyIcon)));
+    v.emptyIcon = StringToName(CPLogic.EmptyIconRecord(EnumInt(s.quickslotEmptyCellIcon)));
     v.fraction = 1.0;
     if !v.assigned || !v.shown {
       v.state = 0;
@@ -1001,8 +1080,8 @@ public class CPQuickslotState {
     }
     v.record = this.m_record[index];
     if !TDBID.IsValid(v.record) {
-      // Assigned, but the item was never found in this session (used up).
-      v.showCount = true;
+      // Assigned, but the item was never found in this session (used up):
+      // v0.2.6 (issue #30) the empty look.
       v.state = CPLogic.SlotState(true, false, false, false, false);
       return v;
     }
@@ -1077,7 +1156,10 @@ public class CPQuickslotState {
         break;
     }
     if !owned {
-      v.showCount = true;
+      // v0.2.6 (issue #30): used up (the last one eaten, thrown, injected) or
+      // not installed: the cell looks empty at once (no picture, no count, no
+      // red frame); the slot stays assigned and fills again with the item.
+      v.showCount = false;
       v.count = 0;
       v.fraction = 1.0;
       v.item = ItemID.None();

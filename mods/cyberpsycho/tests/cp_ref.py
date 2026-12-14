@@ -322,7 +322,8 @@ def charge_fraction(points: float, cost: float, max_points: float) -> float:
 
 
 def slot_state(assigned: bool, owned: bool, ready: bool, can_act: bool, active: bool) -> int:
-    if not assigned:
+    """v0.2.6 (issue #30): a used-up / not installed item looks empty (0), not unavailable."""
+    if not assigned or not owned:
         return 0
     if owned and active:
         return 3
@@ -389,6 +390,7 @@ def berserk_hud_action(active: bool, want: bool, popped: bool) -> int:
 
 SWAP_KICK_HOP = 20
 SWAP_DEADLINE_HOP = 90
+SWAP_MAX_REDRAWS = 3
 
 
 def swap_kick_hop() -> int:
@@ -399,13 +401,23 @@ def swap_deadline_hop() -> int:
     return SWAP_DEADLINE_HOP
 
 
+def swap_max_redraws() -> int:
+    return SWAP_MAX_REDRAWS
+
+
 def swap_watch_action(hop: int, in_slot: int, waits_for_boost: bool, extra_slot: bool, kicked: bool,
-                      ui_done: bool) -> int:
-    """v0.2.3 equip watcher: 0 wait, 1 done, 2 start the slot's power-up, 3 not landed, 4 landed, screen stuck."""
+                      ui_done: bool, cell_ok: bool = True, ui_knows: bool = True, redraws: int = 0) -> int:
+    """v0.2.3 equip watcher: 0 wait, 1 done, 2 start the slot's power-up, 3 not landed, 4 landed, screen stuck.
+    v0.2.6 (issue #34): 5 landed and the screen finished, but the slot's cell looks empty: redraw (only when the
+    screen's item list knows the item, at most SWAP_MAX_REDRAWS times); 6 still wrong at the deadline."""
     if in_slot == 0:
         return 3 if hop >= SWAP_DEADLINE_HOP else 0
     if ui_done:
-        return 1
+        if cell_ok:
+            return 1
+        if ui_knows and redraws < SWAP_MAX_REDRAWS:
+            return 5
+        return 6 if hop >= SWAP_DEADLINE_HOP else 0
     if in_slot == 1 and waits_for_boost and extra_slot and not kicked and hop >= SWAP_KICK_HOP:
         return 2
     return 4 if hop >= SWAP_DEADLINE_HOP else 0
@@ -464,11 +476,13 @@ def qs_kind_for(type_code: int, area: int) -> int:
 
 
 EMPTY_ICONS = ["UIIcon.Filter_Consumables", "UIIcon.CyberpsychoQuickslotFood", "UIIcon.ItemShadow_Consumable",
-               "UIIcon.ItemShadow_Default", "UIIcon.ItemShadow_Grenade"]
+               "UIIcon.ItemShadow_Default", "UIIcon.ItemShadow_Grenade", "None"]
+EMPTY_ICON_NONE = 5  # v0.2.6 (issue #31): frame only, the default
 
 
 def empty_icon_record(choice: int) -> str:
-    return EMPTY_ICONS[choice] if 0 < choice < len(EMPTY_ICONS) else EMPTY_ICONS[0]
+    """v0.2.6: unknown values fall back to "None" (the default), not to the pill."""
+    return EMPTY_ICONS[choice] if 0 <= choice < len(EMPTY_ICONS) else "None"
 
 
 ALL_ITEMS_FILTER = 14
@@ -963,3 +977,25 @@ def legs_behind_body(children: list[str], legs: str = "legsAnchor") -> str:
     reorder_child(children, before, own)
     reorder_child(children, legs, doll - 1)
     return "swapped with " + before
+
+
+# ---------------------------------------------------------------- v0.2.6
+def inventory_cell_look(inventory_screen: bool, equip_anywhere: bool, perk_cell: bool, locked: bool,
+                        has_item: bool) -> int:
+    """Issue #32: 0 leave the game's look, 1 the ripperdoc's empty cell, 2 the inventory's filled cell. Only in the
+    inventory tab with insta-swap on; perk-gated and locked cells keep their look."""
+    if not inventory_screen or not equip_anywhere or perk_cell or locked:
+        return 0
+    return 2 if has_item else 1
+
+
+def skip_empty_slot_tooltip(option: bool, has_item: bool, locked: bool) -> bool:
+    """Issue #33: no category tooltip for an empty, unlocked cell while the option is on."""
+    return option and not has_item and not locked
+
+
+def camo_key_action(active: bool, since_start: float) -> int:
+    """Issue #29: 0 start, 1 end the running camo, 2 ignore (within 0.5 s of the key's own start)."""
+    if 0.0 <= since_start < 0.5:
+        return 2
+    return 1 if active else 0

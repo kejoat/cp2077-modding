@@ -418,8 +418,11 @@ public abstract class CPLogic {
   }
 
   // Slot look: 0 empty, 1 ready (Default), 2 unavailable, 3 active.
+  // v0.2.6 (issue #30): an assigned slot whose item is used up (or not
+  // installed) looks empty too: no item picture, no red frame. The slot stays
+  // assigned, so the same item fills it again when you get more.
   public static func SlotState(assigned: Bool, owned: Bool, ready: Bool, canAct: Bool, active: Bool) -> Int32 {
-    if !assigned {
+    if !assigned || !owned {
       return 0;
     }
     if owned && active {
@@ -731,22 +734,39 @@ public abstract class CPLogic {
     return 90;
   }
 
+  // v0.2.6: at most this many redraws per equip (one is normally enough).
+  public static func SwapMaxRedraws() -> Int32 {
+    return 3;
+  }
+
   // inSlot: 0 the item is not in the target slot, 1 the item itself is there,
   // 2 its boosted copy (side upgrade) is there. waitsForBoost: the screen
   // waits for the boosted copy (skeleton, License to Chrome at level 3, the
   // item has a side upgrade). extraSlot: the slot is above the area record
   // (a Cyberware-EX slot). kicked: the power-up was already started once.
   // uiDone: the screen finished the equip (m_hasEquipEventTriggered).
+  // v0.2.6 (issue #34): cellOk: the screen's cell of that slot shows the item
+  // that is in the slot; uiKnows: the screen's item list already holds that
+  // item (a License to Chrome copy is a new item the list learns a little
+  // later); redraws: redraws already done for this equip.
   // Returns 0 wait, 1 done, 2 start the slot's power-up now, 3 the item did
   // not land (refresh the screen, the item stays in the inventory), 4 it
-  // landed but the screen still waits (refresh the screen).
+  // landed but the screen still waits (refresh the screen), 5 it landed and
+  // the screen finished, but the cell still looks empty (redraw the body
+  // parts now), 6 the cell still looks wrong at the deadline (log, give up).
   public static func SwapWatchAction(hop: Int32, inSlot: Int32, waitsForBoost: Bool, extraSlot: Bool, kicked: Bool,
-      uiDone: Bool) -> Int32 {
+      uiDone: Bool, cellOk: Bool, uiKnows: Bool, redraws: Int32) -> Int32 {
     if inSlot == 0 {
       return hop >= CPLogic.SwapDeadlineHop() ? 3 : 0;
     }
     if uiDone {
-      return 1;
+      if cellOk {
+        return 1;
+      }
+      if uiKnows && redraws < CPLogic.SwapMaxRedraws() {
+        return 5;
+      }
+      return hop >= CPLogic.SwapDeadlineHop() ? 6 : 0;
     }
     if inSlot == 1 && waitsForBoost && extraSlot && !kicked && hop >= CPLogic.SwapKickHop() {
       return 2;
@@ -839,14 +859,18 @@ public abstract class CPLogic {
   // 0 pill (the backpack's Consumables filter), 1 food (own record of the
   // game's shadow-style "consumable" part), 2 inhaler (the game's healing
   // cell), 3 plus (the game's generic empty slot), 4 grenade (the game's
-  // grenade cell, the 0.2.3 look).
+  // grenade cell, the 0.2.3 look). v0.2.6 (issue #31, owner decision): 5
+  // none, the default: the cell shows only its frame (and key); returned as
+  // "None", which the cells read as "hide the empty image". Unknown values
+  // fall back to none, like the setting's default.
   public static func EmptyIconRecord(choice: Int32) -> String {
     switch choice {
+      case 0: return "UIIcon.Filter_Consumables";
       case 1: return "UIIcon.CyberpsychoQuickslotFood";
       case 2: return "UIIcon.ItemShadow_Consumable";
       case 3: return "UIIcon.ItemShadow_Default";
       case 4: return "UIIcon.ItemShadow_Grenade";
-      default: return "UIIcon.Filter_Consumables";
+      default: return "None";
     }
   }
 
@@ -855,5 +879,48 @@ public abstract class CPLogic {
   // among this list's filters. AllItems = 14.
   public static func ChooserFilter(saved: Int32, present: Bool) -> Int32 {
     return present ? saved : 14;
+  }
+
+  // ------------------------------------------------------------ v0.2.6
+  // Empty cells of the Cyberware screen (issue #32). In the inventory tab the
+  // game draws a read-only screen: when a cell is first drawn, an empty one
+  // gets the "socket" picture without "+" and without the circuit background
+  // (SetCyberwareEmptyInInventroy, state ReadOnly), a filled one a faint
+  // frame (SetCyberwarePrieviewInInventroy). A redraw after an insta-swap
+  // equip or unequip only sets the content, so cells drawn empty kept the
+  // socket under the new "+" ("+" in a small square) and cells drawn filled
+  // and emptied later had the plain ripperdoc look. Returns 0 leave the cell
+  // as the game drew it, 1 the ripperdoc's empty look ("+", circuit
+  // background, no socket), 2 the inventory's filled look. Only in the
+  // inventory tab with insta-swap on (a read-only tab keeps the game's look);
+  // perk-gated and locked cells keep theirs.
+  public static func InventoryCellLook(inventoryScreen: Bool, equipAnywhere: Bool, perkCell: Bool, locked: Bool,
+      hasItem: Bool) -> Int32 {
+    if !inventoryScreen || !equipAnywhere || perkCell || locked {
+      return 0;
+    }
+    return hasItem ? 2 : 1;
+  }
+
+  // Hover tooltip of an empty cell (issue #33): "No cyberware to install"
+  // and the body part's blurb (the game's category tooltip, which it shows
+  // for an empty unlocked cell). Skipped while the option is on; cells with
+  // an item (stats) and locked / perk-gated cells keep their tooltips.
+  public static func SkipEmptySlotTooltip(option: Bool, hasItem: Bool, locked: Bool) -> Bool {
+    return option && !hasItem && !locked;
+  }
+
+  // Optical Camo key (issue #29). active: the camo of the item is running
+  // (its status effect, tag CamoActiveOnPlayer); sinceStart: seconds since
+  // this key started it (negative: not started by the key in this session).
+  // Returns 0 start it (the item's own action), 1 end it now (remove the
+  // status effect: the charge then refills from where it is, as after a
+  // normal end), 2 ignore (pressed again within half a second of the start:
+  // the effect may not be on yet, and a double press must not end it at once).
+  public static func CamoKeyAction(active: Bool, sinceStart: Float) -> Int32 {
+    if sinceStart >= 0.0 && sinceStart < 0.5 {
+      return 2;
+    }
+    return active ? 1 : 0;
   }
 }
