@@ -91,7 +91,65 @@ public abstract class SSFRowBuilder {
         }
       }
     }
+    // 0.4.6 (issue #41): the tooltip's type line, which can differ from the
+    // record's type label ("Consumable" for food and drinks)
+    let line: String = SSFRowBuilder.TooltipType(record);
+    if StrLen(line) > 0 {
+      out = out + " " + line;
+    }
     return UTF8StrLower(out);
+  }
+
+  // The tooltip header's type line (ItemTooltipHeaderController.NEW_Update:
+  // UIItemsHelper.GetItemTypeKey, plus the melee cyberware's second type);
+  // "" when the game has no text for it.
+  public static func TooltipType(record: wref<Item_Record>) -> String {
+    if !IsDefined(record) || !IsDefined(record.ItemType()) {
+      return "";
+    }
+    let itemType: gamedataItemType = record.ItemType().Type();
+    let area: gamedataEquipmentArea = gamedataEquipmentArea.Invalid;
+    if IsDefined(record.EquipArea()) {
+      area = record.EquipArea().Type();
+    }
+    let evolution: gamedataWeaponEvolution = gamedataWeaponEvolution.Invalid;
+    let weapon: wref<WeaponItem_Record> = record as WeaponItem_Record;
+    if IsDefined(weapon) && IsDefined(weapon.Evolution()) {
+      evolution = weapon.Evolution().Type();
+    }
+    let key: String = UIItemsHelper.GetItemTypeKey(area, record.GetID(), itemType, evolution);
+    if StrLen(key) == 0 || Equals(key, "MISSING KEY") {
+      return "";
+    }
+    let text: String = SSFRowBuilder.LocOrEmpty(key);
+    if StrLen(text) == 0 {
+      return "";
+    }
+    switch itemType {
+      case gamedataItemType.Cyb_Launcher:
+      case gamedataItemType.Cyb_MantisBlades:
+      case gamedataItemType.Cyb_NanoWires:
+        return text + " - " + GetLocalizedText(UIItemsHelper.GetMellewareSecondaryTypeText(itemType));
+      case gamedataItemType.Cyb_StrongArms:
+        return text + " - " + GetLocalizedText(UIItemsHelper.GetMellewareSecondaryTypeText(itemType)) + " - " + GetLocalizedText("LocKey#77968");
+      case gamedataItemType.Wea_Fists:
+        return text + " - " + GetLocalizedText("LocKey#77968");
+      default:
+        return text;
+    }
+    return text;
+  }
+
+  // "Search descriptions too": the description, the weapon's gameplay text
+  // and the tooltip's meta text (effects, mods incl. the iconic yellow text,
+  // stats; SSFTooltipText, 0.4.6), lower-cased, bounded.
+  public static func DescriptionText(description: String, record: wref<Item_Record>, data: wref<gameItemData>) -> String {
+    let text: String = SSFTextRows.WithGameplay(description, SSFTextRows.Gameplay(record));
+    let meta: String = SSFTooltipText.Of(record, data);
+    if StrLen(meta) > 0 {
+      text = StrLen(text) > 0 ? text + meta : StrAfterFirst(meta, "\n");
+    }
+    return UTF8StrLower(StrLeft(text, SSFTextRows.MaxDescription()));
   }
 
   // A localized string by its key, or "" when the game has none (it returns
@@ -133,10 +191,9 @@ public abstract class SSFRowBuilder {
     row.name = UTF8StrLower(item.GetName());
     row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()));
     if IsDefined(pane) && pane.searchDescriptions {
-      let desc: String = SSFTextRows.WithGameplay(item.GetDescription(),
-        SSFTextRows.Gameplay(RPGManager.GetItemRecord(item.GetID())));
+      let desc: String = SSFRowBuilder.DescriptionText(SSFTextRows.Loc(item.GetDescription()), item.GetItemRecord(), item.GetItemData());
       if StrLen(desc) > 0 {
-        row.search = row.search + "\n" + UTF8StrLower(desc);
+        row.search = row.search + "\n" + desc;
       }
     }
     row.typeOrder = item.GetItemTypeOrder();
@@ -185,10 +242,10 @@ public abstract class SSFRowBuilder {
     row.name = UTF8StrLower(SSFTextRows.Loc(InventoryItemData.GetName(w.ItemData)));
     row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(id));
     if IsDefined(pane) && pane.searchDescriptions {
-      let desc: String = SSFTextRows.WithGameplay(SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData)),
-        SSFTextRows.Gameplay(RPGManager.GetItemRecord(id)));
+      let desc: String = SSFRowBuilder.DescriptionText(SSFTextRows.Loc(InventoryItemData.GetDescription(w.ItemData)),
+        RPGManager.GetItemRecord(id), gid);
       if StrLen(desc) > 0 {
-        row.search = row.search + "\n" + UTF8StrLower(StrLeft(desc, SSFTextRows.MaxDescription()));
+        row.search = row.search + "\n" + desc;
       }
     }
     row.typeOrder = ItemCompareBuilder.GetItemTypeOrder(w.ItemData);

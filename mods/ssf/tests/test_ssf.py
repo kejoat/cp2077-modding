@@ -456,9 +456,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "ItemModeGridView", "InventoryItemModeLogicController", "gameuiInventoryGameController",
                    "WardrobeSetEditorUIController", "WardrobeUIGameController", "ContactData",
                    "SimpleMessengerContactsVirtualListController", "MessengerGameController",
-                   "MessengerDialogViewController",
-                   # 0.4.3: vehicle call list
-                   "VehiclesManagerPopupGameController", "VehicleListItemData"}
+                   "MessengerDialogViewController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -622,7 +620,7 @@ class ToolbarWidthTests(unittest.TestCase):
         for line in ("public static func Gap() -> Float = 24.0;", "public static func FilterWidth() -> Float = 260.0;",
                      "public static func CountReserve() -> Float = 180.0;",
                      "public static func MinBoxWidth() -> Float = 220.0;",
-                     "this.m_input.SetWidth(MinF(wanted, room));"):
+                     "this.m_input.SetWidth(IsDefined(this.m_fitRow) && this.m_fitted ? room : MinF(wanted, room));"):
             self.assertIn(line, tb)
 
     def test_order_search_sort_filters_count(self):
@@ -995,8 +993,8 @@ class InputXmlTests(unittest.TestCase):
             ref = ET.parse(REFERENCE_XML).getroot()
             self.assertEqual({c.tag for c in ref}, {c.tag for c in ours})
         contexts = ours.findall("context")
-        # UIMenu (menus) and, since 0.4.3, UINotifications (vehicle call list; test_vehicles.py)
-        self.assertEqual([c.get("name") for c in contexts], ["UIMenu", "UINotifications"])
+        # UIMenu only (0.4.6: the vehicle call list's UINotifications action was removed, issue #24)
+        self.assertEqual([c.get("name") for c in contexts], ["UIMenu"])
         ctx = contexts[0]
         self.assertEqual(ctx.get("name"), "UIMenu")
         self.assertEqual(ctx.get("append"), "true")
@@ -1007,7 +1005,7 @@ class InputXmlTests(unittest.TestCase):
             self.assertIn(mapping, mappings)
             self.assertEqual(mappings[mapping].get("type"), "Button")
         accepted = {a.get("action") for a in ours.findall("acceptedEvents")}
-        self.assertEqual(accepted, set(actions) | {"SSFVehicleSearch"})
+        self.assertEqual(accepted, set(actions))
         focus = mappings[actions["SSFFocusSearch"]].findall("button")
         self.assertEqual([(b.get("id"), b.get("overridableUI")) for b in focus], [("IK_F", "ssfFocusKey")])
         settings = read_script("Settings.reds")
@@ -1222,9 +1220,11 @@ class ToolbarStableTests(unittest.TestCase):
         text = read_script("TextRows.reds")
         row = read_script("Row.reds")
         self.assertIn("return SSFTextRows.Loc(LocKeyToString(weapon.GameplayDescription()));", text)
-        self.assertIn("SSFTextRows.Gameplay(recipe.id)", text)
-        self.assertIn("SSFTextRows.Gameplay(record)", text)
-        self.assertEqual(row.count("SSFTextRows.Gameplay(RPGManager.GetItemRecord("), 2)
+        # 0.4.6: every item path goes through SSFRowBuilder.DescriptionText (gameplay text + tooltip lines)
+        self.assertIn("let text: String = SSFTextRows.WithGameplay(description, SSFTextRows.Gameplay(record));", row)
+        self.assertIn("SSFRowBuilder.DescriptionText(SSFTextRows.Loc(recipe.description), recipe.id,", text)
+        self.assertIn("SSFRowBuilder.DescriptionText(SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)), record,", text)
+        self.assertEqual(row.count("SSFRowBuilder.DescriptionText("), 2)
 
     def test_crafting_selection_follows_the_item(self):
         # 0.4.4 owner report: after a search two cells had the selection frame
@@ -1255,7 +1255,9 @@ class ToolbarStableTests(unittest.TestCase):
         self.assertLess(focus.index("this.m_focusPending = true;"), focus.index("RequestSetFocus()"))
         check = tb[tb.index("protected cb func OnFocusCheck("):]
         check = check[:check.index("\n  }\n")]
-        self.assertEqual(check.count("this.m_focusPending = false;"), 2)  # focused, or gave up
+        # 0.4.6 (issue #42): the window closes only after the key's release (or the cap), not when the focus is in
+        self.assertIn("SSFFocusWindow.Done(this.m_focusKeyReleased, this.m_focusAfterRelease, this.m_focusTicks)", check)
+        self.assertNotIn("this.m_input.IsFocused() {\n      this.m_focusPending = false;", check)
 
     def test_quest_toolbar_clears_the_tab_hints(self):
         # 0.4.4 owner report: the box slid under the [D] hint and the counter sat on its frame
@@ -1270,7 +1272,7 @@ class ToolbarStableTests(unittest.TestCase):
         j = read_script("Journal.reds")
         tb = read_script("Toolbar.reds")
         self.assertIn("place.countLeft = false;", j)
-        self.assertIn("SSFJournalTabsRight(tabs as inkCompoundWidget, holder)", j)
+        self.assertIn("SSFJournalTabsRight(tabs as inkCompoundWidget, holder, ", j)
         self.assertIn("let room: Float = barRight - tabsRight - SSFToolbar.Gap() * 2.0;", tb)
 
 
@@ -1365,5 +1367,313 @@ class NestedListAndFocusTests(unittest.TestCase):
         focus = tb[tb.index("public func Focus()"):tb.index("public func EndTyping()")]
         self.assertIn("this.m_input.RequestSetFocus();", focus)
         self.assertIn("this.StartTimer(this.m_focusTimer", focus)
-        self.assertIn("this.m_focusTries <= SSFToolbar.FocusTries()", focus)
+        self.assertIn("if !this.m_input.IsFocused() {\n      this.m_input.RequestSetFocus();", focus)
         self.assertIn("this.StopTimer(this.m_focusProxy, n\"OnFocusCheck\");", tb[tb.index("public func Detach("):])
+
+
+class FocusKeyWindowTests(unittest.TestCase):
+    """0.4.6, issue #42: Ctrl+F over a hovered item used it when nothing was selected in the grid."""
+
+    def simulate(self, release_after: float, focus_lost_on_release: bool, event_delay: float = 0.034) -> tuple[bool, bool]:
+        """Press at 0, release at release_after; the release queues the item's use event, handled
+        event_delay later. Returns (item event swallowed, box focused at the end)."""
+        w = R.FocusWindow()
+        w.press()
+        t, swallowed, released, event_at = 0.0, None, False, None
+        while t < 3.0:
+            t = round(t + 0.001, 3)
+            if not released and t >= release_after:
+                released = True
+                if focus_lost_on_release:
+                    w.focused = False  # the release lands on the hovered item and takes the focus
+                w.release()
+                event_at = t + event_delay
+            if event_at is not None and swallowed is None and t >= event_at:
+                swallowed = w.pending or w.focused  # SSFService.IsCapturing: window open or typing
+            if abs(t / R.FOCUS_TICK - round(t / R.FOCUS_TICK)) < 1e-6:
+                w.tick()
+        return bool(swallowed), w.focused
+
+    def test_release_on_the_hovered_item_is_swallowed_and_focus_comes_back(self):
+        # 0.4.4 closed the window as soon as the focus was in (first tick); a normal key press lasts longer
+        for hold in (0.03, 0.08, 0.15, 0.4, 1.2):
+            swallowed, focused = self.simulate(hold, True)
+            self.assertTrue(swallowed, hold)
+            self.assertTrue(focused, hold)
+
+    def test_window_closes_after_the_release(self):
+        w = R.FocusWindow()
+        w.press()
+        for _ in range(5):
+            w.tick()
+        self.assertTrue(w.pending)
+        w.release()
+        w.tick()
+        self.assertTrue(w.pending)
+        w.tick()
+        self.assertFalse(w.pending)
+
+    def test_window_is_capped_without_a_release(self):
+        w = R.FocusWindow()
+        w.press()
+        for _ in range(R.FOCUS_MAX_TICKS - 1):
+            w.tick()
+        self.assertTrue(w.pending)
+        w.tick()
+        self.assertFalse(w.pending)
+        self.assertLessEqual(R.FOCUS_MAX_TICKS * R.FOCUS_TICK, 2.1)
+
+    def test_second_press_while_open_does_not_restart(self):
+        # raw key event and the menu's press callback both see the same press
+        w = R.FocusWindow()
+        w.press()
+        w.press()
+        self.assertEqual(w.requests, 1)
+
+    def test_armed(self):
+        self.assertTrue(R.focus_armed(False, False))
+        self.assertTrue(R.focus_armed(True, True))
+        self.assertFalse(R.focus_armed(True, False))
+
+    def test_script_matches_the_model(self):
+        types = read_script("Types.reds")
+        body = types[types.index("public abstract class SSFFocusWindow"):]
+        self.assertIn("public static func Tick() -> Float = %s;" % R.FOCUS_TICK, body)
+        self.assertIn("public static func AfterRelease() -> Int32 = %d;" % R.FOCUS_AFTER_RELEASE, body)
+        self.assertIn("public static func MaxTicks() -> Int32 = %d;" % R.FOCUS_MAX_TICKS, body)
+        self.assertIn("return (released && afterRelease >= SSFFocusWindow.AfterRelease()) || ticks >= SSFFocusWindow.MaxTicks();", body)
+        self.assertIn("return !needsCtrl || ctrlDown;", body)
+
+    def test_toolbar_and_guard(self):
+        tb = read_script("Toolbar.reds")
+        svc = read_script("Service.reds")
+        # raw key event registered while attached, unregistered on detach
+        attach = tb[tb.index("public func Attach("):tb.index("private func MoveVanilla(")]
+        detach = tb[tb.index("public func Detach("):tb.index("public func GetOwner()")]
+        self.assertIn('cs.RegisterCallback(n"Input/Key", this, n"OnRawKey");', attach)
+        self.assertIn('cs.UnregisterCallback(n"Input/Key", this, n"OnRawKey");', detach)
+        raw = tb[tb.index("protected cb func OnRawKey("):]
+        raw = raw[:raw.index("\n  }\n")]
+        self.assertIn("this.OnFocusKeyReleased();", raw)
+        self.assertIn("this.Focus();", raw)
+        self.assertIn("!this.m_focusPending", raw)
+        rel = tb[tb.index("protected cb func OnGlobalRelease("):]
+        self.assertIn("this.OnFocusKeyReleased();", rel[:rel.index("\n  }\n")])
+        # the focus key never reaches an item or a menu key handler
+        item = svc[svc.index("public func SwallowItemAction("):]
+        item = item[:item.index("\n  }\n")]
+        self.assertLess(item.index('action.IsAction(n"SSFFocusSearch")'), item.index("this.CapturingToolbar()"))
+        ptr = svc[svc.index("public func SwallowPointer("):]
+        ptr = ptr[:ptr.index("\n  }\n")]
+        self.assertLess(ptr.index("this.IsFocusKey(evt)"), ptr.index("this.CapturingToolbar()"))
+
+
+class SearchBoxRoomTests(unittest.TestCase):
+    """0.4.6, issue #46: after typing to the maximum length, Ctrl+A and typing entered nothing."""
+
+    def full_box(self) -> R.TextBox:
+        box = R.TextBox(64)
+        for ch in "x" * 70:
+            box.type(ch)
+        self.assertEqual(len(box.text), 64)
+        return box
+
+    def test_select_all_then_type_replaces(self):
+        box = self.full_box()
+        box.select_all()
+        box.type("a")
+        self.assertEqual(box.text, "a")
+        # Codeware alone (the bug)
+        box = self.full_box()
+        box.select_all()
+        box.type("a", fixed=False)
+        self.assertEqual(len(box.text), 64)
+
+    def test_paste_counts_the_selection_and_is_cut_to_the_room(self):
+        box = self.full_box()
+        box.select_all()
+        box.paste("y" * 100)
+        self.assertEqual(box.text, "y" * 64)
+        box = self.full_box()
+        box.select_all()
+        box.paste("y" * 100, fixed=False)
+        self.assertEqual(box.text, "")  # Codeware alone: selection gone, nothing inserted
+        box = R.TextBox(10)
+        box.paste("abc")
+        box.paste("defghijklm")
+        self.assertEqual(box.text, "abcdefghij")
+
+    def test_room(self):
+        self.assertEqual(R.text_room(64, 64, 0), 0)
+        self.assertEqual(R.text_room(64, 64, 64), 64)
+        self.assertEqual(R.text_room(64, 10, 3), 57)
+        self.assertEqual(R.text_room(64, 10, 99), 64)
+        self.assertEqual(R.text_room(64, 70, 0), 0)
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        self.assertIn("return Max(0, maxLength - (length - Max(0, Min(selected, length))));", types)
+        tb = read_script("Toolbar.reds")
+        body = tb[tb.index("protected func ProcessInputEvent("):tb.index("private func SSFDeleteSelection()")]
+        self.assertIn("if this.m_text.IsFull() && !this.m_selection.IsEmpty() {", body)
+        char = body[body.index("event.IsCharacter() {"):]
+        self.assertLess(char.index("this.SSFDeleteSelection();"), char.index("super.ProcessInputEvent(event);"))
+        self.assertIn("SSFTextRoom.Room(this.m_text.GetMaxLength(), this.m_text.GetLength(), selected)", body)
+        self.assertIn("this.SSFPaste(UTF8StrLeft(clip, room));", body)
+
+
+class JournalOverlayFitTests(unittest.TestCase):
+    """0.4.6, issue #43: the [D] tab hint covered the left end of the journal search box."""
+
+    def test_fit_width(self):
+        # toolbar right edge stays; left edge = last visible part of the tab row + the game's tab gap
+        self.assertEqual(R.overlay_fit_width(1730.0, 1115.0, 10.0, -1.0), 1730.0 - 1115.0 - 10.0)
+        self.assertEqual(R.overlay_fit_width(1730.0, 1115.0, -1.0, -1.0), 1730.0 - 1115.0 - 24.0)  # gap unknown
+        self.assertEqual(R.overlay_fit_width(1730.0, 0.0, 10.0, -1.0), -1.0)  # not laid out yet
+        self.assertEqual(R.overlay_fit_width(1730.0, 1600.0, 10.0, -1.0), -1.0)  # room too small: keep
+        for tabs_right in (900.0, 1115.0, 1250.0):
+            width = R.overlay_fit_width(1730.0, tabs_right, 12.0, -1.0)
+            self.assertAlmostEqual(1730.0 - width, tabs_right + 12.0)  # starts exactly one gap after the hint
+
+    def test_tab_gap(self):
+        self.assertEqual(R.tab_gap(0.0), 0.0)
+        self.assertEqual(R.tab_gap(16.0), 16.0)
+        self.assertEqual(R.tab_gap(-1.0), 24.0)
+        self.assertEqual(R.tab_gap(500.0), 24.0)
+
+    def test_toolbar_width_is_the_fit_width(self):
+        # FitWidth in the journal (no sort, no filters): box = width - (count reserve + gap) fills the room
+        width = R.overlay_fit_width(1730.0, 1115.0, 10.0, -1.0)
+        box = max(R.MIN_BOX_W, width - (R.COUNT_RESERVE + 24.0))
+        self.assertAlmostEqual(box + 24.0 + R.COUNT_RESERVE, width)
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("let room: Float = toolbarRight - tabsRight - SSFToolbar.TabGap(gap);", tb)
+        self.assertIn("return (measured >= 0.0 && measured <= 100.0) ? measured : SSFToolbar.Gap();", tb)
+        refit = tb[tb.index("private func RefitOverlay()"):]
+        refit = refit[:refit.index("\n  }\n")]
+        for needle in ("SSFLayout.ScaleOf(this.m_fitScale)", "SSFLayout.Span(this.GetRootWidget(), this.m_fitHolder, scale, found)",
+                       "SSFJournalTabsRight(this.m_fitRow, this.m_fitHolder, scale)", "SSFJournalTabGap(this.m_fitButtons, this.m_fitHolder, scale)"):
+            self.assertIn(needle, refit)
+        poll = tb[tb.index("protected cb func OnCountDone("):]
+        poll = poll[:poll.index("\n  }\n")]
+        self.assertLess(poll.index("this.RefitOverlay();"), poll.index("this.ScheduleCount();"))
+        j = read_script("Journal.reds")
+        self.assertIn('place.fitScale = row.GetWidgetByPathName(n"questLisScrollArea");', j)
+        tabs = j[j.index("public func SSFJournalTabsRight("):j.index("public func SSFJournalTabGap(")]
+        self.assertIn("SSFLayout.Span(child, holder, scale, found)", tabs)
+        self.assertNotIn("child.GetWidth()", tabs)  # 0.4.4: design width of a fit-to-content hint
+        self.assertIn("while i < n && i < 32 {", read_script("Journal.reds")[read_script("Journal.reds").index("public func SSFJournalTabGap("):])
+
+
+class TooltipTextTests(unittest.TestCase):
+    """0.4.6, issues #41 / #45: the tooltip's type, effect, mod and stat lines are searched with
+    "Search descriptions too"."""
+
+    def test_placeholders_are_filled_like_the_ink_params(self):
+        self.assertEqual(R.tip_format("{float_0}% movement speed", floats=(-10.0,)), "-10% movement speed")
+        self.assertEqual(R.tip_format("{float_0}% accuracy", floats=(-50.0,)), "-50% accuracy")
+        self.assertEqual(R.tip_format("{int_0} sec Duration", ints=(30,)), "30 sec Duration")
+        self.assertEqual(R.tip_format("+{float_0,number,#.#}% Crit Chance", floats=(2.5,)), "+2.5% Crit Chance")
+        self.assertEqual(R.tip_format("Applies {name_0} for {float_1} sec", floats=(1.0, 4.25), names=("Bleeding",)),
+                         "Applies Bleeding for 4.25 sec")
+        self.assertEqual(R.tip_format("{stat_0} armor", stats=(120.0,)), "120 armor")
+        self.assertEqual(R.tip_format("{stat_0}", stat_names=("Armor",)), "Armor")
+        self.assertEqual(R.tip_format("no params"), "no params")
+        self.assertEqual(R.tip_format("{float_3} missing"), " missing")  # unknown placeholders are dropped
+        self.assertEqual(R.tip_format("broken {float_0"), "broken {float_0")
+        many = "{int_0}" * 40
+        self.assertEqual(R.tip_format(many, ints=(1,)), "1" * 16 + "{int_0}" * 24)  # bounded
+
+    def test_numbers(self):
+        self.assertEqual(R.tip_number(10.0), "10")
+        self.assertEqual(R.tip_number(-50.0), "-50")
+        self.assertEqual(R.tip_number(0.25), "0.25")
+        self.assertEqual(R.tip_number(33.3333), "33.33")
+        self.assertEqual(R.tip_number(float("nan")), "0")
+
+    def test_stat_values(self):
+        self.assertEqual(R.stat_value(0.05, True, False, False, True, True, 2, False), "+5%")
+        self.assertEqual(R.stat_value(-0.1, True, False, False, True, True, 2, False), "-10%")
+        self.assertEqual(R.stat_value(1.5, False, False, False, False, False, 2, False), "1.5")
+        self.assertEqual(R.stat_value(30.0, False, False, True, False, False, 0, False), "30")
+        self.assertEqual(R.stat_value(100.0, False, False, False, False, False, 0, True), "90-110")
+        self.assertEqual(R.stat_value(-3.0, False, True, False, True, False, 1, False), "+3")
+        self.assertTrue(R.is_empty_stat(0.0005, False))
+        self.assertTrue(R.is_empty_stat(0.4, True))
+        self.assertFalse(R.is_empty_stat(0.6, True))
+
+    def test_search_matches_words_signs_and_percent(self):
+        lines = "\n".join([R.tip_format("{float_0}% movement speed", floats=(-10.0,)),
+                           R.tip_format("{float_0}% accuracy", floats=(-50.0,)),
+                           R.tip_format("{int_0} sec Duration", ints=(30,))])
+        text = ("champaradise\nconsumable\nswallow a load of bliss.\n" + lines).lower()
+        q = R.Query()
+        for query in ("accuracy", "-50%", "duration", "consumable", "movement speed", "30 sec", "-10% movement",
+                      '"-50% accuracy"', "ACCURACY"):
+            q.set_text(query)
+            self.assertTrue(q.match_text(text), query)
+        q.set_text("+50%")
+        self.assertFalse(q.match_text(text))
+
+    def test_script_format_matches_the_model(self):
+        t = read_script("Tooltip.reds")
+        fmt = t[t.index("public static func Format("):t.index("public static func Param(")]
+        for needle in ('out = out + StrBeforeFirst(rest, "{");', 'if !StrContains(after, "}") {',
+                       'let inner: String = StrBeforeFirst(after, "}");', "while guard < SSFTooltipText.MaxPlaceholders() {",
+                       "return out + rest;"):
+            self.assertIn(needle, fmt)
+        param = t[t.index("public static func Param("):t.index("public static func Stats(")]
+        for needle in ('Equals(kind, "float")', 'Equals(kind, "int")', 'Equals(kind, "name")', 'Equals(kind, "stat")',
+                       'StrContains(inner, ",") ? StrBeforeFirst(inner, ",") : inner', "if ArraySize(stats) == 0 && index < ArraySize(statNames) {"):
+            self.assertIn(needle, param)
+        self.assertIn("return NoTrailZeros(FloatToStringPrec(v, 2));", t)
+        self.assertIn('text = FloatToStringPrec(current * 0.9, 0) + "-" + FloatToStringPrec(current * 1.1, 0);', t)
+        self.assertIn("public static func MaxPlaceholders() -> Int32 = 16;", t)
+
+    def test_sources_mirror_the_tooltip(self):
+        t = read_script("Tooltip.reds")
+        build = t[t.index("public static func Build("):t.index("public static func Packages(")]
+        for part in ("SSFTooltipText.Packages(record, data)", "SSFTooltipText.Parts(data)", "SSFTooltipText.Stats(record, data)"):
+            self.assertIn(part, build)
+        self.assertIn("UILocalizationDataPackage.FromLogicUIDataPackage(ui, data)", t)
+        self.assertIn("UILocalizationDataPackage.FromLogicUIDataPackage(ui, null, part)", t)  # mods: the part's own values
+        self.assertIn('!partRecord.TagsContains(n"DummyPart")', t)
+        self.assertIn("map.SecondaryStats(stats);", t)
+        row = read_script("Row.reds")
+        self.assertIn("UIItemsHelper.GetItemTypeKey(area, record.GetID(), itemType, evolution)", row)
+        self.assertIn('Equals(key, "MISSING KEY")', row)
+
+    def test_cached_once_per_item_never_per_keystroke(self):
+        t = read_script("Tooltip.reds")
+        of = t[t.index("public static func Of("):t.index("public static func Stamp(")]
+        self.assertLess(of.index("svc.GetTip(key)"), of.index("SSFTooltipText.Build(record, data)"))
+        self.assertIn("svc.PutTip(key, entry);", of)
+        self.assertIn("ItemID.GetCombinedHash(data.GetID()) : TDBID.ToNumber(record.GetID())", of)
+        svc = read_script("Service.reds")
+        detach = svc[svc.index("public func DetachOwner("):svc.index("public static func MaxTips()")]
+        self.assertIn("this.ClearTips();", detach)
+        self.assertIn("public static func MaxTips() -> Int32 = 8192;", svc)
+        # the text only enters the row caches; the FilterItem hooks never call the builder directly
+        for name, text in all_scripts().items():
+            if name in ("Tooltip.reds", "Row.reds"):
+                continue
+            for m in re.finditer(r"func FilterItem\(", text):
+                body = text[m.end():m.end() + 1500]
+                self.assertNotIn("SSFTooltipText.", body, name)
+        self.assertIn("NotEquals(upgrade.ssf_withDescription, withDescription)", read_script("TextRows.reds"))
+        self.assertIn("NotEquals(recipe.ssf_withDescription, withDescription)", read_script("TextRows.reds"))
+
+    def test_all_item_lists_use_it(self):
+        self.assertEqual(read_script("Row.reds").count("SSFRowBuilder.DescriptionText("), 2)  # backpack/vendor/stash, chooser/wardrobe
+        self.assertEqual(read_script("TextRows.reds").count("SSFRowBuilder.DescriptionText("), 2)  # crafting, upgrades
+        self.assertEqual(read_script("Cyberware.reds").count("SSFRowBuilder.DescriptionText("), 1)
+
+    def test_signed_numbers_are_not_exclusions(self):
+        self.assertEqual(R.tokenize("-50% accuracy -iconic"), (["-50%", "accuracy"], ["iconic"]))
+        self.assertEqual(R.tokenize("-.5 -x"), (["-.5"], ["x"]))
+        self.assertEqual(R.tokenize('-"a b"'), ([], ["a b"]))
+        q = read_script("Query.reds")
+        self.assertIn('return StrLen(c) == 1 && StrContains("0123456789.", c);', q)
+        self.assertIn("!SSFQuery.IsNumberStart(next)", q)

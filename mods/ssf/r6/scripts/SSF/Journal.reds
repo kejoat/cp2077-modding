@@ -162,11 +162,20 @@ protected cb func OnInitialize() -> Bool {
       place.rightMargin = SSFToolbar.OverlayRightMargin(holder.GetWidth(), at.X + slider.GetWidth());
       // 0.4.4: the box starts a gap after the tab row's last visible part
       // (the D hint), not under it; 760 when a measure looks wrong.
-      let tabsRight: Float = SSFJournalTabsRight(tabs as inkCompoundWidget, holder);
+      let tabsRight: Float = SSFJournalTabsRight(tabs as inkCompoundWidget, holder, SSFLayout.ScaleOf(row.GetWidgetByPathName(n"questLisScrollArea")));
       place.maxWidth = SSFToolbar.OverlayMaxWidth(at.X + slider.GetWidth(), tabsRight, 760.0);
       SSFDebug("journal toolbar: tabs end " + FloatToString(tabsRight) + ", scroll bar end "
         + FloatToString(at.X + slider.GetWidth()) + ", width " + FloatToString(place.maxWidth));
     }
+    // 0.4.6 (issue #43): at this point the tab row is not laid out yet (the
+    // type buttons and the A / D hints come later), so the [D] hint covered
+    // the box's left end. The toolbar re-measures on its count poll, after
+    // layout and after every change (icons, keyboard / pad): its left edge
+    // goes to the last visible part of the tab row plus the gap between two
+    // type buttons. Scale from the fixed 1550-wide scroll area.
+    place.fitRow = tabs as inkCompoundWidget;
+    place.fitButtons = inkWidgetRef.Get(this.m_filtersList) as inkCompoundWidget;
+    place.fitScale = row.GetWidgetByPathName(n"questLisScrollArea");
     let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
     toolbar.Attach(place);
   } else {
@@ -176,10 +185,13 @@ protected cb func OnInitialize() -> Bool {
   return result;
 }
 
-// Right edge (holder space) of the tab row's visible parts: the type
-// buttons and the A / D hints (0.4.4). 0 if nothing could be measured.
-public func SSFJournalTabsRight(row: wref<inkCompoundWidget>, holder: wref<inkWidget>) -> Float {
-  if !IsDefined(row) {
+// Right edge (holder space, layout units) of the tab row's visible parts:
+// the type buttons and the A / D hints (0.4.4). 0.4.6 (issue #43): arranged
+// widths with one scale for all parts (0.4.4 took each part's own design
+// width and scale, which dropped or misplaced the fit-to-content [D] hint).
+// 0 if nothing could be measured.
+public func SSFJournalTabsRight(row: wref<inkCompoundWidget>, holder: wref<inkWidget>, scale: Float) -> Float {
+  if !IsDefined(row) || scale <= 0.0 {
     return 0.0;
   }
   let right: Float = 0.0;
@@ -189,14 +201,41 @@ public func SSFJournalTabsRight(row: wref<inkCompoundWidget>, holder: wref<inkWi
     let child: wref<inkWidget> = row.GetWidgetByIndex(i);
     if IsDefined(child) && child.IsVisible() {
       let found: Bool;
-      let at: Vector2 = SSFLayout.Offset(child, holder, found);
+      let span: Vector2 = SSFLayout.Span(child, holder, scale, found);
       if found {
-        right = MaxF(right, at.X + child.GetWidth());
+        right = MaxF(right, span.Y);
       }
     }
     i += 1;
   }
   return right;
+}
+
+// The gap the game leaves between two type buttons (the smallest gap between
+// neighbouring visible buttons, layout units); -1 if unknown (0.4.6).
+public func SSFJournalTabGap(buttons: wref<inkCompoundWidget>, holder: wref<inkWidget>, scale: Float) -> Float {
+  if !IsDefined(buttons) || scale <= 0.0 {
+    return -1.0;
+  }
+  let gap: Float = -1.0;
+  let lastRight: Float = -1.0;
+  let n: Int32 = buttons.GetNumChildren();
+  let i: Int32 = 0;
+  while i < n && i < 32 {
+    let child: wref<inkWidget> = buttons.GetWidgetByIndex(i);
+    if IsDefined(child) && child.IsVisible() {
+      let found: Bool;
+      let span: Vector2 = SSFLayout.Span(child, holder, scale, found);
+      if found {
+        if lastRight >= 0.0 && span.X >= lastRight {
+          gap = gap < 0.0 ? span.X - lastRight : MinF(gap, span.X - lastRight);
+        }
+        lastRight = span.Y;
+      }
+    }
+    i += 1;
+  }
+  return gap;
 }
 
 @wrapMethod(questLogGameController)

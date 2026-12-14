@@ -2,6 +2,43 @@
 
 # Changelog
 
+## 0.4.6 (unreleased)
+
+Owner reports from the game (issues #41 - #47). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not
+yet seen in the game**.
+
+- **Ctrl+F used the item under the mouse** (issue #42; backpack after a click outside the grid, food was eaten).
+  0.4.4 blocked the item actions only until the search box had the focus; with nothing selected in the grid, the F
+  release still went to the hovered item, which used it and took the focus away. Now the guard stays on from the
+  press of the focus key until shortly after its release (a few 0.06 s ticks, at most about 2 s), the box takes the
+  focus back if the release took it, and a key event of the focus key (with Ctrl held, or alone when Ctrl is not
+  needed) never reaches an item or a menu key handler. Ctrl and the focus key are also read from Codeware's raw key
+  event, so they are seen whatever widget has the focus or the hover. Same for stash, vendors, crafting, item chooser,
+  cyberware and wardrobe (shared guard).
+- **Vehicle call list search removed** (issue #24, owner decision: it froze the game once and is not needed): the
+  script, its settings ("Vehicle call list", its default sort, "Vehicle list search key"), the Insert key action in
+  `ssf.xml`, the FindMyRide detection and the tests are gone. Old values of these settings stay unused in Mod
+  Settings' file.
+- **Full search box and Ctrl+A** (issue #46): after typing to the maximum length, Ctrl+A and a key entered nothing
+  (Codeware refuses a character when the box is full, before it replaces the selection). The selection now counts as
+  free room; a paste is cut to the room that is left instead of deleting the selection and inserting nothing.
+- **Journal: the [D] tab hint covered the search box** (issue #43). The tab row was measured while the menu was
+  still being built, with each part's own design width (the [D] hint fits its content and was not counted). The
+  toolbar now re-measures on its count poll (every 0.25 s) from the laid-out geometry with one scale, and the box
+  starts the game's gap between two type buttons after the row's last visible part; its right end stays. Follows icon
+  loads and keyboard / pad switches.
+- **Search descriptions too: the tooltip's text** (issues #41 and #45). With the setting on, the item search now also
+  covers what the tooltip shows besides name and description, localized and with the values filled in as the
+  tooltip does: the effect lines of the item's logic packages (consumables: "-10% movement speed", "-50% accuracy",
+  "30 sec Duration"; cyberware and mod effects), the installed mods including the iconic weapons' mod (the yellow
+  text, which is why Upgrades did not find it, #45), and the stat lines (name, sign, decimals, %, seconds). The
+  tooltip's type line ("Consumable") is now part of the default type search. Backpack, vendors, stash, item chooser,
+  wardrobe, cyberware, crafting and upgrades. The text is built once per item and kept until the menu closes (never
+  per key); recipe and upgrade rows are rebuilt when the setting changed. In the search, a minus before a digit is
+  part of the number (`-50%`), not an exclusion.
+- Not done: issue #47 (crafting: no components panel after crafting) needs an in-game check first; SSF's selection
+  sync only runs when the search text changes.
+
 ## 0.4.5 (unreleased)
 
 Log audit (owner report of a slowdown while scanning; SSF is not involved there, its hooks are menu-only).

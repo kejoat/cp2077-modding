@@ -6,7 +6,9 @@ Status: phase 1 (backpack, vendor, stash) implemented as 0.1.0 / 0.1.1 and teste
 feedback and the search part of phases 2-3 (crafting, journal quests, database, shards) are implemented as 0.2.0, the
 cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0, the toolbar on
 top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
-"Implementation notes (0.4.3)"); all compile-checked, not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+"Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
+(Ctrl+F, journal box, tooltip text search, full box) as 0.4.6; all compile-checked, 0.4.6 not yet tested in the
+game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -42,7 +44,7 @@ The full class map is in the project skill (`references/ui-lists.md`). Summary:
 | 9 | Codex | `CodexGameController` → `CodexListVirtualNestedDataView` | Category buttons; new first, then title | Search; unread filter | `VirtualNestedListDataView.FilterItem` (private, wrappable), `FilterItems`; expand-all while searching | Medium (Find-EX) |
 | 10 | Shards | `ShardsMenuGameController` → `ShardsNestedListDataView` | None; new first, then time | Search; title sort; unread filter | As #9 | Medium (Find-EX) |
 | 11 | Messages | `MessengerGameController` → `SimpleMessengerContactDataView` | None; quest, unread, time | Search contact; name sort; unread/quest filter | base `FilterItem`, `SortItem`; `OnInitialize` | Medium |
-| 12 | Vehicle call list | `VehiclesManagerPopupGameController` → `VehiclesManagerDataView` | Favourites first, name | Search (name, manufacturer), sort (name, manufacturer, type), type filter (0.4.3) | view swapped for a subclass in `SetupVirtualList`; popup `OnAction`; a search key + Codeware raw key event, because the input runs in a **gameplay popup** (0.4.3) | High (FindMyRide) |
+| 12 | Vehicle call list (**removed in 0.4.6**, issue #24) | `VehiclesManagerPopupGameController` → `VehiclesManagerDataView` | Favourites first, name | 0.4.3 only: search (name, manufacturer), sort (name, manufacturer, type), type filter | view swapped for a subclass in `SetupVirtualList`; popup `OnAction`; a search key + Codeware raw key event, because the input runs in a **gameplay popup** (0.4.3) | High (FindMyRide) |
 | 13 | Phone contacts, radio stations | `PhoneDialerLogicController`, `VehicleRadioPopupGameController` | Contacts: time/name | Low value (short lists) | `DialerContactDataView`, `RadioStationsDataView` | Not planned |
 | 14 | Gallery (Smart Frame) | `GalleryMenuGameController` (own sort) | Filters | Covered by Gallery Custom Filters | - | Not planned |
 
@@ -1025,3 +1027,101 @@ Debug log on. Have at least one bike, one armed car and several cars of the same
    Vehicle call list off: vanilla popup, no line.
 10. Without Input Loader (or with the action unbound): Insert still starts typing (raw key path).
 11. No freeze opening or closing the popup; no new errors in the redscript log.
+
+## Implementation notes (0.4.6, 2026-12-14)
+
+Owner reports from the game on 0.4.5 (issues #41 - #47). Research in the decompiled 2.51 scripts and the Codeware
+1.22.0 sources. Compiles with 0 SSF errors on redscript 0.5.32 and 1.0.5; nothing of it has been seen in the game.
+
+### Ctrl+F over a hovered item (issue #42)
+
+- **Cause (from the scripts; the routing itself is native):** an item tile uses an item on the *release* of F
+  (`InventoryItemDisplayController.OnDisplayClicked` on `OnRelease` queues an `ItemDisplayClickEvent` with `use_item`;
+  `BackpackMainGameController.OnItemDisplayClick` eats food). 0.4.4 counted Ctrl+F as typing only until the box had
+  the focus (first 0.06 s check). With nothing selected in the grid, the key release still reaches the hovered tile
+  (after a click in the grid it goes to the focused widget, so the box), so the queued use came after the guard had
+  ended, used the item and took the focus away.
+- **Fix:** a *focus key window* (`SSFFocusWindow`, pure, mirrored in the tests): from the press until
+  `AfterRelease` (2) ticks of 0.06 s after the key's release, at most `MaxTicks` (34, about 2 s) without a release.
+  While it is open SSF counts as capturing (every guard swallows), and each tick requests the focus again if it was
+  lost. The release is seen in Codeware's raw `Input/Key` event and in the menu's `OnPostOnRelease`. Ctrl and the
+  focus key are read from the raw event as well (`KeyInputEvent.IsControlDown`), so they do not depend on which
+  widget has the focus or the hover; both press paths are idempotent (`!m_focusPending`). On top of that,
+  `SSFService.SwallowItemAction` and `SwallowPointer` drop every event of the `SSFFocusSearch` action while it is
+  armed (Ctrl held, or the key alone when Ctrl is not needed), whatever the window says. Stash, vendors, crafting,
+  item chooser, cyberware and wardrobe use the same guards.
+
+### Vehicle call list removed (issue #24)
+
+`Vehicles.reds`, `SSFViewKind.Vehicles`, `SSFVehicleSortMode`, the three settings, the `SSFVehicleSearch` action in
+`ssf.xml` (the `UINotifications` context is no longer touched), the FindMyRide detection and `tests/test_vehicles.py`
+are removed. The 0.4.3 notes above stay as research.
+
+### Full search box and Ctrl+A (issue #46)
+
+Codeware's `TextInput.ProcessInputEvent` returns on `m_text.IsFull()` before it would replace the selection, and its
+paste deletes the selection before `InsertTextAt` refuses a text that does not fit. `SSFSearchInput` overrides
+`ProcessInputEvent`: a character with a full box and a selection removes the selection first (then Codeware inserts as
+usual); a paste longer than the room (`SSFTextRoom.Room`: max - (length - selected)) is cut to the room and inserted
+with Codeware's own steps. Needs `import Codeware.UI.TextInput.*` (`TextFlow`, `Selection`, `Caret`, `TextMeasurer`).
+
+### Journal box under the [D] hint (issue #43)
+
+`SSFJournalTabsRight` (0.4.4) ran in `questLogGameController.OnInitialize`, before layout, and took each part's own
+design width and its own scale (`SSFLayout.Offset` derives the scale from the first widget); the fit-to-content [D]
+hint was dropped or misplaced. Now: `SSFLayout.ScaleOf` (from the fixed 1550-wide `questLisScrollArea`) and
+`SSFLayout.Span` (arranged position and arranged width, one scale) measure the row; `SSFJournalTabGap` measures the
+game's gap between two type buttons. The toolbar re-measures on every count poll (`RefitOverlay`, 0.25 s): its own
+right edge stays, the width becomes `right - tabsRight - gap` (`OverlayFitWidth`, 300 - 1600 or no change), and the
+box fills that room. Follows layout, icon loads and keyboard / pad switches.
+
+### Tooltip text search (issues #41, #45)
+
+Where the item tooltip's lines come from (`ItemTooltipCommonController` / `NewItemTooltipCommonController` on a
+`UIInventoryItemTooltipWrapper`):
+
+| Line | Source | SSF |
+| --- | --- | --- |
+| Type ("Consumable") | `ItemTooltipHeaderController.NEW_Update`: `UIItemsHelper.GetItemTypeKey(itemData, area, tweakID, itemType, evolution)` (cyberware areas -> "UI-Inventory-Tooltips-CyberwareDescription", `Con_Edible` -> "Gameplay-Items-Item Type-Con_Edible", weapons with an evolution -> "UI-WeaponItemType-<type>_<Power/Smart/Tech>"); melee cyberware adds `GetMellewareSecondaryTypeText` | `SSFRowBuilder.TooltipType`, part of the default type text |
+| Effect lines (consumables, cyberware, mods) | `UIInventoryItemModsManager.FetchModsDataPackages`: the record's `OnEquip`, then `OnAttach` packages whose `UIData().LocalizedDescription()` is set; text = that loc key with ink params from `UILocalizationDataPackage.FromLogicUIDataPackage(uiData, itemData)` | `SSFTooltipText.Packages` |
+| Installed mods, iconic mod (yellow text) | `UIInventoryItemModsManager.GetAttachements` / `FillSpecialAbilities`: each part's `OnAttach` and `OnEquip` UI data, params from the part (`InnerItemData`); dedicated slot = the iconic mod (`ItemTooltipDetailsModule` "dedicated mods") | `SSFTooltipText.Parts` (`gameItemData.GetItemParts`, skips `DummyPart`) |
+| Stat lines | `ItemTooltipDetailsModule.NEW_UpdateStats`: `UIInventoryItemStatsManager` secondary stats of `UIMaps.<ItemType>` (not clothing armor, grenades, attribute stats; `ModifierPower` separate) with `gameItemData.GetStatValueByType`; formatted by `ItemTooltipStatController.SetData` (`BaseStats.<stat>` flags: decimals, %, +, multiply by 100, round, seconds, damage range 0.9-1.1) | `SSFTooltipText.Stats` / `SSFTipFormat.StatValue` |
+| White gameplay text (weapons) | `WeaponItem_Record.GameplayDescription` | `SSFTextRows.Gameplay` (0.4.4) |
+
+- **Placeholders:** the ink text fills `{float_N}`, `{int_N}`, `{name_N}` (localized), `{stat_N}` from the package's
+  `floatValues` / `intValues` / `nameValues` / `statValues` (`UILocalizationDataPackage.InvalidateTextParams`).
+  `SSFTooltipText.Format` does the same in script (format after a comma ignored, unknown placeholders dropped, at
+  most 16); numbers as `NoTrailZeros(FloatToStringPrec(v, 2))` **[unverified that the ink output has the same
+  decimals]**.
+- **Cache:** `SSFTooltipText.Of` keys by `ItemID.GetCombinedHash` (instance values) or the record's TweakDBID
+  (recipes without an item), with a stamp of quality, plus and part count; kept in `SSFService` (`inkHashMap`, at most
+  8192, cleared when a menu closes). Stat properties and stat maps are cached per stat / item type for the game run.
+  The row caches keep the lower-cased result, so typing never rebuilds anything; the first search after a menu opens
+  builds it once per row.
+- **Upgrades (#45):** the yellow text of iconic weapons is the dedicated mod's effect line, not
+  `GameplayDescription`, so 0.4.4 missed it. Recipe and upgrade rows now also rebuild when "Search descriptions too"
+  differs from the value their cached text was built with (`ssf_withDescription`).
+- **Signed numbers:** `SSFQuery.Tokenize` keeps a minus before a digit or `.` (`-50%`) as part of the token.
+- Where "30 sec Duration" comes from exactly (a package line or a stat line) is **[unverified]**; both are covered.
+
+### Not done
+
+Issue #47 (crafting: after a craft, holding another recipe sometimes shows no components panel or craft bar):
+`SSFSyncToggle` runs only after a search text change, so without a search it is not involved; needs the owner's
+check with SSF off first.
+
+### In-game test plan (0.4.6)
+
+Debug log on.
+
+1. Backpack: click empty space beside the grid, hover a food item, press Ctrl+F (short and long press): the box
+   gets the focus, nothing is eaten. Repeat after clicking an item in the grid. F alone still uses the item.
+   Same in the stash, at a vendor (both panes) and on the crafting screen (hover a recipe).
+2. Type until the box is full, Ctrl+A, type a letter: the text is replaced. Paste a long text over a selection: it
+   is cut to fit.
+3. Journal: the search box starts after the [D] hint with a gap like the one between the type buttons; its right
+   end stays at the scroll bar. Switch to a controller and back: the box follows the hint. Check at 16:9 and 21:9.
+4. "Search descriptions too" on, reopen the backpack: `accuracy`, `-50%`, `duration`, `consumable` find
+   Champaradise; a weapon is found by a word of a stat line and of an installed mod; an iconic weapon by its yellow
+   text, also in Upgrades and in the item chooser. Typing stays smooth with a large stash.
+5. Mod Settings: no "Vehicle call list" entries; holding V opens the vanilla vehicle list.

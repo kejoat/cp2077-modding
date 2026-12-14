@@ -44,13 +44,24 @@ def block_after(text: str, start: int) -> tuple[int, int]:
     """(open, close) index of the brace block that starts at the first '{' at or after start."""
     open_i = text.index("{", start)
     depth = 0
-    for i in range(open_i, len(text)):
-        if text[i] == "{":
+    in_string = False
+    i = open_i
+    while i < len(text):
+        ch = text[i]
+        if in_string:
+            if ch == "\\":
+                i += 1  # skip the escaped character
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True  # braces inside string literals (SSFTooltipText.Format) do not count
+        elif ch == "{":
             depth += 1
-        elif text[i] == "}":
+        elif ch == "}":
             depth -= 1
             if depth == 0:
                 return open_i, i
+        i += 1
     raise AssertionError("unbalanced braces")
 
 
@@ -424,8 +435,8 @@ class SettingsWriteTests(unittest.TestCase):
 class TimerTests(unittest.TestCase):
     CONSTANTS = {"SSFToolbar.CountPoll()": ("Toolbar.reds", "CountPoll"),
                  "SSFService.PersistDelay()": ("Service.reds", "PersistDelay"),
-                 # 0.4.3: the vehicle list's end-of-typing tick (bounded, test_vehicles.py)
-                 "SSFVehicleSearch.EndTick()": ("Vehicles.reds", "EndTick")}
+                 # 0.4.6: the focus key window tick (bounded by SSFFocusWindow.MaxTicks, test_ssf.py)
+                 "SSFFocusWindow.Tick()": ("Types.reds", "Tick")}
 
     def constant(self, expr: str) -> float:
         file, name = self.CONSTANTS[expr]

@@ -15,7 +15,7 @@
   - r6/scripts/SSF/Query.reds   (time sort key, wardrobe mapping, messages sort list and labels; 0.4.0)
   - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
   - r6/scripts/SSF/Types.reds   (SSFRowMath: the toolbar row on top of a list; 0.4.1)
-  - r6/scripts/SSF/Vehicles.reds (vehicle call list: sort, type filter, key codes, status line; 0.4.3)
+  - r6/scripts/SSF/Types.reds   (SSFFocusWindow: the focus key window; 0.4.6)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -173,7 +173,8 @@ def tokenize(s: str) -> tuple[list[str], list[str]]:
         negate = False
         if c == b"-" and i + 1 < n:
             nxt = b[i + 1:i + 2]
-            if nxt not in (b" ", b"\t"):
+            # 0.4.6 (issue #41): "-50%" is a signed number, not an exclusion
+            if nxt not in (b" ", b"\t") and nxt not in b"0123456789.":
                 negate = True
                 i += 1
                 c = nxt
@@ -517,7 +518,7 @@ PANES = ["backpack", "vendor_player", "vendor_stock", "stash_player", "stash_sto
 MEMORY_PANES = 5  # the item lists (SSFPanes.Count); the cyberware chooser has memory too
 # SSFViewKind order and the view of each pane (SSFPanes.Kind)
 VIEWS = ["Backpack", "Vendor", "Stash", "Crafting", "Quests", "Codex", "Shards", "Cyberware", "ItemChooser",
-         "Wardrobe", "Messages", "Vehicles"]  # Vehicles (0.4.3) has no pane
+         "Wardrobe", "Messages"]  # 11 Vehicles (0.4.3) was removed in 0.4.6 (issue #24)
 PANE_VIEW = ["Backpack", "Vendor", "Vendor", "Stash", "Stash", "Crafting", "Crafting", "Quests", "Codex", "Shards",
              "Cyberware", "ItemChooser", "Wardrobe", "Messages"]
 OWN_SORT_PANES = ("cyberware", "messages")
@@ -772,196 +773,222 @@ def message_bits(unread: bool, quest: bool) -> int:
     return bits
 
 
-# ---------------------------------------------------------------- 0.4.3: vehicle call list
+# ---------------------------------------------------------------- focus key window (0.4.6, issue #42)
 
-VEHICLE_SORT_COUNT = 5
-VEHICLE_SORT_LABELS = ["Default order", "Name A-Z", "Name Z-A", "Manufacturer", "Type"]
-VEHICLE_TYPE_COUNT = 4
-VEHICLE_TYPE_LABELS = ["All types", "Cars", "Bikes", "Armed"]
-VEHICLE_MAX_TEXT = 40
-KEY_BACKSPACE, KEY_TAB, KEY_ENTER, KEY_ESCAPE = 8, 9, 13, 27
-KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_DELETE = 37, 38, 39, 40, 46
+FOCUS_TICK = 0.06
+FOCUS_AFTER_RELEASE = 2
+FOCUS_MAX_TICKS = 34
 
 
-@dataclass
-class VehicleRow:
-    name: str = ""
-    maker: str = ""
-    is_bike: bool = False
-    is_armed: bool = False
-    uid: int = 0
-
-    @property
-    def search(self) -> str:
-        return self.name + "\n" + self.maker
+def focus_window_done(released: bool, after_release: int, ticks: int) -> bool:
+    """SSFFocusWindow.Done."""
+    return (released and after_release >= FOCUS_AFTER_RELEASE) or ticks >= FOCUS_MAX_TICKS
 
 
-def vehicle_sort_clamp(mode: int) -> int:
-    return mode if 0 <= mode < VEHICLE_SORT_COUNT else 0
+def focus_armed(needs_ctrl: bool, ctrl_down: bool) -> bool:
+    """SSFFocusWindow.Armed."""
+    return (not needs_ctrl) or ctrl_down
 
 
-def vehicle_sort_next(mode: int, back: bool) -> int:
-    m = vehicle_sort_clamp(mode)
-    return (m + VEHICLE_SORT_COUNT - 1) % VEHICLE_SORT_COUNT if back else (m + 1) % VEHICLE_SORT_COUNT
+class FocusWindow:
+    """Model of SSFToolbar.Focus / OnFocusCheck / OnFocusKeyReleased (the focus key window)."""
+
+    def __init__(self) -> None:
+        self.pending = False
+        self.released = False
+        self.after_release = 0
+        self.ticks = 0
+        self.focused = False
+        self.requests = 0
+
+    def press(self) -> None:
+        if self.pending:
+            return
+        self.pending = True
+        self.released = False
+        self.after_release = 0
+        self.ticks = 0
+        self.request()
+
+    def request(self) -> None:
+        self.requests += 1
+        self.focused = True
+
+    def release(self) -> None:
+        if self.pending:
+            self.released = True
+
+    def tick(self) -> None:
+        if not self.pending:
+            return
+        self.ticks += 1
+        if self.released:
+            self.after_release += 1
+        if not self.focused:
+            self.request()
+        if focus_window_done(self.released, self.after_release, self.ticks):
+            self.pending = False
 
 
-def vehicle_sort_label(mode: int) -> str:
-    return VEHICLE_SORT_LABELS[mode] if 0 < mode < VEHICLE_SORT_COUNT else VEHICLE_SORT_LABELS[0]
+# ---------------------------------------------------------------- search box room (0.4.6, issue #46)
+
+def text_room(max_length: int, length: int, selected: int) -> int:
+    """SSFTextRoom.Room: the selection is replaced, so it counts as free."""
+    return max(0, max_length - (length - max(0, min(selected, length))))
 
 
-def vehicle_type_order(is_bike: bool, is_armed: bool) -> int:
-    return 2 if is_bike else (1 if is_armed else 0)
+class TextBox:
+    """Model of SSFSearchInput.ProcessInputEvent on top of Codeware's TextInput (characters and paste)."""
+
+    def __init__(self, max_length: int) -> None:
+        self.max = max_length
+        self.text = ""
+        self.caret = 0
+        self.sel: tuple[int, int] | None = None
+
+    def select_all(self) -> None:
+        self.sel = (0, len(self.text))
+        self.caret = 0
+
+    def _delete_selection(self) -> None:
+        a, b = self.sel
+        self.text = self.text[:a] + self.text[b:]
+        self.caret = a
+        self.sel = None
+
+    def type(self, ch: str, fixed: bool = True) -> None:
+        if fixed and len(self.text) == self.max and self.sel and self.sel[0] != self.sel[1]:
+            self._delete_selection()
+        if len(self.text) == self.max:  # Codeware: IsFull -> nothing
+            return
+        if self.sel and self.sel[0] != self.sel[1]:
+            self._delete_selection()
+        self.text = self.text[:self.caret] + ch + self.text[self.caret:]
+        self.caret += 1
+        self.sel = None
+
+    def paste(self, clip: str, fixed: bool = True) -> None:
+        selected = (self.sel[1] - self.sel[0]) if self.sel else 0
+        room = text_room(self.max, len(self.text), selected)
+        if fixed and len(clip) > room and room > 0:
+            clip = clip[:room]
+        if self.sel and self.sel[0] != self.sel[1]:
+            self._delete_selection()
+        if len(self.text) + len(clip) > self.max:  # Codeware: InsertTextAt refuses
+            return
+        self.text = self.text[:self.caret] + clip + self.text[self.caret:]
+        self.caret += len(clip)
 
 
-def vehicle_compare(a: VehicleRow, b: VehicleRow, mode: int) -> int:
-    c = 0
-    if mode == 2:
-        c = cmp_s(b.name, a.name)
-    elif mode == 3:
-        c = cmp_s(a.maker, b.maker)
-    elif mode == 4:
-        c = _cmp(vehicle_type_order(a.is_bike, a.is_armed), vehicle_type_order(b.is_bike, b.is_armed))
-        if c == 0:
-            c = cmp_s(a.maker, b.maker)
-    if c != 0:
-        return c
-    c = cmp_s(a.name, b.name)
-    if c != 0:
-        return c
-    return _cmp(a.uid, b.uid)
+# ---------------------------------------------------------------- journal overlay fit (0.4.6, issue #43)
+
+def tab_gap(measured: float) -> float:
+    """SSFToolbar.TabGap."""
+    return measured if 0.0 <= measured <= 100.0 else 24.0
 
 
-def vehicle_type_next(f: int, back: bool) -> int:
-    if f < 0 or f >= VEHICLE_TYPE_COUNT:
-        f = 0
-    return (f + VEHICLE_TYPE_COUNT - 1) % VEHICLE_TYPE_COUNT if back else (f + 1) % VEHICLE_TYPE_COUNT
+def overlay_fit_width(toolbar_right: float, tabs_right: float, gap: float, fallback: float) -> float:
+    """SSFToolbar.OverlayFitWidth."""
+    room = toolbar_right - tabs_right - tab_gap(gap)
+    if tabs_right <= 0.0 or toolbar_right <= tabs_right or room < 300.0 or room > 1600.0:
+        return fallback
+    return room
 
 
-def vehicle_type_pass(f: int, is_bike: bool, is_armed: bool) -> bool:
-    if f == 1:
-        return not is_bike
-    if f == 2:
-        return is_bike
-    if f == 3:
-        return is_armed
-    return True
+# ---------------------------------------------------------------- tooltip meta text (0.4.6, issues #41 / #45)
 
-
-def vehicle_type_label(f: int) -> str:
-    return VEHICLE_TYPE_LABELS[f] if 0 < f < VEHICLE_TYPE_COUNT else VEHICLE_TYPE_LABELS[0]
-
-
-def vehicle_char(key: int) -> str:
-    if 65 <= key <= 90:
-        return chr(key + 32)
-    if 48 <= key <= 57:
-        return str(key - 48)
-    if 96 <= key <= 105:
-        return str(key - 96)
-    if key == 32:
-        return " "
-    if key in (189, 109):
-        return "-"
-    return ""
-
-
-def vehicle_edit(text: str, key: int) -> str:
-    if key == KEY_BACKSPACE:
-        return text[:-1] if text else text
-    if key == KEY_DELETE:
-        return ""
-    c = vehicle_char(key)
-    if not c or len(text) >= VEHICLE_MAX_TEXT:
-        return text
-    return text + c
-
-
-def vehicle_key_label(enum_name: str) -> str:
-    s = enum_name
-    if s.startswith("IK_"):
-        s = s[3:]
-    if s.startswith("NumPad"):
-        s = "Num" + s[6:]
-    return s.upper() if s else "?"
-
-
-def vehicle_line(typing: bool, text: str, sort: int, filt: int, shown: int, total: int, key: str) -> str:
-    if typing:
-        s = "Search: " + text + "_"
-    elif text:
-        s = "[" + key + "] Search: " + text
-    else:
-        s = "[" + key + "] Search"
-    if typing or sort != 0:
-        s += "  |  " + vehicle_sort_label(sort) + (" [Tab]" if typing else "")
-    if typing or filt != 0:
-        s += "  |  " + vehicle_type_label(filt) + (" [Left/Right]" if typing else "")
-    if typing or text or filt != 0:
-        s += "  |  " + str(shown) + " / " + str(total)
+def no_trail_zeros(s: str) -> str:
+    """The game's NoTrailZeros (assumed: drop trailing zeros after the point, then the point)."""
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
     return s
 
 
-def vehicle_accept(q: Query, type_filter: int, row: VehicleRow) -> bool:
-    """SSFVehicleQuery.Accept."""
-    return vehicle_type_pass(type_filter, row.is_bike, row.is_armed) and q.match_text(row.search)
+def prec(v: float, decimals: int) -> str:
+    """FloatToStringPrec."""
+    return f"{v:.{max(decimals, 0)}f}"
 
 
-class VehicleSearchModel:
-    """SSFVehicleSearch's input state machine (OnPopupAction, OnKeyInput, OnEndTick).
+def tip_number(v: float) -> str:
+    """SSFTipFormat.Number."""
+    if v != v:
+        return "0"
+    return no_trail_zeros(prec(v, 2))
 
-    state 0 idle, 1 typing, 2 ending. Returns of popup(): True = the popup action is swallowed."""
 
-    END_MAX_TICKS = 20
+def tip_kind(key: str) -> str:
+    return key.split("_", 1)[0] if "_" in key else ""
 
-    def __init__(self, search_key: int, empty=lambda: False):
-        self.state = 0
-        self.text = ""
-        self.end_key = 0
-        self.end_released = False
-        self.end_grace = False
-        self.end_ticks = 0
-        self.search_key = search_key
-        self.empty = empty
 
-    def popup(self, name: str, pressed: bool) -> bool:
-        if name == "SSFVehicleSearch":
-            if self.state == 0 and pressed:
-                self.state = 1
-            return True
-        if self.state != 0:
-            return True
-        return self.empty() and name in ("proceed", "touch_popup", "secondaryAction")
+def tip_index(key: str) -> int:
+    if "_" not in key:
+        return -1
+    try:
+        return int(key.split("_", 1)[1])
+    except ValueError:
+        return -1
 
-    def key(self, code: int, press: bool) -> None:
-        if self.state == 0:
-            if press and code == self.search_key:
-                self.state = 1
-            return
-        if self.state == 2:
-            if not press and code == self.end_key:
-                self.end_released = True
-            return
-        if not press:
-            return
-        if code in (KEY_ENTER, KEY_ESCAPE):
-            self.state, self.end_key = 2, code
-            self.end_released = self.end_grace = False
-            self.end_ticks = 0
-            if code == KEY_ESCAPE:
-                self.text = ""
-            return
-        if code in (KEY_UP, KEY_DOWN, KEY_TAB, KEY_LEFT, KEY_RIGHT):
-            return
-        self.text = vehicle_edit(self.text, code)
 
-    def tick(self) -> None:
-        if self.state != 2:
-            return
-        self.end_ticks += 1
-        if self.end_released:
-            if self.end_grace:
-                self.state = 0
-                return
-            self.end_grace = True
-        if self.end_ticks >= self.END_MAX_TICKS:
-            self.state = 0
+def tip_param(inner: str, floats=(), ints=(), names=(), stats=(), stat_names=()) -> str:
+    """SSFTooltipText.Param (names already localized here)."""
+    key = inner.split(",", 1)[0] if "," in inner else inner
+    kind, index = tip_kind(key), tip_index(key)
+    if index < 0:
+        return ""
+    if kind == "float":
+        return tip_number(floats[index]) if index < len(floats) else ""
+    if kind == "int":
+        return str(ints[index]) if index < len(ints) else ""
+    if kind == "name":
+        return names[index] if index < len(names) else ""
+    if kind == "stat":
+        if index < len(stats):
+            return tip_number(stats[index])
+        if len(stats) == 0 and index < len(stat_names):
+            return stat_names[index]
+    return ""
+
+
+def tip_format(template: str, max_placeholders: int = 16, **values) -> str:
+    """SSFTooltipText.Format."""
+    if "{" not in template:
+        return template
+    out, rest, guard = "", template, 0
+    while guard < max_placeholders:
+        guard += 1
+        if "{" not in rest:
+            break
+        before, after = rest.split("{", 1)
+        out += before
+        if "}" not in after:
+            out += "{"
+            rest = after
+            break
+        inner, rest = after.split("}", 1)
+        out += tip_param(inner, **values)
+    return out + rest
+
+
+def is_empty_stat(value: float, round_value: bool) -> bool:
+    if round_value:
+        return round(abs(value)) <= 0
+    return abs(value) <= 0.001
+
+
+def stat_value(value: float, by100: bool, flip_negative: bool, round_value: bool, plus: bool, percent: bool,
+               decimals: int, is_damage: bool) -> str:
+    """SSFTipFormat.StatValue (ItemTooltipStatController.SetData)."""
+    current = value * 100.0 if by100 else value
+    if flip_negative:
+        current = abs(current)
+    shown = abs(current) if plus else current
+    text = ""
+    if abs(current) >= 0.001:
+        text = str(round(shown)) if round_value else no_trail_zeros(prec(shown, decimals))
+    if is_damage:
+        text = prec(current * 0.9, 0) + "-" + prec(current * 1.1, 0)
+    out = ("-" if current < 0.0 else "+") if plus else ""
+    out += text
+    if percent:
+        out += "%"
+    return out

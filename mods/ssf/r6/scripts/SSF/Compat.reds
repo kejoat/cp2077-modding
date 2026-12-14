@@ -32,22 +32,9 @@ public func SSFFindExDetected() -> Bool {
   return false;
 }
 
-// FindMyRide (vehicle call list, no licence file): only its public description
-// was consulted; the module name "FindMyRide" is [unverified], as for Clean
-// Inventory.
-@if(ModuleExists("FindMyRide"))
-public func SSFFindMyRideDetected() -> Bool {
-  return true;
-}
-
-@if(!ModuleExists("FindMyRide"))
-public func SSFFindMyRideDetected() -> Bool {
-  return false;
-}
-
 // The mod that a screen conflicts with: 1 = Clean Inventory (backpack, vendor,
 // stash, item chooser), 2 = Find-EX (crafting, journal quests, database,
-// shards), 3 = FindMyRide (vehicle call list), 0 = none. The cyberware chooser
+// shards), 0 = none. The cyberware chooser
 // has no detected conflict: Cyberware-EX and the project's Cyberpsycho mod
 // change other parts of that screen (README). Wardrobe and messages: no known
 // mod changes their lists.
@@ -58,8 +45,6 @@ public func SSFConflictOf(kind: SSFViewKind) -> Int32 {
     case SSFViewKind.Stash:
     case SSFViewKind.ItemChooser:
       return SSFCleanInventoryDetected() ? 1 : 0;
-    case SSFViewKind.Vehicles:
-      return SSFFindMyRideDetected() ? 3 : 0;
     case SSFViewKind.Cyberware:
     case SSFViewKind.Wardrobe:
     case SSFViewKind.Messages:

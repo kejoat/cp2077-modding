@@ -3,7 +3,7 @@
 <!-- Copyright (C) 2026 Johannes Skalla -->
 <!--
   SSF - Sort, Search and Filter: menu keys, loaded by Input Loader (the r6/input folder).
-  The first three actions are appended to the UIMenu context, so they exist only in menus.
+  The three actions are appended to the UIMenu context, so they exist only in menus.
   - SSFFocusSearch: puts the cursor into the search box. Default F, used together with Ctrl
     (Mod Settings: "Focus key needs Ctrl"). Rebind in Mod Settings (field ssfFocusKey,
     matched through overridableUI).
@@ -11,21 +11,13 @@
   - SSFFilterMenu: opens and closes the Filters panel on a gamepad (L3 / left stick click).
   Without Input Loader the search box still works by clicking it, and the Filters button by
   clicking it.
-  - SSFVehicleSearch (0.4.3): starts typing a search in the vehicle call list. Appended to
-    UINotifications, the context the popup's own actions (popup_moveUp, proceed, cancel) come
-    from; it is also included in the on-foot and menu UI contexts, where nothing listens for
-    it. Default Insert: bound nowhere in 2.51's inputUserMappings.xml and not used by the other
-    mods of this repository. Rebind in Mod Settings (field ssfVehicleSearchKey). SSF also reads
-    the key from Codeware's raw key event, so it works without Input Loader.
+  (0.4.6: the vehicle call list search and its SSFVehicleSearch action were removed, issue #24.)
 -->
 <bindings>
 	<context name="UIMenu" append="true">
 		<action name="SSFFocusSearch" map="SSFFocusSearch_Button" priority="-1" />
 		<action name="SSFModifier" map="SSFModifier_Button" priority="-1" />
 		<action name="SSFFilterMenu" map="SSFFilterMenu_Button" priority="-1" />
-	</context>
-	<context name="UINotifications" append="true">
-		<action name="SSFVehicleSearch" map="SSFVehicleSearch_Button" priority="-1" />
 	</context>
 	<mapping name="SSFFocusSearch_Button" type="Button">
 		<button id="IK_F" overridableUI="ssfFocusKey" />
@@ -37,9 +29,6 @@
 	<mapping name="SSFFilterMenu_Button" type="Button">
 		<button id="IK_Pad_LeftThumb" />
 	</mapping>
-	<mapping name="SSFVehicleSearch_Button" type="Button">
-		<button id="IK_Insert" overridableUI="ssfVehicleSearchKey" />
-	</mapping>
 	<acceptedEvents action="SSFFocusSearch">
 		<event name="BUTTON_PRESSED" />
 		<event name="BUTTON_RELEASED" />
@@ -49,10 +38,6 @@
 		<event name="BUTTON_RELEASED" />
 	</acceptedEvents>
 	<acceptedEvents action="SSFFilterMenu">
-		<event name="BUTTON_RELEASED" />
-	</acceptedEvents>
-	<acceptedEvents action="SSFVehicleSearch">
-		<event name="BUTTON_PRESSED" />
 		<event name="BUTTON_RELEASED" />
 	</acceptedEvents>
 </bindings>

@@ -70,22 +70,31 @@ public abstract class SSFTextRows {
     let withDescription: Bool = IsDefined(pane) && pane.searchDescriptions;
     let recipe: ref<RecipeData> = item as RecipeData;
     if IsDefined(recipe) {
-      if !recipe.ssf_ready {
+      // 0.4.6 (issue #45): rebuilt when the setting differs from the one the
+      // cached text was built with (recipe objects can outlive a menu)
+      if !recipe.ssf_ready || NotEquals(recipe.ssf_withDescription, withDescription) {
         let recipeText: String = withDescription
-          ? SSFTextRows.WithGameplay(SSFTextRows.Loc(recipe.description), SSFTextRows.Gameplay(recipe.id)) : "";
+          ? SSFRowBuilder.DescriptionText(SSFTextRows.Loc(recipe.description), recipe.id,
+              InventoryItemData.GetGameItemData(recipe.inventoryItem)) : "";
         recipe.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(recipe.label, recipe.id), recipeText, withDescription);
+        recipe.ssf_withDescription = withDescription;
         recipe.ssf_ready = true;
       }
       return recipe.ssf_search;
     }
     let upgrade: ref<ItemCraftingData> = item as ItemCraftingData;
     if IsDefined(upgrade) {
-      if !upgrade.ssf_ready {
+      if !upgrade.ssf_ready || NotEquals(upgrade.ssf_withDescription, withDescription) {
         let name: String = SSFTextRows.Loc(InventoryItemData.GetName(upgrade.inventoryItem));
         let record: wref<Item_Record> = RPGManager.GetItemRecord(InventoryItemData.GetID(upgrade.inventoryItem));
+        // 0.4.6 (issue #45): the yellow text of iconic weapons is their
+        // dedicated mod's effect line, which DescriptionText now covers
+        // (SSFTooltipText.Parts), together with the other tooltip lines
         let description: String = withDescription
-          ? SSFTextRows.WithGameplay(SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)), SSFTextRows.Gameplay(record)) : "";
+          ? SSFRowBuilder.DescriptionText(SSFTextRows.Loc(InventoryItemData.GetDescription(upgrade.inventoryItem)), record,
+              InventoryItemData.GetGameItemData(upgrade.inventoryItem)) : "";
         upgrade.ssf_search = SSFTextRows.Join(SSFRowBuilder.WithType(name, record), description, withDescription);
+        upgrade.ssf_withDescription = withDescription;
         upgrade.ssf_ready = true;
       }
       return upgrade.ssf_search;

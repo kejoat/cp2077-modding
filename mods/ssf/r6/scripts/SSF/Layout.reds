@@ -103,6 +103,54 @@ public abstract class SSFLayout {
     return Vector2(0.0, 0.0);
   }
 
+  // Scale of the arranged geometry against layout units, read from a large
+  // fixed-size widget (0.4.6, issue #43: a small or fit-to-content widget's
+  // own size gave a wrong scale). 0 if unknown (not laid out yet).
+  public static func ScaleOf(w: wref<inkWidget>) -> Float {
+    if !IsDefined(w) {
+      return 0.0;
+    }
+    let parent: wref<inkCompoundWidget> = w.GetParentWidget() as inkCompoundWidget;
+    if !IsDefined(parent) {
+      return 0.0;
+    }
+    let arranged: Vector2 = parent.GetChildSize(w);
+    return SSFDropdownMath.Scale(arranged.X, w.GetWidth());
+  }
+
+  // Left (X) and right (Y) edge of w in until's space, in layout units, from
+  // the arranged geometry (so fit-to-content widgets and late-loaded icons
+  // count with their real width). found = false before layout.
+  public static func Span(w: wref<inkWidget>, until: wref<inkWidget>, scale: Float, out found: Bool) -> Vector2 {
+    found = false;
+    if scale <= 0.0 || !IsDefined(w) {
+      return Vector2(0.0, 0.0);
+    }
+    let first: wref<inkCompoundWidget> = w.GetParentWidget() as inkCompoundWidget;
+    if !IsDefined(first) {
+      return Vector2(0.0, 0.0);
+    }
+    let size: Vector2 = first.GetChildSize(w);
+    let x: Float = 0.0;
+    let current: wref<inkWidget> = w;
+    let steps: Int32 = 0;
+    while steps < SSFLayout.MaxDepth() {
+      steps += 1;
+      if current == until {
+        found = size.X > 0.0;
+        return Vector2(x / scale, (x + size.X) / scale);
+      }
+      let parent: wref<inkCompoundWidget> = current.GetParentWidget() as inkCompoundWidget;
+      if !IsDefined(parent) {
+        return Vector2(0.0, 0.0);
+      }
+      let p: Vector2 = parent.GetChildPosition(current);
+      x += p.X;
+      current = parent;
+    }
+    return Vector2(0.0, 0.0);
+  }
+
   // The outermost ancestor (the menu's root canvas).
   public static func Top(w: wref<inkWidget>) -> wref<inkWidget> {
     let current: wref<inkWidget> = w;

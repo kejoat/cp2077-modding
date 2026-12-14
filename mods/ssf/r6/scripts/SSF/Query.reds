@@ -56,6 +56,11 @@ public class SSFQuery {
     this.sortId = SSFSortIds.IsSsf(id) ? id : 0;
   }
 
+  // A digit or a decimal point: after a "-" it makes a signed number.
+  public static func IsNumberStart(c: String) -> Bool {
+    return StrLen(c) == 1 && StrContains("0123456789.", c);
+  }
+
   // Every pass of every loop moves i forward; `steps` is a hard bound on top
   // of that (loop audit, issue #20), so a mistake here cannot hang the game.
   public static func Tokenize(s: String, out inc: array<String>, out exc: array<String>) {
@@ -71,7 +76,9 @@ public class SSFQuery {
         let negate: Bool = false;
         if Equals(c, "-") && i + 1 < n {
           let next: String = StrMid(s, i + 1, 1);
-          if NotEquals(next, " ") && NotEquals(next, "\t") {
+          // 0.4.6 (issue #41): "-50%" is a number with its sign (tooltip
+          // values), not "exclude 50%"
+          if NotEquals(next, " ") && NotEquals(next, "\t") && !SSFQuery.IsNumberStart(next) {
             negate = true;
             i += 1;
             c = next;

@@ -96,12 +96,14 @@ public class SSFService extends ScriptableService {
   private let m_defaults: ref<SSFSettings>;
   private let m_note: ref<SSFConflictNote>;
   private let m_findExNote: ref<SSFFindExNote>;
-  private let m_findMyRideNote: ref<SSFFindMyRideNote>;
-  // The vehicle list's last sort (0.4.3): this game run only, never written.
-  private let m_vehicleSort: Int32;
-  private let m_vehicleSortSet: Bool;
-  private let m_loggedFindMyRide: Bool;
   private let m_sorts: array<Int32>;
+  // Tooltip meta text per item (SSFTooltipText, 0.4.6): cleared when a menu
+  // closes. Stat properties and stat maps per stat / item type: TweakDB
+  // data, kept for the game run.
+  private let m_tips: ref<inkHashMap>;
+  private let m_tipCount: Int32;
+  private let m_statProps: ref<inkHashMap>;
+  private let m_statMaps: ref<inkHashMap>;
   private let m_masks: array<Int32>;
   private let m_memoryDirty: Bool;
   private let m_persistPending: Bool;
@@ -123,7 +125,7 @@ public class SSFService extends ScriptableService {
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
 
-  public static func Version() -> String = "0.4.5";
+  public static func Version() -> String = "0.4.6";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -143,9 +145,6 @@ public class SSFService extends ScriptableService {
     }
     if IsDefined(this.m_findExNote) {
       SSFUnregisterSettings(this.m_findExNote);
-    }
-    if IsDefined(this.m_findMyRideNote) {
-      SSFUnregisterSettings(this.m_findMyRideNote);
     }
   }
 
@@ -198,14 +197,9 @@ public class SSFService extends ScriptableService {
         this.m_findExNote = new SSFFindExNote();
         SSFRegisterSettings(this.m_findExNote);
       }
-      if SSFFindMyRideDetected() {
-        this.m_findMyRideNote = new SSFFindMyRideNote();
-        SSFRegisterSettings(this.m_findMyRideNote);
-      }
       SSFDebug("loaded v" + SSFService.Version() + ", settings ready: enabled " + BoolToString(this.m_settings.enabled)
         + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : "")
-        + (SSFFindExDetected() ? ", Find-EX detected" : "")
-        + (SSFFindMyRideDetected() ? ", FindMyRide detected" : ""));
+        + (SSFFindExDetected() ? ", Find-EX detected" : ""));
     }
     return this.m_settings;
   }
@@ -247,30 +241,9 @@ public class SSFService extends ScriptableService {
         SSFLog("Find-EX detected: SSF steps aside in crafting, the journal, the database and shards");
         this.m_loggedFindEx = true;
       }
-      if conflict == 3 && !this.m_loggedFindMyRide {
-        SSFLog("FindMyRide detected: SSF steps aside in the vehicle call list");
-        this.m_loggedFindMyRide = true;
-      }
       return false;
     }
     return true;
-  }
-
-  // ------------------------------------------------------------ vehicle list
-
-  // The sort the vehicle list opens with: the last one chosen with Tab in
-  // this game run (with "Remember sort"), else the Mod Settings default.
-  public func VehicleSort() -> Int32 {
-    let s: ref<SSFSettings> = this.GetSettings();
-    if this.m_vehicleSortSet && s.rememberSort {
-      return this.m_vehicleSort;
-    }
-    return SSFVehicleSort.Clamp(EnumInt(s.vehicleSort));
-  }
-
-  public func RememberVehicleSort(mode: Int32) {
-    this.m_vehicleSort = SSFVehicleSort.Clamp(mode);
-    this.m_vehicleSortSet = true;
   }
 
   // ------------------------------------------------------------ memory
@@ -416,7 +389,66 @@ public class SSFService extends ScriptableService {
     // Only a closing menu saves (a rebuild while open does not).
     if !removeWidgets {
       this.RequestPersist();
+      this.ClearTips();
     }
+  }
+
+  // ------------------------------------------------------------ tooltip text cache
+
+  // At most this many items are kept; then the cache starts over.
+  public static func MaxTips() -> Int32 = 8192;
+
+  public func GetTip(key: Uint64) -> ref<SSFTipEntry> {
+    if !IsDefined(this.m_tips) {
+      return null;
+    }
+    return this.m_tips.Get(key) as SSFTipEntry;
+  }
+
+  public func PutTip(key: Uint64, entry: ref<SSFTipEntry>) {
+    if !IsDefined(this.m_tips) || this.m_tipCount >= SSFService.MaxTips() {
+      this.m_tips = new inkHashMap();
+      this.m_tipCount = 0;
+    }
+    if this.m_tips.KeyExist(key) {
+      this.m_tips.Set(key, entry);
+    } else {
+      this.m_tips.Insert(key, entry);
+      this.m_tipCount += 1;
+    }
+  }
+
+  public func ClearTips() {
+    this.m_tips = null;
+    this.m_tipCount = 0;
+  }
+
+  public func GetStatProperties(statType: gamedataStatType) -> ref<UIItemStatProperties> {
+    if !IsDefined(this.m_statProps) {
+      this.m_statProps = new inkHashMap();
+    }
+    let key: Uint64 = Cast<Uint64>(EnumInt(statType));
+    let props: ref<UIItemStatProperties> = this.m_statProps.Get(key) as UIItemStatProperties;
+    if !IsDefined(props) {
+      props = UIInventoryItemsManager.GetUIStatProperties(statType);
+      this.m_statProps.Insert(key, props);
+    }
+    return props;
+  }
+
+  public func GetStatsMap(itemType: gamedataItemType) -> wref<UIStatsMap_Record> {
+    if !IsDefined(this.m_statMaps) {
+      this.m_statMaps = new inkHashMap();
+    }
+    let key: Uint64 = Cast<Uint64>(EnumInt(itemType));
+    let map: wref<UIStatsMap_Record> = this.m_statMaps.Get(key) as UIStatsMap_Record;
+    if !IsDefined(map) {
+      map = UIInventoryItemsManager.GetUIStatsMap(itemType);
+      if IsDefined(map) {
+        this.m_statMaps.Insert(key, map);
+      }
+    }
+    return map;
   }
 
   public func SetTyping(t: ref<SSFToolbar>, on: Bool) {
@@ -474,6 +506,14 @@ public class SSFService extends ScriptableService {
     return this.m_ctrlDown;
   }
 
+  // 0.4.6 (issue #42): a key event of the focus key while it counts (Ctrl
+  // held, or the key alone when Ctrl is not needed). Such events never reach
+  // a vanilla handler, whatever the focus or the hovered widget.
+  public func IsFocusKey(evt: ref<inkPointerEvent>) -> Bool {
+    return IsDefined(evt) && evt.IsAction(n"SSFFocusSearch")
+      && SSFFocusWindow.Armed(this.GetSettings().focusNeedsCtrl, this.m_ctrlDown);
+  }
+
   // ------------------------------------------------------------ guard
 
   public func IsTyping() -> Bool {
@@ -528,6 +568,10 @@ public class SSFService extends ScriptableService {
     if this.GuardIdle() {
       return false;
     }
+    if this.IsFocusKey(evt) {
+      this.DebugBlocked(where + " (focus key)");
+      return true;
+    }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if !IsDefined(t) {
       return false;
@@ -554,6 +598,13 @@ public class SSFService extends ScriptableService {
   public func SwallowItemAction(action: ref<inkActionName>, where: String) -> Bool {
     if this.GuardIdle() {
       return false;
+    }
+    // 0.4.6 (issue #42): the focus key (Ctrl+F) never reaches an item, even
+    // outside the focus key window
+    if IsDefined(action) && action.IsAction(n"SSFFocusSearch")
+      && SSFFocusWindow.Armed(this.GetSettings().focusNeedsCtrl, this.m_ctrlDown) {
+      this.DebugBlocked(where + " (focus key)");
+      return true;
     }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if !IsDefined(t) {

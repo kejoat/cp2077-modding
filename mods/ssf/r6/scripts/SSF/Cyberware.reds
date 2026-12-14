@@ -67,7 +67,6 @@ public class SSFCyberwareDataView extends ScriptableDataView {
 // wrappers on every refresh: equip, buy, area switch). Only reads.
 public abstract class SSFCyberwareRows {
   // Bounds for the record lookups (loop audit).
-  public static func MaxPackages() -> Int32 = 32;
   public static func MaxRequirements() -> Int32 = 64;
 
   public static func Get(w: ref<RipperdocWrappedUIInventoryItem>, pane: ref<SSFPane>) -> ref<SSFRow> {
@@ -94,9 +93,11 @@ public abstract class SSFCyberwareRows {
     row.name = UTF8StrLower(item.GetName());
     row.search = SSFRowBuilder.WithType(row.name, RPGManager.GetItemRecord(item.GetID()));
     if IsDefined(pane) && pane.searchDescriptions {
-      let text: String = SSFCyberwareRows.Texts(item);
+      // 0.4.6 (issue #41): the tooltip's lines as the tooltip shows them
+      // (effects with their values, mods, stats), see SSFTooltipText
+      let text: String = SSFRowBuilder.DescriptionText(SSFTextRows.Loc(item.GetDescription()), item.GetItemRecord(), item.GetItemData());
       if StrLen(text) > 0 {
-        row.search = row.search + "\n" + UTF8StrLower(StrLeft(text, SSFTextRows.MaxDescription()));
+        row.search = row.search + "\n" + text;
       }
     }
     let q: gamedataQuality = item.GetQuality();
@@ -180,42 +181,6 @@ public abstract class SSFCyberwareRows {
       RPGManager.ConvertCombinedValueToQuality(current + 1), record);
   }
 
-  // Description plus the effect lines of the tooltip (the UI data of the
-  // item's OnEquip / OnAttach packages), localized.
-  public static func Texts(item: ref<UIInventoryItem>) -> String {
-    let out: String = item.GetDescription();
-    let record: wref<Item_Record> = item.GetItemRecord();
-    if !IsDefined(record) {
-      return out;
-    }
-    let packages: array<wref<GameplayLogicPackage_Record>>;
-    record.OnEquip(packages);
-    out = out + SSFCyberwareRows.PackageTexts(packages);
-    ArrayClear(packages);
-    record.OnAttach(packages);
-    out = out + SSFCyberwareRows.PackageTexts(packages);
-    return out;
-  }
-
-  private static func PackageTexts(packages: array<wref<GameplayLogicPackage_Record>>) -> String {
-    let out: String = "";
-    let n: Int32 = Min(ArraySize(packages), SSFCyberwareRows.MaxPackages());
-    let i: Int32 = 0;
-    while i < n {
-      let package: wref<GameplayLogicPackage_Record> = packages[i];
-      if IsDefined(package) {
-        let ui: wref<GameplayLogicPackageUIData_Record> = package.UIData();
-        if IsDefined(ui) {
-          let text: String = SSFTextRows.Loc(ui.LocalizedDescription());
-          if StrLen(text) > 0 {
-            out = out + "\n" + text;
-          }
-        }
-      }
-      i += 1;
-    }
-    return out;
-  }
 }
 
 // ---------------------------------------------------------------- data view swap

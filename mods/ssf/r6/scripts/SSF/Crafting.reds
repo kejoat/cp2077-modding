@@ -30,11 +30,18 @@ public let ssf_search: String;
 @addField(RecipeData)
 public let ssf_ready: Bool;
 
+// The "Search descriptions too" value the cached text was built with (0.4.6)
+@addField(RecipeData)
+public let ssf_withDescription: Bool;
+
 @addField(ItemCraftingData)
 public let ssf_search: String;
 
 @addField(ItemCraftingData)
 public let ssf_ready: Bool;
+
+@addField(ItemCraftingData)
+public let ssf_withDescription: Bool;
 
 // Leaf code like the item-list hooks (issue #20 rules): only narrows
 // vanilla's verdict by the search text, never filters, sorts or writes.

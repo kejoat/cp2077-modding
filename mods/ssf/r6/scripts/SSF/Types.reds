@@ -18,18 +18,8 @@ public enum SSFViewKind {
   Cyberware = 7,
   ItemChooser = 8,
   Wardrobe = 9,
-  Messages = 10,
-  // 0.4.3: the vehicle call list (no pane; its own query, Vehicles.reds)
-  Vehicles = 11
-}
-
-// Sort of the vehicle call list (Mod Settings default; SSFVehicleSort).
-public enum SSFVehicleSortMode {
-  Default = 0,
-  NameAZ = 1,
-  NameZA = 2,
-  Manufacturer = 3,
-  Type = 4
+  Messages = 10
+  // 11 was the vehicle call list (0.4.3), removed in 0.4.6 (issue #24)
 }
 
 // One list with its own query. The item lists (0-4), the cyberware chooser
@@ -641,5 +631,38 @@ public abstract class SSFCountText {
       return "";
     }
     return IntToString(shown) + " / " + IntToString(total);
+  }
+}
+
+// The focus key window (0.4.6, issue #42): from the press of the focus key
+// (Ctrl+F) until shortly after its release, SSF captures input, so the
+// vanilla action of that key (F = use the hovered item) is swallowed on the
+// press and on the release, and the box gets the focus back if the release
+// took it away. Ticks of the toolbar's focus timer. Pure; tests mirror it.
+public abstract class SSFFocusWindow {
+  // Seconds per tick.
+  public static func Tick() -> Float = 0.06;
+  // Ticks after the release before the window closes: the item event the
+  // release queued is handled by then.
+  public static func AfterRelease() -> Int32 = 2;
+  // Ticks before the window closes when no release is seen (about 2 s).
+  public static func MaxTicks() -> Int32 = 34;
+
+  public static func Done(released: Bool, afterRelease: Int32, ticks: Int32) -> Bool {
+    return (released && afterRelease >= SSFFocusWindow.AfterRelease()) || ticks >= SSFFocusWindow.MaxTicks();
+  }
+
+  // A press of the focus key counts: alone when Ctrl is not needed, else
+  // with Ctrl held.
+  public static func Armed(needsCtrl: Bool, ctrlDown: Bool) -> Bool {
+    return !needsCtrl || ctrlDown;
+  }
+}
+
+// Room for new text in the search box (0.4.6, issue #46): the selected text
+// is replaced, so it counts as free. Pure; tests mirror it.
+public abstract class SSFTextRoom {
+  public static func Room(maxLength: Int32, length: Int32, selected: Int32) -> Int32 {
+    return Max(0, maxLength - (length - Max(0, Min(selected, length))));
   }
 }

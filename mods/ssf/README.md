@@ -6,11 +6,11 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.5, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
-1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) was tested in the game; the 0.2.0
-changes (toolbar order, sort list position, filters panel look, four new screens), the 0.3.0 cyberware chooser, the
-0.4.0 screens (item chooser, wardrobe, messages), the 0.4.1 toolbar positions (on top of every list) and the 0.4.3
-vehicle call list search are **not yet tested in the game**.
+Status: **0.4.6, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
+the game; the 0.4.6 changes (Ctrl+F over items, journal box position, tooltip text search,
+full search box after Ctrl+A) are **not yet tested in the game**. The vehicle call list search of 0.4.3 was removed in
+0.4.6.
 
 ## Screens
 
@@ -27,10 +27,8 @@ vehicle call list search are **not yet tested in the game**.
 | Inventory item chooser | the list that opens when you pick an equipment slot (weapons, clothing, quick slots) | yes | vanilla + SSF (as the backpack) | SSF panel + vanilla buttons |
 | Wardrobe | the appearances of the picked slot in the outfit editor | yes | the vanilla list (hidden in the vanilla screen), now working | - |
 | Messages | the phone's contact / thread list | yes (contact, thread title; message texts optional) | SSF list: last message, contact name | Unread, Quest |
-| Vehicle call list (0.4.3) | your vehicles (hold the call-vehicle key, V) | yes, after the search key (name, manufacturer) | Tab while typing: default, name A-Z / Z-A, manufacturer, type | Left / Right while typing: all, cars, bikes, armed |
 
-Every list has its own search. The vehicle call list has no mouse cursor and its letter keys move, call, close and
-favourite, so it works differently: see "Vehicle call list" below.
+Every list has its own search. (0.4.3 also searched the call-vehicle list; that was removed in 0.4.6.)
 
 ## Features
 
@@ -41,11 +39,17 @@ favourite, so it works differently: see "Vehicle call list" below.
   journal: between the quest type buttons and the list; shards and messages: at the top of the list.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
   - Matches item **names and the item type** as the tile shows it ("sniper rifle", "power", clothing slot,
-    "cyberware"); journal quests: title and the objective line of the list entry. A setting extends it to
-    **descriptions** (quests: journal description and all objectives).
+    "cyberware", and the tooltip's type line such as "consumable"); journal quests: title and the objective line of
+    the list entry. The setting "Search descriptions too" extends it to what the **item tooltip** shows: the
+    description, the yellow and white effect text, the effect lines with their values ("-50% accuracy", "30 sec
+    duration"), installed mods (also the iconic weapons' mod) and the stat lines, localized as the tooltip shows them
+    (quests: journal description and all objectives). This text is built once per item when a menu opens, not while
+    you type.
   - Not case-sensitive. Several words must all match (`kang tao smart`).
-  - `-word` excludes a word (`pistol -iconic`), quotes keep a phrase together (`"power suppressor"`).
-  - Click the box or press **Ctrl+F** to type; **Enter** or a click elsewhere leaves the box and keeps the text;
+  - `-word` excludes a word (`pistol -iconic`), quotes keep a phrase together (`"power suppressor"`). A minus before
+    a digit is part of the number: `-50%` finds "-50%".
+  - Click the box or press **Ctrl+F** to type (Ctrl+F never uses the item under the mouse); **Enter** or a click
+    elsewhere leaves the box and keeps the text;
     **Esc** clears it and leaves the box (the menu stays open; the next Esc closes it as usual).
   - While you type, the menu's letter keys are blocked: X drop, Z disassemble, V favourite, R unequip, F use,
     Tab comparison, 1 / 3 tabs, the hub hotkeys (map, journal, inventory, perks, crafting) and Esc.
@@ -63,7 +67,8 @@ favourite, so it works differently: see "Vehicle call list" below.
   - The button shows the number of active filters; a count "shown / total" sits next to it.
 - **Cyberware chooser** (pick a body slot in the inventory's Cyberware tab or at a ripperdoc): the toolbar sits above
   the list and shows while the list is open.
-  - Search by name and item type; with "Search descriptions too" also the description and the effect lines of the tooltip.
+  - Search by name and item type; with "Search descriptions too" also the description and the tooltip's effect lines
+    with their values.
   - Sort button with its own list: default order (your items, then the ripperdoc's stock), name, quality, capacity
     cost, armor, price, each both ways.
   - Filters: Quality (+ "+ / ++ only"); State: Iconic, Upgradable (a higher quality of it exists; the game upgrades
@@ -80,21 +85,6 @@ favourite, so it works differently: see "Vehicle call list" below.
 - **Messages** (phone): search by contact name and thread title; with "Search descriptions too" also the texts of the
   messages and replies. Sort list: default order (quest, unread, newest), newest / oldest first, contact A-Z / Z-A.
   Filters: Unread, Quest (both together narrow to unread quest messages).
-- **Vehicle call list** (0.4.3; the list that opens when you hold the call-vehicle key): a status line above the
-  list shows "[INSERT] Search".
-  - Press the **vehicle list search key** (default **Insert**, rebindable) to type. While you type, every key goes to
-    the search and none reaches the list or the game's popup keys (F / Enter call, C / Esc close, R favourite, Q / E /
-    W / S move): letters, digits, space and `-` type; Backspace deletes, Delete clears; **Up / Down** move in the
-    list; **Tab** (Shift+Tab back) changes the sort; **Left / Right** change the vehicle type.
-  - **Enter** ends typing and keeps the search (then F or Enter calls the selected vehicle as usual); **Esc** clears
-    the search and ends typing. The popup stays open in both cases.
-  - Search matches the vehicle's name and its manufacturer (`quadra`, `kusanagi`, `arch -archer`).
-  - Sorts: default (the game's: favourites first, then name), name A-Z / Z-A, manufacturer, type (cars, armed, bikes).
-    Types: all, cars (everything that is not a bike), bikes, armed (mounted weapons, the list's weapon icon).
-  - The first match is selected after every change. With nothing listed, F / Enter and R do nothing (no hidden
-    vehicle can be called by mistake).
-  - The default sort is a setting; with "Remember sort" the sort chosen with Tab is kept until the game is closed.
-    The search and the type start empty each time.
 - **Database and shards**: while you search, every matching entry is shown with its group expanded, and groups
   without a match are hidden; clearing the search restores the groups as they were. The count shows matching / all
   entries.
@@ -102,8 +92,8 @@ favourite, so it works differently: see "Vehicle call list" below.
   items / stored), of the cyberware chooser, the item chooser and the messages, **globally** for all saves. The search
   text is not kept.
 - **Per-screen switches** (backpack, vendors, stash, crafting, journal, database, shards, cyberware, item chooser,
-  wardrobe, messages, vehicle call list) to keep another mod on a screen.
-- **Conflict detection:** if Clean Inventory, Find-EX or FindMyRide is detected, SSF steps aside on their screens and
+  wardrobe, messages) to keep another mod on a screen.
+- **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens and
   says so on the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
   on a controller in this version.
@@ -118,7 +108,7 @@ favourite, so it works differently: see "Vehicle call list" below.
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler. Codeware and Mod Settings still need 0.5.32 in the game |
 | Codeware | 1.21.6 | **Required.** Text input, UI building blocks, the global service |
 | Mod Settings | 0.2.38 | Settings page and the remembered sorts / filters. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | Optional: Ctrl+F and the controller key for the Filters panel (the vehicle list search key also works without it) |
+| Input Loader | 0.2.6 | Optional: Ctrl+F and the controller key for the Filters panel |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and remembered choices last
 until the game is closed. Without Input Loader click the search box and the Filters button.
@@ -132,7 +122,7 @@ until the game is closed. Without Input Loader click the search box and the Filt
 
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game and open the inventory (backpack, an equipment slot, the cyberware tab), a vendor, the stash, the
-   crafting screen, the journal (quests, database, shards), the wardrobe, the messages or the vehicle call list.
+   crafting screen, the journal (quests, database, shards), the wardrobe or the messages.
    Settings: Mods > Sort, Search and Filter.
 
 ## Uninstall
@@ -149,7 +139,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: everything vanilla |
 | General | Search delay (ms) | 150 | 0 to 500: how long after the last key the list filters (0 = every key) |
-| General | Search descriptions too | off | Also match the description text (slower with very large stashes) |
+| General | Search descriptions too | off | Also match the item tooltip's text: description, effect lines with values, mods, stats (built once per item per menu) |
 | General | Show item count | on | "shown / total" next to the Filters button |
 | General | Remember sort | on | Restore the last SSF sort per list (global) |
 | General | Remember filters | on | Restore the filters per list (global); the search text is never kept |
@@ -158,13 +148,10 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
 | Screens | Item chooser / Wardrobe / Messages | on | SSF on this screen (0.4.0) |
-| Screens | Vehicle call list | on | Search, sort and type filter in the vehicle call list (0.4.3) |
-| Screens | Vehicle call list: default sort | Default order | The sort the list opens with: default order, name A-Z / Z-A, manufacturer, type |
 | Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
 | Layout | Toolbar offset X / Y | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 | Hotkeys | Focus search key | F | The key that puts the cursor into the search box (needs Input Loader) |
 | Hotkeys | Focus key needs Ctrl | on | On: Ctrl + the key. Off: the key alone (it then no longer works for anything else in these menus) |
-| Hotkeys | Vehicle list search key | Insert | Starts typing in the vehicle call list (works with and without Input Loader) |
 | Compatibility | On a conflicting mod | Step aside | Step aside / Run anyway (see Conflicts) |
 | Remembered state | Sort and filters per list | empty | Written by SSF when a menu closes; clear it to forget all |
 | Debug | Debug log | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
@@ -180,13 +167,6 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Click Filters, L3 (controller) | backpack, vendor, stash, cyberware, item chooser, messages | Open / close the Filters panel |
 | Click the sort button | every SSF screen with a sort list | The list opens under the button (above it near the screen bottom) |
 | D-pad / arrow keys, A / Enter, B / Esc | Filters panel, cyberware and messages sort lists | Move, toggle / pick, close |
-| Insert (setting "Vehicle list search key") | vehicle call list | Start typing a search |
-| Letters, digits, space, `-`, Backspace, Delete | vehicle call list, while typing | Edit the search (Delete clears it) |
-| Up / Down | vehicle call list, while typing | Move in the list |
-| Tab, Shift+Tab | vehicle call list, while typing | Next / previous sort |
-| Left / Right | vehicle call list, while typing | Previous / next vehicle type (all, cars, bikes, armed) |
-| Enter | vehicle call list, while typing | Stop typing, keep the search |
-| Esc | vehicle call list, while typing | Clear the search, stop typing (the list stays open) |
 
 ## Conflicts
 
@@ -208,9 +188,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   `CyberwareEx` and `Cyberpsycho`, so its wraps are the outer ones). Compiled together without new errors.
 - **Sort Ripperdoc Inventory** (Nexus 17630) sorts the same list; it is not detected. Switch SSF's Cyberware screen
   off if you keep it.
-- **FindMyRide** (vehicle call list) adds its own search there. SSF detects it by its script module name
-  (`FindMyRide`, not confirmed) and stays off on the vehicle list by default, with a note under Compatibility. "Run
-  anyway" or the Screens switch change that; to use SSF there, uninstall FindMyRide.
+- **FindMyRide** (vehicle call list): SSF no longer touches that list (0.4.6), so both can be installed.
 - Mods that replace the wardrobe's or the messenger's list views are not known; SSF swaps the data view of those two
   lists (and of the cyberware chooser) for its own subclass. If another mod does the same, switch SSF off there.
 
@@ -221,19 +199,19 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   deferred settings write; 0.1.1 ran without a freeze in the first in-game test. 0.2.0 keeps these rules for every
   new hook.
 
-## Testing 0.2.0 - 0.4.3 in the game
+## Testing in the game
 
 Turn on the debug log first. Then, in this order: backpack, a vendor, the stash (toolbar order, sort list under the
 button, filters panel look), the crafting screen (both tabs), the journal, the database and the shards (type a word,
 clear it with Esc), then the cyberware screen in the inventory and at a ripperdoc, then 0.4.0: an equipment slot in
 the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit editor and the phone messages, and
-0.4.3: the vehicle call list (hold V). The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)",
-"(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)" and "(0.4.3)"). If a screen looks wrong, switch it off under Screens and
-report it with the log.
+0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box.
+The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)",
+"(0.4.2)" and "(0.4.6)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.2.0 - 0.4.3 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
+- **0.4.6 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
   and the pure logic is unit-tested.
 - **Toolbar placement** (0.4.1: on top of every list) is computed from the menu layout files: backpack = in the
   category row where the sort button was; vendor / stash = a row of its own under each pane's filter buttons (the
@@ -248,8 +226,9 @@ report it with the log.
   are listed; clicking a group header does nothing until the search is cleared.
 - **Journal:** only quest titles are searched (not the objectives).
 - **Cyberware:** the toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
-  the button hints at every resolution is not verified (use the Layout offsets, or report it). Effect texts are
-  searched with their placeholders (e.g. "{float_0}"), not the final numbers.
+  the button hints at every resolution is not verified (use the Layout offsets, or report it). Since 0.4.6 effect
+  texts are searched with their numbers filled in (formatted by SSF like the tooltip; small differences in number
+  format, e.g. decimals, are possible).
 - **Item chooser / wardrobe / messages (0.4.0):** the toolbar positions come from the layout files: item chooser =
   in the gap between the category buttons and the grid; wardrobe = a new row above the slot name (the grid gets
   90 px shorter); messages = top of the list (the list moves down 90 px and, since 0.4.1, gets 90 px shorter). Not seen in the game yet; use the Layout
@@ -257,19 +236,14 @@ report it with the log.
   per menu opening (capped at 8000 characters per entry).
 - **Key blocking** works on the script handlers of the menus. Keys the game handles natively before any script
   cannot be blocked; if a key still triggers an action while you type, please report it with the debug log.
-- **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. If the focus key does nothing,
-  click the box.
+- **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. Since 0.4.6 it also reads Ctrl and
+  the focus key from Codeware's raw key event, whatever has the focus or the hover, and keeps the key's own action
+  (F = use) away from the item under the mouse from the press until shortly after the release. If the focus key does
+  nothing, click the box.
 - **Labels** are English (vanilla sort names are localized because SSF reuses the game's keys).
 - **Newest** sorts by the game's "new item" flag (then by name); the game keeps no pickup time for items.
 - Changing "Search descriptions too" while a menu is open takes effect the next time it opens.
-- No search on a controller (no text entry); sorts and filters work. The vehicle call list's search, sort and type
-  keys are keyboard only.
-- **Vehicle call list (0.4.3), not seen in the game:** whether Codeware's raw key event delivers every key while the
-  popup is open, that the swallowed popup actions really stay away from the list (including the release of Enter and
-  Esc), and where the status line sits (between the popup's top bar and the list) are unverified. Characters come from
-  key codes, not from the keyboard layout: letters A-Z, digits, space and `-` only (no umlauts or other symbols).
-  Keys that the game handles outside the popup's own input listener may still act while you type (for example T,
-  which cycles the tracked objective) **[unverified]**.
+- No search on a controller (no text entry); sorts and filters work.
 
 ## Troubleshooting
 
@@ -293,8 +267,8 @@ report it with the log.
 - `tests/ssf_ref.py` mirrors the pure logic in `r6/scripts/SSF/` (query parsing, facet test, sort ids and
   comparator, remembered-state string, search debounce, sort list placement, toolbar width, nested-list search,
   cyberware filter bits and panel layout; 0.4.0: messages filters and sorts, wardrobe sort mapping, the new panes'
-  memory keys; 0.4.3: the vehicle list's sorts, type filter, key codes, status line and typing state machine,
-  checked in `tests/test_vehicles.py`). Run the tests from the repository root:
+  memory keys; 0.4.6: the Ctrl+F focus key window, the search box room with a selection, the journal box fit and
+  the tooltip text formatting). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/ssf/tests`. `tests/test_loop_audit.py` scans the scripts for patterns
   that can hang the game (unbounded loops, calls out of the filter / sort hooks, settings writes in callbacks,
   0-second timers, the safe-start order).
