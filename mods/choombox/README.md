@@ -7,11 +7,11 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.7, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
-gestures are **not yet seen in the game** either.
+gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** either.
 
 ## Features
 
@@ -109,7 +109,7 @@ In the main or pause menu: Mods > Choombox.
 | General | Show song on skip | on | Short message with station and title after a skip or a menu pick |
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
-| Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM), Kurtz |
+| Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
 | Radio key | Radio key gestures | on | Tap: next song (radio off: on). Double tap: radio on / off. Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
 | Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: how long a hold opens the menu; a shorter press is a tap |
@@ -178,7 +178,11 @@ confirmation in the settings menu.
   from its length and the station's host, except jingles, which the native plugin sees directly. Whether news and DJ
   talk show up as such a pause at all (or play over a song) is not yet confirmed in the game.
 - **Segments and edits in memory:** whether the game picks up muted segments and jingles at once or only for the
-  next segment is not known yet. Quest scenes on the radio are never muted.
+  next segment is not known yet. A segment the station already queued before the switch went off may still play.
+  Quest scenes on the radio are never muted, and neither is Kurt Hansen (Phantom Liberty): his broadcasts go to a
+  station that is not on the dial, and some of them are quest alerts.
+- **News and DJ talk up to 0.3.6 muted nothing** (the radio quest data was never picked up). 0.3.7 also asks the
+  game's resource cache for it and logs where it came from (`segments: radio questphase captured (...)`).
 - **Track bar only with the native plugin.** The game's scripts cannot read or set a song's position; the optional
   plugin BreachSolverNative 0.2.4+ asks the sound engine (Wwise) directly. Without it, or on a game version its
   addresses do not cover, the bar is hidden. The bar knows a song only if it started after the mod registered the

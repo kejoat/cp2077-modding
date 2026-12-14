@@ -2,7 +2,7 @@
 
 # choombox: design
 
-Status: v0.3.6 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+Status: v0.3.7 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
 CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
@@ -157,7 +157,8 @@ catalog logs station and track counts at session start, so a format change is vi
 Why lists went stale: Skip Radio Song and Improved Radio ship their own track tables. Why segments broke: archive
 replacements of the questphase, and forced songs at moments the queue does not expect **[inferred]**. Permissions:
 only RadioXL (MIT), Codeware (MIT) and Mod Settings (MIT) publish source licenses. Nothing is copied. RadioXL was read
-for mechanics only. Nexus permission texts were not readable via the API.
+for mechanics only. Nexus permission texts were not readable via the API. RadioXL's own README (checked 2026-12-15):
+"MIT. Take what's useful.", no restriction on AI tools.
 
 ## 4. Architecture (redscript + Codeware, no CET, no own RED4ext plugin)
 
@@ -211,8 +212,11 @@ off mechanism and reactive replacement the fallback.
 - Off (optional, two toggles, both reversible at runtime, nothing written to disk):
   - *Idents*: clear each station's `blips` array in the loaded cooked metadata, keep a copy, restore it on re-enable.
   - *News, ads, DJ talk*: blank the `announcementScene` refs of the `questRadioAnnouncementNodeType` nodes in the
-    loaded `radio_content.questphase` (keep originals, restore on re-enable). The graph keeps its shape. In-memory edits
-    also apply on top of an archive that replaces the file (Radio Hosts Fix), so no file conflict.
+    loaded `radio_content.questphase` and clear their `blockSignal` (0.3.7: the block holds the station's music until
+    the scene ends, a blank scene never ends **[RadioXL]**); keep the originals, restore on re-enable. The graph keeps
+    its shape. In-memory edits also apply on top of an archive that replaces the file (Radio Hosts Fix), so no file
+    conflict. The questphase comes from `Resource/Load` or (0.3.7) from the resource depot at each `Session/Ready`.
+    Kurtz is left alone (0.3.7, his station is not on the dial).
 - **Segments while skipping:** not shaped (0.3.6). 0.3.5's "Keep segments when skipping" (a jingle request on NEXT,
   or a seek to the song's end for due news) did not work in the game and was removed; see the v0.3.6 notes and #56.
 - Suspend all forcing during scenes and quest locks (`QuestContentLock`, `VehicleScene`, PSM `SceneTier` > 1) so
@@ -333,6 +337,64 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.7, issue #54)
+
+**Symptom.** The News and DJ talk switches muted nothing: no `segments: N announcement nodes` line in any log up to
+the 0.3.6 work, and `segments applied: news false, ...; 0 announcement events muted`.
+
+**How news and DJ talk play (2.51).** Not in the scripts: the decompiled bundle has no radio announcement API, event
+or blackboard (only an unrelated `LOUD_ANNOUNCEMENT` malfunction). They are `questRadioAnnouncementNodeType` nodes in
+`base\media\radio\radio_content.questphase`, run by the quest system: each node hands its `radioStationEvents` to the
+engine's radio announcement player (exe RTTI: `questRadioAnnouncementPlayer`, `audioBaseRadioAnnouncementPlayer`,
+`RadioAnnouncement_PlayScene`), which plays the `announcementScene` (a `.scene` with the host's lines) at the next
+song boundary (`queueAnnouncement` true) or at once (false). Every one of the 672 events has `blockSignal` true; 611
+are queued, the 61 immediate ones are Kurtz (44) and Stanley's time-of-day intros (`in_time_*`, 16) plus one district
+result line (re-checked with WolvenKit.CLI 9.1.1, 2026-12-14). Event targets: `stanleys_radio_station_closest_to_the_player`
+539, `maximum_mikes_radio_station_closest_to_the_player` 54, `kurtz_radio_station_closest_to_the_player` 44,
+`radio_station_12_growl_fm` 35.
+
+**When the questphase loads.** At a save load (the quest system), not at engine start: the only capture line in the
+owner's logs (2026-12-14, a 0.3.5 build in a later game run) came during the loading screen, 5 s before
+`Session/Ready`; a second save load in the same run produced no new load (the instance stayed alive, Choombox holds a
+reference). In all earlier runs neither this callback nor the metadata's `Resource/Load` callback fired (the metadata
+came from the depot fallback every time); in the later runs both fired. The runs differ in the installed framework
+versions **[inferred cause]**.
+
+**Changes.**
+- `CBXService.EnsureQuestphase` (polled from `EnsureCatalog`, so from `Session/Ready` and the director tick): once per
+  session `ResourceDepot.LoadResource(radio_content.questphase)`. Nothing captured yet, or the last capture came from
+  the depot and the depot now returns another instance -> capture it and apply the switches. Captured by a load
+  callback -> keep that one and only log whether the depot returned the same instance (settles the open question of
+  #54 in the next test). The depot keeps loaded resources in a cache (Codeware has `RemoveResourceFromCache`), and
+  the metadata from the depot already carried the jingle mute, so the depot instance is expected to be the live one
+  **[inferred]**.
+- `CBXSegments.CaptureQuestphase(res, source, fromDepot)`: the same instance twice keeps the first capture (its
+  events may already be muted; re-reading would take blank scenes for originals). The log line names the source.
+- **Mute = blank scene + `blockSignal` false.** RadioXL (MIT, read for mechanics only) states that `blockSignal` stops
+  the station's music while the announcement plays and is released when the scene ends, so a blank scene with the
+  block left set keeps the station on "No Track" for good **[RadioXL]**. 0.3.6 blanked only the scene, so muting
+  would have silenced the station once the capture worked. Unmuted events come back from the untouched copy (scene
+  and block).
+- **Kurtz untouched** (`Classify`: speaker 3 -> Other): his 44 events target a station that is not on the dial (no
+  `RadioStation` record), are not queued, and include quest alerts (`q_yellow_alert_*`). RadioXL leaves him alone for
+  the same reason. Split now: News 528, DJ talk 99 (Max Mike 54, Ash 35, Stanley fluff 10), untouched 45.
+
+**Not changed:** a segment the station queued before the switch went off is not recalled (no script API sees the
+queue). No skip-based fallback: whether a forced song stops a running announcement scene is unknown, and a skip
+during a long non-song phase could cut jingles the player wants.
+
+**Checked:** redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors. Python tests: 103 (new: mute clears
+the block, capture paths, Kurtz cases, `EnsureQuestphase` session gate).
+
+**In-game test (0.3.7, Debug log on):**
+1. Load a save: `segments: radio questphase captured (at load ...)` or `(resource depot)` with 672 events (news 528,
+   ads 0, DJ talk 99, untouched 45), and a line saying whether the depot returned the same instance.
+2. News off (Mod Settings or the menu header): `segments applied: news false, ...; 528 announcement events muted`.
+3. Listen to a Stanley station (e.g. Body Heat Radio) for 15-20 minutes without skipping: songs keep playing, no
+   long silence, no Stanley news (`between songs:` lines show only short phases).
+4. News on again: news returns within one of his 12-minute cycles.
+5. DJ talk off: Morro Rock Radio (Maximum Mike) and Growl FM (Ash) keep playing songs, no host talk.
 
 ## Implementation notes (v0.3.6, issues #49, #50, #51)
 
@@ -867,7 +929,8 @@ What differs from the design above, and why:
 - **Three segment switches (decision 3).** The 672 announcement events of 2.51 (one per node) classify as News 528
   (Stanley except his `in_fluff_*` chatter, N54, WNS, Your Business Is My Business), DJ talk 143 (Max Mike, Ash,
   Kurtz, Stanley's 10 `in_fluff_*` bits) and untouched 1 (`q306_tv_bit`, a quest scene, recognised by its quest path
-  or its `Start` entry). **2.51 has no ad segments** (checked against the English subtitles of the scenes), so the
+  or its `Start` entry). *0.3.7: Kurtz (44) moved to untouched, DJ talk 99, untouched 45 (implementation notes
+  v0.3.7).* **2.51 has no ad segments** (checked against the English subtitles of the scenes), so the
   "Ads and jingles" switch empties the stations' `blips` (idents and jingles) and also catches announcements whose
   path or input names an ad (`advert`, `commercial`, an `ads` folder, `ad_`, `_ad_`) in later patches. Muting blanks
   `announcementScene` (§4.3); the originals are restored from a copy.

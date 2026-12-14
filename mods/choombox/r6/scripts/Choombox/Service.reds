@@ -37,6 +37,11 @@ public class CBXService extends ScriptableService {
   private let m_playlist: ref<CBXPlaylist>;
   private let m_metadata: ref<audioCookedMetadataResource>;
   private let m_metadataToken: ref<ResourceToken>;
+  // 0.3.7 (#54): the radio questphase from the resource depot, once per
+  // session (fallback when no load callback captured it, else a check that
+  // the depot hands out the instance the load callback saw).
+  private let m_questphaseToken: ref<ResourceToken>;
+  private let m_questphaseDepotDone: Bool;
   private let m_system: wref<CBXSystem>;
   // The fields last written or read, to ignore our own Mod Settings echo.
   private let m_lastFields: array<String>;
@@ -86,7 +91,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.6, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.7, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -153,7 +158,7 @@ public class CBXService extends ScriptableService {
       this.HandOver(none, res);
       return;
     }
-    this.m_segments.CaptureQuestphase(res);
+    this.m_segments.CaptureQuestphase(res, "at load", false);
   }
 
   private func HandOver(metadata: ref<audioCookedMetadataResource>, questphase: ref<questQuestPhaseResource>) {
@@ -176,7 +181,7 @@ public class CBXService extends ScriptableService {
       this.CaptureMetadata(metadata);
     }
     if IsDefined(questphase) {
-      this.m_segments.CaptureQuestphase(questphase);
+      this.m_segments.CaptureQuestphase(questphase, "at load, in a session", false);
     }
     this.ApplySegmentsIfReady();
   }
@@ -201,6 +206,8 @@ public class CBXService extends ScriptableService {
       this.ReadPlaylist(false);
     }
     this.m_catalogFailed = false;
+    this.m_questphaseDepotDone = false;
+    this.m_questphaseToken = null;
     this.EnsureCatalog();
     this.ApplySegments();
     if IsDefined(this.m_system) {
@@ -217,6 +224,8 @@ public class CBXService extends ScriptableService {
   // too late (or never), the resource is requested from the depot; the tick
   // calls this again until the token has finished.
   public func EnsureCatalog() -> Bool {
+    // 0.3.7: polled here (session ready, director tick) until the depot answered.
+    this.EnsureQuestphase();
     if this.m_catalog.ready {
       return true;
     }
@@ -261,6 +270,49 @@ public class CBXService extends ScriptableService {
       this.m_catalogFailed = true;
     }
     return this.m_catalog.ready;
+  }
+
+  // 0.3.7 (#54): asks the resource depot for the radio questphase once per
+  // session. Up to 0.3.6 the questphase came only from the Resource/Load
+  // callback, which did not fire in most owner sessions (no capture line in
+  // any log up to 2026-12-14 21:26; it did fire at a save load in the later
+  // runs), so News and DJ talk muted nothing. The depot keeps loaded resources
+  // in a cache (Codeware: RemoveResourceFromCache), so it should hand out the
+  // instance the quest system runs [inferred; the log says which]. A capture
+  // from a load callback always wins over the depot's answer.
+  public func EnsureQuestphase() {
+    if !this.m_sessionActive || this.m_questphaseDepotDone {
+      return;
+    }
+    if !IsDefined(this.m_questphaseToken) {
+      this.m_questphaseToken = GameInstance.GetResourceDepot().LoadResource(CBXService.QuestphasePath());
+      if !this.m_segments.HasQuestphase() {
+        CBXLog("radio questphase requested from the resource depot");
+      }
+    }
+    if !this.m_questphaseToken.IsFinished() {
+      return;
+    }
+    this.m_questphaseDepotDone = true;
+    let res: ref<questQuestPhaseResource> = this.m_questphaseToken.GetResource() as questQuestPhaseResource;
+    this.m_questphaseToken = null;
+    if !IsDefined(res) {
+      if !this.m_segments.HasQuestphase() {
+        CBXLog("radio questphase could not be loaded from the resource depot; News and DJ talk stay as in the game");
+      }
+      return;
+    }
+    if this.m_segments.IsQuestphase(res) {
+      CBXLog("radio questphase: the resource depot returns the instance already captured");
+      return;
+    }
+    if this.m_segments.HasQuestphase() && !this.m_segments.QuestphaseFromDepot() {
+      CBXLog("radio questphase: the resource depot returns another instance than the load callback; keeping the one "
+        + "captured at load");
+      return;
+    }
+    this.m_segments.CaptureQuestphase(res, "resource depot", true);
+    this.ApplySegments();
   }
 
   // ------------------------------------------------------------ playlist

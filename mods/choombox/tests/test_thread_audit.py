@@ -127,14 +127,14 @@ WORKER_HOOKS = (
     ("Hooks.reds", "", "CBXGesturesOn", "service.GesturesReady()"),
     ("Service.reds", "", "GesturesReady", "this.m_settings"),
 )
-FORBIDDEN_IN_HOOKS = ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog", "GetSettings()", "sys.Poke()",
-                      "Settings.Create(")
+FORBIDDEN_IN_HOOKS = ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog", "EnsureQuestphase", "GetSettings()",
+                      "sys.Poke()", "Settings.Create(")
 ENTRY = {r"\.OnResourceHandedOver\(": {"Call"}, r"\bsys\.Poke\(": {"Call"}, r"\bsys\.OnRadioKey\(": {"Call"}}
 
 
 class SessionGateTests(unittest.TestCase):
     def test_segments_only_in_a_session(self):
-        for name in ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog"):
+        for name in ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog", "EnsureQuestphase"):
             self.assertIn("!this.m_sessionActive", body_of("Service.reds", name), name)
         ready = body_of("Service.reds", "OnSessionReady")
         self.assertLess(ready.index("this.m_sessionActive = true"), ready.index("this.EnsureCatalog()"))

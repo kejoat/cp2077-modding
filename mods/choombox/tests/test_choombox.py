@@ -302,7 +302,9 @@ class ClassifyTests(unittest.TestCase):
         ("ep1\\media\\radio\\scenes\\ep1_radio_05_news.scene", "q_dogtown", 0, R.KIND_NEWS),
         ("base\\media\\radio\\scenes\\radio_01_conspiracy.scene", "story_vampires", 1, R.KIND_DJ),
         ("base\\media\\radio\\scenes\\radio_growl.scene", "fluff_01_fate", 4, R.KIND_DJ),
-        ("ep1\\media\\radio\\scenes\\ep1_radio_03_kurt.scene", "q_yellow_alert_1", 3, R.KIND_DJ),
+        # 0.3.7: Kurtz is left alone (his station is not on the dial; quest alerts).
+        ("ep1\\media\\radio\\scenes\\ep1_radio_03_kurt.scene", "q_yellow_alert_1", 3, R.KIND_OTHER),
+        ("", "in_commercial_03", 3, R.KIND_OTHER),
         ("ep1\\quest\\main_quests\\q306\\scenes\\q306_tv_bit.scene", "Start 0", 0, R.KIND_OTHER),
         # Path unknown to the engine (empty): the "Start" entry still protects it.
         ("", "Start 0", 0, R.KIND_OTHER),
@@ -557,8 +559,30 @@ class RedscriptConsistencyTests(unittest.TestCase):
     def test_classify_strings(self):
         seg = read_script("Segments.reds")
         for needle in ('StrBeginsWith(s, "start")', 'StrBeginsWith(s, "in_fluff")', 'StrBeginsWith(s, "ad_")',
-                       'StrContains(s, "_ad_")', "speaker == 1 || speaker == 3 || speaker == 4"):
+                       'StrContains(s, "_ad_")', "speaker == 1 || speaker == 4", "if speaker == 3 {"):
             self.assertIn(needle, seg)
+
+    def test_mute_clears_the_signal_block(self):
+        # 0.3.7 (#54): a blank scene never ends; a block left set would hold the station's music for good.
+        seg = read_script("Segments.reds")
+        apply = seg[seg.index("public func Apply("):seg.index("public func ApplyHiddenTracks(")]
+        self.assertIn("ev.announcementScene = empty;", apply)
+        self.assertIn("ev.blockSignal = false;", apply)
+        # Unmuted events come back from the untouched copy (scene and block).
+        self.assertIn("let events: array<questRadioStationAnnouncementEventStruct> = b.original;", apply)
+
+    def test_questphase_capture_paths(self):
+        seg = read_script("Segments.reds")
+        cap = seg[seg.index("public func CaptureQuestphase("):seg.index("private func CollectGraph(")]
+        # The same instance twice keeps the first capture (its events may be muted already).
+        self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
+        service = read_script("Service.reds")
+        self.assertIn("loaded v0.3.7", service)
+        self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
+        ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
+        # A load-callback capture wins over the depot's answer.
+        self.assertIn("!this.m_segments.QuestphaseFromDepot()", ensure)
+        self.assertIn('CaptureQuestphase(res, "resource depot", true)', ensure)
 
     def test_defaults_match_decisions(self):
         s = read_script("Settings.reds")

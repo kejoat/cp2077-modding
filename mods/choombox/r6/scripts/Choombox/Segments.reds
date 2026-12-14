@@ -6,8 +6,14 @@
 //
 // - Announcements are questRadioAnnouncementNodeType nodes in the loaded
 //   base\media\radio\radio_content.questphase (nested in phase graphs). A muted
-//   category gets its announcementScene refs blanked; the originals are kept
-//   and put back when the switch is turned on again. The graph keeps its shape.
+//   category gets its announcementScene refs blanked and (0.3.7, issue #54) its
+//   blockSignal cleared: blockSignal holds the station's music until the scene
+//   ends, and a blank scene never ends, so a block left set would keep the
+//   station on "no track" for good [RadioXL]. The originals are kept and put
+//   back when the switch is turned on again. The graph keeps its shape.
+//   Kurtz (Phantom Liberty) is left alone: his events target
+//   kurtz_radio_station_closest_to_the_player, which is not on the dial (the
+//   player's radio never plays it), and some of them are quest alerts.
 // - Ads and jingles: the stations' blips arrays in the loaded cooked audio
 //   metadata are emptied (copy kept). The 2.51 data has no separate ad
 //   segments (checked 2026-12-12: 672 announcement events, all news, host
@@ -36,6 +42,8 @@ public class CBXSegments {
   private let m_announcements: array<ref<CBXAnnouncementBackup>>;
   private let m_stations: array<ref<CBXStationBackup>>;
   private let m_questphase: ref<questQuestPhaseResource>;
+  // 0.3.7: the questphase came from the resource depot (not a load callback).
+  private let m_questphaseFromDepot: Bool;
   private let m_metadata: ref<audioCookedMetadataResource>;
   // Last applied switches, to log only real changes.
   private let m_applied: Bool;
@@ -56,12 +64,16 @@ public class CBXSegments {
     if StrContains(p, "\\quest\\") || StrContains(p, "/quest/") || StrBeginsWith(s, "start") {
       return CBXSegmentKind.Other;
     }
+    // 0.3.7: Kurtz talks on a station the player's radio cannot tune (see top).
+    if speaker == 3 {
+      return CBXSegmentKind.Other;
+    }
     if StrContains(p, "advert") || StrContains(s, "advert") || StrContains(p, "commercial")
       || StrContains(s, "commercial") || StrContains(p, "\\ads\\") || StrBeginsWith(s, "ad_")
       || StrContains(s, "_ad_") {
       return CBXSegmentKind.Ads;
     }
-    if speaker == 1 || speaker == 3 || speaker == 4 {
+    if speaker == 1 || speaker == 4 {
       return CBXSegmentKind.DjTalk;
     }
     if speaker == 0 {
@@ -76,13 +88,22 @@ public class CBXSegments {
 
   // ----------------------------------------------------------- capture
 
-  public func CaptureQuestphase(res: ref<questQuestPhaseResource>) {
+  // source: where the resource came from, for the log ("at load", "resource
+  // depot", ...); fromDepot marks a depot copy, which a later depot answer may
+  // replace (Service.EnsureQuestphase). The same instance twice keeps the
+  // first capture: its events may be muted by now, and re-reading them would
+  // take the blanked scenes for the originals.
+  public func CaptureQuestphase(res: ref<questQuestPhaseResource>, source: String, fromDepot: Bool) {
     if !IsDefined(res) || !IsDefined(res.graph) {
-      CBXLog("segments: radio questphase has no graph");
+      CBXLog("segments: radio questphase (" + source + ") has no graph");
+      return;
+    }
+    if this.IsQuestphase(res) {
       return;
     }
     ArrayClear(this.m_announcements);
     this.m_questphase = res;
+    this.m_questphaseFromDepot = fromDepot;
     this.CollectGraph(res.graph as questGraphDefinition, 0);
     let counts: array<Int32> = [0, 0, 0, 0];
     let events: Int32 = 0;
@@ -92,10 +113,18 @@ public class CBXSegments {
         events += 1;
       }
     }
-    CBXLog("segments: " + IntToString(ArraySize(this.m_announcements)) + " announcement nodes, " + IntToString(events)
-      + " events (news " + IntToString(counts[1]) + ", ads " + IntToString(counts[2]) + ", DJ talk "
-      + IntToString(counts[3]) + ", untouched " + IntToString(counts[0]) + ")");
+    CBXLog("segments: radio questphase captured (" + source + "): " + IntToString(ArraySize(this.m_announcements))
+      + " announcement nodes, " + IntToString(events) + " events (news " + IntToString(counts[1]) + ", ads "
+      + IntToString(counts[2]) + ", DJ talk " + IntToString(counts[3]) + ", untouched " + IntToString(counts[0]) + ")");
     this.m_applied = false;
+  }
+
+  public func IsQuestphase(res: ref<questQuestPhaseResource>) -> Bool {
+    return IsDefined(res) && IsDefined(this.m_questphase) && Equals(this.m_questphase, res);
+  }
+
+  public func QuestphaseFromDepot() -> Bool {
+    return this.m_questphaseFromDepot;
   }
 
   private func CollectGraph(graph: ref<questGraphDefinition>, depth: Int32) {
@@ -200,8 +229,10 @@ public class CBXSegments {
           let kind: Int32 = b.kinds[i];
           let mute: Bool = (kind == 1 && !news) || (kind == 2 && !ads) || (kind == 3 && !dj);
           if mute {
+            // 0.3.7 (#54): the block goes with the scene (see top).
             let ev: questRadioStationAnnouncementEventStruct = events[i];
             ev.announcementScene = empty;
+            ev.blockSignal = false;
             events[i] = ev;
             muted += 1;
           }
@@ -228,8 +259,14 @@ public class CBXSegments {
     this.m_news = news;
     this.m_ads = ads;
     this.m_dj = dj;
+    // 0.3.7: says whether the questphase is there at all ("not captured" was
+    // the silent cause of #54).
+    let note: String = "";
+    if !this.HasQuestphase() {
+      note = " (radio questphase not captured yet)";
+    }
     CBXDebug(s, "segments applied: news " + BoolToString(news) + ", ads/jingles " + BoolToString(ads) + ", DJ talk "
-      + BoolToString(dj) + "; " + IntToString(muted) + " announcement events muted, jingles muted on "
+      + BoolToString(dj) + "; " + IntToString(muted) + " announcement events muted" + note + ", jingles muted on "
       + IntToString(blipStations) + " stations");
   }
 

@@ -77,7 +77,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "DJ talk")
-  @runtimeProperty("ModSettings.description", "Host talk: Stanley's chatter, Maximum Mike, Ash on Growl FM, Kurtz.")
+  @runtimeProperty("ModSettings.description", "Host talk: Stanley's chatter, Maximum Mike, Ash on Growl FM. Off: muted in memory, switched back on without a restart.")
   public let djTalkOn: Bool = true;
 
   // ---------------------------------------------------------------- Radio key (0.3.6)

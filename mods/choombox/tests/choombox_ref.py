@@ -237,10 +237,13 @@ def classify(scene_path: str, scene_input: str, speaker: int) -> int:
     s = scene_input.lower()
     if "\\quest\\" in p or "/quest/" in p or s.startswith("start"):
         return KIND_OTHER
+    # 0.3.7: Kurtz talks on a station the player's radio cannot tune.
+    if speaker == 3:
+        return KIND_OTHER
     if ("advert" in p or "advert" in s or "commercial" in p or "commercial" in s
             or "\\ads\\" in p or s.startswith("ad_") or "_ad_" in s):
         return KIND_ADS
-    if speaker in (1, 3, 4):
+    if speaker in (1, 4):
         return KIND_DJ
     if speaker == 0:
         if s.startswith("in_fluff"):

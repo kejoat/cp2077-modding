@@ -2,6 +2,29 @@
 
 # Changelog
 
+## 0.3.7 (unreleased)
+
+Issue #54. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**. No plugin
+rebuild needed.
+
+- **News and DJ talk switches work again (#54).** Cause: Choombox took the radio quest data (the graph that plays news
+  and host talk between songs) only from the game's load event, and that event did not reach it in any session up to
+  0.3.6's test; the log never showed the capture, so the switches had nothing to mute. In one later test run the
+  event did arrive, at a save load (why it was missing before is not known; a framework version change is the likely
+  cause). 0.3.7 also asks the game's resource cache for the data at every save load, so the switches work either way;
+  a copy from the load event is always preferred.
+- **Muting no longer risks a silent station.** A muted segment had only its scene removed; the segment still held the
+  station's music until its scene ended, and a removed scene never ends, so the station could have stayed silent
+  ("no track") for good once muting took effect. Muted segments now release that hold too; switching back on restores
+  both. (Behaviour as described by another radio mod's author; not yet seen in the game.)
+- **Kurt Hansen (Phantom Liberty) is no longer muted with DJ talk.** His broadcasts go to a station that is not on
+  the dial (the player's radio never plays it), and some are quest alerts. DJ talk = Stanley's chatter, Maximum Mike
+  and Ash (99 segments; News 528; left alone 45).
+- **Debug log:** `segments: radio questphase captured (at load | at load, in a session | resource depot): ...`,
+  `radio questphase requested from the resource depot`, whether the cache returns the same data the load event
+  delivered (`radio questphase: the resource depot returns the instance already captured`), and `segments applied:
+  ...` says when the quest data is still missing.
+
 ## 0.3.6 (unreleased)
 
 Owner test of 0.3.5 (issues #49, #50, #51). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet
