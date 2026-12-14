@@ -7,8 +7,8 @@ feedback and the search part of phases 2-3 (crafting, journal quests, database, 
 cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0, the toolbar on
 top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
 "Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
-(Ctrl+F, journal box, tooltip text search, full box) as 0.4.6; all compile-checked, 0.4.6 not yet tested in the
-game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+(Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7; all
+compile-checked, 0.4.6 and 0.4.7 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1108,7 +1108,7 @@ Where the item tooltip's lines come from (`ItemTooltipCommonController` / `NewIt
 
 Issue #47 (crafting: after a craft, holding another recipe sometimes shows no components panel or craft bar):
 `SSFSyncToggle` runs only after a search text change, so without a search it is not involved; needs the owner's
-check with SSF off first.
+check with SSF off first. *Found offline and fixed in 0.4.7 (a vanilla timer), see below.*
 
 ### In-game test plan (0.4.6)
 
@@ -1125,3 +1125,69 @@ Debug log on.
    Champaradise; a weapon is found by a word of a stat line and of an installed mod; an iconic weapon by its yellow
    text, also in Upgrades and in the item chooser. Typing stays smooth with a large stash.
 5. Mod Settings: no "Vehicle call list" entries; holding V opens the vanilla vehicle list.
+
+## Implementation notes (0.4.7, 2026-12-14)
+
+Issue #47: after crafting, clicking and holding another recipe sometimes showed no components panel and no craft
+bar in the middle (the craft sound still played); selecting another recipe first avoided it. Found offline in the
+decompiled 2.51 scripts, `crafting_main.inkwidget` (WolvenKit.CLI 9.1.1) and the input config; not reproduced in the
+game.
+
+### Vanilla flow after a craft
+
+- Hold to craft: `craft_item` (left mouse, F, pad X/Square) is a hold action with a 0.8 s timeout
+  (`inputContexts.xml`). Every press on the selected recipe runs `CraftingMainLogicController.OnPressSelectedItem` ->
+  `UpdateItemPreview` (fills and shows the middle panel `m_itemDetailsContainer`) and `StartProcess`; the hold events
+  drive `ProgressBarButton.UpdateCraftProcess`, which at 100 % plays `OnCrafted` and queues
+  `ProgressBarFinishedProccess` -> `CraftingLogicController.OnHoldFinished` -> `CraftItem(m_selectedRecipe, ...)`.
+- `CraftItem` queues the `CraftItemRequest` and, for recipes tagged `Medical`, `Grenade` or `CraftableIconic` (not
+  `Haunted_Gun`), `DelayedReset.CreateAndDispatch(this, player, m_timeUntilReset)`: `DelaySystem.DelayCallback(...,
+  1.0, false)` (`timeUntilReset` = 1 in `crafting_main.inkwidget`; not affected by time dilation). Its `Call` runs
+  `ResetViewDelayed`: hides `m_itemDetailsContainer` and sets `m_selectedRecipe = null`, unconditionally.
+- `CraftingMainGameController.OnCraftingComplete` (blackboard `UI_Crafting`) -> `RefreshUI` ->
+  `CraftingLogicController.RefreshListViewContent`: `m_dataSource.Clear()` + `Reset(GetRecipesList())` (new
+  `RecipeData` objects), `m_selectedRecipe = null` if its id is no longer listed, `UpdateRecipePreviewPanel`
+  (null hides the panel). `GetRecipesList` first calls `CraftBook.HideRecipesForOwnedItems()`, so an iconic you now
+  own drops out (the owner's 2026-12-14 log: `recipes: 537 known, 204 shown` -> `536 known, 203 shown` after a
+  craft). The grid keeps its toggled index, so the frame lands on the next recipe: the "game selects the next item"
+  of the report.
+- **The bug:** a click and hold on a recipe within 1 s of such a craft shows its panel on the press, then the reset
+  hides it and clears `m_selectedRecipe` while the hold continues (the `ProgressBarButton` is neither locked nor
+  unavailable). At 100 % the button still plays `OnCrafted`; `OnHoldFinished` then reads a null recipe, so nothing
+  is crafted **[inferred: the script VM yields defaults on a null access; CraftItem skips an empty label]**.
+  Selecting first takes longer than the second, and the press after it shows the panel again. "Sometimes" = how soon
+  the next press follows the craft (0.8 s hold vs 1.0 s timer).
+- Not involved: `SSFSyncToggle` (only after a search change; no search was typed during the 21:03 crafts of that
+  log), SSF's input guards (only while typing or a filter panel is open), loot-and-crafting's recipe filter (reads
+  only the known recipes; a craft does not change them) and its crafting button. Upgrades (`UpgradingScreenController`)
+  have no such timer.
+
+### Fix (Crafting.reds)
+
+`@wrapMethod(CraftingLogicController)` on three methods, own fields only, game thread (UI callbacks and the delay
+system), no settings writes:
+- `UpdateItemPreview`: `ssf_previews += 1` (every press on a recipe and every select).
+- `CraftItem`: `ssf_previewsAtCraft = ssf_previews` before vanilla (vanilla arms the timer inside).
+- `ResetViewDelayed`: when SSF is attached to the tab (`m_dataView.ssf_pane`, i.e. Screens > Crafting on) and
+  `SSFCraftResetIsStale(previews, previewsAtCraft)` (a preview after the craft), skip vanilla and log
+  `crafting: vanilla panel reset after a craft skipped ...` (debug); otherwise vanilla. A craft with no press
+  afterwards keeps the game's reset (the panel hides after a second, as before).
+
+Not changed: the frame moving to the next recipe after an iconic drops out. A delayed re-select of the framed recipe
+(`DispatchSelectDelayed(GetToggledIndex())`, as on menu open) would show its panel, but it re-registers the item
+callbacks and could take over a hold the player started meanwhile; proposed in the issue, not implemented.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 178 (new `CraftResetTests`).
+
+### In-game test plan (0.4.7)
+
+Debug log on, Screens > Crafting on.
+
+1. Craft a healing item or a grenade (hold until done), then within a second click and hold another recipe: the
+   panel and the craft bar stay, the item is crafted. Log: `crafting: vanilla panel reset after a craft skipped`.
+2. Same, holding the same recipe again right away: two crafts, the panel stays.
+3. Craft one and wait without pressing: after about a second the panel hides (vanilla).
+4. Screens > Crafting off (reopen the menu): step 1 shows the old behaviour (panel gone during the hold, nothing
+   crafted): confirms the cause is the game's timer.
+5. Craft an iconic you did not own: its recipe disappears, the frame moves to the next recipe without its panel;
+   clicking it shows the panel.

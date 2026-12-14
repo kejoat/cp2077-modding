@@ -456,7 +456,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "ItemModeGridView", "InventoryItemModeLogicController", "gameuiInventoryGameController",
                    "WardrobeSetEditorUIController", "WardrobeUIGameController", "ContactData",
                    "SimpleMessengerContactsVirtualListController", "MessengerGameController",
-                   "MessengerDialogViewController"}
+                   "MessengerDialogViewController",
+                   # 0.4.7: vanilla's panel reset after a craft (issue #47)
+                   "CraftingLogicController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -1677,3 +1679,56 @@ class TooltipTextTests(unittest.TestCase):
         q = read_script("Query.reds")
         self.assertIn('return StrLen(c) == 1 && StrContains("0123456789.", c);', q)
         self.assertIn("!SSFQuery.IsNumberStart(next)", q)
+
+
+class CraftResetTests(unittest.TestCase):
+    """0.4.7, issue #47: vanilla's 1 s DelayedReset after crafting a Medical / Grenade / CraftableIconic recipe hid
+    the middle panel of a recipe the player had picked and was holding by then."""
+
+    def test_stale_rule(self):
+        # A normal craft: the press that started the hold was the last preview -> vanilla resets.
+        self.assertFalse(R.craft_reset_is_stale(5, 5))
+        # Another press (same or other recipe) after the craft -> the reset is dropped.
+        self.assertTrue(R.craft_reset_is_stale(6, 5))
+        self.assertTrue(R.craft_reset_is_stale(9, 5))
+
+    def test_wraps(self):
+        c = read_script("Crafting.reds")
+        preview = body_of_wrap(c, "CraftingLogicController", "UpdateItemPreview")
+        self.assertLess(preview.index("this.ssf_previews += 1;"), preview.index("wrappedMethod(craftableController);"))
+        craft = body_of_wrap(c, "CraftingLogicController", "CraftItem")
+        self.assertLess(craft.index("this.ssf_previewsAtCraft = this.ssf_previews;"),
+                        craft.index("wrappedMethod(selectedRecipe, amount);"))
+        reset = body_of_wrap(c, "CraftingLogicController", "ResetViewDelayed")
+        # Only where SSF is attached (Screens > Crafting on); otherwise vanilla runs unchanged.
+        self.assertIn("IsDefined(this.m_dataView.ssf_pane)", reset)
+        self.assertIn("SSFCraftResetIsStale(this.ssf_previews, this.ssf_previewsAtCraft)", reset)
+        self.assertTrue(reset.rstrip().endswith("wrappedMethod();"))
+        self.assertIn("return previews != previewsAtCraft;", c)
+
+    def test_no_settings_writes_or_delays(self):
+        c = read_script("Crafting.reds")
+        part = c[c.index("0.4.7: vanilla reset after a craft"):c.index("---- input guard")]
+        for bad in ("SetValue(", "AcceptChanges(", "DelayCallback", "GetSettings("):
+            self.assertNotIn(bad, part, bad)
+
+    def test_version(self):
+        self.assertIn('Version() -> String = "0.4.7"', read_script("Service.reds"))
+
+
+def body_of_wrap(text: str, cls: str, name: str) -> str:
+    start = text.index(f"@wrapMethod({cls})\n")
+    while True:
+        head_end = text.index("{", start)
+        if f"func {name}(" in text[start:head_end]:
+            break
+        start = text.index(f"@wrapMethod({cls})\n", head_end)
+    depth = 0
+    for i in range(head_end, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[head_end + 1:i]
+    raise AssertionError("unbalanced braces")

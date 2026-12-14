@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.4.7 (unreleased)
+
+Issue #47. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
+
+- **Crafting: no components panel and no craft bar after a craft** (issue #47). Cause in the game itself: crafting a
+  healing item, a grenade or an iconic item starts a one-second timer that hides the middle panel (components, item
+  preview, craft button with its progress bar) and clears the selected recipe, whatever you do in that second. Click
+  and hold another recipe within that second, and the panel appears on the press and is gone a moment later while
+  the hold goes on (the craft sound still plays; nothing is crafted, as the recipe was cleared). Selecting first takes
+  longer than the second, which is why it avoided the problem. SSF now drops that timer's reset when a recipe was
+  pressed or picked after the craft; a craft with no press afterwards still gets the game's reset. Only on the
+  crafting screen with Screens > Crafting on. SSF's search sync and loot-and-crafting's recipe hiding were not
+  involved.
+- After a craft that removes the recipe from the list (an iconic item you now own), the game keeps the frame on the
+  same position, so it moves to the next recipe without showing its panel. Unchanged (the game's own behaviour); a
+  press on that recipe shows its panel as before.
+
 ## 0.4.6 (unreleased)
 
 Owner reports from the game (issues #41 - #47). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not

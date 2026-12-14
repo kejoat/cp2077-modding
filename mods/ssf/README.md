@@ -6,11 +6,11 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.6, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.7, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
 the game; the 0.4.6 changes (Ctrl+F over items, journal box position, tooltip text search,
-full search box after Ctrl+A) are **not yet tested in the game**. The vehicle call list search of 0.4.3 was removed in
-0.4.6.
+full search box after Ctrl+A) and the 0.4.7 crafting panel fix are **not yet tested in the game**. The vehicle call
+list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
 
@@ -211,8 +211,11 @@ The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3
 
 ## Known limits
 
-- **0.4.6 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32 and 1.0.5,
-  and the pure logic is unit-tested.
+- **0.4.6 and 0.4.7 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
+  and 1.0.5, and the pure logic is unit-tested.
+- **Crafting panel after a craft (0.4.7):** the game hides the middle panel (components, craft button and bar) one
+  second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
+  in that second. With Screens > Crafting off, the game's behaviour is back.
 - **Toolbar placement** (0.4.1: on top of every list) is computed from the menu layout files: backpack = in the
   category row where the sort button was; vendor / stash = a row of its own under each pane's filter buttons (the
   filter buttons move up into the empty gap above them, so the list does not move); crafting = a row between the

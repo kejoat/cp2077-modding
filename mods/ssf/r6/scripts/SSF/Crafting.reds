@@ -169,6 +169,55 @@ protected cb func OnUninitialize() -> Bool {
   return wrappedMethod();
 }
 
+// ---------------------------------------------------------------- 0.4.7: vanilla reset after a craft
+// Issue #47. Vanilla 2.51: CraftingLogicController.CraftItem arms a
+// DelayedReset for recipes tagged Medical, Grenade or CraftableIconic (not
+// Haunted_Gun). One second later (timeUntilReset = 1 in crafting_main.inkwidget,
+// DelaySystem, not paused by the menu) ResetViewDelayed hides the middle panel
+// (components, preview, craft button with its progress bar) and clears the
+// selected recipe, whatever the player did in that second. A recipe clicked and
+// held within the second showed its panel on the press, lost it to the reset,
+// and the hold went on without panel (the craft sound still played). SSF counts
+// the recipe previews (UpdateItemPreview: every press on a recipe and every
+// select) and drops a reset that was armed before the last preview, so only the
+// crafted recipe's own panel is reset, as vanilla intends. Only on a crafting
+// tab SSF is attached to (Screens > Crafting); otherwise vanilla. Game thread
+// only (UI callbacks and the delay system), own fields only.
+
+@addField(CraftingLogicController)
+public let ssf_previews: Int32;
+
+@addField(CraftingLogicController)
+public let ssf_previewsAtCraft: Int32;
+
+@wrapMethod(CraftingLogicController)
+protected func UpdateItemPreview(craftableController: ref<CraftableItemLogicController>) {
+  this.ssf_previews += 1;
+  wrappedMethod(craftableController);
+}
+
+@wrapMethod(CraftingLogicController)
+private final func CraftItem(selectedRecipe: ref<RecipeData>, amount: Int32) {
+  this.ssf_previewsAtCraft = this.ssf_previews;
+  wrappedMethod(selectedRecipe, amount);
+}
+
+@wrapMethod(CraftingLogicController)
+public final func ResetViewDelayed() {
+  let attached: Bool = IsDefined(this.m_dataView) && IsDefined(this.m_dataView.ssf_pane);
+  if attached && SSFCraftResetIsStale(this.ssf_previews, this.ssf_previewsAtCraft) {
+    SSFDebug("crafting: vanilla panel reset after a craft skipped (another recipe was picked since)");
+    return;
+  }
+  wrappedMethod();
+}
+
+// Pure (mirrored by tests/ssf_ref.py): a reset armed at craft time is stale
+// once a recipe preview was opened after the craft.
+public func SSFCraftResetIsStale(previews: Int32, previewsAtCraft: Int32) -> Bool {
+  return previews != previewsAtCraft;
+}
+
 // ---------------------------------------------------------------- input guard
 // While typing: no tab switch (option_switch_prev/next_settings), and the
 // item under the mouse does not start crafting or upgrading on a key.

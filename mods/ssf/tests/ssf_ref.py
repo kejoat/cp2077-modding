@@ -16,6 +16,7 @@
   - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
   - r6/scripts/SSF/Types.reds   (SSFRowMath: the toolbar row on top of a list; 0.4.1)
   - r6/scripts/SSF/Types.reds   (SSFFocusWindow: the focus key window; 0.4.6)
+  - r6/scripts/SSF/Crafting.reds (SSFCraftResetIsStale: vanilla's panel reset after a craft; 0.4.7)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
 
@@ -992,3 +993,11 @@ def stat_value(value: float, by100: bool, flip_negative: bool, round_value: bool
     if percent:
         out += "%"
     return out
+
+
+# ---------------------------------------------------------------- crafting panel reset (0.4.7, issue #47)
+
+def craft_reset_is_stale(previews: int, previews_at_craft: int) -> bool:
+    """SSFCraftResetIsStale: vanilla's DelayedReset (armed in CraftItem) is dropped once a recipe preview was
+    opened after the craft."""
+    return previews != previews_at_craft
