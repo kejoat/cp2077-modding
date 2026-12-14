@@ -155,6 +155,6 @@ public func LACNormalizeSkeleton(sys: ref<LACSystem>, player: ref<PlayerPuppet>,
     return false;
   }
   ts.RemoveItem(player, id, 1);
-  sys.Debug("normalized " + LACItemName(id) + " -> " + TDBID.ToStringDEBUG(base));
+  sys.Debug("normalized " + LACItemName(id) + " -> " + LACTdbName(base));
   return true;
 }

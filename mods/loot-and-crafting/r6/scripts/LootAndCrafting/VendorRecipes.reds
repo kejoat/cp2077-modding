@@ -120,7 +120,7 @@ private final func LACDropScrapRecipes() {
     i -= 1;
   }
   if dropped > 0 || droppedItems > 0 || swapped > 0 {
-    LACDebug(s, "vendor " + TDBID.ToStringDEBUG(this.m_tweakID) + ": " + IntToString(dropped)
+    LACDebug(s, "vendor " + LACTdbName(this.m_tweakID) + ": " + IntToString(dropped)
       + " recipes taken off sale (recipes only by scrapping), " + IntToString(droppedItems)
       + " items taken off sale, " + IntToString(swapped) + " quickhacks, mods or attachments sold as recipes");
   }

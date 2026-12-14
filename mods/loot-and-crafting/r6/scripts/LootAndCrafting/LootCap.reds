@@ -107,10 +107,10 @@ public func LACSwapQuickhack(holder: wref<GameObject>, data: wref<gameItemData>,
   ts.RemoveItem(holder, id, 1);
   if TDBID.IsValid(recipe) && !LACRecipeKnown(game, recipe) {
     ts.GiveItemByTDBID(holder, recipe, 1);
-    sys.Debug("quickhack " + TDBID.ToStringDEBUG(tdb) + " -> recipe " + TDBID.ToStringDEBUG(recipe));
+    sys.Debug("quickhack " + LACTdbName(tdb) + " -> recipe " + LACTdbName(recipe));
   } else if TDBID.IsValid(comp) {
     ts.GiveItemByTDBID(holder, comp, 2);
-    sys.Debug("quickhack " + TDBID.ToStringDEBUG(tdb) + " -> 2 quickhack components (recipe known or none)");
+    sys.Debug("quickhack " + LACTdbName(tdb) + " -> 2 quickhack components (recipe known or none)");
   }
   return true;
 }
@@ -272,7 +272,7 @@ private final func AddHackReward(TS: ref<TransactionSystem>, itemTweakID: TweakD
   }
   let recipe: TweakDBID = index.QuickhackRecipe(itemTweakID, false);
   if TDBID.IsValid(recipe) && !LACRecipeKnown(this.GetGameInstance(), recipe) {
-    sys.Debug("breach bonus: recipe instead of " + TDBID.ToStringDEBUG(itemTweakID));
+    sys.Debug("breach bonus: recipe instead of " + LACTdbName(itemTweakID));
     wrappedMethod(TS, recipe, amount);
     return;
   }
@@ -286,7 +286,7 @@ private final func AddHackReward(TS: ref<TransactionSystem>, itemTweakID: TweakD
     wrappedMethod(TS, itemTweakID, amount);
     return;
   }
-  sys.Debug("breach bonus: quickhack components instead of " + TDBID.ToStringDEBUG(itemTweakID) + " (recipe known)");
+  sys.Debug("breach bonus: quickhack components instead of " + LACTdbName(itemTweakID) + " (recipe known)");
   wrappedMethod(TS, comp.GetID(), amount);
   TS.GiveItemByTDBID(GetPlayer(this.GetGameInstance()), comp.GetID(), 2);
 }

@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.4.10 (unreleased)
+
+Fix for issue #58: the debug log printed empty item names, because `TDBID.ToStringDEBUG` returns an empty string in
+release builds. Compile-checked (redscript 0.5.32 and 1.0.5), not yet seen in the game.
+
+- New `LACTdbName`: the item record's localized display name, else the DEBUG string if a build has one, else
+  `tdb#<low 32 bits of the TweakDBID hash>`. `LACItemName` and every other debug line that printed a record ID
+  (quest tag, quickhack, breach bonus, vendor, craft refused, recipe learned) use it. Log text only, no behaviour change.
+
 ## 0.4.9 (unreleased)
 
 Owner report (issue #48): with "Hide lower-quality recipes" on, the crafting list showed the Tier 5 and the Tier 5+

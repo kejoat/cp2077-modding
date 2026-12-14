@@ -92,6 +92,24 @@ public func LACDebug(s: wref<LACSettings>, msg: String) {
   }
 }
 
+// Name of a record for the debug log (0.4.10, issue #58): TDBID.ToStringDEBUG is
+// empty in the release game, so use the item record's localized display name,
+// then the DEBUG string if a build has one, then the low 32 bits of the TweakDBID hash.
+public func LACTdbName(tdb: TweakDBID) -> String {
+  let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(tdb);
+  if IsDefined(rec) {
+    let shown: String = GetLocalizedTextByKey(rec.DisplayName());
+    if StrLen(shown) > 0 {
+      return shown;
+    }
+  }
+  let debugName: String = TDBID.ToStringDEBUG(tdb);
+  if StrLen(debugName) > 0 {
+    return debugName;
+  }
+  return "tdb#" + IntToString(Cast<Int32>(TDBID.ToNumber(tdb)));
+}
+
 public func LACItemName(id: ItemID) -> String {
-  return TDBID.ToStringDEBUG(ItemID.GetTDBID(id));
+  return LACTdbName(ItemID.GetTDBID(id));
 }

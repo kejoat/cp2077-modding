@@ -192,17 +192,17 @@ public func LACTeachRecipe(crafting: ref<CraftingSystem>, sys: ref<LACSystem>, t
   let label: String = GetLocalizedItemNameByCName(targetRec.DisplayName()) + " (" + LACTierLabel(rank) + ")";
   if Equals(action, LACLearnAction.Add) {
     book.AddRecipe(target);
-    LACDebug(s, "scrap " + from + ": learned recipe " + TDBID.ToStringDEBUG(target));
+    LACDebug(s, "scrap " + from + ": learned recipe " + LACTdbName(target));
   } else if Equals(action, LACLearnAction.Unhide) {
     book.HideRecipe(target, false);
     if !ArrayContains(book.m_newRecipes, target) {
       ArrayPush(book.m_newRecipes, target);
     }
-    LACDebug(s, "scrap " + from + ": hidden recipe shown again " + TDBID.ToStringDEBUG(target));
+    LACDebug(s, "scrap " + from + ": hidden recipe shown again " + LACTdbName(target));
   } else {
     if hidden {
       LACDebug(s, "scrap " + from + ": hidden recipe stays hidden (higher quality known) "
-        + TDBID.ToStringDEBUG(target));
+        + LACTdbName(target));
     }
     return;
   }
@@ -279,7 +279,7 @@ public func LACLearnFromPart(crafting: ref<CraftingSystem>, sys: ref<LACSystem>,
   if TDBID.IsValid(target) {
     LACTeachRecipe(crafting, sys, target, from, s);
   } else {
-    LACDebug(s, "scrap " + from + ": installed part " + TDBID.ToStringDEBUG(partRec.GetID()) + " has no recipe");
+    LACDebug(s, "scrap " + from + ": installed part " + LACTdbName(partRec.GetID()) + " has no recipe");
   }
 }
 

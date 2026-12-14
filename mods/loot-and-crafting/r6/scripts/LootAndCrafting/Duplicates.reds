@@ -154,6 +154,6 @@ public func LACSetQuestTag(sys: ref<LACSystem>, record: TweakDBID, wanted: Bool)
     ArrayRemove(tags, n"Quest");
   }
   let ok: Bool = LACSetTags(record, tags);
-  sys.Debug("quest tag " + (wanted ? "restored on " : "removed from ") + TDBID.ToStringDEBUG(record) + ": "
+  sys.Debug("quest tag " + (wanted ? "restored on " : "removed from ") + LACTdbName(record) + ": "
     + BoolToString(ok));
 }

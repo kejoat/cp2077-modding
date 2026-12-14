@@ -255,7 +255,7 @@ private final func OnCraftItemRequest(request: ref<CraftItemRequest>) {
   if IsDefined(s) && IsDefined(sys) && IsDefined(request) && IsDefined(request.itemRecord) {
     let extras: array<IngredientData> = this.LACCraftExtras(request.itemRecord, s, sys, this.m_playerCraftBook.GetOwner());
     if !this.LACHasExtras(extras, request.amount) {
-      sys.Debug("craft refused (quickhack of the tier below or eddies missing): " + TDBID.ToStringDEBUG(request.itemRecord.GetID()));
+      sys.Debug("craft refused (quickhack of the tier below or eddies missing): " + LACTdbName(request.itemRecord.GetID()));
       return;
     }
   }
