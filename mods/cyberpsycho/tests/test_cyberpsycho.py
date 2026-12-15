@@ -3284,7 +3284,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.9 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.2.10 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)

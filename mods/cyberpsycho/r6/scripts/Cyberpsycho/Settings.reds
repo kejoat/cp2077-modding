@@ -199,7 +199,7 @@ public class CPSettings {
   // v0.2.1 (owner request, issue #17).
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
-  @runtimeProperty("ModSettings.displayName", "Show the faceplate slot only when you own a faceplate")
+  @runtimeProperty("ModSettings.displayName", "Hide face slot without faceplate")
   @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell (Faceplate) appears on the Cyberware screen (inventory and ripperdoc) only while you own a Behavioral Imprint-synced Faceplate (in the inventory or equipped). An equipped faceplate always keeps it visible. Only the cell is hidden; the slot itself and your save are not changed. Checked when the screen opens.")
   public let faceplateOnlyWhenOwned: Bool = true;
 

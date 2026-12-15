@@ -264,7 +264,7 @@ public final func GetSlotToEquipe(itemID: ItemID) -> Int32 {
 }
 
 // ---------------------------------------------------------------- v0.2.1: faceplate cell only when owned
-// Option "Show the faceplate slot only when you own a faceplate" (owner
+// Option "Hide face slot without faceplate" (0.2.10 name; owner
 // request, issue #17). When a Cyberware screen opens (SpawnMinigrids, before
 // the layout is computed) the mod checks once whether the player owns a
 // faceplate (any item with cyberwareType CWMask: Items.MaskCW* in the

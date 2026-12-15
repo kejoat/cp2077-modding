@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.2.10 (unreleased)
+
+- **Shorter setting name** (owner request): "Show the faceplate slot only when you own a faceplate" is now
+  "Hide face slot without faceplate", so it fits in one Mod Settings row. Same setting, saved value kept.
+
 ## 0.2.9 (unreleased)
 
 Owner test of 0.2.8 (2026-12-15): own key labels, Black Lace with the inhaler animation, the HUD cells and the allowed
