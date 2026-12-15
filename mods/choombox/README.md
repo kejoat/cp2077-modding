@@ -25,9 +25,10 @@ gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** eithe
     switches the station when the pick is on another one. Station weight 0 keeps a station out of the shuffle.
 - **No repeats:** the last N tracks (default 5) are never picked again by Choombox.
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
-- **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = next song** by the
-  current mode (with the radio off: turns it on; it also cuts a running news or DJ segment), **double tap = radio on
-  or off**, **hold = Choombox menu**. The game's own tap action and its station list no longer fire as well. Double
+- **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = radio on or off**,
+  **double tap = next song** by the current mode (with the radio off: turns it on; it also cuts a running news or DJ
+  segment), **hold = Choombox menu**. Since 0.3.9 the setting "Tap turns the radio on/off" (on) swaps tap and double
+  tap when switched off. The game's own tap action and its station list no longer fire as well. Double
   tap window and hold time are settings; turn the gestures off for the vanilla key. A vehicle whose radio the game
   blocks (police car, driver combat, quests) keeps the vanilla key.
 - **Menu** (hold the radio key), medium-sized and centred, styled like the game's own Settings
@@ -110,7 +111,8 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
-| Radio key | Radio key gestures | on | Tap: next song (radio off: on). Double tap: radio on / off. Hold: Choombox menu. Off: the vanilla key |
+| Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
+| Radio key | Tap turns the radio on/off | on | On: tap = radio on / off, double tap = next song. Off: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.9) |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
 | Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
 | Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
@@ -135,8 +137,8 @@ confirmation in the settings menu.
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Radio key, tap | on foot (Radioport), in vehicles | Next track by the current mode (cuts a running announcement). Radio off: turns it on |
-| Radio key, double tap | on foot, in vehicles | Radio on / off (on: the last station) |
+| Radio key, tap | on foot (Radioport), in vehicles | Radio on / off (on: the last station). With "Tap turns the radio on/off" off: next track |
+| Radio key, double tap | on foot, in vehicles | Next track by the current mode (cuts a running announcement; radio off: turns it on). With "Tap turns the radio on/off" off: radio on / off |
 | Radio key, hold | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
 | Radio key, gestures off | on foot, in vehicles | Vanilla tap (radio on/off, or next station with the game's cycling option); hold opens the Choombox menu or, with that setting off, the game's radio menu |
 | Click PLAY / STOP | menu | Radio on (last station) / off |
@@ -172,7 +174,7 @@ confirmation in the settings menu.
   start a station jingle between two songs, so a skip always starts the next song directly. A future version of the
   optional native plugin may add this.
 - **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
-  default) before it skips. While the Choombox menu is open the key may not reach the game (the menu has its own
+  default) before it acts. While the Choombox menu is open the key may not reach the game (the menu has its own
   NEXT TRACK and PLAY / STOP).
 - **Segment counts are inferred.** The receivers report "no track" between songs; which segment played is inferred
   from its length and the station's host, except jingles, which the native plugin sees directly. Whether news and DJ

@@ -13,8 +13,9 @@
 // RequestSongOnRadioStation (DESIGN.md risk 1); one second after every forced
 // song the debug log says whether the receiver really reports it.
 //
-// The system also runs the radio key gestures (0.3.6, issue #51: tap = next
-// song, double tap = radio on/off, hold = menu; Hooks.reds hands the key over),
+// The system also runs the radio key gestures (0.3.6, issue #51: tap and
+// double tap = radio on/off and next song, swappable since 0.3.9, hold = menu;
+// Hooks.reds hands the key over),
 // opens the menu, switches the radio on and off for the menu's PLAY / STOP and
 // the double tap, and applies and saves the menu's volume from one-shot delay
 // callbacks (never inside an ink callback; issue #20 lesson).
@@ -1026,18 +1027,19 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     let s: ref<CBXSettings> = this.Settings();
-    if action == CBXGesture.Tap() {
-      if this.IsRadioOn() {
-        CBXDebug(s, "radio key: tap -> next song");
-        this.Skip("radio key");
-      } else {
-        CBXDebug(s, "radio key: tap with the radio off -> radio on");
-        this.ToggleRadio();
-      }
-    } else if action == CBXGesture.DoubleTap() {
-      CBXDebug(s, "radio key: double tap -> radio " + (this.IsRadioOn() ? "off" : "on"));
+    // 0.3.9 (issue #65): "Tap turns the radio on/off" picks which of tap and
+    // double tap is next song and which is on/off.
+    let tapToggles: Bool = IsDefined(s) ? s.tapTogglesRadio : true;
+    let radioOn: Bool = this.IsRadioOn();
+    let todo: Int32 = CBXGesture.RadioAction(action, tapToggles, radioOn);
+    let name: String = CBXGesture.Name(action);
+    if todo == CBXGesture.DoNext() {
+      CBXDebug(s, "radio key: " + name + " -> next song");
+      this.Skip("radio key");
+    } else if todo == CBXGesture.DoToggle() {
+      CBXDebug(s, "radio key: " + name + " -> radio " + (radioOn ? "off" : "on"));
       this.ToggleRadio();
-    } else if action == CBXGesture.Hold() {
+    } else if todo == CBXGesture.DoMenu() {
       CBXDebug(s, "radio key: hold -> menu");
       this.ResetStaleMenu();
       if !this.m_menuOpen {

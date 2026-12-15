@@ -3,8 +3,9 @@
 //
 // Settings page (Mods > Choombox) through Mod Settings. Defaults follow the
 // decisions in DESIGN.md: pure vanilla mode, all segments on. 0.3.6 (issue
-// #51): the game's radio key does it all (tap = next song, double tap = radio
-// on/off, hold = Choombox menu); the F7 / F8 hotkeys are gone.
+// #51): the game's radio key does it all (tap, double tap: radio on/off and
+// next song, swappable since 0.3.9, issue #65; hold = Choombox menu); the
+// F7 / F8 hotkeys are gone.
 // Per-track states and station weights are edited in the in-game menu and
 // stored as a compact code in the three "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
@@ -57,7 +58,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Show song on skip")
-  @runtimeProperty("ModSettings.description", "Short on-screen message with station and title after a skip (radio key tap or NEXT TRACK) or a menu pick.")
+  @runtimeProperty("ModSettings.description", "Short on-screen message with station and title after a skip (radio key or NEXT TRACK) or a menu pick.")
   public let skipToast: Bool = true;
 
   // ---------------------------------------------------------------- Between songs
@@ -85,8 +86,14 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "Radio key")
   @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Radio key gestures")
-  @runtimeProperty("ModSettings.description", "The game's radio key (Radioport on foot, car radio in vehicles). Tap: next song (radio off: turns it on). Double tap: radio on or off. Hold: Choombox menu. Off: the key works as in the game (tap = radio on/off or next station, hold = see below).")
+  @runtimeProperty("ModSettings.description", "The game's radio key (Radioport on foot, car radio in vehicles). Tap and double tap: radio on or off and next song (see the next option). Hold: Choombox menu. Off: the key works as in the game (tap = radio on/off or next station, hold = see below).")
   public let radioKeyGestures: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Radio key")
+  @runtimeProperty("ModSettings.displayName", "Tap turns the radio on/off")
+  @runtimeProperty("ModSettings.description", "On: tap = radio on or off, double tap = next song. Off: tap = next song, double tap = radio on or off. Next song with the radio off turns it on.")
+  public let tapTogglesRadio: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")

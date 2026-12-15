@@ -433,6 +433,22 @@ class Gesture:
         return -1.0
 
 
+# 0.3.9 (issue #65): what a gesture does. tap_toggles = "Tap turns the radio on/off".
+DO_NOTHING, DO_NEXT, DO_TOGGLE, DO_MENU = 0, 1, 2, 3
+
+
+def radio_action(gesture: int, tap_toggles: bool, radio_on: bool) -> int:
+    if gesture == G_HOLD:
+        return DO_MENU
+    if gesture == G_TAP:
+        nxt = not tap_toggles
+    elif gesture == G_DOUBLE:
+        nxt = tap_toggles
+    else:
+        return DO_NOTHING
+    return DO_NEXT if nxt and radio_on else DO_TOGGLE
+
+
 def run_gestures(events: list[tuple[float, bool]], window: float = 0.3, hold: float = 0.5,
                  until: float | None = None) -> list[tuple[float, int]]:
     """Drives a Gesture like CBXSystem: Update before every event, the timer at

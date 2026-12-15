@@ -173,7 +173,7 @@ Module `Choombox`. Components:
   reads station + track key and detects transitions. A transition is classified as *ours* (key requested in the last
   2 s), *natural* (known track of that station), or *segment/none* (key not a track: announcement, ident, tuning).
 - **`Selector`** (pure functions, unit-testable offline): the weighted draw (§4.2).
-- **`Skip`**: radio key tap (0.3.6; F8 before) or NEXT TRACK → `Selector` → play. Single-track stations (Impulse) → notification "nothing to skip".
+- **`Skip`**: radio key double tap (0.3.9 default; tap in 0.3.6 to 0.3.8; F8 before) or NEXT TRACK → `Selector` → play. Single-track stations (Impulse) → notification "nothing to skip".
 - **Play** = `RequestSongOnRadioStation(station, event)`. Cross-station = `SendRadioEvent(true, true, uiIndex)`.
   Once the next tick sees the new station, request the track (no race with the station change).
 
@@ -250,7 +250,7 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
 | Menu | Pause instead of slow motion | Bool false |
-| Radio key (0.3.6) | Gestures; double tap window; hold time; hold opens Choombox (gestures off) | Bool true; Float 0.15-0.6 = 0.3; Float 0.3-1.5 = 0.5; Bool true |
+| Radio key (0.3.6) | Gestures; tap turns the radio on/off (0.3.9); double tap window; hold time; hold opens Choombox (gestures off) | Bool true; true; Float 0.15-0.6 = 0.3; Float 0.3-1.5 = 0.5; Bool true |
 | Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
 | Playlist | track states (code) | String ×2, maxLength 1000 |
 
@@ -478,9 +478,9 @@ used up; a press held for the hold time is a hold, a second press within the win
 (acts on the press), otherwise the tap acts when the window has passed. `Update(now)` runs before every press or
 release, so a late timer is decided first; one `DelayCallback` (not affected by time dilation) per pending decision,
 stale ones dropped by a generation counter. Presses closer than 50 ms count once (on the metro both actions may report
-the key); a press while a release is missing (the menu took it) starts a new gesture. Actions: tap = `Skip("radio
-key")`, or `ToggleRadio()` with the radio off; double tap = `ToggleRadio()` (the PLAY / STOP path); hold =
-`OpenMenu`. The game's own 0.3 s hold still reaches `PopupsManager`: `CBXRadioLogic.RadioHoldAction` swallows it with
+the key); a press while a release is missing (the menu took it) starts a new gesture. Actions (0.3.9, issue #65, pure `CBXGesture.RadioAction`): with "Tap turns the radio on/off" (default on) tap =
+`ToggleRadio()` (the PLAY / STOP path) and double tap = `Skip("radio key")`; off, the other way round (0.3.6). Next
+song with the radio off is `ToggleRadio()`. Hold = `OpenMenu`. The game's own 0.3 s hold still reaches `PopupsManager`: `CBXRadioLogic.RadioHoldAction` swallows it with
 the gestures on (and leaves the hold state at once with `RadialWheelCloseRequest`), opens Choombox with the gestures
 off and "Hold opens Choombox" on, else runs vanilla (also for a blocked vehicle radio: "action blocked"). Wrapping the
 state machine's `EnterCondition` instead would avoid the hold state entirely, but the `PopupsManager` route is the

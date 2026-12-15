@@ -577,7 +577,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.8", service)
+        self.assertIn("loaded v0.3.9", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -591,6 +591,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("public let adsOn: Bool = true;", s)
         self.assertIn("public let djTalkOn: Bool = true;", s)
         self.assertIn("public let radioKeyGestures: Bool = true;", s)
+        self.assertIn("public let tapTogglesRadio: Bool = true;", s)
         self.assertIn("public let doubleTapWindow: Float = 0.3;", s)
         self.assertIn("public let holdTime: Float = 0.5;", s)
         self.assertIn("public let vipMultiplier: Int32 = 4;", s)
@@ -971,6 +972,55 @@ class GestureTests(unittest.TestCase):
                        "if generation != this.m_gestureGen || !IsDefined(this.m_gesture) {",
                        ".DelayCallback(cb, MaxF(deadline - this.Now(), 0.0) + 0.01, false);",
                        'this.OpenMenu(true, "radio key hold");'):
+            self.assertIn(needle, director)
+
+
+class GestureActionTests(unittest.TestCase):
+    """0.3.9 (issue #65): "Tap turns the radio on/off" swaps tap and double tap."""
+
+    def test_default_tap_toggles_double_tap_skips(self):
+        self.assertEqual(R.radio_action(R.G_TAP, True, True), R.DO_TOGGLE)
+        self.assertEqual(R.radio_action(R.G_TAP, True, False), R.DO_TOGGLE)
+        self.assertEqual(R.radio_action(R.G_DOUBLE, True, True), R.DO_NEXT)
+
+    def test_swapped_tap_skips_double_tap_toggles(self):
+        self.assertEqual(R.radio_action(R.G_TAP, False, True), R.DO_NEXT)
+        self.assertEqual(R.radio_action(R.G_DOUBLE, False, True), R.DO_TOGGLE)
+        self.assertEqual(R.radio_action(R.G_DOUBLE, False, False), R.DO_TOGGLE)
+
+    def test_next_with_the_radio_off_turns_it_on(self):
+        for tap_toggles, gesture in ((True, R.G_DOUBLE), (False, R.G_TAP)):
+            self.assertEqual(R.radio_action(gesture, tap_toggles, False), R.DO_TOGGLE)
+
+    def test_hold_and_none(self):
+        for tap_toggles in (True, False):
+            for on in (True, False):
+                self.assertEqual(R.radio_action(R.G_HOLD, tap_toggles, on), R.DO_MENU)
+                self.assertEqual(R.radio_action(R.G_NONE, tap_toggles, on), R.DO_NOTHING)
+
+    def test_script_matches_reference(self):
+        rc = read_script("RadioControl.reds")
+        body = rc[rc.index("public static func RadioAction("):]
+        body = body[:body.index("\n  }\n") + 4]
+        for needle in ("public static func RadioAction(gesture: Int32, tapToggles: Bool, radioOn: Bool) -> Int32 {",
+                       "if gesture == CBXGesture.Hold() {\n      return CBXGesture.DoMenu();",
+                       "if gesture == CBXGesture.Tap() {\n      next = !tapToggles;",
+                       "} else if gesture == CBXGesture.DoubleTap() {\n      next = tapToggles;",
+                       "return CBXGesture.DoNothing();",
+                       "if next && radioOn {\n      return CBXGesture.DoNext();",
+                       "return CBXGesture.DoToggle();"):
+            self.assertIn(needle, body)
+        for name, value in (("DoNothing", R.DO_NOTHING), ("DoNext", R.DO_NEXT), ("DoToggle", R.DO_TOGGLE),
+                            ("DoMenu", R.DO_MENU)):
+            self.assertIn(f"public static func {name}() -> Int32 {{\n    return {value};", rc)
+
+    def test_wiring(self):
+        director = read_script("Director.reds")
+        for needle in ("let tapToggles: Bool = IsDefined(s) ? s.tapTogglesRadio : true;",
+                       "let todo: Int32 = CBXGesture.RadioAction(action, tapToggles, radioOn);",
+                       "if todo == CBXGesture.DoNext() {\n      CBXDebug(s, \"radio key: \" + name + \" -> next song\");\n      this.Skip(\"radio key\");",
+                       "} else if todo == CBXGesture.DoToggle() {",
+                       "} else if todo == CBXGesture.DoMenu() {"):
             self.assertIn(needle, director)
 
 

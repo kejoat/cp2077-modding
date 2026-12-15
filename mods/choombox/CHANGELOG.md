@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.3.9 (unreleased)
+
+Issue #65 (owner request). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested.
+
+- **New setting "Tap turns the radio on/off"** (Radio key, **on**): tap = radio on or off, double tap = next song.
+  Off gives the 0.3.6 layout (tap = next song, double tap = radio on or off). Next song with the radio off turns it on,
+  whichever gesture runs it; hold still opens the menu. **The default changes:** a tap now switches the radio on or off.
+
 ## 0.3.8 (unreleased)
 
 Issue #51 follow-up. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested.

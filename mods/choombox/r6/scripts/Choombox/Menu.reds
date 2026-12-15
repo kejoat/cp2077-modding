@@ -1615,7 +1615,7 @@ public class CBXMenu extends InGamePopup {
       case 32:
         return "DJ talk: host chatter between songs (Stanley, Maximum Mike, Ash). Click to switch on or off.";
       case 21:
-        return "Skip to the next song (the selected mode decides which). A tap on the game's radio key does the same.";
+        return "Skip to the next song (the selected mode decides which). The game's radio key does the same (a double tap by default; see the Radio key settings).";
       case 24:
       case 25:
       case 50:

@@ -179,8 +179,8 @@ public abstract class CBXRadioLogic {
 }
 
 // Radio key gestures (0.3.6, issue #51), pure (mirrored by
-// tests/choombox_ref.py): tap = next song, double tap = radio on/off, hold =
-// Choombox menu. Fed with the key's press and release times (engine seconds)
+// tests/choombox_ref.py): tap, double tap (radio on/off and next song, see
+// RadioAction), hold = Choombox menu. Fed with the key's press and release times (engine seconds)
 // and polled by a timer at Deadline(). The caller runs Update(now) before
 // every Press / Release, so a timer that fired late is decided first.
 // Phases: 0 idle, 1 pressed, 2 released once (a tap, waiting for a second
@@ -237,6 +237,44 @@ public class CBXGesture {
         break;
     }
     return "none";
+  }
+
+  // What a gesture does (0.3.9, issue #65). "Tap turns the radio on/off"
+  // (tapToggles, default on): tap = radio on/off, double tap = next song.
+  // Off: tap = next song, double tap = radio on/off (0.3.6). Next song with
+  // the radio off turns it on. Hold opens the menu either way.
+  public static func DoNothing() -> Int32 {
+    return 0;
+  }
+
+  public static func DoNext() -> Int32 {
+    return 1;
+  }
+
+  public static func DoToggle() -> Int32 {
+    return 2;
+  }
+
+  public static func DoMenu() -> Int32 {
+    return 3;
+  }
+
+  public static func RadioAction(gesture: Int32, tapToggles: Bool, radioOn: Bool) -> Int32 {
+    if gesture == CBXGesture.Hold() {
+      return CBXGesture.DoMenu();
+    }
+    let next: Bool;
+    if gesture == CBXGesture.Tap() {
+      next = !tapToggles;
+    } else if gesture == CBXGesture.DoubleTap() {
+      next = tapToggles;
+    } else {
+      return CBXGesture.DoNothing();
+    }
+    if next && radioOn {
+      return CBXGesture.DoNext();
+    }
+    return CBXGesture.DoToggle();
   }
 
   public func Reset() {
