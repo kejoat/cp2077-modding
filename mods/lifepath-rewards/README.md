@@ -2,6 +2,8 @@
 
 # Lifepath Rewards
 
+<p align="center"><img src="images/lifepath-rewards-thumb.jpg" alt="Lifepath Rewards: three silhouettes with a motorbike, a jacket and a pistol at their feet" width="640"></p>
+
 A V of any lifepath gets the vehicles and items that Cyberpunk 2077 keeps for the other lifepaths. Each reward
 arrives at the same story moment at which its own lifepath gets it, never at once on install. Lifepath dialogue,
 lifepath side jobs and scenes stay vanilla: V never counts as another lifepath. Pure redscript; all options are in
@@ -110,6 +112,17 @@ arrives on the next load if its moment has passed (with "Catch up on load").
 
 - Independent implementation from the game's scripts and quest data. No code or assets from other mods are included.
 - redscript by jac3km4, Mod Settings by jackhumbert.
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/lifepath-rewards-tuned-bike.jpg" alt="Tuned bike: a custom motorbike with cyan underglow on a desert highway" width="400"></td>
+    <td><img src="images/lifepath-rewards-outfits.jpg" alt="Lifepath outfits: a clothing rack with jackets and a vest under neon lights" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

@@ -2,6 +2,8 @@
 
 # SSF - Sort, Search and Filter
 
+<p align="center"><img src="images/ssf-thumb.jpg" alt="SSF: a holographic inventory grid with a search bar and one highlighted item" width="640"></p>
+
 Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search box that filters as you type, more
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
@@ -318,3 +320,14 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   that can hang the game (unbounded loops, calls out of the filter / sort hooks, settings writes in callbacks,
   0-second timers, the safe-start order).
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/ssf-search-box.jpg" alt="Search: a glowing search bar over a grid of item tiles" width="400"></td>
+    <td><img src="images/ssf-filters-sorts.jpg" alt="Sort and filter: a floating panel with toggle chips and a dropdown" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.

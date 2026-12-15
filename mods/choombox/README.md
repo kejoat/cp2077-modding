@@ -2,6 +2,8 @@
 
 # Choombox
 
+<p align="center"><img src="images/choombox-thumb.jpg" alt="Choombox: a car dashboard with a glowing radio dial and equaliser bars" width="640"></p>
+
 A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
 stations by weight, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
@@ -238,6 +240,20 @@ confirmation in the settings menu.
   segment classification and the between-songs status in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/choombox-radio-menu.jpg" alt="In-game menu: a floating control panel with toggles, sliders and a waveform" width="400"></td>
+    <td><img src="images/choombox-shuffle-stations.jpg" alt="Cross-station shuffle: radio towers across a skyline linked to a shuffle symbol" width="400"></td>
+  </tr>
+  <tr>
+    <td><img src="images/choombox-mute-talk.jpg" alt="Mute news and DJ talk: a speaker with a microphone and a crossed-out speech bubble" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

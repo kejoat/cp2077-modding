@@ -2,6 +2,8 @@
 
 # Better Hacking
 
+<p align="center"><img src="images/better-hacking-thumb.jpg" alt="Better Hacking: a hooded netrunner in a neon street with holographic glyphs" width="640"></p>
+
 Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its own master switch:
 
 - **Tagging**: the Ping quickhack tags what it reveals, by type, within a tag budget that keeps the game's tag markers
@@ -308,6 +310,20 @@ Tagging:
   restock); `test_vend.py` also audits `VendSystem.reds` and `VendHooks.reds`. Run the
   tests from the repository root: `python -I -m unittest discover -s mods/better-hacking/tests`.
 - Design and research notes: [DESIGN.md](DESIGN.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/better-hacking-ping-tags.jpg" alt="Ping tags by type: cameras, a turret and guards outlined by diamond markers" width="400"></td>
+    <td><img src="images/better-hacking-trace-suspicion.jpg" alt="Suspicion mode trace: a hacker holding a glowing magenta meter bar" width="400"></td>
+  </tr>
+  <tr>
+    <td><img src="images/better-hacking-vending-machines.jpg" alt="Vending machine hacks: a neon vending machine spilling coins and cans" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

@@ -2,6 +2,8 @@
 
 # Netwatch Bypass
 
+<p align="center"><img src="images/netwatch-bypass-thumb.jpg" alt="Netwatch Bypass: a glowing padlock opening above a dark server corridor" width="640"></p>
+
 A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed, shard drops, damage scaling,
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
@@ -226,6 +228,17 @@ the save game, so uninstalling the mod ends them.
   sync, score scaling). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/netwatch-bypass/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md); perk list: [PERKS.md](PERKS.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/netwatch-bypass-progression-dials.jpg" alt="Progression tuning: a console with glowing dials and a rising graph" width="400"></td>
+    <td><img src="images/netwatch-bypass-arcade.jpg" alt="Easier arcade: a neon arcade cabinet showing an abstract racing track" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

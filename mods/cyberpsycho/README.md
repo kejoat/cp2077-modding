@@ -2,6 +2,8 @@
 
 # Cyberpsycho
 
+<p align="center"><img src="images/cyberpsycho-thumb.jpg" alt="Cyberpsycho: a cyborg in profile with glowing circuit lines in a neon street" width="640"></p>
+
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
 together with a melee arm, switching between several melee arms, up to six extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
@@ -522,6 +524,20 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   plan, slot repair plan, trigger hysteresis, quickslot cycling, per-item charges). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/cyberpsycho/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/cyberpsycho-cyberware-slots.jpg" alt="Capacity and slots: a holographic cyborg blueprint with lit implant slots" width="400"></td>
+    <td><img src="images/cyberpsycho-quickslots.jpg" alt="Quickslots: a row of six glowing item cells hovering over a night street" width="400"></td>
+  </tr>
+  <tr>
+    <td><img src="images/cyberpsycho-arm-switching.jpg" alt="Arms and combat: a cyborg with blade, fist and launcher arms in three ghosted poses" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

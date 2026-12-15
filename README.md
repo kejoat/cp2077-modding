@@ -1,8 +1,6 @@
 # cp2077-modding
 
-<!-- header image: docs/images/header.png, see #76 -->
-
-<p align="center"><img src="docs/images/banner.svg" alt="cp2077-modding banner: project title on the left, a neon night city skyline in the rain on the right" width="900"></p>
+<p align="center"><img src="docs/images/header.jpg" alt="cp2077-modding header: a hooded figure on a rooftop above a rain-soaked neon city, with the title CP2077 MODDING" width="900"></p>
 
 <p align="center">
 <a href="https://github.com/sponsors/kejoat"><img src="https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
@@ -118,3 +116,5 @@ No game files are included.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: this is a spare-time project, and issues or pull requests may go
 unanswered.
+
+Header and mod images are AI-generated (Google Gemini); the code is written with AI assistance.

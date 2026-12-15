@@ -2,6 +2,8 @@
 
 # Breach Solver
 
+<p align="center"><img src="images/breach-solver-thumb.jpg" alt="Breach Solver: a glowing code grid with a cyan route over a neon city" width="640"></p>
+
 Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the best route on the grid. With the optional
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
@@ -282,6 +284,17 @@ other game build or if the code is not exactly as expected. The RED4ext log line
 another mod, 2 other game build, 3 code not found, 4 patch failed), `StatusText()`, `Version()`; use
 `@if(ModuleExists("CPTagMarkers"))`. Used by the better-hacking mod. The mechanism was first described by
 TagMarkerAtlasFix (MIT, for 2.50); no code was taken from it.
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/breach-solver-route-highlight.jpg" alt="Best route highlight: a chain of bright cyan frames linked by arrows" width="400"></td>
+    <td><img src="images/breach-solver-auto-solve.jpg" alt="Auto-solve: a gloved hand on a keyboard while the code grid solves itself" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

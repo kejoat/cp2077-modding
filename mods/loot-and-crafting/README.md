@@ -2,6 +2,8 @@
 
 # Loot & Crafting
 
+<p align="center"><img src="images/loot-and-crafting-thumb.jpg" alt="Loot and Crafting: a glowing weapon on a holographic anvil in a workshop" width="640"></p>
+
 Loot, selling and crafting for Cyberpunk 2077: a crafting-first progression (the good stuff is crafted, not looted;
 grenades, health items, quickhacks, weapon mods and components come from your crafting bench and scrapping, and
 crafting costs eddies), every weapon mod and attachment craftable at every quality as one upgrade chain, no broken
@@ -386,6 +388,20 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   `ProgressionTargets.reds`, `progression_recipes.yaml` and the obtainability check; `--scripts <decompiled
   final.redscripts>` refreshes `data/vanilla_script_recipes.json` and `data/vanilla_script_item_grants.json`).
   The game-data tests fail when the lists, the gap YAML or the CSV drift from the game data.
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/loot-and-crafting-crafting-bench.jpg" alt="Scrap and craft: a pistol disassembled into glowing floating parts" width="400"></td>
+    <td><img src="images/loot-and-crafting-upgrade-chain.jpg" alt="Upgrade chain: a ladder of five weapons growing brighter toward the top" width="400"></td>
+  </tr>
+  <tr>
+    <td><img src="images/loot-and-crafting-eddies.jpg" alt="Economy: stacks of glowing chips and a price tag over a weapon on a shop counter" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 

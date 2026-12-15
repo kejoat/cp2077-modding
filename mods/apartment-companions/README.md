@@ -2,6 +2,8 @@
 
 # Apartment Companions
 
+<p align="center"><img src="images/apartment-companions-thumb.jpg" alt="Apartment Companions: an iguana on a shelf and a cat on the windowsill looking out at a neon city" width="640"></p>
+
 Quality-of-life features for V's pets in the Megabuilding H10 apartment in Cyberpunk 2077: a configurable hatch time
 for the iguana egg, status and "what to do next" hints for the iguana and for Nibbles the cat, a hint to grab the egg
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
@@ -166,6 +168,17 @@ In the main or pause menu: Mods > Apartment Companions.
   `Texts.reds`. Run the tests from the repository root:
   `python -I -m unittest discover -s mods/apartment-companions/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
+
+## Images
+
+<table>
+  <tr>
+    <td><img src="images/apartment-companions-iguana-egg.jpg" alt="Hatch time and status: a glowing iguana egg under a holographic clock" width="400"></td>
+    <td><img src="images/apartment-companions-nibbles-petting.jpg" alt="Petting Nibbles: a gloved hand stroking a sleeping cat on a sofa" width="400"></td>
+  </tr>
+</table>
+
+Illustrations (AI-generated), not in-game screenshots.
 
 ## License
 
