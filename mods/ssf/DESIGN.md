@@ -1671,3 +1671,47 @@ Debug log on. Compare with the backpack's "Ranged Weapons" tab tooltip side by s
 2. The connector's frame line touches the button's right frame line with no dark seam and no overlap; the tooltip's
    top is level with the button's top.
 3. The tooltip fades in shortly after the hover like the game's, and hides when the mouse leaves.
+
+### #73: button look regression, tooltip geometry log (0.4.17)
+
+Owner test of 0.4.16 (screenshot "Locations"): the tooltip box is dark now, but a selected button no longer turns blue,
+and the tooltip seemed to have a gap to the button and to be taller than it.
+
+- **Button look:** the look code (`SSFUseBackpackLook`, the `UpdateState` wrap) is unchanged from 0.4.14 to 0.4.16
+  (`git log -p`). In the 0.4.14 screenshot the hovered button's frame is at full brightness (pixel 255), as the
+  backpack's Hover. In the 0.4.15 and 0.4.16 screenshots it is dim (about 145, like an idle button). So every state
+  looked like Default. 0.4.14 replaced the button's style with `backpack_style.inkstyle` and bound the images to its
+  `FilterButton.*` paths. The codex `.inkwidget` does not depend on that resource. Most likely the paths only resolved
+  while the backpack's style was still loaded from an earlier backpack visit **[inferred, not verified]**. 0.4.17
+  keeps the codex's own style (`codex_style` > `panel` > `main_style` > `main_colors`; the codex widgets themselves
+  bind 186 properties straight to `MainColors.*`). It paints the backpack's `FilterButton.*` values per state
+  (`SSFCodexLook`, `SSFPaintLook`): `tintColor` bound to the same `MainColors.*` path the backpack's style refers to
+  (colour themes keep working), and `opacity` unbound and set. The state comes from the backpack's rule (selected
+  wins over hover). It is repainted only when it changes, from the `UpdateState` wrap (the button's own widgets
+  only, as in 0.4.14).
+- **Tooltip placement (unchanged):** measured in the 0.4.16 screenshot (1:1; button 148 px wide, frame 18..98):
+  the connector's frame line starts in the pixel after the button's right frame line, the tooltip's top equals the
+  button widget's top, and the box is 94 px tall and ends 13 px below the button (backpack: 94 px, 13 px below). The
+  "gap" was the dim frame of the hovered button. The codex button art (`filter1_fg`) has cut corners on the right: its
+  right edge runs only from 6 px below the top to 10 px above the bottom. The backpack's tab (`filter3_fg`) is
+  highest at its right edge, so its top lines up with the tooltip there.
+- **Debug log** (Debug log on; read-only, the second line from a 0.4 s delay callback): `database tooltip hover
+  "<name>": button px (x, y) size px (w, h) units (w, h) (size prop ...) | state <m_root state>, hovered, toggled,
+  ssf look <painted state> | root px | inverse UI scale | button width used, gap -> margin`, then `database (SSF)
+  tooltip shown: tooltip ... visible | connector ... | box ... | margin, anchor, anchor point, scale, translation,
+  opacity | button ... state | inverse UI scale`. The backpack writes `backpack tab tooltip hover (game): button ...`
+  and `backpack (game) tooltip shown: ...` (the game's manager, index 0) once per opening. Sizes are the widgets'
+  desired sizes; pixels come from `WidgetUtils.LocalToGlobal(w)` and `LocalToGlobal(w, desiredSize)`.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 245.
+
+### In-game test plan (0.4.17)
+
+Debug log on.
+
+1. Backpack: hover the Ranged Weapons tab once (reference lines `backpack tab tooltip hover (game)` and
+   `backpack (game) tooltip shown`).
+2. Journal > Database: hover a category button that is not selected: only its red frame gets bright, the tooltip's
+   connector joins it. Click it: blue with a light background, also while the mouse stays on it. Click another: the
+   first turns back. Hover each button once (lines `database tooltip hover` and `database (SSF) tooltip shown`).
+3. Send `r6/storages/SSF/debug.log`: comparing the connector and box lines of both tooltips gives the exact offsets.

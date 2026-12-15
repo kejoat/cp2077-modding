@@ -2,6 +2,28 @@
 
 # Changelog
 
+## 0.4.17 (unreleased)
+
+Issue #73 (owner test of 0.4.16). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the
+game**.
+
+- **Database category buttons: hover and selected look work again.** In 0.4.15 and 0.4.16 a hovered button kept its
+  dim frame and a selected one never turned blue. The look code had not changed since 0.4.14. 0.4.14 swapped each
+  button's style for the backpack's (`backpack_style.inkstyle`), which the Database screen does not load itself; most
+  likely its values were only there while the backpack's style was still loaded (not confirmed). The buttons now
+  keep the Database's own style, and SSF sets the backpack's colours (the game's `MainColors`, so colour themes still
+  apply) and opacities for each state itself. Hover: only the red frame gets brighter. Selected: blue with the light
+  background, also while hovered.
+- **Database tooltip:** placement unchanged. In the owner's 0.4.16 screenshot the connector already joins the button's
+  edge, the top is the button's top, and the box is as tall as the backpack's (both 13-14 px below their 80 px
+  buttons). The visible gap came from the hovered button's frame staying dim. The Database buttons' artwork has
+  cut-off right corners (the backpack's tabs do not), so the box can look higher than the button's right edge.
+- **Debug log (only with Debug log on):** each Database tooltip hover writes two lines: `database tooltip hover
+  "<name>": ...` (button rectangle, its state and flags, root position, inverse UI scale, gap, margin) and, 0.4 s
+  later, `database (SSF) tooltip shown: ...` (tooltip, connector and box rectangles in screen pixels and layout units,
+  margin, anchor, scale, translation, opacity). The first filter tab tooltip per backpack opening writes the same
+  for the game's own tooltip: `backpack tab tooltip hover (game): ...` and `backpack (game) tooltip shown: ...`.
+
 ## 0.4.16 (unreleased)
 
 Issue #73 (owner test of 0.4.15). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the

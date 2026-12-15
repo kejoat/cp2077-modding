@@ -445,7 +445,9 @@ class TimerTests(unittest.TestCase):
                  # 0.4.9: the focus key window opened by a guard hook (one shot, issue #42)
                  "SSFService.FocusOpenDelay()": ("Service.reds", "FocusOpenDelay"),
                  # 0.4.10: the backpack's pill <-> burger refilter (one shot, issue #71)
-                 "SSFToolbar.RefilterDelay()": ("Toolbar.reds", "RefilterDelay")}
+                 "SSFToolbar.RefilterDelay()": ("Toolbar.reds", "RefilterDelay"),
+                 # 0.4.17: the debug log's tooltip geometry line (one shot per hover, debug log only, issue #73)
+                 "SSFTipGeomCallback.Delay()": ("Journal.reds", "Delay")}
 
     def constant(self, expr: str) -> float:
         file, name = self.CONSTANTS[expr]

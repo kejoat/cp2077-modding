@@ -466,16 +466,19 @@ private final func SSFHookFilterTips() {
 // Hover over Active. The backpack's tabs (backpack_style.inkstyle,
 // FilterButton.*; BackpackFilterButtonController) only brighten the red frame
 // on hover (frame opacity 0.07 -> 1) and turn blue only when selected (frame
-// and icon blue, background blue at 3 %), also while hovered. SSF points each
-// codex button at the backpack's style and its property paths (the same state
-// names Default / Hover / Active), and keeps Active while a selected button is
-// hovered. The codex's shapes (filter1_*) and click behaviour stay.
+// and icon blue, background blue at 3 %), also while hovered. The codex's
+// shapes (filter1_*) and click behaviour stay.
+// 0.4.17 (owner test of 0.4.16): hover and selected showed nothing (frame dim,
+// no blue). The look code was unchanged since 0.4.14, when hover worked. 0.4.14
+// swapped the button's style for backpack_style.inkstyle, which the codex
+// menu does not load itself; most likely its FilterButton.* values were only
+// there while the backpack's style happened to be loaded **[inferred]**. Now
+// the button keeps the codex's own style (which imports main_colors). SSF
+// paints the backpack's values per state: colours bound to the MainColors.*
+// paths backpack_style uses (so colour themes still apply), opacities set
+// directly. The values are copied from backpack_style.inkstyle (2.51).
 
 public abstract class SSFCodexLook {
-  public static func Style() -> ResRef {
-    return r"base\\gameplay\\gui\\fullscreen\\inventory\\backpack_style.inkstyle";
-  }
-
   // the backpack's rule (BackpackFilterButtonController): selected wins over hover
   public static func State(hovered: Bool, toggled: Bool) -> CName {
     if toggled {
@@ -483,10 +486,45 @@ public abstract class SSFCodexLook {
     }
     return hovered ? n"Hover" : n"Default";
   }
+
+  // FilterButton.* in backpack_style.inkstyle, per state
+  public static func BackgroundColor(state: CName) -> CName {
+    return Equals(state, n"Active") ? n"MainColors.Blue" : n"MainColors.Fullscreen_PrimaryBackgroundDarkest";
+  }
+
+  public static func BackgroundOpacity(state: CName) -> Float {
+    return Equals(state, n"Active") ? 0.03 : 0.61;
+  }
+
+  public static func InteractionColor(state: CName) -> CName = n"MainColors.Red";
+
+  public static func InteractionOpacity(state: CName) -> Float {
+    if Equals(state, n"Hover") {
+      return 0.0063;
+    }
+    return Equals(state, n"Active") ? 0.0002 : 0.0;
+  }
+
+  public static func FrameColor(state: CName) -> CName {
+    return Equals(state, n"Active") ? n"MainColors.Blue" : n"MainColors.Red";
+  }
+
+  public static func FrameOpacity(state: CName) -> Float {
+    return Equals(state, n"Default") ? 0.07074 : 1.0;
+  }
+
+  // the backpack's icon: iconColor, no opacity binding (always 1)
+  public static func IconColor(state: CName) -> CName {
+    return SSFCodexLook.FrameColor(state);
+  }
 }
 
 @addField(CodexFilterButtonController)
 public let ssf_backpackLook: Bool;
+
+// the state SSF last painted (None before)
+@addField(CodexFilterButtonController)
+public let ssf_lookState: CName;
 
 // Once per button, at SSF's setup of the Database screen. Children of the
 // button's state widget (m_root, codex_main.inkwidget CodexFilterButton):
@@ -498,41 +536,66 @@ public final func SSFUseBackpackLook() {
   if !IsDefined(root) || this.ssf_backpackLook {
     return;
   }
-  let background: wref<inkWidget> = root.GetWidgetByPathName(n"background");
-  let interaction: wref<inkWidget> = root.GetWidgetByPathName(n"interactionbackground");
-  let frame: wref<inkWidget> = root.GetWidgetByPathName(n"frame");
-  let icon: wref<inkWidget> = inkWidgetRef.Get(this.m_image);
-  let fluff: wref<inkWidget> = root.GetWidgetByPathName(n"fluffText");
-  if !IsDefined(background) || !IsDefined(interaction) || !IsDefined(frame) || !IsDefined(icon) {
+  if !IsDefined(root.GetWidgetByPathName(n"background")) || !IsDefined(root.GetWidgetByPathName(n"interactionbackground"))
+      || !IsDefined(root.GetWidgetByPathName(n"frame")) || !IsDefined(inkWidgetRef.Get(this.m_image)) {
     SSFDebug("database: filter button layout not recognised, the game's look stays");
     return;
   }
-  background.BindProperty(n"tintColor", n"FilterButton.backgroundColor");
-  background.BindProperty(n"opacity", n"FilterButton.backgroundOpacity");
-  interaction.BindProperty(n"tintColor", n"FilterButton.interactionBackgroundColor");
-  interaction.BindProperty(n"opacity", n"FilterButton.interactionBackgroundOpacity");
-  frame.BindProperty(n"tintColor", n"FilterButton.frameColor");
-  frame.BindProperty(n"opacity", n"FilterButton.frameOpacity");
-  icon.BindProperty(n"tintColor", n"FilterButton.iconColor");
-  // the backpack's icon has no opacity binding (always 1)
-  icon.UnbindProperty(n"opacity");
-  icon.SetOpacity(1.0);
-  if IsDefined(fluff) {
-    fluff.BindProperty(n"tintColor", n"FilterButton.frameColor");
-  }
-  root.SetStyle(SSFCodexLook.Style());
   this.ssf_backpackLook = true;
-  inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));
+  this.SSFPaintLook();
+}
+
+// Paints the backpack's look for the button's current flags (only when the
+// state changed). Widgets of this button only.
+@addMethod(CodexFilterButtonController)
+public final func SSFPaintLook() {
+  let root: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_root) as inkCompoundWidget;
+  if !IsDefined(root) {
+    return;
+  }
+  let state: CName = SSFCodexLook.State(this.m_hovered, this.m_toggled);
+  if Equals(state, this.ssf_lookState) {
+    return;
+  }
+  this.ssf_lookState = state;
+  SSFPaintPart(root.GetWidgetByPathName(n"background"), SSFCodexLook.BackgroundColor(state), SSFCodexLook.BackgroundOpacity(state));
+  SSFPaintPart(root.GetWidgetByPathName(n"interactionbackground"), SSFCodexLook.InteractionColor(state),
+    SSFCodexLook.InteractionOpacity(state));
+  SSFPaintPart(root.GetWidgetByPathName(n"frame"), SSFCodexLook.FrameColor(state), SSFCodexLook.FrameOpacity(state));
+  SSFPaintPart(inkWidgetRef.Get(this.m_image), SSFCodexLook.IconColor(state), 1.0);
+  let fluff: wref<inkWidget> = root.GetWidgetByPathName(n"fluffText");
+  if IsDefined(fluff) {
+    fluff.BindProperty(n"tintColor", SSFCodexLook.FrameColor(state));
+  }
+}
+
+// colour bound to a MainColors.* path, opacity fixed
+public func SSFPaintPart(widget: wref<inkWidget>, color: CName, opacity: Float) {
+  if !IsDefined(widget) {
+    return;
+  }
+  widget.BindProperty(n"tintColor", color);
+  widget.UnbindProperty(n"opacity");
+  widget.SetOpacity(opacity);
+}
+
+// For the debug log: the button's state widget state, flags and SSF's look.
+@addMethod(CodexFilterButtonController)
+public final func SSFLookInfo() -> String {
+  let root: ref<inkWidget> = inkWidgetRef.Get(this.m_root);
+  let state: String = IsDefined(root) ? NameToString(root.GetState()) : "?";
+  return "state " + state + ", hovered " + BoolToString(this.m_hovered) + ", toggled " + BoolToString(this.m_toggled)
+    + ", ssf look " + BoolToString(this.ssf_backpackLook) + " " + NameToString(this.ssf_lookState);
 }
 
 // The game's state rule shows Hover over Active; with the backpack's look a
-// selected button stays Active while hovered. Only the button's own visual
-// state, the same widget the wrapped method sets; no data, no events.
+// selected button stays Active while hovered. Only the button's own widgets;
+// no data, no events.
 @wrapMethod(CodexFilterButtonController)
 protected final func UpdateState() -> Void {
   wrappedMethod();
   if this.ssf_backpackLook {
-    inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));
+    this.SSFPaintLook();
   }
 }
 
@@ -614,8 +677,10 @@ private final func SSFShowFilterTip() {
   data.Title = this.ssf_tipText;
   tip.Hide();
   tip.SetData(data);
-  let local: Vector2 = SSFCodexTips.Place(WidgetUtils.LocalToGlobal(button), WidgetUtils.LocalToGlobal(root),
-    this.SSFInverseUIScale(), button.GetWidth());
+  let inv: Float = this.SSFInverseUIScale();
+  let buttonPos: Vector2 = WidgetUtils.LocalToGlobal(button);
+  let rootPos: Vector2 = WidgetUtils.LocalToGlobal(root);
+  let local: Vector2 = SSFCodexTips.Place(buttonPos, rootPos, inv, button.GetWidth());
   let widget: ref<inkWidget> = tip.GetRootWidget();
   widget.SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
   tip.Show();
@@ -623,6 +688,99 @@ private final func SSFShowFilterTip() {
     this.ssf_tipAnim.Stop();
   }
   this.ssf_tipAnim = widget.PlayAnimation(SSFCodexTips.ShowAnim());
+  // 0.4.17 (issue #73): the real geometry for the owner's next test, once per
+  // hover; the tooltip's laid-out size follows from a delay callback
+  let svc: ref<SSFService> = SSFService.Get();
+  if IsDefined(svc) && svc.IsDebug() {
+    let look: ref<CodexFilterButtonController> = button.GetController() as CodexFilterButtonController;
+    SSFDebug("database tooltip hover \"" + GetLocalizedText(this.ssf_tipText) + "\": button " + SSFGeom.Rect(button)
+      + " | " + (IsDefined(look) ? look.SSFLookInfo() : "no controller") + " | root px " + SSFGeom.V(rootPos)
+      + " | inverse UI scale " + FloatToStringPrec(inv, 4) + " | button width used " + FloatToStringPrec(button.GetWidth(), 1)
+      + ", gap " + FloatToStringPrec(SSFCodexTips.Gap(), 1) + " -> margin " + SSFGeom.V(local));
+    SSFTipGeomCallback.Post("database (SSF)", widget, button, inv);
+  }
+}
+
+// ---------------------------------------------------------------- tooltip geometry (debug log, 0.4.17)
+// Read-only helpers for the debug log (issue #73): the game's backpack tab
+// tooltip and SSF's Database tooltip print the same numbers, so one test with
+// the debug log on compares them exactly.
+
+public abstract class SSFGeom {
+  public static func V(v: Vector2) -> String {
+    return "(" + FloatToStringPrec(v.X, 1) + ", " + FloatToStringPrec(v.Y, 1) + ")";
+  }
+
+  public static func M(m: inkMargin) -> String {
+    return "(" + FloatToStringPrec(m.left, 1) + ", " + FloatToStringPrec(m.top, 1) + ", " + FloatToStringPrec(m.right, 1)
+      + ", " + FloatToStringPrec(m.bottom, 1) + ")";
+  }
+
+  // top-left in screen pixels, the desired (laid-out) size in pixels and in
+  // layout units, and the size property
+  public static func Rect(w: wref<inkWidget>) -> String {
+    if !IsDefined(w) {
+      return "-";
+    }
+    let tl: Vector2 = WidgetUtils.LocalToGlobal(w);
+    let size: Vector2 = w.GetDesiredSize();
+    let br: Vector2 = WidgetUtils.LocalToGlobal(w, size);
+    return "px " + SSFGeom.V(tl) + " size px " + SSFGeom.V(Vector2(br.X - tl.X, br.Y - tl.Y)) + " units "
+      + SSFGeom.V(size) + " (size prop " + SSFGeom.V(w.GetSize()) + ")";
+  }
+
+  public static func Child(w: wref<inkWidget>, name: CName) -> wref<inkWidget> {
+    let c: ref<inkCompoundWidget> = w as inkCompoundWidget;
+    return IsDefined(c) ? c.GetWidgetByPathName(name) : null;
+  }
+
+  // descriptionTooltipV3: root > tooltip > tooltipFlex > wrapper > left
+  // (connector) / right (box)
+  public static func Tip(root: wref<inkWidget>) -> String {
+    if !IsDefined(root) {
+      return "no tooltip";
+    }
+    let wrapper: wref<inkWidget> = SSFGeom.Child(SSFGeom.Child(SSFGeom.Child(root, n"tooltip"), n"tooltipFlex"), n"wrapper");
+    return "tooltip " + SSFGeom.Rect(root) + " visible " + BoolToString(root.IsVisible()) + " | connector "
+      + SSFGeom.Rect(SSFGeom.Child(wrapper, n"left")) + " | box " + SSFGeom.Rect(SSFGeom.Child(wrapper, n"right"))
+      + " | margin " + SSFGeom.M(root.GetMargin()) + ", anchor " + IntToString(EnumInt(root.GetAnchor()))
+      + ", anchor point " + SSFGeom.V(root.GetAnchorPoint()) + ", scale " + SSFGeom.V(root.GetScale())
+      + ", translation " + SSFGeom.V(root.GetTranslation()) + ", opacity " + FloatToStringPrec(root.GetOpacity(), 2);
+  }
+}
+
+// Logs a shown tooltip's geometry a moment later (after layout and the
+// fade-in). Reads only.
+public class SSFTipGeomCallback extends DelayCallback {
+  public let label: String;
+  public let tip: wref<inkWidget>;
+  public let button: wref<inkWidget>;
+  public let inv: Float;
+
+  public func Call() {
+    let state: String = IsDefined(this.button) ? NameToString(this.button.GetState()) : "-";
+    SSFDebug(this.label + " tooltip shown: " + SSFGeom.Tip(this.tip) + " | button " + SSFGeom.Rect(this.button)
+      + " state " + state + " | inverse UI scale " + FloatToStringPrec(this.inv, 4));
+  }
+
+  public static func Delay() -> Float = 0.4;
+
+  public static func Post(label: String, tip: wref<inkWidget>, button: wref<inkWidget>, inv: Float) {
+    let game: GameInstance = GetGameInstance();
+    if !GameInstance.IsValid(game) {
+      return;
+    }
+    let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(game);
+    if !IsDefined(delays) {
+      return;
+    }
+    let cb: ref<SSFTipGeomCallback> = new SSFTipGeomCallback();
+    cb.label = label;
+    cb.tip = tip;
+    cb.button = button;
+    cb.inv = inv;
+    delays.DelayCallback(cb, SSFTipGeomCallback.Delay(), false);
+  }
 }
 
 // Layout units per screen pixel (1.0 when unknown).

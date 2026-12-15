@@ -333,3 +333,41 @@ protected cb func OnRefreshUINextFrame(e: ref<BackpackUpdateNextFrameEvent>) -> 
   this.SSFTraceKey("backpack OnRefreshUINextFrame (list rebuilt)");
   return wrappedMethod(e);
 }
+
+// ---------------------------------------------------------------- tab tooltip reference (debug log)
+// 0.4.17 (issue #73): with the debug log on, the first filter tab tooltip
+// per backpack opening logs its real geometry in the same format as SSF's
+// Database tooltip (SSFTipGeomCallback), as the reference for that one. Reads
+// only; the log line comes from a delay callback.
+
+@addMethod(gameuiTooltipsManager)
+public final func SSFIndexedTipRoot(index: Int32) -> wref<inkWidget> {
+  if index < 0 || index >= ArraySize(this.m_IndexedTooltips) {
+    return null;
+  }
+  let tip: wref<AGenericTooltipController> = this.m_IndexedTooltips[index];
+  return IsDefined(tip) ? tip.GetRootWidget() : null;
+}
+
+@addField(BackpackMainGameController)
+public let ssf_tipGeomLogged: Bool;
+
+@wrapMethod(BackpackMainGameController)
+protected cb func OnItemFilterHoverOver(evt: ref<inkPointerEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  let svc: ref<SSFService> = SSFService.Get();
+  if !this.ssf_tipGeomLogged && IsDefined(svc) && svc.IsDebug() && IsDefined(evt) && IsDefined(this.m_TooltipsManager) {
+    this.ssf_tipGeomLogged = true;
+    let button: ref<inkWidget> = evt.GetCurrentTarget();
+    let inv: Float = 1.0;
+    let player: ref<GameObject> = this.GetPlayerControlledObject();
+    let ui: ref<UISystem> = IsDefined(player) ? GameInstance.GetUISystem(player.GetGame()) : null;
+    if IsDefined(ui) {
+      inv = ui.GetInverseUIScale();
+    }
+    SSFDebug("backpack tab tooltip hover (game): button " + SSFGeom.Rect(button) + " | inverse UI scale "
+      + FloatToStringPrec(inv, 4));
+    SSFTipGeomCallback.Post("backpack (game)", this.m_TooltipsManager.SSFIndexedTipRoot(0), button, inv);
+  }
+  return result;
+}

@@ -1710,19 +1710,33 @@ def codex_tip_place(button_pos, root_pos, inverse_scale: float, button_width: fl
 
 # ---------------------------------------------------------------- 0.4.14: Database filter button look (issue #73)
 
-CODEX_LOOK_STYLE = r"base\\gameplay\\gui\\fullscreen\\inventory\\backpack_style.inkstyle"
+# 0.4.17: the backpack's FilterButton.* values (backpack_style.inkstyle, 2.51) painted per state on the codex
+# button, which keeps its own codex_style (0.4.14-0.4.16 swapped in backpack_style, whose values the codex menu
+# does not load itself). state -> part -> (MainColors path, opacity)
+CODEX_LOOK_PAINT = {
+    "Default": {"background": ("MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.61),
+                "interaction": ("MainColors.Red", 0.0), "frame": ("MainColors.Red", 0.07074),
+                "icon": ("MainColors.Red", 1.0)},
+    "Hover": {"background": ("MainColors.Fullscreen_PrimaryBackgroundDarkest", 0.61),
+              "interaction": ("MainColors.Red", 0.0063), "frame": ("MainColors.Red", 1.0),
+              "icon": ("MainColors.Red", 1.0)},
+    "Active": {"background": ("MainColors.Blue", 0.03), "interaction": ("MainColors.Red", 0.0002),
+               "frame": ("MainColors.Blue", 1.0), "icon": ("MainColors.Blue", 1.0)},
+}
 
-# (child widget, property, backpack_style path) as in backpack.inkwidget backpackFilterButtonItem
-CODEX_LOOK_BINDINGS = [
-    ("background", "tintColor", "FilterButton.backgroundColor"),
-    ("background", "opacity", "FilterButton.backgroundOpacity"),
-    ("interaction", "tintColor", "FilterButton.interactionBackgroundColor"),
-    ("interaction", "opacity", "FilterButton.interactionBackgroundOpacity"),
-    ("frame", "tintColor", "FilterButton.frameColor"),
-    ("frame", "opacity", "FilterButton.frameOpacity"),
-    ("icon", "tintColor", "FilterButton.iconColor"),
-    ("fluff", "tintColor", "FilterButton.frameColor"),
-]
+# backpack_style.inkstyle FilterButton.* as extracted (state overrides on top of Default)
+BACKPACK_FILTER_STYLE = {
+    "Default": {"backgroundColor": "MainColors.Fullscreen_PrimaryBackgroundDarkest", "backgroundOpacity": 0.61,
+                "interactionBackgroundColor": "MainColors.Red", "interactionBackgroundOpacity": 0.0,
+                "frameColor": "MainColors.Red", "frameOpacity": 0.07074, "iconColor": "MainColors.Red"},
+    "Hover": {"interactionBackgroundOpacity": 0.0063, "frameOpacity": 1.0},
+    "Active": {"interactionBackgroundOpacity": 0.0002, "frameOpacity": 1.0, "backgroundOpacity": 0.03,
+               "frameColor": "MainColors.Blue", "iconColor": "MainColors.Blue", "backgroundColor": "MainColors.Blue"},
+}
+
+
+def backpack_filter_value(state: str, prop: str):
+    return BACKPACK_FILTER_STYLE[state].get(prop, BACKPACK_FILTER_STYLE["Default"][prop])
 
 
 def codex_look_state(hovered: bool, toggled: bool) -> str:

@@ -462,7 +462,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    # 0.4.10: the backpack's food button (issue #71)
                    "BackpackFilterButtonController",
                    # 0.4.11: the Database's filter button tooltips (issue #73)
-                   "CodexFilterButtonController"}
+                   "CodexFilterButtonController",
+                   # 0.4.17: a read-only accessor for the debug log's backpack tooltip reference (issue #73)
+                   "gameuiTooltipsManager"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -2284,7 +2286,9 @@ class CodexFilterTipTests(unittest.TestCase):
         self.assertIn("public static func Gap() -> Float = %.1f;" % R.CODEX_TIP_GAP, tipsc)
         show = j[j.index("private final func SSFShowFilterTip()"):]
         show = show[:show.index("\n}\n")]
-        self.assertIn("SSFCodexTips.Place(WidgetUtils.LocalToGlobal(button), WidgetUtils.LocalToGlobal(root),", show)
+        self.assertIn("let buttonPos: Vector2 = WidgetUtils.LocalToGlobal(button);", show)
+        self.assertIn("let rootPos: Vector2 = WidgetUtils.LocalToGlobal(root);", show)
+        self.assertIn("SSFCodexTips.Place(buttonPos, rootPos, inv, button.GetWidth());", show)
         self.assertNotIn("GlobalToLocal", show)
         over = j[j.index("protected cb func SSFOnFilterTipOver("):]
         over = over[:over.index("\n}\n")]
@@ -2299,8 +2303,12 @@ class CodexFilterTipTests(unittest.TestCase):
         self.assertIn("this.AsyncSpawnFromExternal(", over)
         self.assertIn("if !this.ssf_tipPending {", over)        # one spawn per screen
         part = j[j.index("// ---------------------------------------------------------------- Database filter tooltips"):]
-        for bad in ("SetValue(", "DelayCallback", "QueueEvent(", "GetSettings("):
+        # 0.4.17: the debug log's geometry callback (read-only, TipGeometryLogTests) is the only delay
+        geom = part.index("// ---------------------------------------------------------------- tooltip geometry (debug log")
+        for bad in ("SetValue(", "QueueEvent(", "GetSettings("):
             self.assertNotIn(bad, part, bad)
+        self.assertNotIn("DelayCallback", part[:geom])
+        self.assertEqual(part.count("delays.DelayCallback("), 1)
 
 
 class CodexLookTests(unittest.TestCase):
@@ -2315,32 +2323,93 @@ class CodexLookTests(unittest.TestCase):
         diff = [k for k in table if R.codex_look_state(*k) != R.codex_vanilla_state(*k)]
         self.assertEqual(diff, [(True, True)])      # the only case the wrap changes
 
+    def test_paint_matches_backpack_style(self):
+        parts = {"background": ("backgroundColor", "backgroundOpacity"),
+                 "interaction": ("interactionBackgroundColor", "interactionBackgroundOpacity"),
+                 "frame": ("frameColor", "frameOpacity")}
+        for state, paint in R.CODEX_LOOK_PAINT.items():
+            for part, (cprop, oprop) in parts.items():
+                self.assertEqual(paint[part][0], R.backpack_filter_value(state, cprop), (state, part))
+                self.assertAlmostEqual(paint[part][1], R.backpack_filter_value(state, oprop), places=5, msg=(state, part))
+            self.assertEqual(paint["icon"][0], R.backpack_filter_value(state, "iconColor"))
+            self.assertEqual(paint["icon"][1], 1.0)    # the backpack's icon has no opacity binding
+
     def test_script(self):
         j = read_script("Journal.reds")
         look = j[j.index("public abstract class SSFCodexLook"):]
         look = look[:look.index("\n}\n")]
-        self.assertIn('return r"%s";' % R.CODEX_LOOK_STYLE, look)
         self.assertRegex(look, r'if toggled \{\s*return n"Active";\s*\}\s*return hovered \? n"Hover" : n"Default";')
+        # 0.4.17: no style swap (backpack_style is not loaded by the codex menu)
+        self.assertNotIn('r"base\\\\gameplay\\\\gui\\\\fullscreen\\\\inventory\\\\backpack_style.inkstyle"', j)
+        self.assertNotIn("SetStyle(SSFCodexLook", j)
+        paint = R.CODEX_LOOK_PAINT
+        self.assertIn('Equals(state, n"Active") ? n"MainColors.Blue" : n"MainColors.Fullscreen_PrimaryBackgroundDarkest"', look)
+        self.assertIn('Equals(state, n"Active") ? %.2f : %.2f' % (paint["Active"]["background"][1], paint["Default"]["background"][1]), look)
+        self.assertIn('public static func InteractionColor(state: CName) -> CName = n"MainColors.Red";', look)
+        self.assertIn("return %.4f;" % paint["Hover"]["interaction"][1], look)
+        self.assertIn('Equals(state, n"Active") ? %.4f : %.1f' % (paint["Active"]["interaction"][1], paint["Default"]["interaction"][1]), look)
+        self.assertIn('Equals(state, n"Active") ? n"MainColors.Blue" : n"MainColors.Red"', look)
+        self.assertIn('Equals(state, n"Default") ? %.5f : 1.0' % paint["Default"]["frame"][1], look)
         use = j[j.index("public final func SSFUseBackpackLook()"):]
         use = use[:use.index("\n}\n")]
-        for widget, prop, path in R.CODEX_LOOK_BINDINGS:
-            self.assertIn('%s.BindProperty(n"%s", n"%s");' % (widget, prop, path), use)
-        self.assertIn('icon.UnbindProperty(n"opacity");', use)
-        # bindings first, then the style, then the state; a missing child keeps the game's look
-        self.assertLess(use.index("BindProperty"), use.index("root.SetStyle(SSFCodexLook.Style());"))
-        self.assertLess(use.index("root.SetStyle(SSFCodexLook.Style());"), use.index("this.ssf_backpackLook = true;"))
-        self.assertLess(use.index("SSFDebug("), use.index("BindProperty"))
+        self.assertLess(use.index("SSFDebug("), use.index("this.ssf_backpackLook = true;"))
+        self.assertIn("this.SSFPaintLook();", use)
+        pl = j[j.index("public final func SSFPaintLook()"):]
+        pl = pl[:pl.index("\n}\n")]
+        self.assertIn("SSFCodexLook.State(this.m_hovered, this.m_toggled)", pl)
+        self.assertIn("if Equals(state, this.ssf_lookState) {", pl)      # repaint only on a change
+        for part in ('n"background"', 'n"interactionbackground"', 'n"frame"', "this.m_image"):
+            self.assertIn(part, pl)
+        part = j[j.index("public func SSFPaintPart("):]
+        part = part[:part.index("\n}\n")]
+        self.assertLess(part.index('BindProperty(n"tintColor", color);'), part.index('UnbindProperty(n"opacity");'))
+        self.assertLess(part.index('UnbindProperty(n"opacity");'), part.index("SetOpacity(opacity);"))
         wrap = body_of_wrap(j, "CodexFilterButtonController", "UpdateState")
-        self.assertIn("wrappedMethod();", wrap)
         self.assertLess(wrap.index("wrappedMethod();"), wrap.index("if this.ssf_backpackLook {"))
-        self.assertIn("inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));", wrap)
-        # only the button's visual state: no click, event, filter or settings call
-        for bad in ("QueueEvent(", "SetFilter(", "m_toggled =", "m_hovered =", "SetValue(", "DelayCallback"):
-            self.assertNotIn(bad, wrap, bad)
-            self.assertNotIn(bad, use, bad)
+        self.assertIn("this.SSFPaintLook();", wrap)
+        # only the button's own widgets: no click, event, filter or settings call
+        for body in (wrap, use, pl, part):
+            for bad in ("QueueEvent(", "SetFilter(", "m_toggled =", "m_hovered =", "SetValue(", "DelayCallback"):
+                self.assertNotIn(bad, body, bad)
         # one wrap on the codex button class, UpdateState only
         self.assertEqual(re.findall(r"@wrapMethod\(CodexFilterButtonController\)\s*\n[^\n]*func (\w+)\(", j),
                          ["UpdateState"])
+
+
+class TipGeometryLogTests(unittest.TestCase):
+    """0.4.17, issue #73: debug-log lines with the real tooltip geometry (Database and the backpack's game tooltip)."""
+
+    def test_database(self):
+        j = read_script("Journal.reds")
+        show = j[j.index("private final func SSFShowFilterTip()"):]
+        show = show[:show.index("\n}\n")]
+        dbg = show[show.index("if IsDefined(svc) && svc.IsDebug() {"):]
+        self.assertIn('SSFDebug("database tooltip hover', dbg)
+        self.assertIn('SSFTipGeomCallback.Post("database (SSF)", widget, button, inv);', dbg)
+        self.assertIn("look.SSFLookInfo()", dbg)
+        self.assertLess(show.index("tip.Show();"), show.index("SSFDebug("))
+        cb = j[j.index("public class SSFTipGeomCallback extends DelayCallback"):]
+        cb = cb[:cb.index("\n}\n")]
+        self.assertIn("SSFDebug(", cb)
+        for bad in ("SetMargin(", "SetState(", "SetOpacity(", "SetValue(", "BindProperty("):
+            self.assertNotIn(bad, cb, bad)
+        geom = j[j.index("public abstract class SSFGeom"):]
+        geom = geom[:geom.index("\n}\n")]
+        for needle in ("WidgetUtils.LocalToGlobal(w, size)", "w.GetDesiredSize()", 'n"tooltip"', 'n"tooltipFlex"',
+                       'n"wrapper"', 'n"left"', 'n"right"', "root.GetScale()", "root.GetMargin()", "root.GetAnchor()"):
+            self.assertIn(needle, geom)
+        for bad in ("SetMargin(", "SetState(", "SetOpacity(", "SetScale("):
+            self.assertNotIn(bad, geom, bad)
+
+    def test_backpack_reference(self):
+        b = read_script("Backpack.reds")
+        wrap = body_of_wrap(b, "BackpackMainGameController", "OnItemFilterHoverOver")
+        self.assertLess(wrap.index("wrappedMethod(evt)"), wrap.index("SSFTipGeomCallback.Post("))
+        self.assertIn("svc.IsDebug()", wrap)
+        self.assertIn("!this.ssf_tipGeomLogged", wrap)       # once per backpack opening
+        for bad in ("SetMargin(", "SetState(", "ShowTooltip", "HideTooltips", "SetValue("):
+            self.assertNotIn(bad, wrap, bad)
+        self.assertIn("this.m_TooltipsManager.SSFIndexedTipRoot(0)", wrap)
 
 
 class MeasurerWatchdogTests(unittest.TestCase):
@@ -2774,7 +2843,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.16"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.17"', read_script("Service.reds"))
 
 
 class ToolbarEdgeGapTests(unittest.TestCase):
