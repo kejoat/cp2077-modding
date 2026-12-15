@@ -8,14 +8,6 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.18, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
-1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens up to 0.4.11 were
-tried in the game, and of 0.4.12 the Database tooltip position. **Not yet tested in the game:** the weapon type buttons
-as tabs like the game's (0.4.12, Blade and Blunt 0.4.13), the Database's category buttons and tooltip in the backpack's
-look (0.4.14 to 0.4.18: hover and selected look, the game's own tooltip style and size, the tooltip fitted to the
-button's right section) and the even toolbar gaps in the backpack (0.4.15). The vehicle call list search of 0.4.3 was
-removed in 0.4.6.
-
 ## Screens
 
 | Screen | Lists | Search | Sort | Filters |
@@ -306,6 +298,21 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin
   [CPModCore](../cpmodcore/) (CPModLog) the log goes to `<game folder>/red4ext/logs/CPModCore/ssf.log`. Otherwise, with
   the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/SSF/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
+
+## Test status
+
+Version 0.4.18 (unreleased).
+
+- **Tested in game** (0.1.1): backpack, vendor, stash.
+- **Tested in game** (0.4.x up to 0.4.11): the screens.
+- **Tested in game** (0.4.12): Database tooltip position.
+- **Not yet tested** (0.4.12, Blade and Blunt 0.4.13): weapon type buttons as tabs like the game's.
+- **Not yet tested** (0.4.14 to 0.4.18): Database category buttons and tooltip in the backpack's look (hover and selected look, the game's own tooltip style and size, tooltip fitted to the button's right section).
+- **Not yet tested** (0.4.15): even toolbar gaps in the backpack.
+- Removed in 0.4.6: the vehicle call list search of 0.4.3.
+- Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and 1.0.5 (also together with Cyberware-EX 1.7.2). See also "Testing in the game" for the test order.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

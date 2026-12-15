@@ -9,9 +9,6 @@ for the iguana egg, status and "what to do next" hints for the iguana and for Ni
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
 through **Mod Settings**.
 
-Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
-1.0.5). **Not yet tested in the game.** Petting has no animation yet (see "Known limits" and "Planned").
-
 ## Features
 
 - **Hatch duration:** a slider from instant to 90 days (vanilla). The game itself hatches the egg 90 in-game days
@@ -155,6 +152,15 @@ In the main or pause menu: Mods > Apartment Companions.
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/apartment-companions.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `apartment-companions.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/ApartmentCompanions/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+
+## Test status
+
+Version 0.2.3 (unreleased).
+
+- **Not yet tested** (0.2.3): all features. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
+- Petting Nibbles has no animation yet (see "Known limits" and "Planned").
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

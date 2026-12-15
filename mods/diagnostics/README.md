@@ -7,9 +7,6 @@ behaviour (for example V stopping although the forward key is still held) can be
 the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing. Test helpers (cheats, give-item helpers) live in this mod, not
 in the gameplay mods.
 
-Status: **0.1.5, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
-1.0.5). **Not yet tested in the game.**
-
 ## What the trace records
 
 Only while **Input trace** is on and you are in the game world (not in the main menu, not on a loading screen):
@@ -90,6 +87,14 @@ action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate
 
 Delete `<game folder>/r6/scripts/CPDiag/` and `<game folder>/r6/input/diagnostics.xml`. The mod stores nothing in
 saves; its only setting is in Mod Settings' own file.
+
+## Test status
+
+Version 0.1.5 (unreleased).
+
+- **Not yet tested** (0.1.5): trace and cheats. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

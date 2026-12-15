@@ -10,42 +10,6 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.10, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
-were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
-body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
-slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
-narrows the capacity slider ranges; 0.1.6 adds the compact Cyberware screen layout and the faceplate slot; 0.1.7
-rebuilds the quickslots (own slots, HUD row, assigning in the inventory), raises four slot maxima and adds "Berserk:
-allow ranged weapons"; 0.1.8 adds settings for the Overclock, Berserk and Sandevistan screen effects; 0.1.9 fixes the
-missing legs row at ripperdocs, keeps a body part in its own row (nervous system 6 in one row), raises the frontal
-cortex maximum to 9, lines the quickslot cells up with the game's and can take Overclock and Berserk off the ability
-key; 0.2.0 makes the quickslots cells of the inventory's Quick Access panel, assigned through the game's item chooser,
-puts the game's own item display into the HUD cells and heals from a slot without touching the healing key; 0.2.1
-fixes assigning through those cells (picks went to the game's grenade cell), lays Quick Access out like the
-Cyberware section, makes the HUD cells match the game's, uses 5 to 0 as default keys, can hide the faceplate cell
-without a faceplate and keeps the crosshair during Berserk with a gun; 0.2.2 switches between several melee arms
-(arm key 4 again, or an own key); 0.2.3 fixes skeleton slots 4 to 7 with License to Chrome (the screen waited for
-the boost) and keeps the full HUD during Berserk with ranged weapons allowed; 0.2.4 puts a skeleton (or any) cyberware
-into the cell you clicked, limits the quickslots to six on 5 to 0 (old stored keys are moved once), adds filter
-buttons and Optical Camo to the slot chooser, drops the OS abilities from the slots, fires the Projectile Launcher
-from its slot at once, fixes the item icons in the HUD cells and adds a choice of empty-cell icons; 0.2.5 fixes a
-crash at the main menu; 0.2.6 redraws a Cyberware cell that stayed empty after an equip, gives every empty Cyberware
-cell the plain "+" look, can hide the tooltips of empty slots, empties a used-up quickslot cell at once, makes "None"
-(frame only) the default empty-cell icon and lets the Optical Camo key end the camo early; 0.2.7 puts the charge
-fill of the HUD cells where the game's own cells have it, can make Optical Camo work like the Sandevistan, adds a
-short flash to Black Lace, shows the own Overclock / Berserk keys under their HUD cells, lines up the left and right
-rows of the compact Cyberware screen, allows 7 nervous system slots, can allow healing items and grenades during
-Berserk and makes Plus the default empty-cell icon (Pill and None removed); 0.2.8 shows the own Overclock / Berserk
-keys under their HUD cells through the game's own key binding, gives the charge fill a straight top edge, keeps the
-healing, grenade, car and radio cells on the HUD during Berserk, can use Black Lace from a quickslot with the MaxDoc's
-inhaler animation and adds a Food button to the slot chooser; 0.2.9 keeps the charge fill's width steady while it
-rises (only its top moves); 0.2.10 shortens the faceplate cell setting's name. The quickslots of 0.2.6 (all item types, icons, places on the HUD and in the inventory) and the 0.2.6 fixes
-of the used-up slot look, empty Cyberware cells and empty-slot tooltips are confirmed in the game, from 0.2.7 the
-charge fill inside the frame, "Optical Camo like Sandevistan", the Plus empty icon and the aligned rows, from 0.2.8
-the own key labels, Black Lace with the inhaler, the HUD cells and allowed items during Berserk and the Food button;
-0.1.2 to 0.2.10
-are otherwise **not yet tested in the game** (0.2.0 to 0.2.7 partly: see Known limits).
-
 ## Features
 
 - **Cyberware capacity:** capacity at level 1, capacity per level and a flat bonus replace the vanilla formula
@@ -506,6 +470,19 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
   list that the game reads itself; whether it takes effect at once, after loading or only after a restart is not
   verified, nor whether anything besides the look depends on that list.
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/cyberpsycho.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `cyberpsycho.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Cyberpsycho/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+
+## Test status
+
+Version 0.2.10 (unreleased).
+
+- **Tested in game** (0.1.0, 0.1.1): the first version, on old saves.
+- **Tested in game** (0.2.6): quickslots (all item types, icons, places on the HUD and in the inventory), used-up slot look, empty Cyberware cells, empty-slot tooltips.
+- **Tested in game** (0.2.7): charge fill inside the frame, "Optical Camo like Sandevistan", Plus empty-cell icon, aligned rows.
+- **Tested in game** (0.2.8): own key labels, Black Lace with the inhaler, HUD cells and allowed items during Berserk, Food button.
+- **Not yet tested** (0.1.2 to 0.2.10): everything else, including the 0.2.9 and 0.2.10 changes. 0.2.0 to 0.2.7 are partly tested (see Known limits).
+- Built and compile-checked against the game's 2.51 scripts and TweakDB.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

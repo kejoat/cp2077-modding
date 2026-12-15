@@ -5,10 +5,6 @@
 The shared native plugin (a RED4ext DLL) of this repository's mods. It does nothing by itself: it gives the other
 mods abilities that game scripts do not have. Each of those mods also works without it, with fewer features.
 
-Status: **0.3.0, unreleased.** Up to 0.2.7 this plugin was `BreachSolverNative` and came with the Breach Solver mod;
-0.3.0 is the same code under its own name (see "Upgrading from BreachSolverNative"). Built for and tested on game
-**2.51** (exe file version 3.0.88.65183) only.
-
 ## What it provides
 
 | Module | For | What it adds |
@@ -138,6 +134,20 @@ script refuses to pack without the built DLL. Build first.
 Tests (no build or game needed): `python -I -m unittest discover -s mods/cpmodcore/tests` checks that the declared
 natives, the registered natives and the shipped `.reds` files agree, that the version is the same everywhere, and the
 address check's parsers. Design and research notes: [DESIGN.md](DESIGN.md).
+
+## Test status
+
+Version 0.3.0 (unreleased).
+
+- **Tested in game:** Breach Solver auto-solve (input injection, `CPBreach`).
+- **Tested in game:** log files for all mods (`CPModLog`).
+- **Tested in game:** Choombox track position and seek (`CPRadio`, plugin 0.2.6).
+- **In testing:** Choombox news and DJ talk on NEXT (`CPRadioStations`, plugin 0.2.7; issue #70).
+- **In testing:** Better Hacking tag-marker limit 17 to 32 with arrows (`CPTagMarkers`; issue #13).
+- Built for and only runs on game 2.51; it switches itself off on other versions.
+- Up to 0.2.7 this plugin was `BreachSolverNative` and came with the Breach Solver mod; 0.3.0 is the same code under its own name (see "Upgrading from BreachSolverNative").
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

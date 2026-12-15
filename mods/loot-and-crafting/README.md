@@ -10,10 +10,6 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.4.12, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
-game; the 0.2.2 to 0.3.0 changes, the 0.4.0 progression package and the 0.4.x fixes are **not yet tested in the game**.
-[RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
-
 ## Intended progression (0.4.0 defaults)
 
 Loot gives you **material and knowledge, not the best gear**. Looted weapons are at most Epic(+) and stay at their
@@ -362,6 +358,18 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 - TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `prices.yaml` and
   `gap_recipes.yaml`. The redscript/TweakXL log line "loot gate: N loot tables, M gated elements" confirms the gates.
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/loot-and-crafting.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `loot-and-crafting.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/LootAndCrafting/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+
+## Test status
+
+Version 0.4.12 (unreleased).
+
+- **Tested in game** (0.2.1).
+- **Not yet tested** (0.2.2 to 0.3.0): the changes of these versions.
+- **Not yet tested** (0.4.0): the progression package.
+- **Not yet tested** (0.4.x): the fixes.
+- Built and checked against the game's 2.51 scripts and data. [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

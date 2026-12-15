@@ -15,14 +15,6 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.6, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
-the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
-0.3.2 hands everything over to callbacks that run one after the other (see Known issues), 0.3.3 the trace hooks too;
-not yet confirmed in the game. 0.3.4 throttles the optics and vending machine hooks and adds a scanner load line to
-the debug log. 0.3.5 fixes the deferred work that 0.3.2 to 0.3.4 never ran (issue #52: no vending machine jackpot,
-no Ping auto-tags, see Known issues). The trace options and most vending machine options are not tested in the game
-yet.
-
 ## Features
 
 - **Ping tags by type.** Pinging an enemy tags the enemies the Ping reveals (its squad). Netrunners are a type of their
@@ -288,6 +280,18 @@ Tagging:
   `nothing dropped, the machine shows sold out`), a won breach `vend: jackpot queued for <machine>` and then
   `vend: jackpot on <machine>: N drops` (or `jackpot skipped, ... is sold out`), a standalone breach `vend: standalone
   breach opened on ...` and `... ends: succeeded`.
+
+## Test status
+
+Version 0.3.6 (unreleased).
+
+- **In testing** (0.3.2 to 0.3.5): crash fix for Pings and scanning (issue #19). 0.1.0 to 0.3.1 could crash the game because the hooks wrote shared lists from worker threads; 0.3.2 hands the work to callbacks that run one after the other, 0.3.3 does the same for the trace hooks. Not yet confirmed in the game.
+- **In testing** (0.3.5): vending machine jackpot and Ping auto-tags. Deferred work that 0.3.2 to 0.3.4 never ran (issue #52) is fixed.
+- **Not yet tested** (0.3.4): throttled optics and vending machine hooks, scanner load line in the debug log.
+- **Not yet tested**: the trace options and most vending machine options.
+- Built and compile-checked against the game's 2.51 scripts.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

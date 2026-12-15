@@ -12,9 +12,8 @@
 Mods and tooling for **Cyberpunk 2077** (PC), built with the community modding frameworks (redscript, Cyber Engine
 Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
-> Status: in testing. The mods are built for and run on game version **2.51 (with Phantom Liberty)** and are tested in
-> the game step by step; each mod's README says what is tested and what is not. There are no releases yet; until then,
-> install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
+> In testing. Built for game version **2.51 (with Phantom Liberty)**; each mod's README has a "Test status" section.
+> No releases yet: install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
 
 ## Mods
 

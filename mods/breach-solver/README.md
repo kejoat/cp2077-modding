@@ -8,12 +8,6 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin [CPModCore](../cpmodcore/) it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.12, unreleased** (0.2.12: the native plugin is the separate mod CPModCore; 0.2.11: Mod Settings
-category order). Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
-0.2.8 restyled the overlay (angular frames, solid arrows) and added a pick sound; 0.2.9 draws the overlay from the
-mod's own images (`breach-solver-ui.archive`), which did not load in the game; 0.2.10 fixes the image texture, the
-classic frames and the last auto-solve pick. 0.2.10 is compile-checked, not yet seen in a breach.
-
 ## Features
 
 - **Highlight mode:** the cells of the best route get an angular cyan frame in the game's style (cut corners, thin
@@ -167,6 +161,16 @@ Auto-solve (category "Auto-solve", shown only when CPModCore is installed):
   game patch, or reports auto-solve unavailable ("not the supported build", "signature hits ..."). Plugin problems and
   their fixes: see CPModCore's README.
 - A bug report should include the debug log of one breach (turn on Debug log first) and the game version.
+
+## Test status
+
+Version 0.2.12 (unreleased).
+
+- **Tested in game** (2.51): highlight mode and auto-solve (H, all picks confirmed).
+- **Not yet tested** (0.2.10): the restyled overlay (angular frames, solid arrows, pick sound), the image texture, the classic frames and the last auto-solve pick. Compile-checked, not yet seen in a breach. The 0.2.9 overlay images (`breach-solver-ui.archive`) did not load in the game; 0.2.10 fixes this.
+- **Not yet tested** (0.2.12): the native plugin as the separate mod CPModCore; 0.2.11 Mod Settings category order.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

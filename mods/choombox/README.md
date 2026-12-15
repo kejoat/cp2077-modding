@@ -9,13 +9,6 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.14, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
-(with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
-the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
-are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
-gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** either, nor are the 0.3.10 jingles as
-tracks, the song-length table and the 0.3.13 news and DJ talk on NEXT.
-
 ## Features
 
 - **Pure vanilla by default.** Until you pick a shuffle mode, the game chooses every song; Choombox only acts on
@@ -227,6 +220,20 @@ confirmation in the settings menu.
   the radio data is loaded (a few seconds after loading a save). The debug log writes every press (`radio key
   pressed ...`).
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/choombox.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `choombox.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Choombox/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+
+## Test status
+
+Version 0.3.14 (unreleased).
+
+- **Tested in game** (0.1.x, 2.51 + Phantom Liberty): menu, track switching, skip.
+- **Tested in game** (main-menu self-test): the native seek.
+- **Not yet tested** (0.2.x): radio-key menu, PLAY / STOP, volume with mouse capture.
+- **Not yet tested** (0.3.0): menu look and track bar.
+- **Not yet tested** (0.3.6 / 0.3.7): radio key gestures, News / DJ talk fix.
+- **Not yet tested** (0.3.10 / 0.3.13): jingles as tracks, song-length table, news and DJ talk on NEXT.
+- Built and compile-checked against the game's 2.51 scripts and radio data (with Phantom Liberty).
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

@@ -8,9 +8,6 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
-Status: **0.2.6, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. **Not yet
-tested in the game.**
-
 ## Features
 
 - **Perk and attribute points:** points per level (0 to 5 each, vanilla 1) and extra points at the start (0 to 30).
@@ -213,6 +210,14 @@ the save game, so uninstalling the mod ends them.
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
 - TweakXL messages: `red4ext/logs/` and the TweakXL log.
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/netwatch-bypass.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `netwatch-bypass.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/NetwatchBypass/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+
+## Test status
+
+Version 0.2.6 (unreleased).
+
+- **Not yet tested** (0.2.6): all features. Built and compile-checked against the game's 2.51 scripts and TweakDB.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

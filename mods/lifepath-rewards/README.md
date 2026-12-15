@@ -9,9 +9,6 @@ arrives at the same story moment at which its own lifepath gets it, never at onc
 lifepath side jobs and scenes stay vanilla: V never counts as another lifepath. Pure redscript; all options are in
 Mod Settings.
 
-Status: **0.1.2, unreleased.** Built and compile-checked against the game's 2.51 scripts. **Not yet tested in the
-game.**
-
 ## Features
 
 | Reward | Vanilla owner | When you get it with this mod |
@@ -107,6 +104,14 @@ arrives on the next load if its moment has passed (with "Catch up on load").
   `CP2077_GAME_DIR` set, that every record ID exists in the game's REDmod TweakDB sources. Run the tests from the
   repository root: `python -I -m unittest discover -s mods/lifepath-rewards/tests`.
 - Design, verified inventory and research notes: [DESIGN.md](DESIGN.md).
+
+## Test status
+
+Version 0.1.2 (unreleased).
+
+- **Not yet tested** (0.1.2): all features. Built and compile-checked against the game's 2.51 scripts.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 
