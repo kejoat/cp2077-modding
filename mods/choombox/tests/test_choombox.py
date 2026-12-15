@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.12", service)
+        self.assertIn("loaded v0.3.13", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1210,3 +1210,86 @@ class LengthTableTests(unittest.TestCase):
         director = read_script("Director.reds")
         self.assertIn("let ms: Int32 = this.m_lengthTable.Lookup(catalog.tracks[i].eventName);", director)
         self.assertIn("ArrayPush(this.m_lengths, ms);", director)
+
+
+class TalkOnNextTests(unittest.TestCase):
+    """0.3.13 (issue #70): a queued news or DJ talk block plays on NEXT (native plugin 0.2.7)."""
+
+    def test_on_air_and_lost_requests(self):
+        self.assertEqual([s for s in range(-1, 7) if R.talk_on_air(s)], [1, 3, 4])
+        self.assertEqual([s for s in range(-1, 7) if R.request_lost(s)], [1, 3, 4, 5])
+        self.assertFalse(R.request_lost(-1))  # unknown (no plugin): the request is sent as before
+
+    def test_audible_by_host(self):
+        for news, dj in ((True, True), (True, False), (False, True), (False, False)):
+            self.assertEqual(R.talk_audible(0, news, dj), news and dj)  # Stanley: news or his chatter
+            self.assertEqual(R.talk_audible(1, news, dj), dj)  # Maximum Mike
+            self.assertEqual(R.talk_audible(4, news, dj), dj)  # Ash
+            for speaker in (2, 3, 5):
+                self.assertFalse(R.talk_audible(speaker, news, dj))
+
+    def test_next_action(self):
+        self.assertEqual(R.talk_next_action(True, 0, True), R.ACT_RELEASE)
+        for enabled, state, queued in ((False, 0, True), (True, 0, False), (True, -1, True), (True, 2, True),
+                                       (True, 5, True), (True, 1, True), (True, 4, True)):
+            self.assertEqual(R.talk_next_action(enabled, state, queued), R.ACT_SKIP, (enabled, state, queued))
+
+    def test_status(self):
+        self.assertEqual(R.talk_status_part(0, True, True, True), "News or DJ talk due: NEXT plays it")
+        self.assertEqual(R.talk_status_part(0, True, True, False), "News or DJ talk due after this song")
+        self.assertEqual(R.talk_status_part(1, False, True, True), "On air: news or DJ talk")
+        self.assertEqual(R.talk_status_part(3, True, True, False), "On air: news or DJ talk")
+        self.assertEqual(R.talk_status_part(0, False, True, True), "")
+        self.assertEqual(R.talk_status_part(2, True, True, True), "")
+        self.assertEqual(R.talk_status_part(-1, False, True, True), "")
+        self.assertEqual(R.talk_status_part(0, True, False, True), "")  # muted: nothing to promise
+        self.assertEqual(R.talk_status_line("", "This session: x"), "This session: x")
+        self.assertEqual(R.talk_status_line("On air: news or DJ talk", ""), "On air: news or DJ talk")
+        self.assertEqual(R.talk_status_line("A", "B"), "A  |  B")
+
+    def test_cut_song_back(self):
+        self.assertTrue(R.cut_song_back(7, 7, 60.0))
+        self.assertFalse(R.cut_song_back(7, 8, 60.0))
+        self.assertFalse(R.cut_song_back(-1, -1, 60.0))
+        self.assertFalse(R.cut_song_back(7, 7, 600.0))
+        self.assertFalse(R.cut_song_back(7, 7, -1.0))
+
+    def test_redscript_mirrors(self):
+        talk = read_script("Talk.reds")
+        for needle in ("return state == 1 || state == 3 || state == 4;",
+                       "return CBXTalkLogic.OnAir(state) || state == 5;",
+                       "if speaker == 1 || speaker == 4 {\n      return djTalkOn;",
+                       "return newsOn && djTalkOn;",
+                       "if enabled && queued && state == 0 {\n      return CBXTalkLogic.ActRelease();",
+                       'return "On air: news or DJ talk";',
+                       'return "News or DJ talk due: NEXT plays it";',
+                       'return "News or DJ talk due after this song";',
+                       'return part + "  |  " + base;',
+                       "return cut >= 0 && natural == cut && secsSince >= 0.0 && secsSince < 600.0;"):
+            self.assertIn(needle, talk)
+        # Both module variants exist, so Choombox compiles with and without plugin 0.2.7.
+        self.assertIn('@if(ModuleExists("CPRadioStations"))\npublic abstract class CBXStations {', talk)
+        self.assertIn('@if(!ModuleExists("CPRadioStations"))\npublic abstract class CBXStations {', talk)
+        self.assertIn("return -1;", talk[talk.index('@if(!ModuleExists("CPRadioStations"))'):])
+
+    def test_wiring(self):
+        director = read_script("Director.reds")
+        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = skip[:skip.index("\n  }\n")]
+        # The queued block comes before a due jingle and before the draw.
+        self.assertLess(skip.index("this.ReleaseTalk("), skip.index("this.DueJingle("))
+        release = director[director.index("private func ReleaseTalk("):director.index("private func ReplaceCutSong(")]
+        self.assertIn("CBXTalkLogic.NextAction(s.talkOnNext && audible, state, queued)", release)
+        self.assertIn("CBXStations.PlayQueued(station.audioName)", release)
+        self.assertIn("this.m_talkCut = currentIdx;", release)
+        request = director[director.index("private func RequestSong("):director.index("public func VerifyForced(")]
+        self.assertLess(request.index("CBXTalkLogic.RequestLost(state)"), request.index("RequestSongOnRadioStation("))
+        observe = director[director.index("private func ObserveOnce()"):director.index("private func EnsureJingleState()")]
+        self.assertLess(observe.index("this.ReplaceCutSong(track, station, now)"),
+                        observe.index("let replacement: Int32 = this.DecideReplacement(track, st);"))
+        self.assertIn("this.m_talkCut = -1;", observe)  # a station change forgets the cut song
+        self.assertIn("CBXTalkLogic.StatusLine(this.TalkStatus(), this.m_stats.Line(this.Now()))", director)
+        settings = read_script("Settings.reds")
+        self.assertIn("public let talkOnNext: Bool = true;", settings)
+        self.assertIn('"News and DJ talk on NEXT"', settings)
+        self.assertIn('CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());', read_script("Service.reds"))

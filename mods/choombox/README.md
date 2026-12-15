@@ -7,12 +7,12 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.12, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.13, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
 gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** either, nor are the 0.3.10 jingles as
-tracks and the song-length table.
+tracks, the song-length table and the 0.3.13 news and DJ talk on NEXT.
 
 ## Features
 
@@ -53,8 +53,14 @@ tracks and the song-length table.
 - **Jingles as tracks** (0.3.10): each station's jingles are listed under it in the menu (after the songs) and can
   be played from there. With **Jingle every N songs** (default 3), NEXT, the radio key and the shuffle modes play one
   of the station's jingles about every N songs before the next song; jingles the station plays on its own count too.
-  News and DJ talk still play only where the game puts them, at the end of a song that ran to its end, so a station
-  that is skipped all the time plays none of them.
+  News and DJ talk play where the game puts them, at the end of a song that ran to its end; see the next point for
+  NEXT.
+- **News and DJ talk on NEXT** (0.3.13, needs the native plugin 0.2.7): the game queues a news or DJ talk block on a
+  station and plays it only when a song ends by itself, so a listener who skips never hears one. With **News and DJ
+  talk on NEXT** on (default), NEXT plays a waiting block first: the song stops, the block plays, then the station
+  picks its next song (never the song that was cut). The menu's status line says when a block is waiting ("News or
+  DJ talk due: NEXT plays it") or on air. While a block plays, the station takes no song requests, and during one of
+  its own jingles it drops them; with the plugin Choombox then sends none and says so instead of skipping silently.
 - **How often the game plays segments** (from the 2.51 radio data, see DESIGN.md): news-type blocks about every 12
   minutes of real time on stations with Stanley as host, Maximum Mike (Att Rock) and Ash (Growl FM) about every 12 and
   10 minutes while their station plays, each waiting for the current song to end. How often jingles play is decided
@@ -73,7 +79,7 @@ tracks and the song-length table.
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
-| BreachSolverNative | 0.2.4 (0.2.6 recommended) | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. 0.2.6 finds the position of the copy of a song the player hears and seeks all copies. Without it the track bar is hidden |
+| BreachSolverNative | 0.2.4 (0.2.7 recommended) | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. 0.2.6 finds the position of the copy of a song the player hears and seeks all copies. 0.2.7 (game 2.51 only) adds news and DJ talk on NEXT. Without it the track bar is hidden and NEXT always skips |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
@@ -114,6 +120,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
 | Between songs | Jingle every N songs | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
+| Between songs | News and DJ talk on NEXT | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs BreachSolverNative 0.2.7 (0.3.13) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Swap tap and double tap | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
@@ -175,7 +182,12 @@ confirmation in the settings menu.
   station's track list, so Choombox adds the jingles to those lists in memory while "Jingle every N songs" is above 0.
   The game may then also pick a jingle by itself instead of a song; Choombox replaces it with a song unless a jingle
   is due. What the car radio's song pop-up shows during a jingle is not known yet. News and DJ talk cannot be
-  requested (they are scenes run by the game's quest system, not sound events).
+  requested (they are scenes run by the game's quest system, not sound events); 0.3.13 starts a block the game has
+  already queued instead.
+- **News and DJ talk on NEXT (0.3.13) is untested in the game.** It works only when the game has queued a block on
+  the station (about every 10 to 12 minutes per host while a station with that host plays); otherwise NEXT skips as
+  before. It needs the native plugin 0.2.7, whose station hook runs on game 2.51 only (exe 3.0.88.65183) and turns
+  itself off on any other build.
 - **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
   default) before it acts. While the Choombox menu is open the key may not reach the game (the menu has its own
   NEXT TRACK and PLAY / STOP).

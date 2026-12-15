@@ -91,7 +91,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.12, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.13, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -267,6 +267,8 @@ public class CBXService extends ScriptableService {
       this.m_blipsWatched = CBXSeek.WatchBlips(this.m_catalog);
       CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles (" + IntToString(jingles)
         + " listed as tracks); " + IntToString(this.m_blipsWatched) + " jingle events registered with the plugin");
+      // 0.3.13 (#70): news and DJ talk on NEXT need the station state from the plugin.
+      CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());
     } else {
       this.m_catalogFailed = true;
     }

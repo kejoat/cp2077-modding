@@ -9,7 +9,8 @@
 // Per-track states and station weights are edited in the in-game menu and
 // stored as a compact code in the three "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
-// and menu edits last until the game is closed.
+// and menu edits last until the game is closed. 0.3.13 (issue #70): "News and
+// DJ talk on NEXT" (Between songs).
 
 module Choombox
 
@@ -89,6 +90,12 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
   public let jingleEvery: Int32 = 3;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Between songs")
+  @runtimeProperty("ModSettings.displayName", "News and DJ talk on NEXT")
+  @runtimeProperty("ModSettings.description", "The game plays news and DJ talk only when a song ends by itself, so skipping never reaches them. On: when a block is waiting for the end of the song, NEXT plays it first (the song stops, the block plays, then the station picks its next song). Needs the BreachSolverNative plugin 0.2.7 or later (breach-solver mod); without it NEXT always skips.")
+  public let talkOnNext: Bool = true;
 
   // ---------------------------------------------------------------- Radio key (0.3.6)
   @runtimeProperty("ModSettings.mod", "Choombox")

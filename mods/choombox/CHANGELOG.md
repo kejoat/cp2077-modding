@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.13 (unreleased)
+
+Issue #70. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**. Needs
+BreachSolverNative **0.2.7** (breach-solver CHANGELOG) for everything below; without it Choombox behaves as 0.3.12.
+
+- **News and DJ talk on NEXT (#70).** The game queues news, weather and host talk on a station and plays a queued
+  block only when a song ends by itself (2.51 exe: a one-slot queue per station, released when none of the station's
+  sounds plays). A skip never reaches that point, so a listener who skips heard none. New setting **News and DJ talk
+  on NEXT** (Between songs, default on): when a block waits on the current station, NEXT plays it first. The station
+  stops the song, plays the block and picks its next song itself; if that is the song that was cut, Choombox replaces
+  it. Only blocks that would be heard (Stanley's stations: News and DJ talk on; Att Rock, Growl FM: DJ talk on).
+- **Honest NEXT during news and jingles.** While a block starts or plays, the station refuses song requests, and
+  during one of its own jingles it drops them when the jingle ends (both from the exe; the 2026-12-15 log shows every
+  request during a jingle lost). Choombox now sends none then and shows "... is playing news or DJ talk / a jingle,
+  the next song follows it".
+- **Status line:** starts with "On air: news or DJ talk", "News or DJ talk due: NEXT plays it" or, with the setting
+  off, "News or DJ talk due after this song".
+- Found on the way: a song NEXT forced counts as a natural end once it plays out (queued block, jingle, next pick all
+  happen as usual), and the game's own jingle comes at a natural song end once the station has drawn 3 songs itself
+  since the last one.
+
 ## 0.3.12 (unreleased)
 
 Issue #69. Compile-checked and unit-tested, not yet seen in the game.

@@ -2,7 +2,7 @@
 
 # choombox: design
 
-Status: v0.3.8 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+Status: v0.3.13 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
 CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
@@ -106,8 +106,9 @@ stations). **[inferred]** = from the graph, not measured in the game.
 - **Kurtz** (Phantom Liberty, 44): 6-minute real-time loops while a Kurtz station is on (`radio_station_kurtz` is not
   on the dial), plus quest-triggered alerts (55 s, 2 min pauses). Not queued (`queueAnnouncement` false): they start
   at once **[inferred]**.
-- **Queueing:** 611 of 672 events have `queueAnnouncement` true: they wait for the end of the current song
-  **[inferred from the name]**. So a listener hears news-type content roughly every 12-15 minutes at most, and only
+- **Queueing:** 611 of 672 events have `queueAnnouncement` true: they wait for the end of the current song (read
+  from the 2.51 exe in 0.3.13: a one-slot queue per station, released only when a song ends by itself; see the
+  implementation notes v0.3.13). So a listener hears news-type content roughly every 12-15 minutes at most, and only
   at a song boundary. Forced songs (skip, shuffle) may skip a queued segment (experiment E3).
 - **Jingles / idents:** no rule in the data (see §1.4). The engine plays them; the 0.3.4 status line measures how
   often. The blip count per station (3-5) is a variety pool, not a rate, so 0.3.5 uses an estimate (about every 4
@@ -337,6 +338,71 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.13, issue #70)
+
+Goal: news and DJ talk should also come when NEXT is pressed, as jingles do since 0.3.10. Research offline: 2.51 exe
+(3.0.88.65183) disassembled with cdb, the 2.51 scripts, the questphase notes in §1.5 and the owner's 0.3.8-0.3.12 logs.
+
+**How a station runs (exe).** A station object (class size 0x220, vtable `0x1444EEF70`) is updated every frame by its
+virtual update (slot 23, `0x1409E6800`, `void Update(station, float dt)`). Its state (+0x148): 0 song (or silence
+after a song), 1 announcement running, 2 song change (a requested song is starting), 3 / 4 announcement starting (with
+or without an intro sound), 5 one of its own blips. Elapsed time +0x14C, current track +0x158, blip +0x178, the
+sounds it plays +0x120 (rebuilt every frame from its live sound instances), a pending request block +0x1E0 (byte
+0 = song, 1 = announcement; +0x209 = 0 while pending). Order of one update: take a pending request (`0x1409E7CA0`),
+run the state switch, then, **if none of its sounds plays**: (a) a queued announcement (+0x1A0 / +0x1A8) goes to the
+release function `0x1409E6EC0` and the queue slot is cleared; else (b) in state 0 with blips and a song counter (+0x170)
+of 3 or more, a blip plays (`0x1409E7E70`: counter 0, state 5); else (c) `PlayTrack(current)`: the station clock is
+past the song's length, so the picker draws the next song (counter + 1), or it is not (a sought sound that ended
+early) and the song plays on from the clock (the #68 jump back).
+
+**How announcements reach it.** The quest node (`questRadioAnnouncementNodeType`, run function `0x142E22BD0`) walks its
+events: `queueAnnouncement` true: the station named by the event (`stanleys_..._closest_to_the_player` and the like
+are resolved by the radio system to a station) gets the event in its **one-slot queue** (+0x1A0 / +0x1A8, overwritten
+by a newer one) if the station's speaker matches; false: the release function at once (that is how Kurtz and
+Stanley's 16 time checks cut into a song). The release function sets the pending request to "announcement" when the
+station's announcement player (+0x1C0) is alive and no announcement runs; the next update stops the song, the station
+waits for the scene to end and then draws its next song itself. While an announcement starts or plays (states 1, 3,
+4) the radio system's song request (`0x140A0F4E0`) returns false and stores nothing; in state 5 it stores the request,
+and the update drops it when the blip ends.
+
+**Answers to the three questions of #70:**
+
+1. *Does a song that NEXT forced count as a natural end when it plays out?* Yes. A forced song is state 0 like any
+   other; when its sound ends the same checks run (queued announcement, blip counter, picker). The log shows it too
+   (2026-12-15: forced "IBDY - Crustpunk", 2.5 min later `natural: Us Cracks - PonPon Shit`; a forced jingle, then
+   `natural: Kartel Sonoro - Dagga`). A skip itself never passes the check: the request stops the old song and starts
+   the new one inside the switch (state 2), so the "no sound plays" branch is not reached. The blip counter counts
+   only songs the station's own picker drew, so forced songs also delay the engine's jingles.
+2. *Can a queued announcement be detected or started on demand?* Not from script (no API, event or blackboard; the
+   queue is a native field). Natively yes: the queue slot is readable, and the release the update performs at a song
+   end can be performed earlier. It is the same function the quest node calls for announcements that are not queued,
+   so the station takes the path it already takes in vanilla when such an announcement cuts into a song.
+3. *Fallback (estimate from timers, let the song play out):* not needed with the plugin. Without it NEXT stays a plain
+   skip; the setting's description says the plugin is needed.
+
+**Design.** Native (BreachSolverNative 0.2.7, module `CPRadioStations`, breach-solver DESIGN.md): a hook on the
+station update (exact game build, signature plus three layout checks, else off) copies each station's state and "queued
+and player alive" into a table after every update, and performs a release that a script asked for before the next
+update (state 0, nothing pending, player alive; the slot is cleared only when the station accepted). Script API:
+`State(station)`, `Queued(station)`, `PlayQueued(station)` (station = audio name). Choombox (`Talk.reds`,
+`CBXTalkLogic` pure, mirrored in tests): `Skip` asks first, before a due jingle: with the setting **News and DJ talk on
+NEXT** on, a block queued on the current station and the station in state 0, it calls `PlayQueued` instead of a song
+request. Only blocks that would be heard: Stanley's stations need News and DJ talk on (his queue holds news or his
+chatter), Att Rock and Growl FM need DJ talk. The song that was cut is remembered; when the station's first pick after
+the block is that song again, it is replaced by a draw (no doubled song). `RequestSong` no longer sends a request the
+station would refuse or drop (states 1, 3, 4, 5) and says so in a toast. The menu's status line starts with "On air:
+news or DJ talk", "News or DJ talk due: NEXT plays it" or (setting off) "... due after this song".
+
+**Corrections to earlier notes:** decision 3 and the comment on `Skip` said NEXT also cuts a running announcement; the
+station refuses song requests then (log 2026-12-15 17:20: every request during a blip was lost too). The jingle rate
+is an engine rule after all: a blip at a natural song end once the station's picker has drawn 3 songs since the last
+one (measured earlier: 4 jingles in 10 songs). §1.5 "611 of 672 wait for the end of the current song [inferred]" is
+now read from the code.
+
+**Unverified in game:** that the release on request plays the scene like a natural release (expected: same function,
+same arguments, only earlier); how long the cut song fades; whether the receivers report "None" or
+"Gameplay-Devices-Radio-NoneTrack" during the block (the phase classifier counts it either way).
 
 ## Implementation notes (v0.3.10, issues #49, #55, #56)
 

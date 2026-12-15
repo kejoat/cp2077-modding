@@ -604,3 +604,54 @@ def track_list_appendix(blips: list[str], songs: list[str], appended: int, jingl
         extra.append(songs[i % len(songs)])
         i += 1
     return extra, appended
+
+
+# 0.3.13 (issue #70): news and DJ talk on NEXT (Talk.reds, CBXTalkLogic).
+# Station states as the native plugin reports them (CPRadioStations.State): -1 unknown, 0 song, 1 announcement
+# playing, 2 song change, 3 / 4 announcement starting, 5 the station's own jingle between songs.
+ACT_SKIP = 0
+ACT_RELEASE = 1
+
+
+def talk_on_air(state: int) -> bool:
+    return state in (1, 3, 4)
+
+
+def request_lost(state: int) -> bool:
+    """The station refuses a song request during an announcement and drops it after its own jingle."""
+    return talk_on_air(state) or state == 5
+
+
+def talk_audible(speaker: int, news_on: bool, dj_talk_on: bool) -> bool:
+    """A block queued on a station with this host would be heard (Stanley: news or chatter; Mike, Ash: talk)."""
+    if speaker in (1, 4):
+        return dj_talk_on
+    if speaker == 0:
+        return news_on and dj_talk_on
+    return False
+
+
+def talk_next_action(enabled: bool, state: int, queued: bool) -> int:
+    return ACT_RELEASE if enabled and queued and state == 0 else ACT_SKIP
+
+
+def talk_status_part(state: int, queued: bool, audible: bool, enabled: bool) -> str:
+    if not audible:
+        return ""
+    if talk_on_air(state):
+        return "On air: news or DJ talk"
+    if queued and state == 0:
+        return "News or DJ talk due: NEXT plays it" if enabled else "News or DJ talk due after this song"
+    return ""
+
+
+def talk_status_line(part_text: str, base: str) -> str:
+    if not part_text:
+        return base
+    if not base:
+        return part_text
+    return part_text + "  |  " + base
+
+
+def cut_song_back(cut: int, natural: int, secs_since: float) -> bool:
+    return cut >= 0 and natural == cut and 0.0 <= secs_since < 600.0

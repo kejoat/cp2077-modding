@@ -174,6 +174,11 @@ public class CBXSystem extends ScriptableSystem {
   private let m_songsSince: array<Int32>;
   private let m_jingleTarget: array<Int32>;
   private let m_lastJingle: array<Int32>;
+  // 0.3.13 (issue #70): the song NEXT cut to release a queued news or DJ talk
+  // block (-1 = none) and when; the station's first pick after the block must
+  // not be that song again.
+  private let m_talkCut: Int32;
+  private let m_talkTime: Float;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -187,6 +192,7 @@ public class CBXSystem extends ScriptableSystem {
     this.m_pendingTrack = -1;
     this.m_lastOnEnum = -1;
     this.m_seekTrack = -1;
+    this.m_talkCut = -1;
     this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
@@ -382,6 +388,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_phaseActive = false;
       this.m_blipLive = false;
       this.m_seekState = 0;
+      this.m_talkCut = -1;
       if !IsDefined(t) {
         this.BeginPhase(st.trackName, now);
       }
@@ -437,6 +444,9 @@ public class CBXSystem extends ScriptableSystem {
       CBXDebug(s, "gated track unlocked by the game: " + track.title);
     }
     CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + before);
+    if this.ReplaceCutSong(track, station, now) {
+      return true;
+    }
     if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
       CBXDebug(s, "  scene or quest lock active: left alone");
       this.PushRecent(track.index);
@@ -450,6 +460,77 @@ public class CBXSystem extends ScriptableSystem {
       this.CountPlayed(track);
     }
     return true;
+  }
+
+  // ------------------------------------------------------------ news and DJ talk on NEXT (0.3.13, issue #70)
+
+  // NEXT with a block queued on the current station: the station plays it now
+  // (Talk.reds). True when the plugin took the release.
+  private func ReleaseTalk(station: ref<CBXStation>, currentIdx: Int32) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(station) {
+      return false;
+    }
+    let state: Int32 = CBXStations.State(station.audioName);
+    let queued: Bool = CBXStations.Queued(station.audioName);
+    let audible: Bool = CBXTalkLogic.Audible(station.speaker, s.newsOn, s.djTalkOn);
+    if CBXTalkLogic.NextAction(s.talkOnNext && audible, state, queued) != CBXTalkLogic.ActRelease() {
+      if queued {
+        CBXDebug(s, "  news or DJ talk queued on " + NameToString(station.audioName) + ", not played now (setting "
+          + BoolToString(s.talkOnNext) + ", audible " + BoolToString(audible) + ", station state " + IntToString(state) + ")");
+      }
+      return false;
+    }
+    if !CBXStations.PlayQueued(station.audioName) {
+      CBXDebug(s, "  news or DJ talk queued on " + NameToString(station.audioName) + ": release not taken, plain skip");
+      return false;
+    }
+    this.m_talkCut = currentIdx;
+    this.m_talkTime = this.Now();
+    CBXDebug(s, "  news or DJ talk queued on " + NameToString(station.audioName)
+      + ": released (the station stops the song, plays the block, then picks its next song)");
+    if s.skipToast {
+      this.Toast(station.displayName + "  -  news or DJ talk");
+    }
+    return true;
+  }
+
+  // The station's first song after a released block: when it is the song NEXT
+  // cut, another one is drawn. True when it was replaced.
+  private func ReplaceCutSong(track: ref<CBXTrack>, station: ref<CBXStation>, now: Float) -> Bool {
+    if this.m_talkCut < 0 {
+      return false;
+    }
+    let cut: Int32 = this.m_talkCut;
+    this.m_talkCut = -1;
+    if !CBXTalkLogic.CutSongBack(cut, track.index, now - this.m_talkTime) || !IsDefined(station) {
+      return false;
+    }
+    let pick: Int32 = this.DrawStation(station, track.index, false);
+    if pick < 0 || pick == track.index {
+      return false;
+    }
+    CBXDebug(this.Settings(), "  the station picked the song NEXT cut for the news or DJ talk: replaced");
+    this.Play(pick, "auto");
+    return true;
+  }
+
+  // For the menu: what the current station's host is doing ("" = nothing).
+  private func TalkStatus() -> String {
+    if this.m_lastStation < 0 || !IsDefined(this.m_service) || !CBXStations.Available() {
+      return "";
+    }
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if !IsDefined(catalog) {
+      return "";
+    }
+    let station: ref<CBXStation> = catalog.GetStationByEnum(this.m_lastStation);
+    if !IsDefined(station) {
+      return "";
+    }
+    return CBXTalkLogic.StatusPart(CBXStations.State(station.audioName), CBXStations.Queued(station.audioName),
+      CBXTalkLogic.Audible(station.speaker, s.newsOn, s.djTalkOn), s.talkOnNext);
   }
 
   // ------------------------------------------------------------ jingles as tracks (0.3.10, issue #56)
@@ -809,7 +890,8 @@ public class CBXSystem extends ScriptableSystem {
     if !IsDefined(this.m_stats) {
       return "";
     }
-    return this.m_stats.Line(this.Now());
+    // 0.3.13 (#70): led by what the station's host is doing (plugin only).
+    return CBXTalkLogic.StatusLine(this.TalkStatus(), this.m_stats.Line(this.Now()));
   }
 
   // ------------------------------------------------------------ track lengths and seeks (0.3.6, issue #49)
@@ -963,6 +1045,18 @@ public class CBXSystem extends ScriptableSystem {
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let t: ref<CBXTrack> = catalog.tracks[idx];
     let station: ref<CBXStation> = catalog.stations[t.station];
+    // 0.3.13 (#70): a request the station would refuse or drop is not sent
+    // (plugin only; unknown state = -1 sends it as before).
+    let state: Int32 = CBXStations.State(station.audioName);
+    if CBXTalkLogic.RequestLost(state) {
+      let what: String = CBXTalkLogic.OnAir(state) ? "news or DJ talk" : "a jingle";
+      CBXDebug(s, "force (" + reason + "): " + NameToString(station.audioName) + " is playing " + what + " (state "
+        + IntToString(state) + "), the station would not take " + t.title + ": not sent");
+      if NotEquals(reason, "auto") {
+        this.Toast("Choombox: " + station.displayName + " is playing " + what + ", the next song follows it");
+      }
+      return;
+    }
     GameInstance.GetAudioSystem(this.GetGameInstance()).RequestSongOnRadioStation(station.audioName, t.eventName);
     this.m_requestedTrack = idx;
     this.m_requestTime = this.Now();
@@ -998,13 +1092,15 @@ public class CBXSystem extends ScriptableSystem {
     }
   }
 
-  // Next song: the radio key's tap or the menu's NEXT TRACK (decision 3: also
-  // cuts a running announcement). 0.3.6: always a plain skip. The 0.3.5
+  // Next song: the radio key's tap or the menu's NEXT TRACK. (Decision 3 said
+  // it also cuts a running announcement; the 2.51 exe shows the station refuses
+  // song requests while one plays, see Talk.reds.) 0.3.6: always a plain skip. The 0.3.5
   // "keep segments" shapes are gone: the song request does not play a jingle
   // (the station paused and restarted its song instead, issue #50), and a song
   // sought to its end does not end the station's song early. 0.3.10 (#56):
   // a due jingle of the current station plays first, as a track (Jingles.reds);
-  // the station draws the next song itself when it has ended.
+  // the station draws the next song itself when it has ended. 0.3.13 (#70): a
+  // news or DJ talk block queued on the station plays first (plugin only).
   public func Skip(source: String) {
     let s: ref<CBXSettings> = this.Settings();
     if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
@@ -1020,6 +1116,9 @@ public class CBXSystem extends ScriptableSystem {
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
     CBXDebug(s, "next (" + source + "): " + (IsDefined(current) ? current.title : "\"" + NameToString(st.trackName)
       + "\" (no song: cutting a segment or a gap)") + " on " + NameToString(st.audioName) + ", mode " + ToString(s.mode));
+    if this.ReleaseTalk(catalog.GetStationByEnum(st.stationEnum), currentIdx) {
+      return;
+    }
     let jingle: Int32 = this.DueJingle(catalog.GetStationByEnum(st.stationEnum), currentIdx);
     if jingle >= 0 {
       this.Play(jingle, "skip");
