@@ -117,7 +117,7 @@ arrives on the next load if its moment has passed (with "Catch up on load").
 
 <table>
   <tr>
-    <td><img src="images/lifepath-rewards-tuned-bike.jpg" alt="Tuned bike: a custom motorbike with cyan underglow on a desert highway" width="400"></td>
+    <td><img src="images/lifepath-rewards-tuned-bike.jpg" alt="Tuned bike: a tuned red motorbike on a wet desert highway with a neon city behind" width="400"></td>
     <td><img src="images/lifepath-rewards-outfits.jpg" alt="Lifepath outfits: a clothing rack with jackets and a vest under neon lights" width="400"></td>
   </tr>
 </table>

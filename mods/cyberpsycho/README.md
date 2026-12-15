@@ -2,7 +2,7 @@
 
 # Cyberpsycho
 
-<p align="center"><img src="images/cyberpsycho-thumb.jpg" alt="Cyberpsycho: a cyborg in profile with glowing circuit lines in a neon street" width="640"></p>
+<p align="center"><img src="images/cyberpsycho-thumb.jpg" alt="Cyberpsycho: a cyborg with chrome arms charging through a rainy neon street" width="640"></p>
 
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher

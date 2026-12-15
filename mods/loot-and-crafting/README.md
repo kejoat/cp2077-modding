@@ -394,7 +394,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 <table>
   <tr>
     <td><img src="images/loot-and-crafting-crafting-bench.jpg" alt="Scrap and craft: a pistol disassembled into glowing floating parts" width="400"></td>
-    <td><img src="images/loot-and-crafting-upgrade-chain.jpg" alt="Upgrade chain: a ladder of five weapons growing brighter toward the top" width="400"></td>
+    <td><img src="images/loot-and-crafting-upgrade-chain.jpg" alt="Upgrade chain: a ladder of five glowing weapons in a workshop, from a pistol up to a rifle" width="400"></td>
   </tr>
   <tr>
     <td><img src="images/loot-and-crafting-eddies.jpg" alt="Economy: stacks of glowing chips and a price tag over a weapon on a shop counter" width="400"></td>

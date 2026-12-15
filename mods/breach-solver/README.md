@@ -2,7 +2,7 @@
 
 # Breach Solver
 
-<p align="center"><img src="images/breach-solver-thumb.jpg" alt="Breach Solver: a glowing code grid with a cyan route over a neon city" width="640"></p>
+<p align="center"><img src="images/breach-solver-thumb.jpg" alt="Breach Solver: a hex code grid with a glowing cyan route over a rainy neon skyline" width="640"></p>
 
 Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the best route on the grid. With the optional
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size

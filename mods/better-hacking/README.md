@@ -2,7 +2,7 @@
 
 # Better Hacking
 
-<p align="center"><img src="images/better-hacking-thumb.jpg" alt="Better Hacking: a hooded netrunner in a neon street with holographic glyphs" width="640"></p>
+<p align="center"><img src="images/better-hacking-thumb.jpg" alt="Better Hacking: a hooded netrunner with glowing data streams in a rainy neon street watched by security cameras" width="640"></p>
 
 Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its own master switch:
 
