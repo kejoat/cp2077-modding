@@ -2,6 +2,22 @@
 
 # Changelog
 
+## 0.4.18 (unreleased)
+
+Issue #73 (owner's analysis of 0.4.17). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen
+in the game**.
+
+- **Database tooltip fits the button's shape:** the Database button is the backpack tab mirrored. Its tall part is on
+  the left; after the notch its top edge steps down 5 units, and its bottom-right corner is cut. The backpack tab is
+  tall on the right, where the game's tooltip attaches. The Database tooltip now starts at the top of the button's
+  short right section and ends at the button's bottom, so it is shorter than the backpack's. The title keeps the
+  game's text size; only the space above and below it shrinks. The values come from the button's frame artwork
+  (`filter1_fg`, drawn 1:1 at every resolution) and the button row's laid-out height.
+- **No gap:** the connector now attaches at the button's edge with no extra unit, as the game's tooltips do (the
+  owner's pixel zoom showed a 1 px seam at 1).
+- **Debug log:** the `database tooltip hover` line also gives the right section's top and bottom, the row height used,
+  the target height, the title line height and the resulting margin.
+
 ## 0.4.17 (unreleased)
 
 Issue #73 (owner test of 0.4.16). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the

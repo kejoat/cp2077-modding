@@ -1715,3 +1715,37 @@ Debug log on.
    connector joins it. Click it: blue with a light background, also while the mouse stays on it. Click another: the
    first turns back. Hover each button once (lines `database tooltip hover` and `database (SSF) tooltip shown`).
 3. Send `r6/storages/SSF/debug.log`: comparing the connector and box lines of both tooltips gives the exact offsets.
+
+### #73: tooltip fitted to the button's right section (0.4.18)
+
+Owner's analysis of 0.4.17 (pixel-grid zoom, mockup): the backpack tab has its notch top left, so its right section
+is the tall one; the game's connector sits against that edge and the tops line up. The Database button is the other
+way round, so a tooltip aligned to the full button height sticks out above and below its short right edge.
+
+- **Shape, from the artwork:** `atlas_shapes_sync.inkatlas` (4K texture 1024 x 1344): `filter1_fg` (codex) 114 x 44
+  px, nine-slice left 90 / right 20 / top 20 / bottom 20. The top edge runs at row 0 on the left and steps down to
+  row 5 after a diagonal (x 70-75); the right edge (2 px) runs from row 7 to row 31, then a diagonal cut reaches the
+  bottom ~10 px further left. `filter3_fg` (backpack) 88 x 42 px, nine-slice left 20 / right 66 / top 20 / bottom
+  20, is mirrored: notch top left, top edge at row 0 from x 39 to the right, full-height right edge. The corner
+  slices are drawn 1:1, so the step is 5 layout units at every resolution. The owner's zoom matches: button top 11,
+  right section top 16, bottom 92 (screen px, UI scale 1).
+- **Placement:** top = button top + `SSFCodexTips.StepDown()` (5), x = button right edge + `Gap()` (0, as the game's
+  attachment). Height = `TipHeight(row height)` = row height - 5. The row height is the filter row's desired height
+  (the codex canvas, 148 x 74, fills its row vertically; SSF's toolbar in that row makes it ~80), or the button's
+  own if that looks wrong.
+- **Height without scaling the text:** `descriptionTooltipV3`'s box is panel margin 10 + label margin 10 + title line
+  (~54) + child margin 10 + panel margin 10 = 94. SSF sets the `vertical` panel's top and bottom margin to
+  `PadMargin(target, line)` = (target - line) / 2 - 10. The title line is the label's measured desired height,
+  or 54 when it looks wrong. At a row height of 80: target 75, margin 0.5. The connector and box follow the panel's
+  height.
+- **Debug log:** the hover line adds `right section top / bottom`, the step, the row's desired height, the button's
+  height property, the row height used, the target height, the title line and the margin.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 248.
+
+### In-game test plan (0.4.18)
+
+Debug log on. Journal > Database, hover each category button: the connector touches the button's right edge, the
+tooltip's top is level with the top of the button's right section (below the notch step), and its bottom with the
+button's bottom edge; the title has the backpack tooltip's text size. Hover / selected look as in 0.4.17. Send
+`r6/storages/SSF/debug.log` if it is off (the `database tooltip hover` and `database (SSF) tooltip shown` lines).

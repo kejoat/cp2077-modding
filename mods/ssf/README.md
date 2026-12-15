@@ -8,13 +8,13 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.17, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.18, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
 the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) and the
 0.4.11 changes (weapon type buttons and more spacing in the weapon slot chooser, hover names on the Database's
 category buttons) were tried in the game, and of 0.4.12 the Database tooltip position; the other 0.4.12 changes (the
 type buttons as tabs like the game's, their order and icon size), the 0.4.13 changes (Blade and Blunt tabs) and
-the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look), the 0.4.15 changes (backpack toolbar gaps) the 0.4.16 changes (Database tooltip in the game's own look and size) and the 0.4.17 changes (Database button hover and selected look, tooltip geometry in the debug log) are **not yet tested in the
+the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look), the 0.4.15 changes (backpack toolbar gaps) the 0.4.16 changes (Database tooltip in the game's own look and size) the 0.4.17 changes (Database button hover and selected look, tooltip geometry in the debug log) and the 0.4.18 changes (Database tooltip fitted to the button's right section) are **not yet tested in the
 game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
@@ -221,9 +221,10 @@ Ctrl+F over food without a flash, the backpack's food button, 0.4.11: the weapon
 and spacing, the Database's button names on hover, 0.4.12: the type buttons as tabs, their order and icon size,
 the Database tooltip next to the button, 0.4.14: the category buttons' hover and selected look, 0.4.16: the
 Database tooltip's look, size and position next to the backpack's tab tooltip, and 0.4.17: the Database buttons'
-hover and selected look again, with the debug log on (tooltip geometry lines). The
+hover and selected look again, with the debug log on (tooltip geometry lines), and 0.4.18: the Database tooltip from
+the top of the button's right section to its bottom. The
 checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
-"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)", "(0.4.12)", "(0.4.14)", "(0.4.16)" and "(0.4.17)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)", "(0.4.12)", "(0.4.14)", "(0.4.16)", "(0.4.17)" and "(0.4.18)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 

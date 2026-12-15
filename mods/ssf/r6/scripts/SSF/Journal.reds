@@ -392,14 +392,50 @@ public abstract class SSFCodexTips {
     return r"base\\gameplay\\gui\\common\\tooltip\\tooltip_menu.inkstyle";
   }
 
-  // gap between the button's right edge and the tooltip (layout units). The
-  // game attaches at the widget's edge (margin 0). In the owner's screenshots
-  // the connector's frame line starts right after the button's frame line in
-  // the backpack and the item chooser. Here it overlapped by 1 px at gap 0
-  // (0.4.12) and left a 1 px dark seam at gap 2 (0.4.14). The codex button's
-  // filter1_fg frame line probably reaches 1 px further to its widget edge
-  // than the backpack's filter3_fg does. **[inferred from pixels]**
-  public static func Gap() -> Float = 1.0;
+  // gap between the button's right edge and the tooltip (layout units): 0,
+  // as the game's RightTop attachment. 0.4.14-0.4.17 used 2 / 1 from coarse
+  // screenshots; the owner's pixel-grid zoom of 0.4.17 still showed a 1 px
+  // dark seam at 1 (0.4.18).
+  public static func Gap() -> Float = 0.0;
+
+  // 0.4.18 (issue #73, owner's analysis of 0.4.17): the codex button is the
+  // backpack tab mirrored. Its frame (atlas_shapes_sync.inkatlas filter1_fg,
+  // 114 x 44 px at 4K, nine-slice left 90 / right 20 / top 20 / bottom 20) is
+  // tall on the LEFT. After the notch the top edge steps down 5 px, and the
+  // bottom-right corner is cut (the right edge ends 12 px above the bottom).
+  // The backpack's filter3_fg is the other way round: tall on the right,
+  // notch top left. The game's tooltip starts at the tall right edge's top.
+  // So here it starts at the short right section's top (button top + 5) and
+  // ends at the button's bottom. The corner slices are drawn 1:1, so these are
+  // layout units at every resolution.
+  public static func StepDown() -> Float = 5.0;
+
+  // the tooltip's height: from the right section's top to the button's bottom
+  public static func TipHeight(rowHeight: Float) -> Float {
+    return rowHeight - SSFCodexTips.StepDown();
+  }
+
+  // The button's laid-out height (units). The canvas (148 x 74) fills its row
+  // vertically, and SSF's toolbar in the same row makes it taller than 74
+  // (about 80 on screen). Prefer the row's desired height and fall back to the
+  // button's own.
+  public static func RowHeight(rowDesired: Float, buttonHeight: Float) -> Float {
+    let h: Float = MaxF(rowDesired, buttonHeight);
+    return (h >= 40.0 && h <= 160.0) ? h : buttonHeight;
+  }
+
+  // descriptionTooltipV3's title line: richNameLabel (ReadableMedium 42) is
+  // about 54 units tall; the game's box is 94 = 10 + 10 + 54 + 10 + 10
+  // (vertical panel margins, label top margin, child margin below).
+  public static func LineHeight() -> Float = 54.0;
+
+  // The vertical panel's top and bottom margin so the box is `target` tall
+  // with the title centred as in the game's (10 + 10 above and below at 94).
+  // `line` is the measured label height (LineHeight() when it looks wrong).
+  public static func PadMargin(target: Float, line: Float) -> Float {
+    let l: Float = (line >= 30.0 && line <= 60.0) ? line : SSFCodexTips.LineHeight();
+    return (target - l) / 2.0 - 10.0;
+  }
 
   // gameuiTooltipsManager.GetShowingAnimation (2.51): fade in over 0.1 s
   // after 0.12 s, played on the tooltip's root by ShowTooltip.
@@ -425,7 +461,8 @@ public abstract class SSFCodexTips {
   // a 21:9 screen).
   public static func Place(buttonPos: Vector2, rootPos: Vector2, inverseScale: Float, buttonWidth: Float) -> Vector2 {
     let inv: Float = inverseScale > 0.0 ? inverseScale : 1.0;
-    return Vector2((buttonPos.X - rootPos.X) * inv + buttonWidth + SSFCodexTips.Gap(), (buttonPos.Y - rootPos.Y) * inv);
+    return Vector2((buttonPos.X - rootPos.X) * inv + buttonWidth + SSFCodexTips.Gap(),
+      (buttonPos.Y - rootPos.Y) * inv + SSFCodexTips.StepDown());
   }
 
   // CodexCategoryType: Database 1, Characters 2, Locations 3, Tutorials 4.
@@ -661,8 +698,9 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
   return true;
 }
 
-// Right of the hovered button, top-aligned (the game's RightTop placement),
-// in the menu root's own units (SSFCodexTips.Place). Shown as the manager's
+// Right of the hovered button (the game's RightTop placement), from the top
+// of the button's short right section to its bottom (0.4.18), in the menu
+// root's own units (SSFCodexTips.Place). Shown as the manager's
 // ShowTooltip does: hide, data, Show (the item's intro animation), then the
 // manager's fade-in (0.4.16).
 @addMethod(CodexGameController)
@@ -683,6 +721,18 @@ private final func SSFShowFilterTip() {
   let local: Vector2 = SSFCodexTips.Place(buttonPos, rootPos, inv, button.GetWidth());
   let widget: ref<inkWidget> = tip.GetRootWidget();
   widget.SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
+  // 0.4.18: from the right section's top to the button's bottom
+  let row: ref<inkWidget> = inkWidgetRef.Get(this.m_filtersContainer);
+  let rowHeight: Float = SSFCodexTips.RowHeight(SSFGeom.DesiredHeight(row), button.GetHeight());
+  let target: Float = SSFCodexTips.TipHeight(rowHeight);
+  let vertical: wref<inkWidget> = SSFGeom.Child(SSFGeom.Child(SSFGeom.Child(widget, n"tooltip"), n"tooltipFlex"), n"vertical");
+  let label: wref<inkWidget> = SSFGeom.Child(vertical, n"richNameLabel");
+  let line: Float = SSFGeom.DesiredHeight(label);
+  let pad: Float = SSFCodexTips.PadMargin(target, line);
+  if IsDefined(vertical) {
+    let vm: inkMargin = vertical.GetMargin();
+    vertical.SetMargin(inkMargin(vm.left, pad, vm.right, pad));
+  }
   tip.Show();
   if IsDefined(this.ssf_tipAnim) {
     this.ssf_tipAnim.Stop();
@@ -696,7 +746,13 @@ private final func SSFShowFilterTip() {
     SSFDebug("database tooltip hover \"" + GetLocalizedText(this.ssf_tipText) + "\": button " + SSFGeom.Rect(button)
       + " | " + (IsDefined(look) ? look.SSFLookInfo() : "no controller") + " | root px " + SSFGeom.V(rootPos)
       + " | inverse UI scale " + FloatToStringPrec(inv, 4) + " | button width used " + FloatToStringPrec(button.GetWidth(), 1)
-      + ", gap " + FloatToStringPrec(SSFCodexTips.Gap(), 1) + " -> margin " + SSFGeom.V(local));
+      + ", gap " + FloatToStringPrec(SSFCodexTips.Gap(), 1) + " -> margin " + SSFGeom.V(local)
+      + " | right section top " + FloatToStringPrec(local.Y, 1) + " bottom " + FloatToStringPrec(local.Y + target, 1)
+      + " units (step " + FloatToStringPrec(SSFCodexTips.StepDown(), 1) + ", row desired "
+      + FloatToStringPrec(SSFGeom.DesiredHeight(row), 1) + ", button height prop "
+      + FloatToStringPrec(button.GetHeight(), 1) + ", row height used " + FloatToStringPrec(rowHeight, 1)
+      + ") | target height " + FloatToStringPrec(target, 1) + ", title line " + FloatToStringPrec(line, 1)
+      + " -> pad margin " + FloatToStringPrec(pad, 1));
     SSFTipGeomCallback.Post("database (SSF)", widget, button, inv);
   }
 }
@@ -727,6 +783,15 @@ public abstract class SSFGeom {
     let br: Vector2 = WidgetUtils.LocalToGlobal(w, size);
     return "px " + SSFGeom.V(tl) + " size px " + SSFGeom.V(Vector2(br.X - tl.X, br.Y - tl.Y)) + " units "
       + SSFGeom.V(size) + " (size prop " + SSFGeom.V(w.GetSize()) + ")";
+  }
+
+  // the desired (laid-out) height, 0 without a widget
+  public static func DesiredHeight(w: wref<inkWidget>) -> Float {
+    if !IsDefined(w) {
+      return 0.0;
+    }
+    let size: Vector2 = w.GetDesiredSize();
+    return size.Y;
   }
 
   public static func Child(w: wref<inkWidget>, name: CName) -> wref<inkWidget> {

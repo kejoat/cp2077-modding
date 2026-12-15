@@ -1695,7 +1695,12 @@ def codex_tip_label(category: int) -> str:
 
 # 0.4.14: 2 units (owner's in-game comparison with the backpack's tab tooltip; 0.4.12: 0)
 # 0.4.16: 1 unit (pixel comparison: 0 overlapped the button's frame line by 1 px, 2 left a 1 px seam)
-CODEX_TIP_GAP = 1.0
+# 0.4.18: 0, the game's attachment (the owner's pixel-grid zoom still showed a 1 px seam at 1)
+CODEX_TIP_GAP = 0.0
+# 0.4.18: filter1_fg (atlas_shapes_sync, 4K) steps its top edge down 5 px after the notch; the right section
+# starts there, and the tooltip spans from it to the button's bottom
+CODEX_TIP_STEP_DOWN = 5.0
+CODEX_TIP_LINE = 54.0
 
 # the library item of the game's filter-tab tooltips (backpack / item chooser manager index 0, 2.51)
 CODEX_TIP_ITEM = "descriptionTooltipV3"
@@ -1705,7 +1710,29 @@ def codex_tip_place(button_pos, root_pos, inverse_scale: float, button_width: fl
     """SSFCodexTips.Place (0.4.12): global (screen pixel) positions -> the root's layout units."""
     inv = inverse_scale if inverse_scale > 0.0 else 1.0
     return ((button_pos[0] - root_pos[0]) * inv + button_width + CODEX_TIP_GAP,
-            (button_pos[1] - root_pos[1]) * inv)
+            (button_pos[1] - root_pos[1]) * inv + CODEX_TIP_STEP_DOWN)
+
+
+def codex_tip_height(row_height: float) -> float:
+    """SSFCodexTips.TipHeight: right section top (button top + step) to the button's bottom."""
+    return row_height - CODEX_TIP_STEP_DOWN
+
+
+def codex_row_height(row_desired: float, button_height: float) -> float:
+    """SSFCodexTips.RowHeight."""
+    h = max(row_desired, button_height)
+    return h if 40.0 <= h <= 160.0 else button_height
+
+
+def codex_pad_margin(target: float, line: float) -> float:
+    """SSFCodexTips.PadMargin: the vertical panel's top / bottom margin for a box `target` tall."""
+    l = line if 30.0 <= line <= 60.0 else CODEX_TIP_LINE
+    return (target - l) / 2.0 - 10.0
+
+
+def codex_box_height(pad: float, line: float) -> float:
+    """descriptionTooltipV3 box height: panel margins + label top margin 10 + line + child margin 10."""
+    return pad + 10.0 + line + 10.0 + pad
 
 
 # ---------------------------------------------------------------- 0.4.14: Database filter button look (issue #73)

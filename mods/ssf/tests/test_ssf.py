@@ -2250,12 +2250,12 @@ class CodexFilterTipTests(unittest.TestCase):
     def test_place(self):
         # 0.4.12: right next to the button, top-aligned; black bars (both positions) cancel out
         # 0.4.14: 2 units right of the button's edge (owner's comparison with the backpack's tab tooltip)
-        # 0.4.16: 1 unit (pixel comparison with the backpack and the item chooser)
-        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (409.0, 400.0))
-        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (409.0, 400.0))
-        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1049.0, 400.0))  # 1080p
-        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (111.0, 5.0))       # unknown scale
-        self.assertEqual(R.CODEX_TIP_GAP, 1.0)
+        # 0.4.16: 1 unit; 0.4.18: 0 (the game's attachment) and 5 down (the short right section's top)
+        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (408.0, 405.0))
+        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (408.0, 405.0))
+        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1048.0, 405.0))  # 1080p
+        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (110.0, 10.0))       # unknown scale
+        self.assertEqual(R.CODEX_TIP_GAP, 0.0)
 
     def test_labels(self):
         for cat in range(1, 5):
@@ -2410,6 +2410,47 @@ class TipGeometryLogTests(unittest.TestCase):
         for bad in ("SetMargin(", "SetState(", "ShowTooltip", "HideTooltips", "SetValue("):
             self.assertNotIn(bad, wrap, bad)
         self.assertIn("this.m_TooltipsManager.SSFIndexedTipRoot(0)", wrap)
+
+
+class CodexTipShapeTests(unittest.TestCase):
+    """0.4.18, issue #73: the tooltip spans the codex button's short right section (owner's analysis)."""
+
+    def test_owner_measurement(self):
+        # owner's pixel-grid zoom of 0.4.17 (1 cell = 1 screen px, UI scale 1): button top 11, right section top 16,
+        # bottom 92 (outer); the mockup wants the tooltip exactly there
+        top, right_top, bottom = 11.0, 16.0, 92.0
+        self.assertEqual(right_top - top, R.CODEX_TIP_STEP_DOWN)
+        self.assertEqual(R.codex_tip_height(bottom - top), bottom - right_top)
+
+    def test_height_and_padding(self):
+        self.assertEqual(R.codex_row_height(80.0, 74.0), 80.0)     # SSF's toolbar row makes the canvas 80
+        self.assertEqual(R.codex_row_height(0.0, 74.0), 74.0)      # no row: the button's own height
+        self.assertEqual(R.codex_row_height(900.0, 74.0), 74.0)    # looks wrong
+        target = R.codex_tip_height(80.0)
+        self.assertEqual(target, 75.0)
+        pad = R.codex_pad_margin(target, 54.0)
+        self.assertEqual(R.codex_box_height(pad, 54.0), target)
+        self.assertEqual(R.codex_pad_margin(94.0, 54.0), 10.0)     # the game's own margins at 94
+        self.assertEqual(R.codex_pad_margin(75.0, 64.0), R.codex_pad_margin(75.0, 54.0))   # size prop, not a line
+
+    def test_script(self):
+        j = read_script("Journal.reds")
+        tips = j[j.index("public abstract class SSFCodexTips"):]
+        tips = tips[:tips.index("\n}\n")]
+        self.assertIn("public static func Gap() -> Float = %.1f;" % R.CODEX_TIP_GAP, tips)
+        self.assertIn("public static func StepDown() -> Float = %.1f;" % R.CODEX_TIP_STEP_DOWN, tips)
+        self.assertIn("public static func LineHeight() -> Float = %.1f;" % R.CODEX_TIP_LINE, tips)
+        self.assertIn("(buttonPos.Y - rootPos.Y) * inv + SSFCodexTips.StepDown());", tips)
+        self.assertIn("return rowHeight - SSFCodexTips.StepDown();", tips)
+        self.assertIn("return (target - l) / 2.0 - 10.0;", tips)
+        show = j[j.index("private final func SSFShowFilterTip()"):]
+        show = show[:show.index("\n}\n")]
+        for needle in ("inkWidgetRef.Get(this.m_filtersContainer)", "SSFCodexTips.TipHeight(rowHeight)",
+                       'n"vertical"', 'n"richNameLabel"', "vertical.SetMargin(inkMargin(vm.left, pad, vm.right, pad));",
+                       "right section top"):
+            self.assertIn(needle, show)
+        self.assertLess(show.index("vertical.SetMargin("), show.index("tip.Show();"))
+        self.assertNotIn("SetScale(", show)
 
 
 class MeasurerWatchdogTests(unittest.TestCase):
@@ -2843,7 +2884,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.17"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.18"', read_script("Service.reds"))
 
 
 class ToolbarEdgeGapTests(unittest.TestCase):
