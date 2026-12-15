@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.2.11 (unreleased)
+
+- Mod Settings: fixed category order General, Display, Auto-solve, Debug (owner request: General above Debug).
+
 ## 0.2.10 (unreleased)
 
 Fixes for issues #27 and #28. Scripts and the overlay archive; the native plugin is unchanged. Compile-checked

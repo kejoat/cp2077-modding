@@ -81,6 +81,7 @@ public func BSAutoSolveAvailable() -> Bool {
 public class AutoSettings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Start")
   @runtimeProperty("ModSettings.description", "The hotkey always enters the highlighted route for you, one confirmed pick at a time. On open: also start by itself when the breach begins (and after a retry). Needs a supported game version; otherwise the highlight stays.")
   @runtimeProperty("ModSettings.displayValues.OnHotkey", "Only with the hotkey")

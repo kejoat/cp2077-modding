@@ -6,7 +6,7 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.10, unreleased.** Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+Status: **0.2.11, unreleased** (0.2.11: Mod Settings category order). Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
 0.2.8 restyled the overlay (angular frames, solid arrows) and added a pick sound; 0.2.9 draws the overlay from the
 mod's own images (`breach-solver-ui.archive`), which did not load in the game; 0.2.10 fixes the image texture, the
 classic frames and the last auto-solve pick. 0.2.10 is compile-checked, not yet seen in a breach.

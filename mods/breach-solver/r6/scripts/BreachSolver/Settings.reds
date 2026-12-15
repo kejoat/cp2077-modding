@@ -51,6 +51,7 @@ enum BSPickSound {
 public class Settings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Master switch. Off means the breach minigame is fully vanilla. Applies to the next breach.")
   public let enabled: Bool = true;
@@ -83,6 +84,7 @@ public class Settings {
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Display")
+  @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Show order numbers")
   @runtimeProperty("ModSettings.description", "Numbers on every cell of the route. When off, only the next cell is marked.")
   public let showNumbers: Bool = true;
@@ -153,6 +155,7 @@ public class Settings {
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports, plus a solver self-test at the start of each breach.")
   public let debugLog: Bool = false;
