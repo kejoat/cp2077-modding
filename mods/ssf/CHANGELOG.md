@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.4.13 (unreleased)
+
+Issue #74. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
+
+- **Weapon slot chooser: Blade and Blunt tabs** (issue #74), built like the Power / Tech / Smart / Throwable tabs
+  (the game's tab template, icon scale, exclusive selection, same setting, shown only when the list has such
+  weapons). Icons: the game's `ico_blades` and `ico_blunt`. Classification from the game's data: the weapon's
+  evolution (Blade, Blunt) plus its item type (knife, katana, machete, long / short blade, sword, axe = Blade; hammer,
+  one- and two-handed club = Blunt), so a throwing knife is in both Blade and Throwable.
+- **Tab order:** Ranged > Power > Tech > Smart > Melee > Blade > Throwable > Blunt > the game's others.
+
 ## 0.4.12 (unreleased)
 
 Issues #72, #73 (owner test of 0.4.11). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen

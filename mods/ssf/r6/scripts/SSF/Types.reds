@@ -804,7 +804,7 @@ public abstract class SSFFoodSplit {
 }
 
 // The weapon slot chooser's weapon type buttons (0.4.11, issue #72): Power,
-// Tech, Smart and Throwable among the game's category buttons, built from the
+// Tech, Smart, Blade, Throwable and Blunt (0.4.13, issue #74) among the game's category buttons, built from the
 // game's own button with the game's weapon type icons (the ones of the item
 // preview and the tooltip header, UIItemsHelper.GetWeaponEvolutionTexturePart).
 // Melee needs none: the game's knife button is the Melee category. A key is
@@ -812,15 +812,63 @@ public abstract class SSFFoodSplit {
 // 0.4.12: they are tabs like the game's (one selected tab in the whole row):
 // a type tab shows every weapon of its type (the game's category is All
 // then), a game tab drops the type. Order: Ranged > Power > Tech > Smart >
-// Melee > Throwable > the game's others. Pure; tests mirror it.
+// Melee > Blade > Throwable > Blunt > the game's others. Pure; tests mirror it.
+// 0.4.13: a weapon may have several keys: its evolution's, plus Blade or Blunt
+// by its item type (a throwing knife: Throwable and Blade).
 public abstract class SSFWeaponTypes {
-  // the buttons (spawn order): Power (3), Tech (5), Smart (4), Throwable (6)
+  // the buttons (spawn order): Power (4), Tech (6), Smart (5), Blade (1),
+  // Throwable (7), Blunt (2)
   public static func Keys() -> array<Int32> {
     let keys: array<Int32>;
     ArrayPush(keys, 4);
     ArrayPush(keys, 6);
     ArrayPush(keys, 5);
+    ArrayPush(keys, 1);
     ArrayPush(keys, 7);
+    ArrayPush(keys, 2);
+    return keys;
+  }
+
+  // The game's blade and blunt item types (gamedataItemType, melee weapons).
+  public static func BladeItem(t: gamedataItemType) -> Bool {
+    switch t {
+      case gamedataItemType.Wea_Knife:
+      case gamedataItemType.Wea_Katana:
+      case gamedataItemType.Wea_Machete:
+      case gamedataItemType.Wea_LongBlade:
+      case gamedataItemType.Wea_ShortBlade:
+      case gamedataItemType.Wea_Sword:
+      case gamedataItemType.Wea_Axe:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public static func BluntItem(t: gamedataItemType) -> Bool {
+    switch t {
+      case gamedataItemType.Wea_Hammer:
+      case gamedataItemType.Wea_OneHandedClub:
+      case gamedataItemType.Wea_TwoHandedClub:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // All type keys of a weapon: its evolution's, plus Blade / Blunt by item type.
+  public static func KeysOf(evolution: Int32, t: gamedataItemType) -> array<Int32> {
+    let keys: array<Int32>;
+    let own: Int32 = SSFWeaponTypes.Key(evolution);
+    if own > 0 {
+      ArrayPush(keys, own);
+    }
+    if SSFWeaponTypes.BladeItem(t) && own != 1 {
+      ArrayPush(keys, 1);
+    }
+    if SSFWeaponTypes.BluntItem(t) && own != 2 {
+      ArrayPush(keys, 2);
+    }
     return keys;
   }
 
@@ -848,6 +896,10 @@ public abstract class SSFWeaponTypes {
         return n"ico_smart";
       case 7:
         return n"ico_throwables";
+      case 1:
+        return n"ico_blades";
+      case 2:
+        return n"ico_blunt";
       default:
         return n"None";
     }
@@ -865,13 +917,17 @@ public abstract class SSFWeaponTypes {
         return n"Gameplay-RPG-Gameplay-SmartWeaponName";
       case 7:
         return n"Gameplay-RPG-Gameplay-ThrowableWeaponName";
+      case 1:
+        return n"Gameplay-RPG-Gameplay-BladeWeaponName";
+      case 2:
+        return n"Gameplay-RPG-Gameplay-BluntWeaponName";
       default:
         return n"UI-Filters-AllItems";
     }
   }
 
-  public static func Keeps(picked: Int32, rowKey: Int32) -> Bool {
-    return picked <= 0 || picked == rowKey;
+  public static func Keeps(picked: Int32, rowKeys: array<Int32>) -> Bool {
+    return picked <= 0 || ArrayContains(rowKeys, picked);
   }
 
   // The picked type filters only while its tab is the selected one: then the
@@ -892,7 +948,7 @@ public abstract class SSFWeaponTypes {
   public static func IconScale() -> Float = 0.72;
 
   // Place of a tab in the row: the game's Ranged (category 0) first, then
-  // Power, Tech, Smart, the game's Melee (category 1), Throwable, and the
+  // Power, Tech, Smart, the game's Melee (category 1), Blade, Throwable, Blunt, and the
   // game's other categories (Mods, Attachments, ...) after them in the
   // game's order. key > 0 = an SSF type tab, else category = the game's.
   public static func TabRank(category: Int32, key: Int32) -> Int32 {
@@ -903,13 +959,17 @@ public abstract class SSFWeaponTypes {
         return 2;
       case 5:
         return 3;
-      case 7:
+      case 1:
         return 5;
+      case 7:
+        return 6;
+      case 2:
+        return 7;
       default:
         break;
     }
     if key > 0 {
-      return 6;
+      return 8;
     }
     if category == 0 {
       return 0;
@@ -917,7 +977,7 @@ public abstract class SSFWeaponTypes {
     if category == 1 {
       return 4;
     }
-    return 6;
+    return 8;
   }
 
   // The row's children in their new order (indices into ranks), stable: tabs

@@ -40,7 +40,7 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   // 0.4.11 (issue #72): the picked weapon type tab, read from the pane only;
   // 0.4.12: only while it is the selected tab (the game's category is All)
   if result && SSFWeaponTypes.Applies(pane.weaponType, Equals(this.GetFilterType(), ItemFilterCategory.AllItems))
-      && !SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(data as WrappedInventoryItemData)) {
+      && !SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeysOf(data as WrappedInventoryItemData)) {
     result = false;
   }
   if result && pane.query.IsFiltering() {
@@ -288,7 +288,7 @@ protected cb func OnUninitialize() -> Bool {
 }
 
 // ---------------------------------------------------------------- weapon types
-// 0.4.11 (issue #72): Power, Tech, Smart and Throwable buttons in the game's
+// 0.4.11 (issue #72): Power, Tech, Smart and Throwable (0.4.13: Blade, Blunt) buttons in the game's
 // category row when a weapon slot is picked (SSFWeaponTypes). Built from the
 // chooser's own button template (filterButtonItem), so size, gaps, hover and
 // selected look are the game's; the icon is the game's weapon type icon.
@@ -297,8 +297,8 @@ protected cb func OnUninitialize() -> Bool {
 // turns it back to normal itself, and the list shows every weapon of the type
 // (the game's category is All; FilterItem applies the type only then). The
 // game's radio group never gets a value of SSF's (m_filterType Invalid, own
-// click callback). Order: Ranged > Power > Tech > Smart > Melee > Throwable >
-// the game's others; gamepad prev / next steps over all of them.
+// click callback). Order: Ranged > Power > Tech > Smart > Melee > Blade >
+// Throwable > Blunt > the game's others; gamepad prev / next steps over all of them.
 
 @addField(BackpackFilterButtonController)
 public let ssf_weaponType: Int32;
@@ -320,13 +320,17 @@ public final func SSFIsActive() -> Bool {
 }
 
 public abstract class SSFChooserTypes {
-  // The weapon type key of an item chooser row (0 = not a weapon, or a type
-  // without a button). One TweakDB record read; only while a type is picked.
-  public static func KeyOf(w: ref<WrappedInventoryItemData>) -> Int32 {
+  // The weapon type keys of an item chooser row (none: not a weapon, or a type
+  // without a button; 0.4.13: Blade / Blunt by item type as well). One TweakDB
+  // record read; only while a type is picked.
+  public static func KeysOf(w: ref<WrappedInventoryItemData>) -> array<Int32> {
+    let none: array<Int32>;
     if !IsDefined(w) || InventoryItemData.IsEmpty(w.ItemData) || !InventoryItemData.IsWeapon(w.ItemData) {
-      return 0;
+      return none;
     }
-    return SSFWeaponTypes.Key(EnumInt(RPGManager.GetWeaponEvolution(InventoryItemData.GetID(w.ItemData))));
+    return SSFWeaponTypes.KeysOf(
+      EnumInt(RPGManager.GetWeaponEvolution(InventoryItemData.GetID(w.ItemData))),
+      InventoryItemData.GetItemType(w.ItemData));
   }
 }
 
@@ -435,9 +439,10 @@ private final func SSFWeaponKeysPresent() -> array<Int32> {
     return keys;
   }
   for data in this.m_itemGridDataSource.GetArray() {
-    let key: Int32 = SSFChooserTypes.KeyOf(data as WrappedInventoryItemData);
-    if key > 0 && !ArrayContains(keys, key) {
-      ArrayPush(keys, key);
+    for key in SSFChooserTypes.KeysOf(data as WrappedInventoryItemData) {
+      if key > 0 && !ArrayContains(keys, key) {
+        ArrayPush(keys, key);
+      }
     }
   }
   return keys;
@@ -482,7 +487,7 @@ private final func SSFAddWeaponTypeButtons(pane: ref<SSFPane>) {
   }
 }
 
-// Ranged > Power > Tech > Smart > Melee > Throwable > the game's others.
+// Ranged > Power > Tech > Smart > Melee > Blade > Throwable > Blunt > the game's others.
 @addMethod(InventoryItemModeLogicController)
 private final func SSFOrderTabs(grid: ref<inkCompoundWidget>) {
   let widgets: array<wref<inkWidget>>;
@@ -493,7 +498,7 @@ private final func SSFOrderTabs(grid: ref<inkCompoundWidget>) {
     let w: wref<inkWidget> = grid.GetWidgetByIndex(i);
     let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
     ArrayPush(widgets, w);
-    ArrayPush(ranks, IsDefined(button) ? SSFWeaponTypes.TabRank(EnumInt(button.GetFilterType()), button.ssf_weaponType) : 6);
+    ArrayPush(ranks, IsDefined(button) ? SSFWeaponTypes.TabRank(EnumInt(button.GetFilterType()), button.ssf_weaponType) : 8);
     i += 1;
   }
   let order: array<Int32> = SSFWeaponTypes.TabOrder(ranks);

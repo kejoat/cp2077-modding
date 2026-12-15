@@ -1497,14 +1497,16 @@ class BackpackFoodModel:
 # gamedataWeaponEvolution (2.51): Blade 0, Blunt 1, None 2, Power 3, Smart 4, Tech 5, Throwable 6, Count 7, Invalid 8
 EVO_BLADE, EVO_BLUNT, EVO_NONE, EVO_POWER, EVO_SMART, EVO_TECH, EVO_THROWABLE, EVO_COUNT, EVO_INVALID = range(9)
 
-# SSFWeaponTypes.Keys: Power, Tech, Smart, Throwable (key = evolution + 1)
-WEAPON_TYPE_KEYS = [EVO_POWER + 1, EVO_TECH + 1, EVO_SMART + 1, EVO_THROWABLE + 1]
+# SSFWeaponTypes.Keys: Power, Tech, Smart, Blade, Throwable, Blunt (key = evolution + 1; 0.4.13: Blade, Blunt)
+WEAPON_TYPE_KEYS = [EVO_POWER + 1, EVO_TECH + 1, EVO_SMART + 1, EVO_BLADE + 1, EVO_THROWABLE + 1, EVO_BLUNT + 1]
 WEAPON_TYPE_PARTS = {EVO_POWER + 1: "ico_power", EVO_TECH + 1: "ico_tech-1", EVO_SMART + 1: "ico_smart",
-                     EVO_THROWABLE + 1: "ico_throwables"}
+                     EVO_THROWABLE + 1: "ico_throwables", EVO_BLADE + 1: "ico_blades", EVO_BLUNT + 1: "ico_blunt"}
 WEAPON_TYPE_LABELS = {EVO_POWER + 1: "Gameplay-RPG-Gameplay-PowerWeaponName",
                       EVO_TECH + 1: "Gameplay-RPG-Gameplay-TechWeaponName",
                       EVO_SMART + 1: "Gameplay-RPG-Gameplay-SmartWeaponName",
-                      EVO_THROWABLE + 1: "Gameplay-RPG-Gameplay-ThrowableWeaponName"}
+                      EVO_THROWABLE + 1: "Gameplay-RPG-Gameplay-ThrowableWeaponName",
+                      EVO_BLADE + 1: "Gameplay-RPG-Gameplay-BladeWeaponName",
+                      EVO_BLUNT + 1: "Gameplay-RPG-Gameplay-BluntWeaponName"}
 WEAPON_TYPE_ATLAS = "base\\gameplay\\gui\\common\\icons\\atlas_common.inkatlas"
 
 
@@ -1515,9 +1517,27 @@ def weapon_type_key(evolution: int) -> int:
     return evolution + 1
 
 
-def weapon_type_keeps(picked: int, row_key: int) -> bool:
-    """SSFWeaponTypes.Keeps."""
-    return picked <= 0 or picked == row_key
+# SSFWeaponTypes.BladeItem / BluntItem (gamedataItemType names, 0.4.13)
+BLADE_ITEM_TYPES = {"Wea_Knife", "Wea_Katana", "Wea_Machete", "Wea_LongBlade", "Wea_ShortBlade", "Wea_Sword", "Wea_Axe"}
+BLUNT_ITEM_TYPES = {"Wea_Hammer", "Wea_OneHandedClub", "Wea_TwoHandedClub"}
+
+
+def weapon_type_keys_of(evolution: int, item_type: str = "") -> list:
+    """SSFWeaponTypes.KeysOf (0.4.13): the evolution's key plus Blade / Blunt by item type."""
+    keys = []
+    own = weapon_type_key(evolution)
+    if own > 0:
+        keys.append(own)
+    if item_type in BLADE_ITEM_TYPES and own != EVO_BLADE + 1:
+        keys.append(EVO_BLADE + 1)
+    if item_type in BLUNT_ITEM_TYPES and own != EVO_BLUNT + 1:
+        keys.append(EVO_BLUNT + 1)
+    return keys
+
+
+def weapon_type_keeps(picked: int, row_keys) -> bool:
+    """SSFWeaponTypes.Keeps (0.4.13: a row has a list of keys)."""
+    return picked <= 0 or picked in row_keys
 
 
 def weapon_type_applies(picked: int, category_is_all: bool) -> bool:
@@ -1534,17 +1554,18 @@ CAT_ALL, CAT_INVALID = 14, -1
 
 
 def weapon_tab_rank(category: int, key: int) -> int:
-    """SSFWeaponTypes.TabRank: Ranged > Power > Tech > Smart > Melee > Throwable > the game's others."""
-    ranks = {EVO_POWER + 1: 1, EVO_TECH + 1: 2, EVO_SMART + 1: 3, EVO_THROWABLE + 1: 5}
+    """SSFWeaponTypes.TabRank: Ranged > Power > Tech > Smart > Melee > Blade > Throwable > Blunt > others."""
+    ranks = {EVO_POWER + 1: 1, EVO_TECH + 1: 2, EVO_SMART + 1: 3, EVO_BLADE + 1: 5, EVO_THROWABLE + 1: 6,
+             EVO_BLUNT + 1: 7}
     if key in ranks:
         return ranks[key]
     if key > 0:
-        return 6
+        return 8
     if category == CAT_RANGED:
         return 0
     if category == CAT_MELEE:
         return 4
-    return 6
+    return 8
 
 
 def weapon_tab_order(ranks: list) -> list:
@@ -1618,7 +1639,7 @@ class ChooserTypeModel:
     """The weapon slot chooser as one row of tabs (0.4.12): the game's category (None = All), SSF's picked type,
     the selected tab and the shown rows.
 
-    items: (name, category, evolution); category 'ranged' / 'melee' / 'mod'."""
+    items: (name, category, evolution[, item type]); category 'ranged' / 'melee' / 'mod'."""
 
     def __init__(self, items):
         self.items = items
@@ -1626,7 +1647,7 @@ class ChooserTypeModel:
         self.picked = 0
 
     def buttons(self) -> list:
-        present = {weapon_type_key(e) for _, c, e in self.items if c != "mod"}
+        present = {k for it in self.items if it[1] != "mod" for k in weapon_type_keys_of(it[2], *it[3:])}
         return [k for k in WEAPON_TYPE_KEYS if weapon_type_shown(k, k in present, self.picked)]
 
     def click(self, key: int):
@@ -1652,11 +1673,11 @@ class ChooserTypeModel:
     def shown(self) -> list:
         out = []
         applies = weapon_type_applies(self.picked, self.category is None)
-        for name, cat, evo in self.items:
+        for name, cat, evo, *rest in self.items:
             if self.category is not None and cat != self.category:
                 continue
-            row_key = weapon_type_key(evo) if cat != "mod" else 0
-            if applies and not weapon_type_keeps(self.picked, row_key):
+            row_keys = weapon_type_keys_of(evo, *rest) if cat != "mod" else []
+            if applies and not weapon_type_keeps(self.picked, row_keys):
                 continue
             out.append(name)
         return out

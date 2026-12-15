@@ -2032,7 +2032,9 @@ class ChooserWeaponTypeTests(unittest.TestCase):
     """0.4.11, issue #72: weapon type buttons and more room around SSF's row in the weapon slot chooser."""
 
     ITEMS = [("ashura", "ranged", R.EVO_POWER), ("kenshin", "ranged", R.EVO_TECH), ("yinglong", "ranged", R.EVO_SMART),
-             ("katana", "melee", R.EVO_BLADE), ("knife", "melee", R.EVO_THROWABLE), ("scope", "mod", R.EVO_INVALID)]
+             ("katana", "melee", R.EVO_BLADE, "Wea_Katana"),
+             ("knife", "melee", R.EVO_THROWABLE, "Wea_Knife"), ("bat", "melee", R.EVO_BLUNT, "Wea_OneHandedClub"),
+             ("scope", "mod", R.EVO_INVALID)]
 
     def test_keys(self):
         self.assertEqual(R.weapon_type_key(R.EVO_POWER), 4)
@@ -2040,24 +2042,43 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         self.assertEqual(R.weapon_type_key(R.EVO_BLADE), 1)
         for evo in (R.EVO_NONE, R.EVO_COUNT, R.EVO_INVALID, -1):
             self.assertEqual(R.weapon_type_key(evo), 0, evo)
-        self.assertEqual(R.WEAPON_TYPE_KEYS, [4, 6, 5, 7])     # Power, Tech, Smart, Throwable
+        # Power, Tech, Smart, Blade, Throwable, Blunt
+        self.assertEqual(R.WEAPON_TYPE_KEYS, [4, 6, 5, 1, 7, 2])
+        self.assertEqual(R.weapon_type_key(R.EVO_BLUNT), 2)
+
+    def test_classification_blade_blunt(self):
+        # 0.4.13 (issue #74): evolution + item type; a weapon may have several keys
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_BLADE, "Wea_Katana"), [1])
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_THROWABLE, "Wea_Knife"), [7, 1])    # Throwable and Blade
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_THROWABLE, "Wea_Axe"), [7, 1])
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_BLUNT, "Wea_Hammer"), [2])
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_NONE, "Wea_TwoHandedClub"), [2])
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_POWER, "Wea_Handgun"), [4])
+        self.assertEqual(R.weapon_type_keys_of(R.EVO_NONE, "Wea_Handgun"), [])
+        self.assertTrue(R.weapon_type_keeps(1, [7, 1]))
+        self.assertTrue(R.weapon_type_keeps(7, [7, 1]))
+        self.assertFalse(R.weapon_type_keeps(2, [7, 1]))
 
     def test_applies_and_keeps(self):
         self.assertTrue(R.weapon_type_applies(4, True))
         self.assertFalse(R.weapon_type_applies(4, False))      # a game tab is selected: its category only
         self.assertFalse(R.weapon_type_applies(0, True))
-        self.assertTrue(R.weapon_type_keeps(0, 0))
-        self.assertTrue(R.weapon_type_keeps(4, 4))
-        self.assertFalse(R.weapon_type_keeps(4, 6))
-        self.assertFalse(R.weapon_type_keeps(4, 0))            # a mod while Power is picked
+        self.assertTrue(R.weapon_type_keeps(0, []))
+        self.assertTrue(R.weapon_type_keeps(4, [4]))
+        self.assertFalse(R.weapon_type_keeps(4, [6]))
+        self.assertFalse(R.weapon_type_keeps(4, []))            # a mod while Power is picked
 
     def test_shown_buttons(self):
         m = R.ChooserTypeModel(self.ITEMS)
-        self.assertEqual(m.buttons(), [4, 6, 5, 7])
+        self.assertEqual(m.buttons(), [4, 6, 5, 1, 7, 2])
         m = R.ChooserTypeModel([i for i in self.ITEMS if i[2] != R.EVO_SMART])
-        self.assertEqual(m.buttons(), [4, 6, 7])               # no smart weapon: no Smart button
+        self.assertEqual(m.buttons(), [4, 6, 1, 7, 2])         # no smart weapon: no Smart button
         m.picked = 5
-        self.assertEqual(m.buttons(), [4, 6, 5, 7])            # the selected tab stays
+        self.assertEqual(m.buttons(), [4, 6, 5, 1, 7, 2])      # the selected tab stays
+        m = R.ChooserTypeModel([i for i in self.ITEMS if i[0] not in ("katana", "bat")])
+        self.assertEqual(m.buttons(), [4, 6, 5, 1, 7])         # the throwing knife is a Blade; no Blunt weapon
+        m = R.ChooserTypeModel([("ashura", "ranged", R.EVO_POWER)])
+        self.assertEqual(m.buttons(), [4])                     # only Power: no melee tabs
 
     def test_type_tabs_are_exclusive_like_the_game_tabs(self):
         # 0.4.12 (owner test of 0.4.11): a type tab shows every weapon of the type, whatever tab was selected
@@ -2065,6 +2086,11 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         m.click_game("ranged")
         m.click(7)
         self.assertEqual(m.shown(), ["knife"])                 # throwables although Ranged was selected
+        m.click(1)
+        self.assertEqual(m.shown(), ["katana", "knife"])       # a throwing knife is a Blade too
+        m.click(2)
+        self.assertEqual(m.shown(), ["bat"])
+        m.click(7)
         self.assertEqual(m.selected(), ("type", 7))
         m.click(7)
         self.assertEqual(m.shown(), ["knife"])                 # a second click keeps it (no toggle)
@@ -2072,7 +2098,7 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         self.assertEqual(m.shown(), ["ashura"])
         m.click_game("melee")                                  # a game tab drops the type
         self.assertEqual(m.selected(), ("game", "melee"))
-        self.assertEqual(m.shown(), ["katana", "knife"])
+        self.assertEqual(m.shown(), ["katana", "knife", "bat"])
         m.refresh()
         self.assertEqual(m.picked, 0)                          # and a refresh forgets it
         m.click(5)
@@ -2088,8 +2114,8 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         ranks = [R.weapon_tab_rank(c, k) for _, c, k in row]
         names = [n for n, _, _ in row]
         result = R.reorder_children(names, R.weapon_tab_order(ranks))
-        self.assertEqual(result, ["ranged", "4", "6", "5", "melee", "7", "mods", "attachments"])
-        # Power > Tech > Smart by key: 4 = Power, 6 = Tech, 5 = Smart, 7 = Throwable
+        self.assertEqual(result, ["ranged", "4", "6", "5", "melee", "1", "7", "2", "mods", "attachments"])
+        # by key: 4 = Power, 6 = Tech, 5 = Smart, 1 = Blade, 7 = Throwable, 2 = Blunt
         # missing tabs: the rest keeps the order
         part = [("ranged", R.CAT_RANGED, 0), ("attachments", R.CAT_ATTACHMENTS, 0), ("7", R.CAT_INVALID, 7)]
         ranks = [R.weapon_tab_rank(c, k) for _, c, k in part]
@@ -2103,6 +2129,7 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         # 0.4.12: prev / next over all tabs (the game's and SSF's), with the game's wrap-around
         self.assertEqual(R.weapon_type_nav_index(7, 8, True), 0)
         self.assertEqual(R.weapon_type_nav_index(0, 8, False), 7)
+        self.assertEqual(R.weapon_type_nav_index(9, 10, True), 0)
         self.assertEqual(R.weapon_type_nav_index(1, 8, True), 2)
         self.assertEqual(R.weapon_type_nav_index(-1, 8, True), 0)
         self.assertEqual(R.weapon_type_nav_index(9, 8, False), 7)
@@ -2133,8 +2160,17 @@ class ChooserWeaponTypeTests(unittest.TestCase):
             self.assertRegex(wt, r"case %d:\s*return n\"%s\";" % (key, re.escape(part)))
         for key, label in R.WEAPON_TYPE_LABELS.items():
             self.assertRegex(wt, r"case %d:\s*return n\"%s\";" % (key, re.escape(label)))
-        keys = re.findall(r"ArrayPush\(keys, (\d+)\);", wt)
+        spawn = wt[wt.index("public static func Keys()"):]
+        spawn = spawn[:spawn.index("\n  }\n")]
+        keys = re.findall(r"ArrayPush\(keys, (\d+)\);", spawn)
         self.assertEqual([int(k) for k in keys], R.WEAPON_TYPE_KEYS)
+        for t in R.BLADE_ITEM_TYPES | R.BLUNT_ITEM_TYPES:
+            self.assertIn("case gamedataItemType.%s:" % t, wt)
+        blade = wt[wt.index("func BladeItem("):wt.index("func BluntItem(")]
+        for t in R.BLADE_ITEM_TYPES:
+            self.assertIn("gamedataItemType.%s:" % t, blade)
+        for t in R.BLUNT_ITEM_TYPES:
+            self.assertNotIn(t, blade)
         self.assertIn("public static func IconScale() -> Float = %.2f;" % R.WEAPON_TYPE_ICON_SCALE, wt)
         self.assertNotIn("Toggle(", wt)
         rank = wt[wt.index("public static func TabRank("):]
@@ -2153,7 +2189,7 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         self.assertIn("place.AddPush(row, rowMargin.top - SSFChooserGaps.Lift());", attach)
         self.assertIn("place.AddPush(column.GetWidgetByIndex(index + 1), SSFChooserGaps.Gap());", attach)
         fi = body_of_wrap(ch, "ItemModeGridView", "FilterItem")
-        self.assertIn("SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(", fi)
+        self.assertIn("SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeysOf(", fi)
         self.assertIn("SSFWeaponTypes.Applies(pane.weaponType, Equals(this.GetFilterType(), ItemFilterCategory.AllItems))",
                       fi)
         for bad in ("weaponType =", "SetActive(", "RequestRefilter"):
@@ -2689,7 +2725,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.12"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.13"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:
