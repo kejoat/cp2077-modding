@@ -602,12 +602,26 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.11", service)
+        self.assertIn("loaded v0.3.12", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
         self.assertIn("!this.m_segments.QuestphaseFromDepot()", ensure)
         self.assertIn('CaptureQuestphase(res, "resource depot", true)', ensure)
+
+    def test_track_bar_never_grey(self):
+        # 0.3.12 (#69): usable look and 0:00 while position or length is not known; no press then.
+        self.assertEqual(R.bar_time(-1), "0:00")
+        self.assertEqual(R.bar_time(0), "0:00")
+        self.assertEqual(R.bar_time(65000), "1:05")
+        menu = read_script("Menu.reds")
+        upd = menu[menu.index("private func UpdateTrackBar()"):menu.index("private func LogTrackBar(")]
+        self.assertIn('SetBaseState(n"Default")', upd)
+        self.assertNotIn('n"Disabled"', upd)
+        self.assertIn("CBXRadioLogic.BarTime(pos)", upd)
+        self.assertIn("show == 2 ? CBXRadioLogic.TrackFraction(pos, dur) : 0.0", upd)
+        self.assertIn("action == 51 && this.m_trackShown == 2", menu)
+        self.assertIn('(show == 2 ? "usable" : "grey")', menu)
 
     def test_defaults_match_decisions(self):
         s = read_script("Settings.reds")

@@ -130,6 +130,11 @@ public abstract class CBXRadioLogic {
     return Cast<Float>(positionMs) / Cast<Float>(durationMs);
   }
 
+  // 0.3.12 (issue #69): the track bar shows "0:00" for a time not known yet.
+  public static func BarTime(ms: Int32) -> String {
+    return ms > 0 ? CBXRadioLogic.FormatTime(ms) : "0:00";
+  }
+
   // "m:ss" (minutes not padded), "--:--" when unknown (negative).
   public static func FormatTime(ms: Int32) -> String {
     if ms < 0 {

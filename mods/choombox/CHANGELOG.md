@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.3.12 (unreleased)
+
+Issue #69. Compile-checked and unit-tested, not yet seen in the game.
+
+- **Track bar never grey (#69).** After a song change the knob no longer turns grey while the plugin has not
+  reported the position (or the length) yet. The bar keeps its usable look with "0:00", the knob at the start and
+  the total time if known (else "0:00"). A press or drag in that moment does nothing (no seek, no toast); the hover
+  text still says what is missing. The debug line `track bar: ... -> grey` stays (`CBXRadioLogic.BarTime`).
+
 ## 0.3.11 (unreleased)
 
 Issue #68. Compile-checked and unit-tested, not yet seen in the game.

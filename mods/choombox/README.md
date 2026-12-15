@@ -7,7 +7,7 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.11, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.12, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
@@ -191,13 +191,14 @@ confirmation in the settings menu.
 - **Track bar only with the native plugin.** The game's scripts cannot read or set a song's position; the optional
   plugin BreachSolverNative 0.2.4+ asks the sound engine (Wwise) directly. Without it, or on a game version its
   addresses do not cover, the bar is hidden. The bar knows a song only if it started after the mod registered the
-  radio tracks (a few seconds after loading a save): a song already playing at load shows a grey bar until the next
-  song. Seeking only moves the sound; the station keeps its own clock [inferred from the 0.3.0 test log: after a seek
+  radio tracks (a few seconds after loading a save): a song already playing at load shows "0:00" with the knob at the start (not usable) until the
+  next song. Seeking only moves the sound; the station keeps its own clock [inferred from the 0.3.0 test log: after a seek
   to the end, the station kept reporting the song for minutes], so a seek far forward may leave a silence until the
   station's next song. The debug log tells (`seek: ...`). 0.3.6: a length the sound engine reported once for a song
   is reused; a grey bar says in its description whether the position or the length is missing. 0.3.11: a seek in the last 3 s of a song, and a seek whose sound ends while the station still reports the song, go to the next song (the station's own clock would jump back). 0.3.10: lengths come
   from the game's sound data when the sound engine reports none (26 songs never report one), so only a missing
-  position greys the bar.
+  position leaves the bar at 0:00. 0.3.12: the bar is never grey; while the position or length is not known it reads
+  0:00 and a press does nothing.
 - **Cross-station shuffle** visibly changes the station on the dial.
 - **The menu** closes with Esc / B (the radio key does not close it).
 - **Quest-unlocked songs** (Kerry's songs) are used only after the game has played one of them itself since the game

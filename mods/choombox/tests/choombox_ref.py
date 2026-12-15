@@ -338,6 +338,10 @@ def format_time(ms: int) -> str:
     return f"{minutes}:{seconds:02d}"
 
 
+def bar_time(ms: int) -> str:
+    return format_time(ms) if ms > 0 else "0:00"
+
+
 def step_volume(value: int, delta: int, step: int, min_value: int, max_value: int) -> int:
     s = max(step, 1)
     v = value + delta * s

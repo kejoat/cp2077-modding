@@ -1119,8 +1119,9 @@ public class CBXMenu extends InGamePopup {
     return this.Catalog().tracks[this.m_playTrack].eventName;
   }
 
-  // Shown only with the native plugin and a known track. Disabled (grey) while
-  // the plugin has no position for the song or its length is not known.
+  // Shown only with the native plugin and a known track. 0.3.12 (#69): never
+  // grey; while the position or length is not known yet (show 1) it reads 0:00
+  // with the knob at the start, and a press does nothing.
   // 0.3.6 (issue #49): a length seen earlier for the same song is used when the
   // instance the plugin tracks now reports none, and every change of the bar's
   // state is logged (Debug log) with what was missing. 0.3.10: else the length
@@ -1145,7 +1146,7 @@ public class CBXMenu extends InGamePopup {
       this.m_trackShown = show;
       this.m_track.button.root.SetVisible(show > 0);
       this.m_trackTotal.SetVisible(show > 0);
-      this.m_track.button.SetBaseState(show == 2 ? n"Default" : n"Disabled");
+      this.m_track.button.SetBaseState(n"Default"); // 0.3.12 (#69): never grey
       this.m_barWhy = show != 1 ? 0 : (pos < 0 ? 1 : 2);
       this.LogTrackBar(show, pos, live, dur);
     }
@@ -1154,7 +1155,7 @@ public class CBXMenu extends InGamePopup {
     if show == 0 {
       return;
     }
-    let totalText: String = CBXRadioLogic.FormatTime(dur);
+    let totalText: String = CBXRadioLogic.BarTime(dur);
     if NotEquals(totalText, this.m_trackTotalText) {
       this.m_trackTotalText = totalText;
       this.m_trackTotal.SetText(totalText);
@@ -1162,8 +1163,9 @@ public class CBXMenu extends InGamePopup {
     if this.m_drag == 2 {
       return; // the drag shows its own target
     }
-    this.m_track.SetValueText(CBXRadioLogic.FormatTime(pos));
-    this.m_track.SetFraction(CBXRadioLogic.TrackFraction(pos, dur));
+    // show 1 (position or length not known yet): 0:00 and the knob at the start.
+    this.m_track.SetValueText(CBXRadioLogic.BarTime(pos));
+    this.m_track.SetFraction(show == 2 ? CBXRadioLogic.TrackFraction(pos, dur) : 0.0);
   }
 
   // At most 6 lines per song (a bar that flickers between states must not

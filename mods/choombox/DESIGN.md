@@ -589,7 +589,7 @@ in `Hooks.reds` was reported by both). Python tests: 101.
 9. A jingle station (Pacific Dreams) for 20-30 minutes without skipping: `natural: ... (after ...)` and `between
    songs:` lines and the status line show whether and how often jingles and news play.
 10. Track bar after picks in the list, on foot and in a car, several times (the playing track, one on another
-    station): the knob is usable; if grey, the hover text and `track bar: ... -> grey` say what is missing.
+    station): the knob is usable; if it reads 0:00 and does not react, the hover text and `track bar: ... -> grey` say what is missing.
 11. Drag the knob near the end of a song: `seek: the station moved on ...` or `seek: ... still reports it`.
 
 ## Implementation notes (v0.3.5, issue #14)
@@ -765,8 +765,9 @@ from the game matched FNV-1 of the lower-case name, and the game shut down clean
 **Script side.** `Seek.reds` (`CBXSeek`) wraps the natives behind `@if(ModuleExists("CPRadio"))` and has an
 `@if(!...)` twin that answers "unknown", so Choombox compiles and runs without the plugin. `CBXService.EnsureCatalog`
 registers all catalog tracks once (`WatchCatalog`). The menu reads position and length on open and on every
-director tick (0.5 s while open), shows the bar only when the plugin is ready and a track is known, grey (Disabled,
-"length not known yet") when the song started before registration. A press on the bar starts a drag with the 0.2.1
+director tick (0.5 s while open), shows the bar only when the plugin is ready and a track is known. 0.3.12 (#69): never grey; while the
+position or length is not known it keeps the Default look at 0:00 (hover text "length not known yet"), and a press does
+nothing (`m_trackShown == 2` gates the drag), e.g. when the song started before registration. A press on the bar starts a drag with the 0.2.1
 mouse capture; the knob and its time follow the cursor; the release seeks once (`CBXRadioLogic.SeekTarget`, never
 later than 1 s before the end). Pure helpers (`BarFraction`, `SeekTarget`, `TrackFraction`, `FormatTime`) are
 mirrored in `tests/choombox_ref.py`.
@@ -839,7 +840,7 @@ Python tests.
 4. After a seek, tune to another station and back (TUNE): at which position does the song continue? (Tells whether
    the game's station clock follows a seek.)
 5. Radioport on foot: same as 2 and 3.
-6. A song that was already playing when the save loaded: grey bar, description "length not known yet"; the next song
+6. A song that was already playing when the save loaded: bar at 0:00 (red, no drag), description "length not known yet"; the next song
    works.
 7. Without the plugin (move `red4ext/plugins/BreachSolverNative` out): the menu opens, no bar, no errors.
 8. Look: buttons, rows and sliders look like the Settings menu (red at rest, cyan on hover), station headers have the
