@@ -2248,11 +2248,12 @@ class CodexFilterTipTests(unittest.TestCase):
     def test_place(self):
         # 0.4.12: right next to the button, top-aligned; black bars (both positions) cancel out
         # 0.4.14: 2 units right of the button's edge (owner's comparison with the backpack's tab tooltip)
-        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (410.0, 400.0))
-        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (410.0, 400.0))
-        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1050.0, 400.0))  # 1080p
-        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (112.0, 5.0))       # unknown scale
-        self.assertEqual(R.CODEX_TIP_GAP, 2.0)
+        # 0.4.16: 1 unit (pixel comparison with the backpack and the item chooser)
+        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (409.0, 400.0))
+        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (409.0, 400.0))
+        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1049.0, 400.0))  # 1080p
+        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (111.0, 5.0))       # unknown scale
+        self.assertEqual(R.CODEX_TIP_GAP, 1.0)
 
     def test_labels(self):
         for cat in range(1, 5):
@@ -2773,7 +2774,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.15"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.16"', read_script("Service.reds"))
 
 
 class ToolbarEdgeGapTests(unittest.TestCase):
@@ -2814,18 +2815,52 @@ class ToolbarEdgeGapTests(unittest.TestCase):
         self.assertEqual(tb.count("SSFToolbar.Gap(), 0.0, 0.0, 0.0"), 0)   # fields use the toolbar's own gap
 
 
-class CodexTipScaleTests(unittest.TestCase):
-    """0.4.15, issue #73: the Database tooltip is scaled to the backpack's size."""
+class CodexTipStyleTests(unittest.TestCase):
+    """0.4.16, issue #73: the Database tooltip keeps the library item's own style, as under the game's manager.
 
-    def test_scale_is_mean_of_ratios(self):
-        ratios = (94.0 / 107.0, 30.0 / 40.0, 22.0 / 28.0)
-        self.assertAlmostEqual(sum(ratios) / 3.0, R.CODEX_TIP_SCALE, delta=0.01)
+    0.4.14 / 0.4.15 set tooltip_menu.inkstyle on the widget, which replaced the item's tooltip_style.inkstyle
+    (box fill MainColors.DarkRed instead of Fullscreen_PrimaryBackgroundDarkest). The size was already the game's;
+    0.4.15's 0.8 scale is gone.
+    """
+
+    def test_size_was_already_the_games(self):
+        self.assertTrue(R.same_size(R.CODEX_TIP_PIXELS["game"], R.CODEX_TIP_PIXELS["ssf_0_4_14"]))
+        # both crops are 1:1: the buttons have their layout widths (backpack 140, codex 148) + 1 px of frame line
+        self.assertEqual(R.CODEX_TIP_PIXELS["game"]["button_w"] - 1, 140)
+        self.assertEqual(R.CODEX_TIP_PIXELS["ssf_0_4_14"]["button_w"] - 1, 148)
+
+    def test_same_size_tolerance(self):
+        game = R.CODEX_TIP_PIXELS["game"]
+        bigger = dict(game, box_h=107, cap_h=40)            # the owner's first reading
+        self.assertFalse(R.same_size(game, bigger))
 
     def test_script(self):
         j = read_script("Journal.reds")
-        self.assertIn("public static func Scale() -> Float = %.1f;" % R.CODEX_TIP_SCALE, j)
-        self.assertIn("widget.SetRenderTransformPivot(Vector2(0.0, 0.0));", j)
-        self.assertIn("widget.SetScale(Vector2(SSFCodexTips.Scale(), SSFCodexTips.Scale()));", j)
+        spawned = j[j.index("protected cb func SSFOnFilterTipSpawned("):]
+        spawned = spawned[:spawned.index("\n}\n")]
+        self.assertNotIn("widget.SetStyle(", spawned)       # the item keeps tooltip_style.inkstyle
+        self.assertIn("tip.SetStyle(SSFCodexTips.Style());", spawned)   # as the manager (no-op for MessageTooltip)
+        self.assertNotIn("SetScale(", spawned)
+        self.assertNotIn("SetRenderTransformPivot(", spawned)
+        self.assertNotIn("func Scale()", j[j.index("public abstract class SSFCodexTips"):])
+        tips = j[j.index("public abstract class SSFCodexTips"):]
+        tips = tips[:tips.index("\n}\n")]
+        dur, delay, start, end = R.CODEX_TIP_SHOW_ANIM
+        anim = tips[tips.index("public static func ShowAnim()"):]
+        anim = anim[:anim.index("\n  }\n")]
+        for line in ("fade.SetDuration(%.2f);" % dur, "fade.SetStartDelay(%.2f);" % delay,
+                     "fade.SetStartTransparency(%.1f);" % start, "fade.SetEndTransparency(%.1f);" % end,
+                     "fade.SetDirection(inkanimInterpolationDirection.FromTo);",
+                     "fade.SetType(inkanimInterpolationType.Exponential);",
+                     "fade.SetMode(inkanimInterpolationMode.EasyIn);"):
+            self.assertIn(line, anim)
+        show = j[j.index("private final func SSFShowFilterTip()"):]
+        show = show[:show.index("\n}\n")]
+        # the manager's order: hide, data, show, fade-in
+        self.assertLess(show.index("tip.Hide();"), show.index("tip.SetData(data);"))
+        self.assertLess(show.index("tip.SetData(data);"), show.index("tip.Show();"))
+        self.assertLess(show.index("tip.Show();"), show.index("widget.PlayAnimation(SSFCodexTips.ShowAnim())"))
+        self.assertIn("this.ssf_tipAnim.Stop();", show)
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

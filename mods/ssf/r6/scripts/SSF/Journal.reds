@@ -343,9 +343,21 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
 // tooltip manager (backpack.inkwidget, inventory_screen.inkwidget) spawn
 // tooltipslibrary_4k **descriptionTooltipV3** as index 0, not simpleTooltip
 // (which drew a slightly bigger box and text); SSF uses that item now.
+// 0.4.16 (owner tests of 0.4.14 / 0.4.15): the tooltip looked bigger because
+// SSF gave its root tooltip_menu.inkstyle with widget.SetStyle. That replaced
+// the item's own style (tooltip_style.inkstyle in the library), so the box was
+// filled with MainColors.DarkRed instead of the game's near-black
+// Fullscreen_PrimaryBackgroundDarkest. The game's manager only calls the
+// controller's SetStyle, which MessageTooltip leaves empty, so the item keeps
+// its own style there. Measured on the owner's screenshots against the
+// buttons, 0.4.14 already had the game's size (box 93 vs 94 px, cap height
+// 29-30 vs 28-29 px, connector 30 vs 28 px), so the 0.4.15 scale is gone.
 
 @addField(CodexGameController)
 public let ssf_tip: wref<AGenericTooltipController>;
+
+@addField(CodexGameController)
+public let ssf_tipAnim: ref<inkAnimProxy>;
 
 @addField(CodexGameController)
 public let ssf_tipPending: Bool;
@@ -372,24 +384,38 @@ public abstract class SSFCodexTips {
     return n"descriptionTooltipV3";
   }
 
+  // the manager's menu style (m_MenuTooltipStylePath). Passed only to the
+  // controller's SetStyle, as the manager does (a no-op for MessageTooltip).
+  // Never set it on the widget: it would replace the item's own
+  // tooltip_style.inkstyle (0.4.14 / 0.4.15: red box fill instead of dark).
   public static func Style() -> ResRef {
     return r"base\\gameplay\\gui\\common\\tooltip\\tooltip_menu.inkstyle";
   }
 
-  // gap between the button's right edge and the tooltip (layout units). 0.4.12:
-  // none, as the game's RightTop placement. 0.4.14: 2, the owner's in-game
-  // comparison showed the connector 1-2 px over the button's edge (UI scale
-  // about 1), while the backpack's touches it.
-  public static func Gap() -> Float = 2.0;
+  // gap between the button's right edge and the tooltip (layout units). The
+  // game attaches at the widget's edge (margin 0). In the owner's screenshots
+  // the connector's frame line starts right after the button's frame line in
+  // the backpack and the item chooser. Here it overlapped by 1 px at gap 0
+  // (0.4.12) and left a 1 px dark seam at gap 2 (0.4.14). The codex button's
+  // filter1_fg frame line probably reaches 1 px further to its widget edge
+  // than the backpack's filter3_fg does. **[inferred from pixels]**
+  public static func Gap() -> Float = 1.0;
 
-  // 0.4.15 (issue #73, owner test of 0.4.14): the same item drew bigger here
-  // than in the backpack (box height 94 -> 107, text cap 30 -> 40, connector
-  // 22 -> 28 px). The data is identical (same library item, same 3840 x 2160
-  // root, scale 1, same menu style; the manager adds no scale that could be
-  // found), so the cause is unknown; this factor is the mean of the three
-  // measured ratios (0.88, 0.75, 0.79), applied from the top-left corner so
-  // the connector stays on the button. **[derived, not a found cause]**
-  public static func Scale() -> Float = 0.8;
+  // gameuiTooltipsManager.GetShowingAnimation (2.51): fade in over 0.1 s
+  // after 0.12 s, played on the tooltip's root by ShowTooltip.
+  public static func ShowAnim() -> ref<inkAnimDef> {
+    let fade: ref<inkAnimTransparency> = new inkAnimTransparency();
+    fade.SetDuration(0.10);
+    fade.SetStartDelay(0.12);
+    fade.SetDirection(inkanimInterpolationDirection.FromTo);
+    fade.SetType(inkanimInterpolationType.Exponential);
+    fade.SetMode(inkanimInterpolationMode.EasyIn);
+    fade.SetStartTransparency(0.0);
+    fade.SetEndTransparency(1.0);
+    let def: ref<inkAnimDef> = new inkAnimDef();
+    def.AddInterpolator(fade);
+    return def;
+  }
 
   // The tooltip's top-left in the menu root's layout units (0.4.12, issue
   // #73): LocalToGlobal gives screen pixels; the difference of the button's
@@ -552,7 +578,8 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
     SSFDebug("database: filter tooltip not created");
     return false;
   }
-  widget.SetStyle(SSFCodexTips.Style());
+  // as the manager's OnTooltipWidgetSpawned: the controller's SetStyle only;
+  // the widget keeps the library item's own style (see Style())
   tip.SetStyle(SSFCodexTips.Style());
   // as the manager's SetupWidgetAttachment (menus); fit to content as in the
   // manager's tooltip container (a fitting horizontal panel)
@@ -562,8 +589,6 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
   widget.SetVAlign(inkEVerticalAlign.Top);
   widget.SetFitToContent(true);
   widget.SetInteractive(false);
-  widget.SetRenderTransformPivot(Vector2(0.0, 0.0));
-  widget.SetScale(Vector2(SSFCodexTips.Scale(), SSFCodexTips.Scale()));
   tip.Hide();
   this.ssf_tip = tip;
   // still hovered: show it now
@@ -574,7 +599,9 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
 }
 
 // Right of the hovered button, top-aligned (the game's RightTop placement),
-// in the menu root's own units (SSFCodexTips.Place).
+// in the menu root's own units (SSFCodexTips.Place). Shown as the manager's
+// ShowTooltip does: hide, data, Show (the item's intro animation), then the
+// manager's fade-in (0.4.16).
 @addMethod(CodexGameController)
 private final func SSFShowFilterTip() {
   let tip: ref<AGenericTooltipController> = this.ssf_tip;
@@ -585,11 +612,17 @@ private final func SSFShowFilterTip() {
   }
   let data: ref<MessageTooltipData> = new MessageTooltipData();
   data.Title = this.ssf_tipText;
+  tip.Hide();
   tip.SetData(data);
   let local: Vector2 = SSFCodexTips.Place(WidgetUtils.LocalToGlobal(button), WidgetUtils.LocalToGlobal(root),
     this.SSFInverseUIScale(), button.GetWidth());
-  tip.GetRootWidget().SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
+  let widget: ref<inkWidget> = tip.GetRootWidget();
+  widget.SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
   tip.Show();
+  if IsDefined(this.ssf_tipAnim) {
+    this.ssf_tipAnim.Stop();
+  }
+  this.ssf_tipAnim = widget.PlayAnimation(SSFCodexTips.ShowAnim());
 }
 
 // Layout units per screen pixel (1.0 when unknown).

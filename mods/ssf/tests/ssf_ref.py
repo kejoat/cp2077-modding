@@ -1694,7 +1694,8 @@ def codex_tip_label(category: int) -> str:
 
 
 # 0.4.14: 2 units (owner's in-game comparison with the backpack's tab tooltip; 0.4.12: 0)
-CODEX_TIP_GAP = 2.0
+# 0.4.16: 1 unit (pixel comparison: 0 overlapped the button's frame line by 1 px, 2 left a 1 px seam)
+CODEX_TIP_GAP = 1.0
 
 # the library item of the game's filter-tab tooltips (backpack / item chooser manager index 0, 2.51)
 CODEX_TIP_ITEM = "descriptionTooltipV3"
@@ -1738,10 +1739,9 @@ def codex_vanilla_state(hovered: bool, toggled: bool) -> str:
     return "Active" if toggled else "Default"
 
 
-# ---------------------------------------------------------------- 0.4.15: backpack toolbar gaps (#77), Database tooltip scale (#73)
+# ---------------------------------------------------------------- 0.4.15: backpack toolbar gaps (#77)
 ICON_GAP = 8.0
 ICON_BUTTON_W = 140.0
-CODEX_TIP_SCALE = 0.8
 
 
 def icon_gap_of(pitch: float) -> float:
@@ -1757,3 +1757,21 @@ def edge_margin(current: float, distance: float, gap: float) -> float:
     if now < -150.0 or now > 400.0 or abs(err) < 1.0:
         return current
     return min(200.0, max(0.0, current + err))
+
+
+# ---------------------------------------------------------------- 0.4.16: Database tooltip in the game's own style (#73)
+
+# gameuiTooltipsManager.GetShowingAnimation (2.51): (duration, start delay, start, end transparency)
+CODEX_TIP_SHOW_ANIM = (0.10, 0.12, 0.0, 1.0)
+
+# Pixels measured on the owner's screenshots (21:9, UI scale 1), with the button as the scale reference:
+# backpack "Ranged Weapons" (game) and Database "Locations" (SSF 0.4.14, same library item, no scale).
+CODEX_TIP_PIXELS = {
+    "game": {"button_w": 141, "box_h": 94, "cap_h": 28.5, "x_height": 22, "connector_w": 28},
+    "ssf_0_4_14": {"button_w": 149, "box_h": 93, "cap_h": 29.5, "x_height": 22, "connector_w": 30},
+}
+
+
+def same_size(a: dict, b: dict, tolerance_px: float = 2.0) -> bool:
+    """The tooltip parts are equal within a few pixels (anti-aliasing, crop edges)."""
+    return all(abs(a[k] - b[k]) <= tolerance_px for k in ("box_h", "cap_h", "x_height", "connector_w"))

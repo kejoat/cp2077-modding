@@ -1631,3 +1631,43 @@ Debug log on. Compare with the backpack's filter tabs side by side (screenshots)
    tab, and stays blue while the mouse is still over it and after it leaves. Click another: the first one turns back
    to normal. Click the selected one again (the game deselects it): back to the red look (hovered: brighter frame).
 4. Screens > Database off, reopen the Database: the game's own look (hover blue), no tooltip.
+
+### #73: tooltip style, size and edge (0.4.16)
+
+Owner test of 0.4.15: a ~10 px gap between the button and the connector, the top a few px low, box proportions
+unlike the backpack's. Owner test of 0.4.14: "too big". Findings (2.51 scripts decompiled, `tooltip_style` /
+`tooltip_menu` / `main_colors` `.inkstyle` via WolvenKit.CLI 9.1.1, the owner's screenshots measured pixel by pixel):
+
+- **Root cause:** SSF called `widget.SetStyle(tooltip_menu.inkstyle)` on the spawned `descriptionTooltipV3`. The item's
+  root has its own style `tooltip_style.inkstyle` (`Tooltip.backgroundColor` ->
+  `MainColors.Fullscreen_PrimaryBackgroundDarkest`, near-black; `textColor` -> `SupRed`; `frameColor` -> `MildRed`). `tooltip_menu` maps
+  `Tooltip.backgroundColor` to `MainColors.DarkRed`, so SSF's box was red (pixels 104,39,42 against the game's
+  27,27,40), which made it look heavier and bigger. The game's `gameuiTooltipsManager.OnTooltipWidgetSpawned` only
+  calls `tooltipController.SetStyle(...)`, which `MessageTooltip` does not override (an empty base method), so the
+  widget keeps the library style. SSF now does exactly that.
+- **Size was already right in 0.4.14.** The crops are 1:1 (backpack button 141 px for 140 units, codex button 149 px
+  for 148). The game's box is 94 px tall, SSF 0.4.14's 93. Cap height 28-29 vs 29-30, x-height 22 vs 22, connector 28 vs
+  30 px. The owner's first reading (box 107, cap 40) did not hold up against the buttons. The 0.4.15 scale (0.8)
+  is removed. It also moved the box away from the button and down (the ~10 px gap of 0.4.15).
+- **Edge:** in the backpack and the item chooser the connector's frame line starts right after the button's frame line
+  (no dark pixel, no overlap). SSF at gap 0 (0.4.12) overlapped by 1 px, and at gap 2 (0.4.14) it left a 1 px dark
+  seam. Gap 1 now. The game attaches at margin 0, so the extra unit probably comes from the button artwork
+  (`filter1_fg` vs `filter3_fg`) **[inferred]**. Tops: aligned in 0.4.14 and in the game (no change).
+- **Show:** as the manager's `ShowTooltip`: `Hide`, `SetData`, `Show` (the item's `description_tooltip_intro`), then
+  `GetShowingAnimation` on the root (transparency 0 -> 1, 0.1 s, delay 0.12 s, exponential ease-in).
+- **Why not the game's manager itself:** `gameuiTooltipsManager` is native and gets its container
+  (`GetTooltipsContainerRef`) and item list from the menu's `.inkwidget`; the codex widget has neither, and
+  `AttachToWidget` is private native. Spawning the backpack's screen for it is not an option. SSF reproduces its
+  steps instead (same item, same style rule, same attachment, same fade).
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 242.
+
+### In-game test plan (0.4.16)
+
+Debug log on. Compare with the backpack's "Ranged Weapons" tab tooltip side by side (screenshots at the same zoom).
+
+1. Journal > Database, hover each category button: the box is dark (near-black) with red text and a red frame like
+   the backpack's, not red-filled. Box height, text size and connector width are as in the backpack.
+2. The connector's frame line touches the button's right frame line with no dark seam and no overlap; the tooltip's
+   top is level with the button's top.
+3. The tooltip fades in shortly after the hover like the game's, and hides when the mouse leaves.

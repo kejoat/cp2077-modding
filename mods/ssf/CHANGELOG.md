@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.4.16 (unreleased)
+
+Issue #73 (owner test of 0.4.15). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the
+game**.
+
+- **Database tooltip in the game's own look:** the cause of the "too big" tooltip was found. SSF set the tooltip
+  manager's menu style (`tooltip_menu.inkstyle`) on the tooltip widget itself. That replaced the tooltip's own style
+  (`tooltip_style.inkstyle`), so the box was filled red (`MainColors.DarkRed`) instead of the game's near-black. The
+  game's manager never restyles the widget. SSF now leaves it alone too. Measured on the owner's screenshots, with
+  the buttons as the scale reference, 0.4.14 already had the game's size (box, text, connector within 1-2 px), so the
+  0.4.15 scale of 0.8 is removed. That scale caused the gap and the lower top edge of 0.4.15.
+- The connector now sits 1 unit right of the button's edge (0.4.14: 2), so its frame line joins the button's, as in
+  the backpack and the item chooser, with no seam and no overlap.
+- The tooltip fades in like the game's (the manager's 0.1 s fade after 0.12 s).
+
 ## 0.4.15 (unreleased)
 
 Issues #77 and #73 (owner tests of 0.4.14 and 0.4.10). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested,
