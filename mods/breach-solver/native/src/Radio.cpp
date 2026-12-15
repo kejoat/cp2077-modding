@@ -96,27 +96,55 @@ constexpr std::uint32_t kWatchCapacity = 1024; // power of two
 constexpr std::uint32_t kWatchMax = 768;
 std::atomic<std::uint32_t> gWatch[kWatchCapacity];
 std::atomic<std::uint32_t> gWatchCount{0};
+// 0.2.6 (issue #55): the longest length any instance of a watched event
+// reported, per watched slot (ms, 0 = none yet). Every receiver tuned to a
+// station plays the same media, so one copy's length serves all of them.
+std::atomic<std::int32_t> gWatchLength[kWatchCapacity];
 
 std::uint32_t SlotIndex(AkUniqueID aId) noexcept
 {
     return (aId * 2654435761u) >> 22; // top 10 bits
 }
 
-bool IsWatched(AkUniqueID aId) noexcept
+// Slot of a watched event, -1 if it is not watched.
+int WatchSlot(AkUniqueID aId) noexcept
 {
     if (aId == 0)
-        return false;
+        return -1;
     auto i = SlotIndex(aId);
     for (std::uint32_t n = 0; n < kWatchCapacity; ++n)
     {
         const auto value = gWatch[i].load(std::memory_order_acquire);
         if (value == aId)
-            return true;
+            return static_cast<int>(i);
         if (value == 0)
-            return false;
+            return -1;
         i = (i + 1) & (kWatchCapacity - 1);
     }
-    return false;
+    return -1;
+}
+
+bool IsWatched(AkUniqueID aId) noexcept
+{
+    return WatchSlot(aId) >= 0;
+}
+
+void RememberLength(AkUniqueID aId, float aMs) noexcept
+{
+    const auto slot = WatchSlot(aId);
+    if (slot < 0 || !std::isfinite(aMs) || aMs < 1.0f || aMs > 2.0e9f)
+        return;
+    const auto ms = static_cast<std::int32_t>(std::lround(aMs));
+    auto old = gWatchLength[slot].load(std::memory_order_relaxed);
+    while (ms > old && !gWatchLength[slot].compare_exchange_weak(old, ms, std::memory_order_relaxed))
+    {
+    }
+}
+
+std::int32_t KnownLength(AkUniqueID aId) noexcept
+{
+    const auto slot = WatchSlot(aId);
+    return slot < 0 ? 0 : gWatchLength[slot].load(std::memory_order_relaxed);
 }
 
 bool AddWatch(AkUniqueID aId) noexcept
@@ -156,8 +184,15 @@ struct Play
     AkGameObjectID gameObject;
     float durationMs;
     bool ended;
-    std::uint64_t seq; // 0 = free
+    std::uint64_t seq;        // 0 = free
+    std::uint64_t postedAt;   // GetTickCount64 when posted
+    std::uint64_t positionOk; // last successful position read (0 = never)
 };
+
+// 0.2.6 (issue #55): an instance whose callbacks the game cancelled never gets
+// AK_EndOfEvent. One whose position cannot be read for this long (and that is
+// at least this old) counts as ended.
+constexpr std::uint64_t kStaleMs = 5000;
 
 constexpr int kPlays = 64;
 Play gPlays[kPlays] = {};
@@ -187,7 +222,8 @@ void NotePost(AkUniqueID aEvent, AkPlayingID aPlayingId, AkGameObjectID aObject)
     auto& play = FindOrAdd(aPlayingId);
     play.eventId = aEvent;
     play.gameObject = aObject;
-    play.seq = ++gSeq; // newest post wins a lookup
+    play.postedAt = GetTickCount64();
+    play.seq = ++gSeq; // newest post first in a lookup
     ReleaseSRWLockExclusive(&gPlaysLock);
 }
 
@@ -199,17 +235,25 @@ void Observe(std::uint32_t aType, void* aInfo) noexcept
     const auto event = static_cast<const EventInfo*>(aInfo);
     if (aType == kDuration)
     {
-        const auto duration = static_cast<const DurationInfo*>(aInfo)->duration;
+        const auto info = static_cast<const DurationInfo*>(aInfo);
+        // 0.2.6: fDuration, else fEstimatedDuration (the length at the
+        // source's pitch); either may be 0 for some sources.
+        auto duration = info->duration;
+        if (!(std::isfinite(duration) && duration > 0.0f))
+            duration = info->estimatedDuration;
         AcquireSRWLockExclusive(&gPlaysLock);
         auto& play = FindOrAdd(event->playingId);
         if (play.eventId == 0)
         {
             play.eventId = event->eventId;
             play.gameObject = event->gameObject;
+            play.postedAt = GetTickCount64();
         }
         if (std::isfinite(duration) && duration > play.durationMs)
             play.durationMs = duration; // several sources: the longest
+        const auto eventId = play.eventId;
         ReleaseSRWLockExclusive(&gPlaysLock);
+        RememberLength(eventId, duration);
     }
     else if (aType == kEndOfEvent)
     {
@@ -221,22 +265,46 @@ void Observe(std::uint32_t aType, void* aInfo) noexcept
     }
 }
 
-bool Lookup(AkUniqueID aEvent, Play& aOut) noexcept
+// Every live instance of an event, newest first (0.2.6, issue #55: a station
+// song has one instance per receiver tuned to it, and the newest one is not
+// always the one the player hears or one that ever started).
+int LiveInstances(AkUniqueID aEvent, Play (&aOut)[kPlays]) noexcept
 {
-    bool found = false;
+    int n = 0;
     AcquireSRWLockShared(&gPlaysLock);
     for (const auto& play : gPlays)
-    {
-        if (play.seq == 0 || play.ended || play.eventId != aEvent)
-            continue;
-        if (!found || play.seq > aOut.seq)
-        {
-            aOut = play;
-            found = true;
-        }
-    }
+        if (play.seq != 0 && !play.ended && play.eventId == aEvent && n < kPlays)
+            aOut[n++] = play;
     ReleaseSRWLockShared(&gPlaysLock);
-    return found;
+    for (int i = 1; i < n; ++i) // insertion sort by seq, descending
+    {
+        const auto key = aOut[i];
+        int j = i - 1;
+        while (j >= 0 && aOut[j].seq < key.seq)
+        {
+            aOut[j + 1] = aOut[j];
+            --j;
+        }
+        aOut[j + 1] = key;
+    }
+    return n;
+}
+
+// After a position read of one instance: remember a success, or end an
+// instance that has not given a position for kStaleMs.
+void NotePositionRead(AkPlayingID aPlayingId, bool aOk, std::uint64_t aNow) noexcept
+{
+    AcquireSRWLockExclusive(&gPlaysLock);
+    for (auto& play : gPlays)
+    {
+        if (play.seq == 0 || play.playingId != aPlayingId)
+            continue;
+        if (aOk)
+            play.positionOk = aNow;
+        else if (aNow - play.postedAt > kStaleMs && aNow - play.positionOk > kStaleMs)
+            play.ended = true;
+    }
+    ReleaseSRWLockExclusive(&gPlaysLock);
 }
 
 // ---- callbacks: our own, and wrappers that forward to the game's ----
@@ -470,23 +538,37 @@ std::int32_t Position(const char* aEventName) noexcept
 {
     if (!Ready())
         return -1;
-    Play play{};
-    if (!Lookup(EventId(aEventName), play))
-        return -1;
-    std::int32_t ms = 0;
-    if (gGetPosition(play.playingId, &ms, true) != kAkSuccess || ms < 0)
-        return -1;
-    return ms;
+    static thread_local Play plays[kPlays];
+    const auto n = LiveInstances(EventId(aEventName), plays);
+    const auto now = GetTickCount64();
+    // 0.2.6: the newest instance whose position can be read.
+    for (int i = 0; i < n; ++i)
+    {
+        std::int32_t ms = 0;
+        const bool ok = gGetPosition(plays[i].playingId, &ms, true) == kAkSuccess && ms >= 0;
+        NotePositionRead(plays[i].playingId, ok, now);
+        if (ok)
+            return ms;
+    }
+    return -1;
 }
 
 std::int32_t Duration(const char* aEventName) noexcept
 {
     if (!Ready())
         return -1;
-    Play play{};
-    if (!Lookup(EventId(aEventName), play) || !(play.durationMs > 0.0f) || play.durationMs > 2.0e9f)
+    // 0.2.6: the length any instance of the event reported (now or earlier),
+    // answered while one of its instances is live.
+    const auto event = EventId(aEventName);
+    static thread_local Play plays[kPlays];
+    const auto n = LiveInstances(event, plays);
+    if (n == 0)
         return -1;
-    return static_cast<std::int32_t>(std::lround(play.durationMs));
+    std::int32_t ms = KnownLength(event);
+    for (int i = 0; i < n; ++i)
+        if (plays[i].durationMs > static_cast<float>(ms) && plays[i].durationMs < 2.0e9f)
+            ms = static_cast<std::int32_t>(std::lround(plays[i].durationMs));
+    return ms > 0 ? ms : -1;
 }
 
 bool Seek(const char* aEventName, std::int32_t aPositionMs) noexcept
@@ -494,15 +576,27 @@ bool Seek(const char* aEventName, std::int32_t aPositionMs) noexcept
     if (!Ready())
         return false;
     const auto event = EventId(aEventName);
-    Play play{};
-    if (!Lookup(event, play))
+    static thread_local Play plays[kPlays];
+    const auto n = LiveInstances(event, plays);
+    if (n == 0)
     {
         Log(std::string("seek ") + (aEventName ? aEventName : "?") + ": no live instance");
         return false;
     }
+    // 0.2.6: every live instance (the receivers on one station play the same
+    // song in step, and which one the player hears is not known here).
     const auto ms = aPositionMs < 0 ? 0 : aPositionMs;
-    const auto result = gSeek(event, play.gameObject, ms, false, play.playingId);
-    Log(std::string("seek ") + aEventName + " to " + std::to_string(ms) + " ms: AKRESULT " + std::to_string(result));
-    return result == kAkSuccess;
+    int accepted = 0;
+    std::string results;
+    for (int i = 0; i < n; ++i)
+    {
+        const auto result = gSeek(event, plays[i].gameObject, ms, false, plays[i].playingId);
+        if (result == kAkSuccess)
+            ++accepted;
+        results += (i ? "," : "") + std::to_string(result);
+    }
+    Log(std::string("seek ") + aEventName + " to " + std::to_string(ms) + " ms: " + std::to_string(accepted) + " of " +
+        std::to_string(n) + " instances accepted (AKRESULT " + results + ")");
+    return accepted > 0;
 }
 } // namespace bsn::radio

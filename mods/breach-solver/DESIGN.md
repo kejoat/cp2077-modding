@@ -986,6 +986,17 @@ unload.
 later; after `Stop` -1. Log: "watched event 4273305686 started: playing id 19, flags 25 -> 1048601, game callback
 wrapped". The game ran and shut down normally.
 
+**0.2.6 (issue #55): all copies of an event.** A station's song plays once per receiver tuned to the station
+(Radioport / car radio, world radios and elevators select a station through a Wwise switch on their own emitter), and
+the game re-posts the same song event within seconds; some copies never start or have their callbacks cancelled.
+`LiveInstances` copies every live instance of the event, newest first, out of the lock; `Position` returns the first
+readable `GetSourcePlayPosition`; `Duration` returns the longest length any instance of the event ever reported, kept
+per watched event next to the watch set (`gWatchLength`, same slot), but only while an instance is live (choombox's
+"is this jingle playing" test relies on that); the `AK_Duration` handler takes `fEstimatedDuration` when `fDuration`
+is 0. `Seek` calls `SeekOnEvent` for every live instance. An instance older than 5 s with no readable position in the
+last 5 s is marked ended. Radio songs are music segments; 26 of them (clip longer than its audio file, which Wwise
+loops) never send `AK_Duration` at all, so choombox falls back to the game's event metadata for lengths.
+
 ## Implementation notes (plugin 0.2.5, 2026-12-13): CPTagMarkers (better-hacking, issue #13)
 
 **Where the limit lives (2.51).** Not in scripts or TweakDB: no script constant or TweakDB flat limits the number of

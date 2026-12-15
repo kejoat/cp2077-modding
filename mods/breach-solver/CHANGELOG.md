@@ -111,6 +111,24 @@ Scripts only; works with native plugin 0.2.3 or later (issue #2).
   themselves. Off: the 0.2.3 behaviour (no pulses, no sound, first pick after 20 ms).
 - **Step delay:** default 120 ms -> 300 ms, range 0-500 -> 0-1000 ms.
 
+## Native plugin 0.2.6 (unreleased)
+
+CPRadio answers for every copy of a song, not only the newest one (issue #55, for choombox #49). Built and
+address-checked; not yet seen in the game.
+
+- **Why:** a station's song has one Wwise instance per receiver tuned to the station (the player's radio, world
+  radios, elevators), and the game posts the same song event again within seconds. Up to 0.2.5 `Position`,
+  `Duration` and `Seek` used the newest instance that had not ended, which is not always the one the player hears,
+  or one that ever started.
+- **`Position`:** the newest live instance whose position can be read.
+- **`Duration`:** the longest length any instance of the event reported (now or earlier; `fDuration`, else
+  `fEstimatedDuration`), answered while an instance is live. Songs whose music clip loops its audio file never send a
+  length at all (choombox now ships a length table for them).
+- **`Seek`:** every live instance (they play the same song in step); true when at least one accepted. The log line
+  says how many.
+- **Stale instances:** one whose callbacks the game cancelled never gets `AK_EndOfEvent`; an instance without a
+  readable position for 5 s (and at least 5 s old) now counts as ended.
+
 ## Native plugin 0.2.5 (unreleased)
 
 - **New module `CPTagMarkers`** (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`) for

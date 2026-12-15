@@ -24,11 +24,15 @@
 // Watch(eventName): registers a Wwise event (e.g. a radio track's
 // trackEventName, "mus_radio_01_att_rock_heaven_ho"). Only instances that
 // start after the call report a position and a length.
-// Position / Duration(eventName): newest live instance, in milliseconds, -1
-// when unknown (not playing, not watched when it started, length not reported
-// yet).
-// Seek(eventName, positionMs): jumps the newest live instance there; true when
-// the sound engine accepted it.
+// Position(eventName): the newest live instance whose position can be read, in
+// milliseconds; -1 when unknown (not playing, not watched when it started).
+// Duration(eventName): the length any instance of the event reported, in
+// milliseconds, while an instance is live; -1 when unknown (not playing, or the
+// sound engine sent no length: music clips that loop their source never do).
+// Seek(eventName, positionMs): jumps every live instance there (the receivers
+// tuned to one station play the same song); true when the sound engine
+// accepted at least one. (Plugin 0.2.6, issue #55; up to 0.2.5 all three used
+// the newest instance only.)
 
 module CPRadio
 

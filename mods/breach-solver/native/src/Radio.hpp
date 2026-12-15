@@ -54,10 +54,18 @@ std::string GetStatusText() noexcept;
 // events registered before they start report a position and a length.
 bool Watch(const char* aEventName) noexcept;
 
-// Newest live instance of that event: position / length in ms, -1 if unknown.
+// Position in ms of the newest live instance whose position can be read; -1 if
+// none (0.2.6: up to 0.2.5 only the newest instance was asked). An instance
+// whose position cannot be read for 5 s counts as ended.
 std::int32_t Position(const char* aEventName) noexcept;
+
+// Length in ms that any instance of the event reported (fDuration, else
+// fEstimatedDuration of AK_Duration), answered while an instance is live; -1
+// if none is live or no instance reported one (0.2.6: up to 0.2.5 only the
+// newest instance's own length).
 std::int32_t Duration(const char* aEventName) noexcept;
 
-// Seeks the newest live instance of that event; true when Wwise accepted it.
+// Seeks every live instance of that event (0.2.6; up to 0.2.5 the newest
+// only); true when Wwise accepted at least one.
 bool Seek(const char* aEventName, std::int32_t aPositionMs) noexcept;
 } // namespace bsn::radio

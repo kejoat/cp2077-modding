@@ -244,10 +244,11 @@ compilation by the DLL, so a mod detects it with `@if(ModuleExists("CPModLog"))`
 1.0.5) and keeps a fallback in an `@if(!ModuleExists("CPModLog"))` twin; without the DLL the module does not exist and
 only the fallback is compiled. See `red4ext/plugins/BreachSolverNative/CPModLog.reds` for an example.
 
-### CPRadio (radio track position and seek, plugin 0.2.4)
+### CPRadio (radio track position and seek, plugin 0.2.4; 0.2.6 all copies)
 
 Module `CPRadio`, class `CPRadioNative`: `Watch(eventName)`, `Position(eventName)` and `Duration(eventName)` in ms
-(-1 = unknown), `Seek(eventName, positionMs)`, `Status()` (0 = ready). It reads and sets the playback position of a
+(-1 = unknown), `Seek(eventName, positionMs)`, `Status()` (0 = ready). Since 0.2.6 an event's copies (one per receiver
+tuned to a station) are treated as one: position from the newest readable copy, length from any copy, seek on all. It reads and sets the playback position of a
 Wwise event the game plays (used by the choombox mod for its track bar). Like CPModLog, the declarations
 (`red4ext/plugins/BreachSolverNative/CPRadio.reds`) are added by the DLL, so use `@if(ModuleExists("CPRadio"))`. Only
 events registered with `Watch` before they start are tracked. On a game version whose Wwise addresses RED4ext does
