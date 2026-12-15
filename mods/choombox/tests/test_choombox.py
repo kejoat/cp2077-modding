@@ -762,6 +762,24 @@ class BetweenSongsTests(unittest.TestCase):
                         .endswith("DJ talk 1 (1 min ago)  |  Other 2 (just now)"))
         self.assertEqual(R.status_line([1, 2], [0.0], now), "")
 
+    def test_one_jingle_counts_once(self):
+        # 2026-12-15 log: a 6142 ms jingle went "not live" and live again 3.6 s in; it was counted twice.
+        self.assertTrue(R.blip_continues(True, 3.64, 6142))
+        self.assertTrue(R.blip_continues(True, 6.5, 6142))
+        self.assertFalse(R.blip_continues(True, 6.7, 6142))
+        self.assertFalse(R.blip_continues(False, 1.0, 6142))
+        self.assertTrue(R.blip_continues(True, 0.3, 0))
+        self.assertFalse(R.blip_continues(True, 0.6, 0))
+        self.assertFalse(R.blip_continues(True, -1.0, 6142))
+        seg = read_script("Segments.reds")
+        self.assertIn("return sameName && sinceStart >= 0.0 && sinceStart < Cast<Float>(Max(lengthMs, 0)) / 1000.0 + 0.5;",
+                      seg)
+        director = read_script("Director.reds")
+        self.assertIn("&& CBXSegmentLogic.BlipContinues(Equals(name, this.m_blipName), now - this.m_blipStart, "
+                      "CBXSeek.Duration(name));", director)
+        self.assertIn("if live && !this.m_blipLive && !again {\n      this.m_blipName = name;\n"
+                      "      this.m_blipStart = now;\n      this.m_stats.Count(2, now);", director)
+
     def test_script_matches_reference(self):
         seg = read_script("Segments.reds")
         for needle in ("public static func GapSeconds() -> Float {\n    return 2.0;",

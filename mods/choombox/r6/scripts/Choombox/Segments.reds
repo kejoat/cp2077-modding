@@ -380,6 +380,13 @@ public abstract class CBXSegmentLogic {
     return Min(Max(FloorF(r * Cast<Float>(count)), 0), count - 1);
   }
 
+  // 0.3.9 (issue #50): a jingle that is "not live" for a moment and then live
+  // again is the same jingle while its length has not passed (2026-12-15 log:
+  // one 6.1 s jingle counted twice, 3.6 s apart). Unknown length (0): 0.5 s.
+  public static func BlipContinues(sameName: Bool, sinceStart: Float, lengthMs: Int32) -> Bool {
+    return sameName && sinceStart >= 0.0 && sinceStart < Cast<Float>(Max(lengthMs, 0)) / 1000.0 + 0.5;
+  }
+
   public static func KindName(kind: Int32) -> String {
     switch kind {
       case 1:

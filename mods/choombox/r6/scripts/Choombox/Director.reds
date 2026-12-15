@@ -148,6 +148,9 @@ public class CBXSystem extends ScriptableSystem {
   private let m_phaseName: CName;
   // One of the current station's jingles is live (plugin only).
   private let m_blipLive: Bool;
+  // The last jingle counted and when it started (0.3.9: one jingle, one count).
+  private let m_blipName: CName;
+  private let m_blipStart: Float;
   // 0.3.6 radio key gestures (CBXGesture in RadioControl.reds).
   private let m_gesture: ref<CBXGesture>;
   private let m_gestureGen: Int32;
@@ -627,7 +630,11 @@ public class CBXSystem extends ScriptableSystem {
     if live && this.m_phaseActive {
       this.m_phaseBlip = true;
     }
-    if live && !this.m_blipLive {
+    let again: Bool = live && !this.m_blipLive
+      && CBXSegmentLogic.BlipContinues(Equals(name, this.m_blipName), now - this.m_blipStart, CBXSeek.Duration(name));
+    if live && !this.m_blipLive && !again {
+      this.m_blipName = name;
+      this.m_blipStart = now;
       this.m_stats.Count(2, now);
       let reported: ref<CBXReceiverState> = this.CurrentState();
       CBXDebug(this.Settings(), "between songs: jingle " + NameToString(name) + " on " + NameToString(station.audioName)

@@ -522,6 +522,11 @@ def pick_index(count: int, r: float) -> int:
     return min(max(math.floor(r * count), 0), count - 1)
 
 
+def blip_continues(same_name: bool, since_start: float, length_ms: int) -> bool:
+    """0.3.9 (issue #50): the same jingle live again within its length is one jingle."""
+    return same_name and since_start >= 0.0 and since_start < max(length_ms, 0) / 1000.0 + 0.5
+
+
 def kind_name(kind: int) -> str:
     return {KIND_NEWS: "news", KIND_ADS: "jingle", KIND_DJ: "DJ talk"}.get(kind, "other")
 

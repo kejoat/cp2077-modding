@@ -9,6 +9,10 @@ Issue #65 (owner request). Compile-checked (redscript 0.5.32 and 1.0.5) and unit
 - **New setting "Tap turns the radio on/off"** (Radio key, **on**): tap = radio on or off, double tap = next song.
   Off gives the 0.3.6 layout (tap = next song, double tap = radio on or off). Next song with the radio off turns it on,
   whichever gesture runs it; hold still opens the menu. **The default changes:** a tap now switches the radio on or off.
+- **One jingle counts once (#50).** In a 30-minute test on Pacific Dreams (no skips) the station played 4 jingles
+  and one news segment on its own; one jingle was reported "not live" for a moment 3.6 s in and was counted
+  twice. The same jingle live again within its length now continues the first one (log line and "between songs"
+  count).
 
 ## 0.3.8 (unreleased)
 
