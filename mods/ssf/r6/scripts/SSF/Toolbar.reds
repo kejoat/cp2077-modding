@@ -349,6 +349,10 @@ public class SSFPlacement {
   public let fitRow: wref<inkCompoundWidget>;
   public let fitButtons: wref<inkCompoundWidget>;
   public let fitScale: wref<inkWidget>;
+  // Append mode (backpack, 0.4.15, issue #77): the game's button grid. The
+  // toolbar's gaps then equal the gap between the game's buttons, measured on
+  // the count poll.
+  public let gridRow: wref<inkCompoundWidget>;
 
   // At most this many pushed or shrunk widgets per toolbar.
   public static func MaxWidgets() -> Int32 = 8;
@@ -453,6 +457,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_fitShift: Float;
   private let m_fitHeight: Float;
   private let m_fitDy: Float;
+  // 0.4.15 (issue #77): the gap between the toolbar's fields (Gap() unless the
+  // placement has a game button grid to take it from) and that grid
+  private let m_gap: Float;
+  private let m_edgeGrid: wref<inkCompoundWidget>;
 
   public static func Create(pane: ref<SSFPane>, owner: ref<inkGameController>, preferred: Bool) -> ref<SSFToolbar> {
     let self: ref<SSFToolbar> = new SSFToolbar();
@@ -469,6 +477,30 @@ public class SSFToolbar extends inkCustomController {
 
   // The equal gap between Search, Sort, Filters and the count.
   public static func Gap() -> Float = 24.0;
+  // 0.4.15 (issue #77): the backpack's filter buttons are 140 wide with the
+  // grid's child padding of 8 between them (backpack.inkwidget, `grid`).
+  public static func IconButtonWidth() -> Float = 140.0;
+  public static func IconGap() -> Float = 8.0;
+
+  // The gap between two neighbouring game buttons from the distance of their
+  // left edges (layout units); IconGap() when it looks wrong.
+  public static func IconGapOf(pitch: Float) -> Float {
+    let g: Float = pitch - SSFToolbar.IconButtonWidth();
+    return (g >= 0.0 && g <= 40.0) ? g : SSFToolbar.IconGap();
+  }
+
+  // The new left margin of the toolbar so that its box starts `gap` after the
+  // last game button: distance = last button's left edge to the box's left
+  // edge (layout units, measured, so it includes the margin). The old margin
+  // when the error is under a unit or the measure looks wrong.
+  public static func EdgeMargin(current: Float, distance: Float, gap: Float) -> Float {
+    let now: Float = distance - SSFToolbar.IconButtonWidth();
+    let err: Float = gap - now;
+    if now < -150.0 || now > 400.0 || AbsF(err) < 1.0 {
+      return current;
+    }
+    return MinF(200.0, MaxF(0.0, current + err));
+  }
   public static func FilterWidth() -> Float = 260.0;
   public static func OwnSortWidth() -> Float = 380.0;
   public static func CountWidth() -> Float = 180.0;
@@ -557,6 +589,7 @@ public class SSFToolbar extends inkCustomController {
 
   protected cb func OnCreate() {
     let s: ref<SSFSettings> = SSFService.Get().GetSettings();
+    this.m_gap = SSFToolbar.Gap();
     let panel: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     panel.SetName(n"ssf_toolbar");
     panel.SetFitToContent(true);
@@ -574,12 +607,12 @@ public class SSFToolbar extends inkCustomController {
 
     if this.m_pane.OwnSort() {
       this.m_ownSort = this.MakeSortButton(panel);
-      this.m_ownSort.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+      this.m_ownSort.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     }
 
     if this.m_showFilters {
       this.m_filterButton = this.MakeFilterButton(panel);
-      this.m_filterButton.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+      this.m_filterButton.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     }
 
     let count: ref<inkText> = new inkText();
@@ -593,7 +626,7 @@ public class SSFToolbar extends inkCustomController {
     count.SetSize(Vector2(SSFToolbar.CountWidth(), 48.0));
     count.SetHAlign(inkEHorizontalAlign.Left);
     count.SetVAlign(inkEVerticalAlign.Center);
-    count.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+    count.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     count.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
     count.BindProperty(n"tintColor", n"MainColors.Red");
     count.SetVisible(s.showCount);
@@ -735,7 +768,7 @@ public class SSFToolbar extends inkCustomController {
     this.m_sortVAlign = button.GetVAlign();
     this.m_sortVisible = button.IsVisible();
     button.Reparent(panel, 1);
-    button.SetMargin(inkMargin(SSFToolbar.Gap(), 0.0, 0.0, 0.0));
+    button.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     button.SetHAlign(inkEHorizontalAlign.Left);
     button.SetVAlign(inkEVerticalAlign.Center);
     button.SetVisible(true);
@@ -770,15 +803,15 @@ public class SSFToolbar extends inkCustomController {
     if maxWidth <= 0.0 || !IsDefined(this.m_input) {
       return;
     }
-    let others: Float = SSFToolbar.CountReserve() + SSFToolbar.Gap();
+    let others: Float = SSFToolbar.CountReserve() + this.m_gap;
     if IsDefined(this.m_sort) {
-      others += this.m_sort.GetWidth() + SSFToolbar.Gap();
+      others += this.m_sort.GetWidth() + this.m_gap;
     }
     if IsDefined(this.m_ownSort) {
-      others += SSFToolbar.OwnSortWidth() + SSFToolbar.Gap();
+      others += SSFToolbar.OwnSortWidth() + this.m_gap;
     }
     if this.m_showFilters {
-      others += SSFToolbar.FilterWidth() + SSFToolbar.Gap();
+      others += SSFToolbar.FilterWidth() + this.m_gap;
     }
     let wanted: Float = Cast<Float>(SSFService.Get().GetSettings().boxWidth);
     let room: Float = MaxF(SSFToolbar.MinBoxWidth(), maxWidth - others);
@@ -803,6 +836,10 @@ public class SSFToolbar extends inkCustomController {
     switch place.mode {
       case SSFPlace.Append:
         panel.SetMargin(inkMargin(SSFToolbar.Gap(), place.topMargin, 0.0, 0.0));
+        if IsDefined(place.gridRow) {
+          this.m_edgeGrid = place.gridRow;
+          this.SetFieldGap(SSFToolbar.IconGap());
+        }
         break;
       case SSFPlace.Insert:
         panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, place.bottomMargin));
@@ -1289,6 +1326,7 @@ public class SSFToolbar extends inkCustomController {
       }
     }
     this.RefitOverlay();
+    this.RefitEdge();
     this.ScheduleCount();
     return true;
   }
@@ -1361,6 +1399,85 @@ public class SSFToolbar extends inkCustomController {
     let panel: ref<inkHorizontalPanel> = this.m_panel;
     if IsDefined(panel) {
       panel.SetMargin(SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy));
+    }
+  }
+
+  // The gap between Search, Sort, Filters and the count.
+  private func SetFieldGap(gap: Float) {
+    this.m_gap = gap;
+    if IsDefined(this.m_ownSort) {
+      this.m_ownSort.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
+    }
+    if IsDefined(this.m_filterButton) {
+      this.m_filterButton.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
+    }
+    if IsDefined(this.m_count) {
+      this.m_count.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
+    }
+    if IsDefined(this.m_sort) {
+      this.m_sort.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
+    }
+  }
+
+  private func InverseUIScale() -> Float {
+    let owner: ref<inkGameController> = this.m_owner;
+    let player: ref<GameObject> = IsDefined(owner) ? owner.GetPlayerControlledObject() : null;
+    if !IsDefined(player) {
+      return 1.0;
+    }
+    let ui: ref<UISystem> = GameInstance.GetUISystem(player.GetGame());
+    return IsDefined(ui) ? ui.GetInverseUIScale() : 1.0;
+  }
+
+  // Edge (backpack, 0.4.15, issue #77): the gap between the game's filter
+  // buttons is the gap before the search box and between the toolbar's
+  // fields. Reads the screen positions of the last two game buttons and of
+  // the box (screen pixels x inverse UI scale = layout units, black bars
+  // cancel in the differences), so the toolbar's margin is part of what is
+  // measured; the margin changes only when the gap is off by a unit or more,
+  // so the next poll measures the result and changes nothing more.
+  private func RefitEdge() {
+    let grid: wref<inkCompoundWidget> = this.m_edgeGrid;
+    if !IsDefined(grid) || !IsDefined(this.m_input) || !IsDefined(this.m_panel) {
+      return;
+    }
+    let last: wref<inkWidget>;
+    let prev: wref<inkWidget>;
+    let i: Int32 = grid.GetNumChildren() - 1;
+    while i >= 0 && !IsDefined(prev) {
+      let w: wref<inkWidget> = grid.GetWidgetByIndex(i);
+      if IsDefined(w) && w.IsVisible() {
+        if !IsDefined(last) {
+          last = w;
+        } else {
+          prev = w;
+        }
+      }
+      i -= 1;
+    }
+    if !IsDefined(prev) {
+      return;
+    }
+    let inv: Float = this.InverseUIScale();
+    let lastPos: Vector2 = WidgetUtils.LocalToGlobal(last);
+    let prevPos: Vector2 = WidgetUtils.LocalToGlobal(prev);
+    let boxPos: Vector2 = WidgetUtils.LocalToGlobal(this.m_input.GetRootWidget());
+    let lastX: Float = lastPos.X;
+    let prevX: Float = prevPos.X;
+    let boxX: Float = boxPos.X;
+    if lastX <= prevX || boxX <= lastX {
+      return;
+    }
+    let gap: Float = SSFToolbar.IconGapOf((lastX - prevX) * inv);
+    let margin: inkMargin = this.m_panel.GetMargin();
+    let left: Float = SSFToolbar.EdgeMargin(margin.left, (boxX - lastX) * inv, gap);
+    if AbsF(gap - this.m_gap) > 0.5 {
+      this.SetFieldGap(gap);
+      this.FitWidth(this.m_maxWidth);
+    }
+    if AbsF(left - margin.left) > 0.5 {
+      SSFDebug("toolbar edge: icon gap " + FloatToString(gap) + ", left margin " + FloatToString(margin.left) + " -> " + FloatToString(left));
+      this.m_panel.SetMargin(inkMargin(left, margin.top, margin.right, margin.bottom));
     }
   }
 

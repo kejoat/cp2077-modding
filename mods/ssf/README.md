@@ -6,13 +6,13 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.14, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.15, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
 the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) and the
 0.4.11 changes (weapon type buttons and more spacing in the weapon slot chooser, hover names on the Database's
 category buttons) were tried in the game, and of 0.4.12 the Database tooltip position; the other 0.4.12 changes (the
 type buttons as tabs like the game's, their order and icon size), the 0.4.13 changes (Blade and Blunt tabs) and
-the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look) are **not yet tested in the
+the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look) and the 0.4.15 changes (backpack toolbar gaps, Database tooltip size) are **not yet tested in the
 game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 

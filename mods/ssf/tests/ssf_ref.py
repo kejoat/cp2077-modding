@@ -1736,3 +1736,24 @@ def codex_vanilla_state(hovered: bool, toggled: bool) -> str:
     if hovered:
         return "Hover"
     return "Active" if toggled else "Default"
+
+
+# ---------------------------------------------------------------- 0.4.15: backpack toolbar gaps (#77), Database tooltip scale (#73)
+ICON_GAP = 8.0
+ICON_BUTTON_W = 140.0
+CODEX_TIP_SCALE = 0.8
+
+
+def icon_gap_of(pitch: float) -> float:
+    """SSFToolbar.IconGapOf."""
+    g = pitch - ICON_BUTTON_W
+    return g if 0.0 <= g <= 40.0 else ICON_GAP
+
+
+def edge_margin(current: float, distance: float, gap: float) -> float:
+    """SSFToolbar.EdgeMargin."""
+    now = distance - ICON_BUTTON_W
+    err = gap - now
+    if now < -150.0 or now > 400.0 or abs(err) < 1.0:
+        return current
+    return min(200.0, max(0.0, current + err))

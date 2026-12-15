@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.4.15 (unreleased)
+
+Issues #77 and #73 (owner tests of 0.4.14 and 0.4.10). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested,
+**not yet seen in the game**.
+
+- **Backpack toolbar gaps (issue #77):** the search box sat almost against the last filter icon. SSF now measures the
+  screen positions of the game's last two filter buttons and of its own box on the count poll, and sets the gap before
+  the search box to the gap between the game's buttons (the filter grid's child padding, 8 layout units, buttons 140
+  wide). The gaps between Search, Sort, Filters and the count take the same value. Other screens keep their gaps.
+- **Database tooltip size (issue #73):** the tooltip is scaled to 0.8 from its top-left corner. The same item drew
+  about 14 % taller, 33 % larger text and a 27 % wider connector than in the backpack; no data difference was found
+  (same library item, root, scale and style), so 0.8 is the mean of the three measured ratios, not a found cause.
+
 ## 0.4.14 (unreleased)
 
 Issue #73 (owner test of 0.4.12). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the

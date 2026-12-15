@@ -64,7 +64,12 @@ private final func SSFSetupDropdown(pane: ref<SSFPane>) {
     parent = anchor.GetParentWidget() as inkCompoundWidget;
   }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
-  if toolbar.Attach(SSFPlacement.Make(parent, SSFPlace.Append, this.GetRootCompoundWidget())) {
+  let place: ref<SSFPlacement> = SSFPlacement.Make(parent, SSFPlace.Append, this.GetRootCompoundWidget());
+  // 0.4.15 (issue #77): the toolbar's gaps equal the gap between the game's buttons
+  if IsDefined(parent) {
+    place.gridRow = parent.GetWidgetByPathName(n"grid") as inkCompoundWidget;
+  }
+  if toolbar.Attach(place) {
     toolbar.AdoptSort(anchor);
   }
   if pane.query.IsFiltering() {

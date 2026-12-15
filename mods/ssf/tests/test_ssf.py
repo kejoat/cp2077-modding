@@ -2773,7 +2773,59 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.14"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.15"', read_script("Service.reds"))
+
+
+class ToolbarEdgeGapTests(unittest.TestCase):
+    """0.4.15, issue #77: the backpack toolbar's gaps equal the game's gap between its filter buttons."""
+
+    def test_icon_gap_of(self):
+        self.assertEqual(R.icon_gap_of(148.0), 8.0)
+        self.assertEqual(R.icon_gap_of(150.5), 10.5)
+        self.assertEqual(R.icon_gap_of(100.0), 8.0)    # looks wrong
+        self.assertEqual(R.icon_gap_of(400.0), 8.0)
+
+    def test_edge_margin_converges(self):
+        # the measured distance includes the margin: gap = distance - 140
+        margin = 24.0
+        base = -12.0   # the layout puts the box 12 units into the last button without any margin
+        for _ in range(5):
+            margin = R.edge_margin(margin, 140.0 + base + margin, 8.0)
+        self.assertEqual(140.0 + base + margin - 140.0, 8.0)
+        again = R.edge_margin(margin, 140.0 + base + margin, 8.0)
+        self.assertEqual(again, margin)                # stable, no write
+        self.assertEqual(R.edge_margin(24.0, 2000.0, 8.0), 24.0)   # garbage measure
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("public static func IconGap() -> Float = %.1f;" % R.ICON_GAP, tb)
+        self.assertIn("public static func IconButtonWidth() -> Float = %.1f;" % R.ICON_BUTTON_W, tb)
+        edge = tb[tb.index("private func RefitEdge()"):]
+        edge = edge[:edge.index("\n  }\n")]
+        for needle in ("WidgetUtils.LocalToGlobal(last)", "WidgetUtils.LocalToGlobal(prev)",
+                       "SSFToolbar.IconGapOf((lastX - prevX) * inv)", "SSFToolbar.EdgeMargin(margin.left"):
+            self.assertIn(needle, edge)
+        self.assertNotIn("SetValue(", edge)
+        poll = tb[tb.index("protected cb func OnCountDone("):]
+        poll = poll[:poll.index("\n  }\n")]
+        self.assertIn("this.RefitEdge();", poll)
+        bp = read_script("Backpack.reds")
+        self.assertIn('place.gridRow = parent.GetWidgetByPathName(n"grid") as inkCompoundWidget;', bp)
+        self.assertEqual(tb.count("SSFToolbar.Gap(), 0.0, 0.0, 0.0"), 0)   # fields use the toolbar's own gap
+
+
+class CodexTipScaleTests(unittest.TestCase):
+    """0.4.15, issue #73: the Database tooltip is scaled to the backpack's size."""
+
+    def test_scale_is_mean_of_ratios(self):
+        ratios = (94.0 / 107.0, 30.0 / 40.0, 22.0 / 28.0)
+        self.assertAlmostEqual(sum(ratios) / 3.0, R.CODEX_TIP_SCALE, delta=0.01)
+
+    def test_script(self):
+        j = read_script("Journal.reds")
+        self.assertIn("public static func Scale() -> Float = %.1f;" % R.CODEX_TIP_SCALE, j)
+        self.assertIn("widget.SetRenderTransformPivot(Vector2(0.0, 0.0));", j)
+        self.assertIn("widget.SetScale(Vector2(SSFCodexTips.Scale(), SSFCodexTips.Scale()));", j)
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

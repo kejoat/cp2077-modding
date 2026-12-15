@@ -382,6 +382,15 @@ public abstract class SSFCodexTips {
   // about 1), while the backpack's touches it.
   public static func Gap() -> Float = 2.0;
 
+  // 0.4.15 (issue #73, owner test of 0.4.14): the same item drew bigger here
+  // than in the backpack (box height 94 -> 107, text cap 30 -> 40, connector
+  // 22 -> 28 px). The data is identical (same library item, same 3840 x 2160
+  // root, scale 1, same menu style; the manager adds no scale that could be
+  // found), so the cause is unknown; this factor is the mean of the three
+  // measured ratios (0.88, 0.75, 0.79), applied from the top-left corner so
+  // the connector stays on the button. **[derived, not a found cause]**
+  public static func Scale() -> Float = 0.8;
+
   // The tooltip's top-left in the menu root's layout units (0.4.12, issue
   // #73): LocalToGlobal gives screen pixels; the difference of the button's
   // and the root's positions cancels black bars (ultrawide), and the UI's
@@ -553,6 +562,8 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
   widget.SetVAlign(inkEVerticalAlign.Top);
   widget.SetFitToContent(true);
   widget.SetInteractive(false);
+  widget.SetRenderTransformPivot(Vector2(0.0, 0.0));
+  widget.SetScale(Vector2(SSFCodexTips.Scale(), SSFCodexTips.Scale()));
   tip.Hide();
   this.ssf_tip = tip;
   // still hovered: show it now
