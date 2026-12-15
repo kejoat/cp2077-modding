@@ -2,7 +2,7 @@
 
 # Diagnostics
 
-A debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
+A developer and testing helper (not a gameplay mod): a debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
 the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing. Test helpers (cheats, give-item helpers) live in this mod, not
 in the gameplay mods.

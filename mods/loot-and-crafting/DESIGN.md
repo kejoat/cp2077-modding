@@ -334,7 +334,7 @@ r6/scripts/LootAndCrafting/
   SpareMods.reds  F9
   Compat.reds     Smarter Scrapper detection
 r6/tweaks/LootAndCrafting/  loot.yaml (F1), prices.yaml (F2 modifier records with default values)
-r6/input/LootAndCrafting.xml  optional Input Loader action for a non-default F8 key
+r6/input/LootAndCrafting.xml  optional Input Loader action for a non-default unequip key
 ```
 
 All hooks are `@wrapMethod`. TweakXL- and Mod-Settings-dependent code sits behind `@if(ModuleExists(...))`, so the

@@ -44,8 +44,9 @@ Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
 | TweakXL | 1.13 (optional) | Only for the optional petting buff (`r6/tweaks/ApartmentCompanions/petting.yaml`). Without it the buff is skipped |
+| BreachSolverNative | 0.2.3 | **Optional.** The native plugin of this repository's [breach-solver](../breach-solver/) mod; only writes the debug log file |
 
-Cyber Engine Tweaks and Codeware are not needed. Game version tested on: none yet (built for 2.51).
+Cyber Engine Tweaks and Codeware are not needed. Game version: built for 2.51 (with or without Phantom Liberty); not yet tested in the game.
 
 ## Install
 

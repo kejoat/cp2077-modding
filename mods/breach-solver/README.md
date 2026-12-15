@@ -6,7 +6,7 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
-Status: **0.2.11, unreleased** (0.2.11: Mod Settings category order). Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
+Status: **0.2.11, unreleased** (0.2.11: Mod Settings category order; native plugin **0.2.7**). Highlight mode and auto-solve (H, all picks confirmed) were tested in the game (2.51).
 0.2.8 restyled the overlay (angular frames, solid arrows) and added a pick sound; 0.2.9 draws the overlay from the
 mod's own images (`breach-solver-ui.archive`), which did not load in the game; 0.2.10 fixes the image texture, the
 classic frames and the last auto-solve pick. 0.2.10 is compile-checked, not yet seen in a breach.
@@ -38,7 +38,7 @@ classic frames and the last auto-solve pick. 0.2.10 is compile-checked, not yet 
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 | **Optional.** Needed for auto-solve; also writes the debug log file; 0.2.5+ also fixes the tag marker limit (see CPTagMarkers). Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
+| BreachSolverNative (this mod's own RED4ext plugin) | 0.2.3 (0.2.7 current) | **Optional.** Needed for auto-solve; also writes the debug log file; 0.2.5+ also fixes the tag marker limit (see CPTagMarkers). Needs RED4ext 1.31.0+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 | Codeware | 1.22 | **Optional.** Only lets the overlay check at once whether its image archive is installed (and tell "not installed" from "not loaded" in the log) |
 
@@ -46,6 +46,12 @@ ArchiveXL and Cyber Engine Tweaks are not needed (ArchiveXL only as a requiremen
 images (`archive/pc/mod/breach-solver-ui.archive`) use their own resource paths, which the game loads from
 `archive/pc/mod/` by itself. Without that archive the mod draws the same frames from rectangles (the "classic
 frames") and logs it.
+
+**Shared plugin.** BreachSolverNative is also the optional native plugin of the other mods in this repository: it
+writes their debug log files (`CPModLog`), and adds the tag marker fix for better-hacking (`CPTagMarkers`, 0.2.5+),
+and the radio track position, seek and station state for choombox (`CPRadio` 0.2.4+, `CPRadioStations` 0.2.7). Each of
+those mods works without it, with fewer features, and states which plugin version it needs. Install it once from this
+mod's files; see "Install" step 3.
 
 Disable other breach solvers and breach overlays while using this mod (for example Daemon - Skip Breach Protocol,
 Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make this mod pointless.

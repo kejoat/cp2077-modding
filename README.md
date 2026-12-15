@@ -1,5 +1,7 @@
 # cp2077-modding
 
+<!-- header image: docs/images/header.png, see #76 -->
+
 <p align="center"><img src="docs/images/banner.svg" alt="cp2077-modding banner: project title on the left, a neon night city skyline in the rain on the right" width="900"></p>
 
 <p align="center">
@@ -12,25 +14,83 @@
 Mods and tooling for **Cyberpunk 2077** (PC), built with the community modding frameworks (redscript, Cyber Engine
 Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
-> Status: in testing. All mods run on game version 2.51 (with Phantom Liberty) and are tested in the game step by step.
-> There are no releases yet; until then, install from source with `scripts/deploy-mod.ps1`.
+> Status: in testing. The mods are built for and run on game version **2.51 (with Phantom Liberty)** and are tested in
+> the game step by step; each mod's README says what is tested and what is not. There are no releases yet; until then,
+> install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
 
 ## Mods
 
-| Mod | What it does | Status |
+| Mod | Version | What it does |
 |---|---|---|
-| [breach-solver](mods/breach-solver/) | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (native RED4ext plugin; switch in Mod Settings) | 0.2.7: highlight, arrows and auto-solve tested in game; faster default step and stronger pick effects in testing |
-| [better-hacking](mods/better-hacking/) | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking | 0.3.3: ping tagging and suspicion-mode trace decay tested in game; rest in testing |
-| [choombox](mods/choombox/) | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, skip key, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) | 0.3.2: menu in the car, track switching and seek bar tested in game; volume drag and menu toggles in testing |
-| [apartment-companions](mods/apartment-companions/) | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day | 0.2.3, in testing |
-| [cyberpsycho](mods/cyberpsycho/) | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers | 0.1.8: slot counts, slot repair and the compact layout tested in game; quickslots, faceplate slot and screen-effect modes in testing |
-| [diagnostics](mods/diagnostics/) | Debug input trace: movement input, menu and popup states, locomotion states, status effects, time dilation, stamina and Mod Settings broadcasts to a log, plus a mark key that repeats the last seconds | 0.1.1, in testing |
-| [lifepath-rewards](mods/lifepath-rewards/) | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment | 0.1.2 built, not yet tested in game |
-| [loot-and-crafting](mods/loot-and-crafting/) | Crafting-first progression: loot drops recipes, weapon mods and quickhacks are crafted up tier by tier, crafted Legendary weapons upgrade to Tier 5++, looted weapons capped at Epic, eddy fees; plus no broken loot, sell value by quality, auto-disassemble, recipe cleanup, duplicate-item fixes | 0.4.6: mod and quickhack chains, recipe filter and the Tier 5+ upgrade tested in game; rest in testing |
-| [netwatch-bypass](mods/netwatch-bypass/) | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity | 0.2.5: damage scaling and Immortal mode tested in game; rest in testing |
-| [ssf](mods/ssf/) | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors, stash, item chooser, wardrobe, cyberware chooser and messages, plus search in crafting/upgrades, quests, database, shards and the call-vehicle list | 0.4.3: backpack tested in game; other screens in testing |
+| [apartment-companions](mods/apartment-companions/) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
+| [better-hacking](mods/better-hacking/) | 0.3.5 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
+| [breach-solver](mods/breach-solver/) | 0.2.11 (native plugin 0.2.7) | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (native RED4ext plugin; switch in Mod Settings). The plugin is also shared with other mods (see below) |
+| [choombox](mods/choombox/) | 0.3.13 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
+| [cyberpsycho](mods/cyberpsycho/) | 0.2.10 | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers |
+| [diagnostics](mods/diagnostics/) | 0.1.4 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |
+| [lifepath-rewards](mods/lifepath-rewards/) | 0.1.2 | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment |
+| [loot-and-crafting](mods/loot-and-crafting/) | 0.4.12 | Crafting-first progression: loot drops recipes, weapon mods and quickhacks are crafted up tier by tier, crafted Legendary weapons upgrade to Tier 5++, looted weapons capped at Epic, eddy fees; plus no broken loot, sell value by quality, auto-disassemble, recipe cleanup, duplicate-item fixes |
+| [netwatch-bypass](mods/netwatch-bypass/) | 0.2.6 | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity |
+| [ssf](mods/ssf/) | 0.4.14 | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors, stash, item chooser, wardrobe, cyberware chooser and messages, plus search in crafting/upgrades, quests, database and shards |
 
-Each mod folder has its own README with requirements and install steps.
+Every mod is configured in the game through **Mod Settings** (Mods in the main or pause menu); none uses a Cyber Engine
+Tweaks overlay. All versions above are unreleased development versions. The per-mod README has the features, settings,
+test status and the full requirement table; the CHANGELOG lists every version.
+
+## Requirements
+
+Tested game version: **Cyberpunk 2077 2.51 with Phantom Liberty** (GOG/Steam PC build; the native plugin's auto-solve
+and radio features work only on this exact build, everything else is redscript and follows the 2.51 scripts).
+
+Install the frameworks from their official sources (GitHub releases or Nexus). Minimum versions as stated in the mod
+READMEs (the versions listed in brackets are known to work together on 2.51):
+
+| Framework | Minimum | Known to work | Needed by |
+|---|---|---|---|
+| RED4ext | 1.31.1 (2.51 build) | 1.32.0 | everything below that is a RED4ext plugin; all mods that use Mod Settings |
+| redscript | 0.5.32 | 0.5.32 | **all mods.** Codeware and Mod Settings still need 0.5.32; the mods also compile with 1.0.5, but 1.0.x makes the game drop those frameworks' scripts |
+| ArchiveXL | 1.28.0 | 1.29.1 | Mod Settings (and Codeware-based mods) |
+| Mod Settings | 0.2.38 | 0.2.39 | settings page of every mod (optional for most: defaults apply without it; required for diagnostics) |
+| Codeware | 1.21.6 | 1.22.1 | **required** by choombox and ssf; optional for breach-solver and better-hacking (log file) |
+| TweakXL | 1.12.2 (1.13.0 on 2.51) | 1.13.0 | **required** by cyberpsycho, loot-and-crafting, netwatch-bypass; optional for apartment-companions and better-hacking |
+| Input Loader | 0.2.6 | 0.2.7 | optional hotkeys: breach-solver, cyberpsycho, diagnostics, loot-and-crafting, netwatch-bypass, ssf |
+| BreachSolverNative | see below | 0.2.7 | optional native plugin of breach-solver |
+| Cyberware-EX | 1.7.2 | | optional, cyberpsycho slot sliders |
+
+Per mod:
+
+| Mod | Required | Optional |
+|---|---|---|
+| apartment-companions | RED4ext, redscript, Mod Settings | TweakXL (petting buff), BreachSolverNative (log file) |
+| better-hacking | redscript | Mod Settings, TweakXL (vending machine breach), BreachSolverNative 0.2.5 (tag marker limit, log file) |
+| breach-solver | redscript | Mod Settings; BreachSolverNative 0.2.3 + RED4ext + Input Loader (auto-solve), Codeware |
+| choombox | RED4ext, redscript, Codeware, Mod Settings | BreachSolverNative 0.2.4 (track bar), 0.2.7 (news and DJ talk on NEXT) |
+| cyberpsycho | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, Cyberware-EX |
+| diagnostics | RED4ext, redscript, Mod Settings | Input Loader (mark key), BreachSolverNative (log file) |
+| lifepath-rewards | redscript | Mod Settings |
+| loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, Input Loader |
+| netwatch-bypass | RED4ext, redscript, TweakXL | Mod Settings, Input Loader |
+| ssf | RED4ext, redscript, Codeware, Mod Settings | Input Loader |
+
+**Shared native plugin.** `BreachSolverNative` is a RED4ext plugin built from
+[`mods/breach-solver/native`](mods/breach-solver/native/) (the repository has no DLL; build it with `build.ps1` there or
+use a release zip, and install it to `red4ext/plugins/BreachSolverNative/`). Besides auto-solve it provides: log files
+for all mods of this repository, the tag marker fix (better-hacking) and the radio track position, seek and queued
+news/DJ talk (choombox). Install it once; every mod works without it, with fewer features. Other mods that need it say
+so in their README. A game patch needs an updated plugin: on an unsupported build it disables itself and the scripts
+fall back.
+
+## Install and uninstall
+
+1. Install the required frameworks from the table above, then check the redscript log after the first start.
+2. Install a mod: copy its game-layout folders (`r6/`, `archive/`, `red4ext/`, `bin/`) from `mods/<mod>/` into the game
+   folder, with `scripts/deploy-mod.ps1 <name> -GameDir <game folder>` (or the `CP2077_GAME_DIR` environment
+   variable; `-Remove` uninstalls it again), or build a release zip with `scripts/package-mod.ps1` and use "install from file" in Vortex.
+3. Start the game and open the mod's page under Mods in the main or pause menu.
+
+To uninstall, delete the mod's folders listed in its README (typically `r6/scripts/<Mod>/`, `r6/tweaks/<Mod>/`,
+`r6/input/<mod>.xml`). Settings stay in Mod Settings' own file. Most mods write nothing into saves; each README lists
+what stays in a save and what happens to it.
 
 ## Scripts
 
