@@ -91,6 +91,12 @@ public class SSFSettings {
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Journal: search quest descriptions")
+  @runtimeProperty("ModSettings.description", "The quest search also matches each quest's description (the long text on the right). Read once per quest when you first search in the opened journal.")
+  public let searchQuestDescriptions: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Database")
   @runtimeProperty("ModSettings.description", "Search box in the database (codex). While searching, every matching entry is shown with its group expanded.")
   public let codexEnabled: Bool = true;

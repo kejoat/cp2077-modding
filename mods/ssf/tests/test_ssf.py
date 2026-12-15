@@ -1258,7 +1258,7 @@ class ToolbarStableTests(unittest.TestCase):
         check = tb[tb.index("protected cb func OnFocusCheck("):]
         check = check[:check.index("\n  }\n")]
         # 0.4.6 (issue #42): the window closes only after the key's release (or the cap), not when the focus is in
-        self.assertIn("SSFFocusWindow.Done(this.m_focusKeyReleased, this.m_focusAfterRelease, this.m_focusTicks)", check)
+        self.assertIn("SSFFocusWindow.Done(this.m_focusKeyReleased, this.m_focusAfterRelease, this.m_focusTicks, focused)", check)
         self.assertNotIn("this.m_input.IsFocused() {\n      this.m_focusPending = false;", check)
 
     def test_quest_toolbar_clears_the_tab_hints(self):
@@ -1350,6 +1350,49 @@ class QuestSearchTests(unittest.TestCase):
         self.assertIn("SSFTextRows.Quest(data, pane)", read_script("Journal.reds"))
 
 
+def quest_search_text_048(title: str, current_objective: str, descriptions: tuple[str, ...] = (),
+                          with_quest_description: bool = False) -> str:
+    """Model of SSFTextRows.Quest with the 0.4.8 quest description option (issue #63): each description
+    text once, as the details panel shows it."""
+    text = title + "\n" + current_objective
+    if with_quest_description:
+        seen = []
+        for t in descriptions[:64]:
+            if t and t not in seen:
+                seen.append(t)
+                text += "\n" + t[:2000]
+    return text.lower()
+
+
+class QuestDescriptionSearchTests(unittest.TestCase):
+    """0.4.8, issue #63: an option to also search the quest's description (the long text on the right)."""
+
+    def test_option(self):
+        q = R.Query()
+        q.set_text("arasaka")
+        descs = ("Takemura wants to get to Arasaka.", "Takemura wants to get to Arasaka.", "Hanako is the key.")
+        self.assertFalse(q.match_text(quest_search_text_048("Search and Destroy", "Meet Takemura", descs, False)))
+        self.assertTrue(q.match_text(quest_search_text_048("Search and Destroy", "Meet Takemura", descs, True)))
+        text = quest_search_text_048("Search and Destroy", "Meet Takemura", descs, True)
+        self.assertEqual(text.count("arasaka"), 1)  # each text once
+
+    def test_script(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let searchQuestDescriptions: Bool = false;", settings)
+        tr = read_script("TextRows.reds")
+        body = tr[tr.index("public static func Quest("):tr.index("// Database entry or shard")]
+        self.assertIn("if IsDefined(pane) && pane.searchQuestDescriptions {", body)
+        desc = tr[tr.index("private static func QuestDescription("):]
+        desc = desc[:desc.index("\n  }\n")]
+        self.assertIn("QuestLogUtils.GetDescriptions(data.m_journalManager, data.m_questData)", desc)
+        self.assertIn("!ArrayContains(seen, text)", desc)
+        self.assertIn("Min(ArraySize(entries), SSFTextRows.MaxQuestEntries())", desc)
+        pane = read_script("Pane.reds")
+        self.assertIn("p.searchQuestDescriptions = svc.GetSettings().searchQuestDescriptions;", pane)
+        with open(os.path.join(MOD, "README.md"), encoding="utf-8") as f:
+            self.assertIn("Journal: search quest descriptions", f.read())
+
+
 class NestedListAndFocusTests(unittest.TestCase):
     def test_search_change_resets_the_nested_list(self):
         pane = read_script("Pane.reds")
@@ -1369,7 +1412,7 @@ class NestedListAndFocusTests(unittest.TestCase):
         focus = tb[tb.index("public func Focus()"):tb.index("public func EndTyping()")]
         self.assertIn("this.m_input.RequestSetFocus();", focus)
         self.assertIn("this.StartTimer(this.m_focusTimer", focus)
-        self.assertIn("if !this.m_input.IsFocused() {\n      this.m_input.RequestSetFocus();", focus)
+        self.assertIn("let focused: Bool = this.m_input.IsFocused();\n    if !focused {\n      this.m_input.RequestSetFocus();", focus)
         self.assertIn("this.StopTimer(this.m_focusProxy, n\"OnFocusCheck\");", tb[tb.index("public func Detach("):])
 
 
@@ -1425,6 +1468,63 @@ class FocusKeyWindowTests(unittest.TestCase):
         self.assertFalse(w.pending)
         self.assertLessEqual(R.FOCUS_MAX_TICKS * R.FOCUS_TICK, 2.1)
 
+    def test_long_press_without_focus_keeps_the_window(self):
+        # 0.4.8 (issue #42): the owner held Ctrl+F about 2.5 s; the 2 s cap must not let the late release
+        # land on the hovered item while the box has no focus
+        w = R.FocusWindow()
+        w.press()
+        for _ in range(R.FOCUS_MAX_TICKS + 5):
+            w.focused = False  # something keeps taking the focus away
+            w.tick()
+        self.assertTrue(w.pending)
+        for _ in range(R.FOCUS_HARD_TICKS):
+            w.focused = False
+            w.tick()
+        self.assertFalse(w.pending)
+        self.assertLessEqual(R.FOCUS_HARD_TICKS * R.FOCUS_TICK, 5.1)
+        self.assertTrue(R.focus_window_done(False, 0, R.FOCUS_HARD_TICKS, False))
+        self.assertFalse(R.focus_window_done(False, 0, R.FOCUS_MAX_TICKS, False))
+        self.assertTrue(R.focus_window_done(False, 0, R.FOCUS_MAX_TICKS, True))
+        self.assertTrue(R.focus_window_done(True, R.FOCUS_AFTER_RELEASE, 3, False))
+
+    def test_ctrl_state_is_cleared_only_by_the_ctrl_release(self):
+        # 0.4.8 (issue #42): 0.4.6 set the state from every raw key event's flag, so a false flag on the F
+        # press cleared a held Ctrl and Ctrl+F used the hovered item
+        c = False
+        c = R.ctrl_next(c, True, True, False, False)       # Ctrl press (raw or SSFModifier)
+        self.assertTrue(c)
+        c = R.ctrl_next(c, False, True, False, False)      # F press, flag says "not held"
+        self.assertTrue(c)
+        c = R.ctrl_next(c, False, False, True, False)      # F release
+        self.assertTrue(c)
+        c = R.ctrl_next(c, True, False, True, True)        # Ctrl release (flag may still be set)
+        self.assertFalse(c)
+        c = R.ctrl_next(c, False, True, False, True)       # any key event with the flag set
+        self.assertTrue(c)
+        self.assertFalse(R.ctrl_next(True, True, False, False, False) is False)  # Ctrl repeat keeps it
+        # the focus key's own event flag also arms it (SSFService.FocusArmed)
+        self.assertTrue(R.focus_armed(True, False or True))
+
+    def test_ctrl_sources_in_script(self):
+        types = read_script("Types.reds")
+        body = types[types.index("public abstract class SSFCtrlTrack"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("return current || flag;", body)
+        tb = read_script("Toolbar.reds")
+        svc = read_script("Service.reds")
+        self.assertNotIn("svc.SetCtrl(evt.IsControlDown())", tb)
+        self.assertNotIn("SetCtrl(", tb)
+        self.assertIn("SSFCtrlTrack.Next(this.m_ctrlDown, isCtrlKey, pressed, released, flag)", svc)
+        self.assertIn('return IsDefined(evt) && evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown());', svc)
+        self.assertIn("eventCtrl || this.m_ctrlDown", svc)
+        press = tb[tb.index("protected cb func OnGlobalPress("):]
+        press = press[:press.index("\n  }\n")]
+        self.assertIn("let ctrl: Bool = evt.IsControlDown();", press)
+        self.assertIn('this.OnFocusKeyPressed("menu", ctrl);', press)
+        # trace lines for the next test
+        self.assertIn("public func TraceFocusKey(line: String)", svc)
+        self.assertIn("svc.NoteRawKey(key, act);", tb)
+
     def test_second_press_while_open_does_not_restart(self):
         # raw key event and the menu's press callback both see the same press
         w = R.FocusWindow()
@@ -1443,7 +1543,8 @@ class FocusKeyWindowTests(unittest.TestCase):
         self.assertIn("public static func Tick() -> Float = %s;" % R.FOCUS_TICK, body)
         self.assertIn("public static func AfterRelease() -> Int32 = %d;" % R.FOCUS_AFTER_RELEASE, body)
         self.assertIn("public static func MaxTicks() -> Int32 = %d;" % R.FOCUS_MAX_TICKS, body)
-        self.assertIn("return (released && afterRelease >= SSFFocusWindow.AfterRelease()) || ticks >= SSFFocusWindow.MaxTicks();", body)
+        self.assertIn("public static func HardTicks() -> Int32 = %d;" % R.FOCUS_HARD_TICKS, body)
+        self.assertIn("return ticks >= SSFFocusWindow.HardTicks() || (focused && ticks >= SSFFocusWindow.MaxTicks());", body)
         self.assertIn("return !needsCtrl || ctrlDown;", body)
 
     def test_toolbar_and_guard(self):
@@ -1456,18 +1557,140 @@ class FocusKeyWindowTests(unittest.TestCase):
         self.assertIn('cs.UnregisterCallback(n"Input/Key", this, n"OnRawKey");', detach)
         raw = tb[tb.index("protected cb func OnRawKey("):]
         raw = raw[:raw.index("\n  }\n")]
-        self.assertIn("this.OnFocusKeyReleased();", raw)
-        self.assertIn("this.Focus();", raw)
-        self.assertIn("!this.m_focusPending", raw)
+        self.assertIn('this.OnFocusKeyReleased("raw", evt.IsControlDown());', raw)
+        self.assertIn('this.OnFocusKeyPressed("raw", evt.IsControlDown());', raw)
+        fp = tb[tb.index("private func OnFocusKeyPressed("):]
+        fp = fp[:fp.index("\n  }\n")]
+        self.assertIn("this.m_focusPending", fp)
+        self.assertIn("this.Focus();", fp)
         rel = tb[tb.index("protected cb func OnGlobalRelease("):]
-        self.assertIn("this.OnFocusKeyReleased();", rel[:rel.index("\n  }\n")])
+        self.assertIn('this.OnFocusKeyReleased("menu", evt.IsControlDown());', rel[:rel.index("\n  }\n")])
         # the focus key never reaches an item or a menu key handler
         item = svc[svc.index("public func SwallowItemAction("):]
         item = item[:item.index("\n  }\n")]
         self.assertLess(item.index('action.IsAction(n"SSFFocusSearch")'), item.index("this.CapturingToolbar()"))
         ptr = svc[svc.index("public func SwallowPointer("):]
         ptr = ptr[:ptr.index("\n  }\n")]
-        self.assertLess(ptr.index("this.IsFocusKey(evt)"), ptr.index("this.CapturingToolbar()"))
+        self.assertLess(ptr.index("this.FocusArmed(evt.IsControlDown())"), ptr.index("this.CapturingToolbar()"))
+
+
+class TypingOffsetTests(unittest.TestCase):
+    """0.4.8, issue #62: the cursor sometimes jumped back while typing fast."""
+
+    @staticmethod
+    def width(ch: str) -> float:
+        return 10.0 + (ord(ch) % 7)
+
+    def test_codeware_loses_a_measure_when_two_new_characters_come_in_one_tick(self):
+        box = R.CodewareBox(self.width)
+        box.type("a")        # not cached: measured on the next tick
+        box.type("b")        # same frame: the busy measurer drops this request
+        box.tick()
+        box.type("a")        # cached: measured at once, but from b's unknown offset
+        self.assertTrue(R.text_offsets_broken(box.offsets[1:]))
+        right = self.width("a") * 2 + self.width("b")
+        self.assertLess(box.caret_offset(), right - 5.0)   # drawn too far left: "the cursor jumps back"
+
+    def test_ssf_repairs_once_the_measurer_is_idle(self):
+        box = R.CodewareBox(self.width)
+        for ch in "ab":
+            box.type(ch)
+        box.tick()
+        box.type("a")
+        for _ in range(5):       # OnHoldTick: only while the measurer is idle
+            if not box.busy():
+                box.repair()
+            box.tick()
+        self.assertFalse(R.text_offsets_broken(box.offsets[1:]))
+        self.assertAlmostEqual(box.caret_offset(), self.width("a") * 2 + self.width("b"))
+
+    def test_slow_typing_needs_no_repair(self):
+        box = R.CodewareBox(self.width)
+        for ch in "search":
+            box.type(ch)
+            box.tick()
+            self.assertFalse(box.repair())
+        self.assertFalse(R.text_offsets_broken(box.offsets[1:]))
+
+    def test_broken(self):
+        self.assertFalse(R.text_offsets_broken([]))
+        self.assertFalse(R.text_offsets_broken([10.0, 21.0, 30.0]))
+        self.assertTrue(R.text_offsets_broken([10.0, -1.0, 30.0]))
+        self.assertTrue(R.text_offsets_broken([10.0, 9.0]))
+        self.assertTrue(R.text_offsets_broken([0.0]))
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        types = read_script("Types.reds")
+        body = types[types.index("public abstract class SSFTextOffsets"):]
+        self.assertIn("if offsets[i] <= prev {", body[:body.index("\n}\n")])
+        hold = tb[tb.index("protected cb func OnHoldTick("):]
+        hold = hold[:hold.index("\n  }\n")]
+        self.assertIn("super.OnHoldTick(anim);", hold)
+        self.assertIn("!this.SSFMeasuring()", hold)
+        repair = tb[tb.index("private func SSFRepairOffsets()"):]
+        repair = repair[:repair.index("\n  }\n")]
+        for needle in ("this.m_text.SetText(text);", "this.m_measurer.MeasureAllChars(text);", "this.m_caret.SetPosition(caret);",
+                       "Equals(text, this.m_ssfRepairedText)"):
+            self.assertIn(needle, repair)
+        self.assertNotIn("TriggerChangeCallback", repair)
+        proc = tb[tb.index("protected func ProcessInputEvent("):]
+        self.assertIn("this.m_ssfCheckOffsets = true;", proc[:proc.index("\n  }\n")])
+        # SSF itself never writes the text or the caret while typing (only Esc clears the box)
+        self.assertEqual(tb.count("this.m_input.SetText("), 1)
+        self.assertNotIn("m_input.SetCaret", tb)
+
+
+class TypeOrderTests(unittest.TestCase):
+    """0.4.8, issue #64: with the Type sort, silencers sat between the ammo boxes."""
+
+    # vanilla GetItemTypeOrder: area index * 10000 + type index * 100 (area 12 = no equipment area)
+    AMMO = (120000, 7)                 # Con_Ammo: no type index
+    HANDGUN_MUZZLE = (120000, 48)      # Prt_HandgunMuzzle: no type index (2.0 type)
+    RIFLE_MUZZLE = (120000, 63)
+    MUZZLE = (121800, 54)              # Prt_Muzzle: 18
+    PROGRAM = (121900, 60)             # Prt_Program (quickhacks): 19
+    SCOPE = (122100, 64)               # Prt_Scope: 21
+    LONG_SCOPE = (122300, 50)
+
+    def order(self, items):
+        # SSF Type ascending: type order, then the name (SSFCompare.Less)
+        return sorted(items, key=lambda it: (R.type_order(*it[1]), it[0]))
+
+    def test_vanilla_mixes_silencers_into_ammo(self):
+        items = [("handgun ammo", self.AMMO), ("rifle ammo", self.AMMO), ("pacifier silencer", self.HANDGUN_MUZZLE),
+                 ("shotgun ammo", self.AMMO)]
+        vanilla = [n for n, _ in sorted(items, key=lambda it: (it[1][0], it[0]))]
+        self.assertEqual(vanilla, ["handgun ammo", "pacifier silencer", "rifle ammo", "shotgun ammo"])
+
+    def test_every_type_is_one_block(self):
+        items = [("handgun ammo", self.AMMO), ("rifle ammo", self.AMMO), ("pacifier silencer", self.HANDGUN_MUZZLE),
+                 ("shotgun ammo", self.AMMO), ("xc-10 strix", self.RIFLE_MUZZLE), ("cetus", self.MUZZLE),
+                 ("ping", self.PROGRAM), ("kanone", self.SCOPE), ("sone", self.LONG_SCOPE), ("a-scope", self.SCOPE)]
+        names = [n for n, _ in self.order(items)]
+        self.assertEqual(names[:3], ["handgun ammo", "rifle ammo", "shotgun ammo"])
+        muzzles = {"pacifier silencer", "xc-10 strix", "cetus"}
+        idx = [names.index(m) for m in muzzles]
+        self.assertEqual(max(idx) - min(idx), 2)           # one block
+        self.assertLess(max(idx), names.index("ping"))     # next to the other muzzles' index, before the quickhacks
+        self.assertEqual(names[-3:], ["a-scope", "kanone", "sone"])
+
+    def test_known_types_keep_vanilla_order(self):
+        self.assertLess(R.type_order(*self.AMMO), R.type_order(*self.MUZZLE))
+        self.assertLess(R.type_order(*self.MUZZLE), R.type_order(*self.PROGRAM))
+        self.assertEqual(R.type_order(0, 104), 0)          # invalid stays first
+        self.assertLess(R.type_order(122804, 127), 2 ** 31)
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        row = read_script("Row.reds")
+        body = types[types.index("public abstract class SSFTypeOrder"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("return order * 128 + Max(0, Min(itemType, 127));", body)
+        for t, sib in R.TYPE_SIBLING.items():
+            self.assertIn("case %d:" % t, body)
+        self.assertIn("row.typeOrder = SSFTypeOrder.Of(item.GetItemTypeOrder(), EnumInt(item.GetItemType()));", row)
+        self.assertIn("row.typeOrder = SSFTypeOrder.Of(vanillaOrder, itemType);", row)
 
 
 class SearchBoxRoomTests(unittest.TestCase):
@@ -1567,6 +1790,89 @@ class JournalOverlayFitTests(unittest.TestCase):
         self.assertIn("SSFLayout.Span(child, holder, scale, found)", tabs)
         self.assertNotIn("child.GetWidth()", tabs)  # 0.4.4: design width of a fit-to-content hint
         self.assertIn("while i < n && i < 32 {", read_script("Journal.reds")[read_script("Journal.reds").index("public func SSFJournalTabGap("):])
+
+
+class JournalMockupLayoutTests(unittest.TestCase):
+    """0.4.8, issue #43 (owner's mockup): gap of about one type button after the [D] hint, same box width,
+    box top and height as the type buttons."""
+
+    def refit(self, holder_right, tabs_right, gap, button, polls=4):
+        """Simulates the count poll: the toolbar is right-aligned (right margin = base - shift), centred in a
+        row of row_h over the tab row; returns (box left, box width, box top, box height, polls that changed)."""
+        row_h, base_right, row_top = 80.0, 0.0, 0.0
+        bw, btop, bh = button
+        shift = height = dy = 0.0
+        fitted, width_prev, changes = False, -1.0, 0
+        box_h = 80.0  # Codeware's default
+        for _ in range(polls):
+            right_margin = base_right - shift
+            own_right = holder_right - right_margin
+            width = R.overlay_fit_width(own_right - shift, tabs_right, gap, -1.0)
+            new_shift = R.overlay_shift(bw, R.tab_gap(gap))
+            new_height = R.overlay_box_height(bh)
+            # OverlayMarginAt centres the box (the panel's height) on the row, moved down by dy
+            box_top = row_top + (row_h - box_h) * 0.5 + dy
+            new_dy = dy
+            if abs(new_height - height) <= 1.0:
+                new_dy = R.overlay_dy(dy, btop, box_top)
+            changed = (not fitted or abs(width - width_prev) > 1.0 or abs(new_shift - shift) > 1.0
+                       or abs(new_height - height) > 1.0 or abs(new_dy - dy) > 0.5)
+            if not changed:
+                continue
+            changes += 1
+            fitted, width_prev, shift, dy = True, width, new_shift, new_dy
+            if abs(new_height - height) > 1.0:
+                height = box_h = new_height
+        box_w = max(R.MIN_BOX_W, width_prev - (R.COUNT_RESERVE + 24.0))
+        own_right = holder_right - (base_right - shift)
+        toolbar_left = own_right - width_prev
+        box_top = row_top + (row_h - box_h) * 0.5 + dy
+        return toolbar_left, box_w, box_top, box_h, changes
+
+    def test_owner_log_values(self):
+        # 0.4.7 log: tabs end 926, gap 10, toolbar 846 - 1500
+        old_w = R.overlay_fit_width(1500.0, 926.0, 10.0, -1.0)
+        old_box = max(R.MIN_BOX_W, old_w - (R.COUNT_RESERVE + 24.0))
+        left, box_w, top, h, changes = self.refit(1500.0, 926.0, 10.0, (180.0, 4.0, 72.0))
+        self.assertAlmostEqual(box_w, old_box)                 # same width as now
+        self.assertAlmostEqual(left - 926.0, 180.0)            # gap after the hint = one button width
+        self.assertAlmostEqual(top, 4.0)                       # top lined up with the buttons
+        self.assertAlmostEqual(h, 72.0)                        # and the same height
+        self.assertLessEqual(changes, 3)                       # converges, then nothing changes
+
+    def test_stable_after_convergence(self):
+        _, _, _, _, few = self.refit(1500.0, 926.0, 10.0, (180.0, 4.0, 72.0), polls=4)
+        _, _, _, _, many = self.refit(1500.0, 926.0, 10.0, (180.0, 4.0, 72.0), polls=40)
+        self.assertEqual(few, many)
+
+    def test_helpers(self):
+        self.assertEqual(R.overlay_shift(0.0, 10.0), 150.0)      # not measured
+        self.assertEqual(R.overlay_shift(200.0, 10.0), 190.0)
+        self.assertEqual(R.overlay_shift(1000.0, 10.0), 150.0)   # looks wrong
+        self.assertEqual(R.overlay_shift(500.0, 10.0), 400.0)    # capped
+        self.assertEqual(R.overlay_box_height(72.0), 72.0)
+        self.assertEqual(R.overlay_box_height(10.0), 80.0)
+        self.assertEqual(R.overlay_dy(0.0, 4.0, 4.5), 0.0)       # under a pixel
+        self.assertEqual(R.overlay_dy(0.0, 4.0, 8.0), -4.0)
+        self.assertEqual(R.overlay_dy(0.0, 400.0, 0.0), 0.0)     # looks wrong
+        for h in (60.0, 74.0, 80.0):
+            for dy in (-6.0, 0.0, 5.0):
+                m = R.overlay_margin_at(80.0, 0.0, h, dy)
+                self.assertAlmostEqual(m[1] + h + m[3], 0.0)      # still uses no height in the holder
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("return inkMargin(0.0, -(rowHeight + h) * 0.5 + dy, right, (rowHeight - h) * 0.5 - dy);", tb)
+        self.assertIn("return MinF(400.0, MaxF(0.0, buttonWidth - tabGap));", tb)
+        self.assertIn("return (buttonHeight >= 40.0 && buttonHeight <= 120.0) ? buttonHeight : 80.0;", tb)
+        refit = tb[tb.index("private func RefitOverlay()"):]
+        refit = refit[:refit.index("\n  }\n")]
+        for needle in ("SSFToolbar.OverlayFitWidth(own.Y - this.m_fitShift, tabsRight, gap, -1.0)",
+                       "SSFJournalButtonBox(this.m_fitButtons, this.m_fitHolder, scale, bw, btop, bh)",
+                       "this.m_input.SSFSetHeight(height);",
+                       "SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy)"):
+            self.assertIn(needle, refit)
+        self.assertNotIn("SetTranslation", refit)  # margins only: the next poll measures the result
 
 
 class TooltipTextTests(unittest.TestCase):
@@ -1713,7 +2019,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.7"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.8"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

@@ -6,10 +6,10 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.7, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.8, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
-the game; the 0.4.6 changes (Ctrl+F over items, journal box position, tooltip text search,
-full search box after Ctrl+A) and the 0.4.7 crafting panel fix are **not yet tested in the game**. The vehicle call
+the game, 0.4.7 too; the 0.4.8 changes (Ctrl+F after an item use, journal box layout, cursor while typing fast, Type
+sort blocks, quest description search) are **not yet tested in the game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
@@ -146,6 +146,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
+| Screens | Journal: search quest descriptions | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
 | Screens | Item chooser / Wardrobe / Messages | on | SSF on this screen (0.4.0) |
 | Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
@@ -205,13 +206,14 @@ Turn on the debug log first. Then, in this order: backpack, a vendor, the stash 
 button, filters panel look), the crafting screen (both tabs), the journal, the database and the shards (type a word,
 clear it with Esc), then the cyberware screen in the inventory and at a ripperdoc, then 0.4.0: an equipment slot in
 the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit editor and the phone messages, and
-0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box.
-The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)",
-"(0.4.2)" and "(0.4.6)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box,
+and 0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
+search. The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)",
+"(0.4.2)", "(0.4.6)" and "(0.4.8)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.4.6 and 0.4.7 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
+- **0.4.8 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
   and 1.0.5, and the pure logic is unit-tested.
 - **Crafting panel after a craft (0.4.7):** the game hides the middle panel (components, craft button and bar) one
   second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
@@ -227,7 +229,8 @@ The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3
   list still opens somewhere else, please report it with your resolution and UI scale.
 - **Database / shards:** while searching, the group arrows may still show "collapsed" although the group's matches
   are listed; clicking a group header does nothing until the search is cleared.
-- **Journal:** only quest titles are searched (not the objectives).
+- **Journal:** the quest title and the objective line of the list entry are searched; "Search descriptions too" adds
+  the active objectives, "Journal: search quest descriptions" (0.4.8) the description text on the right.
 - **Cyberware:** the toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
   the button hints at every resolution is not verified (use the Layout offsets, or report it). Since 0.4.6 effect
   texts are searched with their numbers filled in (formatted by SSF like the tooltip; small differences in number
@@ -241,8 +244,15 @@ The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3
   cannot be blocked; if a key still triggers an action while you type, please report it with the debug log.
 - **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. Since 0.4.6 it also reads Ctrl and
   the focus key from Codeware's raw key event, whatever has the focus or the hover, and keeps the key's own action
-  (F = use) away from the item under the mouse from the press until shortly after the release. If the focus key does
-  nothing, click the box.
+  (F = use) away from the item under the mouse from the press until shortly after the release. Since 0.4.8 the game's
+  key event itself is asked whether Ctrl is held, and only a release of Ctrl clears SSF's own Ctrl state. If the focus
+  key does nothing, click the box, and send the debug log (it has one line per focus-key event).
+- **Default sort** is the game's own: favourites, then quality (best first), then type, then name. High-quality
+  grenades and healing items therefore come before lower-quality weapons. SSF's **Type** sort (0.4.8) keeps each item
+  type in one block (the game's type order lumps the 2.0 muzzle types together with ammo).
+- **Fast typing** (Codeware 1.22.0): a new character typed in the same frame as the previous one can lose its width
+  measure, which drew the cursor too far left. SSF re-measures the text when that happens (0.4.8); a character typed
+  in the frame of that re-measure may be dropped by Codeware.
 - **Labels** are English (vanilla sort names are localized because SSF reuses the game's keys).
 - **Newest** sorts by the game's "new item" flag (then by name); the game keeps no pickup time for items.
 - Changing "Search descriptions too" while a menu is open takes effect the next time it opens.

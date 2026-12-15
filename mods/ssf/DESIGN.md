@@ -7,8 +7,9 @@ feedback and the search part of phases 2-3 (crafting, journal quests, database, 
 cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (views 4, 7, 11) as 0.4.0, the toolbar on
 top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
 "Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
-(Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7; all
-compile-checked, 0.4.6 and 0.4.7 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+(Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7, the
+owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8; all compile-checked, 0.4.8 not yet tested in the
+game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1191,3 +1192,96 @@ Debug log on, Screens > Crafting on.
    crafted): confirms the cause is the game's timer.
 5. Craft an iconic you did not own: its recipe disappears, the frame moves to the next recipe without its panel;
    clicking it shows the panel.
+
+## Implementation notes (0.4.8, 2026-12-15)
+
+Owner's in-game test of 0.4.7 (issues #42, #43) and new reports (#62, #63, #64). Found offline in the decompiled 2.51
+scripts, the Codeware 1.22.0 scripts and the owner's SSF debug log; not reproduced in the game.
+
+### #42: Ctrl+F used the hovered item after an item use
+
+Log of the test: the first Ctrl+F was a long press (about 2.5 s): the window closed after its 2 s cap ("no release
+seen"), the release came later (Ctrl already up) and was swallowed only because the box still had the focus. Later
+presses showed the F release flagged as the focus key at the item tile while the press before it had not opened the
+window, and after the last focus nothing at all for 1.5 min: the guard saw no Ctrl on the F events. The only
+writer that clears Ctrl on a non-Ctrl key was `OnRawKey`: `svc.SetCtrl(evt.IsControlDown())` on every raw key event.
+With a "not held" flag on the raw F press (unverified whether Codeware's flag is reliable, or whether its event comes
+before or after the menu's), Ctrl was cleared just before the menu's F press, so neither the guard nor the focus
+fired and the release used the item. Which of the two holds is settled by the new trace lines.
+
+Changes (`Service.reds`, `Toolbar.reds`, `Types.reds`):
+- `SSFCtrlTrack.Next` (pure): any source sets Ctrl (raw Ctrl press, `SSFModifier` press, a key event's Ctrl flag);
+  only a release of the Ctrl key clears it. `SSFService.TrackCtrl` logs every change with its source.
+- `SSFService.FocusArmed(eventCtrl)`: the focus key counts when the event's own flag (`inkInputEvent.IsControlDown`,
+  used by vanilla on `OnPostOnPress` events, `OnGlobalPress_DEBUG`) or the tracked state says Ctrl. Used by the
+  pointer guard (`SwallowPointer`), the menu press callback and the raw key callback (`OnFocusKeyPressed`).
+- `SSFFocusWindow.Done(released, afterRelease, ticks, focused)`: without a seen release the window closes after 34
+  ticks only while the box has the focus, else after `HardTicks` 84 (about 5 s).
+- Trace (debug log): `focus key: <source> press|release, ctrl event <b> / held <b>: <decision>` from the raw and
+  menu callbacks, `focus key: hook <where> ...: blocked | blocked (capturing) | passed (not armed)` from the guards,
+  `focus key: item event <where> ...`, `ctrl down|up (<source>)`, `raw key events arrive in this menu (first: ...)`,
+  `focus key: window closed after N ticks[, no release seen][, box not focused]`. Key repeats of one line are counted.
+
+### #43: journal box layout (owner's mockup)
+
+`RefitOverlay` (count poll, 0.25 s) keeps the 0.4.6 width (measured from the toolbar's unshifted right end), then
+moves the toolbar right by `OverlayShift(buttonWidth, tabGap)` (the first visible type button's measured width minus
+the game's tab gap, 0..400, 150 unmeasured) through the right margin, sets the box height to the button height
+(`OverlayBoxHeight`, 40..120, else Codeware's 80; `SSFSearchInput.SSFSetHeight` keeps the text centred) and moves it
+down by `OverlayDy` so its top meets the buttons' top (`SSFLayout.SpanY`). Margins via `OverlayMarginAt(row, right,
+h, dy)` (top + h + bottom = 0, the list does not move). Everything is layout, so the next poll measures the result
+and changes nothing more (simulated in `JournalMockupLayoutTests`). The toolbar's right end moves right by the
+shift; whether that still clears the details panel at 21:9 / 16:9 is **unverified**.
+
+### #62: cursor jumps back while typing fast
+
+SSF writes the text only on Esc (`SetText("")`) and never the caret while typing. Cause in Codeware 1.22.0
+`TextInput` / `TextMeasurer`: `MeasureChar` of an uncached character measures on the next tick; for a single
+character `IsMeasuring()` is false (target position = target length), so `TextInput.ProcessInputEvent` accepts the
+next key, whose `QueueMeasure` is dropped while the measurer is busy. That character's offset stays -1 and
+`SetCharWidth` of later characters adds to -1, so the caret (drawn at the offset) jumps left and continues from
+there. Fix in `SSFSearchInput`: every key marks the offsets for a check; `OnHoldTick` (Codeware's own 60 Hz loop)
+checks once the measurer's hidden text is empty (idle) and, if `SSFTextOffsets.Broken`, re-sets the text in the
+`TextFlow` (offsets reset), calls `MeasureAllChars` and restores the caret (once per text). Not reported upstream
+(no in-game repro yet).
+
+### #64: Default and Type orders
+
+Vanilla `BackpackDataView.SortItemNew`: Default = favourite, quality desc, type order, name; ItemType = type order,
+favourite, name, quality. SSF's Default is vanilla's (`IsSorting()` false for id 0). Type order
+(`ItemCompareBuilder.GetItemTypeOrder`) = area index * 10000 + type index * 100 (+ inner index for `Prt_Mod`); the 2.0
+types `Prt_HandgunMuzzle`, `Prt_RifleMuzzle`, the six `Prt_*FabricEnhancer` and `Cyb_HealingAbility` have no index, so
+they share `Con_Ammo`'s order (area 12, index 0) and the name mixed them. `SSFTypeOrder.Of` maps them to their
+sibling's index and appends the item type (`order * 128 + type`). Item types still without an index are logged once.
+Open: the owner saw one scope between the ammo; all scope types have an index, so that item's type is unknown until
+the log line shows it.
+
+### #63: quest descriptions
+
+New setting `searchQuestDescriptions` (Screens, default off). `SSFTextRows.QuestDescription` reads
+`QuestLogUtils.GetDescriptions` (what the details panel shows: active, succeeded, failed), each text once, at most 64
+entries of 2000 characters, into the quest's cached search text (once per quest per menu, in the first filter pass
+of a search). The older "Search descriptions too" path (`UnpackRecursive` with the default filter) only reaches
+active entries.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 196.
+
+### In-game test plan (0.4.8)
+
+Debug log on.
+
+1. Backpack: hover food, Ctrl+F (short, then held about 3 s): box focused, nothing eaten. Use an item with F alone
+   (eaten as usual), then Ctrl+F over food again, five times: never eaten. Repeat after clicking in the grid and
+   after clicking beside it; then stash, a vendor (both panes), crafting and the item chooser. Send the log (lines
+   `focus key: ...`, `ctrl down/up ...`, `raw key events arrive ...`).
+2. "Focus key needs Ctrl" off: F alone focuses the box and uses nothing.
+3. Journal: the box starts about one type button's width after the [D] hint, same width as in 0.4.7, its top and
+   height match the type buttons, the count right of it; check it does not run into the details panel. Log:
+   `journal toolbar refit ... button ... shift ... box height ... dy`.
+4. Type fast in any search box (new letters, e.g. a word with umlauts): the cursor stays at the end. Log line
+   `search box: character offsets re-measured` when the repair ran.
+5. Backpack, SSF Type sort: ammo, muzzles (silencers), scopes each one block. Log lines `type order: <type> has no
+   vanilla type index` name any type still lumped together.
+6. Mod Settings > Screens > "Journal: search quest descriptions" on, reopen the journal: a word only in a quest's
+   description (right side) finds the quest; off: it does not.
+

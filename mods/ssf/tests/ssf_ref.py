@@ -779,11 +779,25 @@ def message_bits(unread: bool, quest: bool) -> int:
 FOCUS_TICK = 0.06
 FOCUS_AFTER_RELEASE = 2
 FOCUS_MAX_TICKS = 34
+FOCUS_HARD_TICKS = 84  # 0.4.8: no release seen and the box not focused
 
 
-def focus_window_done(released: bool, after_release: int, ticks: int) -> bool:
-    """SSFFocusWindow.Done."""
-    return (released and after_release >= FOCUS_AFTER_RELEASE) or ticks >= FOCUS_MAX_TICKS
+def focus_window_done(released: bool, after_release: int, ticks: int, focused: bool = True) -> bool:
+    """SSFFocusWindow.Done (0.4.8: the 2 s cap only while the box has the focus)."""
+    if released and after_release >= FOCUS_AFTER_RELEASE:
+        return True
+    return ticks >= FOCUS_HARD_TICKS or (focused and ticks >= FOCUS_MAX_TICKS)
+
+
+def ctrl_next(current: bool, is_ctrl_key: bool, pressed: bool, released: bool, flag: bool) -> bool:
+    """SSFCtrlTrack.Next (0.4.8): only a release of the Ctrl key clears the state."""
+    if is_ctrl_key:
+        if pressed:
+            return True
+        if released:
+            return False
+        return current
+    return current or flag
 
 
 def focus_armed(needs_ctrl: bool, ctrl_down: bool) -> bool:
@@ -825,10 +839,99 @@ class FocusWindow:
         self.ticks += 1
         if self.released:
             self.after_release += 1
-        if not self.focused:
+        focused = self.focused
+        if not focused:
             self.request()
-        if focus_window_done(self.released, self.after_release, self.ticks):
+        if focus_window_done(self.released, self.after_release, self.ticks, focused):
             self.pending = False
+
+
+# ---------------------------------------------------------------- type order (0.4.8, issue #64)
+
+TYPE_SIBLING = {48: 18, 63: 18, 42: 2, 45: 2, 49: 2, 55: 2, 56: 2, 74: 2, 14: 5}
+
+
+def type_order(vanilla_order: int, item_type: int) -> int:
+    """SSFTypeOrder.Of."""
+    if vanilla_order <= 0:
+        return 0
+    order = vanilla_order
+    if (order % 10000) // 100 == 0:
+        order += TYPE_SIBLING.get(item_type, 0) * 100
+    return order * 128 + max(0, min(item_type, 127))
+
+
+# ---------------------------------------------------------------- search box offsets (0.4.8, issue #62)
+
+def text_offsets_broken(offsets: list[float]) -> bool:
+    """SSFTextOffsets.Broken: each character's right edge must grow."""
+    prev = 0.0
+    for o in offsets[:4096]:
+        if o <= prev:
+            return True
+        prev = o
+    return False
+
+
+class CodewareBox:
+    """Model of Codeware 1.22.0 TextInput + TextFlow + TextMeasurer for typed characters (char mode)."""
+
+    def __init__(self, width_of) -> None:
+        self.width_of = width_of
+        self.text = ""
+        self.offsets = [0.0]          # m_charOffsets, index 0 = 0
+        self.caret = 0
+        self.cache: dict[str, float] = {}
+        self.measuring = None         # (char, position) while the async measure runs
+        self.repaired_text = None
+
+    def set_char_width(self, position: int, width: float) -> None:
+        if self.offsets[position] < 0.0 and width > 0.0:
+            self.offsets[position] = self.offsets[position - 1] + width
+            for p in range(position + 1, len(self.text) + 1):
+                if self.offsets[p] > 0.0:
+                    self.offsets[p] += width
+
+    def queue_measure(self, chars: list[tuple[str, int]]) -> None:
+        if self.measuring is not None:
+            return                    # dropped: the bug
+        for i, (ch, pos) in enumerate(chars):
+            if ch in self.cache:
+                self.set_char_width(pos, self.cache[ch])
+                continue
+            self.measuring = (ch, pos, chars[i + 1:])
+            return
+
+    def type(self, ch: str) -> None:
+        self.text = self.text[:self.caret] + ch + self.text[self.caret:]
+        self.offsets.insert(self.caret + 1, -1.0)
+        self.caret += 1
+        self.queue_measure([(ch, self.caret)])
+
+    def tick(self) -> None:
+        if self.measuring is None:
+            return
+        ch, pos, rest = self.measuring
+        w = self.width_of(ch)
+        self.cache[ch] = w
+        self.set_char_width(pos, w)
+        self.measuring = None
+        self.queue_measure(rest)
+
+    def busy(self) -> bool:
+        return self.measuring is not None
+
+    def repair(self) -> bool:
+        """SSFSearchInput.SSFRepairOffsets."""
+        if not self.text or not text_offsets_broken(self.offsets[1:len(self.text) + 1]) or self.text == self.repaired_text:
+            return False
+        self.repaired_text = self.text
+        self.offsets = [0.0] + [-1.0] * len(self.text)
+        self.queue_measure([(c, i + 1) for i, c in enumerate(self.text)])
+        return True
+
+    def caret_offset(self) -> float:
+        return self.offsets[self.caret] if 0 < self.caret <= len(self.text) else 0.0
 
 
 # ---------------------------------------------------------------- search box room (0.4.6, issue #46)
@@ -894,6 +997,31 @@ def overlay_fit_width(toolbar_right: float, tabs_right: float, gap: float, fallb
     if tabs_right <= 0.0 or toolbar_right <= tabs_right or room < 300.0 or room > 1600.0:
         return fallback
     return room
+
+
+def overlay_shift(button_width: float, tab_gap_: float) -> float:
+    """SSFToolbar.OverlayShift (0.4.8, issue #43): gap after the [D] hint about one type button wide."""
+    if button_width < 40.0 or button_width > 600.0:
+        return 150.0
+    return min(400.0, max(0.0, button_width - tab_gap_))
+
+
+def overlay_box_height(button_height: float) -> float:
+    """SSFToolbar.OverlayBoxHeight."""
+    return button_height if 40.0 <= button_height <= 120.0 else 80.0
+
+
+def overlay_dy(current: float, button_top: float, box_top: float) -> float:
+    """SSFToolbar.OverlayDy."""
+    d = button_top - box_top
+    if abs(d) < 1.0 or abs(current + d) > 100.0:
+        return current
+    return current + d
+
+
+def overlay_margin_at(row_height: float, right: float, h: float, dy: float) -> tuple[float, float, float, float]:
+    """SSFToolbar.OverlayMarginAt: (left, top, right, bottom)."""
+    return (0.0, -(row_height + h) * 0.5 + dy, right, (row_height - h) * 0.5 - dy)
 
 
 # ---------------------------------------------------------------- tooltip meta text (0.4.6, issues #41 / #45)

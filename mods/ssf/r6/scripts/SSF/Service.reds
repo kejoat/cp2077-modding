@@ -124,8 +124,14 @@ public class SSFService extends ScriptableService {
   private let m_flyout: wref<SSFToolbar>;
   private let m_target: wref<SSFToolbar>;
   private let m_ctrlDown: Bool;
+  // focus key trace (0.4.8, issue #42)
+  private let m_traceLine: String;
+  private let m_traceRepeats: Int32;
+  private let m_rawSeen: Bool;
+  // item types already noted by SSFRowBuilder.NoteTypeOrder (0.4.8, issue #64)
+  private let m_typeNotes: array<Int32>;
 
-  public static func Version() -> String = "0.4.7";
+  public static func Version() -> String = "0.4.8";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -386,6 +392,7 @@ public class SSFService extends ScriptableService {
     }
     this.m_toolbars = keep;
     this.m_ctrlDown = false;
+    this.m_rawSeen = false;
     // Only a closing menu saves (a rebuild while open does not).
     if !removeWidgets {
       this.RequestPersist();
@@ -498,20 +505,69 @@ public class SSFService extends ScriptableService {
     return first;
   }
 
-  public func SetCtrl(down: Bool) {
-    this.m_ctrlDown = down;
+  // 0.4.8 (issue #42): one Ctrl state fed by several sources (SSFCtrlTrack):
+  // only a release of the Ctrl key clears it.
+  public func TrackCtrl(isCtrlKey: Bool, pressed: Bool, released: Bool, flag: Bool, source: String) {
+    let next: Bool = SSFCtrlTrack.Next(this.m_ctrlDown, isCtrlKey, pressed, released, flag);
+    if NotEquals(next, this.m_ctrlDown) {
+      this.m_ctrlDown = next;
+      SSFDebug("ctrl " + (next ? "down" : "up") + " (" + source + ")");
+    }
   }
 
   public func IsCtrlDown() -> Bool {
     return this.m_ctrlDown;
   }
 
-  // 0.4.6 (issue #42): a key event of the focus key while it counts (Ctrl
-  // held, or the key alone when Ctrl is not needed). Such events never reach
-  // a vanilla handler, whatever the focus or the hovered widget.
+  // The focus key counts (Ctrl held, or the key alone when Ctrl is not
+  // needed). eventCtrl: the modifier flag of the key event itself
+  // (inkInputEvent.IsControlDown, 0.4.8), checked on top of the tracked state.
+  public func FocusArmed(eventCtrl: Bool) -> Bool {
+    return SSFFocusWindow.Armed(this.GetSettings().focusNeedsCtrl, eventCtrl || this.m_ctrlDown);
+  }
+
+  // 0.4.6 (issue #42): a key event of the focus key while it counts. Such
+  // events never reach a vanilla handler, whatever the focus or the hovered
+  // widget.
   public func IsFocusKey(evt: ref<inkPointerEvent>) -> Bool {
-    return IsDefined(evt) && evt.IsAction(n"SSFFocusSearch")
-      && SSFFocusWindow.Armed(this.GetSettings().focusNeedsCtrl, this.m_ctrlDown);
+    return IsDefined(evt) && evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown());
+  }
+
+  // Debug trace of the focus key (0.4.8, issue #42): one line per event
+  // (source, Ctrl flags, decision); key repeats of the same line are counted.
+  public func TraceFocusKey(line: String) {
+    if !this.IsDebug() {
+      return;
+    }
+    if Equals(line, this.m_traceLine) && this.m_traceRepeats < 100 {
+      this.m_traceRepeats += 1;
+      return;
+    }
+    if this.m_traceRepeats > 0 {
+      SSFLog("focus key: last line " + IntToString(this.m_traceRepeats) + " more times");
+    }
+    this.m_traceRepeats = 0;
+    this.m_traceLine = line;
+    SSFLog("focus key: " + line);
+  }
+
+  // True the first time an item type is noted (bounded: 128 types).
+  public func FirstTypeNote(itemType: Int32) -> Bool {
+    if ArrayContains(this.m_typeNotes, itemType) || ArraySize(this.m_typeNotes) >= 128 {
+      return false;
+    }
+    ArrayPush(this.m_typeNotes, itemType);
+    return true;
+  }
+
+  // The first raw key event (Codeware Input/Key) of a menu: logged once, so
+  // the debug log shows whether raw key events reach menus at all.
+  public func NoteRawKey(key: Int32, act: EInputAction) {
+    if this.m_rawSeen {
+      return;
+    }
+    this.m_rawSeen = true;
+    SSFDebug("raw key events arrive in this menu (first: key " + IntToString(key) + ", action " + IntToString(EnumInt(act)) + ")");
   }
 
   // ------------------------------------------------------------ guard
@@ -568,11 +624,17 @@ public class SSFService extends ScriptableService {
     if this.GuardIdle() {
       return false;
     }
-    if this.IsFocusKey(evt) {
-      this.DebugBlocked(where + " (focus key)");
+    let focusKey: Bool = IsDefined(evt) && evt.IsAction(n"SSFFocusSearch");
+    if focusKey && this.FocusArmed(evt.IsControlDown()) {
+      this.TraceFocusKey("hook " + where + ", ctrl event " + BoolToString(evt.IsControlDown()) + " / held "
+        + BoolToString(this.m_ctrlDown) + ": blocked");
       return true;
     }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
+    if focusKey {
+      this.TraceFocusKey("hook " + where + ", ctrl event " + BoolToString(evt.IsControlDown()) + " / held "
+        + BoolToString(this.m_ctrlDown) + (IsDefined(t) ? ": blocked (capturing)" : ": passed (not armed)"));
+    }
     if !IsDefined(t) {
       return false;
     }
@@ -601,12 +663,16 @@ public class SSFService extends ScriptableService {
     }
     // 0.4.6 (issue #42): the focus key (Ctrl+F) never reaches an item, even
     // outside the focus key window
-    if IsDefined(action) && action.IsAction(n"SSFFocusSearch")
-      && SSFFocusWindow.Armed(this.GetSettings().focusNeedsCtrl, this.m_ctrlDown) {
-      this.DebugBlocked(where + " (focus key)");
+    let focusKey: Bool = IsDefined(action) && action.IsAction(n"SSFFocusSearch");
+    if focusKey && this.FocusArmed(false) {
+      this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown) + ": blocked");
       return true;
     }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
+    if focusKey {
+      this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown)
+        + (IsDefined(t) ? ": blocked (capturing)" : ": passed (not armed)"));
+    }
     if !IsDefined(t) {
       return false;
     }

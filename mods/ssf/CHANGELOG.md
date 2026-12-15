@@ -2,6 +2,48 @@
 
 # Changelog
 
+## 0.4.8 (unreleased)
+
+Issues #42, #43, #62, #63, #64. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the
+game**.
+
+- **Ctrl+F used the hovered item again after an item was used** (issue #42, regression). SSF tracked Ctrl in one
+  flag, and every raw key event overwrote it with that event's own Ctrl flag. When that flag said "not held" on the F
+  press, the flag was cleared just before the menu's F press arrived, so the box was not focused and the F release
+  used the hovered item. Now:
+  - the focus key's own menu event is asked whether Ctrl is held (`IsControlDown` of the game's key event), on top of
+    SSF's tracked state;
+  - the tracked state is set by any source (raw key, the Input Loader Ctrl action, a key event with the Ctrl flag)
+    and cleared only by a release of the Ctrl key itself;
+  - a long press: the window that keeps item actions away now stays open until the key's release is seen (up to about
+    5 s) while the box has no focus; with the box focused it closes after about 2 s as before (typing then blocks the
+    late release). The owner's 2.5 s press ran past the old 2 s window.
+  - Debug log: one line per focus-key event (source: raw / menu / hook / item event, Ctrl flag of the event and the
+    tracked state, decision), Ctrl down / up with its source, and one line when the first raw key event arrives in a
+    menu. These lines settle the remaining open point (whether Codeware's raw key event reaches menus at all).
+- **Journal search box placed as in the owner's mockup** (issue #43): a gap of about one type button after the [D]
+  hint (measured, 150 if unknown), the box keeps its width, the toolbar moves right by that much (the count stays
+  right of the box), and the box gets the type buttons' height and top. All as margins and sizes, re-measured on the
+  0.25 s poll; the log line "journal toolbar refit" now also shows the button size, shift, box height and offset.
+- **The cursor jumped back while typing fast** (issue #62). A Codeware 1.22.0 race, not SSF's text handling: a
+  character that is not yet in the box's width cache is measured on the next frame; a second character typed in that
+  frame is inserted, but its measure request is dropped. Its offset stays unknown, and every later offset starts
+  from there, so the cursor is drawn too far left and goes on from there (the text itself is right). SSF now checks
+  the offsets after a key once the measurer is idle and, if they are broken, measures the text again (once per
+  text). SSF itself never writes the text or the cursor while you type.
+- **Type sort: attachments and ammo in blocks** (issue #64). The game's type order has no index for some item types
+  added in 2.0 (the handgun and rifle muzzles, the clothing fabric enhancers); they shared the ammo's order, and the
+  name as the next key mixed silencers into the ammo boxes. SSF's Type sort now gives those types the index of their
+  sibling (muzzles next to the other muzzles) and uses the item type as the next key, so each type is one block. The
+  debug log names any other item type without a type index, once per game run.
+  The *Default* order is the game's own and unchanged by SSF: favourites first, then **quality (best first)**, then
+  type, then name. Grenades and healing items of a high quality therefore come before weapons of lower quality, and
+  a flash grenade of a lower quality further down among its quality.
+- **Journal: search quest descriptions** (issue #63): new Mod Settings option (Screens, default off). The quest search
+  then also matches each quest's description, the long text on the right (the same entries the details panel shows:
+  active, succeeded and failed, each text once). Read once per quest at the first search in an opened journal and
+  cached for that menu.
+
 ## 0.4.7 (unreleased)
 
 Issue #47. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.

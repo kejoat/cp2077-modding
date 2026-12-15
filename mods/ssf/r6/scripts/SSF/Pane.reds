@@ -57,6 +57,8 @@ public class SSFPane {
   public let kind: SSFViewKind;
   public let query: ref<SSFQuery>;
   public let searchDescriptions: Bool;
+  // journal quests: also the description text (0.4.8, issue #63)
+  public let searchQuestDescriptions: Bool;
   // Crafting and upgrades (0.4.4): their grid marks the selection by index,
   // so it is moved back onto the selected item after a search change.
   public let craftingLogic: wref<CraftingMainLogicController>;
@@ -197,6 +199,7 @@ public class SSFPane {
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) {
       p.searchDescriptions = svc.GetSettings().searchDescriptions;
+      p.searchQuestDescriptions = svc.GetSettings().searchQuestDescriptions;
     }
     return p;
   }

@@ -180,6 +180,18 @@ public abstract class SSFRowBuilder {
     return w.ssf_row;
   }
 
+  // Debug (0.4.8, issue #64): an item type without a vanilla type index and
+  // without an SSF sibling, once per type and game run.
+  public static func NoteTypeOrder(vanillaOrder: Int32, itemType: Int32) {
+    if vanillaOrder > 0 && SSFTypeOrder.TypeIndex(vanillaOrder) == 0 && SSFTypeOrder.Sibling(itemType) == 0 {
+      let svc: ref<SSFService> = SSFService.Get();
+      if IsDefined(svc) && svc.IsDebug() && svc.FirstTypeNote(itemType) {
+        SSFLog("type order: " + EnumValueToString("gamedataItemType", Cast<Int64>(itemType)) + " has no vanilla type index (order "
+          + IntToString(vanillaOrder) + ")");
+      }
+    }
+  }
+
   public static func Build(w: ref<WrappedInventoryItemData>, pane: ref<SSFPane>) -> ref<SSFRow> {
     let item: ref<UIInventoryItem> = w.Item;
     if !IsDefined(item) {
@@ -196,7 +208,9 @@ public abstract class SSFRowBuilder {
         row.search = row.search + "\n" + desc;
       }
     }
-    row.typeOrder = item.GetItemTypeOrder();
+    // 0.4.8 (issue #64): every item type one block (SSFTypeOrder)
+    row.typeOrder = SSFTypeOrder.Of(item.GetItemTypeOrder(), EnumInt(item.GetItemType()));
+    SSFRowBuilder.NoteTypeOrder(item.GetItemTypeOrder(), EnumInt(item.GetItemType()));
     let q: gamedataQuality = item.GetQuality();
     row.tier = SSFQualityMap.Tier(q);
     row.plus = Max(SSFQualityMap.PlusLevel(q), Cast<Int32>(item.GetItemPlus() + 0.5));
@@ -248,7 +262,10 @@ public abstract class SSFRowBuilder {
         row.search = row.search + "\n" + desc;
       }
     }
-    row.typeOrder = ItemCompareBuilder.GetItemTypeOrder(w.ItemData);
+    let vanillaOrder: Int32 = ItemCompareBuilder.GetItemTypeOrder(w.ItemData);
+    let itemType: Int32 = EnumInt(InventoryItemData.GetItemType(w.ItemData));
+    row.typeOrder = SSFTypeOrder.Of(vanillaOrder, itemType);
+    SSFRowBuilder.NoteTypeOrder(vanillaOrder, itemType);
     let q: gamedataQuality = UIItemsHelper.QualityNameToEnum(InventoryItemData.GetQuality(w.ItemData));
     let plusStat: Float = 0.0;
     if IsDefined(gid) {

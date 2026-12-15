@@ -645,17 +645,116 @@ public abstract class SSFFocusWindow {
   // Ticks after the release before the window closes: the item event the
   // release queued is handled by then.
   public static func AfterRelease() -> Int32 = 2;
-  // Ticks before the window closes when no release is seen (about 2 s).
+  // Ticks before the window closes when no release is seen and the box has
+  // the focus (about 2 s; typing then swallows the late release).
   public static func MaxTicks() -> Int32 = 34;
+  // 0.4.8 (issue #42): ticks before the window closes when no release is
+  // seen and the box has no focus (about 5 s): a long press must not end
+  // with the release landing on the hovered item.
+  public static func HardTicks() -> Int32 = 84;
 
-  public static func Done(released: Bool, afterRelease: Int32, ticks: Int32) -> Bool {
-    return (released && afterRelease >= SSFFocusWindow.AfterRelease()) || ticks >= SSFFocusWindow.MaxTicks();
+  public static func Done(released: Bool, afterRelease: Int32, ticks: Int32, focused: Bool) -> Bool {
+    if released && afterRelease >= SSFFocusWindow.AfterRelease() {
+      return true;
+    }
+    return ticks >= SSFFocusWindow.HardTicks() || (focused && ticks >= SSFFocusWindow.MaxTicks());
   }
 
   // A press of the focus key counts: alone when Ctrl is not needed, else
   // with Ctrl held.
   public static func Armed(needsCtrl: Bool, ctrlDown: Bool) -> Bool {
     return !needsCtrl || ctrlDown;
+  }
+}
+
+// SSF's "Type" order (0.4.8, issue #64). Vanilla's type order
+// (ItemCompareBuilder.GetItemTypeOrder: equipment area * 10000 + type index
+// * 100) has no index for item types added in 2.0 (Prt_HandgunMuzzle,
+// Prt_RifleMuzzle, the clothing fabric enhancers, ...): they get index 0 like
+// ammo, and with the name as the next key the silencers were mixed into the
+// ammo boxes. SSF gives such types the index of their sibling (muzzles next
+// to Prt_Muzzle) and adds the item type itself as the next key, so every item
+// type forms one block. Pure; tests mirror it.
+public abstract class SSFTypeOrder {
+  public static func TypeIndex(order: Int32) -> Int32 {
+    return (order % 10000) / 100;
+  }
+
+  // The vanilla type index of a sibling type, or 0.
+  public static func Sibling(itemType: Int32) -> Int32 {
+    switch itemType {
+      // Prt_HandgunMuzzle, Prt_RifleMuzzle -> Prt_Muzzle
+      case 48:
+      case 63:
+        return 18;
+      // Prt_Boots / Face / Head / OuterTorso / Pants / TorsoFabricEnhancer -> Prt_FabricEnhancer
+      case 42:
+      case 45:
+      case 49:
+      case 55:
+      case 56:
+      case 74:
+        return 2;
+      // Cyb_HealingAbility -> Cyb_Ability
+      case 14:
+        return 5;
+      default:
+        return 0;
+    }
+    return 0;
+  }
+
+  public static func Of(vanillaOrder: Int32, itemType: Int32) -> Int32 {
+    if vanillaOrder <= 0 {
+      return 0;
+    }
+    let order: Int32 = vanillaOrder;
+    if SSFTypeOrder.TypeIndex(order) == 0 {
+      order += SSFTypeOrder.Sibling(itemType) * 100;
+    }
+    return order * 128 + Max(0, Min(itemType, 127));
+  }
+}
+
+// The search box's character offsets (0.4.8, issue #62): the right edge of
+// each character, which must grow from left to right; an unknown (-1) or a
+// smaller value means a measure was lost and the cursor is drawn at the wrong
+// place. Pure; tests mirror it.
+public abstract class SSFTextOffsets {
+  public static func Broken(offsets: array<Float>) -> Bool {
+    let prev: Float = 0.0;
+    let n: Int32 = Min(ArraySize(offsets), 4096);
+    let i: Int32 = 0;
+    while i < n {
+      if offsets[i] <= prev {
+        return true;
+      }
+      prev = offsets[i];
+      i += 1;
+    }
+    return false;
+  }
+}
+
+// Ctrl state from several sources (0.4.8, issue #42): the raw key event,
+// the Input Loader action SSFModifier and the modifier flag of any key
+// event. Only a release of the Ctrl key itself clears it; a flag that says
+// "not held" never clears it (0.4.6 cleared it on every raw key event, so an
+// unreliable flag could hide a held Ctrl from the guard). The focus key's
+// own event flag is checked on top (SSFService.FocusArmed). Pure; tests
+// mirror it.
+public abstract class SSFCtrlTrack {
+  public static func Next(current: Bool, isCtrlKey: Bool, pressed: Bool, released: Bool, flag: Bool) -> Bool {
+    if isCtrlKey {
+      if pressed {
+        return true;
+      }
+      if released {
+        return false;
+      }
+      return current;
+    }
+    return current || flag;
   }
 }
 

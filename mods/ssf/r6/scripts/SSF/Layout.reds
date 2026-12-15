@@ -151,6 +151,38 @@ public abstract class SSFLayout {
     return Vector2(0.0, 0.0);
   }
 
+  // Top (X) and bottom (Y) edge of w in until's space, in layout units, from
+  // the arranged geometry (0.4.8, issue #43). found = false before layout.
+  public static func SpanY(w: wref<inkWidget>, until: wref<inkWidget>, scale: Float, out found: Bool) -> Vector2 {
+    found = false;
+    if scale <= 0.0 || !IsDefined(w) {
+      return Vector2(0.0, 0.0);
+    }
+    let first: wref<inkCompoundWidget> = w.GetParentWidget() as inkCompoundWidget;
+    if !IsDefined(first) {
+      return Vector2(0.0, 0.0);
+    }
+    let size: Vector2 = first.GetChildSize(w);
+    let y: Float = 0.0;
+    let current: wref<inkWidget> = w;
+    let steps: Int32 = 0;
+    while steps < SSFLayout.MaxDepth() {
+      steps += 1;
+      if current == until {
+        found = size.Y > 0.0;
+        return Vector2(y / scale, (y + size.Y) / scale);
+      }
+      let parent: wref<inkCompoundWidget> = current.GetParentWidget() as inkCompoundWidget;
+      if !IsDefined(parent) {
+        return Vector2(0.0, 0.0);
+      }
+      let p: Vector2 = parent.GetChildPosition(current);
+      y += p.Y;
+      current = parent;
+    }
+    return Vector2(0.0, 0.0);
+  }
+
   // The outermost ancestor (the menu's root canvas).
   public static func Top(w: wref<inkWidget>) -> wref<inkWidget> {
     let current: wref<inkWidget> = w;

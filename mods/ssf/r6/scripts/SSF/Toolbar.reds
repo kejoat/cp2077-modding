@@ -69,6 +69,7 @@ public class SSFSearchInput extends HubTextInput {
   // removes the selection (then Codeware inserts as usual), a paste is cut to
   // the room that is left (SSFTextRoom).
   protected func ProcessInputEvent(event: ref<inkKeyInputEvent>) {
+    this.m_ssfCheckOffsets = true;
     if !IsDefined(event) || this.m_measurer.IsMeasuring() {
       super.ProcessInputEvent(event);
       return;
@@ -101,6 +102,77 @@ public class SSFSearchInput extends HubTextInput {
     this.m_caret.SetPosition(left);
     this.m_selection.SetMaxPosition(this.m_text.GetLength());
     this.m_selection.Clear();
+  }
+
+  // 0.4.8 (issue #62): fast typing sometimes drew the cursor too far left.
+  // Codeware 1.22.0 measures each new character's width (TextMeasurer,
+  // cached per box); a character not in the cache is measured on the next
+  // tick. A character typed during that tick is inserted, but the busy
+  // measurer drops its measure request (TextMeasurer.IsMeasuring() is false
+  // in this mode, so TextInput does not wait), its offset stays unknown and
+  // every later character's offset starts from there: the cursor jumps back
+  // and goes on from the wrong place. The text itself is right. SSF checks
+  // the offsets after a key once the measurer is idle and, when they are
+  // broken, measures the whole text again (from the cache, so in one go).
+  private let m_ssfCheckOffsets: Bool;
+  private let m_ssfRepairedText: String;
+
+  protected cb func OnHoldTick(anim: ref<inkAnimProxy>) {
+    super.OnHoldTick(anim);
+    if this.m_ssfCheckOffsets && !this.SSFMeasuring() {
+      this.m_ssfCheckOffsets = false;
+      this.SSFRepairOffsets();
+    }
+  }
+
+  // The measurer's hidden text holds the text being measured and is emptied
+  // when a measure is done.
+  private func SSFMeasuring() -> Bool {
+    if !IsDefined(this.m_measurer) {
+      return false;
+    }
+    let shadow: ref<inkText> = this.m_measurer.GetRootWidget() as inkText;
+    return IsDefined(shadow) && StrLen(shadow.GetText()) > 0;
+  }
+
+  private func SSFRepairOffsets() {
+    let n: Int32 = this.m_text.GetLength();
+    if n <= 0 {
+      return;
+    }
+    let offsets: array<Float>;
+    let i: Int32 = 1;
+    while i <= n {
+      ArrayPush(offsets, this.m_text.GetCharOffset(i));
+      i += 1;
+    }
+    let text: String = this.m_text.GetText();
+    // once per text: a character that really has no width must not cause a
+    // new measure on every key
+    if !SSFTextOffsets.Broken(offsets) || Equals(text, this.m_ssfRepairedText) {
+      return;
+    }
+    this.m_ssfRepairedText = text;
+    let caret: Int32 = this.m_caret.GetPosition();
+    this.m_text.SetText(text);
+    this.m_measurer.MeasureAllChars(text);
+    this.m_caret.SetMaxPosition(n);
+    this.m_caret.SetPosition(caret);
+    this.m_selection.SetMaxPosition(n);
+    this.UpdateLayout();
+    SSFDebug("search box: character offsets re-measured (fast typing), caret " + IntToString(caret) + " of " + IntToString(n));
+  }
+
+  // 0.4.8 (issue #43): another height (journal: the type buttons'), with the
+  // text centred as Codeware does it for its 80 (font 38, 18 side padding).
+  public func SSFSetHeight(h: Float) {
+    if h <= 0.0 || !IsDefined(this.m_root) {
+      return;
+    }
+    this.m_root.SetHeight(h);
+    if IsDefined(this.m_wrapper) {
+      this.m_wrapper.SetMargin(inkMargin(18.0, (h - 38.0) / 2.0 - 1.0, 18.0, 0.0));
+    }
   }
 
   // Codeware's own paste steps with a text that fits.
@@ -275,6 +347,14 @@ public class SSFToolbar extends inkCustomController {
   private let m_fitScale: wref<inkWidget>;
   private let m_fitHolder: wref<inkWidget>;
   private let m_fitted: Bool;
+  // 0.4.8 (issue #43): the overlay's row height and right margin from the
+  // placement, and what the refit applied on top (shift right, box height,
+  // vertical offset)
+  private let m_overlayRow: Float;
+  private let m_overlayRight: Float;
+  private let m_fitShift: Float;
+  private let m_fitHeight: Float;
+  private let m_fitDy: Float;
 
   public static func Create(pane: ref<SSFPane>, owner: ref<inkGameController>, preferred: Bool) -> ref<SSFToolbar> {
     let self: ref<SSFToolbar> = new SSFToolbar();
@@ -341,6 +421,38 @@ public class SSFToolbar extends inkCustomController {
   public static func OverlayMargin(rowHeight: Float, right: Float) -> inkMargin {
     let h: Float = SSFToolbar.RowHeight();
     return inkMargin(0.0, -(rowHeight + h) * 0.5, right, (rowHeight - h) * 0.5);
+  }
+
+  // 0.4.8 (issue #43, owner's mockup): the same with the toolbar's real
+  // height h (the box's) and moved down by dy: still top + h + bottom = 0.
+  public static func OverlayMarginAt(rowHeight: Float, right: Float, h: Float, dy: Float) -> inkMargin {
+    return inkMargin(0.0, -(rowHeight + h) * 0.5 + dy, right, (rowHeight - h) * 0.5 - dy);
+  }
+
+  // How far the toolbar moves right so that the gap after the [D] hint is
+  // about one type button wide (it was the game's tab gap): button width
+  // minus that gap, 0 .. 400; 150 when the button could not be measured.
+  public static func OverlayShift(buttonWidth: Float, tabGap: Float) -> Float {
+    if buttonWidth < 40.0 || buttonWidth > 600.0 {
+      return 150.0;
+    }
+    return MinF(400.0, MaxF(0.0, buttonWidth - tabGap));
+  }
+
+  // The box height that matches the type buttons (Codeware's 80 when the
+  // measure looks wrong).
+  public static func OverlayBoxHeight(buttonHeight: Float) -> Float {
+    return (buttonHeight >= 40.0 && buttonHeight <= 120.0) ? buttonHeight : 80.0;
+  }
+
+  // The new vertical offset so the box top meets the buttons' top; the old
+  // one when the difference is under a pixel or the result looks wrong.
+  public static func OverlayDy(current: Float, buttonTop: Float, boxTop: Float) -> Float {
+    let d: Float = buttonTop - boxTop;
+    if AbsF(d) < 1.0 || AbsF(current + d) > 100.0 {
+      return current;
+    }
+    return current + d;
   }
 
   // ------------------------------------------------------------ layout
@@ -609,6 +721,8 @@ public class SSFToolbar extends inkCustomController {
           this.m_count.Reparent(panel, 0);
           this.m_count.SetMargin(inkMargin(0.0, 0.0, SSFToolbar.Gap(), 0.0));
         }
+        this.m_overlayRow = place.rowHeight;
+        this.m_overlayRight = place.rightMargin;
         this.m_fitRow = place.fitRow;
         this.m_fitButtons = place.fitButtons;
         this.m_fitScale = place.fitScale;
@@ -839,14 +953,14 @@ public class SSFToolbar extends inkCustomController {
     if this.m_focusKeyReleased {
       this.m_focusAfterRelease += 1;
     }
-    if !this.m_input.IsFocused() {
+    let focused: Bool = this.m_input.IsFocused();
+    if !focused {
       this.m_input.RequestSetFocus();
     }
-    if SSFFocusWindow.Done(this.m_focusKeyReleased, this.m_focusAfterRelease, this.m_focusTicks) {
+    if SSFFocusWindow.Done(this.m_focusKeyReleased, this.m_focusAfterRelease, this.m_focusTicks, focused) {
       this.m_focusPending = false;
-      if !this.m_focusKeyReleased {
-        SSFDebug("focus key: no release seen, window closed after " + IntToString(this.m_focusTicks) + " ticks");
-      }
+      SSFDebug("focus key: window closed after " + IntToString(this.m_focusTicks) + " ticks"
+        + (this.m_focusKeyReleased ? "" : ", no release seen") + (focused ? "" : ", box not focused"));
       return true;
     }
     this.m_focusProxy = this.StartTimer(this.m_focusTimer, SSFFocusWindow.Tick(), n"OnFocusCheck");
@@ -854,9 +968,44 @@ public class SSFToolbar extends inkCustomController {
   }
 
   // The focus key's release (raw key event or the menu's release callback).
-  private func OnFocusKeyReleased() {
+  private func OnFocusKeyReleased(source: String, eventCtrl: Bool) {
+    let svc: ref<SSFService> = SSFService.Get();
+    if !this.m_focusPending && svc.GetTarget(this.m_owner) != this {
+      return;
+    }
+    svc.TraceFocusKey(source + " release, ctrl event " + BoolToString(eventCtrl) + " / held " + BoolToString(svc.IsCtrlDown())
+      + (this.m_focusPending ? ": window sees the release" : ": no window open"));
     if this.m_focusPending {
       this.m_focusKeyReleased = true;
+    }
+  }
+
+  // A press of the focus key (raw key event or the menu's press callback):
+  // opens the focus key window when it counts. Only reads state and starts
+  // the window (RequestSetFocus + an ink timer).
+  private func OnFocusKeyPressed(source: String, eventCtrl: Bool) {
+    let svc: ref<SSFService> = SSFService.Get();
+    if svc.GetTarget(this.m_owner) != this {
+      return;
+    }
+    let decision: String;
+    if this.IsTyping() {
+      decision = "box already focused";
+    } else {
+      if this.m_focusPending {
+        decision = "window already open";
+      } else {
+        if svc.FocusArmed(eventCtrl) {
+          decision = "focus";
+        } else {
+          decision = "not armed";
+        }
+      }
+    }
+    svc.TraceFocusKey(source + " press, ctrl event " + BoolToString(eventCtrl) + " / held " + BoolToString(svc.IsCtrlDown())
+      + ": " + decision);
+    if Equals(decision, "focus") {
+      this.Focus();
     }
   }
 
@@ -997,16 +1146,53 @@ public class SSFToolbar extends inkCustomController {
     }
     let tabsRight: Float = SSFJournalTabsRight(this.m_fitRow, this.m_fitHolder, scale);
     let gap: Float = SSFJournalTabGap(this.m_fitButtons, this.m_fitHolder, scale);
-    let width: Float = SSFToolbar.OverlayFitWidth(own.Y, tabsRight, gap, -1.0);
+    // 0.4.8 (issue #43, owner's mockup): the width as in 0.4.6 / 0.4.7 (the
+    // box starts the tab gap after the row), measured from the toolbar's
+    // unshifted right end; then the whole toolbar moves right so the gap
+    // after the [D] hint is about one type button wide, and the box gets the
+    // buttons' top and height. All three are margins and sizes (layout), so
+    // the next poll measures the result and changes nothing more.
+    let width: Float = SSFToolbar.OverlayFitWidth(own.Y - this.m_fitShift, tabsRight, gap, -1.0);
     if width < 0.0 {
       return;
     }
-    if !this.m_fitted || AbsF(width - this.m_maxWidth) > 1.0 {
-      SSFDebug("journal toolbar refit: tabs end " + FloatToString(tabsRight) + ", gap " + FloatToString(SSFToolbar.TabGap(gap))
-        + ", toolbar " + FloatToString(own.X) + " - " + FloatToString(own.Y) + ", width " + FloatToString(width));
-      this.m_maxWidth = width;
-      this.m_fitted = true;
-      this.FitWidth(width);
+    let bw: Float;
+    let btop: Float;
+    let bh: Float;
+    let buttonFound: Bool = SSFJournalButtonBox(this.m_fitButtons, this.m_fitHolder, scale, bw, btop, bh);
+    let shift: Float = SSFToolbar.OverlayShift(buttonFound ? bw : 0.0, SSFToolbar.TabGap(gap));
+    let height: Float = SSFToolbar.OverlayBoxHeight(buttonFound ? bh : 0.0);
+    let dy: Float = this.m_fitDy;
+    if buttonFound && IsDefined(this.m_input) && AbsF(height - this.m_fitHeight) <= 1.0 {
+      let boxFound: Bool;
+      let box: Vector2 = SSFLayout.SpanY(this.m_input.GetRootWidget(), this.m_fitHolder, scale, boxFound);
+      if boxFound {
+        dy = SSFToolbar.OverlayDy(this.m_fitDy, btop, box.X);
+      }
+    }
+    let changed: Bool = !this.m_fitted || AbsF(width - this.m_maxWidth) > 1.0 || AbsF(shift - this.m_fitShift) > 1.0
+      || AbsF(height - this.m_fitHeight) > 1.0 || AbsF(dy - this.m_fitDy) > 0.5;
+    if !changed {
+      return;
+    }
+    SSFDebug("journal toolbar refit: tabs end " + FloatToString(tabsRight) + ", gap " + FloatToString(SSFToolbar.TabGap(gap))
+      + ", toolbar " + FloatToString(own.X) + " - " + FloatToString(own.Y) + ", width " + FloatToString(width)
+      + ", button " + (buttonFound ? FloatToString(bw) + " x " + FloatToString(bh) + " at top " + FloatToString(btop) : "not measured")
+      + ", shift " + FloatToString(shift) + ", box height " + FloatToString(height) + ", dy " + FloatToString(dy));
+    this.m_maxWidth = width;
+    this.m_fitted = true;
+    this.m_fitShift = shift;
+    this.m_fitDy = dy;
+    if AbsF(height - this.m_fitHeight) > 1.0 {
+      this.m_fitHeight = height;
+      if IsDefined(this.m_input) {
+        this.m_input.SSFSetHeight(height);
+      }
+    }
+    this.FitWidth(width);
+    let panel: ref<inkHorizontalPanel> = this.m_panel;
+    if IsDefined(panel) {
+      panel.SetMargin(SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy));
     }
   }
 
@@ -1183,13 +1369,12 @@ public class SSFToolbar extends inkCustomController {
       return false;
     }
     let svc: ref<SSFService> = SSFService.Get();
-    if evt.IsAction(n"SSFModifier") {
-      svc.SetCtrl(true);
-    }
-    if evt.IsAction(n"SSFFocusSearch") && !this.IsTyping() && !this.m_focusPending && svc.GetTarget(this.m_owner) == this {
-      if SSFFocusWindow.Armed(svc.GetSettings().focusNeedsCtrl, svc.IsCtrlDown()) {
-        this.Focus();
-      }
+    // 0.4.8 (issue #42): the event's own modifier flag counts too; nothing
+    // here clears Ctrl except the release of the Ctrl key (SSFCtrlTrack)
+    let ctrl: Bool = evt.IsControlDown();
+    svc.TrackCtrl(evt.IsAction(n"SSFModifier"), true, false, ctrl, "menu press");
+    if evt.IsAction(n"SSFFocusSearch") {
+      this.OnFocusKeyPressed("menu", ctrl);
     }
     return false;
   }
@@ -1197,7 +1382,8 @@ public class SSFToolbar extends inkCustomController {
   // Codeware's raw key event (0.4.6, issue #42): every key, whatever widget
   // has the focus or the hover, so Ctrl and the focus key are seen even when
   // the menu's own callbacks route the key to the hovered item. Only sets
-  // SSF state and requests the focus (input dispatch, UI thread).
+  // SSF state and requests the focus (input dispatch, UI thread). 0.4.8: a
+  // key event whose Ctrl flag is false no longer clears the Ctrl state.
   protected cb func OnRawKey(evt: ref<KeyInputEvent>) -> Bool {
     if !this.m_attached || !IsDefined(evt) {
       return false;
@@ -1205,31 +1391,21 @@ public class SSFToolbar extends inkCustomController {
     let svc: ref<SSFService> = SSFService.Get();
     let key: Int32 = EnumInt(evt.GetKey());
     let act: EInputAction = evt.GetAction();
-    if key == EnumInt(EInputKey.IK_LControl) || key == EnumInt(EInputKey.IK_RControl) {
-      if Equals(act, EInputAction.IACT_Press) {
-        svc.SetCtrl(true);
-      } else {
-        if Equals(act, EInputAction.IACT_Release) {
-          svc.SetCtrl(false);
-        }
-      }
+    let pressed: Bool = Equals(act, EInputAction.IACT_Press);
+    let released: Bool = Equals(act, EInputAction.IACT_Release);
+    if !pressed && !released {
       return false;
     }
-    if Equals(act, EInputAction.IACT_Press) || Equals(act, EInputAction.IACT_Release) {
-      svc.SetCtrl(evt.IsControlDown());
-    }
-    let s: ref<SSFSettings> = svc.GetSettings();
-    if key != EnumInt(s.ssfFocusKey) {
+    svc.NoteRawKey(key, act);
+    let isCtrl: Bool = key == EnumInt(EInputKey.IK_LControl) || key == EnumInt(EInputKey.IK_RControl);
+    svc.TrackCtrl(isCtrl, pressed, released, evt.IsControlDown(), "raw");
+    if isCtrl || key != EnumInt(svc.GetSettings().ssfFocusKey) {
       return false;
     }
-    if Equals(act, EInputAction.IACT_Release) {
-      this.OnFocusKeyReleased();
-      return false;
-    }
-    if Equals(act, EInputAction.IACT_Press) && !this.IsTyping() && !this.m_focusPending && svc.GetTarget(this.m_owner) == this {
-      if SSFFocusWindow.Armed(s.focusNeedsCtrl, evt.IsControlDown() || svc.IsCtrlDown()) {
-        this.Focus();
-      }
+    if released {
+      this.OnFocusKeyReleased("raw", evt.IsControlDown());
+    } else {
+      this.OnFocusKeyPressed("raw", evt.IsControlDown());
     }
     return false;
   }
@@ -1240,12 +1416,12 @@ public class SSFToolbar extends inkCustomController {
     }
     let svc: ref<SSFService> = SSFService.Get();
     if evt.IsAction(n"SSFModifier") {
-      svc.SetCtrl(false);
+      svc.TrackCtrl(true, false, true, false, "menu release");
     }
     // the F release has passed every vanilla handler (post callback); the
     // window still closes only a few ticks later (queued item events)
     if evt.IsAction(n"SSFFocusSearch") {
-      this.OnFocusKeyReleased();
+      this.OnFocusKeyReleased("menu", evt.IsControlDown());
     }
     if evt.IsAction(n"SSFFilterMenu") && this.m_showFilters && svc.GetTarget(this.m_owner) == this {
       this.ToggleFlyout();

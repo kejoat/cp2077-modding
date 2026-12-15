@@ -238,6 +238,37 @@ public func SSFJournalTabGap(buttons: wref<inkCompoundWidget>, holder: wref<inkW
   return gap;
 }
 
+// The first visible type button's box (0.4.8, issue #43): width, top and
+// height in the holder's layout units. False if nothing could be measured.
+public func SSFJournalButtonBox(buttons: wref<inkCompoundWidget>, holder: wref<inkWidget>, scale: Float,
+  out width: Float, out top: Float, out height: Float) -> Bool {
+  width = 0.0;
+  top = 0.0;
+  height = 0.0;
+  if !IsDefined(buttons) || scale <= 0.0 {
+    return false;
+  }
+  let n: Int32 = buttons.GetNumChildren();
+  let i: Int32 = 0;
+  while i < n && i < 32 {
+    let child: wref<inkWidget> = buttons.GetWidgetByIndex(i);
+    if IsDefined(child) && child.IsVisible() {
+      let foundX: Bool;
+      let foundY: Bool;
+      let x: Vector2 = SSFLayout.Span(child, holder, scale, foundX);
+      let y: Vector2 = SSFLayout.SpanY(child, holder, scale, foundY);
+      if foundX && foundY {
+        width = x.Y - x.X;
+        top = y.X;
+        height = y.Y - y.X;
+        return true;
+      }
+    }
+    i += 1;
+  }
+  return false;
+}
+
 @wrapMethod(questLogGameController)
 protected cb func OnUninitialize() -> Bool {
   let svc: ref<SSFService> = SSFService.Get();

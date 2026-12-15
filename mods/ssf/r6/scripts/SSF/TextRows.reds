@@ -124,8 +124,13 @@ public abstract class SSFTextRows {
         if IsDefined(pane) && pane.searchDescriptions {
           out = out + SSFTextRows.QuestTexts(quest);
         }
+        // 0.4.8 (issue #63): the description shown on the right
+        if IsDefined(pane) && pane.searchQuestDescriptions {
+          out = out + SSFTextRows.QuestDescription(quest);
+        }
       }
-      quest.ssf_search = UTF8StrLower(StrLeft(out, 2 * SSFTextRows.MaxDescription()));
+      // room for the title, objectives and the description
+      quest.ssf_search = UTF8StrLower(StrLeft(out, 4 * SSFTextRows.MaxDescription()));
       quest.ssf_ready = true;
     }
     return quest.ssf_search;
@@ -150,6 +155,29 @@ public abstract class SSFTextRows {
       }
       if StrLen(text) > 0 {
         out = out + "\n" + SSFTextRows.Loc(text);
+      }
+      i += 1;
+    }
+    return out;
+  }
+
+  // The quest's description as the journal's details panel builds it
+  // (questLogGameController / QuestDetailsPanelController: QuestLogUtils.
+  // GetDescriptions, active, succeeded and failed entries, each text once).
+  // Read once per quest and menu (the result is cached in ssf_search).
+  private static func QuestDescription(data: ref<QuestListItemData>) -> String {
+    let entries: array<wref<JournalQuestDescription>> = QuestLogUtils.GetDescriptions(data.m_journalManager, data.m_questData);
+    let seen: array<String>;
+    let out: String = "";
+    let n: Int32 = Min(ArraySize(entries), SSFTextRows.MaxQuestEntries());
+    let i: Int32 = 0;
+    while i < n {
+      if IsDefined(entries[i]) {
+        let text: String = SSFTextRows.Loc(entries[i].GetDescription());
+        if StrLen(text) > 0 && !ArrayContains(seen, text) {
+          ArrayPush(seen, text);
+          out = out + "\n" + StrLeft(text, SSFTextRows.MaxDescription());
+        }
       }
       i += 1;
     }
