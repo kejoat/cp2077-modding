@@ -429,6 +429,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_keyHook: Bool;
   private let m_debounceProxy: ref<inkAnimProxy>;
   private let m_countProxy: ref<inkAnimProxy>;
+  // 0.4.10 (issue #71): a refilter the game does not do (pill <-> burger)
+  private let m_refilterTimer: wref<inkRectangle>;
+  private let m_refilterProxy: ref<inkAnimProxy>;
+  private let m_refilterPending: Bool;
   private let m_escapeProxy: ref<inkAnimProxy>;
   private let m_countPending: Bool;
   private let m_escapePending: Bool;
@@ -600,6 +604,7 @@ public class SSFToolbar extends inkCustomController {
     this.m_countTimer = this.MakeTimerWidget(panel, n"ssf_t2");
     this.m_escapeTimer = this.MakeTimerWidget(panel, n"ssf_t3");
     this.m_focusTimer = this.MakeTimerWidget(panel, n"ssf_t4");
+    this.m_refilterTimer = this.MakeTimerWidget(panel, n"ssf_t5");
 
     this.SetRootWidget(panel);
     this.UpdateFilterLabel();
@@ -934,6 +939,8 @@ public class SSFToolbar extends inkCustomController {
     this.StopTimer(this.m_countProxy, n"OnCountDone");
     this.StopTimer(this.m_escapeProxy, n"OnEscapeDone");
     this.StopTimer(this.m_focusProxy, n"OnFocusCheck");
+    this.StopTimer(this.m_refilterProxy, n"OnRefilterDone");
+    this.m_refilterPending = false;
     this.m_focusPending = false;
     let owner: ref<inkGameController> = this.m_owner;
     if IsDefined(owner) {
@@ -1221,6 +1228,32 @@ public class SSFToolbar extends inkCustomController {
     this.m_applyingSearch = true;
     this.m_pane.SetSearch(this.m_input.GetText());
     this.m_applyingSearch = false;
+  }
+
+  // ------------------------------------------------------------ refilter
+
+  // 0.4.10 (issue #71): the backpack's pill and burger buttons share the
+  // game's filter value, so the game does not filter again when one replaces
+  // the other. The click hook only asks; the filter pass runs here, one ink
+  // timer later, outside every vanilla handler.
+  public static func RefilterDelay() -> Float = 0.05;
+
+  public func RequestRefilter() {
+    if this.m_refilterPending || !this.m_attached {
+      return;
+    }
+    this.m_refilterPending = true;
+    this.m_refilterProxy = this.StartTimer(this.m_refilterTimer, SSFToolbar.RefilterDelay(), n"OnRefilterDone");
+  }
+
+  protected cb func OnRefilterDone(proxy: ref<inkAnimProxy>) -> Bool {
+    this.m_refilterPending = false;
+    this.m_refilterProxy = null;
+    if !this.m_attached {
+      return true;
+    }
+    this.m_pane.ApplyFilter();
+    return true;
   }
 
   // ------------------------------------------------------------ count

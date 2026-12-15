@@ -173,7 +173,19 @@ public class SSFService extends ScriptableService {
   // item types already noted by SSFRowBuilder.NoteTypeOrder (0.4.8, issue #64)
   private let m_typeNotes: array<Int32>;
 
-  public static func Version() -> String = "0.4.9";
+  // backpack food button (0.4.10, issue #71): the burger was the half picked
+  // last (this game run; the game's own saved filter stays Consumables)
+  private let m_foodWanted: Bool;
+
+  public static func Version() -> String = "0.4.10";
+
+  public func FoodWanted() -> Bool {
+    return this.m_foodWanted;
+  }
+
+  public func SetFoodWanted(food: Bool) {
+    this.m_foodWanted = food;
+  }
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -789,11 +801,26 @@ public class SSFService extends ScriptableService {
       this.NoteFocusKey("hook " + where, keyRelease);
       return true;
     }
-    if this.FocusLatched() && !evt.IsAction(n"click") && !evt.IsAction(n"mouse_left") {
-      this.TraceFocusKey("hook " + where + ", other action (" + SSFActionLabel(evt.GetActionName()) + "): blocked (latch)");
+    // 0.4.10: the click action too (F is bound to it); only mouse_left passes
+    if this.FocusLatched() && !SSFFocusLatch.Passes(evt.IsAction(n"mouse_left")) {
+      if evt.IsAction(n"click") {
+        this.TraceFocusKey("hook " + where + ", click (F or mouse): blocked (latch)");
+      } else {
+        this.TraceFocusKey("hook " + where + ", other action (" + SSFActionLabel(evt.GetActionName()) + "): blocked (latch)");
+      }
       return true;
     }
     return false;
+  }
+
+  // 0.4.10 (issue #42): debug trace of the vanilla item handlers shortly after
+  // the focus key (SSFFocusLatch.Recent), so a remaining UI flash names the
+  // handler that caused it. Only logs.
+  public func TraceAfterFocusKey(line: String) {
+    if !this.IsDebug() || !SSFFocusLatch.Recent(this.m_latchSet, this.m_latchAt, SSFNow()) {
+      return;
+    }
+    this.TraceFocusKey("after the key: " + line);
   }
 
   public func GuardFocusKeyOnly(evt: ref<inkPointerEvent>, where: String, keyRelease: Bool) -> Bool {
@@ -818,9 +845,9 @@ public class SSFService extends ScriptableService {
       return true;
     }
     // 0.4.9 (issue #42): the item event a focus key event queued under
-    // another action of the same key (F = use_item)
-    let isClick: Bool = IsDefined(action) && action.IsAction(n"click");
-    if !isClick && this.FocusLatched() {
+    // another action of the same key (F = use_item); 0.4.10: click too (F is
+    // bound to it, and the backpack equips on click), so every item event
+    if this.FocusLatched() {
       this.TraceFocusKey("item event " + where + " (" + SSFActionLabel(action) + "): blocked (latch)");
       return true;
     }
@@ -829,8 +856,9 @@ public class SSFService extends ScriptableService {
       this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown)
         + (IsDefined(t) ? ": blocked (capturing)" : ": passed (not armed)"));
     } else {
-      if !isClick && this.m_ctrlDown && !IsDefined(t) {
-        // explains a remaining failure: an item action with Ctrl held
+      if this.m_ctrlDown && !IsDefined(t) {
+        // explains a remaining failure: an item action (0.4.10: or a click)
+        // with Ctrl held
         this.TraceFocusKey("item event " + where + " (" + SSFActionLabel(action) + "), ctrl held: passed");
       }
     }

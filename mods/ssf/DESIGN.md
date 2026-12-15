@@ -8,8 +8,8 @@ cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (vi
 top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
 "Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
 (Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7, the
-owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8, the 0.4.8 findings (#42, #62, #64) as 0.4.9; all
-compile-checked, 0.4.9 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8, the 0.4.8 findings (#42, #62, #64) as 0.4.9, the 0.4.9 finding (#42) and
+the backpack food button (#71) as 0.4.10; all compile-checked, 0.4.10 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1364,3 +1364,74 @@ Debug log on.
    typing again: all work, at most a short pause. Log: `measurer stuck ... replaced` if a character had no width.
    Also Ctrl+A, Ctrl+X, then typing.
 3. Crafting and upgrades, sort Type: ammo, silencers, scopes each one block, as in the backpack.
+
+## Implementation notes (0.4.10, 2026-12-15)
+
+Owner's in-game test of 0.4.9 (issue #42) and a request for a food filter (issue #71). Found offline in the decompiled
+2.51 scripts, the game's input files (`r6/cache/inputContexts.xml`, `inputUserMappings.xml`), the map-pin atlas
+(WolvenKit.CLI) and the owner's SSF debug log; not reproduced in the game.
+
+### #42: the short UI flash on Ctrl+F
+
+Log: nothing was eaten any more, and the Ctrl+F strokes alternate. One stroke's press is seen (`hook item tile press`,
+`menu press ... focus`); its release never reaches the menu, because the focused search box takes it. The game keeps
+the key as held: the tile's hold events go on (`hook item tile hold ... blocked (latch)` every frame), and the next
+stroke has no press, only a release (`hook item tile release`, `no window open, opening it`), which also queues the
+item events (`item event backpack item click (use_item): blocked (latch)`).
+
+Cause: F is bound to the menu's **`click`** action as well (context `UIMenuShared`, `click` = mapping `menu_click`:
+left mouse, Enter, pad A, F), besides `use_item`, `craft_item` and others. The game calls a key callback once per
+action of the key. 0.4.9 let every `click` pass its guards as if it were a mouse click. So on the release-only stroke
+the tile's `OnDisplayClicked` ran for the `click` part and queued an `ItemDisplayClickEvent` with `click`;
+`BackpackMainGameController.OnItemDisplayClick` treats `click` like `equip_item` and calls `EquipItem`
+(`EquipmentSystemPlayerData.IsEquippable` has no item-type check, so even food gets a `GameplayEquipRequest`; the
+equip refresh rebuilds the list): the flash **[inferred; the click item event is not in the log because 0.4.9 did
+not log clicks]**. On the other strokes the `click` press reached the tile's press handler and the hub tabs.
+
+Fix: while the latch is set, only the `mouse_left` action passes (F is never bound to it); `click` is blocked in every
+guard and every item event is dropped (`SSFFocusLatch.Passes`). A real mouse click within half a second after Ctrl+F is
+dropped too (trade-off). New debug lines: `hook <where>, click (F or mouse): blocked (latch)`, the item event line for
+`click`, and `after the key: backpack OnItemDisplayHoverOut / OnItemDisplayPress / OnItemEquipped /
+OnRefreshUINextFrame` for 1.5 s after the key (`SSFFocusLatch.Recent`), so a remaining flash names its handler. The
+stuck hold after a press-seen stroke (the release taken by the box) is unchanged; its hold events are blocked or harmless
+(the backpack's hold handler acts only on disassemble and favourite).
+
+### #71: the backpack food button
+
+The game has no food filter (`ItemFilterCategory` 2.51: Consumables = 3 lists food, drinks, healing items, boosters,
+Black Lace). Filter buttons are spawned per category in `RefreshFilterButtons` (`AsyncSpawnFromLocal(m_filterButtonsGrid,
+n"backpackFilterButtonItem")`), set up in `OnFilterButtonSpawned` (callbacks `OnItemFilterClick`, hover over / out,
+`Setup(category)` loads `ItemFilterCategories.GetIcon`, the saved filter is activated). The icons are
+`UIIcon.Filter_*` parts of `base\gameplay\gui\common\icons\mappin_icons.inkatlas` (pill = `medicine`, grenade =
+`grenade`). The same atlas has a burger: part `loot_consumable`, record `UIIcon.LootingShadow_Consumable` (vanilla, no
+TweakXL needed); `food_vendor` there is sushi with chopsticks.
+
+SSF: when the pill spawns and the backpack has food (item type `Con_Edible`), `OnFilterButtonSpawned` spawns one more
+button from the same template, marks it (`ssf_food`), registers the game's three callbacks, sets it up with the
+filter value **Consumables** (its `Setup` wrap loads only the burger) and moves it right after the pill
+(`ReorderChild`). Both buttons keep the game's value, so the game's saved filter never holds an SSF value; the pane's
+`foodActive` picks the half (`SSFFoodSplit.Keeps` in `FilterItem`: burger = food only, pill = the rest). The half is
+set before vanilla runs (its `SetFilterType` filters with it); pill <-> burger does not change the game's value, so the
+toolbar filters once 0.05 s later (ink timer). The burger picked last is kept for the game run and re-activated when
+the menu opens again; without food it is not shown and the pill lists everything. The toolbar sits after the category
+grid in `filter_buttons`, so it moves right with the extra button; whether the row still fits at every aspect ratio
+is **unverified** (Layout offsets). Tooltip: "Food and drinks" (English). Setting: Screens > "Backpack: food button".
+
+Weapon slot chooser (#72): not part of 0.4.10. The weapon type icons exist as texture parts `ico_power`, `ico_smart`,
+`ico_tech-1`, `ico_throwables`, `ico_blades`, `ico_blunt` (`UIItemsHelper.GetWeaponEvolutionTexturePart`, used by the
+item preview's type icon); their atlas path is still to be read from that widget.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 221.
+
+### In-game test plan (0.4.10)
+
+Debug log on.
+
+1. Backpack, food hovered: Ctrl+F ten times in a row (click beside the grid in between, and without clicks): the box
+   gets the focus, nothing is eaten, no flash. If it still flashes, send the `focus key:` lines, especially
+   `after the key:`. F alone over food still eats it; a mouse click on an item right after Ctrl+F may be ignored.
+2. Backpack filter row: the burger sits right after the pill, same size, gap, hover and selected look; tooltip "Food
+   and drinks". Burger = food and drinks only; pill = healing items, boosters, Black Lace without food. Switch pill <->
+   burger <-> All: the list follows each time. Close and reopen the inventory with the burger picked: it is still
+   picked. Search, sort, FILTERS and count sit further right and overlap nothing (16:9 and 21:9).
+3. Setting "Backpack: food button" off: no burger, the pill lists all consumables (vanilla).

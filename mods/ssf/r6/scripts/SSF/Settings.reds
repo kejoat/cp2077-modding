@@ -67,6 +67,12 @@ public class SSFSettings {
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Backpack: food button")
+  @runtimeProperty("ModSettings.description", "A burger button after the consumables (pill) button of the backpack: food and drinks. The pill then lists the other consumables (healing items, boosters, Black Lace).")
+  public let backpackFoodButton: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Vendors")
   @runtimeProperty("ModSettings.description", "Both panes of the vendor screen (your items and the stock, incl. buyback).")
   public let vendorEnabled: Bool = true;

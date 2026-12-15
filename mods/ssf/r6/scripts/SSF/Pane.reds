@@ -29,7 +29,12 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   }
   pane.countDirty = true;
   let result: Bool = pass;
-  if pass && pane.query.IsFiltering() {
+  // 0.4.10 (issue #71): pill or burger (SSFFoodSplit), read from the pane only
+  if result && pane.foodSplit && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.foodActive,
+      SSFPane.IsFood(data as WrappedInventoryItemData)) == 0 {
+    result = false;
+  }
+  if result && pane.query.IsFiltering() {
     result = pane.Accept(data as WrappedInventoryItemData);
   }
   pane.LeaveHook();
@@ -67,6 +72,11 @@ public class SSFPane {
   // Set by FilterItem (the visible count may have changed); the toolbar's
   // count poll reads and clears it. FilterItem itself starts nothing.
   public let countDirty: Bool;
+  // Backpack food button (0.4.10, issue #71): the split is on (setting) and
+  // which of pill / burger is picked. Written by the backpack's filter button
+  // hooks, read by FilterItem.
+  public let foodSplit: Bool;
+  public let foodActive: Bool;
   private let m_view: wref<ScriptableDataView>;
   private let m_itemView: wref<BackpackDataView>;
   // Cyberware chooser (0.3.0): SSF's own data view, the player (equip
@@ -258,6 +268,19 @@ public class SSFPane {
 
   public func IsNested() -> Bool {
     return SSFPanes.IsNested(this.id);
+  }
+
+  // Food and drinks: item type Con_Edible (backpack rows, 0.4.10).
+  public static func IsFood(w: ref<WrappedInventoryItemData>) -> Bool {
+    return IsDefined(w) && IsDefined(w.Item) && Equals(w.Item.GetItemType(), gamedataItemType.Con_Edible);
+  }
+
+  // A filter change the game does not refilter for (pill <-> burger keep the
+  // game's filter value): the toolbar applies it shortly after (0.4.10).
+  public func RequestRefilter() {
+    if IsDefined(this.m_toolbar) {
+      this.m_toolbar.RequestRefilter();
+    }
   }
 
   public func SetToolbar(t: ref<SSFToolbar>) {

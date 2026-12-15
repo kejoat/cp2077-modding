@@ -443,7 +443,9 @@ class TimerTests(unittest.TestCase):
                  # 0.4.6: the focus key window tick (bounded by SSFFocusWindow.MaxTicks, test_ssf.py)
                  "SSFFocusWindow.Tick()": ("Types.reds", "Tick"),
                  # 0.4.9: the focus key window opened by a guard hook (one shot, issue #42)
-                 "SSFService.FocusOpenDelay()": ("Service.reds", "FocusOpenDelay")}
+                 "SSFService.FocusOpenDelay()": ("Service.reds", "FocusOpenDelay"),
+                 # 0.4.10: the backpack's pill <-> burger refilter (one shot, issue #71)
+                 "SSFToolbar.RefilterDelay()": ("Toolbar.reds", "RefilterDelay")}
 
     def constant(self, expr: str) -> float:
         file, name = self.CONSTANTS[expr]

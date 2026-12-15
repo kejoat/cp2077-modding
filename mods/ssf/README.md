@@ -6,10 +6,10 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.9, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.10, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
-the game, 0.4.8 too; the 0.4.9 changes (Ctrl+F after a click beside the grid, the stuck cursor after fast typing,
-Type order in crafting and upgrades) are **not yet tested in the game**. The vehicle call
+the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) are **not
+yet tested in the game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
@@ -145,6 +145,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Remember filters | on | Restore the filters per list (global); the search text is never kept |
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
+| Screens | Backpack: food button | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Screens | Journal: search quest descriptions | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
@@ -208,13 +209,14 @@ clear it with Esc), then the cyberware screen in the inventory and at a ripperdo
 the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit editor and the phone messages, and
 0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box,
 0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
-search, and 0.4.9: Ctrl+F after a click beside the grid, editing after fast typing, the crafting Type order. The
+search, 0.4.9: Ctrl+F after a click beside the grid, editing after fast typing, the crafting Type order, and 0.4.10:
+Ctrl+F over food without a flash, the backpack's food button. The
 checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
-"(0.4.6)", "(0.4.8)" and "(0.4.9)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+"(0.4.6)", "(0.4.8)", "(0.4.9)" and "(0.4.10)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.4.9 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
+- **0.4.10 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
   and 1.0.5, and the pure logic is unit-tested.
 - **Crafting panel after a craft (0.4.7):** the game hides the middle panel (components, craft button and bar) one
   second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
@@ -248,8 +250,13 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   (F = use) away from the item under the mouse from the press until shortly after the release. Since 0.4.8 the game's
   key event itself is asked whether Ctrl is held, and only a release of Ctrl clears SSF's own Ctrl state. Since 0.4.9
   any place that sees the focus key blocks every other key action (except a mouse click) for half a second and opens
-  the box, even when the key's press was lost. If the focus key does nothing, click the box, and send the debug log
-  (it has one line per focus-key event).
+  the box, even when the key's press was lost. Since 0.4.10 that includes the `click` part of F (the game binds F to
+  the menu's click too), so only a real left mouse button passes in that half second: a mouse click on an item right
+  after Ctrl+F may be ignored. If the focus key does nothing, click the box, and send the debug log (it has one line
+  per focus-key event).
+- **Food button (0.4.10)** in the backpack: shown after the consumables (pill) button while you carry food or drinks
+  (item type "edible"); the pill then lists the other consumables. Its tooltip text is English. The burger picked last
+  is kept until the game is closed. Off: Screens > "Backpack: food button".
 - **Default sort** is the game's own: favourites, then quality (best first), then type, then name. High-quality
   grenades and healing items therefore come before lower-quality weapons. SSF's **Type** sort (0.4.8) keeps each item
   type in one block (the game's type order lumps the 2.0 muzzle types together with ammo); since 0.4.9 the crafting

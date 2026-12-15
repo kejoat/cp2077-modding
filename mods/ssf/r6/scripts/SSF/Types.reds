@@ -735,11 +735,71 @@ public abstract class SSFTypeOrder {
 // vanilla, even before the focus key window is open: a key event that carries
 // only another action of the same key (F = use_item) and the item event it
 // queues are dropped too. Engine seconds. Pure; tests mirror it.
+// 0.4.10 (issue #42): "click" is not a mouse click. The game binds F to it as
+// well (UIMenuShared click = menu_click: left mouse, Enter, pad A, F), so the
+// F key's click part reached the item tile and the backpack's equip path (the
+// short UI flash). While the latch is set only the mouse_left action passes.
 public abstract class SSFFocusLatch {
   public static func Seconds() -> Float = 0.5;
 
   public static func Active(isSet: Bool, setAt: Float, now: Float) -> Bool {
     return isSet && now >= setAt && now - setAt <= SSFFocusLatch.Seconds();
+  }
+
+  // An event passes the set latch only as the mouse_left action (F is never
+  // bound to it).
+  public static func Passes(isMouseLeft: Bool) -> Bool {
+    return isMouseLeft;
+  }
+
+  // After the latch: how long the trace of the item handlers keeps logging,
+  // so a remaining flash names its handler.
+  public static func TraceSeconds() -> Float = 1.5;
+
+  public static func Recent(isSet: Bool, setAt: Float, now: Float) -> Bool {
+    return isSet && now >= setAt && now - setAt <= SSFFocusLatch.TraceSeconds();
+  }
+}
+
+// The backpack's food button (0.4.10, issue #71). The game (2.51) has no food
+// filter: Consumables (ItemFilterCategory 3, the pill) lists food, drinks,
+// healing items, boosters and Black Lace. SSF adds a burger button right
+// after the pill. Both keep the game's filter value Consumables (nothing new
+// is saved in the game's UI system); the pane's foodActive says which of the
+// two is picked: burger = food and drinks (item type Con_Edible), pill = the
+// other consumables (the split of Cyberpsycho's quickslot chooser, #61). Pure;
+// tests mirror it.
+public abstract class SSFFoodSplit {
+  public static func Consumables() -> Int32 = 3;
+
+  // The icon: the game's burger of the map-pin atlas (looting shadow icon of
+  // consumables), the atlas of the game's filter icons.
+  public static func Icon() -> String = "UIIcon.LootingShadow_Consumable";
+
+  // 1 keep, 0 drop, -1 the game's verdict stands (split off, other filters).
+  public static func Keeps(split: Bool, filter: Int32, foodActive: Bool, food: Bool) -> Int32 {
+    if !split || filter != SSFFoodSplit.Consumables() {
+      return -1;
+    }
+    if food {
+      return foodActive ? 1 : 0;
+    }
+    return foodActive ? 0 : 1;
+  }
+
+  // Where the new button goes among the grid's children (count includes it):
+  // right after the pill; -1 = leave it where it was spawned.
+  public static func InsertIndex(pillIndex: Int32, count: Int32) -> Int32 {
+    if pillIndex < 0 || pillIndex + 1 >= count {
+      return -1;
+    }
+    return pillIndex + 1;
+  }
+
+  // The burger shows only while the backpack has food; without it the pill is
+  // the only consumables button and lists all of them.
+  public static func Active(wanted: Bool, hasFood: Bool) -> Bool {
+    return wanted && hasFood;
   }
 }
 

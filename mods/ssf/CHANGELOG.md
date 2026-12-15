@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.10 (unreleased)
+
+Issues #42, #71. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
+
+- **Ctrl+F over an item: a short UI flash, as if the item were used** (issue #42). The game binds F to the menu's
+  `click` action too (left mouse, Enter, pad A and F), and SSF let every `click` pass as a mouse click. On the Ctrl+F
+  strokes whose press was lost, the item tile then queued a click on the item, and the backpack treats a click like
+  "equip" (an equip request and a list refresh, also for food). While the focus-key latch is set (half a second),
+  only a real left mouse button event passes now; the `click` part of F and every item event are dropped. Debug log:
+  `hook <where>, click (F or mouse): blocked (latch)` and, for 1.5 s after the key, `after the key: backpack
+  <handler>` for the game's tooltip hide, tile press, equip refresh and list refresh, so a remaining flash names its
+  handler. Trade-off: a mouse click on an item right after Ctrl+F may be ignored.
+- **Food button in the backpack** (issue #71): a burger button right after the consumables (pill) button, built from
+  the game's own button (same size, gaps, hover and selected look) with the game's burger icon from the same icon
+  atlas. Burger = food and drinks; the pill then lists the other consumables (healing items, boosters, Black Lace),
+  the split of Cyberpsycho's quickslot chooser. Shown only while the backpack has food. The game's saved filter stays
+  "Consumables", so removing SSF leaves a valid filter. The search box, sort, Filters and count move right with the
+  row. New setting: Screens > "Backpack: food button" (on).
+
 ## 0.4.9 (unreleased)
 
 Issues #42, #62, #64. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.

@@ -888,15 +888,31 @@ def focus_latch_active(is_set: bool, set_at: float, now: float) -> bool:
     return is_set and now >= set_at and now - set_at <= FOCUS_LATCH_SECONDS
 
 
+FOCUS_TRACE_SECONDS = 1.5
+
+
+def focus_latch_passes(is_mouse_left: bool) -> bool:
+    """SSFFocusLatch.Passes (0.4.10): only mouse_left passes the set latch; F is bound to "click" too."""
+    return is_mouse_left
+
+
+def focus_trace_recent(is_set: bool, set_at: float, now: float) -> bool:
+    """SSFFocusLatch.Recent (0.4.10): the after-the-key trace window."""
+    return is_set and now >= set_at and now - set_at <= FOCUS_TRACE_SECONDS
+
+
 class GuardModel:
     """Model of SSFService's focus key guard for one key stroke in a menu (needs Ctrl, Ctrl held).
 
     Events go through the guard hooks (item tile press / release, backpack release) and the
     global post callbacks; the tile queues an item event with the event's primary action,
-    handled after the dispatch (SwallowItemAction). version 0.48 = the 0.4.8 guard, 0.49 = latch."""
+    handled after the dispatch (SwallowItemAction). version 0.48 = the 0.4.8 guard, 0.49 = latch;
+    latch_click = 0.4.10 (the latch blocks "click" too, only "mouse_left" passes). Item events with
+    "click" reach the backpack's equip path (EquipItem: the UI flash of issue #42)."""
 
-    def __init__(self, version: float) -> None:
+    def __init__(self, version: float, latch_click: bool = False) -> None:
         self.version = version
+        self.latch_click = latch_click
         self.latch_at = None
         self.window = False
         self.open_posted = False
@@ -918,8 +934,12 @@ class GuardModel:
         if "SSFFocusSearch" in actions:
             self.note()
             return True
-        if self.latched() and "click" not in actions:
-            return True
+        if self.latched():
+            if self.latch_click:
+                if not focus_latch_passes("mouse_left" in actions):
+                    return True
+            elif "click" not in actions:
+                return True
         return self.window
 
     def tile_release(self, actions: set[str], primary: str) -> None:
@@ -939,7 +959,8 @@ class GuardModel:
         """Queued item events are handled, then the deferred window open runs."""
         for action in self.queued:
             focus_key = action == "SSFFocusSearch"
-            if focus_key or (action != "click" and self.latched()) or self.window:
+            latch_blocks = self.latched() and (self.latch_click or action != "click")
+            if focus_key or latch_blocks or self.window:
                 continue
             self.used.append(action)
         self.queued.clear()
@@ -1399,3 +1420,73 @@ def craft_reset_is_stale(previews: int, previews_at_craft: int) -> bool:
     """SSFCraftResetIsStale: vanilla's DelayedReset (armed in CraftItem) is dropped once a recipe preview was
     opened after the craft."""
     return previews != previews_at_craft
+
+
+# ---------------------------------------------------------------- backpack food button (0.4.10, issue #71)
+
+CONSUMABLES = 3
+
+
+def food_keeps(split: bool, filter_: int, food_active: bool, food: bool) -> int:
+    """SSFFoodSplit.Keeps: 1 keep, 0 drop, -1 the game's verdict stands."""
+    if not split or filter_ != CONSUMABLES:
+        return -1
+    if food:
+        return 1 if food_active else 0
+    return 0 if food_active else 1
+
+
+def food_insert_index(pill_index: int, count: int) -> int:
+    """SSFFoodSplit.InsertIndex."""
+    if pill_index < 0 or pill_index + 1 >= count:
+        return -1
+    return pill_index + 1
+
+
+def food_active(wanted: bool, has_food: bool) -> bool:
+    """SSFFoodSplit.Active."""
+    return wanted and has_food
+
+
+class BackpackFoodModel:
+    """The backpack with SSF's burger: the game's filter value, the pane's half and the shown rows.
+
+    items: (name, consumable, food). The game refilters only when its filter value changes
+    (BackpackDataView.SetFilterType); SSF's click hook asks the toolbar to refilter otherwise."""
+
+    def __init__(self, items, split=True):
+        self.items = items
+        self.split = split
+        self.filter = 14            # All items
+        self.food_active = False
+        self.shown = [n for n, _, _ in items]
+        self.refilter_requested = False
+
+    def game_keeps(self, consumable: bool) -> bool:
+        return self.filter == 14 or (self.filter == CONSUMABLES and consumable)
+
+    def run_filter(self):
+        self.shown = []
+        for name, consumable, food in self.items:
+            keep = self.game_keeps(consumable)
+            if keep and food_keeps(self.split, self.filter, self.food_active, food) == 0:
+                keep = False
+            if keep:
+                self.shown.append(name)
+
+    def click(self, filter_: int, burger: bool, fixed: bool = True):
+        same = self.filter == filter_
+        changed = False
+        if self.split and filter_ == CONSUMABLES:
+            changed = self.food_active != burger
+            self.food_active = burger
+        if not same:
+            self.filter = filter_
+            self.run_filter()
+        elif changed and fixed:
+            self.refilter_requested = True
+
+    def timer(self):
+        if self.refilter_requested:
+            self.refilter_requested = False
+            self.run_filter()

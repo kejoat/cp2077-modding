@@ -458,7 +458,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "SimpleMessengerContactsVirtualListController", "MessengerGameController",
                    "MessengerDialogViewController",
                    # 0.4.7: vanilla's panel reset after a craft (issue #47)
-                   "CraftingLogicController"}
+                   "CraftingLogicController",
+                   # 0.4.10: the backpack's food button (issue #71)
+                   "BackpackFilterButtonController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -489,7 +491,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
     # Script structs and enums are passed by value (both compilers accept them so in a wrap).
     STRUCT_PARAMS = ("InventoryItemDisplayData", "DropdownDisplayContext",
                      # 0.4.3: native structs of the input listener (OnAction)
-                     "ListenerAction", "ListenerActionConsumer")
+                     "ListenerAction", "ListenerActionConsumer",
+                     # 0.4.10: a blackboard callback's value (OnItemEquipped), an enum (filter button Setup)
+                     "Variant", "ItemFilterCategory")
 
     def test_portable_syntax(self):
         """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
@@ -1843,6 +1847,183 @@ class FocusKeyLatchTests(unittest.TestCase):
         self.assertIn("public func FocusFromKey(where: String, released: Bool)", tb)
 
 
+class FocusKeyClickTests(unittest.TestCase):
+    """0.4.10, issue #42: Ctrl+F over an item no longer ate it, but the UI still flashed.
+
+    F is bound to "click" too (UIMenuShared click = menu_click: left mouse, Enter, pad A, F). The game
+    calls the tile once per action of the key; 0.4.9 let every "click" pass as a mouse click, so the
+    tile queued an item event with "click" and the backpack ran its equip path (EquipItem, list refresh)."""
+
+    def release_only(self, latch_click: bool, click_first: bool) -> R.GuardModel:
+        """The owner's 0.4.9 log: the F press is lost, only the release reaches the tile."""
+        g = R.GuardModel(0.49, latch_click)
+        g.end_frame()
+        passes = [({"SSFFocusSearch"}, "SSFFocusSearch"), ({"use_item"}, "use_item"), ({"craft_item"}, "craft_item"),
+                  ({"click"}, "click")]
+        if click_first:
+            passes.insert(0, passes.pop())
+        for actions, primary in passes:
+            g.tile_release(actions, primary)
+        g.hook({"SSFFocusSearch"})
+        g.global_release({"SSFFocusSearch"})
+        g.end_frame()
+        g.end_frame()
+        return g
+
+    def test_owner_log_case_reached_the_equip_path_in_0_4_9(self):
+        g = self.release_only(latch_click=False, click_first=False)
+        self.assertEqual(g.used, ["click"])
+        self.assertTrue(g.window)
+
+    def test_click_part_of_the_key_is_blocked(self):
+        for click_first in (False, True):
+            g = self.release_only(latch_click=True, click_first=click_first)
+            self.assertEqual(g.used, [], click_first)
+            self.assertTrue(g.window, click_first)
+
+    def test_press_seen_click_press_is_blocked(self):
+        g = R.GuardModel(0.49, True)
+        g.global_press({"SSFFocusSearch"})
+        self.assertTrue(g.hook({"click"}))          # the tile's press: no ItemDisplayPressEvent
+        self.assertTrue(g.hook({"use_item"}))
+
+    def test_mouse_left_passes_and_clicks_work_after_the_latch(self):
+        g = R.GuardModel(0.49, True)
+        g.hook({"SSFFocusSearch"})
+        g.window = False
+        self.assertTrue(R.focus_latch_passes(True))
+        self.assertFalse(R.focus_latch_passes(False))
+        self.assertFalse(g.hook({"mouse_left"}))
+        g.now += 1.0
+        g.tile_release({"click"}, "click")
+        g.end_frame()
+        self.assertEqual(g.used, ["click"])
+
+    def test_trace_window(self):
+        self.assertTrue(R.focus_trace_recent(True, 10.0, 11.5))
+        self.assertFalse(R.focus_trace_recent(True, 10.0, 11.6))
+        self.assertFalse(R.focus_trace_recent(False, 10.0, 10.1))
+        self.assertFalse(R.focus_trace_recent(True, 10.0, 9.0))
+        self.assertGreater(R.FOCUS_TRACE_SECONDS, R.FOCUS_LATCH_SECONDS)
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        latch = types[types.index("public abstract class SSFFocusLatch"):]
+        latch = latch[:latch.index("\n}\n")]
+        self.assertIn("public static func Passes(isMouseLeft: Bool) -> Bool {\n    return isMouseLeft;", latch)
+        self.assertIn("public static func TraceSeconds() -> Float = %s;" % R.FOCUS_TRACE_SECONDS, latch)
+        self.assertIn("return isSet && now >= setAt && now - setAt <= SSFFocusLatch.TraceSeconds();", latch)
+        svc = read_script("Service.reds")
+        fk = svc[svc.index("public func SwallowFocusKey("):]
+        fk = fk[:fk.index("\n  }\n")]
+        self.assertIn('this.FocusLatched() && !SSFFocusLatch.Passes(evt.IsAction(n"mouse_left"))', fk)
+        self.assertNotIn('!evt.IsAction(n"click")', fk)
+        item = svc[svc.index("public func SwallowItemAction("):]
+        item = item[:item.index("\n  }\n")]
+        self.assertIn("    if this.FocusLatched() {\n", item)
+        self.assertNotIn("!isClick && this.FocusLatched()", item)
+        trace = svc[svc.index("public func TraceAfterFocusKey("):]
+        trace = trace[:trace.index("\n  }\n")]
+        self.assertIn("SSFFocusLatch.Recent(this.m_latchSet, this.m_latchAt, SSFNow())", trace)
+        self.assertNotIn("this.m_latch", trace.replace("this.m_latchSet, this.m_latchAt", ""))
+        bp = read_script("Backpack.reds")
+        for name, arg in (("OnItemDisplayHoverOut", "evt"), ("OnItemDisplayPress", "evt"), ("OnItemEquipped", "value"),
+                          ("OnRefreshUINextFrame", "e")):
+            body = body_of_wrap(bp, "BackpackMainGameController", name)
+            self.assertIn('this.SSFTraceKey("backpack ' + name, body)
+            self.assertTrue(body.rstrip().endswith("return wrappedMethod(%s);" % arg), name)
+            for bad in ("return false", "SetValue(", "DelayCallback", "QueueEvent("):
+                self.assertNotIn(bad, body, name)
+
+
+class BackpackFoodButtonTests(unittest.TestCase):
+    """0.4.10, issue #71: a burger button (food and drinks) after the backpack's consumables button."""
+
+    ITEMS = [("rifle", False, False), ("burger", True, True), ("water", True, True), ("maxdoc", True, False),
+             ("booster", True, False)]
+
+    def test_keeps_table(self):
+        self.assertEqual(R.food_keeps(False, 3, True, True), -1)
+        self.assertEqual(R.food_keeps(True, 14, True, False), -1)   # All items: the game decides
+        self.assertEqual(R.food_keeps(True, 0, False, True), -1)
+        self.assertEqual(R.food_keeps(True, 3, True, True), 1)
+        self.assertEqual(R.food_keeps(True, 3, True, False), 0)
+        self.assertEqual(R.food_keeps(True, 3, False, True), 0)
+        self.assertEqual(R.food_keeps(True, 3, False, False), 1)
+
+    def test_insert_index_and_active(self):
+        self.assertEqual(R.food_insert_index(3, 6), 4)
+        self.assertEqual(R.food_insert_index(4, 6), 5)
+        self.assertEqual(R.food_insert_index(5, 6), -1)   # already right after it
+        self.assertEqual(R.food_insert_index(-1, 6), -1)
+        self.assertTrue(R.food_active(True, True))
+        self.assertFalse(R.food_active(True, False))      # no food left: the pill lists all
+        self.assertFalse(R.food_active(False, True))
+
+    def test_pill_and_burger_split(self):
+        m = R.BackpackFoodModel(self.ITEMS)
+        m.click(3, burger=False)
+        self.assertEqual(m.shown, ["maxdoc", "booster"])
+        m.click(3, burger=True)
+        self.assertEqual(m.shown, ["maxdoc", "booster"])   # the game does not refilter (same value)
+        m.timer()
+        self.assertEqual(m.shown, ["burger", "water"])
+        m.click(14, burger=False)
+        self.assertEqual(len(m.shown), 5)
+        m.click(3, burger=True)                             # value changes: the game filters with the half
+        self.assertEqual(m.shown, ["burger", "water"])
+
+    def test_without_the_deferred_refilter_the_list_would_stay(self):
+        m = R.BackpackFoodModel(self.ITEMS)
+        m.click(3, burger=False)
+        m.click(3, burger=True, fixed=False)
+        m.timer()
+        self.assertEqual(m.shown, ["maxdoc", "booster"])
+
+    def test_split_off_is_vanilla(self):
+        m = R.BackpackFoodModel(self.ITEMS, split=False)
+        m.click(3, burger=False)
+        self.assertEqual(m.shown, ["burger", "water", "maxdoc", "booster"])
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        split = types[types.index("public abstract class SSFFoodSplit"):]
+        split = split[:split.index("\n}\n")]
+        self.assertIn("public static func Consumables() -> Int32 = %d;" % R.CONSUMABLES, split)
+        self.assertIn('public static func Icon() -> String = "UIIcon.LootingShadow_Consumable";', split)
+        settings = read_script("Settings.reds")
+        self.assertIn("public let backpackFoodButton: Bool = true;", settings)
+        pane = read_script("Pane.reds")
+        fi = body_of_wrap(pane, "BackpackDataView", "FilterItem")
+        self.assertIn("pane.foodSplit && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.foodActive,", fi)
+        self.assertLess(fi.index("SSFFoodSplit.Keeps("), fi.index("pane.query.IsFiltering()"))
+        self.assertNotIn("SSFService.Get()", fi)
+        self.assertIn("gamedataItemType.Con_Edible", pane)
+        bp = read_script("Backpack.reds")
+        setup = body_of_wrap(bp, "BackpackFilterButtonController", "Setup")
+        self.assertTrue(setup.strip().startswith("if !this.ssf_food {\n    wrappedMethod(filterType);\n    return;"))
+        self.assertIn("SSFFoodSplit.Icon()", setup)
+        label = body_of_wrap(bp, "BackpackFilterButtonController", "GetLabelKey")
+        self.assertIn('return n"Food and drinks";', label)
+        spawned = body_of_wrap(bp, "BackpackMainGameController", "OnFilterButtonSpawned")
+        self.assertLess(spawned.index("pane.foodActive = SSFFoodSplit.Active("), spawned.index("wrappedMethod(widget, callbackData)"))
+        self.assertLess(spawned.index("wrappedMethod(widget, callbackData)"), spawned.index("this.SSFAddFoodButton("))
+        add = bp[bp.index("private final func SSFAddFoodButton("):]
+        add = add[:add.index("\n}\n")]
+        self.assertIn('this.SpawnFromLocal(grid, n"backpackFilterButtonItem")', add)
+        self.assertLess(add.index("button.ssf_food = true;"), add.index("button.Setup(ItemFilterCategory.Consumables);"))
+        for cb in ("OnItemFilterClick", "OnItemFilterHoverOver", "OnItemFilterHoverOut"):
+            self.assertIn('this, n"%s")' % cb, add)
+        self.assertIn("grid.ReorderChild(food, at);", add)
+        click = body_of_wrap(bp, "BackpackMainGameController", "OnItemFilterClick")
+        self.assertLess(click.index("pane.foodActive = button.ssf_food;"), click.index("let result: Bool = wrappedMethod(evt);"))
+        self.assertLess(click.index("let result: Bool = wrappedMethod(evt);"), click.index("pane.RequestRefilter();"))
+        self.assertNotIn("ApplyFilter", click)
+        tb = read_script("Toolbar.reds")
+        self.assertIn("this.StartTimer(this.m_refilterTimer, SSFToolbar.RefilterDelay(), n\"OnRefilterDone\")", tb)
+        self.assertIn('this.StopTimer(this.m_refilterProxy, n"OnRefilterDone");', tb)
+
+
 class MeasurerWatchdogTests(unittest.TestCase):
     """0.4.9, issue #62: after fast typing the cursor no longer went back (Backspace, Left, Home dead)."""
 
@@ -2274,7 +2455,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.9"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.10"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:
