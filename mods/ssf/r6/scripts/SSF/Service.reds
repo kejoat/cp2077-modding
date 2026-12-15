@@ -91,6 +91,42 @@ public class SSFPersistCallback extends DelayCallback {
   }
 }
 
+// Opens the focus key window right after a guard hook saw the focus key
+// (0.4.9, issue #42): the hooks only read and set SSF's own guard state; the
+// focus request and the window's timer start here. Fires once per request.
+public class SSFFocusOpenCallback extends DelayCallback {
+  public func Call() {
+    let svc: ref<SSFService> = SSFService.Get();
+    if IsDefined(svc) {
+      svc.OpenFocusFromDelay();
+    }
+  }
+}
+
+// Engine seconds (they run on in menus), or -1 without a game.
+public func SSFNow() -> Float {
+  let game: GameInstance = GetGameInstance();
+  if !GameInstance.IsValid(game) {
+    return -1.0;
+  }
+  return EngineTime.ToFloat(GameInstance.GetEngineTime(game));
+}
+
+// A short name of the item or key action for the debug trace (0.4.9).
+public func SSFActionLabel(action: ref<inkActionName>) -> String {
+  if !IsDefined(action) {
+    return "none";
+  }
+  let names: array<CName> = [n"click", n"use_item", n"equip_item", n"drop_item", n"disassemble_item", n"favourite_item",
+    n"preview_item", n"unequip_item", n"select", n"SSFFocusSearch"];
+  for name in names {
+    if action.IsAction(name) {
+      return NameToString(name);
+    }
+  }
+  return "other";
+}
+
 public class SSFService extends ScriptableService {
   private let m_settings: ref<SSFSettings>;
   private let m_defaults: ref<SSFSettings>;
@@ -128,10 +164,16 @@ public class SSFService extends ScriptableService {
   private let m_traceLine: String;
   private let m_traceRepeats: Int32;
   private let m_rawSeen: Bool;
+  // focus key latch and the deferred window open (0.4.9, issue #42)
+  private let m_latchSet: Bool;
+  private let m_latchAt: Float;
+  private let m_openPosted: Bool;
+  private let m_openReleased: Bool;
+  private let m_openWhere: String;
   // item types already noted by SSFRowBuilder.NoteTypeOrder (0.4.8, issue #64)
   private let m_typeNotes: array<Int32>;
 
-  public static func Version() -> String = "0.4.8";
+  public static func Version() -> String = "0.4.9";
 
   public static func Get() -> ref<SSFService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SortSearchFilter.SSFService") as SSFService;
@@ -551,6 +593,83 @@ public class SSFService extends ScriptableService {
     SSFLog("focus key: " + line);
   }
 
+  // 0.4.9 (issue #42): a path saw the focus key while it counts. Sets the
+  // latch (SSFFocusLatch) and, when no box is typing or in its focus window,
+  // asks for the window shortly after (SSFFocusOpenCallback; one request at
+  // a time). Only SSF's own guard state is written here: safe from hooks.
+  public func NoteFocusKey(where: String, isRelease: Bool) {
+    let now: Float = SSFNow();
+    let first: Bool = !SSFFocusLatch.Active(this.m_latchSet, this.m_latchAt, now);
+    this.m_latchSet = true;
+    this.m_latchAt = now;
+    if first {
+      SSFDebug("focus key: latch set by " + where + (isRelease ? " (release)" : " (press)"));
+    }
+    if this.IsCapturing() {
+      // a window is open or the box has the focus: the window sees the release
+      if isRelease {
+        for t in this.m_toolbars {
+          t.OnFocusKeyReleaseSeen();
+        }
+      }
+      return;
+    }
+    if this.m_openPosted {
+      this.m_openReleased = this.m_openReleased || isRelease;
+      return;
+    }
+    let game: GameInstance = GetGameInstance();
+    if !GameInstance.IsValid(game) {
+      return;
+    }
+    let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(game);
+    if !IsDefined(delays) {
+      return;
+    }
+    this.m_openPosted = true;
+    this.m_openReleased = isRelease;
+    this.m_openWhere = where;
+    delays.DelayCallback(new SSFFocusOpenCallback(), SSFService.FocusOpenDelay(), false);
+  }
+
+  // A few frames: the item events the key queued are handled first.
+  public static func FocusOpenDelay() -> Float = 0.05;
+
+  public func FocusLatched() -> Bool {
+    return SSFFocusLatch.Active(this.m_latchSet, this.m_latchAt, SSFNow());
+  }
+
+  // From SSFFocusOpenCallback (never posts a new callback).
+  public func OpenFocusFromDelay() {
+    this.m_openPosted = false;
+    let t: wref<SSFToolbar> = this.AnyTarget();
+    if !IsDefined(t) {
+      SSFDebug("focus key: no toolbar to focus (seen in " + this.m_openWhere + ")");
+      return;
+    }
+    t.FocusFromKey(this.m_openWhere, this.m_openReleased);
+  }
+
+  // The toolbar the focus key acts on when the caller has no menu owner: the
+  // last one used, else a preferred shown one, else the first shown one.
+  private func AnyTarget() -> wref<SSFToolbar> {
+    if IsDefined(this.m_target) && this.m_target.IsShown() {
+      return this.m_target;
+    }
+    let first: wref<SSFToolbar>;
+    for t in this.m_toolbars {
+      if t.IsShown() {
+        if t.IsPreferred() {
+          return t;
+        }
+        if !IsDefined(first) {
+          first = t;
+        }
+      }
+    }
+    return first;
+  }
+
   // True the first time an item type is noted (bounded: 128 types).
   public func FirstTypeNote(itemType: Int32) -> Bool {
     if ArrayContains(this.m_typeNotes, itemType) || ArraySize(this.m_typeNotes) >= 128 {
@@ -620,16 +739,16 @@ public class SSFService extends ScriptableService {
     }
   }
 
-  public func SwallowPointer(evt: ref<inkPointerEvent>, where: String, isRelease: Bool) -> Bool {
+  // isRelease: Esc acts here (menu release callbacks); keyRelease: the event
+  // is a key release (0.4.9: item tiles queue their click event on the release).
+  public func SwallowPointer(evt: ref<inkPointerEvent>, where: String, isRelease: Bool, keyRelease: Bool) -> Bool {
     if this.GuardIdle() {
       return false;
     }
-    let focusKey: Bool = IsDefined(evt) && evt.IsAction(n"SSFFocusSearch");
-    if focusKey && this.FocusArmed(evt.IsControlDown()) {
-      this.TraceFocusKey("hook " + where + ", ctrl event " + BoolToString(evt.IsControlDown()) + " / held "
-        + BoolToString(this.m_ctrlDown) + ": blocked");
+    if this.SwallowFocusKey(evt, where, keyRelease) {
       return true;
     }
+    let focusKey: Bool = IsDefined(evt) && evt.IsAction(n"SSFFocusSearch");
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if focusKey {
       this.TraceFocusKey("hook " + where + ", ctrl event " + BoolToString(evt.IsControlDown()) + " / held "
@@ -655,6 +774,35 @@ public class SSFService extends ScriptableService {
     return swallow;
   }
 
+  // 0.4.9 (issue #42): the focus key part of every pointer guard. The focus
+  // key while it counts: latch, window request, blocked. Any other key (not a
+  // mouse click) while the latch is set: blocked, so an event that carries
+  // only another action of the same key does not reach vanilla either.
+  // keyRelease: the event is the key's release (for the window's timing).
+  public func SwallowFocusKey(evt: ref<inkPointerEvent>, where: String, keyRelease: Bool) -> Bool {
+    if !IsDefined(evt) {
+      return false;
+    }
+    if evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown()) {
+      this.TraceFocusKey("hook " + where + (keyRelease ? " release" : " press") + ", ctrl event "
+        + BoolToString(evt.IsControlDown()) + " / held " + BoolToString(this.m_ctrlDown) + ": blocked");
+      this.NoteFocusKey("hook " + where, keyRelease);
+      return true;
+    }
+    if this.FocusLatched() && !evt.IsAction(n"click") && !evt.IsAction(n"mouse_left") {
+      this.TraceFocusKey("hook " + where + ", other action (" + SSFActionLabel(evt.GetActionName()) + "): blocked (latch)");
+      return true;
+    }
+    return false;
+  }
+
+  public func GuardFocusKeyOnly(evt: ref<inkPointerEvent>, where: String, keyRelease: Bool) -> Bool {
+    if this.GuardIdle() {
+      return false;
+    }
+    return this.SwallowFocusKey(evt, where, keyRelease);
+  }
+
   // For item actions (drop X, disassemble Z, favourite V, unequip R, use F,
   // ...): only a mouse click passes.
   public func SwallowItemAction(action: ref<inkActionName>, where: String) -> Bool {
@@ -666,12 +814,25 @@ public class SSFService extends ScriptableService {
     let focusKey: Bool = IsDefined(action) && action.IsAction(n"SSFFocusSearch");
     if focusKey && this.FocusArmed(false) {
       this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown) + ": blocked");
+      this.NoteFocusKey("item event " + where, false);
+      return true;
+    }
+    // 0.4.9 (issue #42): the item event a focus key event queued under
+    // another action of the same key (F = use_item)
+    let isClick: Bool = IsDefined(action) && action.IsAction(n"click");
+    if !isClick && this.FocusLatched() {
+      this.TraceFocusKey("item event " + where + " (" + SSFActionLabel(action) + "): blocked (latch)");
       return true;
     }
     let t: ref<SSFToolbar> = this.CapturingToolbar();
     if focusKey {
       this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown)
         + (IsDefined(t) ? ": blocked (capturing)" : ": passed (not armed)"));
+    } else {
+      if !isClick && this.m_ctrlDown && !IsDefined(t) {
+        // explains a remaining failure: an item action with Ctrl held
+        this.TraceFocusKey("item event " + where + " (" + SSFActionLabel(action) + "), ctrl held: passed");
+      }
     }
     if !IsDefined(t) {
       return false;
@@ -722,12 +883,25 @@ public class SSFService extends ScriptableService {
 // Short forms for the hook files.
 public func SSFGuardPointer(evt: ref<inkPointerEvent>, where: String) -> Bool {
   let svc: ref<SSFService> = SSFService.Get();
-  return IsDefined(svc) && svc.SwallowPointer(evt, where, true);
+  return IsDefined(svc) && svc.SwallowPointer(evt, where, true, true);
 }
 
 public func SSFGuardPress(evt: ref<inkPointerEvent>, where: String) -> Bool {
   let svc: ref<SSFService> = SSFService.Get();
-  return IsDefined(svc) && svc.SwallowPointer(evt, where, false);
+  return IsDefined(svc) && svc.SwallowPointer(evt, where, false, false);
+}
+
+// A release callback where Esc is not handled (item tiles, 0.4.9).
+public func SSFGuardTileRelease(evt: ref<inkPointerEvent>, where: String) -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  return IsDefined(svc) && svc.SwallowPointer(evt, where, false, true);
+}
+
+// Only the focus key and the latch (0.4.9): the item tiles' press and hold,
+// which SSF does not guard otherwise.
+public func SSFGuardFocusKey(evt: ref<inkPointerEvent>, where: String, keyRelease: Bool) -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  return IsDefined(svc) && svc.GuardFocusKeyOnly(evt, where, keyRelease);
 }
 
 public func SSFGuardItem(action: ref<inkActionName>, where: String) -> Bool {

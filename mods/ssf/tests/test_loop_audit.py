@@ -138,6 +138,8 @@ class HookReentrancyTests(unittest.TestCase):
     # Every wrap that runs inside a native Filter() / Sort() pass (0.2.0: the text lists too).
     DATA_VIEW_HOOKS = (("Pane.reds", "BackpackDataView", "FilterItem"), ("Pane.reds", "BackpackDataView", "SortItem"),
                        ("Crafting.reds", "CraftingDataView", "FilterItem"),
+                       # 0.4.9: the crafting / upgrade lists' Type order (issue #64)
+                       ("Crafting.reds", "CraftingDataView", "SortItem"),
                        ("Journal.reds", "QuestListVirtualDataView", "FilterItem"),
                        ("Journal.reds", "VirtualNestedListDataView", "FilterItem"),
                        # 0.4.0: the inventory's item chooser
@@ -361,6 +363,9 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Cyberware.reds", "RipperDocGameController", "OnBack"),
                                 ("Cyberware.reds", "RipperdocSelectorController", "OnReleaseInput"),
                                 ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayClicked"),
+                                # 0.4.9: the focus key on the tiles' press and hold (issue #42)
+                                ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayPressed"),
+                                ("Cyberware.reds", "InventoryItemDisplayController", "OnDisplayHold"),
                                 # 0.4.0: item chooser, wardrobe, messages
                                 ("Chooser.reds", "InventoryItemModeLogicController", "OnItemDisplayClick"),
                                 ("Chooser.reds", "InventoryItemModeLogicController", "OnItemDisplayHold"),
@@ -379,7 +384,7 @@ class HookReentrancyTests(unittest.TestCase):
                                 ("Messages.reds", "MessengerGameController", "OnBack"),
                                 ("Messages.reds", "MessengerDialogViewController", "OnPlayerReplyActivated")):
             body = body_of(file, name, f"@wrapMethod({cls})").strip()
-            self.assertRegex(body, r"^if SSFGuard(Pointer|Press|Item|Hotkey|Activate)\(", f"{cls}.{name}")
+            self.assertRegex(body, r"^if SSFGuard(Pointer|Press|Item|Hotkey|Activate|TileRelease|FocusKey)\(", f"{cls}.{name}")
             # the guard returns at once; otherwise vanilla (and other mods' wraps) run unchanged
             self.assertRegex(body, r"(return )?wrappedMethod\([\w, ]*\);\s*$", f"{cls}.{name}")
 
@@ -436,7 +441,9 @@ class TimerTests(unittest.TestCase):
     CONSTANTS = {"SSFToolbar.CountPoll()": ("Toolbar.reds", "CountPoll"),
                  "SSFService.PersistDelay()": ("Service.reds", "PersistDelay"),
                  # 0.4.6: the focus key window tick (bounded by SSFFocusWindow.MaxTicks, test_ssf.py)
-                 "SSFFocusWindow.Tick()": ("Types.reds", "Tick")}
+                 "SSFFocusWindow.Tick()": ("Types.reds", "Tick"),
+                 # 0.4.9: the focus key window opened by a guard hook (one shot, issue #42)
+                 "SSFService.FocusOpenDelay()": ("Service.reds", "FocusOpenDelay")}
 
     def constant(self, expr: str) -> float:
         file, name = self.CONSTANTS[expr]

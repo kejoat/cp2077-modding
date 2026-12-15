@@ -7,7 +7,8 @@
 // ItemCraftingData rows); both derive from CraftingMainLogicController, which
 // creates one CraftingDataView each in Init. Each tab gets a search box; the
 // crafting tab's sort button (hidden in the vanilla layout) is shown. Sorting
-// stays vanilla (CraftingDataView.SortItem with the vanilla sort modes).
+// stays vanilla (CraftingDataView.SortItem with the vanilla sort modes); only
+// the Type mode groups by SSF's type blocks (0.4.9, issue #64).
 //
 // Placement (0.4.1: on top, owner feedback): leftContainer (vertical panel,
 // child margin 20) = [filtersRoot] [toolbar] [slider_holder] [list_holder]
@@ -76,11 +77,67 @@ public func Init(craftingGameController: wref<CraftingMainGameController>) {
   let pane: ref<SSFPane> = SSFPane.CreateText(isCrafting ? SSFPaneId.Crafting : SSFPaneId.Upgrading, this.m_dataView, this.m_dataSource);
   pane.craftingLogic = this;
   this.m_dataView.ssf_pane = pane;
+  // 0.4.9 (issue #64): a Type order chosen before SSF attached is redone
+  // with SSF's type blocks
+  if Equals(this.m_dataView.GetSortMode(), ItemSortMode.ItemType) {
+    this.m_dataView.Sort();
+  }
   if !svc.BeginSetup() {
     return;
   }
   this.SSFAttachToolbar(pane, craftingGameController, isCrafting);
   svc.EndSetup();
+}
+
+// 0.4.9 (issue #64): the vanilla "Type" order of the crafting and upgrade
+// lists (ItemCompareBuilder.ItemType: the vanilla type order only, then the
+// name) mixed item types without a vanilla type index (2.0 muzzles, fabric
+// enhancers, ...) like the backpack did before 0.4.8. With SSF attached, two
+// items of different types are ordered by SSF's type blocks
+// (SSFTypeOrder.Cmp, shared with the backpack's Type sort); the same type
+// keeps vanilla's next keys (name, quality). Leaf code: reads only.
+@wrapMethod(CraftingDataView)
+public func SortItem(left: ref<IScriptable>, right: ref<IScriptable>) -> Bool {
+  let pane: ref<SSFPane> = this.ssf_pane;
+  if !IsDefined(pane) || !Equals(this.GetSortMode(), ItemSortMode.ItemType) || !pane.EnterHook() {
+    return wrappedMethod(left, right);
+  }
+  let c: Int32 = SSFCraftTypeCmp(left, right);
+  pane.LeaveHook();
+  if c != 0 {
+    return c < 0;
+  }
+  return wrappedMethod(left, right);
+}
+
+// The item data behind a crafting row (recipe or upgradable item).
+public func SSFCraftItemData(item: ref<IScriptable>, out data: InventoryItemData) -> Bool {
+  let upgrade: ref<ItemCraftingData> = item as ItemCraftingData;
+  if IsDefined(upgrade) {
+    data = upgrade.inventoryItem;
+    return true;
+  }
+  let recipe: ref<RecipeData> = item as RecipeData;
+  if IsDefined(recipe) {
+    data = recipe.inventoryItem;
+    return true;
+  }
+  return false;
+}
+
+public func SSFCraftTypeCmp(left: ref<IScriptable>, right: ref<IScriptable>) -> Int32 {
+  let a: InventoryItemData;
+  let b: InventoryItemData;
+  if !SSFCraftItemData(left, a) || !SSFCraftItemData(right, b) {
+    return 0;
+  }
+  let aOrder: Int32 = ItemCompareBuilder.GetItemTypeOrder(a);
+  let bOrder: Int32 = ItemCompareBuilder.GetItemTypeOrder(b);
+  let aType: Int32 = EnumInt(InventoryItemData.GetItemType(a));
+  let bType: Int32 = EnumInt(InventoryItemData.GetItemType(b));
+  SSFRowBuilder.NoteTypeOrder(aOrder, aType);
+  SSFRowBuilder.NoteTypeOrder(bOrder, bType);
+  return SSFTypeOrder.Cmp(aOrder, aType, bOrder, bType);
 }
 
 // The grid marks the selection by index ("toggled"), the recipe or item by

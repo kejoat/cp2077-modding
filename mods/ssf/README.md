@@ -6,10 +6,10 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.8, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.9, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
-the game, 0.4.7 too; the 0.4.8 changes (Ctrl+F after an item use, journal box layout, cursor while typing fast, Type
-sort blocks, quest description search) are **not yet tested in the game**. The vehicle call
+the game, 0.4.8 too; the 0.4.9 changes (Ctrl+F after a click beside the grid, the stuck cursor after fast typing,
+Type order in crafting and upgrades) are **not yet tested in the game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
@@ -207,13 +207,14 @@ button, filters panel look), the crafting screen (both tabs), the journal, the d
 clear it with Esc), then the cyberware screen in the inventory and at a ripperdoc, then 0.4.0: an equipment slot in
 the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit editor and the phone messages, and
 0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box,
-and 0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
-search. The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)",
-"(0.4.2)", "(0.4.6)" and "(0.4.8)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
+search, and 0.4.9: Ctrl+F after a click beside the grid, editing after fast typing, the crafting Type order. The
+checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
+"(0.4.6)", "(0.4.8)" and "(0.4.9)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.4.8 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
+- **0.4.9 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
   and 1.0.5, and the pure logic is unit-tested.
 - **Crafting panel after a craft (0.4.7):** the game hides the middle panel (components, craft button and bar) one
   second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
@@ -245,14 +246,18 @@ search. The checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)
 - **Ctrl+F**: Input Loader cannot bind key combinations, so SSF tracks Ctrl itself. Since 0.4.6 it also reads Ctrl and
   the focus key from Codeware's raw key event, whatever has the focus or the hover, and keeps the key's own action
   (F = use) away from the item under the mouse from the press until shortly after the release. Since 0.4.8 the game's
-  key event itself is asked whether Ctrl is held, and only a release of Ctrl clears SSF's own Ctrl state. If the focus
-  key does nothing, click the box, and send the debug log (it has one line per focus-key event).
+  key event itself is asked whether Ctrl is held, and only a release of Ctrl clears SSF's own Ctrl state. Since 0.4.9
+  any place that sees the focus key blocks every other key action (except a mouse click) for half a second and opens
+  the box, even when the key's press was lost. If the focus key does nothing, click the box, and send the debug log
+  (it has one line per focus-key event).
 - **Default sort** is the game's own: favourites, then quality (best first), then type, then name. High-quality
   grenades and healing items therefore come before lower-quality weapons. SSF's **Type** sort (0.4.8) keeps each item
-  type in one block (the game's type order lumps the 2.0 muzzle types together with ammo).
+  type in one block (the game's type order lumps the 2.0 muzzle types together with ammo); since 0.4.9 the crafting
+  and upgrade lists' Type order does the same.
 - **Fast typing** (Codeware 1.22.0): a new character typed in the same frame as the previous one can lose its width
   measure, which drew the cursor too far left. SSF re-measures the text when that happens (0.4.8); a character typed
-  in the frame of that re-measure may be dropped by Codeware.
+  in the frame of that re-measure may be dropped by Codeware. A character that never gets a width (0.4.9) gets an
+  estimated one after a third of a second, so the cursor may sit a little off after it.
 - **Labels** are English (vanilla sort names are localized because SSF reuses the game's keys).
 - **Newest** sorts by the game's "new item" flag (then by name); the game keeps no pickup time for items.
 - Changing "Search descriptions too" while a menu is open takes effect the next time it opens.

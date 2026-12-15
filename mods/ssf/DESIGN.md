@@ -8,8 +8,8 @@ cyberware chooser (view 6) as 0.3.0, the item chooser, wardrobe and messages (vi
 top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 0.4.3 with its own input model (see
 "Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
 (Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7, the
-owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8; all compile-checked, 0.4.8 not yet tested in the
-game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8, the 0.4.8 findings (#42, #62, #64) as 0.4.9; all
+compile-checked, 0.4.9 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1285,3 +1285,82 @@ Debug log on.
 6. Mod Settings > Screens > "Journal: search quest descriptions" on, reopen the journal: a word only in a quest's
    description (right side) finds the quest; off: it does not.
 
+## Implementation notes (0.4.9, 2026-12-15)
+
+Owner's in-game test of 0.4.8 (issue #42 still open, a new #62 report, #64 for the crafting lists). Found offline in
+the decompiled 2.51 scripts, the Codeware 1.22.0 scripts and the owner's SSF debug log; not reproduced in the game.
+
+### #42: Ctrl+F after a click beside the grid
+
+Log: the first Ctrl+F worked (`hook hub tabs ... blocked`, `menu press ... focus`). After a click beside the grid the
+next Ctrl+F showed only `ctrl down (menu press)`, then in one tick `hook item tile ... blocked`, `hook backpack ...
+blocked`, `menu release ...: no window open`. "item tile" is `InventoryItemDisplayController.OnDisplayClicked`, the
+tile's `OnRelease`: all three lines are the release. No callback saw the F press (neither `OnPostOnPress`, which the
+hub tabs and SSF use, nor a raw key event); why the press is lost after that click is **unverified**. The only use
+path in the backpack is that release: `OnDisplayClicked` queues an `ItemDisplayClickEvent` with the event's primary
+action (`use_item`), handled by `BackpackMainGameController.OnItemDisplayClick` (2.51 has no use on press or hold
+there). SSF's tile guard blocked the release that matched `SSFFocusSearch`, and no item event with that action came,
+yet the food was used, so an event that carried only `use_item` (the same key, other action; **unverified** how the
+game splits a key with several actions) passed the tile and the backpack's item guard, which only knew the focus key
+by its action and only blocked other keys while the window was open.
+
+Changes (`Service.reds`, `Toolbar.reds`, `Cyberware.reds`, `Types.reds`):
+- `SSFFocusLatch` (pure): `Active(isSet, setAt, now)`, 0.5 engine seconds. `SSFService.NoteFocusKey(where,
+  isRelease)` sets it from every path that sees the focus key while it counts: the guards (`SwallowFocusKey`, called
+  first by `SwallowPointer` and by the new tile guards), the item guard, the menu press / release callbacks and the
+  raw key callback. While it is set, `SwallowFocusKey` blocks every pointer event but a mouse click, and
+  `SwallowItemAction` every item action but a click.
+- New tile guards on `OnDisplayPressed` and `OnDisplayHold` (`SSFGuardFocusKey`: only the focus key and the latch,
+  everything else passes); the tile release uses `SSFGuardTileRelease` (key release, no Esc handling, as before).
+- Window from any path: when no box captures input, `NoteFocusKey` posts one `SSFFocusOpenCallback`
+  (`DelaySystem.DelayCallback`, 0.05 s, never re-posted from itself); it calls `SSFToolbar.FocusFromKey` on the last
+  used toolbar (else the preferred, else the first shown). A window opened by a release closes like one whose
+  release was seen. The hooks write only SSF's guard state (latch, request flag); the focus request and the window's
+  timer run in the callback.
+- Trace: `focus key: latch set by <where> (press|release)`, `window opened from <where>[ (key already released)]`,
+  `hook <where> press|release, ctrl event / held: blocked`, `hook <where>, other action (<action>): blocked (latch)`,
+  `item event <where> (<action>): blocked (latch)`, `item event <where> (<action>), ctrl held: passed`,
+  `no toolbar to focus`. `SSFActionLabel` names the common item actions.
+
+### #62: "cursor no longer going back" (0.4.8 regression)
+
+Log: after fast random typing, `search box: character offsets re-measured (fast typing), caret 15 of 15`, then the
+text was cleared with a Ctrl shortcut. Codeware 1.22.0 `TextMeasurer.OnTick` waits until the hidden text's desired
+width is above 0.01 and re-arms itself forever otherwise; `IsMeasuring()` is `m_isMeasuring && targetPosition <
+targetLength`. For one typed character the target position equals the length (never "measuring"), but SSF's repair
+uses `MeasureAllChars` (position 1 of n): if a character in it never gets a width (likely a character whose
+measure request was dropped while typing fast, e.g. a space; **unverified** which), `IsMeasuring()` stays true for
+good and `TextInput.ProcessInputEvent` refuses characters, Backspace, Delete, the arrows, Home and End. Ctrl+A / C /
+X / V do not check it, which matches the owner clearing the box with Ctrl and then being stuck.
+
+Changes (`Toolbar.reds`, `Types.reds`): `SSFMeasureGuard` (pure): `Stuck(busyTicks)` at 20 hold ticks (60 Hz),
+`FirstUnknown(offsets)`, `Estimate(fontSize)` (font size / 4). `SSFSearchInput.OnHoldTick` counts the ticks the
+measurer's hidden text is non-empty without its target position moving (a long uncached text
+advances one character per tick); when stuck, `SSFRecoverMeasurer` replaces the measurer (`SSFReplaceMeasurer`:
+callbacks moved, old widget removed, new `TextMeasurer` with the text settings), gives the first unknown position
+the estimate (`TextFlow.SetCharWidth`) and measures the rest with `MeasureSpan`. A second zero-width character is
+handled by the next round. Ctrl+X / Ctrl+V wait while `IsMeasuring()` (Codeware lets them change the text under a
+running measure, whose widths then land past the new end), and `SetText` (Esc) replaces a busy measurer first.
+
+### #64: Type order in crafting and upgrades
+
+`CraftingDataView.SortItem` (2.51), `ItemSortMode.ItemType`: `ItemType()` (the vanilla type order), `NameAsc()`,
+`QualityDesc()`: the same gap as the backpack. With SSF attached (`ssf_pane`), the wrap compares
+`SSFTypeOrder.Cmp(order, type, order, type)` for the row's `inventoryItem` (recipes and upgradable items) and returns
+its verdict when the two types differ; the same type (or an unknown order) goes to vanilla. Guarded like the other
+data view wraps (`EnterHook` / `LeaveHook`, reads only). `Init` re-sorts once when the list already uses Type.
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 209.
+
+### In-game test plan (0.4.9)
+
+Debug log on.
+
+1. Backpack: Ctrl+F works; click beside the inventory area (empty space, the character, the tabs), hover food,
+   Ctrl+F: the box gets the focus, nothing is eaten. Repeat five times with clicks in different places, then F alone
+   over food (eaten as usual, after half a second). Send the `focus key:` lines (`latch set by`, `window opened
+   from`, `blocked (latch)`, `ctrl held: passed`).
+2. Type long random text fast (letters, spaces, umlauts, symbols) in a search box, then Left, Home, Backspace and
+   typing again: all work, at most a short pause. Log: `measurer stuck ... replaced` if a character had no width.
+   Also Ctrl+A, Ctrl+X, then typing.
+3. Crafting and upgrades, sort Type: ammo, silencers, scopes each one block, as in the backpack.

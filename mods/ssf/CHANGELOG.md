@@ -2,6 +2,37 @@
 
 # Changelog
 
+## 0.4.9 (unreleased)
+
+Issues #42, #62, #64. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
+
+- **Ctrl+F still ate the hovered food after a click beside the item grid** (issue #42). In the owner's log the F
+  press of that Ctrl+F reached none of SSF's callbacks (no menu press, no raw key event), so the focus key window
+  never opened; the release was seen and blocked at the item tile, but the food was used anyway. The game passes a
+  key with several actions (F = the focus key and `use_item`) to the handlers; an event or a queued item event that
+  carries only the item action did not look like the focus key, and without the window nothing stopped it. Now:
+  - every path that sees the focus key while it counts (the menu's press and release callbacks, the raw key event,
+    the guards on the item tiles and menus, and new guards on the item tile's own press and hold) sets a short
+    **latch** (0.5 s). While it is set, no item action and no menu key other than a mouse click reaches the game;
+  - a focus key seen only by a guard, or only on its release, opens the search box's focus window too (shortly
+    after, from a delay callback), so Ctrl+F focuses the box even when its press is lost;
+  - Debug log: `focus key: latch set by <where> (press|release)`, `focus key: window opened from <where>`,
+    `focus key: hook <where> press|release ...`, `... other action (<action>): blocked (latch)`, and
+    `focus key: item event <where> (<action>), ctrl held: passed` for any item action that still passes with Ctrl
+    held.
+- **"The cursor no longer goes back" in the search box** (issue #62, regression of 0.4.8). The 0.4.8 repair after
+  fast typing measures the whole text again. When one character never gets a width (Codeware's measurer waits for
+  a width above 0), the measurer stays busy for good, and Codeware then refuses typing, Backspace, Delete, the
+  arrows, Home and End until the menu closes; only Ctrl+A / C / X / V still worked (so the text could be cleared, but
+  not typed again). SSF now replaces a measurer that is busy for a third of a second, gives the stuck character an
+  estimated width and measures the rest again. Ctrl+X and Ctrl+V wait while a measure runs, and setting the text
+  (Esc) during a measure starts a new measurer, so an old measure cannot write past the new text's end. Debug log:
+  `search box: measurer stuck (...), replaced`.
+- **Type order in the crafting and upgrade lists** (issue #64): the game's own "Type" order there had the same gap
+  as the backpack (silencers between the ammo). With SSF on the crafting screen, items of different types are now
+  ordered by the same type blocks as SSF's Type sort in the backpack (shared logic); the same type keeps the game's
+  next keys (name, quality).
+
 ## 0.4.8 (unreleased)
 
 Issues #42, #43, #62, #63, #64. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the

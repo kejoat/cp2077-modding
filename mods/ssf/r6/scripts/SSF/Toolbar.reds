@@ -70,7 +70,17 @@ public class SSFSearchInput extends HubTextInput {
   // the room that is left (SSFTextRoom).
   protected func ProcessInputEvent(event: ref<inkKeyInputEvent>) {
     this.m_ssfCheckOffsets = true;
-    if !IsDefined(event) || this.m_measurer.IsMeasuring() {
+    if !IsDefined(event) {
+      super.ProcessInputEvent(event);
+      return;
+    }
+    if this.m_measurer.IsMeasuring() {
+      // 0.4.9 (issue #62): Codeware lets Ctrl+X and Ctrl+V change the text
+      // during a measure of several characters; the measure then writes past
+      // the new text's end. They wait like the other edit keys.
+      if event.IsControlDown() && (Equals(event.GetKey(), EInputKey.IK_X) || Equals(event.GetKey(), EInputKey.IK_V)) {
+        return;
+      }
       super.ProcessInputEvent(event);
       return;
     }
@@ -116,13 +126,97 @@ public class SSFSearchInput extends HubTextInput {
   // broken, measures the whole text again (from the cache, so in one go).
   private let m_ssfCheckOffsets: Bool;
   private let m_ssfRepairedText: String;
+  // hold ticks the measurer has been busy on one position (SSFMeasureGuard, 0.4.9)
+  private let m_ssfBusyTicks: Int32;
+  private let m_ssfBusyAt: Int32;
 
   protected cb func OnHoldTick(anim: ref<inkAnimProxy>) {
     super.OnHoldTick(anim);
-    if this.m_ssfCheckOffsets && !this.SSFMeasuring() {
+    if this.SSFMeasuring() {
+      // a long text is measured one new character per tick: only ticks
+      // without progress count
+      let at: Int32 = this.m_measurer.GetTargetPosition();
+      if at != this.m_ssfBusyAt {
+        this.m_ssfBusyAt = at;
+        this.m_ssfBusyTicks = 0;
+      }
+      this.m_ssfBusyTicks += 1;
+      if SSFMeasureGuard.Stuck(this.m_ssfBusyTicks) {
+        this.m_ssfBusyTicks = 0;
+        this.SSFRecoverMeasurer();
+      }
+      return;
+    }
+    this.m_ssfBusyTicks = 0;
+    if this.m_ssfCheckOffsets {
       this.m_ssfCheckOffsets = false;
       this.SSFRepairOffsets();
     }
+  }
+
+  // 0.4.9 (issue #62): "the cursor no longer goes back". A character whose
+  // measured width stays 0 keeps Codeware's TextMeasurer busy for good; in the
+  // all-characters pass of the repair below its IsMeasuring() then stays
+  // true, and Codeware refuses typing, Backspace, Delete, the arrows, Home
+  // and End until the menu is closed. A measurer busy for
+  // SSFMeasureGuard.StuckTicks is replaced by a new one; the first character
+  // without a width gets an estimated one and the characters after it are
+  // measured again.
+  private func SSFRecoverMeasurer() {
+    let old: ref<TextMeasurer> = this.m_measurer;
+    let stuckText: String = IsDefined(old) ? old.GetTargetText() : "";
+    let stuckAt: Int32 = IsDefined(old) ? old.GetTargetPosition() : 0;
+    this.SSFReplaceMeasurer();
+    let n: Int32 = this.m_text.GetLength();
+    let offsets: array<Float>;
+    let i: Int32 = 1;
+    while i <= n {
+      ArrayPush(offsets, this.m_text.GetCharOffset(i));
+      i += 1;
+    }
+    let k: Int32 = SSFMeasureGuard.FirstUnknown(offsets);
+    if k > 0 {
+      this.m_text.SetCharWidth(k, SSFMeasureGuard.Estimate(this.m_text.GetFontSize()));
+      if k < n {
+        this.m_measurer.MeasureSpan(this.m_text.GetText(), k + 1, n - k - 1);
+      }
+    }
+    this.UpdateLayout();
+    SSFDebug("search box: measurer stuck (target " + IntToString(stuckAt) + " of " + IntToString(UTF8StrLen(stuckText))
+      + " characters), replaced; first unknown offset " + IntToString(k) + " of " + IntToString(n) + ", caret "
+      + IntToString(this.m_caret.GetPosition()));
+  }
+
+  // A new measurer in place of the old one (callbacks moved, old widget
+  // removed). Used by the watchdog and before a text is set while the old
+  // one still measures the previous text.
+  private func SSFReplaceMeasurer() {
+    let old: ref<TextMeasurer> = this.m_measurer;
+    if IsDefined(old) {
+      old.UnregisterFromCallback(n"OnTextMeasured", this, n"OnTextMeasured");
+      old.UnregisterFromCallback(n"OnCharMeasured", this, n"OnTextMeasured");
+      let oldRoot: wref<inkWidget> = old.GetRootWidget();
+      if IsDefined(oldRoot) && IsDefined(this.m_root) {
+        this.m_root.RemoveChild(oldRoot);
+      }
+    }
+    let fresh: ref<TextMeasurer> = TextMeasurer.Create();
+    fresh.Reparent(this.m_root);
+    fresh.CopyTextSettings(this.m_text);
+    fresh.RegisterToCallback(n"OnTextMeasured", this, n"OnTextMeasured");
+    fresh.RegisterToCallback(n"OnCharMeasured", this, n"OnTextMeasured");
+    this.m_measurer = fresh;
+    this.m_ssfBusyTicks = 0;
+  }
+
+  // 0.4.9 (issue #62): a measure still running for the old text would write
+  // its widths into the new one (positions past its end): a new measurer first.
+  public func SetText(text: String) {
+    if this.SSFMeasuring() {
+      this.SSFReplaceMeasurer();
+      SSFDebug("search box: text set during a measure, measurer replaced");
+    }
+    super.SetText(text);
   }
 
   // The measurer's hidden text holds the text being measured and is emptied
@@ -968,14 +1062,47 @@ public class SSFToolbar extends inkCustomController {
   }
 
   // The focus key's release (raw key event or the menu's release callback).
+  // 0.4.9 (issue #42): a release that counts with no window open (its press
+  // was not seen) sets the latch and opens the window too.
   private func OnFocusKeyReleased(source: String, eventCtrl: Bool) {
     let svc: ref<SSFService> = SSFService.Get();
     if !this.m_focusPending && svc.GetTarget(this.m_owner) != this {
       return;
     }
+    let armed: Bool = svc.FocusArmed(eventCtrl);
     svc.TraceFocusKey(source + " release, ctrl event " + BoolToString(eventCtrl) + " / held " + BoolToString(svc.IsCtrlDown())
-      + (this.m_focusPending ? ": window sees the release" : ": no window open"));
+      + (this.m_focusPending ? ": window sees the release" : (armed ? ": no window open, opening it" : ": not armed")));
     if this.m_focusPending {
+      this.m_focusKeyReleased = true;
+    }
+    if armed {
+      svc.NoteFocusKey(source + " release", true);
+    }
+  }
+
+  // The service saw the focus key's release in a guard hook (0.4.9).
+  public func OnFocusKeyReleaseSeen() {
+    if this.m_focusPending {
+      this.m_focusKeyReleased = true;
+    }
+  }
+
+  // The focus key seen by a guard hook or a release with no window open
+  // (0.4.9, issue #42): called shortly after from SSFFocusOpenCallback.
+  // released: the key is already up, so the window closes shortly after.
+  public func FocusFromKey(where: String, released: Bool) {
+    if !this.m_attached || this.IsTyping() {
+      return;
+    }
+    if this.m_focusPending {
+      if released {
+        this.m_focusKeyReleased = true;
+      }
+      return;
+    }
+    SSFDebug("focus key: window opened from " + where + (released ? " (key already released)" : ""));
+    this.Focus();
+    if released {
       this.m_focusKeyReleased = true;
     }
   }
@@ -1006,6 +1133,10 @@ public class SSFToolbar extends inkCustomController {
       + ": " + decision);
     if Equals(decision, "focus") {
       this.Focus();
+    }
+    // 0.4.9: the latch covers the queued item events of this press
+    if Equals(decision, "focus") || Equals(decision, "window already open") {
+      svc.NoteFocusKey(source + " press", false);
     }
   }
 

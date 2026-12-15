@@ -714,6 +714,69 @@ public abstract class SSFTypeOrder {
     }
     return order * 128 + Max(0, Min(itemType, 127));
   }
+
+  // 0.4.9 (issue #64): the crafting and upgrade lists (CraftingDataView, vanilla
+  // "Type" mode). -1 / 0 / 1; 0 when both are the same type (vanilla's next
+  // keys decide) or when either order is unknown (0: vanilla decides).
+  public static func Cmp(aOrder: Int32, aType: Int32, bOrder: Int32, bType: Int32) -> Int32 {
+    let a: Int32 = SSFTypeOrder.Of(aOrder, aType);
+    let b: Int32 = SSFTypeOrder.Of(bOrder, bType);
+    if a <= 0 || b <= 0 || a == b {
+      return 0;
+    }
+    return a < b ? -1 : 1;
+  }
+}
+
+// The focus key latch (0.4.9, issue #42): every path that sees the focus key
+// while it counts (the menu's press and release callbacks, the raw key event,
+// and the guard hooks on the item tiles and the menus) sets it. While it is
+// set, no item action and no menu key other than a mouse click reaches
+// vanilla, even before the focus key window is open: a key event that carries
+// only another action of the same key (F = use_item) and the item event it
+// queues are dropped too. Engine seconds. Pure; tests mirror it.
+public abstract class SSFFocusLatch {
+  public static func Seconds() -> Float = 0.5;
+
+  public static func Active(isSet: Bool, setAt: Float, now: Float) -> Bool {
+    return isSet && now >= setAt && now - setAt <= SSFFocusLatch.Seconds();
+  }
+}
+
+// The search box's measurer watchdog (0.4.9, issue #62): Codeware's
+// TextMeasurer waits until its hidden text has a width; a character that
+// never gets one (measured width 0) keeps it busy for good. In the
+// all-characters pass of SSF's offset repair this kept TextMeasurer.IsMeasuring
+// true, and Codeware then refuses typing, Backspace, Delete, the arrows,
+// Home and End (only Ctrl+A / C / X / V still act). SSF replaces a measurer
+// that is busy on one position for StuckTicks hold ticks (60 per second; a
+// new character is measured in one or two), gives the stuck
+// character an estimated width and measures the rest again. Pure; tests mirror it.
+public abstract class SSFMeasureGuard {
+  public static func StuckTicks() -> Int32 = 20;
+
+  public static func Stuck(busyTicks: Int32) -> Bool {
+    return busyTicks >= SSFMeasureGuard.StuckTicks();
+  }
+
+  // The first position (1-based) whose right edge is unknown (< 0), or 0.
+  public static func FirstUnknown(offsets: array<Float>) -> Int32 {
+    let n: Int32 = Min(ArraySize(offsets), 4096);
+    let i: Int32 = 0;
+    while i < n {
+      if offsets[i] < 0.0 {
+        return i + 1;
+      }
+      i += 1;
+    }
+    return 0;
+  }
+
+  // Width for a character that cannot be measured (a space in the box's font
+  // is about a quarter of the font size).
+  public static func Estimate(fontSize: Int32) -> Float {
+    return Cast<Float>(Max(fontSize, 10)) * 0.25;
+  }
 }
 
 // The search box's character offsets (0.4.8, issue #62): the right edge of

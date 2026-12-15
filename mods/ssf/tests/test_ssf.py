@@ -1571,7 +1571,9 @@ class FocusKeyWindowTests(unittest.TestCase):
         self.assertLess(item.index('action.IsAction(n"SSFFocusSearch")'), item.index("this.CapturingToolbar()"))
         ptr = svc[svc.index("public func SwallowPointer("):]
         ptr = ptr[:ptr.index("\n  }\n")]
-        self.assertLess(ptr.index("this.FocusArmed(evt.IsControlDown())"), ptr.index("this.CapturingToolbar()"))
+        self.assertLess(ptr.index("this.SwallowFocusKey(evt, where, keyRelease)"), ptr.index("this.CapturingToolbar()"))
+        fk = svc[svc.index("public func SwallowFocusKey("):]
+        self.assertIn("this.FocusArmed(evt.IsControlDown())", fk[:fk.index("\n  }\n")])
 
 
 class TypingOffsetTests(unittest.TestCase):
@@ -1627,7 +1629,8 @@ class TypingOffsetTests(unittest.TestCase):
         hold = tb[tb.index("protected cb func OnHoldTick("):]
         hold = hold[:hold.index("\n  }\n")]
         self.assertIn("super.OnHoldTick(anim);", hold)
-        self.assertIn("!this.SSFMeasuring()", hold)
+        self.assertIn("if this.SSFMeasuring() {", hold)
+        self.assertLess(hold.index("if this.SSFMeasuring() {"), hold.index("this.SSFRepairOffsets();"))
         repair = tb[tb.index("private func SSFRepairOffsets()"):]
         repair = repair[:repair.index("\n  }\n")]
         for needle in ("this.m_text.SetText(text);", "this.m_measurer.MeasureAllChars(text);", "this.m_caret.SetPosition(caret);",
@@ -1691,6 +1694,258 @@ class TypeOrderTests(unittest.TestCase):
             self.assertIn("case %d:" % t, body)
         self.assertIn("row.typeOrder = SSFTypeOrder.Of(item.GetItemTypeOrder(), EnumInt(item.GetItemType()));", row)
         self.assertIn("row.typeOrder = SSFTypeOrder.Of(vanillaOrder, itemType);", row)
+
+
+class CraftingTypeOrderTests(unittest.TestCase):
+    """0.4.9, issue #64: the crafting and upgrade lists' "Type" order still mixed the 2.0 types."""
+
+    def vanilla_less(self, a, b):
+        # CraftingDataView.SortItem, ItemSortMode.ItemType: ItemType(), NameAsc(), QualityDesc()
+        return (a["order"], a["name"], -a["quality"]) < (b["order"], b["name"], -b["quality"])
+
+    def items(self):
+        return [
+            {"name": "handgun ammo", "order": 120000, "type": 7, "quality": 1},
+            {"name": "pacifier silencer", "order": 120000, "type": 48, "quality": 2},
+            {"name": "rifle ammo", "order": 120000, "type": 7, "quality": 1},
+            {"name": "xc-10 strix", "order": 120000, "type": 63, "quality": 3},
+            {"name": "cetus", "order": 121800, "type": 54, "quality": 2},
+            {"name": "kanone", "order": 122100, "type": 64, "quality": 1},
+            {"name": "shotgun ammo", "order": 120000, "type": 7, "quality": 1},
+        ]
+
+    def sort(self, items, less):
+        import functools
+        return [i["name"] for i in sorted(items, key=functools.cmp_to_key(
+            lambda a, b: -1 if less(a, b) else (1 if less(b, a) else 0)))]
+
+    def test_vanilla_mixes_and_ssf_groups(self):
+        vanilla = self.sort(self.items(), self.vanilla_less)
+        self.assertEqual(vanilla[:4], ["handgun ammo", "pacifier silencer", "rifle ammo", "shotgun ammo"])
+        ssf = self.sort(self.items(), lambda a, b: R.craft_type_less(a, b, self.vanilla_less))
+        self.assertEqual(ssf[:3], ["handgun ammo", "rifle ammo", "shotgun ammo"])
+        muzzles = [ssf.index(n) for n in ("pacifier silencer", "xc-10 strix", "cetus")]
+        self.assertEqual(max(muzzles) - min(muzzles), 2)
+        self.assertEqual(ssf[-1], "kanone")
+        # the same as the backpack's Type sort (shared SSFTypeOrder)
+        backpack = [n for n, _ in sorted(((i["name"], (i["order"], i["type"])) for i in self.items()),
+                                         key=lambda it: (R.type_order(*it[1]), it[0]))]
+        self.assertEqual(ssf, backpack)
+
+    def test_cmp(self):
+        self.assertEqual(R.type_cmp(120000, 7, 120000, 7), 0)      # same type: vanilla's next keys
+        self.assertEqual(R.type_cmp(0, 0, 120000, 7), 0)           # unknown: vanilla decides
+        self.assertEqual(R.type_cmp(120000, 7, 120000, 48), -1)
+        self.assertEqual(R.type_cmp(120000, 48, 121800, 54), -1)   # 2.0 muzzle before the other muzzle's type
+        self.assertEqual(R.type_cmp(121900, 60, 120000, 63), 1)    # quickhacks after the muzzles
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        craft = read_script("Crafting.reds")
+        body = types[types.index("public static func Cmp("):]
+        body = body[:body.index("\n  }\n")]
+        self.assertIn("let a: Int32 = SSFTypeOrder.Of(aOrder, aType);", body)
+        self.assertIn("if a <= 0 || b <= 0 || a == b {", body)
+        wrap = craft[craft.index("@wrapMethod(CraftingDataView)\npublic func SortItem("):]
+        wrap = wrap[:wrap.index("\n}\n")]
+        self.assertIn("Equals(this.GetSortMode(), ItemSortMode.ItemType)", wrap)
+        self.assertIn("if !IsDefined(pane) || !Equals(this.GetSortMode(), ItemSortMode.ItemType) || !pane.EnterHook() {", wrap)
+        self.assertIn("return c < 0;", wrap)
+        self.assertIn("return wrappedMethod(left, right);", wrap)
+        cmp = craft[craft.index("public func SSFCraftTypeCmp("):]
+        self.assertIn("return SSFTypeOrder.Cmp(aOrder, aType, bOrder, bType);", cmp[:cmp.index("\n}\n")])
+        self.assertIn("data = recipe.inventoryItem;", craft)
+        self.assertIn("data = upgrade.inventoryItem;", craft)
+
+
+class FocusKeyLatchTests(unittest.TestCase):
+    """0.4.9, issue #42: after a click beside the grid, Ctrl+F over food ate it (no press seen)."""
+
+    def stroke(self, version: float, press_seen: bool, split_release: bool) -> R.GuardModel:
+        g = R.GuardModel(version)
+        if press_seen:
+            g.global_press({"SSFFocusSearch", "use_item"})
+        g.end_frame()
+        for _ in range(5):
+            g.end_frame()
+        # the release: the hovered tile, then the backpack hook and the global release callback
+        if split_release:
+            g.tile_release({"use_item"}, "use_item")           # an event that carries only the item action
+            g.tile_release({"SSFFocusSearch"}, "SSFFocusSearch")
+        else:
+            g.tile_release({"SSFFocusSearch", "use_item"}, "use_item")
+        g.hook({"SSFFocusSearch"})
+        g.global_release({"SSFFocusSearch"})
+        g.end_frame()
+        g.end_frame()
+        return g
+
+    def test_owner_log_case_ate_the_food_in_0_4_8(self):
+        g = self.stroke(0.48, press_seen=False, split_release=True)
+        self.assertEqual(g.used, ["use_item"])
+        self.assertFalse(g.window)
+
+    def test_latch_blocks_and_opens_the_window(self):
+        for split in (True, False):
+            for press_seen in (True, False):
+                g = self.stroke(0.49, press_seen, split)
+                self.assertEqual(g.used, [], (split, press_seen))
+                self.assertTrue(g.window, (split, press_seen))
+
+    def test_latch_runs_out(self):
+        self.assertTrue(R.focus_latch_active(True, 10.0, 10.0))
+        self.assertTrue(R.focus_latch_active(True, 10.0, 10.0 + R.FOCUS_LATCH_SECONDS))
+        self.assertFalse(R.focus_latch_active(True, 10.0, 10.6))
+        self.assertFalse(R.focus_latch_active(False, 10.0, 10.1))
+        self.assertFalse(R.focus_latch_active(True, 10.0, 9.0))   # a new game session's clock
+        # F alone later (not armed, latch over) uses the item as vanilla does
+        g = R.GuardModel(0.49)
+        g.now = 5.0
+        g.tile_release({"use_item"}, "use_item")
+        g.end_frame()
+        self.assertEqual(g.used, ["use_item"])
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        svc = read_script("Service.reds")
+        tb = read_script("Toolbar.reds")
+        cw = read_script("Cyberware.reds")
+        latch = types[types.index("public abstract class SSFFocusLatch"):]
+        latch = latch[:latch.index("\n}\n")]
+        self.assertIn("public static func Seconds() -> Float = %s;" % R.FOCUS_LATCH_SECONDS, latch)
+        self.assertIn("return isSet && now >= setAt && now - setAt <= SSFFocusLatch.Seconds();", latch)
+        fk = svc[svc.index("public func SwallowFocusKey("):]
+        fk = fk[:fk.index("\n  }\n")]
+        self.assertLess(fk.index('evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown())'),
+                        fk.index("this.FocusLatched()"))
+        self.assertIn("this.NoteFocusKey(", fk)
+        item = svc[svc.index("public func SwallowItemAction("):]
+        item = item[:item.index("\n  }\n")]
+        self.assertLess(item.index("this.FocusLatched()"), item.index("this.CapturingToolbar()"))
+        ptr = svc[svc.index("public func SwallowPointer("):]
+        ptr = ptr[:ptr.index("\n  }\n")]
+        self.assertLess(ptr.index("this.SwallowFocusKey(evt, where, keyRelease)"), ptr.index("this.CapturingToolbar()"))
+        # the window open runs in a delay callback, never posted from one
+        note = svc[svc.index("public func NoteFocusKey("):]
+        note = note[:note.index("\n  }\n")]
+        self.assertIn("delays.DelayCallback(new SSFFocusOpenCallback(), SSFService.FocusOpenDelay(), false);", note)
+        self.assertIn("if this.m_openPosted {", note)
+        opener = svc[svc.index("public func OpenFocusFromDelay()"):]
+        opener = opener[:opener.index("\n  }\n")]
+        self.assertNotIn("DelayCallback", opener)
+        # every path: tile press, hold and release, the menu's release with no window
+        self.assertIn('SSFGuardFocusKey(evt, "item tile", false)', cw)
+        self.assertIn('SSFGuardFocusKey(evt, "item tile hold", false)', cw)
+        self.assertIn('SSFGuardTileRelease(evt, "item tile")', cw)
+        rel = tb[tb.index("private func OnFocusKeyReleased("):]
+        rel = rel[:rel.index("\n  }\n")]
+        self.assertIn('svc.NoteFocusKey(source + " release", true);', rel)
+        self.assertIn("public func FocusFromKey(where: String, released: Bool)", tb)
+
+
+class MeasurerWatchdogTests(unittest.TestCase):
+    """0.4.9, issue #62: after fast typing the cursor no longer went back (Backspace, Left, Home dead)."""
+
+    @staticmethod
+    def width(ch: str) -> float:
+        return 0.0 if ch == " " else 10.0 + (ord(ch) % 7)   # a character that never gets a width
+
+    def jam(self, watchdog: bool) -> R.MeasuredBox:
+        box = R.MeasuredBox(self.width, watchdog)
+        for ch in "qwe":
+            box.type(ch)
+            box.hold_tick()
+        box.type("r")         # not cached: measured on the next tick
+        box.type(" ")         # same tick: its measure request is dropped
+        box.type("t")
+        for _ in range(3):
+            box.hold_tick()   # the repair's all-characters pass reaches the space
+        return box
+
+    def test_0_4_8_jams_the_box(self):
+        box = self.jam(False)
+        for _ in range(200):
+            box.hold_tick()
+        self.assertTrue(box.is_measuring())
+        self.assertFalse(box.backspace())
+        self.assertFalse(box.left())
+        self.assertFalse(box.home())
+        self.assertFalse(box.type("x"))
+        self.assertTrue(box.cut_all(False))   # only Ctrl+A, Ctrl+X still act: "search ''"
+        self.assertFalse(box.type("x"))       # and the box stays dead
+
+    def test_watchdog_recovers(self):
+        box = self.jam(True)
+        for _ in range(R.MEASURE_STUCK_TICKS + 5):
+            box.hold_tick()
+        self.assertEqual(box.recoveries, 1)
+        self.assertFalse(box.is_measuring())
+        self.assertFalse(R.text_offsets_broken(box.offsets[1:]))
+        self.assertTrue(box.left())
+        self.assertTrue(box.home())
+        self.assertEqual(box.caret_offset(), 0.0)
+        self.assertTrue(box.type("x"))
+        for _ in range(3):
+            box.hold_tick()
+        self.assertFalse(R.text_offsets_broken(box.offsets[1:]))
+
+    def test_a_long_uncached_text_is_not_stuck(self):
+        # one new character per tick: progress, so no recovery even past StuckTicks ticks
+        box = R.MeasuredBox(lambda ch: 10.0 + (ord(ch) % 7), True)
+        text = "".join(chr(0x41 + i) for i in range(40))
+        box.text, box.caret = text, len(text)
+        box.offsets = [0.0] + [-1.0] * len(text)
+        box.queue(text, 1, len(text))
+        for _ in range(60):
+            box.hold_tick()
+        self.assertEqual(box.recoveries, 0)
+        self.assertFalse(box.is_measuring())
+        self.assertFalse(R.text_offsets_broken(box.offsets[1:]))
+
+    def test_cut_waits_for_a_running_pass(self):
+        box = R.MeasuredBox(self.width, True)
+        box.text, box.caret = "abc", 3
+        box.offsets = [0.0, -1.0, -1.0, -1.0]
+        box.queue("abc", 1, 3)
+        self.assertTrue(box.is_measuring())
+        self.assertFalse(box.cut_all(True))
+
+    def test_pure(self):
+        self.assertFalse(R.measure_stuck(R.MEASURE_STUCK_TICKS - 1))
+        self.assertTrue(R.measure_stuck(R.MEASURE_STUCK_TICKS))
+        self.assertEqual(R.first_unknown([10.0, 20.0, -1.0, -1.0]), 3)
+        self.assertEqual(R.first_unknown([10.0, 20.0]), 0)
+        self.assertEqual(R.first_unknown([]), 0)
+        self.assertGreater(R.measure_estimate(38), 0.0)
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        tb = read_script("Toolbar.reds")
+        guard = types[types.index("public abstract class SSFMeasureGuard"):]
+        guard = guard[:guard.index("\n}\n")]
+        self.assertIn("public static func StuckTicks() -> Int32 = %d;" % R.MEASURE_STUCK_TICKS, guard)
+        self.assertIn("return Cast<Float>(Max(fontSize, 10)) * 0.25;", guard)
+        hold = tb[tb.index("protected cb func OnHoldTick("):]
+        hold = hold[:hold.index("\n  }\n")]
+        self.assertIn("SSFMeasureGuard.Stuck(this.m_ssfBusyTicks)", hold)
+        self.assertLess(hold.index("if at != this.m_ssfBusyAt {"), hold.index("this.m_ssfBusyTicks += 1;"))
+        self.assertIn("this.SSFRecoverMeasurer();", hold)
+        rec = tb[tb.index("private func SSFRecoverMeasurer()"):]
+        rec = rec[:rec.index("\n  }\n")]
+        for needle in ("this.SSFReplaceMeasurer();", "SSFMeasureGuard.FirstUnknown(offsets)",
+                       "this.m_text.SetCharWidth(k, SSFMeasureGuard.Estimate(this.m_text.GetFontSize()));",
+                       "this.m_measurer.MeasureSpan(this.m_text.GetText(), k + 1, n - k - 1);"):
+            self.assertIn(needle, rec)
+        rep = tb[tb.index("private func SSFReplaceMeasurer()"):]
+        rep = rep[:rep.index("\n  }\n")]
+        for needle in ('old.UnregisterFromCallback(n"OnCharMeasured", this, n"OnTextMeasured");',
+                       'fresh.RegisterToCallback(n"OnCharMeasured", this, n"OnTextMeasured");',
+                       'fresh.RegisterToCallback(n"OnTextMeasured", this, n"OnTextMeasured");',
+                       "fresh.CopyTextSettings(this.m_text);", "this.m_measurer = fresh;"):
+            self.assertIn(needle, rep)
+        proc = tb[tb.index("protected func ProcessInputEvent("):]
+        proc = proc[:proc.index("\n  }\n")]
+        self.assertIn("Equals(event.GetKey(), EInputKey.IK_X) || Equals(event.GetKey(), EInputKey.IK_V)", proc)
 
 
 class SearchBoxRoomTests(unittest.TestCase):
@@ -2019,7 +2274,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.8"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.9"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

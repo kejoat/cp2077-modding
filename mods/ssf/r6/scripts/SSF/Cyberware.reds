@@ -386,7 +386,27 @@ protected cb func OnReleaseInput(e: ref<inkPointerEvent>) -> Bool {
 // handler of any mod sees it. Fast path: no SSF toolbar attached.
 @wrapMethod(InventoryItemDisplayController)
 protected cb func OnDisplayClicked(evt: ref<inkPointerEvent>) -> Bool {
-  if SSFGuardPress(evt, "item tile") {
+  // OnRelease of the tile: a key release (0.4.9, issue #42)
+  if SSFGuardTileRelease(evt, "item tile") {
+    return false;
+  }
+  return wrappedMethod(evt);
+}
+
+// 0.4.9 (issue #42): the tile's press and hold see the focus key too (the
+// owner's log had a Ctrl+F whose press reached no other SSF callback), so the
+// press opens the focus key window and sets the latch. Other keys pass.
+@wrapMethod(InventoryItemDisplayController)
+protected cb func OnDisplayPressed(evt: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardFocusKey(evt, "item tile", false) {
+    return false;
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(InventoryItemDisplayController)
+protected cb func OnDisplayHold(evt: ref<inkPointerEvent>) -> Bool {
+  if SSFGuardFocusKey(evt, "item tile hold", false) {
     return false;
   }
   return wrappedMethod(evt);

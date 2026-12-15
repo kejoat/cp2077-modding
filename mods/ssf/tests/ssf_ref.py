@@ -861,6 +861,94 @@ def type_order(vanilla_order: int, item_type: int) -> int:
     return order * 128 + max(0, min(item_type, 127))
 
 
+def type_cmp(a_order: int, a_type: int, b_order: int, b_type: int) -> int:
+    """SSFTypeOrder.Cmp (0.4.9): crafting / upgrade lists; 0 = vanilla's next keys decide."""
+    a = type_order(a_order, a_type)
+    b = type_order(b_order, b_type)
+    if a <= 0 or b <= 0 or a == b:
+        return 0
+    return -1 if a < b else 1
+
+
+def craft_type_less(a, b, vanilla_less) -> bool:
+    """The CraftingDataView.SortItem wrap in Type mode: SSF's type blocks first, then vanilla."""
+    c = type_cmp(a["order"], a["type"], b["order"], b["type"])
+    if c != 0:
+        return c < 0
+    return vanilla_less(a, b)
+
+
+# ---------------------------------------------------------------- focus key latch (0.4.9, issue #42)
+
+FOCUS_LATCH_SECONDS = 0.5
+
+
+def focus_latch_active(is_set: bool, set_at: float, now: float) -> bool:
+    """SSFFocusLatch.Active."""
+    return is_set and now >= set_at and now - set_at <= FOCUS_LATCH_SECONDS
+
+
+class GuardModel:
+    """Model of SSFService's focus key guard for one key stroke in a menu (needs Ctrl, Ctrl held).
+
+    Events go through the guard hooks (item tile press / release, backpack release) and the
+    global post callbacks; the tile queues an item event with the event's primary action,
+    handled after the dispatch (SwallowItemAction). version 0.48 = the 0.4.8 guard, 0.49 = latch."""
+
+    def __init__(self, version: float) -> None:
+        self.version = version
+        self.latch_at = None
+        self.window = False
+        self.open_posted = False
+        self.queued: list[str] = []
+        self.used: list[str] = []
+        self.now = 0.0
+
+    def latched(self) -> bool:
+        return self.version >= 0.49 and self.latch_at is not None and focus_latch_active(True, self.latch_at, self.now)
+
+    def note(self) -> None:
+        if self.version >= 0.49:
+            self.latch_at = self.now
+            if not self.window:
+                self.open_posted = True
+
+    def hook(self, actions: set[str]) -> bool:
+        """SwallowFocusKey (0.4.9) / the 0.4.8 focus key check. True = blocked."""
+        if "SSFFocusSearch" in actions:
+            self.note()
+            return True
+        if self.latched() and "click" not in actions:
+            return True
+        return self.window
+
+    def tile_release(self, actions: set[str], primary: str) -> None:
+        if not self.hook(actions):
+            self.queued.append(primary)
+
+    def global_press(self, actions: set[str]) -> None:
+        if "SSFFocusSearch" in actions:
+            self.window = True
+            self.note()
+
+    def global_release(self, actions: set[str]) -> None:
+        if "SSFFocusSearch" in actions and not self.window:
+            self.note()
+
+    def end_frame(self) -> None:
+        """Queued item events are handled, then the deferred window open runs."""
+        for action in self.queued:
+            focus_key = action == "SSFFocusSearch"
+            if focus_key or (action != "click" and self.latched()) or self.window:
+                continue
+            self.used.append(action)
+        self.queued.clear()
+        if self.open_posted:
+            self.open_posted = False
+            self.window = True
+        self.now += 1.0 / 60.0
+
+
 # ---------------------------------------------------------------- search box offsets (0.4.8, issue #62)
 
 def text_offsets_broken(offsets: list[float]) -> bool:
@@ -929,6 +1017,188 @@ class CodewareBox:
         self.offsets = [0.0] + [-1.0] * len(self.text)
         self.queue_measure([(c, i + 1) for i, c in enumerate(self.text)])
         return True
+
+    def caret_offset(self) -> float:
+        return self.offsets[self.caret] if 0 < self.caret <= len(self.text) else 0.0
+
+
+# ---------------------------------------------------------------- measurer watchdog (0.4.9, issue #62)
+
+MEASURE_STUCK_TICKS = 20
+
+
+def measure_stuck(busy_ticks: int) -> bool:
+    """SSFMeasureGuard.Stuck."""
+    return busy_ticks >= MEASURE_STUCK_TICKS
+
+
+def first_unknown(offsets: list[float]) -> int:
+    """SSFMeasureGuard.FirstUnknown: 1-based position of the first unknown right edge, or 0."""
+    for i, o in enumerate(offsets[:4096]):
+        if o < 0.0:
+            return i + 1
+    return 0
+
+
+def measure_estimate(font_size: int) -> float:
+    """SSFMeasureGuard.Estimate."""
+    return max(font_size, 10) * 0.25
+
+
+class MeasuredBox:
+    """Codeware 1.22.0 TextInput + TextMeasurer with the measurer's real busy rules, plus SSF's repair
+    and (watchdog=True) the 0.4.9 watchdog. A character of width 0 never finishes its measure.
+
+    Codeware: IsMeasuring() = busy and target position < target length; while it is true, typing,
+    Backspace, Delete, the arrows, Home and End do nothing; Ctrl+A / X / V still act. MeasureChar
+    (typing) has target position == target length, so it never counts as measuring."""
+
+    FONT = 38
+
+    def __init__(self, width_of, watchdog: bool) -> None:
+        self.width_of = width_of
+        self.watchdog = watchdog
+        self.text = ""
+        self.offsets = [0.0]
+        self.caret = 0
+        self.cache: dict[str, float] = {}
+        self.target = None            # (text, position, length, single char) while the shadow is busy
+        self.check = False
+        self.repaired = None
+        self.busy_ticks = 0
+        self.busy_at = -1
+        self.recoveries = 0
+
+    # -- Codeware TextFlow / TextMeasurer
+    def set_char_width(self, position: int, width: float) -> None:
+        if position >= len(self.offsets):
+            return                    # past the end: the script error of a stale measure
+        if self.offsets[position] < 0.0 and width > 0.0:
+            self.offsets[position] = self.offsets[position - 1] + width
+            for p in range(position + 1, len(self.text) + 1):
+                if self.offsets[p] > 0.0:
+                    self.offsets[p] += width
+
+    @staticmethod
+    def char_of(target) -> str:
+        text, pos, _, single = target
+        return text if single else text[pos - 1]
+
+    def run_cache(self) -> None:
+        """MeasureWithCache: cached characters are measured at once."""
+        while self.target is not None:
+            text, pos, length, single = self.target
+            ch = self.char_of(self.target)
+            if ch not in self.cache:
+                return
+            self.set_char_width(pos, self.cache[ch])
+            if pos >= length:
+                self.target = None
+            else:
+                self.target = (text, pos + 1, length, single)
+
+    def queue(self, text: str, position: int, length: int, single: bool = False) -> None:
+        if self.target is not None:
+            return                    # busy: the request is dropped
+        self.target = (text, position, length, single)
+        self.run_cache()
+
+    def is_measuring(self) -> bool:
+        return self.target is not None and self.target[1] < self.target[2]
+
+    def measure_tick(self) -> None:
+        if self.target is None:
+            return
+        text, pos, length, single = self.target
+        ch = self.char_of(self.target)
+        w = self.width_of(ch)
+        if w < 0.01:
+            return                    # waits for a width that never comes
+        self.cache[ch] = w
+        self.set_char_width(pos, w)
+        self.target = None if pos >= length else (text, pos + 1, length, single)
+        self.run_cache()
+
+    # -- keys
+    def type(self, ch: str) -> bool:
+        self.check = True
+        if self.is_measuring():
+            return False
+        self.text = self.text[:self.caret] + ch + self.text[self.caret:]
+        self.offsets.insert(self.caret + 1, -1.0)
+        self.caret += 1
+        self.queue(ch, self.caret, self.caret, single=True)
+        return True
+
+    def left(self) -> bool:
+        self.check = True
+        if self.is_measuring() or self.caret == 0:
+            return False
+        self.caret -= 1
+        return True
+
+    def home(self) -> bool:
+        self.check = True
+        if self.is_measuring() or self.caret == 0:
+            return False
+        self.caret = 0
+        return True
+
+    def backspace(self) -> bool:
+        self.check = True
+        if self.is_measuring() or self.caret == 0:
+            return False
+        self.caret -= 1
+        self.text = self.text[:self.caret] + self.text[self.caret + 1:]
+        del self.offsets[self.caret + 1]
+        return True
+
+    def cut_all(self, ssf_waits: bool) -> bool:
+        """Ctrl+A, Ctrl+X (Codeware does not wait for the measurer; SSF 0.4.9 does)."""
+        self.check = True
+        if ssf_waits and self.is_measuring():
+            return False
+        self.text, self.offsets, self.caret = "", [0.0], 0
+        return True
+
+    # -- SSF
+    def repair(self) -> bool:
+        """SSFRepairOffsets: TextFlow.SetText (all unknown), then MeasureAllChars."""
+        if not self.text or not text_offsets_broken(self.offsets[1:len(self.text) + 1]) or self.text == self.repaired:
+            return False
+        self.repaired = self.text
+        self.offsets = [0.0] + [-1.0] * len(self.text)
+        self.queue(self.text, 1, len(self.text))
+        return True
+
+    def recover(self) -> None:
+        """SSFRecoverMeasurer: a new measurer, an estimate for the first unknown, the rest measured."""
+        self.recoveries += 1
+        self.target = None
+        self.cache = {}
+        n = len(self.text)
+        k = first_unknown(self.offsets[1:n + 1])
+        if k > 0:
+            self.set_char_width(k, measure_estimate(self.FONT))
+            if k < n:
+                self.queue(self.text, k + 1, n)
+
+    def hold_tick(self) -> None:
+        """SSFSearchInput.OnHoldTick, then the measurer's own tick."""
+        if self.target is not None:
+            if self.target[1] != self.busy_at:   # progress: a new position
+                self.busy_at = self.target[1]
+                self.busy_ticks = 0
+            self.busy_ticks += 1
+            if self.watchdog and measure_stuck(self.busy_ticks):
+                self.busy_ticks = 0
+                self.recover()
+        else:
+            self.busy_ticks = 0
+            if self.check:
+                self.check = False
+                self.repair()
+        self.measure_tick()
 
     def caret_offset(self) -> float:
         return self.offsets[self.caret] if 0 < self.caret <= len(self.text) else 0.0
