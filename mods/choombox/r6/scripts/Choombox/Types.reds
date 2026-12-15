@@ -52,6 +52,9 @@ public class CBXTrack {
   public let gated: Bool;
   public let seenNatural: Bool;
   public let state: CBXTrackState;
+  // 0.3.10 (issue #56): one of the station's jingles (blips), listed after its
+  // songs and played like a track (Jingles.reds); never part of a song draw.
+  public let jingle: Bool;
 }
 
 public class CBXStation {

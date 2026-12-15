@@ -433,7 +433,7 @@ class Gesture:
         return -1.0
 
 
-# 0.3.9 (issue #65): what a gesture does. tap_toggles = "Tap turns the radio on/off".
+# 0.3.9 (issue #65): what a gesture does. tap_toggles = not "Swap tap and double tap" (0.3.10).
 DO_NOTHING, DO_NEXT, DO_TOGGLE, DO_MENU = 0, 1, 2, 3
 
 
@@ -555,3 +555,40 @@ def status_line(counts: list[int], last: list[float], now: float) -> str:
     if counts[0] > 0:
         line += "  |  " + part("Other", counts[0], last[0], now, "")
     return line
+
+
+# 0.3.10 (issue #56): station jingles as tracks (Jingles.reds, Segments.reds).
+def jingle_target(every: int, r: float) -> int:
+    """Songs until the next jingle: N - 1, N or N + 1 (at least 1); 0 = never."""
+    if every <= 0:
+        return 0
+    jitter = min(max(int(r * 3.0), 0), 2) - 1
+    return max(every + jitter, 1)
+
+
+def jingle_due(songs: int, target: int) -> bool:
+    return target > 0 and songs >= target
+
+
+def jingle_title(event_name: str) -> str:
+    marker = "_blips_"
+    at = event_name.find(marker)
+    if at < 0:
+        return "Jingle"
+    return "Jingle " + event_name[at + len(marker):].replace("_", " ")
+
+
+def track_list_appendix(blips: list[str], songs: list[str], appended: int, jingles: bool) -> tuple[list[str], int]:
+    """What follows a station's songs in the game's list, and the new high-water mark of appended slots.
+
+    The game's shuffle bag holds indices into the list, so it never gets shorter again in a session: without
+    jingles, the slots appended earlier hold copies of the station's songs."""
+    extra: list[str] = []
+    if jingles:
+        extra = list(blips)
+        appended = max(appended, len(extra))
+    i = len(extra)
+    while i < appended and songs:
+        extra.append(songs[i % len(songs)])
+        i += 1
+    return extra, appended

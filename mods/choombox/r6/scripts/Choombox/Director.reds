@@ -160,11 +160,20 @@ public class CBXSystem extends ScriptableSystem {
   // tracks now has none (the track bar then still works).
   private let m_lengths: array<Int32>;
   private let m_lengthNext: Int32;
+  // 0.3.10 (issue #49): every radio event's length from the game's own sound
+  // data (Lengths.reds, generated), the start value of m_lengths.
+  private let m_lengthTable: ref<CBXLengthTable>;
   // 0.3.6: after a seek, when the sought song's sound should end (debug log:
   // does the station move on then, or only on its own clock?).
   private let m_seekTrack: Int32;
   private let m_seekEnd: Float;
   private let m_seekState: Int32;
+  // 0.3.10 (issue #56): per catalog station, songs since its last jingle, the
+  // count at which the next one is due (CBXJingleLogic) and the last jingle
+  // played (track index, -1 = none).
+  private let m_songsSince: array<Int32>;
+  private let m_jingleTarget: array<Int32>;
+  private let m_lastJingle: array<Int32>;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -415,6 +424,12 @@ public class CBXSystem extends ScriptableSystem {
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
       CBXDebug(s, "ours: " + track.title + before);
       this.m_requestedTrack = -1;
+      this.CountPlayed(track);
+      return true;
+    }
+    // 0.3.10 (#56): a jingle the game drew from its track list.
+    if track.jingle {
+      this.NaturalJingle(track, st, before);
       return true;
     }
     if track.gated && !track.seenNatural {
@@ -432,13 +447,150 @@ public class CBXSystem extends ScriptableSystem {
       this.Play(replacement, "auto");
     } else {
       this.PushRecent(track.index);
+      this.CountPlayed(track);
     }
     return true;
+  }
+
+  // ------------------------------------------------------------ jingles as tracks (0.3.10, issue #56)
+
+  private func EnsureJingleState() -> Bool {
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let n: Int32 = ArraySize(catalog.stations);
+    if ArraySize(this.m_songsSince) != n {
+      ArrayClear(this.m_songsSince);
+      ArrayClear(this.m_jingleTarget);
+      ArrayClear(this.m_lastJingle);
+      let s: ref<CBXSettings> = this.Settings();
+      let i: Int32 = 0;
+      while i < n {
+        ArrayPush(this.m_songsSince, 0);
+        ArrayPush(this.m_jingleTarget, CBXJingleLogic.Target(s.jingleEvery, RandF()));
+        ArrayPush(this.m_lastJingle, -1);
+        i += 1;
+      }
+    }
+    return n > 0;
+  }
+
+  // A song or a jingle that played on its station: the cadence count.
+  private func CountPlayed(t: ref<CBXTrack>) {
+    if !IsDefined(t) || !this.EnsureJingleState() || t.station < 0 || t.station >= ArraySize(this.m_songsSince) {
+      return;
+    }
+    if t.jingle {
+      this.JingleHeard(t.station, t.index);
+    } else {
+      this.m_songsSince[t.station] += 1;
+    }
+  }
+
+  // Any jingle on the station (requested, drawn by the game, or played by the
+  // game between songs): the count starts again.
+  private func JingleHeard(station: Int32, idx: Int32) {
+    if !this.EnsureJingleState() || station < 0 || station >= ArraySize(this.m_songsSince) {
+      return;
+    }
+    let s: ref<CBXSettings> = this.Settings();
+    this.m_songsSince[station] = 0;
+    this.m_jingleTarget[station] = CBXJingleLogic.Target(s.jingleEvery, RandF());
+    if idx >= 0 {
+      this.m_lastJingle[station] = idx;
+    }
+  }
+
+  // The count at which the station's next jingle is due (drawn again when the
+  // setting was 0 when it was last drawn).
+  private func JingleTarget(station: Int32) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    if this.m_jingleTarget[station] <= 0 && s.jingleEvery > 0 {
+      this.m_jingleTarget[station] = CBXJingleLogic.Target(s.jingleEvery, RandF());
+    }
+    return this.m_jingleTarget[station];
+  }
+
+  // The station's jingle to play now instead of a song, or -1 (not due, off,
+  // none usable). Never twice in a row.
+  private func DueJingle(station: ref<CBXStation>, currentIdx: Int32) -> Int32 {
+    if !IsDefined(station) || !this.m_service.JinglesActive() || !this.EnsureJingleState() {
+      return -1;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if currentIdx >= 0 && catalog.tracks[currentIdx].jingle {
+      return -1;
+    }
+    let i: Int32 = station.index;
+    if !CBXJingleLogic.Due(this.m_songsSince[i], this.JingleTarget(i)) {
+      return -1;
+    }
+    return this.DrawJingle(station);
+  }
+
+  // Weighted like songs (OFF never, VIP more often), the last one excluded
+  // while another is usable.
+  public func DrawJingle(station: ref<CBXStation>) -> Int32 {
+    if !IsDefined(station) || !this.EnsureJingleState() {
+      return -1;
+    }
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let ids: array<Int32>;
+    let weights: array<Int32>;
+    let last: Int32 = this.m_lastJingle[station.index];
+    let others: Int32 = 0;
+    for idx in station.tracks {
+      let t: ref<CBXTrack> = catalog.tracks[idx];
+      if t.jingle {
+        let w: Int32 = CBXSelector.StateWeight(EnumInt(t.state), s.vipMultiplier);
+        ArrayPush(ids, idx);
+        ArrayPush(weights, w);
+        if idx != last && w > 0 {
+          others += 1;
+        }
+      }
+    }
+    if others > 0 {
+      let k: Int32 = 0;
+      while k < ArraySize(ids) {
+        if ids[k] == last {
+          weights[k] = 0;
+        }
+        k += 1;
+      }
+    }
+    let pick: Int32 = CBXSelector.Pick(weights, RandF());
+    CBXDebug(s, "  jingle due on " + station.displayName + ": " + IntToString(CBXSelector.CountPositive(weights))
+      + " candidates" + (pick >= 0 ? "" : ", none usable"));
+    return pick >= 0 ? ids[pick] : -1;
+  }
+
+  // A jingle the game drew from its list as if it were a song: kept when one
+  // is due (or the mode leaves the game alone and it is not OFF), else
+  // replaced by a song.
+  private func NaturalJingle(track: ref<CBXTrack>, st: ref<CBXReceiverState>, before: String) {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let station: ref<CBXStation> = catalog.stations[track.station];
+    let due: Bool = this.EnsureJingleState()
+      && CBXJingleLogic.Due(this.m_songsSince[track.station], this.JingleTarget(track.station));
+    CBXDebug(s, "natural jingle: " + track.title + " on " + station.displayName + (due ? " (due)" : " (not due)") + before);
+    let keep: Bool = (due || !this.m_service.JinglesActive()) && !Equals(track.state, CBXTrackState.Off);
+    if keep || (s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
+      this.CountPlayed(track);
+      return;
+    }
+    let pick: Int32 = Equals(s.mode, CBXMode.CrossStation) ? this.DrawCross(-1) : this.DrawStation(station, -1, false);
+    if pick >= 0 {
+      this.Play(pick, "auto");
+    }
   }
 
   // ------------------------------------------------------------ selection
 
   private func IsUsable(t: ref<CBXTrack>, streamer: Bool) -> Bool {
+    if t.jingle {
+      return false; // 0.3.10: drawn only by DrawJingle
+    }
     if t.gated && !t.seenNatural {
       return false;
     }
@@ -452,6 +604,13 @@ public class CBXSystem extends ScriptableSystem {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let station: ref<CBXStation> = catalog.stations[track.station];
+    // 0.3.10 (#56): in the shuffle modes a due jingle comes before the next song.
+    if NotEquals(s.mode, CBXMode.Vanilla) {
+      let jingle: Int32 = this.DueJingle(station, track.index);
+      if jingle >= 0 {
+        return jingle;
+      }
+    }
     switch s.mode {
       // The natural pick stays a candidate: when the draw lands on it, nothing
       // is forced (no audible switch).
@@ -561,7 +720,7 @@ public class CBXSystem extends ScriptableSystem {
   }
 
   private func PushRecent(idx: Int32) {
-    if idx < 0 {
+    if idx < 0 || this.m_service.GetCatalog().tracks[idx].jingle {
       return;
     }
     ArrayRemove(this.m_recent, idx);
@@ -636,6 +795,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_blipName = name;
       this.m_blipStart = now;
       this.m_stats.Count(2, now);
+      this.JingleHeard(station.index, -1);
       let reported: ref<CBXReceiverState> = this.CurrentState();
       CBXDebug(this.Settings(), "between songs: jingle " + NameToString(name) + " on " + NameToString(station.audioName)
         + " (played by the game), length " + IntToString(CBXSeek.Duration(name)) + " ms, the receiver reports \""
@@ -664,19 +824,30 @@ public class CBXSystem extends ScriptableSystem {
     }
     let n: Int32 = ArraySize(catalog.tracks);
     if ArraySize(this.m_lengths) != n {
+      if !IsDefined(this.m_lengthTable) {
+        this.m_lengthTable = CBXLengthTable.Create();
+      }
       ArrayClear(this.m_lengths);
+      let known: Int32 = 0;
       let i: Int32 = 0;
       while i < n {
-        ArrayPush(this.m_lengths, 0);
+        let ms: Int32 = this.m_lengthTable.Lookup(catalog.tracks[i].eventName);
+        if ms > 0 {
+          known += 1;
+        }
+        ArrayPush(this.m_lengths, ms);
         i += 1;
       }
       this.m_lengthNext = 0;
+      CBXDebug(this.Settings(), "track lengths: " + IntToString(known) + " of " + IntToString(n)
+        + " catalog tracks found in the game's sound data (" + IntToString(this.m_lengthTable.Count()) + " events)");
     }
     return n > 0;
   }
 
   // The length to show for a track: the one the plugin reports now (and
-  // remembered), else one remembered from an earlier instance of the song.
+  // remembered), else one remembered from an earlier instance of the song,
+  // else (0.3.10, issue #49) the length from the game's sound data.
   public func TrackLength(idx: Int32, live: Int32) -> Int32 {
     if !this.EnsureLengths() || idx < 0 || idx >= ArraySize(this.m_lengths) {
       return live;
@@ -766,6 +937,11 @@ public class CBXSystem extends ScriptableSystem {
     }
     let t: ref<CBXTrack> = catalog.tracks[idx];
     let station: ref<CBXStation> = catalog.stations[t.station];
+    if t.jingle && !this.m_service.JinglesActive() {
+      // 0.3.10: outside the game's station lists the station would not play it.
+      this.Toast("Choombox: jingles are off (Ads and jingles, Jingle every N songs)");
+      return;
+    }
     let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
     if !st.IsOn() || st.stationEnum != station.enumIndex {
       this.m_pendingTrack = idx;
@@ -789,6 +965,9 @@ public class CBXSystem extends ScriptableSystem {
     this.m_requestedTrack = idx;
     this.m_requestTime = this.Now();
     this.PushRecent(idx);
+    if t.jingle {
+      this.JingleHeard(t.station, idx);
+    }
     CBXDebug(s, "force (" + reason + "): " + NameToString(station.audioName) + " / " + NameToString(t.eventName) + " = "
       + t.title + (this.m_segmentActive ? " (cuts a running segment)" : ""));
     if s.skipToast && NotEquals(reason, "auto") {
@@ -821,7 +1000,9 @@ public class CBXSystem extends ScriptableSystem {
   // cuts a running announcement). 0.3.6: always a plain skip. The 0.3.5
   // "keep segments" shapes are gone: the song request does not play a jingle
   // (the station paused and restarted its song instead, issue #50), and a song
-  // sought to its end does not end the station's song early.
+  // sought to its end does not end the station's song early. 0.3.10 (#56):
+  // a due jingle of the current station plays first, as a track (Jingles.reds);
+  // the station draws the next song itself when it has ended.
   public func Skip(source: String) {
     let s: ref<CBXSettings> = this.Settings();
     if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
@@ -837,6 +1018,11 @@ public class CBXSystem extends ScriptableSystem {
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
     CBXDebug(s, "next (" + source + "): " + (IsDefined(current) ? current.title : "\"" + NameToString(st.trackName)
       + "\" (no song: cutting a segment or a gap)") + " on " + NameToString(st.audioName) + ", mode " + ToString(s.mode));
+    let jingle: Int32 = this.DueJingle(catalog.GetStationByEnum(st.stationEnum), currentIdx);
+    if jingle >= 0 {
+      this.Play(jingle, "skip");
+      return;
+    }
     let pick: Int32;
     if Equals(s.mode, CBXMode.CrossStation) {
       pick = this.DrawCross(currentIdx);
@@ -1034,9 +1220,10 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     let s: ref<CBXSettings> = this.Settings();
-    // 0.3.9 (issue #65): "Tap turns the radio on/off" picks which of tap and
+    // 0.3.9 (issue #65): "Swap tap and double tap" (0.3.10; 0.3.9: "Tap turns
+    // the radio on/off", the opposite sense) picks which of tap and
     // double tap is next song and which is on/off.
-    let tapToggles: Bool = IsDefined(s) ? s.tapTogglesRadio : true;
+    let tapToggles: Bool = IsDefined(s) ? !s.swapTapActions : true;
     let radioOn: Bool = this.IsRadioOn();
     let todo: Int32 = CBXGesture.RadioAction(action, tapToggles, radioOn);
     let name: String = CBXGesture.Name(action);

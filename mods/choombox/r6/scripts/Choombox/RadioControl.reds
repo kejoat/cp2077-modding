@@ -239,9 +239,9 @@ public class CBXGesture {
     return "none";
   }
 
-  // What a gesture does (0.3.9, issue #65). "Tap turns the radio on/off"
-  // (tapToggles, default on): tap = radio on/off, double tap = next song.
-  // Off: tap = next song, double tap = radio on/off (0.3.6). Next song with
+  // What a gesture does (0.3.9, issue #65). tapToggles = not "Swap tap and
+  // double tap" (0.3.10; default off): tap = radio on/off, double tap = next
+  // song. Swapped: tap = next song, double tap = radio on/off (0.3.6). Next song with
   // the radio off turns it on. Hold opens the menu either way.
   public static func DoNothing() -> Int32 {
     return 0;

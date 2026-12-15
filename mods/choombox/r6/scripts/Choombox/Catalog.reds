@@ -10,6 +10,9 @@
 //     base\sound\metadata\cooked_metadata.audio_metadata; titles and ids from
 //     audioRadioTracksMetadata (primaryLocKey). Variant entries
 //     "<station>_completed_<quest>" add gated tracks.
+//   - Jingles (0.3.10, issue #56): the station's blips, added after its songs
+//     by AddJingles (their key is the event name's hash). Names in `skip` (the
+//     jingles Choombox itself put into the game's lists) are not songs.
 // The receivers report the playing track as a CName. It is matched against
 // several forms (primaryLocKey as hash, "LocKey#<key>", localizationKey, event
 // name); the debug log names the form that matched [unverified which one].
@@ -27,7 +30,8 @@ public class CBXCatalog {
     return r"base\\sound\\metadata\\cooked_metadata.audio_metadata";
   }
 
-  public func Build(meta: ref<audioCookedMetadataResource>, player: ref<GameObject>, s: ref<CBXSettings>) -> Bool {
+  public func Build(meta: ref<audioCookedMetadataResource>, player: ref<GameObject>, s: ref<CBXSettings>,
+    skip: array<CName>) -> Bool {
     ArrayClear(this.stations);
     ArrayClear(this.tracks);
     this.m_byHash = new inkHashMap();
@@ -77,14 +81,18 @@ public class CBXCatalog {
         for sm in stationMeta {
           if Equals(sm.name, st.audioName) {
             for ev in sm.tracks {
-              this.AddTrack(st, ev, radioTracks, false);
+              if !ArrayContains(skip, ev) {
+                this.AddTrack(st, ev, radioTracks, false);
+              }
             }
           }
         }
         for sm in stationMeta {
           if StrBeginsWith(NameToString(sm.name), baseName + "_completed_") {
             for ev in sm.tracks {
-              this.AddTrack(st, ev, radioTracks, true);
+              if !ArrayContains(skip, ev) {
+                this.AddTrack(st, ev, radioTracks, true);
+              }
             }
           }
         }
@@ -149,6 +157,40 @@ public class CBXCatalog {
     if NotEquals(t.locKeyName, n"None") {
       this.Index(NameToHash(t.locKeyName), t);
     }
+  }
+
+  // 0.3.10 (issue #56): every station's jingles (CBXStation.blips, filled by
+  // CBXSegments.FillStationInfo) as tracks after its songs. Returns how many.
+  public func AddJingles() -> Int32 {
+    let added: Int32 = 0;
+    if !this.ready {
+      return 0;
+    }
+    for st in this.stations {
+      for blip in st.blips {
+        let known: Bool = false;
+        for idx in st.tracks {
+          if Equals(this.tracks[idx].eventName, blip) {
+            known = true;
+          }
+        }
+        if !known {
+          let t: ref<CBXTrack> = new CBXTrack();
+          t.index = ArraySize(this.tracks);
+          t.station = st.index;
+          t.eventName = blip;
+          t.jingle = true;
+          t.streamingFriendly = true;
+          t.key = CBXU64ToString(NameToHash(blip));
+          t.title = CBXJingleLogic.Title(NameToString(blip));
+          ArrayPush(this.tracks, t);
+          ArrayPush(st.tracks, t.index);
+          this.Index(NameToHash(blip), t);
+          added += 1;
+        }
+      }
+    }
+    return added;
   }
 
   private func Index(hash: Uint64, t: ref<CBXTrack>) {
@@ -230,7 +272,9 @@ public class CBXCatalog {
     off = 0;
     for idx in st.tracks {
       let state: CBXTrackState = this.tracks[idx].state;
-      if Equals(state, CBXTrackState.Vip) {
+      if this.tracks[idx].jingle {
+        // 0.3.10: the summary counts songs only.
+      } else if Equals(state, CBXTrackState.Vip) {
         vip += 1;
       } else if Equals(state, CBXTrackState.Off) {
         off += 1;

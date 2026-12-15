@@ -127,7 +127,7 @@ WORKER_HOOKS = (
     ("Hooks.reds", "", "CBXGesturesOn", "service.GesturesReady()"),
     ("Service.reds", "", "GesturesReady", "this.m_settings"),
 )
-FORBIDDEN_IN_HOOKS = ("ApplySegments", "ApplyHiddenTracks", "EnsureCatalog", "EnsureQuestphase", "GetSettings()",
+FORBIDDEN_IN_HOOKS = ("ApplySegments", "ApplyHiddenTracks", "ApplyTrackLists", "AddJingleEntries", "EnsureCatalog", "EnsureQuestphase", "GetSettings()",
                       "sys.Poke()", "Settings.Create(")
 ENTRY = {r"\.OnResourceHandedOver\(": {"Call"}, r"\bsys\.Poke\(": {"Call"}, r"\bsys\.OnRadioKey\(": {"Call"}}
 

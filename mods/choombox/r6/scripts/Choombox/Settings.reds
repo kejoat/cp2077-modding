@@ -4,8 +4,8 @@
 // Settings page (Mods > Choombox) through Mod Settings. Defaults follow the
 // decisions in DESIGN.md: pure vanilla mode, all segments on. 0.3.6 (issue
 // #51): the game's radio key does it all (tap, double tap: radio on/off and
-// next song, swappable since 0.3.9, issue #65; hold = Choombox menu); the
-// F7 / F8 hotkeys are gone.
+// next song, swappable since 0.3.9, issue #65: "Swap tap and double tap"
+// since 0.3.10; hold = Choombox menu); the F7 / F8 hotkeys are gone.
 // Per-track states and station weights are edited in the in-game menu and
 // stored as a compact code in the three "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
@@ -81,6 +81,15 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.description", "Host talk: Stanley's chatter, Maximum Mike, Ash on Growl FM. Off: muted in memory, switched back on without a restart.")
   public let djTalkOn: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Between songs")
+  @runtimeProperty("ModSettings.displayName", "Jingle every N songs")
+  @runtimeProperty("ModSettings.description", "With Ads and jingles on: when Choombox picks the next song (NEXT, the radio key, the shuffle modes), one of the station's jingles plays first about every N songs (one more or less at random); jingles the station plays on its own count too. The jingles are listed under their station in the menu and can be played from there. 0: never; the game's station lists stay untouched.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "1")
+  public let jingleEvery: Int32 = 3;
+
   // ---------------------------------------------------------------- Radio key (0.3.6)
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")
@@ -91,9 +100,9 @@ public class CBXSettings {
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")
-  @runtimeProperty("ModSettings.displayName", "Tap turns the radio on/off")
-  @runtimeProperty("ModSettings.description", "On: tap = radio on or off, double tap = next song. Off: tap = next song, double tap = radio on or off. Next song with the radio off turns it on.")
-  public let tapTogglesRadio: Bool = true;
+  @runtimeProperty("ModSettings.displayName", "Swap tap and double tap")
+  @runtimeProperty("ModSettings.description", "Off: tap = radio on or off, double tap = next song. On: tap = next song, double tap = radio on or off. Next song with the radio off turns it on.")
+  public let swapTapActions: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")

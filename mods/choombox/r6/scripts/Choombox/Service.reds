@@ -91,7 +91,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.9, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.10, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -255,17 +255,18 @@ public class CBXService extends ScriptableService {
       CBXLog("audio metadata loaded from the resource depot");
     }
     let s: ref<CBXSettings> = this.GetSettings();
-    if this.m_catalog.Build(this.m_metadata, null, s) {
+    if this.m_catalog.Build(this.m_metadata, null, s, this.m_segments.OriginalBlipNames()) {
+      // 0.3.4: jingle lists for the status line; 0.3.10 (#56): jingles as tracks.
+      let withBlips: Int32 = this.m_segments.FillStationInfo(this.m_catalog);
+      let jingles: Int32 = this.m_catalog.AddJingles();
       this.ApplyPlaylistToCatalog();
       this.ApplySegments();
       // Track bar (0.3.0): the native plugin tracks only registered events.
       let watched: Int32 = CBXSeek.WatchCatalog(this.m_catalog);
       CBXLog("track bar: " + CBXSeek.StatusText() + "; " + IntToString(watched) + " track events registered");
-      // 0.3.4: jingle lists for NEXT (keep segments) and the status line.
-      let withBlips: Int32 = this.m_segments.FillStationInfo(this.m_catalog);
       this.m_blipsWatched = CBXSeek.WatchBlips(this.m_catalog);
-      CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles; " + IntToString(this.m_blipsWatched)
-        + " jingle events registered with the plugin");
+      CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles (" + IntToString(jingles)
+        + " listed as tracks); " + IntToString(this.m_blipsWatched) + " jingle events registered with the plugin");
     } else {
       this.m_catalogFailed = true;
     }
@@ -469,7 +470,14 @@ public class CBXService extends ScriptableService {
         }
       }
     }
-    this.m_segments.ApplyHiddenTracks(s, off);
+    this.m_segments.ApplyTrackLists(s, off, this.JinglesActive());
+  }
+
+  // 0.3.10 (issue #56): jingles are in the game's station lists and drawn by
+  // Choombox ("Ads and jingles" on, "Jingle every N songs" above 0).
+  public func JinglesActive() -> Bool {
+    let s: ref<CBXSettings> = this.GetSettings();
+    return IsDefined(s) && s.enabled && s.adsOn && s.jingleEvery > 0;
   }
 
   // Mod Settings callback (by name) after the player applied changes.

@@ -20,6 +20,13 @@
 //   talk or quest bits), so Classify only finds ads by name for later patches.
 // - Experimental "hide OFF tracks" (design experiment E1): OFF tracks are
 //   removed from the stations' tracks arrays (copy kept).
+// - Jingles as tracks (0.3.10, issue #56): with "Jingle every N songs" > 0 the
+//   station's jingles are appended to its tracks array (and to the variant
+//   lists "<station>_completed_<quest>"), and each jingle gets an entry in the
+//   track table (audioRadioTracksMetadata) so the streamer-mode filter accepts
+//   it. The game's shuffle bag holds indices into the tracks array, so the
+//   array never shrinks again in a session: switched off, the appended slots
+//   hold copies of the station's own songs instead (Jingles.reds).
 //
 // Whether the engine reads these arrays again after loading is [unverified]:
 // the debug log reports every edit so the in-game test can tell.
@@ -36,6 +43,8 @@ public class CBXStationBackup {
   public let meta: ref<audioRadioStationMetadata>;
   public let blips: array<audioRadioBlip>;
   public let tracks: array<CName>;
+  // 0.3.10: most jingle slots appended to meta.tracks in this session.
+  public let appended: Int32;
 }
 
 public class CBXSegments {
@@ -45,6 +54,10 @@ public class CBXSegments {
   // 0.3.7: the questphase came from the resource depot (not a load callback).
   private let m_questphaseFromDepot: Bool;
   private let m_metadata: ref<audioCookedMetadataResource>;
+  // 0.3.10: the track table, and whether the jingles' entries were added.
+  private let m_trackTable: ref<audioRadioTracksMetadata>;
+  private let m_jingleEntries: Bool;
+  private let m_jinglesOn: Bool;
   // Last applied switches, to log only real changes.
   private let m_applied: Bool;
   private let m_news: Bool;
@@ -165,7 +178,14 @@ public class CBXSegments {
     }
     ArrayClear(this.m_stations);
     this.m_metadata = res;
+    this.m_jingleEntries = false;
+    let tableFound: Bool = false;
     for entry in res.entries {
+      let table: ref<audioRadioTracksMetadata> = entry as audioRadioTracksMetadata;
+      if IsDefined(table) && !tableFound {
+        this.m_trackTable = table;
+        tableFound = true;
+      }
       let meta: ref<audioRadioStationMetadata> = entry as audioRadioStationMetadata;
       if IsDefined(meta) {
         let b: ref<CBXStationBackup> = new CBXStationBackup();
@@ -200,6 +220,85 @@ public class CBXSegments {
       }
     }
     return withBlips;
+  }
+
+  // 0.3.10: every jingle event of every station (original lists), so the
+  // catalog does not take a jingle Choombox appended to a track list for a song.
+  public func OriginalBlipNames() -> array<CName> {
+    let names: array<CName>;
+    for b in this.m_stations {
+      for blip in b.blips {
+        if !ArrayContains(names, blip.blipEventName) {
+          ArrayPush(names, blip.blipEventName);
+        }
+      }
+    }
+    return names;
+  }
+
+  // The original jingles of a station entry's family: the dial station itself
+  // for "<station>_completed_<quest>" variants.
+  private func FamilyBlips(name: CName) -> array<CName> {
+    let base: String = NameToString(name);
+    let cut: Int32 = StrFindFirst(base, "_completed_");
+    if cut > 0 {
+      base = StrLeft(base, cut);
+    }
+    let names: array<CName>;
+    for b in this.m_stations {
+      if IsDefined(b.meta) && Equals(NameToString(b.meta.name), base) {
+        for blip in b.blips {
+          ArrayPush(names, blip.blipEventName);
+        }
+      }
+    }
+    return names;
+  }
+
+  // The appended part of a station's list: its jingles while they are on,
+  // otherwise copies of its songs in the slots appended earlier.
+  private func Appendix(b: ref<CBXStationBackup>, jingles: Bool) -> array<CName> {
+    let extra: array<CName>;
+    if jingles {
+      extra = this.FamilyBlips(b.meta.name);
+      b.appended = Max(b.appended, ArraySize(extra));
+    }
+    let i: Int32 = ArraySize(extra);
+    let songs: Int32 = ArraySize(b.tracks);
+    while i < b.appended && songs > 0 {
+      ArrayPush(extra, b.tracks[i % songs]);
+      i += 1;
+    }
+    return extra;
+  }
+
+  // One track-table entry per jingle (once per metadata instance; never taken
+  // out: the table is only consulted for names in a station's list).
+  private func AddJingleEntries() {
+    if this.m_jingleEntries || !IsDefined(this.m_trackTable) {
+      return;
+    }
+    this.m_jingleEntries = true;
+    let entries: array<audioRadioTrack> = this.m_trackTable.radioTracks;
+    let known: array<CName>;
+    for e in entries {
+      ArrayPush(known, e.trackEventName);
+    }
+    let added: Int32 = 0;
+    for name in this.OriginalBlipNames() {
+      if !ArrayContains(known, name) {
+        let e: audioRadioTrack;
+        e.trackEventName = name;
+        e.primaryLocKey = NameToHash(name);
+        e.isStreamingFriendly = true;
+        ArrayPush(entries, e);
+        added += 1;
+      }
+    }
+    if added > 0 {
+      this.m_trackTable.radioTracks = entries;
+    }
+    CBXLog("jingles: " + IntToString(added) + " jingle entries added to the radio track table");
   }
 
   public func HasQuestphase() -> Bool {
@@ -270,34 +369,49 @@ public class CBXSegments {
       + IntToString(blipStations) + " stations");
   }
 
-  // Experiment E1: remove OFF tracks from the game's own station lists. A
-  // station keeps its full list when every track would be removed.
-  public func ApplyHiddenTracks(s: ref<CBXSettings>, offEvents: array<CName>) {
+  // The game's station lists: experiment E1 (remove OFF tracks; a station
+  // keeps its full list when every track would be removed) and, 0.3.10, the
+  // jingles appended after the songs (see top).
+  public func ApplyTrackLists(s: ref<CBXSettings>, offEvents: array<CName>, jingles: Bool) {
     let hidden: Int32 = 0;
+    let withJingles: Int32 = 0;
+    if jingles {
+      this.AddJingleEntries();
+    }
     for st in this.m_stations {
       if IsDefined(st.meta) {
-        if !s.hideOffTracks || !s.enabled || ArraySize(offEvents) == 0 {
-          st.meta.tracks = st.tracks;
-        } else {
+        let list: array<CName> = st.tracks;
+        if s.hideOffTracks && s.enabled && ArraySize(offEvents) > 0 {
           let kept: array<CName>;
           for t in st.tracks {
             if !ArrayContains(offEvents, t) {
               ArrayPush(kept, t);
             }
           }
-          if ArraySize(kept) == 0 {
-            st.meta.tracks = st.tracks;
-          } else {
+          if ArraySize(kept) > 0 {
             hidden += ArraySize(st.tracks) - ArraySize(kept);
-            st.meta.tracks = kept;
+            list = kept;
           }
         }
+        let extra: array<CName> = this.Appendix(st, jingles);
+        if jingles && ArraySize(extra) > 0 {
+          withJingles += 1;
+        }
+        for e in extra {
+          ArrayPush(list, e);
+        }
+        st.meta.tracks = list;
       }
     }
     if hidden != this.m_hiddenCount {
       CBXDebug(s, "E1: " + IntToString(hidden) + " OFF tracks hidden from the game's station lists");
     }
     this.m_hiddenCount = hidden;
+    if NotEquals(jingles, this.m_jinglesOn) {
+      CBXDebug(s, "jingles as tracks: " + (jingles ? "in the track lists of " + IntToString(withJingles) + " station entries"
+        : "off (appended slots now hold songs)"));
+    }
+    this.m_jinglesOn = jingles;
   }
 
   // Puts everything back (mod disabled or session end).
@@ -310,11 +424,16 @@ public class CBXSegments {
     for st in this.m_stations {
       if IsDefined(st.meta) {
         st.meta.blips = st.blips;
-        st.meta.tracks = st.tracks;
+        let list: array<CName> = st.tracks;
+        for e in this.Appendix(st, false) {
+          ArrayPush(list, e);
+        }
+        st.meta.tracks = list;
       }
     }
     this.m_applied = false;
     this.m_hiddenCount = 0;
+    this.m_jinglesOn = false;
   }
 }
 

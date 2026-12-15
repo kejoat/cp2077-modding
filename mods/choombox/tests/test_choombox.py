@@ -565,7 +565,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
     def test_mute_clears_the_signal_block(self):
         # 0.3.7 (#54): a blank scene never ends; a block left set would hold the station's music for good.
         seg = read_script("Segments.reds")
-        apply = seg[seg.index("public func Apply("):seg.index("public func ApplyHiddenTracks(")]
+        apply = seg[seg.index("public func Apply("):seg.index("public func ApplyTrackLists(")]
         self.assertIn("ev.announcementScene = empty;", apply)
         self.assertIn("ev.blockSignal = false;", apply)
         # Unmuted events come back from the untouched copy (scene and block).
@@ -577,7 +577,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.9", service)
+        self.assertIn("loaded v0.3.10", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -591,7 +591,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("public let adsOn: Bool = true;", s)
         self.assertIn("public let djTalkOn: Bool = true;", s)
         self.assertIn("public let radioKeyGestures: Bool = true;", s)
-        self.assertIn("public let tapTogglesRadio: Bool = true;", s)
+        self.assertIn("public let swapTapActions: Bool = false;", s)
+        self.assertNotIn("tapTogglesRadio", s)
         self.assertIn("public let doubleTapWindow: Float = 0.3;", s)
         self.assertIn("public let holdTime: Float = 0.5;", s)
         self.assertIn("public let vipMultiplier: Int32 = 4;", s)
@@ -816,7 +817,7 @@ class PlainSkipTests(unittest.TestCase):
     def test_no_segment_shaping_left(self):
         for name, text in all_scripts().items():
             for needle in ("CBXCadence", "keepSegmentsOnSkip", "segmentEvery", "StartJingle", "StartSongEnd",
-                           "JingleFallback", "m_jingle"):
+                           "JingleFallback"):
                 self.assertNotIn(needle, text, name)
 
     def test_song_requests_only_for_tracks(self):
@@ -994,7 +995,7 @@ class GestureTests(unittest.TestCase):
 
 
 class GestureActionTests(unittest.TestCase):
-    """0.3.9 (issue #65): "Tap turns the radio on/off" swaps tap and double tap."""
+    """0.3.9 (issue #65): "Swap tap and double tap" (0.3.10 name and sense) swaps tap and double tap."""
 
     def test_default_tap_toggles_double_tap_skips(self):
         self.assertEqual(R.radio_action(R.G_TAP, True, True), R.DO_TOGGLE)
@@ -1034,7 +1035,7 @@ class GestureActionTests(unittest.TestCase):
 
     def test_wiring(self):
         director = read_script("Director.reds")
-        for needle in ("let tapToggles: Bool = IsDefined(s) ? s.tapTogglesRadio : true;",
+        for needle in ("let tapToggles: Bool = IsDefined(s) ? !s.swapTapActions : true;",
                        "let todo: Int32 = CBXGesture.RadioAction(action, tapToggles, radioOn);",
                        "if todo == CBXGesture.DoNext() {\n      CBXDebug(s, \"radio key: \" + name + \" -> next song\");\n      this.Skip(\"radio key\");",
                        "} else if todo == CBXGesture.DoToggle() {",
@@ -1056,3 +1057,117 @@ class TrackLengthTests(unittest.TestCase):
                        "this.CheckSeekEnd(now);",
                        "this.SeekMovedOn(now);"):
             self.assertIn(needle, director)
+
+
+class JingleTrackTests(unittest.TestCase):
+    """0.3.10 (issue #56): station jingles as tracks, about every N songs."""
+
+    def test_target_jitter(self):
+        self.assertEqual(R.jingle_target(0, 0.5), 0)
+        self.assertEqual(R.jingle_target(-2, 0.5), 0)
+        seen = {R.jingle_target(4, i / 100.0) for i in range(100)}
+        self.assertEqual(seen, {3, 4, 5})
+        self.assertEqual({R.jingle_target(1, i / 100.0) for i in range(100)}, {1, 2})
+        self.assertEqual(R.jingle_target(3, 0.999999), 4)
+
+    def test_due(self):
+        self.assertFalse(R.jingle_due(10, 0))
+        self.assertFalse(R.jingle_due(2, 3))
+        self.assertTrue(R.jingle_due(3, 3))
+        self.assertTrue(R.jingle_due(7, 3))
+
+    def test_title(self):
+        self.assertEqual(R.jingle_title("mus_radio_08_jazz_blips_01_F"), "Jingle 01 F")
+        self.assertEqual(R.jingle_title("mus_radio_02_aggro_ind_blips_01_alt"), "Jingle 01 alt")
+        self.assertEqual(R.jingle_title("radio_jingle_stanley_enter"), "Jingle")
+
+    def test_list_never_shrinks(self):
+        blips, songs = ["b1", "b2", "b3"], ["s1", "s2"]
+        extra, n = R.track_list_appendix(blips, songs, 0, False)
+        self.assertEqual((extra, n), ([], 0))
+        extra, n = R.track_list_appendix(blips, songs, 0, True)
+        self.assertEqual((extra, n), (blips, 3))
+        extra, n = R.track_list_appendix(blips, songs, n, False)
+        self.assertEqual((extra, n), (["s1", "s2", "s1"], 3))
+        self.assertEqual(len(extra), 3)
+        extra, n = R.track_list_appendix([], songs, 3, True)
+        self.assertEqual(len(extra), 3)
+
+    def test_redscript_mirrors(self):
+        j = read_script("Jingles.reds")
+        for needle in ("let jitter: Int32 = Min(Max(Cast<Int32>(r * 3.0), 0), 2) - 1;",
+                       "return Max(every + jitter, 1);",
+                       "return target > 0 && songs >= target;",
+                       'let marker: String = "_blips_";',
+                       'return "Jingle " + StrReplaceAll(rest, "_", " ");'):
+            self.assertIn(needle, j)
+        seg = read_script("Segments.reds")
+        appendix = seg[seg.index("private func Appendix("):seg.index("private func AddJingleEntries(")]
+        for needle in ("extra = this.FamilyBlips(b.meta.name);",
+                       "b.appended = Max(b.appended, ArraySize(extra));",
+                       "while i < b.appended && songs > 0 {",
+                       "ArrayPush(extra, b.tracks[i % songs]);"):
+            self.assertIn(needle, appendix)
+        # Restoring keeps the length too (the bag indexes the list).
+        restore = seg[seg.index("public func RestoreAll()"):]
+        self.assertIn("this.Appendix(st, false)", restore)
+        self.assertNotIn("st.meta.tracks = st.tracks;", seg)
+
+    def test_wiring(self):
+        director = read_script("Director.reds")
+        self.assertIn("if t.jingle {\n      return false; // 0.3.10: drawn only by DrawJingle", director)
+        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = skip[:skip.index("\n  }\n")]
+        self.assertLess(skip.index("this.DueJingle("), skip.index("this.DrawStation(station, currentIdx, false)"))
+        self.assertIn("this.JingleHeard(station.index, -1);", director)
+        self.assertIn("this.NaturalJingle(track, st, before);", director)
+        catalog = read_script("Catalog.reds")
+        self.assertIn("if !ArrayContains(skip, ev) {", catalog)
+        self.assertIn("t.key = CBXU64ToString(NameToHash(blip));", catalog)
+        service = read_script("Service.reds")
+        self.assertIn("this.m_catalog.Build(this.m_metadata, null, s, this.m_segments.OriginalBlipNames())", service)
+        self.assertIn("return IsDefined(s) && s.enabled && s.adsOn && s.jingleEvery > 0;", service)
+        self.assertIn("public let jingleEvery: Int32 = 3;", read_script("Settings.reds"))
+
+
+class LengthTableTests(unittest.TestCase):
+    """0.3.10 (issue #49): song lengths from the game's sound data."""
+
+    @staticmethod
+    def gen():
+        import importlib.util
+        path = os.path.join(MOD, "tools", "gen_lengths.py")
+        spec = importlib.util.spec_from_file_location("gen_lengths", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_parse_fixture(self):
+        g = self.gen()
+        def ev(name, dur, loop=0):
+            return {"redId": {"$type": "CName", "$value": name}, "maxDuration": dur, "isLooping": loop}
+        doc = {"Data": {"RootChunk": {"root": {"Data": {"events": [
+            ev("mus_radio_05_pop_whos_ready", 112), ev("mus_radio_05_pop_heres_a_thought", 112.840714),
+            ev("mus_radio_init", 0), ev("mus_radio_loop", 30, 1), ev("amb_other", 10)], "isSortedByRedHash": 1}}}}}
+        lengths = g.parse_events(doc)
+        self.assertEqual(lengths, {"mus_radio_05_pop_whos_ready": 112000, "mus_radio_05_pop_heres_a_thought": 112841})
+        text = g.render(lengths)
+        self.assertLess(text.index('n"mus_radio_05_pop_heres_a_thought"'), text.index('n"mus_radio_05_pop_whos_ready"'))
+        self.assertIn('this.Add(n"mus_radio_05_pop_whos_ready", 112000);', text)
+
+    def test_generated_file(self):
+        g = self.gen()
+        text = read_script("Lengths.reds")
+        pairs = re.findall(r'this\.Add\(n"([^"]+)", (\d+)\);', text)
+        self.assertGreater(len(pairs), 200)
+        lengths = {name: int(ms) for name, ms in pairs}
+        self.assertEqual(g.render(lengths), text)  # exactly what the generator writes
+        # The songs that never report a length in game (their clip loops its audio file).
+        self.assertEqual(lengths["mus_radio_05_pop_whos_ready"], 112000)
+        self.assertEqual(lengths["mus_radio_09_downtempo_miami_suicide"], 269118)
+        self.assertTrue(any("_blips_" in n for n in lengths))
+
+    def test_director_seeds_lengths(self):
+        director = read_script("Director.reds")
+        self.assertIn("let ms: Int32 = this.m_lengthTable.Lookup(catalog.tracks[i].eventName);", director)
+        self.assertIn("ArrayPush(this.m_lengths, ms);", director)

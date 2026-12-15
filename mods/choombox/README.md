@@ -7,11 +7,12 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.8, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.10, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
-gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** either.
+gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** either, nor are the 0.3.10 jingles as
+tracks and the song-length table.
 
 ## Features
 
@@ -27,8 +28,8 @@ gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** eithe
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
 - **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = radio on or off**,
   **double tap = next song** by the current mode (with the radio off: turns it on; it also cuts a running news or DJ
-  segment), **hold = Choombox menu**. Since 0.3.9 the setting "Tap turns the radio on/off" (on) swaps tap and double
-  tap when switched off. The game's own tap action and its station list no longer fire as well. Double
+  segment), **hold = Choombox menu**. The setting "Swap tap and double tap" (off; 0.3.10, before: "Tap turns the radio
+  on/off") swaps them. The game's own tap action and its station list no longer fire as well. Double
   tap window and hold time are settings; turn the gestures off for the vanilla key. A vehicle whose radio the game
   blocks (police car, driver combat, quests) keeps the vanilla key.
 - **Menu** (hold the radio key), medium-sized and centred, styled like the game's own Settings
@@ -49,10 +50,11 @@ gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** eithe
   (14 min ago)  |  DJ talk 0`. With the optional native plugin, jingles are seen directly in the sound
   engine; otherwise a short pause between songs on a station with jingles counts as a jingle and a longer one as news
   or DJ talk (by the station's host). The debug log writes one line per segment with its length.
-- **Skipping and segments:** jingles, news and DJ talk play where the game puts them, at the end of a song that ran
-  to its end. A skip starts the next song at once, so a station that is skipped all the time plays no segments
-  (0.3.5's "Keep segments when skipping" was removed in 0.3.6: the game does not play a jingle on request, see Known
-  limits).
+- **Jingles as tracks** (0.3.10): each station's jingles are listed under it in the menu (after the songs) and can
+  be played from there. With **Jingle every N songs** (default 3), NEXT, the radio key and the shuffle modes play one
+  of the station's jingles about every N songs before the next song; jingles the station plays on its own count too.
+  News and DJ talk still play only where the game puts them, at the end of a song that ran to its end, so a station
+  that is skipped all the time plays none of them.
 - **How often the game plays segments** (from the 2.51 radio data, see DESIGN.md): news-type blocks about every 12
   minutes of real time on stations with Stanley as host, Maximum Mike (Att Rock) and Ash (Growl FM) about every 12 and
   10 minutes while their station plays, each waiting for the current song to end. How often jingles play is decided
@@ -71,7 +73,7 @@ gestures and the 0.3.7 News / DJ talk fix are **not yet seen in the game** eithe
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
-| BreachSolverNative | 0.2.4 | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. Without it the track bar is hidden |
+| BreachSolverNative | 0.2.4 (0.2.6 recommended) | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. 0.2.6 finds the position of the copy of a song the player hears and seeks all copies. Without it the track bar is hidden |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
@@ -111,8 +113,9 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
+| Between songs | Jingle every N songs | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
-| Radio key | Tap turns the radio on/off | on | On: tap = radio on / off, double tap = next song. Off: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.9) |
+| Radio key | Swap tap and double tap | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
 | Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
 | Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
@@ -137,8 +140,8 @@ confirmation in the settings menu.
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Radio key, tap | on foot (Radioport), in vehicles | Radio on / off (on: the last station). With "Tap turns the radio on/off" off: next track |
-| Radio key, double tap | on foot, in vehicles | Next track by the current mode (cuts a running announcement; radio off: turns it on). With "Tap turns the radio on/off" off: radio on / off |
+| Radio key, tap | on foot (Radioport), in vehicles | Radio on / off (on: the last station). With "Swap tap and double tap" on: next track |
+| Radio key, double tap | on foot, in vehicles | Next track by the current mode (cuts a running announcement; radio off: turns it on). With "Swap tap and double tap" on: radio on / off |
 | Radio key, hold | on foot, in vehicles | Open the menu (also with the radio off: PLAY, TUNE or a track starts it) |
 | Radio key, gestures off | on foot, in vehicles | Vanilla tap (radio on/off, or next station with the game's cycling option); hold opens the Choombox menu or, with that setting off, the game's radio menu |
 | Click PLAY / STOP | menu | Radio on (last station) / off |
@@ -168,11 +171,11 @@ confirmation in the settings menu.
 - **Ads:** the 2.51 radio data has no separate ad segments (all 672 announcement events are news, host talk or one
   quest bit). The "Ads and jingles" switch therefore mutes the stations' short between-song spots; ad segments a
   later patch adds by name are covered too.
-- **No jingles on request.** 0.3.5 tried to keep segments while skipping by asking the station for a jingle through
-  the game's song request; the game does not play a jingle that way (it paused and restarted the song instead), and a
-  song sought to its end does not make the station move on early. With the game's scripts there is no other way to
-  start a station jingle between two songs, so a skip always starts the next song directly. A future version of the
-  optional native plugin may add this.
+- **Jingles as tracks (0.3.10) are untested in the game.** The game plays a requested song only if it is in the
+  station's track list, so Choombox adds the jingles to those lists in memory while "Jingle every N songs" is above 0.
+  The game may then also pick a jingle by itself instead of a song; Choombox replaces it with a song unless a jingle
+  is due. What the car radio's song pop-up shows during a jingle is not known yet. News and DJ talk cannot be
+  requested (they are scenes run by the game's quest system, not sound events).
 - **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
   default) before it acts. While the Choombox menu is open the key may not reach the game (the menu has its own
   NEXT TRACK and PLAY / STOP).
@@ -192,7 +195,9 @@ confirmation in the settings menu.
   song. Seeking only moves the sound; the station keeps its own clock [inferred from the 0.3.0 test log: after a seek
   to the end, the station kept reporting the song for minutes], so a seek far forward may leave a silence until the
   station's next song. The debug log tells (`seek: ...`). 0.3.6: a length the sound engine reported once for a song
-  is reused; a grey bar says in its description whether the position or the length is missing.
+  is reused; a grey bar says in its description whether the position or the length is missing. 0.3.10: lengths come
+  from the game's sound data when the sound engine reports none (26 songs never report one), so only a missing
+  position greys the bar.
 - **Cross-station shuffle** visibly changes the station on the dial.
 - **The menu** closes with Esc / B (the radio key does not close it).
 - **Quest-unlocked songs** (Kerry's songs) are used only after the game has played one of them itself since the game

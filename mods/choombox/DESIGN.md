@@ -338,6 +338,79 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.10, issues #49, #55, #56)
+
+### #49 / #55: songs without a length
+
+**Cause.** All radio songs are Wwise *music segments* (`radio.bnk`, bank version 150: event -> Play action ->
+`CAkMusicSegment` -> one `CAkMusicTrack` with one streamed Vorbis source). The sound engine sends `AK_Duration` for the
+track's source, with the audio file's length. 26 events have a clip whose end trim is positive: the clip is longer
+than its audio file, so Wwise loops the file to fill it, and for these no `AK_Duration` arrives (two songs seen in the
+game: `mus_radio_05_pop_whos_ready`, `mus_radio_09_downtempo_miami_suicide`; every other song reported its length
+within 0.5 s). The 26: `mus_radio_01_att_rock_mstr01`, `mus_radio_01_attrock_whos_ready`,
+`mus_radio_02_aggro_ind_night_city_aliens`, `mus_radio_03_elec_ind_neuron`, `mus_radio_03_elec_ind_ppgame18`,
+`mus_radio_03_electind_be_machine`, `mus_radio_04_hiphop_yugen_blakrok`, `mus_radio_05_pop_whos_ready`,
+`mus_radio_06_minim_tech_delirium2`, `mus_radio_06_minim_tech_harm_sweaty_pit`, `mus_radio_08_jazz_generique`,
+`mus_radio_08_jazz_solo_dancer`, `mus_radio_08_jazz_you_dont_know_what_love_is`, `mus_radio_09_downtempo_cyberpunk06`,
+`mus_radio_09_downtempo_dub_dub_mix_ambient`, `mus_radio_09_downtempo_miami_suicide`,
+`mus_radio_10_latino_muertothrash`, `mus_radio_10_latino_westcoast_till_i_die`, `mus_radio_11_metal_2`,
+`mus_radio_11_metal_fueled_by_poison`, `mus_radio_11_metal_future_drags`, `mus_radio_11_metal_kevin`,
+`mus_radio_11_metal_the_loop`, `mus_radio_11_metal_zurawie`, `mus_radio_14impls_djset_pyramid_edit`,
+`mus_radio_15_overheated` (not all are on the dial). "Looping clip, no callback" is inferred from this match (both
+observed songs are in the set, no other song lacked a length); the Wwise documentation was not consulted.
+
+**Fix (script).** `base\sound\event\eventsmetadata.json` (CR2W `JsonResource`, root `audioAudioEventArray`) lists every
+event with `maxDuration` in seconds. For a radio song it is the segment (clip) length: equal to the in-game length to
+the ms for 7 of 12 Body Heat songs measured in game; for the other 5 the in-game value is the audio file's length, up to 1.5 s off.
+`tools/gen_lengths.py` turns the WolvenKit serialization of that file into `Lengths.reds` (`CBXLengthTable`, 248
+`mus_radio_*` events: songs and jingles); `EnsureLengths` seeds `m_lengths` from it, so `TrackLength` = the plugin's
+length, else one seen earlier, else the table. Not used: loading the JSON resource at runtime through Codeware
+(`audioAudioEventArray` is declared there); the generated table is simpler to test.
+
+**Fix (plugin 0.2.6).** `Position` asks every live copy, newest first, and returns the first readable position;
+`Duration` returns the longest length any copy ever reported (`fDuration`, else `fEstimatedDuration`), kept per
+watched event, while a copy is live (so `IsLive` keeps its meaning); `Seek` seeks every live copy; a copy without a
+readable position for 5 s that is older than 5 s counts as ended.
+
+### #56: jingles as tracks
+
+**Why `RequestSongOnRadioStation(station, <blip>)` did nothing** (2.51 exe 3.0.88.65183, disassembly with cdb): the
+native (`0x141DF0720`) calls the radio system's request (`0x140A0F4E0`): find the station by name, store
+`{track name, "is in the station's metadata tracks"}` as a pending request under a spin lock, return. The station's
+update (`0x1409E6800` -> `0x1409E7CA0`) takes the request: a playing song is stopped and the name queued as the next
+track; then `PlayTrack` (`0x1409E73E0`) first calls a check (`0x1409E6F40`) that accepts a name only if it is in the
+station's `audioRadioStationMetadata.tracks` (station + 0x110 -> + 0x38) and, while the station's streamer filter is
+on, has an `audioRadioTrack` entry with `isStreamingFriendly`. A blip fails, nothing starts, and the station restarts
+its current song a moment later (the 0.3.5 observation). The same check runs on the current track in every update of
+an idle station, and the next-track picker (`0x1409E6FE0`) draws from a shuffle bag of **indices** into that tracks
+array (refilled with 0..n-1 when empty) and checks each candidate the same way.
+
+**Design.** With "Jingle every N songs" > 0 and "Ads and jingles" on, `CBXSegments.ApplyTrackLists` appends each
+station's original blips to its `tracks` array (and to its `_completed_` variants) and adds one `audioRadioTrack` per
+blip (`primaryLocKey` = hash of the event name, streaming-friendly) to the track table. Then the plain song request
+plays a jingle; it stays in the list while it plays, and the station moves on by its own clock and draws the next song
+itself. Because the bag holds indices, the array never shrinks again in a session: switched off (or at session end)
+the appended slots hold copies of the station's own songs. `CBXCatalog.AddJingles` lists the blips after the songs
+(`jingle` flag, key = event-name hash, title `Jingle 01 F`); song draws exclude them (`IsUsable`), `DrawJingle` draws
+among them by state weight, never the same twice in a row. Cadence (`CBXJingleLogic`): per station, songs played since
+the last jingle; target N - 1, N or N + 1; any jingle heard on the station (requested, drawn by the game, or the
+game's own between-song blip seen by the plugin) resets it. `Skip` and the shuffle modes' replacement play a due jingle
+first; a jingle the game draws itself is kept when due, otherwise replaced by a song.
+
+**Segment types per station (2.51).** Jingles: the 40 blip events (aggro_ind 4, elec_ind 5, hiphop 3, pop 3,
+minim_tech 3, aggro_techno 3, jazz 5, downtempo 3, latino 3, metal 4, dark_star 4; none on att_rock, growl_fm,
+impulse_fm, HKGN), 5.2 to 13.2 s; all can be played as tracks. News and DJ talk: 672 announcement events in
+`radio_content.questphase`, each a `.scene` (voice lines) run by the quest system's announcement player, not a Wwise
+event; they cannot go through the song request. Ads: no radio ads in 2.51; there are 32 TV ad events
+(`amb_g_city_el_adverts_tv_en_*`, 8 to 19.6 s) and 9 TV channel bumpers with lengths in the event metadata, which the
+same mechanism could put on a station (not done: TV sound, not radio content). Other: `radio_jingle_stanley_enter` /
+`_exit` (6.9 / 4.0 s, device sounds).
+
+**Unverified in game:** the receiver's reported name during a jingle (the event name's hash is expected, which the
+catalog indexes; otherwise the plugin's blip detection and the "no track" phase cover it), what the vehicle song pop-up
+shows then, and whether the station reads the replaced metadata arrays at once (the E1 and jingle-muting edits work
+the same way).
+
 ## Implementation notes (v0.3.7, issue #54)
 
 **Symptom.** The News and DJ talk switches muted nothing: no `segments: N announcement nodes` line in any log up to
@@ -478,8 +551,8 @@ used up; a press held for the hold time is a hold, a second press within the win
 (acts on the press), otherwise the tap acts when the window has passed. `Update(now)` runs before every press or
 release, so a late timer is decided first; one `DelayCallback` (not affected by time dilation) per pending decision,
 stale ones dropped by a generation counter. Presses closer than 50 ms count once (on the metro both actions may report
-the key); a press while a release is missing (the menu took it) starts a new gesture. Actions (0.3.9, issue #65, pure `CBXGesture.RadioAction`): with "Tap turns the radio on/off" (default on) tap =
-`ToggleRadio()` (the PLAY / STOP path) and double tap = `Skip("radio key")`; off, the other way round (0.3.6). Next
+the key); a press while a release is missing (the menu took it) starts a new gesture. Actions (0.3.9, issue #65, pure `CBXGesture.RadioAction`): with "Swap tap and double tap" off (default; 0.3.10, in 0.3.9 "Tap turns the radio on/off" on) tap =
+`ToggleRadio()` (the PLAY / STOP path) and double tap = `Skip("radio key")`; swapped, the other way round (0.3.6). Next
 song with the radio off is `ToggleRadio()`. Hold = `OpenMenu`. The game's own 0.3 s hold still reaches `PopupsManager`: `CBXRadioLogic.RadioHoldAction` swallows it with
 the gestures on (and leaves the hold state at once with `RadialWheelCloseRequest`), opens Choombox with the gestures
 off and "Hold opens Choombox" on, else runs vanilla (also for a blocked vehicle radio: "action blocked"). Wrapping the

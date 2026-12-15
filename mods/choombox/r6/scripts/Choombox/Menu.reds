@@ -1123,7 +1123,9 @@ public class CBXMenu extends InGamePopup {
   // the plugin has no position for the song or its length is not known.
   // 0.3.6 (issue #49): a length seen earlier for the same song is used when the
   // instance the plugin tracks now reports none, and every change of the bar's
-  // state is logged (Debug log) with what was missing.
+  // state is logged (Debug log) with what was missing. 0.3.10: else the length
+  // from the game's sound data (CBXLengthTable), so only a missing position
+  // can grey the bar.
   private func UpdateTrackBar() {
     if !IsDefined(this.m_track) {
       return;
@@ -1180,7 +1182,8 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     let length: String = live > 0 ? "length " + IntToString(live) + " ms"
-      : (dur > 0 ? "length " + IntToString(dur) + " ms remembered (the plugin's instance reports none)" : "length unknown");
+      : (dur > 0 ? "length " + IntToString(dur) + " ms from the game's data or an earlier copy (the plugin reports none)"
+      : "length unknown");
     CBXDebug(s, "track bar: " + this.Catalog().tracks[this.m_playTrack].title + ": position "
       + (pos >= 0 ? IntToString(pos) + " ms" : "unknown") + ", " + length + " -> " + (show == 2 ? "usable" : "grey"));
   }
