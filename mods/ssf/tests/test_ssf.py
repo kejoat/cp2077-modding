@@ -460,7 +460,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    # 0.4.7: vanilla's panel reset after a craft (issue #47)
                    "CraftingLogicController",
                    # 0.4.10: the backpack's food button (issue #71)
-                   "BackpackFilterButtonController"}
+                   "BackpackFilterButtonController",
+                   # 0.4.11: the Database's filter button tooltips (issue #73)
+                   "CodexFilterButtonController"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -493,7 +495,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                      # 0.4.3: native structs of the input listener (OnAction)
                      "ListenerAction", "ListenerActionConsumer",
                      # 0.4.10: a blackboard callback's value (OnItemEquipped), an enum (filter button Setup)
-                     "Variant", "ItemFilterCategory")
+                     "Variant", "ItemFilterCategory",
+                     # 0.4.11: the item chooser's gamepad filter navigation (issue #72)
+                     "ECustomFilterDPadNavigationOption")
 
     def test_portable_syntax(self):
         """Constructs that redscript 0.5.32 rejects (dev-notes pitfalls)."""
@@ -2024,6 +2028,163 @@ class BackpackFoodButtonTests(unittest.TestCase):
         self.assertIn('this.StopTimer(this.m_refilterProxy, n"OnRefilterDone");', tb)
 
 
+class ChooserWeaponTypeTests(unittest.TestCase):
+    """0.4.11, issue #72: weapon type buttons and more room around SSF's row in the weapon slot chooser."""
+
+    ITEMS = [("ashura", "ranged", R.EVO_POWER), ("kenshin", "ranged", R.EVO_TECH), ("yinglong", "ranged", R.EVO_SMART),
+             ("katana", "melee", R.EVO_BLADE), ("knife", "melee", R.EVO_THROWABLE), ("scope", "mod", R.EVO_INVALID)]
+
+    def test_keys(self):
+        self.assertEqual(R.weapon_type_key(R.EVO_POWER), 4)
+        self.assertEqual(R.weapon_type_key(R.EVO_THROWABLE), 7)
+        self.assertEqual(R.weapon_type_key(R.EVO_BLADE), 1)
+        for evo in (R.EVO_NONE, R.EVO_COUNT, R.EVO_INVALID, -1):
+            self.assertEqual(R.weapon_type_key(evo), 0, evo)
+        self.assertEqual(R.WEAPON_TYPE_KEYS, [4, 6, 5, 7])     # Power, Tech, Smart, Throwable
+
+    def test_toggle_and_keeps(self):
+        self.assertEqual(R.weapon_type_toggle(0, 4), 4)
+        self.assertEqual(R.weapon_type_toggle(4, 4), 0)        # the picked one again clears it
+        self.assertEqual(R.weapon_type_toggle(4, 6), 6)        # one type at a time
+        self.assertEqual(R.weapon_type_toggle(4, 0), 0)
+        self.assertTrue(R.weapon_type_keeps(0, 0))
+        self.assertTrue(R.weapon_type_keeps(4, 4))
+        self.assertFalse(R.weapon_type_keeps(4, 6))
+        self.assertFalse(R.weapon_type_keeps(4, 0))            # a mod while Power is picked
+
+    def test_shown_buttons(self):
+        m = R.ChooserTypeModel(self.ITEMS)
+        self.assertEqual(m.buttons(), [4, 6, 5, 7])
+        m = R.ChooserTypeModel([i for i in self.ITEMS if i[2] != R.EVO_SMART])
+        self.assertEqual(m.buttons(), [4, 6, 7])               # no smart weapon: no Smart button
+        m.picked = 5
+        self.assertEqual(m.buttons(), [4, 6, 5, 7])            # picked stays visible to clear it
+
+    def test_combines_with_the_game_category(self):
+        m = R.ChooserTypeModel(self.ITEMS)
+        m.click(4)
+        self.assertEqual(m.shown(), ["ashura"])
+        m.category = "ranged"
+        self.assertEqual(m.shown(), ["ashura"])
+        m.category = "melee"
+        self.assertEqual(m.shown(), [])
+        m.click(7)
+        self.assertEqual(m.shown(), ["knife"])                 # throwables are melee weapons
+        m.click(7)
+        self.assertEqual(m.shown(), ["katana", "knife"])
+        m.category = None
+        self.assertEqual(len(m.shown()), len(self.ITEMS))
+
+    def test_gamepad_skips_ssf_buttons(self):
+        # 4 game buttons + SSF's after them: prev / next stay on the game's
+        self.assertEqual(R.weapon_type_nav_index(3, 4, True), 0)
+        self.assertEqual(R.weapon_type_nav_index(0, 4, False), 3)
+        self.assertEqual(R.weapon_type_nav_index(1, 4, True), 2)
+        self.assertEqual(R.weapon_type_nav_index(6, 4, True), 0)
+        self.assertEqual(R.weapon_type_nav_index(6, 4, False), 3)
+        self.assertEqual(R.weapon_type_nav_index(0, 0, True), 0)
+
+    def test_gaps_keep_the_items_in_place(self):
+        for height in (74.0, 75.0, 80.0):
+            col = R.ChooserColumnModel(height)
+            v, t = col.vanilla(), col.with_toolbar()
+            self.assertEqual(t["grid"], v["grid"], height)
+            self.assertEqual(t["toolbar"] - (t["filters"] + height), R.CHOOSER_GAP)
+            self.assertEqual(t["grid"] - (t["toolbar"] + R.CHOOSER_ROW_HEIGHT), R.CHOOSER_GAP)
+            self.assertLess(t["filters"], v["filters"])         # the icons move up
+        self.assertGreater(R.CHOOSER_GAP, 5.0)                  # more than 0.4.10's 5 px
+        self.assertEqual(R.chooser_lift(5.0), 0.0)              # 0.4.10: nothing moved
+
+    def test_script(self):
+        types = read_script("Types.reds")
+        wt = types[types.index("public abstract class SSFWeaponTypes"):]
+        wt = wt[:wt.index("\n}\n")]
+        self.assertIn(R.WEAPON_TYPE_ATLAS.replace("\\", "\\\\"), wt)
+        for key, part in R.WEAPON_TYPE_PARTS.items():
+            self.assertRegex(wt, r"case %d:\s*return n\"%s\";" % (key, re.escape(part)))
+        for key, label in R.WEAPON_TYPE_LABELS.items():
+            self.assertRegex(wt, r"case %d:\s*return n\"%s\";" % (key, re.escape(label)))
+        keys = re.findall(r"ArrayPush\(keys, (\d+)\);", wt)
+        self.assertEqual([int(k) for k in keys], R.WEAPON_TYPE_KEYS)
+        gaps = types[types.index("public abstract class SSFChooserGaps"):]
+        self.assertIn("public static func Gap() -> Float = %.1f;" % R.CHOOSER_GAP, gaps)
+        self.assertIn("public static func VanillaGap() -> Float = %.1f;" % R.CHOOSER_VANILLA_GAP, gaps)
+        self.assertIn("public static func RowHeight() -> Float = %.1f;" % R.CHOOSER_ROW_HEIGHT, gaps)
+        self.assertIn("public let itemChooserWeaponTypes: Bool = true;", read_script("Settings.reds"))
+        ch = read_script("Chooser.reds")
+        attach = ch[ch.index("private final func SSFAttachToolbar("):]
+        attach = attach[:attach.index("\n}\n")]
+        self.assertIn("place.topMargin = SSFChooserGaps.Gap();", attach)
+        self.assertIn("place.AddPush(row, rowMargin.top - SSFChooserGaps.Lift());", attach)
+        self.assertIn("place.AddPush(column.GetWidgetByIndex(index + 1), SSFChooserGaps.Gap());", attach)
+        fi = body_of_wrap(ch, "ItemModeGridView", "FilterItem")
+        self.assertIn("SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(", fi)
+        self.assertLess(fi.index("SSFWeaponTypes.Keeps("), fi.index("pane.LeaveHook();"))
+        self.assertGreater(fi.index("SSFWeaponTypes.Keeps("), fi.index("pane.EnterHook()"))
+        upd = body_of_wrap(ch, "InventoryItemModeLogicController", "UpdateAvailableItems")
+        self.assertLess(upd.index("pane.weaponType = 0;"), upd.index("wrappedMethod(keepCurrentFilter);"))
+        self.assertLess(upd.index("wrappedMethod(keepCurrentFilter);"), upd.index("this.SSFAddWeaponTypeButtons(pane);"))
+        add = ch[ch.index("private final func SSFAddWeaponTypeButtons("):]
+        add = add[:add.index("\n}\n")]
+        self.assertIn('this.SpawnFromLocal(grid, n"filterButtonItem")', add)
+        self.assertIn('n"SSFOnWeaponTypeClick")', add)
+        self.assertNotIn('n"OnItemFilterClick")', add)           # never one of the game's categories
+        for cb in ("OnItemFilterHoverOver", "OnItemFilterHoverOut"):
+            self.assertIn('this, n"%s")' % cb, add)
+        self.assertNotIn("AddToggle", add)
+        setter = ch[ch.index("public final func SSFSetWeaponType("):]
+        setter = setter[:setter.index("\n}\n")]
+        self.assertIn("this.m_filterType = ItemFilterCategory.Invalid;", setter)
+        self.assertIn("inkImageRef.SetAtlasResource(this.m_icon, SSFWeaponTypes.Atlas());", setter)
+        click = ch[ch.index("protected cb func SSFOnWeaponTypeClick("):]
+        click = click[:click.index("\n}\n")]
+        self.assertIn("pane.RequestRefilter();", click)
+        for bad in ("ApplyFilter", "Filter()", "SetValue(", "DelayCallbackNextFrame"):
+            self.assertNotIn(bad, click)
+        nav = body_of_wrap(ch, "InventoryItemModeLogicController", "NavigateFilters")
+        self.assertIn("wrappedMethod(option);", nav)
+        self.assertIn("SSFWeaponTypes.NavIndex(this.m_currentFilterIndex, total - own, next)", nav)
+        label = body_of_wrap(read_script("Backpack.reds"), "BackpackFilterButtonController", "GetLabelKey")
+        self.assertIn("return SSFWeaponTypes.Label(this.ssf_weaponType);", label)
+
+
+class CodexFilterTipTests(unittest.TestCase):
+    """0.4.11, issue #73: the Database's filter buttons (the game's) get a hover tooltip with their name."""
+
+    def test_labels(self):
+        for cat in range(1, 5):
+            self.assertTrue(R.codex_tip_label(cat), cat)
+        self.assertEqual(R.codex_tip_label(0), "")         # All has no button
+        self.assertEqual(R.codex_tip_label(5), "")
+        self.assertEqual(R.codex_tip_label(-1), "")
+
+    def test_script(self):
+        j = read_script("Journal.reds")
+        tips = j[j.index("public abstract class SSFCodexTips"):]
+        tips = tips[:tips.index("\n}\n")]
+        for cat in range(1, 5):
+            self.assertRegex(tips, r'case %d:\s*return "%s";' % (cat, re.escape(R.codex_tip_label(cat))))
+        self.assertIn("tooltipslibrary_4k.inkwidget", tips)
+        attach = body_of_wrap(j, "CodexGameController", "OnPlayerAttach")
+        self.assertLess(attach.index("toolbar.Attach(place);"), attach.index("this.SSFHookFilterTips();"))
+        self.assertLess(attach.index("this.SSFHookFilterTips();"), attach.index("svc.EndSetup();"))
+        hook = j[j.index("private final func SSFHookFilterTips()"):]
+        hook = hook[:hook.index("\n}\n")]
+        self.assertIn('button.RegisterToCallback(n"OnHoverOver", this, n"SSFOnFilterTipOver");', hook)
+        self.assertIn('button.RegisterToCallback(n"OnHoverOut", this, n"SSFOnFilterTipOut");', hook)
+        # the game's buttons keep their behaviour: no wrap, no click or state change
+        self.assertNotIn("@wrapMethod(CodexFilterButtonController)", j)
+        self.assertNotIn("OnRelease", hook)
+        over = j[j.index("protected cb func SSFOnFilterTipOver("):]
+        over = over[:over.index("\n}\n")]
+        self.assertIn('n"simpleTooltip"', over)
+        self.assertIn("this.AsyncSpawnFromExternal(", over)
+        self.assertIn("if !this.ssf_tipPending {", over)        # one spawn per screen
+        part = j[j.index("// ---------------------------------------------------------------- Database filter tooltips"):]
+        for bad in ("SetValue(", "DelayCallback", "QueueEvent(", "GetSettings("):
+            self.assertNotIn(bad, part, bad)
+
+
 class MeasurerWatchdogTests(unittest.TestCase):
     """0.4.9, issue #62: after fast typing the cursor no longer went back (Backspace, Left, Home dead)."""
 
@@ -2455,7 +2616,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.10"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.11"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

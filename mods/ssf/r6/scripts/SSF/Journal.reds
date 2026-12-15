@@ -325,10 +325,153 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
       place.maxWidth = 700.0;
       let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
       toolbar.Attach(place);
+      this.SSFHookFilterTips();
       svc.EndSetup();
     }
   }
   return wrappedMethod(playerPuppet);
+}
+
+// ---------------------------------------------------------------- Database filter tooltips
+// 0.4.11 (issue #73): the Database's category buttons are the game's
+// (CodexFilterButtonController, spawned in SetupFilterButtons) and show no
+// name on hover; the screen has no tooltip manager. SSF adds hover callbacks
+// of its own (the game's keep working unchanged) and shows the game's simple
+// message tooltip (tooltipslibrary_4k simpleTooltip, the one the inventory's
+// filter buttons show) next to the hovered button. One tooltip widget per
+// screen, spawned async on the first hover, top of the menu's root.
+
+@addField(CodexGameController)
+public let ssf_tip: wref<AGenericTooltipController>;
+
+@addField(CodexGameController)
+public let ssf_tipPending: Bool;
+
+@addField(CodexGameController)
+public let ssf_tipButton: wref<inkWidget>;
+
+@addField(CodexGameController)
+public let ssf_tipText: String;
+
+@addMethod(CodexFilterButtonController)
+public final func SSFCategory() -> Int32 {
+  return EnumInt(this.m_category);
+}
+
+public abstract class SSFCodexTips {
+  public static func Library() -> ResRef {
+    return r"base\\gameplay\\gui\\common\\tooltip\\tooltipslibrary_4k.inkwidget";
+  }
+
+  public static func Style() -> ResRef {
+    return r"base\\gameplay\\gui\\common\\tooltip\\tooltip_menu.inkstyle";
+  }
+
+  // gap between the button's right edge and the tooltip (layout units)
+  public static func Gap() -> Float = 10.0;
+
+  // CodexCategoryType: Database 1, Characters 2, Locations 3, Tutorials 4.
+  // The game's own words where it has them (the codex has no label for its
+  // buttons); "Locations" has no game text (2.51) and stays English.
+  public static func Label(category: Int32) -> String {
+    switch category {
+      case 1:
+        return "LocKey#20218";
+      case 2:
+        return "LocKey#20667";
+      case 3:
+        return "Locations";
+      case 4:
+        return "LocKey#53713";
+      default:
+        return "";
+    }
+  }
+}
+
+@addMethod(CodexGameController)
+private final func SSFHookFilterTips() {
+  for button in this.m_filtersControllers {
+    if IsDefined(button) {
+      button.RegisterToCallback(n"OnHoverOver", this, n"SSFOnFilterTipOver");
+      button.RegisterToCallback(n"OnHoverOut", this, n"SSFOnFilterTipOut");
+    }
+  }
+}
+
+@addMethod(CodexGameController)
+protected cb func SSFOnFilterTipOver(evt: ref<inkPointerEvent>) -> Bool {
+  let target: ref<inkWidget> = IsDefined(evt) ? evt.GetCurrentTarget() : null;
+  let button: ref<CodexFilterButtonController> = IsDefined(target) ? target.GetController() as CodexFilterButtonController : null;
+  if !IsDefined(button) {
+    return false;
+  }
+  let text: String = SSFCodexTips.Label(button.SSFCategory());
+  if StrLen(text) == 0 {
+    return false;
+  }
+  this.ssf_tipButton = target;
+  this.ssf_tipText = text;
+  if IsDefined(this.ssf_tip) {
+    this.SSFShowFilterTip();
+  } else {
+    if !this.ssf_tipPending {
+      this.ssf_tipPending = true;
+      this.AsyncSpawnFromExternal(this.GetRootCompoundWidget(), SSFCodexTips.Library(), n"simpleTooltip", this,
+        n"SSFOnFilterTipSpawned");
+    }
+  }
+  return false;
+}
+
+@addMethod(CodexGameController)
+protected cb func SSFOnFilterTipOut(evt: ref<inkPointerEvent>) -> Bool {
+  this.ssf_tipButton = null;
+  if IsDefined(this.ssf_tip) {
+    this.ssf_tip.Hide();
+  }
+  return false;
+}
+
+@addMethod(CodexGameController)
+protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
+  this.ssf_tipPending = false;
+  let tip: ref<AGenericTooltipController> = IsDefined(widget) ? widget.GetController() as AGenericTooltipController : null;
+  if !IsDefined(tip) {
+    SSFDebug("database: filter tooltip not created");
+    return false;
+  }
+  widget.SetStyle(SSFCodexTips.Style());
+  tip.SetStyle(SSFCodexTips.Style());
+  widget.SetAnchor(inkEAnchor.TopLeft);
+  widget.SetAnchorPoint(Vector2(0.0, 0.0));
+  widget.SetInteractive(false);
+  tip.Hide();
+  this.ssf_tip = tip;
+  // still hovered: show it now
+  if IsDefined(this.ssf_tipButton) {
+    this.SSFShowFilterTip();
+  }
+  return true;
+}
+
+// Right of the hovered button, top-aligned (the game's RightTop placement),
+// in the menu root's own units.
+@addMethod(CodexGameController)
+private final func SSFShowFilterTip() {
+  let tip: ref<AGenericTooltipController> = this.ssf_tip;
+  let button: ref<inkWidget> = this.ssf_tipButton;
+  let root: ref<inkCompoundWidget> = this.GetRootCompoundWidget();
+  if !IsDefined(tip) || !IsDefined(button) || !IsDefined(root) {
+    return;
+  }
+  let data: ref<MessageTooltipData> = new MessageTooltipData();
+  data.Title = this.ssf_tipText;
+  tip.SetData(data);
+  let corner: Vector2 = WidgetUtils.LocalToGlobal(button, Vector2(button.GetWidth() + SSFCodexTips.Gap(), 0.0));
+  let local: Vector2 = WidgetUtils.GlobalToLocal(root, corner);
+  tip.GetRootWidget().SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
+  tip.Show();
 }
 
 @wrapMethod(CodexGameController)

@@ -176,6 +176,10 @@ public final func GetLabelKey() -> CName {
   if this.ssf_food {
     return n"Food and drinks";
   }
+  // 0.4.11 (issue #72): the item chooser's weapon type buttons (Chooser.reds)
+  if this.ssf_weaponType > 0 {
+    return SSFWeaponTypes.Label(this.ssf_weaponType);
+  }
   return wrappedMethod();
 }
 

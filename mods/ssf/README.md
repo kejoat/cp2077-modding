@@ -6,10 +6,11 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.10, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.11, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
-the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) are **not
-yet tested in the game**. The vehicle call
+the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) and the
+0.4.11 changes (weapon type buttons and more spacing in the weapon slot chooser, hover names on the Database's
+category buttons) are **not yet tested in the game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
@@ -146,6 +147,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
 | Screens | Backpack: food button | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
+| Screens | Item chooser: weapon type buttons | on | Power, Tech, Smart and Throwable buttons in the weapon slot chooser; they narrow the list on top of the category (0.4.11) |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Screens | Journal: search quest descriptions | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
@@ -210,13 +212,14 @@ the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit 
 0.4.6: Ctrl+F over items, the journal box next to the tab hints, the tooltip text search and Ctrl+A in a full box,
 0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
 search, 0.4.9: Ctrl+F after a click beside the grid, editing after fast typing, the crafting Type order, and 0.4.10:
-Ctrl+F over food without a flash, the backpack's food button. The
+Ctrl+F over food without a flash, the backpack's food button, and 0.4.11: the weapon slot chooser's type buttons
+and spacing, the Database's button names on hover. The
 checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
-"(0.4.6)", "(0.4.8)", "(0.4.9)" and "(0.4.10)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)" and "(0.4.11)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
-- **0.4.10 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
+- **0.4.10 and 0.4.11 not yet tested in the game.** Everything compiles against the 2.51 scripts with redscript 0.5.32
   and 1.0.5, and the pure logic is unit-tested.
 - **Crafting panel after a craft (0.4.7):** the game hides the middle panel (components, craft button and bar) one
   second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
@@ -257,6 +260,12 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 - **Food button (0.4.10)** in the backpack: shown after the consumables (pill) button while you carry food or drinks
   (item type "edible"); the pill then lists the other consumables. Its tooltip text is English. The burger picked last
   is kept until the game is closed. Off: Screens > "Backpack: food button".
+- **Weapon type buttons (0.4.11)** in the weapon slot chooser: Power, Tech, Smart and Throwable after the game's
+  category buttons, with the game's weapon type icons (hexagon icons, a little larger than the game's filter icons).
+  The picked type is forgotten when the chooser closes. Melee has no extra button (the game's knife button is the
+  Melee category); Blade and Blunt have none either. Off: Screens > "Item chooser: weapon type buttons".
+- **Database button names (0.4.11):** the hover tooltip uses the game's texts for Database, Characters and Tutorials;
+  "Locations" is English in every language (the game has no text for it).
 - **Default sort** is the game's own: favourites, then quality (best first), then type, then name. High-quality
   grenades and healing items therefore come before lower-quality weapons. SSF's **Type** sort (0.4.8) keeps each item
   type in one block (the game's type order lumps the 2.0 muzzle types together with ammo); since 0.4.9 the crafting

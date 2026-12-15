@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.11 (unreleased)
+
+Issues #72, #73. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
+
+- **Weapon slot chooser: weapon type buttons** (issue #72). Power, Tech, Smart and Throwable buttons after the game's
+  category buttons (Ranged, Melee, Mods, Attachments), built from the chooser's own button with the game's weapon type
+  icons (the hexagon icons of the item preview and the tooltip header, atlas
+  `base\gameplay\gui\common\icons\atlas_common.inkatlas`). One type at a time; a second click clears it. The type
+  narrows the list on top of the game's category, SSF's filters and the search. A button shows only while the list
+  has such a weapon (or while it is picked). No extra Melee button: the game's knife button is the Melee category.
+  The game's gamepad prev / next keys still step over the game's buttons only. Tooltips use the game's names (Power,
+  Tech, Smart, Throwable Weapon). New setting: Screens > "Item chooser: weapon type buttons" (on).
+- **Item chooser: more room around SSF's row** (issue #72): 15 px (was 5) between the game's filter icons and SSF's
+  row and between SSF's row and the items. The icons and the row move up 20 px; the items stay where they were.
+- **Database: hover names on the category buttons** (issue #73). The game's four buttons (Database, Characters,
+  Locations, Tutorials) had no hover text. SSF now shows the game's simple message tooltip with the name next to the
+  hovered button; the buttons themselves are unchanged. Names are the game's texts, except "Locations" (the game has
+  no text for it; English). Only with Screens > Database on.
+
 ## 0.4.10 (unreleased)
 
 Issues #42, #71. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.

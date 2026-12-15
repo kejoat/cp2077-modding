@@ -1490,3 +1490,123 @@ class BackpackFoodModel:
         if self.refilter_requested:
             self.refilter_requested = False
             self.run_filter()
+
+
+# ---------------------------------------------------------------- 0.4.11: weapon slot chooser (issue #72)
+
+# gamedataWeaponEvolution (2.51): Blade 0, Blunt 1, None 2, Power 3, Smart 4, Tech 5, Throwable 6, Count 7, Invalid 8
+EVO_BLADE, EVO_BLUNT, EVO_NONE, EVO_POWER, EVO_SMART, EVO_TECH, EVO_THROWABLE, EVO_COUNT, EVO_INVALID = range(9)
+
+# SSFWeaponTypes.Keys: Power, Tech, Smart, Throwable (key = evolution + 1)
+WEAPON_TYPE_KEYS = [EVO_POWER + 1, EVO_TECH + 1, EVO_SMART + 1, EVO_THROWABLE + 1]
+WEAPON_TYPE_PARTS = {EVO_POWER + 1: "ico_power", EVO_TECH + 1: "ico_tech-1", EVO_SMART + 1: "ico_smart",
+                     EVO_THROWABLE + 1: "ico_throwables"}
+WEAPON_TYPE_LABELS = {EVO_POWER + 1: "Gameplay-RPG-Gameplay-PowerWeaponName",
+                      EVO_TECH + 1: "Gameplay-RPG-Gameplay-TechWeaponName",
+                      EVO_SMART + 1: "Gameplay-RPG-Gameplay-SmartWeaponName",
+                      EVO_THROWABLE + 1: "Gameplay-RPG-Gameplay-ThrowableWeaponName"}
+WEAPON_TYPE_ATLAS = "base\\gameplay\\gui\\common\\icons\\atlas_common.inkatlas"
+
+
+def weapon_type_key(evolution: int) -> int:
+    """SSFWeaponTypes.Key."""
+    if evolution < 0 or evolution > 6 or evolution == EVO_NONE:
+        return 0
+    return evolution + 1
+
+
+def weapon_type_keeps(picked: int, row_key: int) -> bool:
+    """SSFWeaponTypes.Keeps."""
+    return picked <= 0 or picked == row_key
+
+
+def weapon_type_toggle(picked: int, clicked: int) -> int:
+    """SSFWeaponTypes.Toggle."""
+    if clicked <= 0 or picked == clicked:
+        return 0
+    return clicked
+
+
+def weapon_type_shown(key: int, present: bool, picked: int) -> bool:
+    """SSFWeaponTypes.Shown."""
+    return present or (key > 0 and key == picked)
+
+
+def weapon_type_nav_index(current: int, count: int, next_: bool) -> int:
+    """SSFWeaponTypes.NavIndex."""
+    if count <= 0:
+        return 0
+    if current < 0 or current >= count:
+        return 0 if next_ else count - 1
+    if next_:
+        return current + 1 if current < count - 1 else 0
+    return current - 1 if current > 0 else count - 1
+
+
+CHOOSER_GAP = 15.0
+CHOOSER_VANILLA_GAP = 90.0
+CHOOSER_ROW_HEIGHT = 80.0
+
+
+def chooser_lift(gap: float = CHOOSER_GAP) -> float:
+    """SSFChooserGaps.Lift."""
+    return max(0.0, 2.0 * gap + CHOOSER_ROW_HEIGHT - CHOOSER_VANILLA_GAP)
+
+
+class ChooserColumnModel:
+    """The chooser's vertical panel: filter row (top margin), SSF's row, the item grid (top margin).
+
+    Returns the top of each part (layout units, the column's top = 0)."""
+
+    def __init__(self, filter_row_height: float, row_top: float = 0.0):
+        self.filter_row_height = filter_row_height
+        self.row_top = row_top
+
+    def vanilla(self) -> dict:
+        grid = self.row_top + self.filter_row_height + CHOOSER_VANILLA_GAP
+        return {"filters": self.row_top, "grid": grid}
+
+    def with_toolbar(self, gap: float = CHOOSER_GAP) -> dict:
+        filters = self.row_top - chooser_lift(gap)
+        toolbar = filters + self.filter_row_height + gap
+        grid = toolbar + CHOOSER_ROW_HEIGHT + gap
+        return {"filters": filters, "toolbar": toolbar, "grid": grid}
+
+
+class ChooserTypeModel:
+    """The weapon slot chooser: the game's category (None = all), SSF's picked type and the shown rows.
+
+    items: (name, category, evolution); category 'ranged' / 'melee' / 'mod'."""
+
+    def __init__(self, items):
+        self.items = items
+        self.category = None
+        self.picked = 0
+
+    def buttons(self) -> list:
+        present = {weapon_type_key(e) for _, c, e in self.items if c != "mod"}
+        return [k for k in WEAPON_TYPE_KEYS if weapon_type_shown(k, k in present, self.picked)]
+
+    def click(self, key: int):
+        self.picked = weapon_type_toggle(self.picked, key)
+
+    def shown(self) -> list:
+        out = []
+        for name, cat, evo in self.items:
+            if self.category is not None and cat != self.category:
+                continue
+            row_key = weapon_type_key(evo) if cat != "mod" else 0
+            if not weapon_type_keeps(self.picked, row_key):
+                continue
+            out.append(name)
+        return out
+
+
+# ---------------------------------------------------------------- 0.4.11: Database filter tooltips (issue #73)
+
+CODEX_TIP_LABELS = {1: "LocKey#20218", 2: "LocKey#20667", 3: "Locations", 4: "LocKey#53713"}
+
+
+def codex_tip_label(category: int) -> str:
+    """SSFCodexTips.Label: CodexCategoryType Database 1, Characters 2, Locations 3, Tutorials 4."""
+    return CODEX_TIP_LABELS.get(category, "")

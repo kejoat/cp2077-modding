@@ -37,7 +37,12 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   }
   pane.countDirty = true;
   let result: Bool = pass;
-  if pass && pane.query.IsFiltering() {
+  // 0.4.11 (issue #72): the picked weapon type button, read from the pane only
+  if result && pane.weaponType > 0
+      && !SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(data as WrappedInventoryItemData)) {
+    result = false;
+  }
+  if result && pane.query.IsFiltering() {
     result = pane.Accept(data as WrappedInventoryItemData);
   }
   pane.LeaveHook();
@@ -153,7 +158,9 @@ public final func SetupMode(displayData: InventoryItemDisplayData, leftDisplayDa
 
 // filter_buttons (category grid + sort button) and the grid canvas below it
 // sit in one vertical panel; the canvas has a 90 px top margin. The toolbar
-// becomes a row between them (5 + 80 + 5 px) and takes the sort button.
+// becomes a row between them and takes the sort button. 0.4.11 (issue #72):
+// SSFChooserGaps.Gap() above and below it (was 5 px each); the filter row
+// moves up by SSFChooserGaps.Lift(), so the items keep their place.
 @addMethod(InventoryItemModeLogicController)
 private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<gameuiInventoryGameController>) {
   let sortButton: wref<inkWidget> = owner.SSFSortButton();
@@ -169,10 +176,12 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<gameuiInvent
   }
   let place: ref<SSFPlacement> = SSFPlacement.Make(column, SSFPlace.Insert, owner.GetRootCompoundWidget());
   place.index = index + 1;
-  place.topMargin = 5.0;
+  place.topMargin = SSFChooserGaps.Gap();
   place.maxWidth = 1346.0;
+  let rowMargin: inkMargin = row.GetMargin();
+  place.AddPush(row, rowMargin.top - SSFChooserGaps.Lift());
   if index + 1 < column.GetNumChildren() {
-    place.AddPush(column.GetWidgetByIndex(index + 1), 5.0);
+    place.AddPush(column.GetWidgetByIndex(index + 1), SSFChooserGaps.Gap());
   }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, owner, true);
   if toolbar.Attach(place) {
@@ -273,6 +282,188 @@ protected cb func OnUninitialize() -> Bool {
     svc.DetachOwner(this, false);
   }
   return wrappedMethod();
+}
+
+// ---------------------------------------------------------------- weapon types
+// 0.4.11 (issue #72): Power, Tech, Smart and Throwable buttons after the
+// game's category buttons when a weapon slot is picked (SSFWeaponTypes). Built
+// from the chooser's own button template (filterButtonItem), so size, gaps,
+// hover and selected look are the game's; the icon is the game's weapon type
+// icon. They are not categories: the game's radio group never sees them (no
+// filter value, own click callback), and gamepad prev / next skips them.
+
+@addField(BackpackFilterButtonController)
+public let ssf_weaponType: Int32;
+
+@addMethod(BackpackFilterButtonController)
+public final func SSFSetWeaponType(key: Int32) {
+  this.ssf_weaponType = key;
+  this.m_filterType = ItemFilterCategory.Invalid;
+  inkImageRef.SetAtlasResource(this.m_icon, SSFWeaponTypes.Atlas());
+  inkImageRef.SetTexturePart(this.m_icon, SSFWeaponTypes.Part(key));
+}
+
+public abstract class SSFChooserTypes {
+  // The weapon type key of an item chooser row (0 = not a weapon, or a type
+  // without a button). One TweakDB record read; only while a type is picked.
+  public static func KeyOf(w: ref<WrappedInventoryItemData>) -> Int32 {
+    if !IsDefined(w) || InventoryItemData.IsEmpty(w.ItemData) || !InventoryItemData.IsWeapon(w.ItemData) {
+      return 0;
+    }
+    return SSFWeaponTypes.Key(EnumInt(RPGManager.GetWeaponEvolution(InventoryItemData.GetID(w.ItemData))));
+  }
+}
+
+// Weapon slot, item view (not the mod / attachment view), setting on.
+@addMethod(InventoryItemModeLogicController)
+private final func SSFWeaponTypesWanted() -> Bool {
+  let svc: ref<SSFService> = SSFService.Get();
+  return IsDefined(svc) && svc.GetSettings().itemChooserWeaponTypes
+    && Equals(this.m_viewMode, ItemViewModes.Item)
+    && ArrayContains(this.m_lastEquipmentAreas, gamedataEquipmentArea.Weapon);
+}
+
+// The list is filled again (slot opened, item equipped, mod view toggled):
+// vanilla rebuilds its buttons (RemoveAllChildren, CreateFilterButtons), SSF
+// adds its own after them. Without buttons nothing may stay picked, so the
+// pick is dropped before vanilla's filter pass.
+@wrapMethod(InventoryItemModeLogicController)
+private final func UpdateAvailableItems(opt keepCurrentFilter: Bool) {
+  let pane: ref<SSFPane> = this.SSFGetPane();
+  let wanted: Bool = IsDefined(pane) && this.SSFWeaponTypesWanted();
+  if IsDefined(pane) && !wanted {
+    pane.weaponType = 0;
+  }
+  wrappedMethod(keepCurrentFilter);
+  if wanted {
+    this.SSFAddWeaponTypeButtons(pane);
+  }
+}
+
+@addMethod(InventoryItemModeLogicController)
+private final func SSFWeaponTypeButtonCount() -> Int32 {
+  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
+  if !IsDefined(grid) {
+    return 0;
+  }
+  let found: Int32 = 0;
+  let n: Int32 = grid.GetNumChildren();
+  let i: Int32 = 0;
+  while i < n {
+    let w: ref<inkWidget> = grid.GetWidgetByIndex(i);
+    let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+    if IsDefined(button) && button.ssf_weaponType > 0 {
+      found += 1;
+    }
+    i += 1;
+  }
+  return found;
+}
+
+// The weapon type keys of the list's items (the source, not only the shown rows).
+@addMethod(InventoryItemModeLogicController)
+private final func SSFWeaponKeysPresent() -> array<Int32> {
+  let keys: array<Int32>;
+  if !IsDefined(this.m_itemGridDataSource) {
+    return keys;
+  }
+  for data in this.m_itemGridDataSource.GetArray() {
+    let key: Int32 = SSFChooserTypes.KeyOf(data as WrappedInventoryItemData);
+    if key > 0 && !ArrayContains(keys, key) {
+      ArrayPush(keys, key);
+    }
+  }
+  return keys;
+}
+
+@addMethod(InventoryItemModeLogicController)
+private final func SSFAddWeaponTypeButtons(pane: ref<SSFPane>) {
+  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
+  if !IsDefined(grid) || !IsDefined(pane) {
+    return;
+  }
+  // vanilla dropped them with its own buttons; still there = no rebuild happened
+  if this.SSFWeaponTypeButtonCount() > 0 {
+    this.SSFShowWeaponTypes(pane);
+    return;
+  }
+  let present: array<Int32> = this.SSFWeaponKeysPresent();
+  let added: Int32 = 0;
+  let keys: array<Int32> = SSFWeaponTypes.Keys();
+  for key in keys {
+    if SSFWeaponTypes.Shown(key, ArrayContains(present, key), pane.weaponType) {
+      let w: ref<inkWidget> = this.SpawnFromLocal(grid, n"filterButtonItem");
+      let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+      if IsDefined(button) {
+        button.SSFSetWeaponType(key);
+        button.RegisterToCallback(n"OnRelease", this, n"SSFOnWeaponTypeClick");
+        button.RegisterToCallback(n"OnHoverOver", this, n"OnItemFilterHoverOver");
+        button.RegisterToCallback(n"OnHoverOut", this, n"OnItemFilterHoverOut");
+        button.SetActive(key == pane.weaponType);
+        added += 1;
+      }
+    }
+  }
+  SSFDebug("item chooser: " + IntToString(added) + " weapon type buttons, picked " + IntToString(pane.weaponType));
+}
+
+// Only SSF's buttons: the picked one is shown as selected.
+@addMethod(InventoryItemModeLogicController)
+private final func SSFShowWeaponTypes(pane: ref<SSFPane>) {
+  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
+  if !IsDefined(grid) || !IsDefined(pane) {
+    return;
+  }
+  let n: Int32 = grid.GetNumChildren();
+  let i: Int32 = 0;
+  while i < n {
+    let w: ref<inkWidget> = grid.GetWidgetByIndex(i);
+    let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+    if IsDefined(button) && button.ssf_weaponType > 0 {
+      button.SetActive(button.ssf_weaponType == pane.weaponType);
+    }
+    i += 1;
+  }
+}
+
+// SSF's own callback (not a vanilla hook): pick or clear the type; the list is
+// filtered by the toolbar's one-shot refilter timer shortly after.
+@addMethod(InventoryItemModeLogicController)
+protected cb func SSFOnWeaponTypeClick(evt: ref<inkPointerEvent>) -> Bool {
+  if !IsDefined(evt) || !(evt.IsAction(n"click") || evt.IsAction(n"tap")) {
+    return false;
+  }
+  if SSFGuardPointer(evt, "item chooser weapon type") {
+    return false;
+  }
+  let pane: ref<SSFPane> = this.SSFGetPane();
+  let target: ref<inkWidget> = evt.GetCurrentTarget();
+  let button: ref<BackpackFilterButtonController> = IsDefined(target) ? target.GetController() as BackpackFilterButtonController : null;
+  if !IsDefined(pane) || !IsDefined(button) || button.ssf_weaponType <= 0 {
+    return false;
+  }
+  pane.weaponType = SSFWeaponTypes.Toggle(pane.weaponType, button.ssf_weaponType);
+  this.SSFShowWeaponTypes(pane);
+  this.PlayLibraryAnimation(n"inventory_grid_filter_change");
+  this.PlaySound(n"Button", n"OnPress");
+  pane.RequestRefilter();
+  SSFDebug("item chooser: weapon type " + IntToString(pane.weaponType));
+  return true;
+}
+
+// Gamepad prev / next (the hint keys beside the row): vanilla steps over every
+// child of the grid; with SSF's buttons at the end it steps over the game's
+// buttons only, with the game's wrap-around.
+@wrapMethod(InventoryItemModeLogicController)
+private final func NavigateFilters(option: ECustomFilterDPadNavigationOption) {
+  let own: Int32 = this.SSFWeaponTypeButtonCount();
+  let total: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
+  if own <= 0 || own >= total {
+    wrappedMethod(option);
+    return;
+  }
+  let next: Bool = Equals(option, ECustomFilterDPadNavigationOption.SelectNext);
+  this.SelectFilterButtonByIndex(SSFWeaponTypes.NavIndex(this.m_currentFilterIndex, total - own, next));
 }
 
 // ---------------------------------------------------------------- input guard

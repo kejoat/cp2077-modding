@@ -127,6 +127,12 @@ public class SSFSettings {
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Item chooser: weapon type buttons")
+  @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable buttons after the category buttons when you pick a weapon slot. They narrow the list on top of the category (the knife button is Melee). Click the picked one again to clear it.")
+  public let itemChooserWeaponTypes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Wardrobe")
   @runtimeProperty("ModSettings.description", "Search box in the wardrobe's outfit editor; its sort list (hidden in the vanilla screen) is shown and sorts.")
   public let wardrobeEnabled: Bool = true;

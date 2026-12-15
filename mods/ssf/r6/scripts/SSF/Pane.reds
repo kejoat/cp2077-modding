@@ -77,6 +77,10 @@ public class SSFPane {
   // hooks, read by FilterItem.
   public let foodSplit: Bool;
   public let foodActive: Bool;
+  // Weapon slot chooser (0.4.11, issue #72): the picked weapon type button
+  // (SSFWeaponTypes key, 0 = none). Written by the chooser's own button
+  // callback and its refresh wrap, read by ItemModeGridView.FilterItem.
+  public let weaponType: Int32;
   private let m_view: wref<ScriptableDataView>;
   private let m_itemView: wref<BackpackDataView>;
   // Cyberware chooser (0.3.0): SSF's own data view, the player (equip

@@ -803,6 +803,122 @@ public abstract class SSFFoodSplit {
   }
 }
 
+// The weapon slot chooser's weapon type buttons (0.4.11, issue #72): Power,
+// Tech, Smart and Throwable after the game's category buttons (Ranged, Melee,
+// Mods, Attachments), built from the game's own button with the game's weapon
+// type icons (the ones of the item preview and the tooltip header,
+// UIItemsHelper.GetWeaponEvolutionTexturePart). Melee needs none: the game's
+// knife button is the Melee category. A key is gamedataWeaponEvolution + 1
+// (Blade 0 ... Throwable 6), 0 = none. At most one type is picked; it narrows
+// the list on top of the game's category, SSF's filters and the search. Pure;
+// tests mirror it.
+public abstract class SSFWeaponTypes {
+  // the buttons, left to right: Power (3), Tech (5), Smart (4), Throwable (6)
+  public static func Keys() -> array<Int32> {
+    let keys: array<Int32>;
+    ArrayPush(keys, 4);
+    ArrayPush(keys, 6);
+    ArrayPush(keys, 5);
+    ArrayPush(keys, 7);
+    return keys;
+  }
+
+  // gamedataWeaponEvolution as Int32 -> key (None, Count, Invalid -> 0)
+  public static func Key(evolution: Int32) -> Int32 {
+    if evolution < 0 || evolution > 6 || evolution == 2 {
+      return 0;
+    }
+    return evolution + 1;
+  }
+
+  // The atlas of the game's weapon type icons (2.51; hexagon icons, 68 x 78
+  // at 4K, white, tinted by the button's style like the other filter icons).
+  public static func Atlas() -> ResRef {
+    return r"base\\gameplay\\gui\\common\\icons\\atlas_common.inkatlas";
+  }
+
+  public static func Part(key: Int32) -> CName {
+    switch key {
+      case 4:
+        return n"ico_power";
+      case 6:
+        return n"ico_tech-1";
+      case 5:
+        return n"ico_smart";
+      case 7:
+        return n"ico_throwables";
+      default:
+        return n"None";
+    }
+  }
+
+  // The game's own names (onscreens secondary keys; the filter tooltip shows
+  // the label key's text like the game's "UI-Filters-*" keys).
+  public static func Label(key: Int32) -> CName {
+    switch key {
+      case 4:
+        return n"Gameplay-RPG-Gameplay-PowerWeaponName";
+      case 6:
+        return n"Gameplay-RPG-Gameplay-TechWeaponName";
+      case 5:
+        return n"Gameplay-RPG-Gameplay-SmartWeaponName";
+      case 7:
+        return n"Gameplay-RPG-Gameplay-ThrowableWeaponName";
+      default:
+        return n"UI-Filters-AllItems";
+    }
+  }
+
+  public static func Keeps(picked: Int32, rowKey: Int32) -> Bool {
+    return picked <= 0 || picked == rowKey;
+  }
+
+  // A click on the picked type clears it; any other click picks that type.
+  public static func Toggle(picked: Int32, clicked: Int32) -> Int32 {
+    if clicked <= 0 || picked == clicked {
+      return 0;
+    }
+    return clicked;
+  }
+
+  // A button shows while the list has such a weapon, or while it is picked
+  // (so it can be cleared).
+  public static func Shown(key: Int32, present: Bool, picked: Int32) -> Bool {
+    return present || (key > 0 && key == picked);
+  }
+
+  // Gamepad prev / next over the game's buttons only (SSF's sit after them):
+  // the game's own wrap-around on the first count buttons.
+  public static func NavIndex(current: Int32, count: Int32, next: Bool) -> Int32 {
+    if count <= 0 {
+      return 0;
+    }
+    if current < 0 || current >= count {
+      return next ? 0 : count - 1;
+    }
+    if next {
+      return current < count - 1 ? current + 1 : 0;
+    }
+    return current > 0 ? current - 1 : count - 1;
+  }
+}
+
+// The item chooser's rows (0.4.11, issue #72): the game keeps a 90 px gap
+// between its filter row and the item grid; SSF's 80 px row sits in it. Gap()
+// above and below SSF's row; the game's filter row moves up by Lift() so the
+// items keep their place. Pure; tests mirror it.
+public abstract class SSFChooserGaps {
+  public static func Gap() -> Float = 15.0;
+
+  public static func VanillaGap() -> Float = 90.0;
+
+  public static func RowHeight() -> Float = 80.0;
+
+  public static func Lift() -> Float {
+    return MaxF(0.0, 2.0 * SSFChooserGaps.Gap() + SSFChooserGaps.RowHeight() - SSFChooserGaps.VanillaGap());
+  }
+}
+
 // The search box's measurer watchdog (0.4.9, issue #62): Codeware's
 // TextMeasurer waits until its hidden text has a width; a character that
 // never gets one (measured width 0) keeps it busy for good. In the

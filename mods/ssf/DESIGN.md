@@ -9,7 +9,8 @@ top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 
 "Implementation notes (0.4.3)"; **removed again in 0.4.6**, owner decision, issue #24), the owner's 0.4.5 findings
 (Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7, the
 owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8, the 0.4.8 findings (#42, #62, #64) as 0.4.9, the 0.4.9 finding (#42) and
-the backpack food button (#71) as 0.4.10; all compile-checked, 0.4.10 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+the backpack food button (#71) as 0.4.10, the weapon slot chooser's type buttons and spacing (#72) and the Database's
+button tooltips (#73) as 0.4.11; all compile-checked, 0.4.10 and 0.4.11 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1435,3 +1436,79 @@ Debug log on.
    burger <-> All: the list follows each time. Close and reopen the inventory with the burger picked: it is still
    picked. Search, sort, FILTERS and count sit further right and overlap nothing (16:9 and 21:9).
 3. Setting "Backpack: food button" off: no burger, the pill lists all consumables (vanilla).
+
+## Implementation notes (0.4.11, 2026-12-15)
+
+Owner requests #72 (weapon slot chooser: more room around SSF's row, weapon type filter icons) and #73 (Database filter
+buttons without hover text). Found offline in the decompiled 2.51 scripts and the game's `.inkatlas` / `.inkwidget`
+files (WolvenKit.CLI 9.1.1); not seen in the game.
+
+### #72: weapon type buttons
+
+The weapon type icons are parts of **`base\gameplay\gui\common\icons\atlas_common.inkatlas`** (texture
+`atlas_common.xbm`, 1712 x 512 at 4K, plus 1080p / 720p slots): `ico_power`, `ico_smart`, `ico_tech-1`,
+`ico_throwables`, `ico_blades`, `ico_blunt` (each 68 x 78 at 4K, a white glyph in a hexagon frame), and `ico_tech`
+(a wrench in a hexagon, used only by the old `ItemTooltipEvolutionModule`). Found by uncooking every
+`base\gameplay\gui\*.inkatlas` (1068 files) and searching the part names. Labels: onscreens
+`Gameplay-RPG-Gameplay-PowerWeaponName` (LocKey#54118 "Power"), `...SmartWeaponName` (54119), `...TechWeaponName`
+(54121), `...ThrowableWeaponName` (91802 "Throwable Weapon"); `UIItemsHelper.WeaponEvolutionText` returns the
+*description* keys (54117 "Bullets can ricochet off surfaces.", ...).
+
+The chooser (`InventoryItemModeLogicController`): `UpdateAvailableItems` (from the queued `DelayedRefreshItems`) fills
+the source, then `CreateFilterButtons` removes every child of `m_filterButtonsGrid` and spawns one `filterButtonItem`
+per category of `m_filterManager` (weapon slot: Ranged, Melee, Mods, Attachments, only those with items), each a
+`BackpackFilterButtonController` with the game's callbacks `OnItemFilterClick` / `OnItemFilterHoverOver` (message
+tooltip with `GetLabelKey()`) / `OnItemFilterHoverOut`. Gamepad prev / next (`OnFilterHotkeyPressed` ->
+`NavigateFilters`) steps over every child of the grid. `filterButtonItem`: Flex, background images 140 x 80, an
+HorizontalPanel with a hidden text and the `icon` image (102 x 32, content aligned center, tint `FilterButton.iconColor`).
+
+SSF wraps `UpdateAvailableItems`: before vanilla it drops the pick when the buttons are not wanted (not a weapon slot,
+mod view, setting off); after vanilla it spawns one `filterButtonItem` per weapon type the source has (or the picked
+one), marks it (`ssf_weaponType`, filter value `Invalid` so `SelectFilterButton` never matches it), sets the icon with
+`inkImageRef.SetAtlasResource` + `SetTexturePart`, and registers its own click callback plus the game's two hover
+callbacks (`GetLabelKey` wrap returns the game's name). Click: `SSFWeaponTypes.Toggle`, `SetActive` on SSF's buttons,
+the game's filter animation and sound, then the toolbar's one-shot refilter (0.05 s). `ItemModeGridView.FilterItem`
+drops rows whose weapon evolution (`RPGManager.GetWeaponEvolution`, key = evolution + 1) is not the picked one, before
+SSF's own filters and search. `NavigateFilters` wrap: with SSF's buttons in the grid it steps over the game's buttons
+only (`SSFWeaponTypes.NavIndex`). Throwing knives and axes are melee weapons with evolution `Throwable`. Icon size in the
+button **[unverified]**: the image draws the part centered; the hexagons are 68 x 78 against 64 x 64 for the game's
+filter icons.
+
+### #72: spacing
+
+The column `inkVerticalPanelWidget6` = [`filter_buttons` | grid canvas (top margin 90)]. 0.4.10 put SSF's 80 px row
+between them with 5 px above and below (5 + 80 + 5 = 90). 0.4.11: `SSFChooserGaps.Gap()` = 15 above and below, and
+the filter row's top margin goes down by `Lift()` = 2 * 15 + 80 - 90 = 20, so the grid keeps its place. Both margins
+are restored when the toolbar detaches.
+
+### #73: Database filter tooltips
+
+The four buttons are the game's (`CodexGameController.SetupFilterButtons` -> `CodexFilterButton`, canvas 148 x 74,
+`CodexFilterButtonController` with hover state only, no label). The codex screen has no `gameuiTooltipsManager` (nor
+does the quest log; its type buttons have no tooltip either), and the game has no text for the categories (2.51
+onscreens: "Database" LocKey#20218, "Characters" LocKey#20667, "Tutorials" LocKey#53713; none for Locations). SSF
+registers its own hover callbacks on the buttons (the game's callbacks are untouched), spawns
+`tooltipslibrary_4k.inkwidget` item **`simpleTooltip`** (`MessageDescTooltip`, the one the game's
+`ShowTooltipAtWidget(0, ...)` filter tooltips use) once, async, into the menu's root, styles it with
+`tooltip_menu.inkstyle`, and places it right of the hovered button (top aligned) with `WidgetUtils.LocalToGlobal` /
+`GlobalToLocal` (button's right edge + 10). Placement and style **[unverified in game]**. Only with Screens > Database
+on (set up with SSF's toolbar).
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 230.
+
+### In-game test plan (0.4.11)
+
+Debug log on.
+
+1. Inventory, click a weapon slot: the game's filter icons and SSF's row sit higher, with a visible gap (15 px) above
+   and below SSF's row; the item grid starts where it did before. Nothing overlaps the slot header above.
+2. After the game's buttons: Power, Tech, Smart, Throwable buttons (only those the list has), same size, gap, hover and
+   selected look; the icons are the hexagon weapon type icons, not squashed. Hover: "Power", "Tech", "Smart",
+   "Throwable Weapon".
+3. Click Power: only power weapons; with Ranged picked too: only ranged power weapons; Melee + Throwable: throwing
+   knives / axes. Click Power again: the list is back. Search and FILTERS still narrow it further. Pad: prev / next
+   keys cycle the game's buttons only.
+4. Pick a mod slot of a weapon: no weapon type buttons, the list is not narrowed. Setting "Item chooser: weapon type
+   buttons" off: no buttons.
+5. Journal > Database: hover each category button: a tooltip with its name right of the button, in the game's look,
+   gone when the mouse leaves. Clicking the buttons filters as before.
