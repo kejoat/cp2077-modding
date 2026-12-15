@@ -1520,11 +1520,52 @@ def weapon_type_keeps(picked: int, row_key: int) -> bool:
     return picked <= 0 or picked == row_key
 
 
-def weapon_type_toggle(picked: int, clicked: int) -> int:
-    """SSFWeaponTypes.Toggle."""
-    if clicked <= 0 or picked == clicked:
+def weapon_type_applies(picked: int, category_is_all: bool) -> bool:
+    """SSFWeaponTypes.Applies (0.4.12): the type filters only while its tab is the selected one."""
+    return picked > 0 and category_is_all
+
+
+# SSFWeaponTypes.IconScale (0.4.12): the 78 px hexagons down to about the game's 60 px glyphs
+WEAPON_TYPE_ICON_SCALE = 0.72
+
+# ItemFilterCategory (2.51)
+CAT_RANGED, CAT_MELEE, CAT_CLOTHES, CAT_CONSUMABLES, CAT_GRENADES, CAT_MODS, CAT_ATTACHMENTS = range(7)
+CAT_ALL, CAT_INVALID = 14, -1
+
+
+def weapon_tab_rank(category: int, key: int) -> int:
+    """SSFWeaponTypes.TabRank: Ranged > Power > Tech > Smart > Melee > Throwable > the game's others."""
+    ranks = {EVO_POWER + 1: 1, EVO_TECH + 1: 2, EVO_SMART + 1: 3, EVO_THROWABLE + 1: 5}
+    if key in ranks:
+        return ranks[key]
+    if key > 0:
+        return 6
+    if category == CAT_RANGED:
         return 0
-    return clicked
+    if category == CAT_MELEE:
+        return 4
+    return 6
+
+
+def weapon_tab_order(ranks: list) -> list:
+    """SSFWeaponTypes.TabOrder: stable insertion sort, indices into ranks (at most 64)."""
+    order = []
+    for i in range(min(len(ranks), 64)):
+        at = len(order)
+        while at > 0 and ranks[order[at - 1]] > ranks[i]:
+            at -= 1
+        order.insert(at, i)
+    return order
+
+
+def reorder_children(children: list, order: list) -> list:
+    """SSFOrderTabs: ReorderChild(children[order[pos]], pos) for pos = 0, 1, ... on a live list."""
+    live = list(children)
+    wanted = [children[i] for i in order]
+    for pos, w in enumerate(wanted):
+        live.remove(w)
+        live.insert(pos, w)
+    return live
 
 
 def weapon_type_shown(key: int, present: bool, picked: int) -> bool:
@@ -1574,7 +1615,8 @@ class ChooserColumnModel:
 
 
 class ChooserTypeModel:
-    """The weapon slot chooser: the game's category (None = all), SSF's picked type and the shown rows.
+    """The weapon slot chooser as one row of tabs (0.4.12): the game's category (None = All), SSF's picked type,
+    the selected tab and the shown rows.
 
     items: (name, category, evolution); category 'ranged' / 'melee' / 'mod'."""
 
@@ -1588,15 +1630,33 @@ class ChooserTypeModel:
         return [k for k in WEAPON_TYPE_KEYS if weapon_type_shown(k, k in present, self.picked)]
 
     def click(self, key: int):
-        self.picked = weapon_type_toggle(self.picked, key)
+        """SSFSelectWeaponType: a type tab; the game's category becomes All."""
+        self.picked = key
+        self.category = None
+
+    def click_game(self, category: str):
+        """The game's tab (SetActiveFilterController): its category; SSF's type stays in the pane but no longer
+        applies, and the next refresh drops it."""
+        self.category = category
+
+    def refresh(self):
+        """UpdateAvailableItems: a type left over from a game tab is dropped; SSF's selected tab stays."""
+        if self.picked > 0 and self.category is not None:
+            self.picked = 0
+
+    def selected(self):
+        if weapon_type_applies(self.picked, self.category is None):
+            return ("type", self.picked)
+        return ("game", self.category)
 
     def shown(self) -> list:
         out = []
+        applies = weapon_type_applies(self.picked, self.category is None)
         for name, cat, evo in self.items:
             if self.category is not None and cat != self.category:
                 continue
             row_key = weapon_type_key(evo) if cat != "mod" else 0
-            if not weapon_type_keeps(self.picked, row_key):
+            if applies and not weapon_type_keeps(self.picked, row_key):
                 continue
             out.append(name)
         return out
@@ -1610,3 +1670,13 @@ CODEX_TIP_LABELS = {1: "LocKey#20218", 2: "LocKey#20667", 3: "Locations", 4: "Lo
 def codex_tip_label(category: int) -> str:
     """SSFCodexTips.Label: CodexCategoryType Database 1, Characters 2, Locations 3, Tutorials 4."""
     return CODEX_TIP_LABELS.get(category, "")
+
+
+CODEX_TIP_GAP = 0.0
+
+
+def codex_tip_place(button_pos, root_pos, inverse_scale: float, button_width: float):
+    """SSFCodexTips.Place (0.4.12): global (screen pixel) positions -> the root's layout units."""
+    inv = inverse_scale if inverse_scale > 0.0 else 1.0
+    return ((button_pos[0] - root_pos[0]) * inv + button_width + CODEX_TIP_GAP,
+            (button_pos[1] - root_pos[1]) * inv)

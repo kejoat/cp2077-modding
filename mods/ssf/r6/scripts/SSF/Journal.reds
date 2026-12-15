@@ -367,8 +367,21 @@ public abstract class SSFCodexTips {
     return r"base\\gameplay\\gui\\common\\tooltip\\tooltip_menu.inkstyle";
   }
 
-  // gap between the button's right edge and the tooltip (layout units)
-  public static func Gap() -> Float = 10.0;
+  // gap between the button's right edge and the tooltip (layout units). 0.4.12:
+  // none, as the game's RightTop placement (the tooltip's own connector on
+  // its left side touches the button).
+  public static func Gap() -> Float = 0.0;
+
+  // The tooltip's top-left in the menu root's layout units (0.4.12, issue
+  // #73): LocalToGlobal gives screen pixels; the difference of the button's
+  // and the root's positions cancels black bars (ultrawide), and the UI's
+  // inverse scale turns pixels into layout units, as the game's perk screen
+  // does (0.4.11 used GlobalToLocal on the root: far right of the button on
+  // a 21:9 screen).
+  public static func Place(buttonPos: Vector2, rootPos: Vector2, inverseScale: Float, buttonWidth: Float) -> Vector2 {
+    let inv: Float = inverseScale > 0.0 ? inverseScale : 1.0;
+    return Vector2((buttonPos.X - rootPos.X) * inv + buttonWidth + SSFCodexTips.Gap(), (buttonPos.Y - rootPos.Y) * inv);
+  }
 
   // CodexCategoryType: Database 1, Characters 2, Locations 3, Tutorials 4.
   // The game's own words where it has them (the codex has no label for its
@@ -456,7 +469,7 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
 }
 
 // Right of the hovered button, top-aligned (the game's RightTop placement),
-// in the menu root's own units.
+// in the menu root's own units (SSFCodexTips.Place).
 @addMethod(CodexGameController)
 private final func SSFShowFilterTip() {
   let tip: ref<AGenericTooltipController> = this.ssf_tip;
@@ -468,10 +481,24 @@ private final func SSFShowFilterTip() {
   let data: ref<MessageTooltipData> = new MessageTooltipData();
   data.Title = this.ssf_tipText;
   tip.SetData(data);
-  let corner: Vector2 = WidgetUtils.LocalToGlobal(button, Vector2(button.GetWidth() + SSFCodexTips.Gap(), 0.0));
-  let local: Vector2 = WidgetUtils.GlobalToLocal(root, corner);
+  let local: Vector2 = SSFCodexTips.Place(WidgetUtils.LocalToGlobal(button), WidgetUtils.LocalToGlobal(root),
+    this.SSFInverseUIScale(), button.GetWidth());
   tip.GetRootWidget().SetMargin(inkMargin(local.X, local.Y, 0.0, 0.0));
   tip.Show();
+}
+
+// Layout units per screen pixel (1.0 when unknown).
+@addMethod(CodexGameController)
+private final func SSFInverseUIScale() -> Float {
+  let player: ref<GameObject> = this.m_player;
+  if !IsDefined(player) {
+    player = this.GetPlayerControlledObject();
+  }
+  if !IsDefined(player) {
+    return 1.0;
+  }
+  let ui: ref<UISystem> = GameInstance.GetUISystem(player.GetGame());
+  return IsDefined(ui) ? ui.GetInverseUIScale() : 1.0;
 }
 
 @wrapMethod(CodexGameController)

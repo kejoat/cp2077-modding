@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.12 (unreleased)
+
+Issues #72, #73 (owner test of 0.4.11). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen
+in the game**.
+
+- **Weapon slot chooser: the type buttons are tabs like the game's** (issue #72). Clicking Power, Tech, Smart or
+  Throwable now lists every weapon of that type (the game's category is All then) instead of narrowing the selected
+  category. The row has one selected tab: the previously selected tab (the game's or SSF's) turns back to normal, the
+  clicked one stays selected (a second click keeps it, as with the game's tabs) until another tab is clicked; a click
+  on a game tab works as before and deselects SSF's. SSF's selected tab survives the list refresh after equipping an
+  item, like the game's Ranged / Melee. Gamepad prev / next now steps over all tabs.
+- **Tab order:** Ranged > Power > Tech > Smart > Melee > Throwable > the game's others (Mods, Attachments).
+- **Smaller type icons:** the hexagons are drawn at 72 % (about 56 px high at 4K) instead of filling the 80 px frame.
+- **Database tooltips next to the button** (issue #73): the tooltip sat far to the right (the old position math
+  went through `GlobalToLocal`, which did not match on a 21:9 screen). It is now placed from the button's and the
+  menu root's screen positions and the UI scale, directly right of the button and top-aligned, its connector touching
+  the button (gap 0, like the game's filter-tab tooltips).
+- Setting "Item chooser: weapon type buttons" off: only the game's tabs, unchanged.
+
 ## 0.4.11 (unreleased)
 
 Issues #72, #73. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.

@@ -996,6 +996,10 @@ public class SSFToolbar extends inkCustomController {
     }
   }
 
+  public func IsAttached() -> Bool {
+    return this.m_attached;
+  }
+
   // False while the toolbar's tab or screen part is hidden (crafting tabs).
   public func IsShown() -> Bool {
     return this.m_attached && SSFLayout.IsShown(this.GetRootWidget());

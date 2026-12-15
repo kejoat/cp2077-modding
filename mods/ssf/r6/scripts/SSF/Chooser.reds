@@ -37,8 +37,9 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   }
   pane.countDirty = true;
   let result: Bool = pass;
-  // 0.4.11 (issue #72): the picked weapon type button, read from the pane only
-  if result && pane.weaponType > 0
+  // 0.4.11 (issue #72): the picked weapon type tab, read from the pane only;
+  // 0.4.12: only while it is the selected tab (the game's category is All)
+  if result && SSFWeaponTypes.Applies(pane.weaponType, Equals(this.GetFilterType(), ItemFilterCategory.AllItems))
       && !SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(data as WrappedInventoryItemData)) {
     result = false;
   }
@@ -132,6 +133,8 @@ public final func SetupMode(displayData: InventoryItemDisplayData, leftDisplayDa
   }
   let existing: ref<SSFPane> = view.ssf_pane;
   if IsDefined(existing) {
+    // a new opening starts without a type tab, like the game's category
+    existing.weaponType = 0;
     let toolbar: wref<SSFToolbar> = existing.GetToolbar();
     if IsDefined(toolbar) {
       toolbar.SetShown(true);
@@ -285,12 +288,17 @@ protected cb func OnUninitialize() -> Bool {
 }
 
 // ---------------------------------------------------------------- weapon types
-// 0.4.11 (issue #72): Power, Tech, Smart and Throwable buttons after the
-// game's category buttons when a weapon slot is picked (SSFWeaponTypes). Built
-// from the chooser's own button template (filterButtonItem), so size, gaps,
-// hover and selected look are the game's; the icon is the game's weapon type
-// icon. They are not categories: the game's radio group never sees them (no
-// filter value, own click callback), and gamepad prev / next skips them.
+// 0.4.11 (issue #72): Power, Tech, Smart and Throwable buttons in the game's
+// category row when a weapon slot is picked (SSFWeaponTypes). Built from the
+// chooser's own button template (filterButtonItem), so size, gaps, hover and
+// selected look are the game's; the icon is the game's weapon type icon.
+// 0.4.12: they are tabs like the game's. The row has one selected tab: a type
+// tab takes the game's place (m_activeFilter), so the game's next tab click
+// turns it back to normal itself, and the list shows every weapon of the type
+// (the game's category is All; FilterItem applies the type only then). The
+// game's radio group never gets a value of SSF's (m_filterType Invalid, own
+// click callback). Order: Ranged > Power > Tech > Smart > Melee > Throwable >
+// the game's others; gamepad prev / next steps over all of them.
 
 @addField(BackpackFilterButtonController)
 public let ssf_weaponType: Int32;
@@ -301,6 +309,14 @@ public final func SSFSetWeaponType(key: Int32) {
   this.m_filterType = ItemFilterCategory.Invalid;
   inkImageRef.SetAtlasResource(this.m_icon, SSFWeaponTypes.Atlas());
   inkImageRef.SetTexturePart(this.m_icon, SSFWeaponTypes.Part(key));
+  // 0.4.12: the hexagons filled the frame; scaled to the game's glyph size
+  let scale: Float = SSFWeaponTypes.IconScale();
+  inkWidgetRef.SetScale(this.m_icon, Vector2(scale, scale));
+}
+
+@addMethod(BackpackFilterButtonController)
+public final func SSFIsActive() -> Bool {
+  return this.m_active;
 }
 
 public abstract class SSFChooserTypes {
@@ -314,24 +330,30 @@ public abstract class SSFChooserTypes {
   }
 }
 
-// Weapon slot, item view (not the mod / attachment view), setting on.
+// Weapon slot, item view (not the mod / attachment view), setting on, SSF's
+// row attached (its timer applies a type change).
 @addMethod(InventoryItemModeLogicController)
-private final func SSFWeaponTypesWanted() -> Bool {
+private final func SSFWeaponTypesWanted(pane: ref<SSFPane>) -> Bool {
   let svc: ref<SSFService> = SSFService.Get();
-  return IsDefined(svc) && svc.GetSettings().itemChooserWeaponTypes
+  if !IsDefined(svc) || !IsDefined(pane) || !svc.GetSettings().itemChooserWeaponTypes {
+    return false;
+  }
+  let toolbar: wref<SSFToolbar> = pane.GetToolbar();
+  return IsDefined(toolbar) && toolbar.IsAttached()
     && Equals(this.m_viewMode, ItemViewModes.Item)
     && ArrayContains(this.m_lastEquipmentAreas, gamedataEquipmentArea.Weapon);
 }
 
 // The list is filled again (slot opened, item equipped, mod view toggled):
-// vanilla rebuilds its buttons (RemoveAllChildren, CreateFilterButtons), SSF
-// adds its own after them. Without buttons nothing may stay picked, so the
-// pick is dropped before vanilla's filter pass.
+// vanilla rebuilds its buttons (RemoveAllChildren, CreateFilterButtons) and
+// selects a tab of its own; SSF adds its tabs, sorts the row and selects its
+// type tab again if that was the selected one (as the game keeps Ranged or
+// Melee). A type left over from a game tab is dropped before vanilla's pass.
 @wrapMethod(InventoryItemModeLogicController)
 private final func UpdateAvailableItems(opt keepCurrentFilter: Bool) {
   let pane: ref<SSFPane> = this.SSFGetPane();
-  let wanted: Bool = IsDefined(pane) && this.SSFWeaponTypesWanted();
-  if IsDefined(pane) && !wanted {
+  let wanted: Bool = this.SSFWeaponTypesWanted(pane);
+  if IsDefined(pane) && pane.weaponType > 0 && (!wanted || !this.SSFTypeTabSelected()) {
     pane.weaponType = 0;
   }
   wrappedMethod(keepCurrentFilter);
@@ -340,24 +362,69 @@ private final func UpdateAvailableItems(opt keepCurrentFilter: Bool) {
   }
 }
 
+// SSF's type tab is the row's selected tab: the game's category is All.
+@addMethod(InventoryItemModeLogicController)
+private final func SSFTypeTabSelected() -> Bool {
+  return IsDefined(this.m_itemGridDataView)
+    && Equals(this.m_itemGridDataView.GetFilterType(), ItemFilterCategory.AllItems);
+}
+
+@addMethod(InventoryItemModeLogicController)
+private final func SSFTabAt(index: Int32) -> ref<BackpackFilterButtonController> {
+  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
+  if !IsDefined(grid) || index < 0 || index >= grid.GetNumChildren() {
+    return null;
+  }
+  let w: ref<inkWidget> = grid.GetWidgetByIndex(index);
+  return IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+}
+
 @addMethod(InventoryItemModeLogicController)
 private final func SSFWeaponTypeButtonCount() -> Int32 {
-  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
-  if !IsDefined(grid) {
-    return 0;
-  }
   let found: Int32 = 0;
-  let n: Int32 = grid.GetNumChildren();
+  let n: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
   let i: Int32 = 0;
   while i < n {
-    let w: ref<inkWidget> = grid.GetWidgetByIndex(i);
-    let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+    let button: ref<BackpackFilterButtonController> = this.SSFTabAt(i);
     if IsDefined(button) && button.ssf_weaponType > 0 {
       found += 1;
     }
     i += 1;
   }
   return found;
+}
+
+// SSF's tab of a type (null: none, or key 0).
+@addMethod(InventoryItemModeLogicController)
+private final func SSFWeaponTypeButton(key: Int32) -> ref<BackpackFilterButtonController> {
+  if key <= 0 {
+    return null;
+  }
+  let n: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
+  let i: Int32 = 0;
+  while i < n {
+    let button: ref<BackpackFilterButtonController> = this.SSFTabAt(i);
+    if IsDefined(button) && button.ssf_weaponType == key {
+      return button;
+    }
+    i += 1;
+  }
+  return null;
+}
+
+// Index of the row's selected tab (the game's or SSF's), -1 = none.
+@addMethod(InventoryItemModeLogicController)
+private final func SSFSelectedTabIndex() -> Int32 {
+  let n: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
+  let i: Int32 = 0;
+  while i < n {
+    let button: ref<BackpackFilterButtonController> = this.SSFTabAt(i);
+    if IsDefined(button) && button.SSFIsActive() {
+      return i;
+    }
+    i += 1;
+  }
+  return -1;
 }
 
 // The weapon type keys of the list's items (the source, not only the shown rows).
@@ -383,51 +450,105 @@ private final func SSFAddWeaponTypeButtons(pane: ref<SSFPane>) {
     return;
   }
   // vanilla dropped them with its own buttons; still there = no rebuild happened
-  if this.SSFWeaponTypeButtonCount() > 0 {
-    this.SSFShowWeaponTypes(pane);
-    return;
-  }
-  let present: array<Int32> = this.SSFWeaponKeysPresent();
-  let added: Int32 = 0;
-  let keys: array<Int32> = SSFWeaponTypes.Keys();
-  for key in keys {
-    if SSFWeaponTypes.Shown(key, ArrayContains(present, key), pane.weaponType) {
-      let w: ref<inkWidget> = this.SpawnFromLocal(grid, n"filterButtonItem");
-      let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
-      if IsDefined(button) {
-        button.SSFSetWeaponType(key);
-        button.RegisterToCallback(n"OnRelease", this, n"SSFOnWeaponTypeClick");
-        button.RegisterToCallback(n"OnHoverOver", this, n"OnItemFilterHoverOver");
-        button.RegisterToCallback(n"OnHoverOut", this, n"OnItemFilterHoverOut");
-        button.SetActive(key == pane.weaponType);
-        added += 1;
+  if this.SSFWeaponTypeButtonCount() == 0 {
+    let present: array<Int32> = this.SSFWeaponKeysPresent();
+    let added: Int32 = 0;
+    let keys: array<Int32> = SSFWeaponTypes.Keys();
+    for key in keys {
+      if SSFWeaponTypes.Shown(key, ArrayContains(present, key), pane.weaponType) {
+        let w: ref<inkWidget> = this.SpawnFromLocal(grid, n"filterButtonItem");
+        let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
+        if IsDefined(button) {
+          button.SSFSetWeaponType(key);
+          button.RegisterToCallback(n"OnRelease", this, n"SSFOnWeaponTypeClick");
+          button.RegisterToCallback(n"OnHoverOver", this, n"OnItemFilterHoverOver");
+          button.RegisterToCallback(n"OnHoverOut", this, n"OnItemFilterHoverOut");
+          added += 1;
+        }
       }
     }
+    this.SSFOrderTabs(grid);
+    SSFDebug("item chooser: " + IntToString(added) + " weapon type buttons, picked " + IntToString(pane.weaponType));
   }
-  SSFDebug("item chooser: " + IntToString(added) + " weapon type buttons, picked " + IntToString(pane.weaponType));
+  let picked: ref<BackpackFilterButtonController> = this.SSFWeaponTypeButton(pane.weaponType);
+  if IsDefined(picked) {
+    this.SSFSelectWeaponType(picked, pane);
+  } else {
+    pane.weaponType = 0;
+  }
+  let selected: Int32 = this.SSFSelectedTabIndex();
+  if selected >= 0 {
+    this.m_currentFilterIndex = selected;
+  }
 }
 
-// Only SSF's buttons: the picked one is shown as selected.
+// Ranged > Power > Tech > Smart > Melee > Throwable > the game's others.
 @addMethod(InventoryItemModeLogicController)
-private final func SSFShowWeaponTypes(pane: ref<SSFPane>) {
-  let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
-  if !IsDefined(grid) || !IsDefined(pane) {
-    return;
-  }
+private final func SSFOrderTabs(grid: ref<inkCompoundWidget>) {
+  let widgets: array<wref<inkWidget>>;
+  let ranks: array<Int32>;
   let n: Int32 = grid.GetNumChildren();
   let i: Int32 = 0;
   while i < n {
-    let w: ref<inkWidget> = grid.GetWidgetByIndex(i);
+    let w: wref<inkWidget> = grid.GetWidgetByIndex(i);
     let button: ref<BackpackFilterButtonController> = IsDefined(w) ? w.GetController() as BackpackFilterButtonController : null;
-    if IsDefined(button) && button.ssf_weaponType > 0 {
-      button.SetActive(button.ssf_weaponType == pane.weaponType);
-    }
+    ArrayPush(widgets, w);
+    ArrayPush(ranks, IsDefined(button) ? SSFWeaponTypes.TabRank(EnumInt(button.GetFilterType()), button.ssf_weaponType) : 6);
     i += 1;
+  }
+  let order: array<Int32> = SSFWeaponTypes.TabOrder(ranks);
+  let pos: Int32 = 0;
+  while pos < ArraySize(order) {
+    if IsDefined(widgets[order[pos]]) {
+      grid.ReorderChild(widgets[order[pos]], pos);
+    }
+    pos += 1;
   }
 }
 
-// SSF's own callback (not a vanilla hook): pick or clear the type; the list is
-// filtered by the toolbar's one-shot refilter timer shortly after.
+// Select a type tab the way the game selects its own (SetActiveFilterController):
+// every other tab back to normal, this one the row's active tab. The game's
+// saved / current category become Invalid (no game tab matches it, and a
+// refresh then falls back to the first tab; SSF selects its tab again after
+// it). The list: category All + the type, applied by SSF's refilter timer.
+@addMethod(InventoryItemModeLogicController)
+private final func SSFSelectWeaponType(button: ref<BackpackFilterButtonController>, pane: ref<SSFPane>) {
+  let key: Int32 = button.ssf_weaponType;
+  let view: ref<ItemModeGridView> = this.m_itemGridDataView;
+  if key <= 0 || !IsDefined(pane) || !IsDefined(view) {
+    return;
+  }
+  let changed: Bool = pane.weaponType != key || !this.SSFTypeTabSelected();
+  let n: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
+  let i: Int32 = 0;
+  while i < n {
+    let tab: ref<BackpackFilterButtonController> = this.SSFTabAt(i);
+    if IsDefined(tab) {
+      let want: Bool = tab.ssf_weaponType == key;
+      if NotEquals(tab.SSFIsActive(), want) {
+        tab.SetActive(want);
+      }
+    }
+    i += 1;
+  }
+  this.m_activeFilter = button;
+  this.m_savedFilter = ItemFilterCategory.Invalid;
+  this.m_currentFilter = ItemFilterCategory.Invalid;
+  pane.weaponType = key;
+  if changed {
+    view.SSFSetCategoryQuiet(ItemFilterCategory.AllItems);
+    pane.RequestRefilter();
+  }
+}
+
+// The category without a filter pass (SSF's refilter timer runs it).
+@addMethod(ItemModeGridView)
+public final func SSFSetCategoryQuiet(type: ItemFilterCategory) {
+  this.m_itemFilterType = type;
+}
+
+// SSF's own callback (not a vanilla hook): select the type tab; a click on
+// the selected one keeps it (as the game's tabs do).
 @addMethod(InventoryItemModeLogicController)
 protected cb func SSFOnWeaponTypeClick(evt: ref<inkPointerEvent>) -> Bool {
   if !IsDefined(evt) || !(evt.IsAction(n"click") || evt.IsAction(n"tap")) {
@@ -442,28 +563,42 @@ protected cb func SSFOnWeaponTypeClick(evt: ref<inkPointerEvent>) -> Bool {
   if !IsDefined(pane) || !IsDefined(button) || button.ssf_weaponType <= 0 {
     return false;
   }
-  pane.weaponType = SSFWeaponTypes.Toggle(pane.weaponType, button.ssf_weaponType);
-  this.SSFShowWeaponTypes(pane);
+  this.SSFSelectWeaponType(button, pane);
+  let selected: Int32 = this.SSFSelectedTabIndex();
+  if selected >= 0 {
+    this.m_currentFilterIndex = selected;
+  }
   this.PlayLibraryAnimation(n"inventory_grid_filter_change");
   this.PlaySound(n"Button", n"OnPress");
-  pane.RequestRefilter();
   SSFDebug("item chooser: weapon type " + IntToString(pane.weaponType));
   return true;
 }
 
-// Gamepad prev / next (the hint keys beside the row): vanilla steps over every
-// child of the grid; with SSF's buttons at the end it steps over the game's
-// buttons only, with the game's wrap-around.
+// Gamepad prev / next (the hint keys beside the row): with SSF's tabs in the
+// row, from the selected tab over every tab (the game's wrap-around); a type
+// tab is selected by SSF, a game tab by the game.
 @wrapMethod(InventoryItemModeLogicController)
 private final func NavigateFilters(option: ECustomFilterDPadNavigationOption) {
   let own: Int32 = this.SSFWeaponTypeButtonCount();
   let total: Int32 = inkCompoundRef.GetNumChildren(this.m_filterButtonsGrid);
-  if own <= 0 || own >= total {
+  let pane: ref<SSFPane> = this.SSFGetPane();
+  if own <= 0 || own >= total || !IsDefined(pane) {
     wrappedMethod(option);
     return;
   }
   let next: Bool = Equals(option, ECustomFilterDPadNavigationOption.SelectNext);
-  this.SelectFilterButtonByIndex(SSFWeaponTypes.NavIndex(this.m_currentFilterIndex, total - own, next));
+  let from: Int32 = this.SSFSelectedTabIndex();
+  if from < 0 {
+    from = this.m_currentFilterIndex;
+  }
+  let index: Int32 = SSFWeaponTypes.NavIndex(from, total, next);
+  let button: ref<BackpackFilterButtonController> = this.SSFTabAt(index);
+  if IsDefined(button) && button.ssf_weaponType > 0 {
+    this.SSFSelectWeaponType(button, pane);
+    this.m_currentFilterIndex = index;
+  } else {
+    this.SelectFilterButtonByIndex(index);
+  }
 }
 
 // ---------------------------------------------------------------- input guard

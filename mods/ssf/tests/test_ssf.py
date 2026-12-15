@@ -2042,11 +2042,10 @@ class ChooserWeaponTypeTests(unittest.TestCase):
             self.assertEqual(R.weapon_type_key(evo), 0, evo)
         self.assertEqual(R.WEAPON_TYPE_KEYS, [4, 6, 5, 7])     # Power, Tech, Smart, Throwable
 
-    def test_toggle_and_keeps(self):
-        self.assertEqual(R.weapon_type_toggle(0, 4), 4)
-        self.assertEqual(R.weapon_type_toggle(4, 4), 0)        # the picked one again clears it
-        self.assertEqual(R.weapon_type_toggle(4, 6), 6)        # one type at a time
-        self.assertEqual(R.weapon_type_toggle(4, 0), 0)
+    def test_applies_and_keeps(self):
+        self.assertTrue(R.weapon_type_applies(4, True))
+        self.assertFalse(R.weapon_type_applies(4, False))      # a game tab is selected: its category only
+        self.assertFalse(R.weapon_type_applies(0, True))
         self.assertTrue(R.weapon_type_keeps(0, 0))
         self.assertTrue(R.weapon_type_keeps(4, 4))
         self.assertFalse(R.weapon_type_keeps(4, 6))
@@ -2058,31 +2057,61 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         m = R.ChooserTypeModel([i for i in self.ITEMS if i[2] != R.EVO_SMART])
         self.assertEqual(m.buttons(), [4, 6, 7])               # no smart weapon: no Smart button
         m.picked = 5
-        self.assertEqual(m.buttons(), [4, 6, 5, 7])            # picked stays visible to clear it
+        self.assertEqual(m.buttons(), [4, 6, 5, 7])            # the selected tab stays
 
-    def test_combines_with_the_game_category(self):
+    def test_type_tabs_are_exclusive_like_the_game_tabs(self):
+        # 0.4.12 (owner test of 0.4.11): a type tab shows every weapon of the type, whatever tab was selected
         m = R.ChooserTypeModel(self.ITEMS)
+        m.click_game("ranged")
+        m.click(7)
+        self.assertEqual(m.shown(), ["knife"])                 # throwables although Ranged was selected
+        self.assertEqual(m.selected(), ("type", 7))
+        m.click(7)
+        self.assertEqual(m.shown(), ["knife"])                 # a second click keeps it (no toggle)
         m.click(4)
         self.assertEqual(m.shown(), ["ashura"])
-        m.category = "ranged"
-        self.assertEqual(m.shown(), ["ashura"])
-        m.category = "melee"
-        self.assertEqual(m.shown(), [])
-        m.click(7)
-        self.assertEqual(m.shown(), ["knife"])                 # throwables are melee weapons
-        m.click(7)
+        m.click_game("melee")                                  # a game tab drops the type
+        self.assertEqual(m.selected(), ("game", "melee"))
         self.assertEqual(m.shown(), ["katana", "knife"])
-        m.category = None
-        self.assertEqual(len(m.shown()), len(self.ITEMS))
+        m.refresh()
+        self.assertEqual(m.picked, 0)                          # and a refresh forgets it
+        m.click(5)
+        m.refresh()
+        self.assertEqual(m.selected(), ("type", 5))            # SSF's selected tab survives a refresh
+        self.assertEqual(m.shown(), ["yinglong"])
 
-    def test_gamepad_skips_ssf_buttons(self):
-        # 4 game buttons + SSF's after them: prev / next stay on the game's
-        self.assertEqual(R.weapon_type_nav_index(3, 4, True), 0)
-        self.assertEqual(R.weapon_type_nav_index(0, 4, False), 3)
-        self.assertEqual(R.weapon_type_nav_index(1, 4, True), 2)
-        self.assertEqual(R.weapon_type_nav_index(6, 4, True), 0)
-        self.assertEqual(R.weapon_type_nav_index(6, 4, False), 3)
+    def test_tab_order(self):
+        # vanilla's weapon row (Ranged, Melee, Mods, Attachments) + SSF's tabs spawned after it
+        row = [("ranged", R.CAT_RANGED, 0), ("melee", R.CAT_MELEE, 0), ("mods", R.CAT_MODS, 0),
+               ("attachments", R.CAT_ATTACHMENTS, 0)]
+        row += [(str(k), R.CAT_INVALID, k) for k in R.WEAPON_TYPE_KEYS]
+        ranks = [R.weapon_tab_rank(c, k) for _, c, k in row]
+        names = [n for n, _, _ in row]
+        result = R.reorder_children(names, R.weapon_tab_order(ranks))
+        self.assertEqual(result, ["ranged", "4", "6", "5", "melee", "7", "mods", "attachments"])
+        # Power > Tech > Smart by key: 4 = Power, 6 = Tech, 5 = Smart, 7 = Throwable
+        # missing tabs: the rest keeps the order
+        part = [("ranged", R.CAT_RANGED, 0), ("attachments", R.CAT_ATTACHMENTS, 0), ("7", R.CAT_INVALID, 7)]
+        ranks = [R.weapon_tab_rank(c, k) for _, c, k in part]
+        self.assertEqual(R.reorder_children([n for n, _, _ in part], R.weapon_tab_order(ranks)),
+                         ["ranged", "7", "attachments"])
+        self.assertEqual(R.weapon_tab_order([6, 6, 0, 6]), [2, 0, 1, 3])   # stable
+        self.assertEqual(R.weapon_tab_order([]), [])
+        self.assertEqual(len(R.weapon_tab_order(list(range(100, 0, -1)))), 64)
+
+    def test_gamepad_over_all_tabs(self):
+        # 0.4.12: prev / next over all tabs (the game's and SSF's), with the game's wrap-around
+        self.assertEqual(R.weapon_type_nav_index(7, 8, True), 0)
+        self.assertEqual(R.weapon_type_nav_index(0, 8, False), 7)
+        self.assertEqual(R.weapon_type_nav_index(1, 8, True), 2)
+        self.assertEqual(R.weapon_type_nav_index(-1, 8, True), 0)
+        self.assertEqual(R.weapon_type_nav_index(9, 8, False), 7)
         self.assertEqual(R.weapon_type_nav_index(0, 0, True), 0)
+
+    def test_icon_scale(self):
+        # the 78 px hexagon ends up near the game's 60 px glyphs and clear of the 80 px frame
+        self.assertLess(78 * R.WEAPON_TYPE_ICON_SCALE, 64)
+        self.assertGreater(78 * R.WEAPON_TYPE_ICON_SCALE, 48)
 
     def test_gaps_keep_the_items_in_place(self):
         for height in (74.0, 75.0, 80.0):
@@ -2106,6 +2135,12 @@ class ChooserWeaponTypeTests(unittest.TestCase):
             self.assertRegex(wt, r"case %d:\s*return n\"%s\";" % (key, re.escape(label)))
         keys = re.findall(r"ArrayPush\(keys, (\d+)\);", wt)
         self.assertEqual([int(k) for k in keys], R.WEAPON_TYPE_KEYS)
+        self.assertIn("public static func IconScale() -> Float = %.2f;" % R.WEAPON_TYPE_ICON_SCALE, wt)
+        self.assertNotIn("Toggle(", wt)
+        rank = wt[wt.index("public static func TabRank("):]
+        rank = rank[:rank.index("\n  }\n")]
+        for key in R.WEAPON_TYPE_KEYS:
+            self.assertRegex(rank, r"case %d:\s*return %d;" % (key, R.weapon_tab_rank(R.CAT_INVALID, key)))
         gaps = types[types.index("public abstract class SSFChooserGaps"):]
         self.assertIn("public static func Gap() -> Float = %.1f;" % R.CHOOSER_GAP, gaps)
         self.assertIn("public static func VanillaGap() -> Float = %.1f;" % R.CHOOSER_VANILLA_GAP, gaps)
@@ -2119,9 +2154,14 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         self.assertIn("place.AddPush(column.GetWidgetByIndex(index + 1), SSFChooserGaps.Gap());", attach)
         fi = body_of_wrap(ch, "ItemModeGridView", "FilterItem")
         self.assertIn("SSFWeaponTypes.Keeps(pane.weaponType, SSFChooserTypes.KeyOf(", fi)
+        self.assertIn("SSFWeaponTypes.Applies(pane.weaponType, Equals(this.GetFilterType(), ItemFilterCategory.AllItems))",
+                      fi)
+        for bad in ("weaponType =", "SetActive(", "RequestRefilter"):
+            self.assertNotIn(bad, fi)                           # the hook only reads
         self.assertLess(fi.index("SSFWeaponTypes.Keeps("), fi.index("pane.LeaveHook();"))
         self.assertGreater(fi.index("SSFWeaponTypes.Keeps("), fi.index("pane.EnterHook()"))
         upd = body_of_wrap(ch, "InventoryItemModeLogicController", "UpdateAvailableItems")
+        self.assertIn("!this.SSFTypeTabSelected()", upd[:upd.index("pane.weaponType = 0;")])
         self.assertLess(upd.index("pane.weaponType = 0;"), upd.index("wrappedMethod(keepCurrentFilter);"))
         self.assertLess(upd.index("wrappedMethod(keepCurrentFilter);"), upd.index("this.SSFAddWeaponTypeButtons(pane);"))
         add = ch[ch.index("private final func SSFAddWeaponTypeButtons("):]
@@ -2132,24 +2172,50 @@ class ChooserWeaponTypeTests(unittest.TestCase):
         for cb in ("OnItemFilterHoverOver", "OnItemFilterHoverOut"):
             self.assertIn('this, n"%s")' % cb, add)
         self.assertNotIn("AddToggle", add)
+        self.assertLess(add.index("this.SSFOrderTabs(grid);"), add.index("this.SSFSelectWeaponType(picked, pane);"))
+        order = ch[ch.index("private final func SSFOrderTabs("):]
+        order = order[:order.index("\n}\n")]
+        self.assertIn("SSFWeaponTypes.TabOrder(ranks)", order)
+        self.assertIn("grid.ReorderChild(widgets[order[pos]], pos);", order)
         setter = ch[ch.index("public final func SSFSetWeaponType("):]
         setter = setter[:setter.index("\n}\n")]
         self.assertIn("this.m_filterType = ItemFilterCategory.Invalid;", setter)
         self.assertIn("inkImageRef.SetAtlasResource(this.m_icon, SSFWeaponTypes.Atlas());", setter)
+        self.assertIn("inkWidgetRef.SetScale(this.m_icon, Vector2(scale, scale));", setter)
+        sel = ch[ch.index("private final func SSFSelectWeaponType("):]
+        sel = sel[:sel.index("\n}\n")]
+        # the game's way: the row's one active tab, the game's next click turns it back to normal
+        self.assertIn("this.m_activeFilter = button;", sel)
+        self.assertIn("tab.SetActive(want);", sel)
+        self.assertIn("this.m_savedFilter = ItemFilterCategory.Invalid;", sel)
+        self.assertIn("view.SSFSetCategoryQuiet(ItemFilterCategory.AllItems);", sel)
+        self.assertIn("pane.RequestRefilter();", sel)
+        for bad in ("ApplyFilter", "Filter()", "SetFilterType", "SetValue(", "DelayCallbackNextFrame"):
+            self.assertNotIn(bad, sel)
         click = ch[ch.index("protected cb func SSFOnWeaponTypeClick("):]
         click = click[:click.index("\n}\n")]
-        self.assertIn("pane.RequestRefilter();", click)
-        for bad in ("ApplyFilter", "Filter()", "SetValue(", "DelayCallbackNextFrame"):
+        self.assertIn("this.SSFSelectWeaponType(button, pane);", click)
+        for bad in ("ApplyFilter", "Filter()", "SetValue(", "DelayCallbackNextFrame", "Toggle("):
             self.assertNotIn(bad, click)
         nav = body_of_wrap(ch, "InventoryItemModeLogicController", "NavigateFilters")
         self.assertIn("wrappedMethod(option);", nav)
-        self.assertIn("SSFWeaponTypes.NavIndex(this.m_currentFilterIndex, total - own, next)", nav)
+        self.assertIn("SSFWeaponTypes.NavIndex(from, total, next)", nav)
+        self.assertIn("this.SSFSelectWeaponType(button, pane);", nav)
+        self.assertIn("this.SelectFilterButtonByIndex(index);", nav)
         label = body_of_wrap(read_script("Backpack.reds"), "BackpackFilterButtonController", "GetLabelKey")
         self.assertIn("return SSFWeaponTypes.Label(this.ssf_weaponType);", label)
 
 
 class CodexFilterTipTests(unittest.TestCase):
     """0.4.11, issue #73: the Database's filter buttons (the game's) get a hover tooltip with their name."""
+
+    def test_place(self):
+        # 0.4.12: right next to the button, top-aligned; black bars (both positions) cancel out
+        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (408.0, 400.0))
+        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (408.0, 400.0))
+        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1048.0, 400.0))  # 1080p
+        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (110.0, 5.0))       # unknown scale
+        self.assertEqual(R.CODEX_TIP_GAP, 0.0)
 
     def test_labels(self):
         for cat in range(1, 5):
@@ -2175,6 +2241,13 @@ class CodexFilterTipTests(unittest.TestCase):
         # the game's buttons keep their behaviour: no wrap, no click or state change
         self.assertNotIn("@wrapMethod(CodexFilterButtonController)", j)
         self.assertNotIn("OnRelease", hook)
+        tipsc = j[j.index("public abstract class SSFCodexTips"):]
+        tipsc = tipsc[:tipsc.index("\n}\n")]
+        self.assertIn("public static func Gap() -> Float = %.1f;" % R.CODEX_TIP_GAP, tipsc)
+        show = j[j.index("private final func SSFShowFilterTip()"):]
+        show = show[:show.index("\n}\n")]
+        self.assertIn("SSFCodexTips.Place(WidgetUtils.LocalToGlobal(button), WidgetUtils.LocalToGlobal(root),", show)
+        self.assertNotIn("GlobalToLocal", show)
         over = j[j.index("protected cb func SSFOnFilterTipOver("):]
         over = over[:over.index("\n}\n")]
         self.assertIn('n"simpleTooltip"', over)
@@ -2616,7 +2689,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.11"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.12"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

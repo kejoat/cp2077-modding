@@ -804,16 +804,17 @@ public abstract class SSFFoodSplit {
 }
 
 // The weapon slot chooser's weapon type buttons (0.4.11, issue #72): Power,
-// Tech, Smart and Throwable after the game's category buttons (Ranged, Melee,
-// Mods, Attachments), built from the game's own button with the game's weapon
-// type icons (the ones of the item preview and the tooltip header,
-// UIItemsHelper.GetWeaponEvolutionTexturePart). Melee needs none: the game's
-// knife button is the Melee category. A key is gamedataWeaponEvolution + 1
-// (Blade 0 ... Throwable 6), 0 = none. At most one type is picked; it narrows
-// the list on top of the game's category, SSF's filters and the search. Pure;
-// tests mirror it.
+// Tech, Smart and Throwable among the game's category buttons, built from the
+// game's own button with the game's weapon type icons (the ones of the item
+// preview and the tooltip header, UIItemsHelper.GetWeaponEvolutionTexturePart).
+// Melee needs none: the game's knife button is the Melee category. A key is
+// gamedataWeaponEvolution + 1 (Blade 0 ... Throwable 6), 0 = none.
+// 0.4.12: they are tabs like the game's (one selected tab in the whole row):
+// a type tab shows every weapon of its type (the game's category is All
+// then), a game tab drops the type. Order: Ranged > Power > Tech > Smart >
+// Melee > Throwable > the game's others. Pure; tests mirror it.
 public abstract class SSFWeaponTypes {
-  // the buttons, left to right: Power (3), Tech (5), Smart (4), Throwable (6)
+  // the buttons (spawn order): Power (3), Tech (5), Smart (4), Throwable (6)
   public static func Keys() -> array<Int32> {
     let keys: array<Int32>;
     ArrayPush(keys, 4);
@@ -873,22 +874,71 @@ public abstract class SSFWeaponTypes {
     return picked <= 0 || picked == rowKey;
   }
 
-  // A click on the picked type clears it; any other click picks that type.
-  public static func Toggle(picked: Int32, clicked: Int32) -> Int32 {
-    if clicked <= 0 || picked == clicked {
-      return 0;
-    }
-    return clicked;
+  // The picked type filters only while its tab is the selected one: then the
+  // game's category is All (a game tab sets its own category, so a type left
+  // over from before never narrows a game tab's list).
+  public static func Applies(picked: Int32, categoryIsAll: Bool) -> Bool {
+    return picked > 0 && categoryIsAll;
   }
 
   // A button shows while the list has such a weapon, or while it is picked
-  // (so it can be cleared).
+  // (the selected tab stays).
   public static func Shown(key: Int32, present: Bool, picked: Int32) -> Bool {
     return present || (key > 0 && key == picked);
   }
 
-  // Gamepad prev / next over the game's buttons only (SSF's sit after them):
-  // the game's own wrap-around on the first count buttons.
+  // The icon's scale in the game's button: the hexagons (78 high at 4K) fill
+  // the 80 px frame; the game's glyphs are about 60 high (0.4.12).
+  public static func IconScale() -> Float = 0.72;
+
+  // Place of a tab in the row: the game's Ranged (category 0) first, then
+  // Power, Tech, Smart, the game's Melee (category 1), Throwable, and the
+  // game's other categories (Mods, Attachments, ...) after them in the
+  // game's order. key > 0 = an SSF type tab, else category = the game's.
+  public static func TabRank(category: Int32, key: Int32) -> Int32 {
+    switch key {
+      case 4:
+        return 1;
+      case 6:
+        return 2;
+      case 5:
+        return 3;
+      case 7:
+        return 5;
+      default:
+        break;
+    }
+    if key > 0 {
+      return 6;
+    }
+    if category == 0 {
+      return 0;
+    }
+    if category == 1 {
+      return 4;
+    }
+    return 6;
+  }
+
+  // The row's children in their new order (indices into ranks), stable: tabs
+  // of the same rank keep their order.
+  public static func TabOrder(ranks: array<Int32>) -> array<Int32> {
+    let order: array<Int32>;
+    let n: Int32 = Min(ArraySize(ranks), 64);
+    let i: Int32 = 0;
+    while i < n {
+      let at: Int32 = ArraySize(order);
+      while at > 0 && ranks[order[at - 1]] > ranks[i] {
+        at -= 1;
+      }
+      ArrayInsert(order, at, i);
+      i += 1;
+    }
+    return order;
+  }
+
+  // Gamepad prev / next over count tabs (the game's and SSF's together),
+  // with the game's wrap-around; from the selected tab's index.
   public static func NavIndex(current: Int32, count: Int32, next: Bool) -> Int32 {
     if count <= 0 {
       return 0;

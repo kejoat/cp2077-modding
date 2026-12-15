@@ -10,7 +10,8 @@ top of every list (owner feedback) as 0.4.1, the vehicle call list (view 12) as 
 (Ctrl+F, journal box, tooltip text search, full box) as 0.4.6, the crafting panel fix (issue #47) as 0.4.7, the
 owner's 0.4.7 findings (issues #42, #43, #62, #63, #64) as 0.4.8, the 0.4.8 findings (#42, #62, #64) as 0.4.9, the 0.4.9 finding (#42) and
 the backpack food button (#71) as 0.4.10, the weapon slot chooser's type buttons and spacing (#72) and the Database's
-button tooltips (#73) as 0.4.11; all compile-checked, 0.4.10 and 0.4.11 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
+button tooltips (#73) as 0.4.11, the owner's 0.4.11 findings (#72 tabs, #73 tooltip position) as 0.4.12; all
+compile-checked, 0.4.10 and 0.4.12 not yet tested in the game. See "Implementation notes" at the end. Research date: 2026-12. The game scripts were checked against
 the 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Menu layouts were checked in the game's
 `.inkwidget` files (WolvenKit.CLI 9.1.1), and the UI API in the published Codeware 1.21.6 scripts. **[unverified]**
 marks anything that has not been confirmed in the game.
@@ -1512,3 +1513,70 @@ Debug log on.
    buttons" off: no buttons.
 5. Journal > Database: hover each category button: a tooltip with its name right of the button, in the game's look,
    gone when the mouse leaves. Clicking the buttons filters as before.
+
+## Implementation notes (0.4.12, 2026-12-15)
+
+Owner test of 0.4.11: the chooser's spacing and icons were fine; the type buttons should be tabs like the game's,
+the icons a little smaller, the order Ranged > Power > Tech > Smart > Melee > Throwable > Attachments (#72); the
+Database tooltip appeared far right of the hovered button (#73). Found offline in the decompiled 2.51 scripts
+(redscript 0.5.32 `decompile -m code`) and the game's `.inkwidget` / `.inkatlas` files; not seen in the game.
+
+### #72: type tabs like the game's
+
+How the game selects a tab (`InventoryItemModeLogicController`): `OnItemFilterClick` -> `SetActiveFilterController(c)`:
+`m_activeFilter.SetActive(false)` (the old tab turns back to normal), `m_activeFilter = c`, `c.SetActive(true)`,
+`m_savedFilter = m_currentFilter = c.GetFilterType()`, `view.SetFilterTypeAndSortMode(type, sortMode)` (filters at
+once). A second click on the selected tab selects it again (no toggle). `UpdateAvailableItems` (every list refresh,
+e.g. after equipping): `CreateFilterButtons` rebuilds the row and activates the button of `m_savedFilter`; then, unless
+`keepCurrentFilter`, for a weapon slot it selects Ranged or Melee again if `m_currentFilter` is one of them, **else the
+first button** (index 0). `m_currentFilterIndex` is updated only by `SelectFilterButtonByIndex` (gamepad), not by
+clicks. `SetupMode` (each opening) clears `m_activeFilter` and sets the category to All.
+
+SSF's type tab now takes the game's place: `SSFSelectWeaponType` sets every other tab inactive (`SetActive(false)` on
+the active one only), `m_activeFilter` = SSF's button (so the game's next tab click turns it back to normal itself),
+`m_savedFilter` / `m_currentFilter` = `Invalid` (no game button matches it), the pane's type, and the view's category
+All without a filter pass (`SSFSetCategoryQuiet`); the toolbar's one-shot refilter timer (0.05 s) then filters.
+`FilterItem` applies the type only while the category is All (`SSFWeaponTypes.Applies`), so a type left over after a
+game tab never narrows that tab's list; the `UpdateAvailableItems` wrap drops such a leftover before vanilla's pass,
+and after it adds SSF's tabs, sorts the row (`SSFWeaponTypes.TabRank` / `TabOrder`, `inkCompoundWidget.ReorderChild`)
+and selects SSF's tab again if it was the selected one (vanilla has selected its first tab by then: the list shows it
+for one refilter delay). `m_currentFilterIndex` follows the selected tab; the `NavigateFilters` wrap steps over all
+tabs from the selected one (a type tab through SSF, a game tab through `SelectFilterButtonByIndex`). The buttons are
+added only when SSF's row is attached (its timer applies a type change).
+
+Icon size: `filterButtonItem`'s `icon` image has `fitToContent` 0, content alignment Center, layout Stretch: it draws
+the atlas part at its own size. The game's filter glyphs (`mappin_icons`, 64 x 64 parts) are about 60 px high, the
+hexagons 78 of the 80 px frame. SSF scales the image (render transform) by `SSFWeaponTypes.IconScale()` = 0.72
+(about 49 x 56). **[size unverified in game]**
+
+### #73: tooltip position
+
+The codex has no `gameuiTooltipsManager` (its `.inkwidget` has no tooltip container, and the manager needs one set
+up in the widget file: `GetTooltipsContainerRef` is native), so the game's `ShowTooltipAtWidget` cannot be used;
+SSF keeps its own `simpleTooltip` (the same library item the game's filter tabs show: a 20 x 10 connector piece on the
+left, the framed box on the right). 0.4.11 placed it with `GlobalToLocal(root, LocalToGlobal(button, offset))`,
+which landed far to the right on a 21:9 screen (black bars / scale not matched **[inferred]**). 0.4.12 uses
+`SSFCodexTips.Place`: (button screen position - root screen position) x `UISystem.GetInverseUIScale()` + the button's
+width, top-aligned, gap 0, the way the game's perk screen converts screen pixels to layout units. **[unverified in
+game]**
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 233.
+
+### In-game test plan (0.4.12)
+
+Debug log on.
+
+1. Inventory, click a weapon slot: tab order Ranged, Power, Tech, Smart, Melee, Throwable, Attachments (only the tabs
+   the list has). The hexagon icons are clearly inside the frame, about the size of the game's icons.
+2. With Ranged selected, click Throwable: every throwable weapon is listed (not an empty Ranged + Throwable list);
+   Ranged turns back to normal, Throwable stays selected (cyan) also after moving the mouse away. Click it again: no
+   change. Click Power: Throwable back to normal, only power weapons.
+3. With a type tab selected, click Melee: the game's melee list, the type tab back to normal. Click Ranged: as in
+   vanilla.
+4. Select Tech, equip a tech weapon from the list: after the refresh Tech is still selected and the list shows tech
+   weapons (a short flash of the Ranged list is expected).
+5. Pad: prev / next step over all tabs in the row order, type tabs included.
+6. Close and reopen the chooser: the game's first tab is selected, no type tab. Setting off: only the game's tabs,
+   vanilla behaviour.
+7. Journal > Database: hover each category button: the tooltip starts directly right of the button, top-aligned, its
+   connector touching the button, in the game's look.

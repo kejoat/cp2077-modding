@@ -128,7 +128,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Item chooser: weapon type buttons")
-  @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable buttons after the category buttons when you pick a weapon slot. They narrow the list on top of the category (the knife button is Melee). Click the picked one again to clear it.")
+  @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable tabs among the category tabs when you pick a weapon slot (Ranged, Power, Tech, Smart, Melee, Throwable, Attachments). Like the game's tabs: a type tab lists every weapon of that type; another tab replaces it.")
   public let itemChooserWeaponTypes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
