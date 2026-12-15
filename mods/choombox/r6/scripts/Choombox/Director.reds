@@ -893,18 +893,20 @@ public class CBXSystem extends ScriptableSystem {
     this.m_seekState = 1;
   }
 
-  // Debug evidence for the open question whether a station follows a seek:
-  // its song's sound ended, does the station move on at once or keep
-  // reporting the song until its own clock says it is over?
+  // 0.3.11 (issue #68): the station keeps its own clock; when the sought sound
+  // ends it does not move on but plays the song on from where its clock is.
+  // So when the sound is over and the station still reports the song, move to
+  // the next song here, before the jump back is heard.
   private func CheckSeekEnd(now: Float) {
-    if this.m_seekState != 1 || this.m_lastTrack != this.m_seekTrack || now < this.m_seekEnd + 2.0 {
+    if this.m_seekState != 1 || this.m_lastTrack != this.m_seekTrack || !CBXRadioLogic.SeekSoundOver(now, this.m_seekEnd) {
       return;
     }
     this.m_seekState = 2;
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let t: ref<CBXTrack> = catalog.tracks[this.m_seekTrack];
-    CBXDebug(this.Settings(), "seek: the sound of " + t.title + " should have ended 2 s ago; the station still reports it "
-      + "(plugin position " + IntToString(CBXSeek.Position(t.eventName)) + " ms)");
+    CBXDebug(this.Settings(), "seek: the sought sound of " + t.title + " is over and the station still reports the song "
+      + "(plugin position " + IntToString(CBXSeek.Position(t.eventName)) + " ms): next song");
+    this.Skip("seek ended");
   }
 
   private func SeekMovedOn(now: Float) {

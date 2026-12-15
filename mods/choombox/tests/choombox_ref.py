@@ -314,6 +314,14 @@ def seek_target(fraction: float, duration_ms: int) -> int:
     return max(min(ms, duration_ms - 1000), 0)
 
 
+def seek_to_next(target_ms: int, duration_ms: int) -> bool:
+    return duration_ms > 0 and duration_ms - target_ms <= 3000
+
+
+def seek_sound_over(now: float, sound_end: float) -> bool:
+    return now >= sound_end - 0.25
+
+
 def track_fraction(position_ms: int, duration_ms: int) -> float:
     if position_ms <= 0 or duration_ms <= 0:
         return 0.0

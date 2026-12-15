@@ -107,6 +107,18 @@ public abstract class CBXRadioLogic {
     return Max(Min(ms, durationMs - 1000), 0);
   }
 
+  // 0.3.11 (issue #68): a seek within the last 3 s of a song goes to the next
+  // song instead (the station keeps its own clock and would jump back).
+  public static func SeekToNext(targetMs: Int32, durationMs: Int32) -> Bool {
+    return durationMs > 0 && durationMs - targetMs <= 3000;
+  }
+
+  // 0.3.11 (issue #68): the sought sound is over (the director tick runs about
+  // every 0.5 s, so the next song starts within about a quarter second).
+  public static func SeekSoundOver(now: Float, soundEnd: Float) -> Bool {
+    return now >= soundEnd - 0.25;
+  }
+
   // Share 0..1 of the track played; 0 when unknown.
   public static func TrackFraction(positionMs: Int32, durationMs: Int32) -> Float {
     if positionMs <= 0 || durationMs <= 0 {

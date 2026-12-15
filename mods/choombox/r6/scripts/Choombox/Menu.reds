@@ -1199,6 +1199,12 @@ public class CBXMenu extends InGamePopup {
     let event: CName = this.CurrentEvent();
     if this.m_trackShown == 2 && NotEquals(event, n"") {
       let target: Int32 = CBXRadioLogic.SeekTarget(this.m_dragFraction, this.m_trackDur);
+      if CBXRadioLogic.SeekToNext(target, this.m_trackDur) {
+        CBXDebug(this.m_service.GetSettings(), "seek to the end of " + NameToString(event) + ": next song");
+        this.m_system.Skip("seek to end");
+        this.Refresh();
+        return;
+      }
       let ok: Bool = CBXSeek.Seek(event, target);
       CBXDebug(this.m_service.GetSettings(), "seek " + NameToString(event) + " to " + IntToString(target) + " ms: "
         + (ok ? "ok" : "refused"));

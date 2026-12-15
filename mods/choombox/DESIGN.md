@@ -771,6 +771,12 @@ mouse capture; the knob and its time follow the cursor; the release seeks once (
 later than 1 s before the end). Pure helpers (`BarFraction`, `SeekTarget`, `TrackFraction`, `FormatTime`) are
 mirrored in `tests/choombox_ref.py`.
 
+**Seek to the end (0.3.11, issue #68).** The station's own clock does not follow a seek, so when the sought sound ends
+the station plays the song on from its clock (heard as a jump back). `FinishTrackDrag`: a target within 3 s of the end
+(`CBXRadioLogic.SeekToNext`) skips to the next song instead of seeking. `CBXDirector.CheckSeekEnd` (director tick):
+when `SeekSoundOver(now, m_seekEnd)` (about a quarter second before the sound's end) and the station still reports the
+song, it calls `Skip("seek ended")`.
+
 **Open (owner test):** the game's radio station keeps its own idea of the song's progress for tuning in mid-song;
 whether it follows a seek (tune away and back after a seek) and whether the next song still starts when the sound
 ends is unverified. The bar for the Radioport and the metro is unverified too (same Wwise path expected).

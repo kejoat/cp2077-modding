@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.3.11 (unreleased)
+
+Issue #68. Compile-checked and unit-tested, not yet seen in the game.
+
+- **Seek to the end no longer jumps back (#68).** The station keeps its own clock: when a sought sound ends, it plays
+  the song on from where its clock is. Now a seek within the last 3 s of a song goes to the next song instead, and
+  after any seek, when the sought sound is over and the station still reports the song, Choombox skips to the next
+  song itself (`CBXRadioLogic.SeekToNext`, `SeekSoundOver`).
+
 ## 0.3.10 (unreleased)
 
 Issues #49, #55, #56 and #65. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the

@@ -371,6 +371,31 @@ class RadioLogicTests(unittest.TestCase):
         values = [R.seek_target(x / 100.0, dur) for x in range(-5, 110)]
         self.assertEqual(values, sorted(values))
 
+    def test_seek_to_next_and_sound_over(self):
+        dur = 184000
+        self.assertTrue(R.seek_to_next(R.seek_target(1.0, dur), dur))
+        self.assertTrue(R.seek_to_next(dur - 3000, dur))
+        self.assertFalse(R.seek_to_next(dur - 3001, dur))
+        self.assertFalse(R.seek_to_next(0, 0))
+        self.assertTrue(R.seek_sound_over(10.0, 10.0))
+        self.assertTrue(R.seek_sound_over(9.75, 10.0))
+        self.assertFalse(R.seek_sound_over(9.7, 10.0))
+
+    def test_seek_to_end_wiring(self):
+        radio = read_script("RadioControl.reds")
+        self.assertIn("SeekToNext(targetMs: Int32, durationMs: Int32) -> Bool", radio)
+        self.assertIn("durationMs > 0 && durationMs - targetMs <= 3000", radio)
+        self.assertIn("now >= soundEnd - 0.25", radio)
+        menu = read_script("Menu.reds")
+        fin = menu[menu.index("private func FinishTrackDrag()"):menu.index("// ---", menu.index("private func FinishTrackDrag()"))]
+        self.assertIn("CBXRadioLogic.SeekToNext(target, this.m_trackDur)", fin)
+        self.assertIn('this.m_system.Skip("seek to end");', fin)
+        self.assertLess(fin.index("SeekToNext"), fin.index("CBXSeek.Seek("))
+        director = read_script("Director.reds")
+        chk = director[director.index("private func CheckSeekEnd("):director.index("private func SeekMovedOn(")]
+        self.assertIn("CBXRadioLogic.SeekSoundOver(now, this.m_seekEnd)", chk)
+        self.assertIn('this.Skip("seek ended");', chk)
+
     def test_track_fraction(self):
         self.assertEqual(R.track_fraction(-1, 1000), 0.0)
         self.assertEqual(R.track_fraction(500, -1), 0.0)
@@ -577,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.10", service)
+        self.assertIn("loaded v0.3.11", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
