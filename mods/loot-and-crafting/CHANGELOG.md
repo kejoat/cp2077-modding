@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.4.11 (unreleased)
+
+Issue #48 follow-up (owner, in game with 0.4.10: one recipe per grenade family works). Compile-checked (redscript
+0.5.32 and 1.0.5) and unit-tested, not yet seen in the game.
+
+- **Fix: crafting the best grenade brought back the next lower recipe.** The game hides a recipe for good once its item
+  is owned (`HideRecipesForOwnedItems`), and a grenade or healing item is owned only once. So after crafting the
+  Tier 5+ grenade its recipe left the list, and "Hide lower-quality recipes" then kept the Tier 5 recipe as the best
+  one left, until that one was crafted too. Now the grenades and healing items the player owns count like listed
+  recipes of their tier: a lower recipe of the same family stays hidden. A better recipe than the owned item stays,
+  so upgrades remain craftable. The craft book is still never changed.
+
 ## 0.4.10 (unreleased)
 
 Fix for issue #58: the debug log printed empty item names, because `TDBID.ToStringDEBUG` returns an empty string in

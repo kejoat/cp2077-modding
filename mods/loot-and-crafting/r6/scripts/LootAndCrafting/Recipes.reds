@@ -7,7 +7,9 @@
 // changed, so turning the option off or uninstalling shows every recipe again.
 //
 // Rule: a recipe is hidden only when the list (= the known, not hidden
-// recipes) also holds a recipe of the same base item at a higher quality.
+// recipes) also holds a recipe of the same base item at a higher quality,
+// or (0.4.11) the player owns a grenade or healing item of that family at a
+// higher quality (the game hides the recipe of an owned one).
 // Everything is read from the target record, never from name strings:
 // - family = display-name key (compared as CName, never via NameToString) +
 //   shown label + item type + iconic-weapon tag; for grenades and healing
@@ -114,6 +116,33 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
     ArrayPush(ranks, rank);
     ArrayPush(twins, twin);
   }
+  // 0.4.11 (owner): the game hides a recipe for good once its item is owned
+  // (CraftBook.HideRecipesForOwnedItems, hideOnItemsAdded), and a grenade or
+  // healing item is owned only once. After crafting the best tier its recipe
+  // left the list and the next lower tier showed up as the "best" one. Owned
+  // grenades and healing items now count like listed recipes of their tier
+  // (extra entries after the list; their keep values are ignored).
+  let owned: Int32 = 0;
+  let player: wref<PlayerPuppet> = this.m_Player;
+  if IsDefined(player) {
+    let items: array<wref<gameItemData>>;
+    if GameInstance.GetTransactionSystem(player.GetGame()).GetItemList(player, items) {
+      for item in items {
+        if IsDefined(item) && LACRecipeConsumableType(item.GetItemType()) {
+          let ownedRec: wref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(item.GetID()));
+          if IsDefined(ownedRec) && LACRecipeFilterable(ownedRec) {
+            let ownedRank: Int32 = LACRecipeRankOf(ownedRec);
+            if ownedRank >= 0 {
+              ArrayPush(families, table.FamilyOf(ownedRec, ""));
+              ArrayPush(ranks, ownedRank);
+              ArrayPush(twins, -1);
+              owned += 1;
+            }
+          }
+        }
+      }
+    }
+  }
   let keep: array<Bool> = LACFilterRecipes(families, ranks, twins, s.collapseSameTier);
   let out: array<ref<IScriptable>>;
   let logged: Int32 = 0;
@@ -130,7 +159,8 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
     }
     i += 1;
   }
-  LACDebug(s, "recipes: " + IntToString(ArraySize(list)) + " known, " + IntToString(ArraySize(out)) + " shown");
+  LACDebug(s, "recipes: " + IntToString(ArraySize(list)) + " known, " + IntToString(ArraySize(out)) + " shown, "
+    + IntToString(owned) + " owned grenades / healing items compared");
   return out;
 }
 

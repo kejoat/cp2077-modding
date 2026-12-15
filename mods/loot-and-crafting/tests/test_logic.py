@@ -406,6 +406,29 @@ class RecipeFilter(unittest.TestCase):
         self.assertLess(family.index("LACRecipeConsumableType(itemType)"), family.index("rec.DisplayName()"))
         self.assertIn('NotEquals(tag, n"None")', family)
 
+    def test_owned_grenade_hides_lower_tiers(self):
+        # 0.4.11 (owner): after crafting the Tier 5+ grenade the game hides its recipe (owned), and the Tier 5 recipe
+        # showed up. Owned grenades / healing items are appended as extra entries of their family and rank.
+        listed_f, listed_r = [0], [4]            # only the Tier 5 recipe is still listed
+        owned_f, owned_r = [0], [5]              # the owned Tier 5+ grenade
+        keep = R.filter_recipes(listed_f + owned_f, listed_r + owned_r, [-1, -1], False)
+        self.assertEqual(keep[:1], [False])
+        # an owned lower tier never hides a better recipe (an upgrade stays craftable)
+        keep = R.filter_recipes([0, 0], [5, 3], [-1, -1], False)
+        self.assertEqual(keep[:1], [True])
+        # the same tier as the owned one is left to the game
+        keep = R.filter_recipes([0, 0], [5, 5], [-1, -1], False)
+        self.assertEqual(keep[:1], [True])
+        src = read_script("Recipes.reds")
+        wrapper = src[src.index("private final func GetRecipesList()"):src.index("public func LACRecipeFilterable")]
+        for frag in ("GetTransactionSystem(player.GetGame()).GetItemList(player, items)",
+                     "LACRecipeConsumableType(item.GetItemType())", "LACRecipeFilterable(ownedRec)",
+                     "ArrayPush(families, table.FamilyOf(ownedRec, \"\"));", "ArrayPush(twins, -1);",
+                     "while i < ArraySize(list) {"):
+            self.assertIn(frag, wrapper)
+        # the owned entries come after the list and before the filter
+        self.assertLess(wrapper.index("GetItemList(player, items)"), wrapper.index("LACFilterRecipes("))
+
     def test_recipes_reds_uses_no_name_strings(self):
         # The 0.2.1 bug: NameToString on a display-name key is not unique in 2.51.
         src = read_script("Recipes.reds")

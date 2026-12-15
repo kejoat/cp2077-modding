@@ -8,7 +8,7 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
-Status: **0.4.10, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
+Status: **0.4.11, unreleased.** Built and checked against the game's 2.51 scripts and data. 0.2.1 was tested in the
 game; the 0.2.2 to 0.3.0 changes, the 0.4.0 progression package and the 0.4.x fixes are **not yet tested in the game**.
 [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
@@ -102,7 +102,8 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   iconic tag), "quality" from its quality record (Tier 1 to Tier 5, Plus tiers in between, Tier 5++ quickhacks above
   Tier 5). Iconic weapons are compared only with the same iconic. Grenades and healing items (0.4.9) count as one
   item per kind, as the game does for its charges: Frag grenade Tier 5+ hides Frag Tier 5 and below, MaxDoc Mk.5+ hides
-  MaxDoc Mk.2 to Mk.5, also when the recipe cheat taught every tier. Never hidden: the component upgrade recipes
+  MaxDoc Mk.2 to Mk.5, also when the recipe cheat taught every tier. Since 0.4.11 an owned grenade or healing item
+  counts too (the game hides the recipe of an item you own): owning Frag Tier 5+ keeps Frag Tier 5 and below hidden. Never hidden: the component upgrade recipes
   (crafting and quickhack components), ammo, food and drink, boosters, skill shards, and old iconic recipes without a
   fixed quality. Display only: no recipe is forgotten, and turning the option off shows the full list again.
   - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
