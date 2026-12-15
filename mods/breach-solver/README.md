@@ -254,6 +254,17 @@ Wwise event the game plays (used by the choombox mod for its track bar). Like CP
 events registered with `Watch` before they start are tracked. On a game version whose Wwise addresses RED4ext does
 not know, `Status()` is 1 and the calls return -1 / false.
 
+### CPRadioStations (radio station state and queued announcements, plugin 0.2.7)
+
+Module `CPRadioStations`, class `CPRadioStationsNative` (station = audio name, e.g. `radio_station_09_downtempo`):
+`State(station)` (-1 unknown, 0 song, 1 announcement playing, 2 song change, 3 / 4 announcement starting, 5 the
+station's own jingle), `Queued(station)` (a news or host-talk block waits for the end of the song), `PlayQueued(station)`
+(the station stops its song, plays that block, then picks its next song), `Status()` (0 ready, 1 other game build, 2
+code not as expected, 3 hook failed), `StatusText()`, `Version()`. The game plays a queued block only when a song ends
+by itself; this lets a mod start it on demand (used by choombox for NEXT). Game 2.51 only (exe 3.0.88.65183): one hook
+on the stations' update, found by a code signature and checked; on any other build the module reports `Status()` 1 and
+does nothing. Use `@if(ModuleExists("CPRadioStations"))`.
+
 ### CPTagMarkers (tag marker atlas fix, plugin 0.2.5)
 
 The game draws tag markers from a pool of 32 slots whose atlas (1024 x 1024 px) holds only 16 of them at 4K; the

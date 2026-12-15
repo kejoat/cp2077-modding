@@ -2,6 +2,22 @@
 
 # Changelog
 
+## Native plugin 0.2.7 (unreleased)
+
+New script module **CPRadioStations** (issue #70, for choombox "News and DJ talk on NEXT"). Built and address-checked,
+signatures checked offline against the 2.51 exe; not yet seen in the game.
+
+- **What:** `State(station)` (what a radio station is doing: song, song change, announcement starting or playing,
+  its own jingle), `Queued(station)` (a news or host-talk block waits for the end of the station's song) and
+  `PlayQueued(station)` (start that block now: the station stops its song, plays the block, then picks its next song).
+- **How:** one hook on the radio station's per-frame update, game 2.51 only (exe 3.0.88.65183): a 96-byte signature,
+  two layout checks inside it, and the release function found through its call there and checked byte for byte;
+  anything else turns the module off (`Status()` 1 or 2) and leaves the game alone. The release uses the game's own
+  function with the same arguments the update passes at a song end; the queue slot is cleared only when the station
+  accepted.
+- The declarations come in a new file next to the DLL, `CPRadioStations.reds`; use
+  `@if(ModuleExists("CPRadioStations"))`. CPRadio, CPModLog and CPTagMarkers are unchanged.
+
 ## 0.2.11 (unreleased)
 
 - Mod Settings: fixed category order General, Display, Auto-solve, Debug (owner request: General above Debug).

@@ -76,4 +76,34 @@ constexpr std::string_view kTagAtlasPattern =
 constexpr std::size_t kTagAtlasWidthOffset = 0x39;  // f32 immediate, 1024.0 in vanilla
 constexpr std::size_t kTagAtlasHeightOffset = 0x40; // f32 immediate, 1024.0 in vanilla
 constexpr std::size_t kTagAtlasSlotsOffset = 0xCB;  // u32 immediate, 32 in vanilla
+
+// ---- Radio stations (Stations.cpp, plugin 0.2.7, issue #70) ----
+//
+// 96 bytes: start of a radio station's per-frame update, void Update(station,
+// float dt) (virtual, slot 23 of the station class). Checks the pending-request
+// flag (+0x209), advances the station clock (+0x14C) and the announcement timer
+// (+0x1B4), then takes a pending request (+0x1E0 block).
+constexpr std::string_view kStationUpdatePattern =
+    "40 56 48 81 EC 80 00 00 00 48 8B 05 ?? ?? ?? ?? 48 8B F1 80 B8 E0 01 00 00 00 0F 85 ?? ?? ?? ?? "
+    "80 B9 09 02 00 00 00 0F 28 C1 F3 0F 58 81 4C 01 00 00 F3 0F 58 89 B4 01 00 00 48 89 9C 24 90 00 "
+    "00 00 F3 0F 11 81 4C 01 00 00 F3 0F 11 89 B4 01 00 00 75 05 E8 ?? ?? ?? ?? 33 DB 38 9E 0A 02 00";
+// Inside that function: the state switch reads +0x148.
+constexpr std::size_t kStationStateCheckOffset = 0x112;
+constexpr std::string_view kStationStateCheck = "8B 8E 48 01 00 00 83 E9 02 0F 84";
+// Inside that function: when no sound of the station plays (a song ended), a
+// queued announcement (+0x1A0 / +0x1A8) is handed to the release function and
+// the queue slot is cleared. The call's rel32 is at +0x1B of this block.
+constexpr std::size_t kStationReleaseBlockOffset = 0x2E1;
+constexpr std::string_view kStationReleaseBlock =
+    "48 39 9E A8 01 00 00 74 35 4C 8B 86 A8 01 00 00 48 8B CE 48 8B 96 A0 01 00 00 E8 ?? ?? ?? ?? "
+    "48 89 9E A8 01 00 00 48 89 9E A0 01 00 00";
+constexpr std::size_t kStationReleaseCallOffset = 0x1A; // the E8 within the block
+// 126 bytes, the whole release function, void Release(station, q0, q1): sets
+// the station's pending request to "announcement" when the announcement player
+// (+0x1C0) is alive and the station is not already in an announcement.
+constexpr std::string_view kStationReleasePattern =
+    "48 83 EC 38 48 8B 81 C0 01 00 00 48 85 C0 74 69 8B 00 85 C0 74 63 44 8B 89 48 01 00 00 41 8D 41 "
+    "FF A9 FC FF FF FF 75 06 41 83 F9 02 75 4B C6 04 24 01 48 C7 44 24 08 00 00 00 00 0F 10 04 24 C6 "
+    "44 24 10 00 48 89 54 24 18 0F 10 4C 24 10 4C 89 44 24 20 0F 11 81 E0 01 00 00 66 C7 44 24 28 00 "
+    "00 C6 44 24 2A 00 0F 10 44 24 20 0F 11 89 F0 01 00 00 0F 11 81 00 02 00 00 48 83 C4 38 C3";
 } // namespace bsn::sig

@@ -8,6 +8,7 @@
 //   module CPModLog:            CPLog.Write/Version (generic file log for all project mods)
 //   module CPRadio:             CPRadioNative.* (Wwise position/length/seek, Radio.cpp)
 //   module CPTagMarkers:        CPTagMarkerNative.* (tag marker atlas fix, TagMarkers.cpp)
+//   module CPRadioStations:     CPRadioStationsNative.* (station state, queued announcements, Stations.cpp)
 // The plugin declares itself runtime-independent: it loads on every game
 // version. CPLog works everywhere; SelectCell fails closed unless the exact
 // supported game build is running (see BreachInput.cpp).
@@ -29,6 +30,7 @@
 #include "BreachInput.hpp"
 #include "ModLog.hpp"
 #include "Radio.hpp"
+#include "Stations.hpp"
 #include "TagMarkers.hpp"
 
 #include <RED4ext/RED4ext.hpp>
@@ -51,6 +53,7 @@ constexpr const char* kNativeClassName = "BreachSolver.Native.BreachSolverNative
 constexpr const char* kLogClassName = "CPModLog.CPLog";
 constexpr const char* kRadioClassName = "CPRadio.CPRadioNative";
 constexpr const char* kTagMarkerClassName = "CPTagMarkers.CPTagMarkerNative";
+constexpr const char* kStationsClassName = "CPRadioStations.CPRadioStationsNative";
 constexpr const char* kModLogName = "BreachSolverNative";
 
 // An abstract native script class with static functions only. Unlike the SDK's
@@ -93,10 +96,12 @@ alignas(AbstractNativeClass) unsigned char gNativeStorage[sizeof(AbstractNativeC
 alignas(AbstractNativeClass) unsigned char gLogStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gRadioStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gTagMarkerStorage[sizeof(AbstractNativeClass)];
+alignas(AbstractNativeClass) unsigned char gStationsStorage[sizeof(AbstractNativeClass)];
 AbstractNativeClass* gNativeClass = nullptr;
 AbstractNativeClass* gLogClass = nullptr;
 AbstractNativeClass* gRadioClass = nullptr;
 AbstractNativeClass* gTagMarkerClass = nullptr;
+AbstractNativeClass* gStationsClass = nullptr;
 
 RED4ext::v1::PluginHandle gHandle = nullptr;
 const RED4ext::v1::Sdk* gSdk = nullptr;
@@ -327,6 +332,67 @@ void Radio_Seek(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut,
         *aOut = ok;
 }
 
+// ---- CPRadioStations (station state, queued announcements; see Stations.hpp) ----
+
+void Stations_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.Version");
+    if (aOut)
+        *aOut = RED4ext::CString(BSN_VERSION);
+}
+
+void Stations_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.Status");
+    if (aOut)
+        *aOut = static_cast<int32_t>(bsn::stations::GetStatus());
+}
+
+void Stations_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.StatusText");
+    if (aOut)
+        *aOut = RED4ext::CString(bsn::stations::GetStatusText().c_str());
+}
+
+// The station parameter is its audio name as a String; the game keys stations
+// by the CName hash of that name.
+void Stations_State(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::GetParameter(aFrame, &station);
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.State");
+    const auto state = bsn::stations::State(RED4ext::CName(station.c_str()).hash);
+    if (aOut)
+        *aOut = state;
+}
+
+void Stations_Queued(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::GetParameter(aFrame, &station);
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.Queued");
+    const bool queued = bsn::stations::Queued(RED4ext::CName(station.c_str()).hash);
+    if (aOut)
+        *aOut = queued;
+}
+
+void Stations_PlayQueued(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::GetParameter(aFrame, &station);
+    aFrame->code++;
+    NoteScriptCall("CPRadioStationsNative.PlayQueued");
+    const bool ok = bsn::stations::PlayQueued(RED4ext::CName(station.c_str()).hash);
+    if (aOut)
+        *aOut = ok;
+}
+
 // ---- CPTagMarkers (Stealth marker atlas, see TagMarkers.hpp) ----
 
 void TagMarkers_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
@@ -526,19 +592,22 @@ void RegisterTypes()
     RED4ext::CNamePool::Add(kLogClassName);
     RED4ext::CNamePool::Add(kRadioClassName);
     RED4ext::CNamePool::Add(kTagMarkerClassName);
+    RED4ext::CNamePool::Add(kStationsClassName);
     gNativeClass = new (gNativeStorage) AbstractNativeClass(kNativeClassName);
     gLogClass = new (gLogStorage) AbstractNativeClass(kLogClassName);
     gRadioClass = new (gRadioStorage) AbstractNativeClass(kRadioClassName);
     gTagMarkerClass = new (gTagMarkerStorage) AbstractNativeClass(kTagMarkerClassName);
+    gStationsClass = new (gStationsStorage) AbstractNativeClass(kStationsClassName);
     rtti->RegisterType(gNativeClass);
     rtti->RegisterType(gLogClass);
     rtti->RegisterType(gRadioClass);
     rtti->RegisterType(gTagMarkerClass);
+    rtti->RegisterType(gStationsClass);
 }
 
 void PostRegisterTypes()
 {
-    if (!gNativeClass || !gLogClass || !gRadioClass || !gTagMarkerClass)
+    if (!gNativeClass || !gLogClass || !gRadioClass || !gTagMarkerClass || !gStationsClass)
         return;
     auto rtti = RED4ext::CRTTISystem::Get();
     auto scriptable = rtti->GetClass("IScriptable");
@@ -547,6 +616,7 @@ void PostRegisterTypes()
     gLogClass->parent = scriptable;
     gRadioClass->parent = scriptable;
     gTagMarkerClass->parent = scriptable;
+    gStationsClass->parent = scriptable;
     LogInfo(bsn::addr::SelfTest());
 
     CheckStaticRecipe(rtti);
@@ -605,10 +675,31 @@ void PostRegisterTypes()
     Register(markers, AddStatic(markers, "Status", &TagMarkers_Status, "Int32"));
     Register(markers, AddStatic(markers, "StatusText", &TagMarkers_StatusText, "String"));
     Register(markers, AddStatic(markers, "Capacity", &TagMarkers_Capacity, "Int32"));
+    // CPRadioStations: always registered; State() is -1 and the rest false unless Status() is 0.
+    auto& stations = *gStationsClass;
+    Register(stations, AddStatic(stations, "Version", &Stations_Version, "String"));
+    Register(stations, AddStatic(stations, "Status", &Stations_Status, "Int32"));
+    Register(stations, AddStatic(stations, "StatusText", &Stations_StatusText, "String"));
+    {
+        auto fn = AddStatic(stations, "State", &Stations_State, "Int32");
+        AddParam(fn, "String", "station");
+        Register(stations, fn);
+    }
+    {
+        auto fn = AddStatic(stations, "Queued", &Stations_Queued, "Bool");
+        AddParam(fn, "String", "station");
+        Register(stations, fn);
+    }
+    {
+        auto fn = AddStatic(stations, "PlayQueued", &Stations_PlayQueued, "Bool");
+        AddParam(fn, "String", "station");
+        Register(stations, fn);
+    }
     LogInfo("registered statics: BreachSolver.Native " + std::to_string(native.staticFuncs.Size()) +
             ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()) + ", CPRadio.CPRadioNative " +
             std::to_string(radio.staticFuncs.Size()) + ", CPTagMarkers.CPTagMarkerNative " +
-            std::to_string(markers.staticFuncs.Size()) + "; CPRadio " + bsn::radio::GetStatusText());
+            std::to_string(markers.staticFuncs.Size()) + ", CPRadioStations.CPRadioStationsNative " +
+            std::to_string(stations.staticFuncs.Size()) + "; CPRadio " + bsn::radio::GetStatusText());
 }
 
 std::filesystem::path PluginFolder()
@@ -667,8 +758,12 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         AddScript(folder, L"CPModLog.reds");
         AddScript(folder, L"CPRadio.reds");
         AddScript(folder, L"CPTagMarkers.reds");
+        AddScript(folder, L"CPRadioStations.reds");
         // Optional: a missing Wwise address or a failed hook only turns CPRadio off.
         bsn::radio::Install(aHandle, aSdk);
+        // Optional (exact game build only): radio station state and queued announcements.
+        bsn::stations::Install(aHandle, aSdk);
+        LogInfo("radio stations: " + bsn::stations::GetStatusText());
         // Optional: must run before the HUD creates the marker pool (it does at load).
         bsn::tagmarkers::Install();
         LogInfo("tag markers: " + bsn::tagmarkers::GetStatusText());
@@ -676,6 +771,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         break;
     }
     case RED4ext::v1::EMainReason::Unload:
+        bsn::stations::Uninstall(gHandle, gSdk);
         bsn::radio::Uninstall(gHandle, gSdk);
         bsn::tagmarkers::Uninstall();
         if (const auto hits = bsn::addr::StubHits())
@@ -689,7 +785,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"BreachSolverNative";
     aInfo->author = L"cp2077-modding";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 6);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 2, 7);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }

@@ -1040,3 +1040,36 @@ through `@if(ModuleExists("CPTagMarkers"))` (`MarkerPool.reds`).
 32 slots (all fit up to 5K)", "registered statics: ... CPTagMarkers.CPTagMarkerNative 4", the in-game redscript
 compiled `CPTagMarkers.reds` without errors, script calls reached the plugin, the main menu ran normally. Offline:
 the signature matches exactly once in the 2.51 exe. Not yet tested with more than 16 tags at 4K in a game session.
+
+## Implementation notes (plugin 0.2.7, 2026-12-15): CPRadioStations (choombox, issue #70)
+
+**Problem.** The radio quest (`base\media\radio\radio_content.questphase`) hands news, weather and host talk to the
+stations. 611 of 672 events are queued: they wait for the end of the current song. A listener who skips with choombox
+never hears one. Scripts cannot see or start them (2.51 bundle: no API, event or blackboard for radio announcements).
+
+**Station internals (2.51, exe 3.0.88.65183, cdb disassembly).** Station class: size 0x220, vtable `0x1444EEF70`;
+virtual update at slot 23 (`0x1409E6800`, `void (station, float dt)`; referenced only from that vtable). Fields: +0xE0
+name (CName), +0x148 state (0 song, 1 announcement running, 2 song change, 3 / 4 announcement starting, 5 blip),
++0x14C elapsed, +0x158 current track, +0x170 songs drawn since the last blip, +0x178 blip, +0x120 names of the sounds
+playing (rebuilt each frame), +0x1A0 / +0x1A8 the queued announcement (one slot), +0x1B8 / +0x1C0 the announcement
+player (weak handle), +0x1E0 pending request (type byte, then song name or announcement handle), +0x209 0 while a
+request is pending. When no sound of the station plays, the update hands a queued announcement to `0x1409E6EC0`
+(release: if the player is alive and no announcement runs, write an announcement request) and clears the slot; else a
+blip when 3 or more songs were drawn since the last one; else the next song. The quest node (`0x142E22BD0`) writes the
+slot for queued events (when the station's speaker matches) and calls the release function directly for the others.
+The song request (`0x140A0F4E0`, behind `RequestSongOnRadioStation`) returns false in states 1, 3 and 4; in state 5 its
+request is taken and dropped.
+
+**Hook.** `Stations.cpp`: exact game build; `kStationUpdatePattern` (96 bytes, displacements wildcarded) must match once
+in `.text`; at +0x112 the state switch (`8B 8E 48 01 00 00 ...`) and at +0x2E1 the release block (reads +0x1A8 / +0x1A0,
+calls the release, clears both) must match; the call's target must match `kStationReleasePattern` (the whole 126-byte
+function, no wildcards). Then `hooking->Attach` on the update. The detour (a) before the original update performs a
+release a script asked for within the last 2 s, only in state 0, with no request pending and the player alive,
+calling the game's release with the slot's two words and clearing the slot only if +0x209 became 0 (accepted); (b)
+after it copies state and "queued and player alive" into a 64-entry lock-free table keyed by the station's CName hash,
+with the time. Scripts read the table (an entry older than 2 s is unknown) and set the release request; no script
+thread touches a station. Offline check: the signatures match exactly once and lead to `0x1409E6800` /
+`0x1409E6EC0`.
+
+**To verify in game (0.2.7):** RED4ext log line `radio stations: ready; ...`; after NEXT with a block queued, the plugin
+log `stations: queued announcement released on request` and the block audible; no refusal lines in normal use.
