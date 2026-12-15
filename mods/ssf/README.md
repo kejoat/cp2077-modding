@@ -9,14 +9,12 @@ sort keys in the game's own sort dropdown, and a Filters panel for type, quality
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
 Status: **0.4.18, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
-1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
-the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) and the
-0.4.11 changes (weapon type buttons and more spacing in the weapon slot chooser, hover names on the Database's
-category buttons) were tried in the game, and of 0.4.12 the Database tooltip position; the other 0.4.12 changes (the
-type buttons as tabs like the game's, their order and icon size), the 0.4.13 changes (Blade and Blunt tabs) and
-the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look), the 0.4.15 changes (backpack toolbar gaps) the 0.4.16 changes (Database tooltip in the game's own look and size) the 0.4.17 changes (Database button hover and selected look, tooltip geometry in the debug log) and the 0.4.18 changes (Database tooltip fitted to the button's right section) are **not yet tested in the
-game**. The vehicle call
-list search of 0.4.3 was removed in 0.4.6.
+1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens up to 0.4.11 were
+tried in the game, and of 0.4.12 the Database tooltip position. **Not yet tested in the game:** the weapon type buttons
+as tabs like the game's (0.4.12, Blade and Blunt 0.4.13), the Database's category buttons and tooltip in the backpack's
+look (0.4.14 to 0.4.18: hover and selected look, the game's own tooltip style and size, the tooltip fitted to the
+button's right section) and the even toolbar gaps in the backpack (0.4.15). The vehicle call list search of 0.4.3 was
+removed in 0.4.6.
 
 ## Screens
 
@@ -43,6 +41,12 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
   directly under it, with the button's width. Backpack and database: in the category row; vendor / stash: a row under
   each pane's filter buttons; crafting (both tabs): a row between the filter buttons and the list (Search > Sort);
   journal: between the quest type buttons and the list; shards and messages: at the top of the list.
+- **Weapon type tabs** in the weapon slot chooser (inventory): Power, Tech, Smart, Blade, Throwable and Blunt tabs
+  that work like the game's own tabs (one selected at a time, game icons), each listing every weapon of its type.
+- **Database in the backpack's look:** the four category buttons look and react like the backpack's filter tabs, with a
+  hover tooltip in the game's own tooltip style (name of the category).
+- **Backpack toolbar** with the same gaps between search, sort and filters as between the filter icons, and a **food
+  button** (burgers) after the consumables button.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
   - Matches item **names and the item type** as the tile shows it ("sniper rifle", "power", clothing slot,
     "cyberware", and the tooltip's type line such as "consumable"); journal quests: title and the objective line of
