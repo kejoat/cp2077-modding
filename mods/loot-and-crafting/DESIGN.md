@@ -1201,7 +1201,7 @@ consumable in the inventory (`PlayerPuppet.OnItemAddedToInventory` -> `Consumabl
 LeaveTheBestQualityConsumable`, by consumable tag) and then hides the recipe of the item that triggered it
 (`HideConsumableRecipe`); recipe items carry no `hideOnItemsAdded`. Vanilla also has no Plus recipes for these items,
 so the question never came up. This mod hands out Tier 2+ to Tier 5+ recipes (loot swap, `progression_recipes.yaml`)
-and the 0.4.7 cheat teaches every obtainable tier with `CraftBook.AddRecipe`; all of them were listed. The cheat's
+and the 0.4.7 cheat (since 0.4.12 in the diagnostics mod, `CPDiagTeachCheatRecipes`) teaches every obtainable tier with `CraftBook.AddRecipe`; all of them were listed. The cheat's
 recipes are normal craft-book entries, so the filter covers them like any other once the types are filtered.
 
 **Rule (0.4.9)**
@@ -1235,8 +1235,8 @@ vanilla helper is called with exactly that in `OnItemAddedToInventory`).
 
 Owner's in-game check (0.4.9; debug log on):
 
-49. "Know all healing and grenade recipes" and "Hide lower-quality recipes" on: the crafting list shows one recipe per
+49. Diagnostics > "Know all healing and grenade recipes" (the cheat moved there in 0.4.12) and "Hide lower-quality recipes" on: the crafting list shows one recipe per
     grenade (Tier 5+, Flash Tier 5), one MaxDoc (Mk.5+) and one Bounce Back (Mk.5+). The debug log lists the hidden
     ones with name and tier. Toggle button off: all tiers are back.
-50. Without the cheat, with only Tier 3 and Tier 3+ of a grenade known: only Tier 3+ shows. A grenade known at one tier
+50. Without Diagnostics' recipe cheat, with only Tier 3 and Tier 3+ of a grenade known: only Tier 3+ shows. A grenade known at one tier
     only still shows.

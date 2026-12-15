@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.4.12 (unreleased)
+
+Issue #66: test helpers live in the Diagnostics mod, not in the gameplay mods. Compile-checked (redscript 0.5.32 and
+1.0.5) and unit-tested, not yet seen in the game.
+
+- **Removed: the cheat "Know all healing and grenade recipes".** It moved to Diagnostics (Mods > Diagnostics > Cheats
+  (for testing)) with the same behaviour. The setting is gone from this mod (a saved value is simply ignored).
+- Kept: the session-scan cleanup that hides the recipes the early 0.4.7 cheat taught by mistake (deprecated 1.x items).
+
 ## 0.4.11 (unreleased)
 
 Issue #48 follow-up (owner, in game with 0.4.10: one recipe per grenade family works). Compile-checked (redscript

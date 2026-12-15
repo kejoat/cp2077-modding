@@ -4,9 +4,10 @@
 
 A debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
-the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing.
+the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing. Test helpers (cheats, give-item helpers) live in this mod, not
+in the gameplay mods.
 
-Status: **0.1.3, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.1.4, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.**
 
 ## What the trace records
@@ -73,6 +74,17 @@ Codeware and Cyber Engine Tweaks are not needed.
 3. Switch the trace off again when done.
 4. The log is `<game folder>/red4ext/logs/cp2077-modding/diagnostics.log` (above about 1 MB the plugin moves it to
    `diagnostics.old.log`). Look for `=== MARK ===`; the lines before it, and the copy below it, show what happened.
+
+## Cheats (for testing)
+
+Mods > Diagnostics > Cheats (for testing). Both are off by default, work with the input trace off, run about 1 s after
+loading a save and 0.2 s after a settings change, are idempotent, and never take anything away when switched off. Each
+action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate added`).
+
+| Setting | Effect |
+| --- | --- |
+| Know all healing and grenade recipes | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe obtainable in the Loot & Crafting 0.4 economy (moved here from that mod in issue #66). Recipes without crafting data (e.g. a Plus quality without TweakXL) are skipped. |
+| Own a faceplate | Gives V the Behavioral Imprint-synced Faceplate (`Items.MaskCW`, face cyberware type `CWMask`) when V owns or wears none. For testing the Cyberpsycho faceplate slot without the quest. Needs Phantom Liberty; without it nothing happens. |
 
 ## Uninstall
 

@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.1.4 (unreleased)
+
+Issue #66: test cheats. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.
+
+- New Mod Settings category Cheats (for testing), both off by default, independent of the input trace:
+  - Know all healing and grenade recipes, moved here from Loot & Crafting (which dropped it in 0.4.12).
+  - Own a faceplate: gives V the Phantom Liberty face cyberware when V owns none (needs Phantom Liberty).
+- A cheat pass runs in one timed callback (generation counter) 1 s after the player is ready and 0.2 s after a
+  settings change; it logs one line per action.
+
 ## 0.1.3 (unreleased)
 
 Fix for issue #57: the frame meter re-posted itself with `DelayCallbackNextFrame` from inside its own callback, and such nested next-frame callbacks never run in the game, so the frame counts could stall after the first frame. It now uses a short timed callback (0.01 s) with a generation token, and the 0.25 s poll asks again when none ran for a second. The `perf:` line keeps its meaning; one callback run still counts as one frame, which holds up to about 100 fps. Compile-checked (redscript 0.5.32 and 1.0.5), not yet tested in the game.

@@ -216,6 +216,19 @@ public class CPDiagFrameCallback extends DelayCallback {
   }
 }
 
+// Cheat pass (0.1.4): one pending timed callback at a time; a stale generation
+// is ignored. Runs on the game thread inside the delay system.
+public class CPDiagCheatCallback extends DelayCallback {
+  public let system: wref<CPDiagSystem>;
+  public let generation: Int32;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.OnCheatPass(this.generation);
+    }
+  }
+}
+
 public class CPDiagSystem extends ScriptableSystem {
   private let m_settings: ref<CPDiagSettings>;
   private let m_player: wref<PlayerPuppet>;
@@ -262,6 +275,7 @@ public class CPDiagSystem extends ScriptableSystem {
   private let m_moveY: Float;
   private let m_staminaBand: Int32;
   private let m_lastMark: Float;
+  private let m_cheatGeneration: Int32;
 
   public static func Get(game: GameInstance) -> ref<CPDiagSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"CPDiag.CPDiagSystem") as CPDiagSystem;
@@ -300,6 +314,7 @@ public class CPDiagSystem extends ScriptableSystem {
       this.Record("Mod Settings change broadcast (some mod called AcceptChanges)");
     }
     this.Update();
+    this.ScheduleCheats(0.2);
     this.m_inSettingsChange = false;
   }
 
@@ -315,6 +330,42 @@ public class CPDiagSystem extends ScriptableSystem {
     this.Update();
     if this.m_active {
       this.Record("player ready" + (player.IsReplacer() ? " (replacer)" : ""));
+    }
+    this.ScheduleCheats(1.0);
+  }
+
+  // ------------------------------------------------------------ cheats (0.1.4)
+
+  private func CheatsWanted() -> Bool {
+    return IsDefined(this.m_settings) && (this.m_settings.learnAllHealingGrenadeRecipes || this.m_settings.ownFaceplate);
+  }
+
+  // Only reads settings; the game is changed in the timed callback. A newer
+  // request replaces the pending one (stale generation is ignored).
+  private func ScheduleCheats(delay: Float) {
+    if !this.CheatsWanted() || !IsDefined(this.m_player) {
+      return;
+    }
+    this.m_cheatGeneration += 1;
+    let cb: ref<CPDiagCheatCallback> = new CPDiagCheatCallback();
+    cb.system = this;
+    cb.generation = this.m_cheatGeneration;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, delay, false);
+  }
+
+  public func OnCheatPass(generation: Int32) {
+    if generation != this.m_cheatGeneration || !this.CheatsWanted() || !IsDefined(this.m_player) {
+      return;
+    }
+    let player: ref<PlayerPuppet> = this.m_player;
+    if this.m_settings.learnAllHealingGrenadeRecipes {
+      let taught: Int32 = CPDiagTeachCheatRecipes(this.GetGameInstance());
+      this.WriteNow("cheat: " + IntToString(taught) + " recipes learned");
+    }
+    if this.m_settings.ownFaceplate {
+      if CPDiagGiveFaceplate(this.GetGameInstance(), player) {
+        this.WriteNow("cheat: faceplate added");
+      }
     }
   }
 
@@ -372,7 +423,7 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_moveX = 0.0;
     this.m_moveY = 0.0;
     this.m_staminaBand = -1;
-    this.WriteNow("=== input trace on (diagnostics 0.1.3)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
+    this.WriteNow("=== input trace on (diagnostics 0.1.4)" + (CPDiagHasFileLog() ? "" : ", no CPModLog plugin: FTLog only") + " ===");
 
     this.m_input = new CPDiagInputListener();
     this.m_input.system = this;

@@ -3,6 +3,7 @@
 //
 // Settings page Mods > Diagnostics (Mod Settings). The input trace is a debug
 // tool and off by default; with it off the mod registers nothing in the game.
+// The test cheats (0.1.4) are off by default too and act only when switched on.
 
 module CPDiag
 
@@ -28,6 +29,19 @@ public class CPDiagSettings {
   @runtimeProperty("ModSettings.max", "30")
   @runtimeProperty("ModSettings.step", "1")
   public let markSeconds: Int32 = 5;
+
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Cheats (for testing)")
+  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Know all healing and grenade recipes")
+  @runtimeProperty("ModSettings.description", "For testing or old saves (moved here from Loot & Crafting): teaches every MaxDoc, Bounce Back, health booster and grenade recipe, after loading a save and right after switching this on. Learned recipes stay when you switch it off.")
+  public let learnAllHealingGrenadeRecipes: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Cheats (for testing)")
+  @runtimeProperty("ModSettings.displayName", "Own a faceplate")
+  @runtimeProperty("ModSettings.description", "Gives V the Behavioral Imprint-synced Faceplate when V owns none, after loading a save and right after switching this on. Needs Phantom Liberty. Switching it off removes nothing.")
+  public let ownFaceplate: Bool = false;
 
   public static func Create() -> ref<CPDiagSettings> {
     let s: ref<CPDiagSettings> = new CPDiagSettings();

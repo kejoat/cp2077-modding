@@ -236,6 +236,54 @@ class SafetyRules(unittest.TestCase):
                 self.assertRegex(cond, r"<\s*this\.m_count|<\s*ArraySize", (name, cond))
 
 
+class Cheats(unittest.TestCase):
+    """0.1.4 (issue #66): test cheats live here; they work without the input trace."""
+
+    def test_settings(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let learnAllHealingGrenadeRecipes: Bool = false;", s)
+        self.assertIn("public let ownFaceplate: Bool = false;", s)
+        self.assertEqual(s.count('"ModSettings.category", "Cheats (for testing)"'), 2)
+        self.assertIn('"ModSettings.category.order", "2"', s)
+
+    def test_wiring(self):
+        sys_ = read_script("System.reds")
+        self.assertIn("CPDiagTeachCheatRecipes(this.GetGameInstance())", sys_)
+        self.assertIn("CPDiagGiveFaceplate(this.GetGameInstance()", sys_)
+        self.assertIn("diagnostics 0.1.4", sys_)
+        self.assertIn("this.ScheduleCheats(1.0);", sys_)
+        self.assertIn("this.ScheduleCheats(0.2);", sys_)
+        # a timed callback, never the next-frame one, one pending (generation), independent of the trace
+        sched = sys_[sys_.index("private func ScheduleCheats"):sys_.index("public func OnCheatPass")]
+        self.assertIn("DelayCallback(cb, delay, false)", sched)
+        self.assertNotIn("DelayCallbackNextFrame", sched)
+        self.assertIn("m_cheatGeneration += 1", sched)
+        self.assertNotIn("m_active", sched)
+        run = sys_[sys_.index("public func OnCheatPass"):sys_.index("public func RunHandoff")]
+        self.assertIn("generation != this.m_cheatGeneration", run)
+        self.assertNotIn("m_active", run)
+        self.assertIn('"cheat: " + IntToString(taught) + " recipes learned"', run)
+        self.assertIn('"cheat: faceplate added"', run)
+
+    def test_faceplate(self):
+        c = read_script("Cheats.reds")
+        self.assertIn('n"CWMask"', c)
+        self.assertIn('t".cyberwareType"', c)
+        self.assertIn("gamedataEquipmentArea.EyesCW, 0", c)
+        self.assertIn("gamedataEquipmentArea.EyesCW, 1", c)
+        self.assertIn('GetItemRecord(t"Items.MaskCW")', c)
+        self.assertIn('.GiveItemByTDBID(player, t"Items.MaskCW", 1)', c)
+        self.assertNotIn("RemoveItem", c)
+
+    def test_recipe_targets(self):
+        c = read_script("Cheats.reds")
+        names = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', c)
+        self.assertEqual(len(names), 66)
+        self.assertEqual(len(set(names)), 66)
+        self.assertIn("CPDiagCheatRecipeTargets()", c)
+        self.assertIn("IsDefined(rec.CraftingData())", c)
+
+
 class InputXml(unittest.TestCase):
     def test_mark_action(self):
         root = ET.parse(INPUT_XML).getroot()

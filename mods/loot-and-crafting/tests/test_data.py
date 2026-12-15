@@ -23,6 +23,7 @@ if HERE not in sys.path:
 
 MOD = os.path.normpath(os.path.join(HERE, ".."))
 SCRIPTS = os.path.join(MOD, "r6", "scripts", "LootAndCrafting")
+DIAG_CHEATS = os.path.normpath(os.path.join(MOD, "..", "diagnostics", "r6", "scripts", "CPDiag", "Cheats.reds"))
 TWEAKS = os.path.join(MOD, "r6", "tweaks", "LootAndCrafting")
 INPUT = os.path.join(MOD, "r6", "input")
 
@@ -534,9 +535,8 @@ class GameData(unittest.TestCase):
 
     def test_cheat_recipes_list_only_the_best_tier(self):
         # 0.4.9 (issue #48): the recipe cheat teaches every healing and grenade tier; one entry per consumable stays
-        with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
-            src = f.read()
-        teach = src[src.index("LACCheatRecipeTargets()"):src.index("LACCheatDeprecatedTargets()")]
+        with open(DIAG_CHEATS, encoding="utf-8") as f:
+            teach = f.read()
         names = [n.split(".", 1)[1] for n in re.findall(r'ArrayPush\(out, t"([^"]+)"\);', teach)]
         import logic_ref as R
         kept = self._kept(names)
@@ -1192,9 +1192,10 @@ class CheatRecipes(unittest.TestCase):
                 and r["obtainable"] not in ("debug-only", "quest-only")]
         want = sorted({r["target"] for r in base if r["obtainable_040"].strip()})
         drop = sorted({r["target"] for r in base if not r["obtainable_040"].strip()})
+        with open(DIAG_CHEATS, encoding="utf-8") as f:
+            teach = f.read()
         with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
             src = f.read()
-        teach = src[src.index("LACCheatRecipeTargets()"):src.index("LACCheatDeprecatedTargets()")]
         hide = src[src.index("LACCheatDeprecatedTargets()"):]
         got = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', teach)
         gone = re.findall(r'ArrayPush\(out, t"([^"]+)"\);', hide)
@@ -1210,6 +1211,14 @@ class CheatRecipes(unittest.TestCase):
             settings = f.read()
         with open(os.path.join(SCRIPTS, "System.reds"), encoding="utf-8") as f:
             system = f.read()
-        self.assertIn("public let learnAllHealingGrenadeRecipes: Bool = false;", settings)
-        self.assertIn("r += BoolToString(this.learnAllHealingGrenadeRecipes)", settings)
-        self.assertIn("LACTeachCheatRecipes(this.GetGameInstance())", system)
+        # 0.4.12 (issue #66): the cheat moved to the diagnostics mod; only the cleanup stays here
+        self.assertNotIn("learnAllHealingGrenadeRecipes", settings)
+        self.assertNotIn("LACTeachCheatRecipes", system)
+        self.assertIn("LACHideDeprecatedCheatRecipes(this.GetGameInstance())", system)
+        with open(os.path.join(SCRIPTS, "CheatRecipes.reds"), encoding="utf-8") as f:
+            cheat = f.read()
+        self.assertNotIn("LACCheatRecipeTargets", cheat)
+        self.assertNotIn("LACTeachCheatRecipes", cheat)
+        with open(DIAG_CHEATS, encoding="utf-8") as f:
+            diag = f.read()
+        self.assertIn("CPDiagTeachCheatRecipes", diag)
