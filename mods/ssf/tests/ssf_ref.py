@@ -1693,7 +1693,11 @@ def codex_tip_label(category: int) -> str:
     return CODEX_TIP_LABELS.get(category, "")
 
 
-CODEX_TIP_GAP = 0.0
+# 0.4.14: 2 units (owner's in-game comparison with the backpack's tab tooltip; 0.4.12: 0)
+CODEX_TIP_GAP = 2.0
+
+# the library item of the game's filter-tab tooltips (backpack / item chooser manager index 0, 2.51)
+CODEX_TIP_ITEM = "descriptionTooltipV3"
 
 
 def codex_tip_place(button_pos, root_pos, inverse_scale: float, button_width: float):
@@ -1701,3 +1705,34 @@ def codex_tip_place(button_pos, root_pos, inverse_scale: float, button_width: fl
     inv = inverse_scale if inverse_scale > 0.0 else 1.0
     return ((button_pos[0] - root_pos[0]) * inv + button_width + CODEX_TIP_GAP,
             (button_pos[1] - root_pos[1]) * inv)
+
+
+# ---------------------------------------------------------------- 0.4.14: Database filter button look (issue #73)
+
+CODEX_LOOK_STYLE = r"base\\gameplay\\gui\\fullscreen\\inventory\\backpack_style.inkstyle"
+
+# (child widget, property, backpack_style path) as in backpack.inkwidget backpackFilterButtonItem
+CODEX_LOOK_BINDINGS = [
+    ("background", "tintColor", "FilterButton.backgroundColor"),
+    ("background", "opacity", "FilterButton.backgroundOpacity"),
+    ("interaction", "tintColor", "FilterButton.interactionBackgroundColor"),
+    ("interaction", "opacity", "FilterButton.interactionBackgroundOpacity"),
+    ("frame", "tintColor", "FilterButton.frameColor"),
+    ("frame", "opacity", "FilterButton.frameOpacity"),
+    ("icon", "tintColor", "FilterButton.iconColor"),
+    ("fluff", "tintColor", "FilterButton.frameColor"),
+]
+
+
+def codex_look_state(hovered: bool, toggled: bool) -> str:
+    """SSFCodexLook.State: the backpack's rule (BackpackFilterButtonController), selected wins over hover."""
+    if toggled:
+        return "Active"
+    return "Hover" if hovered else "Default"
+
+
+def codex_vanilla_state(hovered: bool, toggled: bool) -> str:
+    """CodexFilterButtonController.UpdateState (2.51): hover wins over selected."""
+    if hovered:
+        return "Hover"
+    return "Active" if toggled else "Default"

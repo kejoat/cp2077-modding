@@ -336,10 +336,13 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
 // 0.4.11 (issue #73): the Database's category buttons are the game's
 // (CodexFilterButtonController, spawned in SetupFilterButtons) and show no
 // name on hover; the screen has no tooltip manager. SSF adds hover callbacks
-// of its own (the game's keep working unchanged) and shows the game's simple
-// message tooltip (tooltipslibrary_4k simpleTooltip, the one the inventory's
-// filter buttons show) next to the hovered button. One tooltip widget per
-// screen, spawned async on the first hover, top of the menu's root.
+// of its own (the game's keep working unchanged) and shows the game's message
+// tooltip next to the hovered button. One tooltip widget per screen, spawned
+// async on the first hover, top of the menu's root.
+// 0.4.14 (owner test of 0.4.12): the backpack's and the item chooser's
+// tooltip manager (backpack.inkwidget, inventory_screen.inkwidget) spawn
+// tooltipslibrary_4k **descriptionTooltipV3** as index 0, not simpleTooltip
+// (which drew a slightly bigger box and text); SSF uses that item now.
 
 @addField(CodexGameController)
 public let ssf_tip: wref<AGenericTooltipController>;
@@ -363,14 +366,21 @@ public abstract class SSFCodexTips {
     return r"base\\gameplay\\gui\\common\\tooltip\\tooltipslibrary_4k.inkwidget";
   }
 
+  // the library item the game's filter-tab tooltips use (manager index 0 in
+  // backpack.inkwidget and inventory_screen.inkwidget, 2.51)
+  public static func Item() -> CName {
+    return n"descriptionTooltipV3";
+  }
+
   public static func Style() -> ResRef {
     return r"base\\gameplay\\gui\\common\\tooltip\\tooltip_menu.inkstyle";
   }
 
   // gap between the button's right edge and the tooltip (layout units). 0.4.12:
-  // none, as the game's RightTop placement (the tooltip's own connector on
-  // its left side touches the button).
-  public static func Gap() -> Float = 0.0;
+  // none, as the game's RightTop placement. 0.4.14: 2, the owner's in-game
+  // comparison showed the connector 1-2 px over the button's edge (UI scale
+  // about 1), while the backpack's touches it.
+  public static func Gap() -> Float = 2.0;
 
   // The tooltip's top-left in the menu root's layout units (0.4.12, issue
   // #73): LocalToGlobal gives screen pixels; the difference of the button's
@@ -408,7 +418,86 @@ private final func SSFHookFilterTips() {
     if IsDefined(button) {
       button.RegisterToCallback(n"OnHoverOver", this, n"SSFOnFilterTipOver");
       button.RegisterToCallback(n"OnHoverOut", this, n"SSFOnFilterTipOut");
+      button.SSFUseBackpackLook();
     }
+  }
+}
+
+// ---------------------------------------------------------------- Database filter button look
+// 0.4.14 (issue #73, owner test of 0.4.12): the codex buttons' look is the
+// game's own (codex_style.inkstyle, CodexFilter.*): hover turns frame and icon
+// blue with a 20 % blue fill, a selected button keeps the dark 61 % background
+// under a 13 % blue fill, and CodexFilterButtonController.UpdateState shows
+// Hover over Active. The backpack's tabs (backpack_style.inkstyle,
+// FilterButton.*; BackpackFilterButtonController) only brighten the red frame
+// on hover (frame opacity 0.07 -> 1) and turn blue only when selected (frame
+// and icon blue, background blue at 3 %), also while hovered. SSF points each
+// codex button at the backpack's style and its property paths (the same state
+// names Default / Hover / Active), and keeps Active while a selected button is
+// hovered. The codex's shapes (filter1_*) and click behaviour stay.
+
+public abstract class SSFCodexLook {
+  public static func Style() -> ResRef {
+    return r"base\\gameplay\\gui\\fullscreen\\inventory\\backpack_style.inkstyle";
+  }
+
+  // the backpack's rule (BackpackFilterButtonController): selected wins over hover
+  public static func State(hovered: Bool, toggled: Bool) -> CName {
+    if toggled {
+      return n"Active";
+    }
+    return hovered ? n"Hover" : n"Default";
+  }
+}
+
+@addField(CodexFilterButtonController)
+public let ssf_backpackLook: Bool;
+
+// Once per button, at SSF's setup of the Database screen. Children of the
+// button's state widget (m_root, codex_main.inkwidget CodexFilterButton):
+// background, interactionbackground, frame, icon (m_image), fluffText. If the
+// layout is not the expected one, the game's look stays.
+@addMethod(CodexFilterButtonController)
+public final func SSFUseBackpackLook() {
+  let root: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_root) as inkCompoundWidget;
+  if !IsDefined(root) || this.ssf_backpackLook {
+    return;
+  }
+  let background: wref<inkWidget> = root.GetWidgetByPathName(n"background");
+  let interaction: wref<inkWidget> = root.GetWidgetByPathName(n"interactionbackground");
+  let frame: wref<inkWidget> = root.GetWidgetByPathName(n"frame");
+  let icon: wref<inkWidget> = inkWidgetRef.Get(this.m_image);
+  let fluff: wref<inkWidget> = root.GetWidgetByPathName(n"fluffText");
+  if !IsDefined(background) || !IsDefined(interaction) || !IsDefined(frame) || !IsDefined(icon) {
+    SSFDebug("database: filter button layout not recognised, the game's look stays");
+    return;
+  }
+  background.BindProperty(n"tintColor", n"FilterButton.backgroundColor");
+  background.BindProperty(n"opacity", n"FilterButton.backgroundOpacity");
+  interaction.BindProperty(n"tintColor", n"FilterButton.interactionBackgroundColor");
+  interaction.BindProperty(n"opacity", n"FilterButton.interactionBackgroundOpacity");
+  frame.BindProperty(n"tintColor", n"FilterButton.frameColor");
+  frame.BindProperty(n"opacity", n"FilterButton.frameOpacity");
+  icon.BindProperty(n"tintColor", n"FilterButton.iconColor");
+  // the backpack's icon has no opacity binding (always 1)
+  icon.UnbindProperty(n"opacity");
+  icon.SetOpacity(1.0);
+  if IsDefined(fluff) {
+    fluff.BindProperty(n"tintColor", n"FilterButton.frameColor");
+  }
+  root.SetStyle(SSFCodexLook.Style());
+  this.ssf_backpackLook = true;
+  inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));
+}
+
+// The game's state rule shows Hover over Active; with the backpack's look a
+// selected button stays Active while hovered. Only the button's own visual
+// state, the same widget the wrapped method sets; no data, no events.
+@wrapMethod(CodexFilterButtonController)
+protected final func UpdateState() -> Void {
+  wrappedMethod();
+  if this.ssf_backpackLook {
+    inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));
   }
 }
 
@@ -430,7 +519,7 @@ protected cb func SSFOnFilterTipOver(evt: ref<inkPointerEvent>) -> Bool {
   } else {
     if !this.ssf_tipPending {
       this.ssf_tipPending = true;
-      this.AsyncSpawnFromExternal(this.GetRootCompoundWidget(), SSFCodexTips.Library(), n"simpleTooltip", this,
+      this.AsyncSpawnFromExternal(this.GetRootCompoundWidget(), SSFCodexTips.Library(), SSFCodexTips.Item(), this,
         n"SSFOnFilterTipSpawned");
     }
   }
@@ -456,8 +545,13 @@ protected cb func SSFOnFilterTipSpawned(widget: ref<inkWidget>, userData: ref<IS
   }
   widget.SetStyle(SSFCodexTips.Style());
   tip.SetStyle(SSFCodexTips.Style());
+  // as the manager's SetupWidgetAttachment (menus); fit to content as in the
+  // manager's tooltip container (a fitting horizontal panel)
   widget.SetAnchor(inkEAnchor.TopLeft);
   widget.SetAnchorPoint(Vector2(0.0, 0.0));
+  widget.SetHAlign(inkEHorizontalAlign.Left);
+  widget.SetVAlign(inkEVerticalAlign.Top);
+  widget.SetFitToContent(true);
   widget.SetInteractive(false);
   tip.Hide();
   this.ssf_tip = tip;

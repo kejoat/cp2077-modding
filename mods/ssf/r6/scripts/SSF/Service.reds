@@ -177,7 +177,7 @@ public class SSFService extends ScriptableService {
   // last (this game run; the game's own saved filter stays Consumables)
   private let m_foodWanted: Bool;
 
-  public static func Version() -> String = "0.4.13";
+  public static func Version() -> String = "0.4.14";
 
   public func FoodWanted() -> Bool {
     return this.m_foodWanted;

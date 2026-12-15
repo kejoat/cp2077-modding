@@ -2247,11 +2247,12 @@ class CodexFilterTipTests(unittest.TestCase):
 
     def test_place(self):
         # 0.4.12: right next to the button, top-aligned; black bars (both positions) cancel out
-        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (408.0, 400.0))
-        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (408.0, 400.0))
-        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1048.0, 400.0))  # 1080p
-        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (110.0, 5.0))       # unknown scale
-        self.assertEqual(R.CODEX_TIP_GAP, 0.0)
+        # 0.4.14: 2 units right of the button's edge (owner's comparison with the backpack's tab tooltip)
+        self.assertEqual(R.codex_tip_place((900.0, 400.0), (640.0, 0.0), 1.0, 148.0), (410.0, 400.0))
+        self.assertEqual(R.codex_tip_place((1540.0, 400.0), (1280.0, 0.0), 1.0, 148.0), (410.0, 400.0))
+        self.assertEqual(R.codex_tip_place((450.0, 200.0), (0.0, 0.0), 2.0, 148.0), (1050.0, 400.0))  # 1080p
+        self.assertEqual(R.codex_tip_place((10.0, 5.0), (0.0, 0.0), 0.0, 100.0), (112.0, 5.0))       # unknown scale
+        self.assertEqual(R.CODEX_TIP_GAP, 2.0)
 
     def test_labels(self):
         for cat in range(1, 5):
@@ -2274,9 +2275,9 @@ class CodexFilterTipTests(unittest.TestCase):
         hook = hook[:hook.index("\n}\n")]
         self.assertIn('button.RegisterToCallback(n"OnHoverOver", this, n"SSFOnFilterTipOver");', hook)
         self.assertIn('button.RegisterToCallback(n"OnHoverOut", this, n"SSFOnFilterTipOut");', hook)
-        # the game's buttons keep their behaviour: no wrap, no click or state change
-        self.assertNotIn("@wrapMethod(CodexFilterButtonController)", j)
+        # the game's buttons keep their click behaviour (0.4.14: only their look changes, see CodexLookTests)
         self.assertNotIn("OnRelease", hook)
+        self.assertIn("button.SSFUseBackpackLook();", hook)
         tipsc = j[j.index("public abstract class SSFCodexTips"):]
         tipsc = tipsc[:tipsc.index("\n}\n")]
         self.assertIn("public static func Gap() -> Float = %.1f;" % R.CODEX_TIP_GAP, tipsc)
@@ -2286,12 +2287,59 @@ class CodexFilterTipTests(unittest.TestCase):
         self.assertNotIn("GlobalToLocal", show)
         over = j[j.index("protected cb func SSFOnFilterTipOver("):]
         over = over[:over.index("\n}\n")]
-        self.assertIn('n"simpleTooltip"', over)
+        self.assertIn("SSFCodexTips.Item()", over)
+        self.assertIn('return n"%s";' % R.CODEX_TIP_ITEM, tipsc)    # 0.4.14: the game's filter-tab tooltip
+        self.assertNotIn("simpleTooltip", over)
+        spawned = j[j.index("protected cb func SSFOnFilterTipSpawned("):]
+        spawned = spawned[:spawned.index("\n}\n")]
+        for line in ("widget.SetAnchorPoint(Vector2(0.0, 0.0));", "widget.SetHAlign(inkEHorizontalAlign.Left);",
+                     "widget.SetVAlign(inkEVerticalAlign.Top);", "widget.SetFitToContent(true);"):
+            self.assertIn(line, spawned)
         self.assertIn("this.AsyncSpawnFromExternal(", over)
         self.assertIn("if !this.ssf_tipPending {", over)        # one spawn per screen
         part = j[j.index("// ---------------------------------------------------------------- Database filter tooltips"):]
         for bad in ("SetValue(", "DelayCallback", "QueueEvent(", "GetSettings("):
             self.assertNotIn(bad, part, bad)
+
+
+class CodexLookTests(unittest.TestCase):
+    """0.4.14, issue #73: the Database's filter buttons look like the backpack's tabs."""
+
+    def test_state(self):
+        # selected wins over hover (backpack); the game's codex rule is the other way round
+        table = {(False, False): "Default", (True, False): "Hover", (False, True): "Active", (True, True): "Active"}
+        for (hovered, toggled), state in table.items():
+            self.assertEqual(R.codex_look_state(hovered, toggled), state)
+        self.assertEqual(R.codex_vanilla_state(True, True), "Hover")
+        diff = [k for k in table if R.codex_look_state(*k) != R.codex_vanilla_state(*k)]
+        self.assertEqual(diff, [(True, True)])      # the only case the wrap changes
+
+    def test_script(self):
+        j = read_script("Journal.reds")
+        look = j[j.index("public abstract class SSFCodexLook"):]
+        look = look[:look.index("\n}\n")]
+        self.assertIn('return r"%s";' % R.CODEX_LOOK_STYLE, look)
+        self.assertRegex(look, r'if toggled \{\s*return n"Active";\s*\}\s*return hovered \? n"Hover" : n"Default";')
+        use = j[j.index("public final func SSFUseBackpackLook()"):]
+        use = use[:use.index("\n}\n")]
+        for widget, prop, path in R.CODEX_LOOK_BINDINGS:
+            self.assertIn('%s.BindProperty(n"%s", n"%s");' % (widget, prop, path), use)
+        self.assertIn('icon.UnbindProperty(n"opacity");', use)
+        # bindings first, then the style, then the state; a missing child keeps the game's look
+        self.assertLess(use.index("BindProperty"), use.index("root.SetStyle(SSFCodexLook.Style());"))
+        self.assertLess(use.index("root.SetStyle(SSFCodexLook.Style());"), use.index("this.ssf_backpackLook = true;"))
+        self.assertLess(use.index("SSFDebug("), use.index("BindProperty"))
+        wrap = body_of_wrap(j, "CodexFilterButtonController", "UpdateState")
+        self.assertIn("wrappedMethod();", wrap)
+        self.assertLess(wrap.index("wrappedMethod();"), wrap.index("if this.ssf_backpackLook {"))
+        self.assertIn("inkWidgetRef.SetState(this.m_root, SSFCodexLook.State(this.m_hovered, this.m_toggled));", wrap)
+        # only the button's visual state: no click, event, filter or settings call
+        for bad in ("QueueEvent(", "SetFilter(", "m_toggled =", "m_hovered =", "SetValue(", "DelayCallback"):
+            self.assertNotIn(bad, wrap, bad)
+            self.assertNotIn(bad, use, bad)
+        # one wrap on the codex button class, UpdateState only
+        self.assertEqual(re.findall(r"@wrapMethod\(CodexFilterButtonController\)\s*\n[^\n]*func (\w+)\(", j),
+                         ["UpdateState"])
 
 
 class MeasurerWatchdogTests(unittest.TestCase):
@@ -2725,7 +2773,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.13"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.14"', read_script("Service.reds"))
 
 
 def body_of_wrap(text: str, cls: str, name: str) -> str:

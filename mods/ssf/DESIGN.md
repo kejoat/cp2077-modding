@@ -1580,3 +1580,54 @@ Debug log on.
    vanilla behaviour.
 7. Journal > Database: hover each category button: the tooltip starts directly right of the button, top-aligned, its
    connector touching the button, in the game's look.
+
+### #73: tooltip and button look like the backpack's (0.4.14)
+
+Owner test of 0.4.12 (21:9 screen), compared with the backpack's "Ranged Weapons" tab tooltip: the Database
+tooltip was slightly too big (box and text) and its connector overlapped the button's edge by 1-2 px; hovering a
+Database button turned it blue (backpack: only a brighter red frame); a selected Database button had a darker
+background than the backpack's selected tab. Findings (2.51 `.inkwidget` / `.inkstyle` via WolvenKit.CLI 9.1.1,
+scripts decompiled):
+
+- **Tooltip:** `BackpackMainGameController.OnItemFilterHoverOver` -> `m_TooltipsManager.ShowTooltipAtWidget(0, widget,
+  MessageTooltipData(Title = label key), RightTop)`. The manager in `backpack.inkwidget` (and in
+  `inventory_screen.inkwidget`, item chooser) has `GenericTooltipsNames = [descriptionTooltipV3]` from
+  `tooltipslibrary_4k.inkwidget`, menu style `tooltip_menu.inkstyle`, container `tooltipContainer` (a fitting
+  horizontal panel, scale 1, in the 3840 x 2160 root). `descriptionTooltipV3` (`MessageDescTooltip`): vertical panel
+  `tooltip` (own style `main_colors.inkstyle`) > flex with the same 20 x 10 connector and framed box as
+  `simpleTooltip`, text `richNameLabel` (rich text, `MainColors.ReadableMedium`, margins 40 + 20 left, 10 + 10 top,
+  10 bottom). SSF now spawns that item and lays it out as the manager does (`SetupWidgetAttachment`: top-left, anchor
+  point 0) plus `SetFitToContent(true)` (the panel container gives its child its content size; SSF's parent is a
+  canvas). Gap 2 units right of the button (`SSFCodexTips.Gap`), from the owner's measurement **[cause of the 1-2 px
+  not found; the game attaches natively with margin 0]**.
+- **Button look:** vanilla, not SSF. `CodexFilterButton` (`codex_main.inkwidget`): canvas 148 x 74 > flex
+  `inkFlexWidget2` (= `m_root`, style `codex_style.inkstyle`) > images `background` (`filter1_bg`),
+  `interactionbackground`, `frame` (`filter1_fg`), `icon` (= `m_image`), `fluffText`, bound to `CodexFilter.*`.
+  `codex_style`: Hover = frame / icon `MainColors.Blue`, interaction background blue at 0.2, frame and icon opacity 1;
+  Active = the same with interaction background 0.133, background stays `Fullscreen_PrimaryBackgroundDarkest` at 0.61.
+  `CodexFilterButtonController.UpdateState`: hovered -> Hover, else toggled -> Active, else Default.
+  `backpackFilterButtonItem` (`backpack.inkwidget`, style `backpack_style.inkstyle`, `FilterButton.*`): Hover = frame
+  opacity 1 (red), interaction background red at 0.0063; Active = frame / icon / text / background blue, background
+  opacity 0.03, interaction 0.0002. `BackpackFilterButtonController`: Active is kept while hovered.
+- **SSF 0.4.14:** `SSFUseBackpackLook` (once per button, at the Database setup): rebinds the five images to the
+  `FilterButton.*` paths (`inkWidget.BindProperty`, as the game does for hack colours), unbinds the icon's opacity
+  and sets it to 1 (the backpack's icon has none), then `m_root.SetStyle(backpack_style.inkstyle)` (same state names
+  Default / Hover / Active). A wrap of `UpdateState` re-sets the state with the backpack's rule
+  (`SSFCodexLook.State`: toggled -> Active, else hovered -> Hover, else Default); it differs from the game's only for
+  a hovered selected button. Shapes (`filter1_*`) and clicks stay the game's. Missing children: the game's look stays
+  (debug log line). **[unverified in game]**
+
+Checked: redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors; tests 236.
+
+### In-game test plan (0.4.14)
+
+Debug log on. Compare with the backpack's filter tabs side by side (screenshots).
+
+1. Journal > Database, hover each category button: the tooltip has the size, text size and look of the backpack's
+   tab tooltip ("Ranged Weapons"), starts right of the button, top-aligned, its connector touching the button's edge
+   without overlapping it. It hides when the mouse leaves.
+2. Hover a button that is not selected: only its red frame gets brighter (no blue). Move away: back to normal.
+3. Click a button: it turns blue (frame and icon) with a light, transparent background like the backpack's selected
+   tab, and stays blue while the mouse is still over it and after it leaves. Click another: the first one turns back
+   to normal. Click the selected one again (the game deselects it): back to the red look (hovered: brighter frame).
+4. Screens > Database off, reopen the Database: the game's own look (hover blue), no tooltip.

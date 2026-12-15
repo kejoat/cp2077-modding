@@ -6,13 +6,14 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
-Status: **0.4.13, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
+Status: **0.4.14, unreleased.** Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and
 1.0.5 (also together with Cyberware-EX 1.7.2). 0.1.1 (backpack, vendor, stash) and the 0.4.x screens were tried in
 the game, 0.4.9 too; the 0.4.10 changes (no UI flash on Ctrl+F over an item, the backpack's food button) and the
 0.4.11 changes (weapon type buttons and more spacing in the weapon slot chooser, hover names on the Database's
-category buttons) were tried in the game; the 0.4.12 changes (the type buttons as tabs like the game's, their order
-and icon size, the Database tooltip position) and the 0.4.13 changes (Blade and Blunt tabs) are **not yet tested in
-the game**. The vehicle call
+category buttons) were tried in the game, and of 0.4.12 the Database tooltip position; the other 0.4.12 changes (the
+type buttons as tabs like the game's, their order and icon size), the 0.4.13 changes (Blade and Blunt tabs) and
+the 0.4.14 changes (the Database tooltip and category buttons in the backpack's look) are **not yet tested in the
+game**. The vehicle call
 list search of 0.4.3 was removed in 0.4.6.
 
 ## Screens
@@ -215,10 +216,11 @@ the inventory (weapon, then clothing, then a quick slot), the wardrobe's outfit 
 0.4.8: Ctrl+F after using an item, the journal box layout, fast typing, the Type sort and the quest description
 search, 0.4.9: Ctrl+F after a click beside the grid, editing after fast typing, the crafting Type order, and 0.4.10:
 Ctrl+F over food without a flash, the backpack's food button, 0.4.11: the weapon slot chooser's type buttons
-and spacing, the Database's button names on hover, and 0.4.12: the type buttons as tabs, their order and icon size,
-the Database tooltip next to the button. The
+and spacing, the Database's button names on hover, 0.4.12: the type buttons as tabs, their order and icon size,
+the Database tooltip next to the button, and 0.4.14: the Database tooltip's size and position and the category
+buttons' hover and selected look. The
 checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
-"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)" and "(0.4.12)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)", "(0.4.12)" and "(0.4.14)"). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
@@ -272,6 +274,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   Melee category); Blade and Blunt have none either. Off: Screens > "Item chooser: weapon type buttons".
 - **Database button names (0.4.11):** the hover tooltip uses the game's texts for Database, Characters and Tutorials;
   "Locations" is English in every language (the game has no text for it).
+- **Database category buttons (0.4.14):** with Screens > Database on, the four buttons take the look of the
+  backpack's filter tabs (hover only brightens the red frame, blue only when selected, also while hovered) and the
+  hover tooltip is the backpack's tab tooltip. Off: the game's own look (hover turns the button blue).
 - **Default sort** is the game's own: favourites, then quality (best first), then type, then name. High-quality
   grenades and healing items therefore come before lower-quality weapons. SSF's **Type** sort (0.4.8) keeps each item
   type in one block (the game's type order lumps the 2.0 muzzle types together with ammo); since 0.4.9 the crafting

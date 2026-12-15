@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.4.14 (unreleased)
+
+Issue #73 (owner test of 0.4.12). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the
+game**.
+
+- **Database tooltip like the backpack's tab tooltip:** the game's filter tabs (backpack, item chooser) show the
+  tooltip library's `descriptionTooltipV3`, not `simpleTooltip`; SSF now uses the same item (slightly smaller box and
+  text), laid out as the game's tooltip manager does (top-left, fitted to its content). It sits 2 units further right,
+  so its connector touches the button's edge instead of overlapping it.
+- **Database category buttons look like the backpack's tabs:** hovering only brightens the red frame (it turned the
+  whole button blue), a selected button is blue with the backpack's light, more transparent background (the game's
+  codex style kept a dark background under it), and a selected button stays blue while hovered. SSF points the game's
+  buttons at the backpack's own style (`backpack_style.inkstyle`, `FilterButton.*`); their shape and click behaviour
+  are unchanged. Only with Screens > Database on.
+
 ## 0.4.13 (unreleased)
 
 Issue #74. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**.
