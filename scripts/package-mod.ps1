@@ -6,12 +6,13 @@
 
 .DESCRIPTION
     Packs the same top-level folders that deploy-mod.ps1 deploys (r6, bin, archive, red4ext, mods, engine) from
-    mods\<name>\ into <OutDir>\<name>-<version>.zip, plus the mod's README.md, CHANGELOG.md and the repo's LICENSE
+    mods\<name>\ into <OutDir>\<name>-<version>.zip, plus the mod's README.md, CHANGELOG.md, THIRD_PARTY_NOTICES.md
+    (if any; e.g. the MIT notice of RED4ext.SDK, which is compiled into a native mod's DLL) and the repo's LICENSE
     in a folder `<name>-docs\` (outside the game folders, so a drop-in install doesn't scatter them). The version is
     the first "## x.y.z" heading of the mod's CHANGELOG.md, or -Version.
 
     Native parts: a mod with a `native\` source folder must have its built DLL(s) in red4ext\plugins\ (they are
-    git-ignored); the script refuses to pack without them. Build them first (e.g. mods\breach-solver\native\build.ps1,
+    git-ignored); the script refuses to pack without them. Build them first (e.g. mods\cpmodcore\native\build.ps1,
     which also runs the address check).
 
     Leak guard: the script refuses to pack if any file contains this machine's user profile, temp or repo path
@@ -96,7 +97,8 @@ try {
     }
     $docs = Join-Path $stage "$Name-docs"
     New-Item -ItemType Directory $docs | Out-Null
-    foreach ($d in (Join-Path $src 'README.md'), (Join-Path $src 'CHANGELOG.md'), (Join-Path $repo 'LICENSE')) {
+    foreach ($d in (Join-Path $src 'README.md'), (Join-Path $src 'CHANGELOG.md'), (Join-Path $src 'THIRD_PARTY_NOTICES.md'),
+        (Join-Path $repo 'LICENSE')) {
         if (Test-Path $d) { Copy-Item $d $docs }
     }
     New-Item -ItemType Directory -Force $OutDir | Out-Null

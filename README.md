@@ -21,11 +21,12 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | Mod | Version | What it does |
 |---|---|---|
 | [apartment-companions](mods/apartment-companions/) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
-| [better-hacking](mods/better-hacking/) | 0.3.5 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
-| [breach-solver](mods/breach-solver/) | 0.2.11 (native plugin 0.2.7) | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (native RED4ext plugin; switch in Mod Settings). The plugin is also shared with other mods (see below) |
-| [choombox](mods/choombox/) | 0.3.13 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
+| [better-hacking](mods/better-hacking/) | 0.3.6 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
+| [breach-solver](mods/breach-solver/) | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
+| [choombox](mods/choombox/) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
+| [cpmodcore](mods/cpmodcore/) | 0.3.0 | **CPModCore**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
 | [cyberpsycho](mods/cyberpsycho/) | 0.2.10 | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers |
-| [diagnostics](mods/diagnostics/) | 0.1.4 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |
+| [diagnostics](mods/diagnostics/) | 0.1.5 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |
 | [lifepath-rewards](mods/lifepath-rewards/) | 0.1.2 | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment |
 | [loot-and-crafting](mods/loot-and-crafting/) | 0.4.12 | Crafting-first progression: loot drops recipes, weapon mods and quickhacks are crafted up tier by tier, crafted Legendary weapons upgrade to Tier 5++, looted weapons capped at Epic, eddy fees; plus no broken loot, sell value by quality, auto-disassemble, recipe cleanup, duplicate-item fixes |
 | [netwatch-bypass](mods/netwatch-bypass/) | 0.2.6 | Progression tuning: points per level (auto-sync), XP multipliers, shard drop switches, perk side-effect switches, damage scaling dealt/received, manual Focus key, easier arcade games, infinite health/stamina, carry capacity |
@@ -37,8 +38,8 @@ test status and the full requirement table; the CHANGELOG lists every version.
 
 ## Requirements
 
-Tested game version: **Cyberpunk 2077 2.51 with Phantom Liberty** (GOG/Steam PC build; the native plugin's auto-solve
-and radio features work only on this exact build, everything else is redscript and follows the 2.51 scripts).
+Tested game version: **Cyberpunk 2077 2.51 with Phantom Liberty** (GOG/Steam PC build; CPModCore's auto-solve, radio
+station and tag marker features work only on this exact build, everything else is redscript and follows the 2.51 scripts).
 
 Install the frameworks from their official sources (GitHub releases or Nexus). Minimum versions as stated in the mod
 READMEs (the versions listed in brackets are known to work together on 2.51):
@@ -52,31 +53,34 @@ READMEs (the versions listed in brackets are known to work together on 2.51):
 | Codeware | 1.21.6 | 1.22.1 | **required** by choombox and ssf; optional for breach-solver and better-hacking (log file) |
 | TweakXL | 1.12.2 (1.13.0 on 2.51) | 1.13.0 | **required** by cyberpsycho, loot-and-crafting, netwatch-bypass; optional for apartment-companions and better-hacking |
 | Input Loader | 0.2.6 | 0.2.7 | optional hotkeys: breach-solver, cyberpsycho, diagnostics, loot-and-crafting, netwatch-bypass, ssf |
-| BreachSolverNative | see below | 0.2.7 | optional native plugin of breach-solver |
+| CPModCore (this repository) | see below | 0.3.0 | optional native plugin of breach-solver, better-hacking, choombox and the log files of every mod |
 | Cyberware-EX | 1.7.2 | | optional, cyberpsycho slot sliders |
 
 Per mod:
 
 | Mod | Required | Optional |
 |---|---|---|
-| apartment-companions | RED4ext, redscript, Mod Settings | TweakXL (petting buff), BreachSolverNative (log file) |
-| better-hacking | redscript | Mod Settings, TweakXL (vending machine breach), BreachSolverNative 0.2.5 (tag marker limit, log file) |
-| breach-solver | redscript | Mod Settings; BreachSolverNative 0.2.3 + RED4ext + Input Loader (auto-solve), Codeware |
-| choombox | RED4ext, redscript, Codeware, Mod Settings | BreachSolverNative 0.2.4 (track bar), 0.2.7 (news and DJ talk on NEXT) |
-| cyberpsycho | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, Cyberware-EX |
-| diagnostics | RED4ext, redscript, Mod Settings | Input Loader (mark key), BreachSolverNative (log file) |
-| lifepath-rewards | redscript | Mod Settings |
-| loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, Input Loader |
-| netwatch-bypass | RED4ext, redscript, TweakXL | Mod Settings, Input Loader |
-| ssf | RED4ext, redscript, Codeware, Mod Settings | Input Loader |
+| apartment-companions | RED4ext, redscript, Mod Settings | TweakXL (petting buff), CPModCore (log file) |
+| better-hacking | redscript | Mod Settings, TweakXL (vending machine breach), CPModCore (tag marker limit, log file) |
+| breach-solver | redscript | Mod Settings; CPModCore + RED4ext + Input Loader (auto-solve), Codeware |
+| choombox | RED4ext, redscript, Codeware, Mod Settings | CPModCore (track bar, news and DJ talk on NEXT, log file) |
+| cpmodcore | RED4ext, redscript | |
+| cyberpsycho | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, Cyberware-EX, CPModCore (log file) |
+| diagnostics | RED4ext, redscript, Mod Settings | Input Loader (mark key), CPModCore (log file) |
+| lifepath-rewards | redscript | Mod Settings, CPModCore (log file) |
+| loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, CPModCore (log file) |
+| netwatch-bypass | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, CPModCore (log file) |
+| ssf | RED4ext, redscript, Codeware, Mod Settings | Input Loader, CPModCore (log file) |
 
-**Shared native plugin.** `BreachSolverNative` is a RED4ext plugin built from
-[`mods/breach-solver/native`](mods/breach-solver/native/) (the repository has no DLL; build it with `build.ps1` there or
-use a release zip, and install it to `red4ext/plugins/BreachSolverNative/`). Besides auto-solve it provides: log files
-for all mods of this repository, the tag marker fix (better-hacking) and the radio track position, seek and queued
-news/DJ talk (choombox). Install it once; every mod works without it, with fewer features. Other mods that need it say
-so in their README. A game patch needs an updated plugin: on an unsupported build it disables itself and the scripts
-fall back.
+**Shared native plugin: CPModCore.** [`mods/cpmodcore`](mods/cpmodcore/) is a RED4ext plugin and a mod of its own
+(the repository has no DLL; build it with `mods/cpmodcore/native/build.ps1` or use a release zip, and install it to
+`red4ext/plugins/CPModCore/`). It provides auto-solve for breach-solver, the tag marker fix for better-hacking, the
+radio track position, seek and queued news/DJ talk for choombox, and log files for all mods of this repository
+(`red4ext/logs/CPModCore/<mod>.log`). Install it once; every mod works without it, with fewer features. A game patch
+needs an updated plugin: on an unsupported build it disables itself and the scripts fall back. Up to 0.2.7 the plugin
+was `BreachSolverNative` and came with breach-solver: **delete an old `red4ext/plugins/BreachSolverNative/` folder**
+(two copies would hook the same game functions; `scripts/deploy-mod.ps1` removes it when it deploys cpmodcore or
+breach-solver).
 
 ## Install and uninstall
 

@@ -15,7 +15,7 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
-Status: **0.3.5, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
+Status: **0.3.6, unreleased.** Built and compile-checked against the game's 2.51 scripts. 0.1.0 to 0.3.1 could crash
 the game after Pings or while scanning (issue #19): the hooks wrote shared lists from the game's worker threads.
 0.3.2 hands everything over to callbacks that run one after the other (see Known issues), 0.3.3 the trace hooks too;
 not yet confirmed in the game. 0.3.4 throttles the optics and vending machine hooks and adds a scanner load line to
@@ -32,8 +32,8 @@ yet.
 - Only a real Ping by you counts. Hovering the scanner over a network, the Intelligence perk's ping aura and pings by
   enemies never tag anything.
 - **Tag budget** (default 16). The game draws only about 16 tag markers at 4K (about 32 at 1440p and below); more
-  tags turn into "ghost tags" without an arrow. With the optional native plugin of the Breach Solver mod
-  (BreachSolverNative 0.2.5+, game 2.51) the game draws all 32 up to 5K, and the budget is 32 (see **Use the full
+  tags turn into "ghost tags" without an arrow. With the optional native plugin
+  [CPModCore](../cpmodcore/) (game 2.51) the game draws all 32 up to 5K, and the budget is 32 (see **Use the full
   marker pool**). The mod never tags beyond the budget; the tag count is checked again
   right before each tag. With **Replace oldest auto-tags** on (off by default), a new Ping removes the oldest
   auto-tags to make room. **Manual tags are never removed** by the budget.
@@ -95,7 +95,7 @@ yet.
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
 | TweakXL | 1.13.0 | **Optional.** Only for the Remote Breach on vending machines without a network ("Breach: standalone machines"). Needs RED4ext |
-| BreachSolverNative (RED4ext plugin of the Breach Solver mod) | 0.2.5 | **Optional.** Enlarges the game's tag marker atlas (32 markers up to 5K instead of 16 at 4K; game 2.51 only, off on other builds) and writes the debug log file. Needs RED4ext |
+| [CPModCore](../cpmodcore/) (this project's RED4ext plugin, a separate mod; was BreachSolverNative) | 0.3.0 | **Optional.** Enlarges the game's tag marker atlas (32 markers up to 5K instead of 16 at 4K; game 2.51 only, off on other builds) and writes the debug log file. Needs RED4ext |
 
 Codeware, Input Loader and Cyber Engine Tweaks are not needed (Codeware and Red File System are optional, for the
 debug log file only). Tagging needs the Kiroshi optics (any), as in
@@ -137,7 +137,7 @@ In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at 
 | Ping auto-tag | Skip inactive devices | on | Devices that are off or without power are not auto-tagged |
 | Ping auto-tag | Optics auto-tag | off | Also tag enemies revealed by optics; never pushes out older tags |
 | Limits | Tag budget | 16 | 4 to 32. Most tags in total, manual tags included. 16 is safe at 4K, 32 at 1440p and below |
-| Limits | Use the full marker pool | on | With the marker fix of BreachSolverNative 0.2.5+ active, the budget is 32 (safe up to 5K) and the slider is ignored. Off, or without the fix: the slider applies |
+| Limits | Use the full marker pool | on | With the marker fix of CPModCore active, the budget is 32 (safe up to 5K) and the slider is ignored. Off, or without the fix: the slider applies |
 | Limits | Replace oldest auto-tags | off | When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: only free slots are used |
 | Limits | Auto-tag distance (m) | 50 | 0 to 100 in steps of 5, 0 = no limit |
 | Limits | Auto-tag lifetime (min) | 2 | 0 to 10 in steps of 0.5, 0 = until gone |
@@ -270,13 +270,13 @@ Tagging:
   that happens (distance cleanup); with the distance cap at 0 this cleanup is off.
 - Turning a camera or turret off (also by a quickhack) counts as "defeat" for the death setting.
 - The marker limit itself (16 at 4K) is in the game engine and cannot be raised by script. The optional
-  BreachSolverNative plugin (0.2.5+) raises it to the pool's 32 slots up to 5K, on game 2.51 only. More than 32 tag
+  CPModCore plugin raises it to the pool's 32 slots up to 5K, on game 2.51 only. More than 32 tag
   markers are not possible (the game's pool has 32 slots).
 
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/better-hacking.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `better-hacking.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/BetterHacking/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/better-hacking.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `better-hacking.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/BetterHacking/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 - A bug report should include the debug log of one Ping (turn on Debug log first) and the game version. Per Ping
   the log has a few lines: the Ping source, the decision (`ping: N ping / M optics candidates, to tag ..., to untag
   ..., tags T of B`) and a summary (`ping: requests done: events ..., repeated ..., over the caps ..., tagged ...`).
@@ -295,7 +295,7 @@ Tagging:
   Hacking" (Nexus). This is an independent
   implementation from the game's scripts; no code or assets from those mods are included.
 - The tag marker limit (16 markers at 4K) and its cause, the Stealth marker atlas size, were documented by the author
-  of TagMarkerAtlasFix (MIT); the BreachSolverNative fix is an independent implementation for 2.51.
+  of TagMarkerAtlasFix (MIT); the CPModCore fix is an independent implementation for 2.51.
 - redscript by jac3km4, Mod Settings by jackhumbert.
 
 ## For developers

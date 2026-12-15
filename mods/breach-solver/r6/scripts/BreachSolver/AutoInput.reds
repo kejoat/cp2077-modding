@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Auto-solve: enters the planned route one cell at a time through the native
-// plugin BreachSolverNative (red4ext/plugins/BreachSolverNative). Script cannot
+// plugin CPModCore (red4ext/plugins/CPModCore, a separate mod). Script cannot
 // pick a cell itself (DESIGN.md 3.1, 3.4).
 //
-// The plugin's declarations (module BreachSolver.Native) are compiled only when
+// The plugin's declarations (module CPBreach) are compiled only when
 // the DLL is loaded, because the DLL adds its .reds file to the compilation.
-// Every use here is behind @if(ModuleExists("BreachSolver.Native")), so the mod
+// Every use here is behind @if(ModuleExists("CPBreach")), so the mod
 // compiles and runs without the DLL: the auto-solve settings are then not
 // shown and highlight mode is unaffected.
 //
@@ -31,42 +31,42 @@
 
 module BreachSolver
 
-@if(ModuleExists("BreachSolver.Native"))
-import BreachSolver.Native.*
+@if(ModuleExists("CPBreach"))
+import CPBreach.*
 
 // ---- native plugin access (compiles to stubs without the plugin) ----
 
-// -1: plugin not installed; 0: ready; 1..4: see BreachSolverNative.Status().
-@if(ModuleExists("BreachSolver.Native"))
+// -1: plugin not installed; 0: ready; 1..4: see CPBreachNative.Status().
+@if(ModuleExists("CPBreach"))
 public func BSNativeStatus() -> Int32 {
-  return BreachSolverNative.Status();
+  return CPBreachNative.Status();
 }
 
-@if(!ModuleExists("BreachSolver.Native"))
+@if(!ModuleExists("CPBreach"))
 public func BSNativeStatus() -> Int32 {
   return -1;
 }
 
-@if(ModuleExists("BreachSolver.Native"))
+@if(ModuleExists("CPBreach"))
 public func BSNativeStatusText() -> String {
-  return BreachSolverNative.StatusText() + " (plugin " + BreachSolverNative.Version() + ")";
+  return CPBreachNative.StatusText() + " (CPModCore " + CPBreachNative.Version() + ")";
 }
 
-@if(!ModuleExists("BreachSolver.Native"))
+@if(!ModuleExists("CPBreach"))
 public func BSNativeStatusText() -> String {
-  return "native plugin BreachSolverNative not installed";
+  return "native plugin CPModCore not installed";
 }
 
-@if(ModuleExists("BreachSolver.Native"))
+@if(ModuleExists("CPBreach"))
 public func BSNativeSelectCell(logic: wref<inkLogicController>, row: Int32, col: Int32) -> Bool {
   let strong: ref<inkLogicController> = logic;
   if !IsDefined(strong) {
     return false;
   }
-  return BreachSolverNative.SelectCell(strong, row, col);
+  return CPBreachNative.SelectCell(strong, row, col);
 }
 
-@if(!ModuleExists("BreachSolver.Native"))
+@if(!ModuleExists("CPBreach"))
 public func BSNativeSelectCell(logic: wref<inkLogicController>, row: Int32, col: Int32) -> Bool {
   return false;
 }
@@ -77,7 +77,7 @@ public func BSAutoSolveAvailable() -> Bool {
 
 // ---- settings (shown only with the plugin) ----
 
-@if(ModuleExists("BreachSolver.Native"))
+@if(ModuleExists("CPBreach"))
 public class AutoSettings {
   @runtimeProperty("ModSettings.mod", "Breach Solver")
   @runtimeProperty("ModSettings.category", "Auto-solve")
@@ -130,7 +130,7 @@ public class AutoSettings {
 }
 
 // Without the plugin: same fields, not registered (not shown), defaults only.
-@if(!ModuleExists("BreachSolver.Native"))
+@if(!ModuleExists("CPBreach"))
 public class AutoSettings {
   public let trigger: BSTrigger = BSTrigger.OnHotkey;
   public let bsAutoHotkey: EInputKey = EInputKey.IK_H;

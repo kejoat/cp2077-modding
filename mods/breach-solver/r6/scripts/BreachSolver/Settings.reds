@@ -4,7 +4,7 @@
 // Settings page (Mods > Breach Solver) through Mod Settings. Without Mod
 // Settings installed the defaults below apply. The auto-solve options live in
 // AutoSettings (AutoInput.reds), which is shown only when the native plugin
-// BreachSolverNative is installed.
+// CPModCore is installed.
 
 module BreachSolver
 

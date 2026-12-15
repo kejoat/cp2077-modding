@@ -46,7 +46,7 @@ Status: **0.2.3, unreleased.** Built and compile-checked against the game's 2.51
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.38 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
 | TweakXL | 1.13 (optional) | Only for the optional petting buff (`r6/tweaks/ApartmentCompanions/petting.yaml`). Without it the buff is skipped |
-| BreachSolverNative | 0.2.3 | **Optional.** The native plugin of this repository's [breach-solver](../breach-solver/) mod; only writes the debug log file |
+| [CPModCore](../cpmodcore/) | 0.3.0 | **Optional.** This project's native plugin (a separate mod); only writes the debug log file |
 
 Cyber Engine Tweaks and Codeware are not needed. Game version: built for 2.51 (with or without Phantom Liberty); not yet tested in the game.
 
@@ -154,7 +154,7 @@ In the main or pause menu: Mods > Apartment Companions.
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/apartment-companions.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `apartment-companions.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/ApartmentCompanions/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/apartment-companions.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `apartment-companions.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/ApartmentCompanions/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits
 

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.3.6 (unreleased)
+
+Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).
+
+- The optional native plugin is now the separate mod **CPModCore** (was BreachSolverNative, part of Breach Solver).
+  The module the mod uses (`CPTagMarkers`) is unchanged; settings descriptions and the debug log name CPModCore. The
+  debug log file moved with it to `red4ext/logs/CPModCore/better-hacking.log`.
+
 ## 0.3.5 (unreleased)
 
 Owner report (issue #52): a breached vending machine gives no jackpot any more. Compile-checked (redscript 0.5.32 and

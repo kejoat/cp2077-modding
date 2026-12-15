@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.3.14 (unreleased)
+
+Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).
+
+- The optional native plugin is now the separate mod **CPModCore** (was BreachSolverNative, part of Breach Solver).
+  The modules the mod uses (`CPRadio`, `CPRadioStations`) are unchanged; the settings description and the debug log
+  name CPModCore. The debug log file moved with it to `red4ext/logs/CPModCore/choombox.log`.
+
 ## 0.3.13 (unreleased)
 
 Issue #70. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**. Needs

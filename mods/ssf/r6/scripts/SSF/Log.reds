@@ -5,8 +5,8 @@ module SortSearchFilter
 
 // File logging, first available wins:
 // 1. CPModLog (module CPModLog, from the optional native plugin
-//    BreachSolverNative of the breach-solver mod): <game folder>/red4ext/logs/
-//    cp2077-modding/ssf.log, with a wall-clock timestamp; above about 1 MB
+//    CPModCore): <game folder>/red4ext/logs/
+//    CPModCore/ssf.log, with a wall-clock timestamp; above about 1 MB
 //    moved to ssf.old.log.
 // 2. RedFileSystem + Codeware: <game folder>/r6/storages/SSF/debug.log
 //    (above about 1 MB moved to debug.old.log on the next start).

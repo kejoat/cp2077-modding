@@ -3,7 +3,7 @@
 //
 // Track position, length and seek (0.3.0, issue #21). The game's scripts cannot
 // read or set a radio track's playback position; the optional native plugin
-// BreachSolverNative (breach-solver mod, 0.2.4 or later) adds the module
+// CPModCore (a separate mod) adds the module
 // CPRadio, which asks the sound engine (Wwise) directly. Without the plugin, or
 // when it reports CPRadio unavailable (other game version), every call here
 // answers "unknown" and the menu hides its track bar.
@@ -82,7 +82,7 @@ public abstract class CBXSeek {
   }
 
   public static func StatusText() -> String {
-    return "CPRadio not installed (needs BreachSolverNative 0.2.4 or later)";
+    return "CPRadio not installed (needs the CPModCore plugin)";
   }
 
   public static func WatchCatalog(catalog: ref<CBXCatalog>) -> Int32 {

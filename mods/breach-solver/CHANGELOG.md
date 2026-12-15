@@ -2,21 +2,18 @@
 
 # Changelog
 
-## Native plugin 0.2.7 (unreleased)
+## 0.2.12 (unreleased)
 
-New script module **CPRadioStations** (issue #70, for choombox "News and DJ talk on NEXT"). Built and address-checked,
-signatures checked offline against the 2.51 exe; not yet seen in the game.
+Issue #78. Compile-checked (redscript 0.5.32 and 1.0.5), not yet seen in the game.
 
-- **What:** `State(station)` (what a radio station is doing: song, song change, announcement starting or playing,
-  its own jingle), `Queued(station)` (a news or host-talk block waits for the end of the station's song) and
-  `PlayQueued(station)` (start that block now: the station stops its song, plays the block, then picks its next song).
-- **How:** one hook on the radio station's per-frame update, game 2.51 only (exe 3.0.88.65183): a 96-byte signature,
-  two layout checks inside it, and the release function found through its call there and checked byte for byte;
-  anything else turns the module off (`Status()` 1 or 2) and leaves the game alone. The release uses the game's own
-  function with the same arguments the update passes at a song end; the queue slot is cleared only when the station
-  accepted.
-- The declarations come in a new file next to the DLL, `CPRadioStations.reds`; use
-  `@if(ModuleExists("CPRadioStations"))`. CPRadio, CPModLog and CPTagMarkers are unchanged.
+- **The native plugin is a separate mod now: CPModCore** (`mods/cpmodcore/`, its own download). Breach Solver no
+  longer contains `red4ext/plugins/BreachSolverNative/`; for auto-solve install CPModCore 0.3.0 or newer and **delete
+  the old `red4ext/plugins/BreachSolverNative/` folder** (two copies would hook the same game functions).
+- The auto-solve module was renamed with it: `@if(ModuleExists("CPBreach"))`, class `CPBreachNative` (was
+  `BreachSolver.Native` / `BreachSolverNative`). An old BreachSolverNative plugin is no longer used by this version:
+  without CPModCore, Breach Solver falls back to highlight only, as before without the plugin.
+- The debug log file moved with CPModLog to `red4ext/logs/CPModCore/breach-solver.log`.
+- The plugin's version history (0.2.4 to 0.2.7 were listed here as "Native plugin") is in CPModCore's CHANGELOG.
 
 ## 0.2.11 (unreleased)
 
@@ -126,43 +123,6 @@ Scripts only; works with native plugin 0.2.3 or later (issue #2).
   complete. The pulses are one-shot ink animations (fade and slight grow in the highlight color) that remove
   themselves. Off: the 0.2.3 behaviour (no pulses, no sound, first pick after 20 ms).
 - **Step delay:** default 120 ms -> 300 ms, range 0-500 -> 0-1000 ms.
-
-## Native plugin 0.2.6 (unreleased)
-
-CPRadio answers for every copy of a song, not only the newest one (issue #55, for choombox #49). Built and
-address-checked; not yet seen in the game.
-
-- **Why:** a station's song has one Wwise instance per receiver tuned to the station (the player's radio, world
-  radios, elevators), and the game posts the same song event again within seconds. Up to 0.2.5 `Position`,
-  `Duration` and `Seek` used the newest instance that had not ended, which is not always the one the player hears,
-  or one that ever started.
-- **`Position`:** the newest live instance whose position can be read.
-- **`Duration`:** the longest length any instance of the event reported (now or earlier; `fDuration`, else
-  `fEstimatedDuration`), answered while an instance is live. Songs whose music clip loops its audio file never send a
-  length at all (choombox now ships a length table for them).
-- **`Seek`:** every live instance (they play the same song in step); true when at least one accepted. The log line
-  says how many.
-- **Stale instances:** one whose callbacks the game cancelled never gets `AK_EndOfEvent`; an instance without a
-  readable position for 5 s (and at least 5 s old) now counts as ended.
-
-## Native plugin 0.2.5 (unreleased)
-
-- **New module `CPTagMarkers`** (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`) for
-  better-hacking's tag budget (issue #13): at load the plugin enlarges the atlas of the HUD's Stealth tag marker pool
-  from 1024 to 2048 px, so all 32 slots fit up to 5K (vanilla: 16 at 4K, the 17th tag is a "ghost tag"). Two float
-  immediates in the loaded code, found by one 212-byte signature; game 2.51 (exe 3.0.88.65183) only, exactly one
-  match, slot count and tile size checked, otherwise off (fail closed). Never written to disk; put back at unload.
-- The game version helpers moved from `BreachInput.cpp` to `Pattern.cpp` (shared).
-- Main-menu self-test: see DESIGN.md "CPTagMarkers".
-
-## Native plugin 0.2.4 (unreleased)
-
-- **New module `CPRadio`** (class `CPRadioNative`: `Watch`, `Position`, `Duration`, `Seek`, `Status`, `StatusText`,
-  `Version`) for the choombox track bar (issue #21): playback position, length and seek of Wwise events through one
-  hook on the sound engine's `PostEvent`. Optional: if the Wwise addresses are missing from RED4ext's database (another
-  game version), only CPRadio reports "unavailable"; auto-solve and CPModLog are unaffected.
-- Build guard: `check-addresses.py` also checks the four Wwise addresses against their decorated function names.
-- Self-tested in the main menu of 2.51 (position, length, seek forward and back). See DESIGN.md.
 
 ## 0.2.3 (unreleased)
 

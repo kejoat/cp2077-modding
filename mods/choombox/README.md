@@ -9,7 +9,7 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.13, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.14, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
@@ -57,7 +57,7 @@ tracks, the song-length table and the 0.3.13 news and DJ talk on NEXT.
   of the station's jingles about every N songs before the next song; jingles the station plays on its own count too.
   News and DJ talk play where the game puts them, at the end of a song that ran to its end; see the next point for
   NEXT.
-- **News and DJ talk on NEXT** (0.3.13, needs the native plugin 0.2.7): the game queues a news or DJ talk block on a
+- **News and DJ talk on NEXT** (0.3.13, needs the native plugin CPModCore): the game queues a news or DJ talk block on a
   station and plays it only when a song ends by itself, so a listener who skips never hears one. With **News and DJ
   talk on NEXT** on (default), NEXT plays a waiting block first: the song stops, the block plays, then the station
   picks its next song (never the song that was cut). The menu's status line says when a block is waiting ("News or
@@ -81,7 +81,7 @@ tracks, the song-length table and the 0.3.13 news and DJ talk on NEXT.
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
-| BreachSolverNative | 0.2.4 (0.2.7 recommended) | **Optional.** The native plugin of this project's breach-solver mod (`red4ext/plugins/BreachSolverNative/`). Adds the track bar (position, length, seek), exact jingle detection for the status line, and the log file. 0.2.6 finds the position of the copy of a song the player hears and seeks all copies. 0.2.7 (game 2.51 only) adds news and DJ talk on NEXT. Without it the track bar is hidden and NEXT always skips |
+| [CPModCore](../cpmodcore/) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek), exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51 only), and the log file. Without it the track bar is hidden and NEXT always skips |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
@@ -122,7 +122,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
 | Between songs | Jingle every N songs | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
-| Between songs | News and DJ talk on NEXT | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs BreachSolverNative 0.2.7 (0.3.13) |
+| Between songs | News and DJ talk on NEXT | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs CPModCore (0.3.13) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Swap tap and double tap | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
@@ -188,7 +188,7 @@ confirmation in the settings menu.
   already queued instead.
 - **News and DJ talk on NEXT (0.3.13) is untested in the game.** It works only when the game has queued a block on
   the station (about every 10 to 12 minutes per host while a station with that host plays); otherwise NEXT skips as
-  before. It needs the native plugin 0.2.7, whose station hook runs on game 2.51 only (exe 3.0.88.65183) and turns
+  before. It needs the native plugin CPModCore, whose station hook runs on game 2.51 only (exe 3.0.88.65183) and turns
   itself off on any other build.
 - **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
   default) before it acts. While the Choombox menu is open the key may not reach the game (the menu has its own
@@ -203,7 +203,7 @@ confirmation in the settings menu.
 - **News and DJ talk up to 0.3.6 muted nothing** (the radio quest data was never picked up). 0.3.7 also asks the
   game's resource cache for it and logs where it came from (`segments: radio questphase captured (...)`).
 - **Track bar only with the native plugin.** The game's scripts cannot read or set a song's position; the optional
-  plugin BreachSolverNative 0.2.4+ asks the sound engine (Wwise) directly. Without it, or on a game version its
+  plugin CPModCore asks the sound engine (Wwise) directly. Without it, or on a game version its
   addresses do not cover, the bar is hidden. The bar knows a song only if it started after the mod registered the
   radio tracks (a few seconds after loading a save): a song already playing at load shows "0:00" with the knob at the start (not usable) until the
   next song. Seeking only moves the sound; the station keeps its own clock [inferred from the 0.3.0 test log: after a seek
@@ -226,7 +226,7 @@ confirmation in the settings menu.
 - The radio key does nothing new: check Mods > Choombox > Radio key gestures and Enabled; the gestures start once
   the radio data is loaded (a few seconds after loading a save). The debug log writes every press (`radio key
   pressed ...`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the native plugin of the Breach Solver mod (BreachSolverNative, optional) installed, the mod appends one line per event to `<game folder>/red4ext/logs/cp2077-modding/choombox.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `choombox.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Choombox/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/choombox.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `choombox.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/Choombox/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Credits
 

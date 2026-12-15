@@ -94,7 +94,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "News and DJ talk on NEXT")
-  @runtimeProperty("ModSettings.description", "The game plays news and DJ talk only when a song ends by itself, so skipping never reaches them. On: when a block is waiting for the end of the song, NEXT plays it first (the song stops, the block plays, then the station picks its next song). Needs the BreachSolverNative plugin 0.2.7 or later (breach-solver mod); without it NEXT always skips.")
+  @runtimeProperty("ModSettings.description", "The game plays news and DJ talk only when a song ends by itself, so skipping never reaches them. On: when a block is waiting for the end of the song, NEXT plays it first (the song stops, the block plays, then the station picks its next song). Needs the optional CPModCore plugin; without it NEXT always skips.")
   public let talkOnNext: Bool = true;
 
   // ---------------------------------------------------------------- Radio key (0.3.6)

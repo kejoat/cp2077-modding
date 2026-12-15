@@ -303,8 +303,8 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with
   `redscript`).
 - No Ctrl+F: check that Input Loader is installed (`red4ext/logs/input_loader.log`).
-- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin of this project's
-  breach-solver mod (CPModLog) the log goes to `<game folder>/red4ext/logs/cp2077-modding/ssf.log`. Otherwise, with
+- **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin
+  [CPModCore](../cpmodcore/) (CPModLog) the log goes to `<game folder>/red4ext/logs/CPModCore/ssf.log`. Otherwise, with
   the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware installed, the mod appends one line per event to `<game folder>/r6/storages/SSF/debug.log` (each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `debug.old.log` on the next start). Each line starts with `[t=seconds]`, the engine time since the game started. Without Red File System the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Attach the file to bug reports.
 
 ## Credits

@@ -4,8 +4,8 @@
 module BreachSolver
 
 // File logging, first available wins:
-// 1. CPModLog (module CPModLog, from the native plugin BreachSolverNative):
-//    <game folder>/red4ext/logs/cp2077-modding/breach-solver.log, with a
+// 1. CPModLog (module CPModLog, from the native plugin CPModCore):
+//    <game folder>/red4ext/logs/CPModCore/breach-solver.log, with a
 //    wall-clock timestamp; above about 1 MB moved to breach-solver.old.log.
 // 2. RedFileSystem + Codeware: <game folder>/r6/storages/BreachSolver/debug.log
 //    (above about 1 MB moved to debug.old.log on the next start).

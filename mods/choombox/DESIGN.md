@@ -381,7 +381,7 @@ and the update drops it when the blip ends.
 3. *Fallback (estimate from timers, let the song play out):* not needed with the plugin. Without it NEXT stays a plain
    skip; the setting's description says the plugin is needed.
 
-**Design.** Native (BreachSolverNative 0.2.7, module `CPRadioStations`, breach-solver DESIGN.md): a hook on the
+**Design.** Native (BreachSolverNative 0.2.7, now CPModCore; module `CPRadioStations`, CPModCore DESIGN.md): a hook on the
 station update (exact game build, signature plus three layout checks, else off) copies each station's state and "queued
 and player alive" into a table after every update, and performs a release that a script asked for before the next
 update (state 0, nothing pending, player alive; the slot is cleared only when the station accepted). Script API:
@@ -812,7 +812,7 @@ offset, false, playingID)` when the instance has a start offset (tuning into a s
 game also has its own "play position" helper on top of `GetSourcePlayPositions`. So seeking a playing song by playing
 ID is something the game does itself.
 
-**Plugin.** Module `CPRadio` in BreachSolverNative 0.2.4 (`mods/breach-solver/native/src/Radio.cpp`): one hook on
+**Plugin.** Module `CPRadio` in BreachSolverNative 0.2.4, now CPModCore (`mods/cpmodcore/native/src/Radio.cpp`): one hook on
 `PostEvent(ID)`. For events a script registered with `Watch(eventName)` it adds `AK_EnableGetSourcePlayPosition` (and
 `AK_Duration | AK_EndOfEvent` with a forwarding callback wrapper that drops the added types, so the game's callback
 sees exactly what it asked for) and records playing ID and game object. `Position` = `GetSourcePlayPosition`,

@@ -12,7 +12,7 @@
 // A song request (NEXT) stops the song and starts the next one without passing
 // that point, so a listener who skips never hears the block.
 //
-// The optional native plugin (BreachSolverNative 0.2.7, module
+// The optional native plugin (CPModCore, module
 // CPRadioStations) reads each station's state and queue and can release the
 // queued block on request: the station then stops its song, plays the block
 // and picks its next song itself. Without the plugin nothing here is known and
@@ -137,7 +137,7 @@ public abstract class CBXStations {
   }
 
   public static func StatusText() -> String {
-    return "CPRadioStations not installed (needs BreachSolverNative 0.2.7 or later)";
+    return "CPRadioStations not installed (needs the CPModCore plugin)";
   }
 
   public static func State(station: CName) -> Int32 {

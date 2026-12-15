@@ -12,7 +12,7 @@ public class CPDiagSettings {
   @runtimeProperty("ModSettings.category", "Input trace")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Input trace")
-  @runtimeProperty("ModSettings.description", "Writes movement input, menu and popup states, locomotion states, status effects on V, time dilation, stamina thresholds and Mod Settings broadcasts to red4ext/logs/cp2077-modding/diagnostics.log. Only while you are in the game world. Off: nothing is registered.")
+  @runtimeProperty("ModSettings.description", "Writes movement input, menu and popup states, locomotion states, status effects on V, time dilation, stamina thresholds and Mod Settings broadcasts to red4ext/logs/CPModCore/diagnostics.log (needs the CPModCore plugin). Only while you are in the game world. Off: nothing is registered.")
   public let inputTrace: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Diagnostics")

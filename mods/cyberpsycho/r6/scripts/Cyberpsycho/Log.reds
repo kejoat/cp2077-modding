@@ -8,8 +8,8 @@ module Cyberpsycho
 
 // File logging, first available wins:
 // 1. CPModLog (module CPModLog, from the optional native plugin
-//    BreachSolverNative of the breach-solver mod): <game folder>/red4ext/logs/
-//    cp2077-modding/cyberpsycho.log, with a wall-clock timestamp; above about 1 MB
+//    CPModCore): <game folder>/red4ext/logs/
+//    CPModCore/cyberpsycho.log, with a wall-clock timestamp; above about 1 MB
 //    moved to cyberpsycho.old.log.
 // 2. RedFileSystem + Codeware: <game folder>/r6/storages/Cyberpsycho/debug.log
 //    (above about 1 MB moved to debug.old.log on the next start).

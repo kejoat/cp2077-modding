@@ -6,6 +6,11 @@ Status: v1 (highlight) implemented and tested in the game; v0.2.0 (auto-solve, a
 in the game. See "Implementation notes" at the end for where the code deviates from this design. Research date: 2026-12. Items marked **[unverified]** must be checked in the game or in
 the script dump before they are built on.
 
+**Native plugin (issue #78, 2026-12-16).** The auto-solve backend is no longer part of this mod: the RED4ext plugin
+`BreachSolverNative` became the separate mod **CPModCore** (`mods/cpmodcore/`, its own DESIGN.md), and its script
+module `BreachSolver.Native` / class `BreachSolverNative` became `CPBreach` / `CPBreachNative`. The implementation
+notes below keep the names they had when they were written.
+
 ## 1. Goal, scope, modes, settings
 
 Solve the Breach Protocol minigame inside the game. The mod reads the grid, the daemon sequences and the buffer size
@@ -262,10 +267,10 @@ mods/breach-solver/
     Hooks.reds         @wrapMethod/@addMethod on HackingMinigameGameController
     Solver.reds        pure solver (arrays in, path out), sliced
     Overlay.reds       highlight widgets
-    AutoInput.reds     sequencer; native calls behind @if(ModuleExists("BreachSolver.Native"))
+    AutoInput.reds     sequencer; native calls behind @if(ModuleExists("CPBreach"))
     Log.reds           debug logging, gated by the setting
   r6/input/BreachSolver.xml      Input Loader action for the hotkey
-  native/                        phase 2: RED4ext plugin source (CMake, RED4ext.SDK); build output not committed
+  (the RED4ext plugin source moved to mods/cpmodcore/ in issue #78: CPModCore, a separate mod)
   tests/                         Python reference + fixtures (section 7)
 ```
 
@@ -280,10 +285,10 @@ clashes before release.
 | Codeware | 1.21.6 | Reflection for the grid reference, widget helpers |
 | Mod Settings | 0.2.38 ("for 2.50") | Settings page. Also needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | Only for the AutoSolve hotkey |
-| BreachSolverNative (own) | phase 2 | AutoSolve. Pinned to the game build |
+| CPModCore (own, separate mod since issue #78; was BreachSolverNative) | 0.3.0 | AutoSolve. Pinned to the game build |
 
 README: requirements, "tested on game X.Y", install (extract into the game folder or Vortex "install from file"),
-uninstall (delete `r6/scripts/BreachSolver`, `r6/input/BreachSolver.xml`, `red4ext/plugins/BreachSolverNative`),
+uninstall (delete `r6/scripts/BreachSolver`, `r6/input/BreachSolver.xml`; CPModCore has its own uninstall steps),
 settings under Mods > Breach Solver. State that AutoSolve needs the native plugin and stops after game patches until
 it is updated, and that other auto-solvers and overlays (Daemon, PreemChoomer, Hack Helper) should be disabled.
 
@@ -430,46 +435,9 @@ cases when Debug log is on.
 
 ## Implementation notes (v0.2.0, 2026-12-12)
 
-### Auto-solve backend: which mechanism, and why not RTTI
+### Auto-solve backend
 
-Clean-room (owner decision): the plugin was written from the game's 2.51 executable itself, the RED4ext.SDK headers and
-the decompiled 2.51 scripts. M1 Arc and Daemon's native parts were not read.
-
-- **No RTTI route exists.** `gameuiHackingMinigameLogicController` has no RTTI functions (only properties; checked in
-  the SDK's generated header and in the exe's RTTI name strings). `HackingMinigameGameController`'s RTTI natives are
-  getters plus the tutorial whitelist and timer pause. No RTTI function dispatches a pointer event to a widget:
-  `inkWidget.CallCustomCallback` passes no event, and the grid's click handler reads the event's action (`click` or
-  `tap`) and target widget. So the pick needs internal (non-RTTI) functions: the fallback the brief allowed, with an
-  exact build gate that fails closed.
-- **How the click path was found** (static analysis of `Cyberpunk2077.exe` 3.0.88.65183 with `dumpbin /disasm` and
-  small Python helpers over `.pdata` and the string table; nothing was run): the CName hashes (FNV-1a 64) of
-  `ui_hacking_press` / `ui_hacking_press_fail` lead to the grid's pointer handler. It (a) compares the event action with
-  `click`/`tap`, (b) maps the target cell widget to its index in the uniform grid (`Vector2(X = index / n, Y = index %
-  n)`, which confirms X = row, Y = column), then calls (c) **Validate**(logic, &pos), (d) the press sound,
-  (e) **Select**(logic, &pos), (f) **Hover**(logic, -1). Validate checks: game controller alive (weak handle at logic
-  +0x438), tutorial whitelist (game controller +0x200/+0x208), the cell on the active line (logic +0x469 axis flag,
-  +0x46C line index), cell still active (`GridCell.isActive`, +0x18). Select calls the game controller's pick
-  processing (grid cell, buffer, daemon matching, script `OnPositionSelected`, state change), then updates the grid UI,
-  flips the axis, calls script `OnGridCellPressed` and moves the line highlight. Select has exactly one caller (this
-  handler); Validate and Hover are also used by the hover handlers.
-- **What the plugin calls:** Validate, then Select, then Hover(-1), i.e. the click handler minus the sound and minus the
-  event decoding. Before that it checks: plugin status Ready, the object `IsA gameuiHackingMinigameLogicController`
-  (RTTI), the weak handle at +0x438 locks to an object that `IsA gameuiHackingMinigameGameController`, the grid size at
-  game controller +0x1C4 is 1..16 and row/column are inside it.
-- **Gate, fail closed:** (1) the exe's file version must be exactly 3.0.88.65183 (2.51); (2) each of the three
-  functions is found by a byte signature (293, 561 and 64 bytes; call/jump/RIP-relative displacements wildcarded) that
-  must match exactly once in `.text`; the signatures contain every field offset used (0x438/0x440, 0x469, 0x46C, 0x1C4)
-  and the CName hash of `OnGridCellPressed`; (3) RTTI class sizes must cover those offsets. Any failure: status 1-4,
-  `SelectCell` returns false without calling anything, the settings still show but auto-solve stops with "native
-  plugin not ready", and highlight keeps working. After a patch: re-run the analysis above (the CName-hash anchors
-  survive), update `native/src/Signatures.hpp` and the version, rebuild. Signatures were verified offline: each matches
-  exactly once in the 2.51 exe (scratch harness mapping the exe as an image).
-- **Plugin shape:** `BreachSolverNative.dll`, runtime-independent in RED4ext (`RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT`,
-  so it loads on every game version and gates itself). It registers two abstract native classes with static functions:
-  `BreachSolver.Native.BreachSolverNative` (`Status`, `StatusText`, `Version`, `SelectCell(logic, row, col)`) and
-  `CPModLog.CPLog` (`Write`, `Version`), and adds `BreachSolverNative.reds` and `CPModLog.reds` (next to the DLL) to the
-  script compilation through RED4ext's `scripts->Add`. redscript binds natives by their plain names (checked in the
-  compiled bundle: `SelectCell`, `Write`, `StatusText` are stored unmangled; classes as `Module.Class`).
+Which mechanism, and why not RTTI: Moved to [CPModCore's DESIGN.md](../cpmodcore/DESIGN.md) (issue #78). The plugin was `BreachSolverNative` then; since 0.3.0 it is the separate mod CPModCore, module `CPBreach`.
 
 ### Script side
 
@@ -524,152 +492,9 @@ the decompiled 2.51 scripts. M1 Arc and Daemon's native parts were not read.
 5. `red4ext/logs/cp2077-modding/breach-solver.log` is written.
 6. Without the plugin: no Auto-solve settings, highlight unchanged.
 
-## Implementation notes (v0.2.1, 2026-12-12)
+## Implementation notes (plugin 0.2.1 and 0.2.3)
 
-### The startup failure (issue #2)
-
-On 2.51 with the RED4ext CI build `f4e4ea7`, the game showed "BreachSolverNative: Address Resolver - Failed to find the
-address for the hash (2920426135)" and exited. RED4ext.SDK resolves game functions lazily: `UniversalRelocFunc<T>
-f(hash)` asks RED4ext (`RED4ext_ResolveAddress`), which looks the 32-bit hash up in
-`bin/x64/cyberpunk2077_addresses.json`; if the hash is missing, the SDK itself shows that dialog and calls
-`TerminateProcess`, at the first call of the code path (here: the first `CClassStaticFunction::Create` in the
-post-register callback).
-
-- 2920426135 is `Detail::AddressHashes::CClassStaticFunction_ctor` (SDK 1.1.0, commit `73092ea`, the newest on
-  2026-12-12; no SDK commit has 2.51-matching hashes, so pinning another commit does not help).
-- 2.51 has no separate static-function class. The exe has exactly four RTTI function vtables (scripted member,
-  global native, native member, and one rare type with an embedded invoker); the native-member constructor
-  (`rtti::NativeMemberFunction`, SDK `CClassFunction_ctor`, present in the database) is inlined about 13,500 times,
-  for member and static natives alike. Codeware 1.22, ArchiveXL 1.29, TweakXL 1.13 and Mod Settings 0.2.38 (all
-  2.51 builds) do not contain the static constructor hash. So a static native is a `CClassFunction` with
-  `flags.isStatic`. **Wrong conclusion, corrected in 0.2.3:** such a function links but is never called (see
-  "Implementation notes (v0.2.3)").
-- The SDK is out of step with the 2.51 database in 25 of its 131 hashes. Our old DLL contained seven of them plus one
-  wrong one: CClass `sub_80`/`sub_88` (the ClassType vtable slots 0x80/0x88 now have other hashes), `Handle_DecWeakRef`
-  (handle destructor), `ISerializable_Unregister` (destructor of our C++ script-object types),
-  `Memory_Vault_Free` and `Memory_PoolStorage_OOM` (in every SDK allocator vtable), and `CClass_Unserialize`, which
-  the database maps into `.rdata`, not code. Found with `native/check-addresses.py --report-only` and by reading the
-  ClassType vtable in the exe (slots 0x68, 0x90-0xD0 equal the SDK hashes' targets; 0x80/0x88 do not).
-
-### What RED4ext treats as fatal, and how the plugin avoids it
-
-| Fatal path | Where | Avoided by |
-| --- | --- | --- |
-| SDK hash missing from the address DB: "Address Resolver" dialog + `TerminateProcess` | SDK code compiled into the plugin, lazily at first use | Own resolver (below); preflight at load; build-time check |
-| RED4ext.dll or `RED4ext_ResolveAddress` not found: same dialog | SDK | Our resolver never shows it; the preflight fails soft instead |
-| Script validation error, e.g. a `.reds` declaration whose native is not registered: RED4ext dialog + exit | loader hook `ScriptValidator_Validate` | `.reds` added only after the preflight passed; every declared native then registered unconditionally |
-| Missing or broken `cyberpunk2077_addresses.json` | loader at startup (not plugin-specific) | n/a |
-
-Not fatal: `Main` returning false (RED4ext unloads the plugin and logs it), `Supports`/`Query` mismatches (plugin
-skipped).
-
-### Resolver and load sequence
-
-- `src/AddressResolver.hpp` is force-included (`/FI`) into every translation unit and specializes the SDK's
-  `Detail::AddressResolverOverride<uint32_t>`. With it, `UniversalRelocBase::Resolve` calls our function and the SDK's
-  dialog-and-terminate branch is not even compiled. Our resolver (`src/Addresses.cpp`) serves three lists in
-  `src/Addresses.hpp`:
-  - LOADER (15 hashes): asked from RED4ext.
-  - VTABLE (11 CClass virtual forwarders): read from the vtable of the game's own `IScriptable` class object (captured
-    in the register callbacks; only accepted if it lies in the game image, the target in `.text`). Correct on any
-    version where the SDK's CClass slot layout holds; fixes `sub_80`/`sub_88`/`Unserialize`. In the 2.51 exe all 8,185
-    class vtables share these slots (one class differs at 0xC0), and the eight slots whose SDK hash is in the database
-    point exactly there; the post-register log line "vtable routes agree with the address DB: 8/8" re-checks this at
-    run time. Before capture: RED4ext's entry if it points into `.text`, else a stub returning 0/false.
-  - STUB (2): `Memory_Vault_Free` leaks the block, `Memory_PoolStorage_OOM` returns an empty result (the SDK callers
-    then return nullptr, handled). Both are only reachable through SDK allocator vtables (our class containers,
-    function and property allocation), which normally only allocate.
-  - Anything else: logged as "not on the checked list", then asked from RED4ext; only if that fails too does the
-    plugin show its own error and exit (unreachable when the build check passed).
-- `Main(Load)`: `Preflight()` resolves all LOADER hashes through `RED4ext_ResolveAddress` (returns 0, no dialog) and
-  checks the section (functions in `.text`). On any problem: log (RED4ext log and
-  `red4ext/logs/cp2077-modding/BreachSolverNative.log`), return false; nothing registered, no `.reds` added, so
-  `BreachSolver.Native` and `CPModLog` do not exist and all scripts compile their fallbacks. Only then: register
-  callbacks, add both `.reds`.
-- Classes: `AbstractNativeClass` (a `CClass` with no-op construct/destruct hooks) instead of `TTypedClass<T>`, built
-  by placement new inside the register callback (not by a global constructor at DLL load). No C++ `IScriptable` type
-  exists any more, so none of its/`ISerializable`'s forwarders are compiled.
-- Static natives (superseded in 0.2.3): `CClassFunction::Create` with `{isNative, isStatic}`. The post-register
-  callback samples the native
-  static functions of a few game classes; if they used a vtable other than the member one with the same layout
-  (parent 0xF0, index 0xF8), ours would get it too. Expected on 2.51 and logged: "native static functions use the
-  member-function vtable".
-- No `RED4ext::Handle` objects: `SelectCell`'s `logic` parameter is read into a raw (instance, ref count) pair and the
-  extra reference is dropped with a compare-exchange only while another one exists (the script caller passes a
-  variable, so it always does; otherwise the object is kept alive and a warning logged). The game controller's weak
-  handle is peeked (strong count > 0) instead of locked; Validate/Select lock it themselves.
-- Auto-solve needs no address beyond the LOADER set; its own resolutions (exact build, RTTI classes, three code
-  signatures) still fail closed to status 1-3 while CPModLog keeps working. `CPLog.Write` is plain Win32 file I/O; its
-  registration as a script native needs the RTTI basics (LOADER set) like every native.
-
-### Build-time address check
-
-`native/check-addresses.py` (stdlib Python, run by `build.ps1` after linking): parses the SDK's `AddressHashes.hpp`
-(name -> hash) and its `UniversalReloc{Func,Ptr,Vtbl}` uses (kind), searches the DLL's `.text` for each hash as a
-4-byte immediate (how MSVC passes the constant to the resolver), reads the game's address database (hash -> segment)
-and fails when the code references a hash that is not on one of the three lists, when a LOADER hash is missing from
-the database, or when a function hash points outside segment 1. `build.ps1` deletes the DLL on failure. 0.2.1 result:
-28 SDK hashes referenced; 15 LOADER hashes, all present; 11 VTABLE routes (2 missing, 1 wrong in the DB); 2 STUB
-routes (both missing in the DB). `--report-only --dll <x.dll>` vets any SDK-built plugin.
-
-### To verify in game (0.2.1)
-
-1. The game starts with the plugin; RED4ext log and `red4ext/logs/cp2077-modding/BreachSolverNative.log` show
-   "loaded (address preflight passed)", "vtable routes agree with the address DB: 8/8 ..." and "native static
-   functions use the member-function vtable".
-2. `CPLog.Write` works (other mods' log files appear) and auto-solve status is "ready (game 3.0.88.65183)".
-3. Then the v0.2.0 list above.
-
-## Implementation notes (v0.2.3, 2026-12-13)
-
-### Script calls never reached the plugin (issues #2, #18)
-
-0.2.1/0.2.2 loaded on 2.51, the scripts compiled, the compiled bundle contained the calls
-(`CPModLog.CPLog.Write(...)`), yet no native was ever entered: no CPModLog file appeared, and a trace in `Log_Write`
-never fired. Filing the functions under `CClass::staticFuncs` changed nothing (the SDK's `RegisterFunction` already
-does that for static-flagged functions).
-
-**How 2.51 runs a native static function.** Script compilation and linking only need a function with the right name
-in the class's `staticFuncs`, so a wrong object type is not reported anywhere. At call time the VM does not go
-through the function object's vtable: it takes the function's `regIndex` and calls the handler stored in the global
-native handler table, which follows the 255 opcode handlers (`OpcodeHandlers[255 + n]`, with a counter of
-registered handlers next to it). The game's own static natives are `rtti::Function` objects with the static-function
-vtable, flags native + static, their class as parent and a `regIndex` into that table: the plugin's post-register log
-samples 111 static natives of four game classes, and all 111 are on that vtable with an index in the table (which
-holds 15,393 handlers on 2.51).
-
-**Root cause.** `CClassFunction::Create` runs the game's `rtti::NativeMemberFunction` constructor, which files the
-handler for member calls. With `flags.isStatic` set by hand, the object's `regIndex` did not point to our handler in
-the table the VM uses for static calls, so the calls never arrived. The 0.2.1 sampling that found "static natives use
-the member-function vtable" did not test this (it compared vtables, not handler slots).
-
-**Fix (the recipe Codeware 1.22 and Mod Settings 0.2.38 use on 2.51).** `CreateStaticNative` in `src/Main.cpp`:
-
-1. allocate the function with the SDK's RTTI function allocator (size 0x100);
-2. call the base constructor `rtti::Function::Function(this, fullName, shortName, flags)` with `{isNative, isStatic}`;
-3. set the static-function vtable, `parent` = our class, and `regIndex` = a new slot: write the handler to
-   `OpcodeHandlers[255 + count]`, then increment the counter (refused if the slot is not empty or the counter is
-   implausible: then the old path is used, which links but is not called, so scripts still compile);
-4. set the return type and parameters, and register it with `CClass::RegisterFunction` (into `staticFuncs`).
-
-Learned from the MIT sources of jackhumbert's RED4ext.SDK fork (`CClassStaticFunction::Create` there) and confirmed in
-the shipped binaries: Codeware.dll and mod_settings.dll contain the hashes of the base constructor, the static vtable
-and the handler counter, and neither contains 2920426135. No code was copied.
-
-**Addresses.** RED4ext.SDK 1.1.0 has no constants for these three, so `src/Addresses.hpp` got a fourth list, OWN
-(name, hash value, kind): `RttiFunction_ctor` 3595897725 (Func), `NativeStaticFunction_vtbl` 3646229589 (Vtbl, must
-be in `.rdata`), `NativeHandlerCount` 4107604748 (Ptr, not in `.text`). The load-time preflight checks them like the
-LOADER hashes (fail-soft unload if one is missing), and `check-addresses.py` checks them against the database
-("OWN hashes: 3/3 present in the right section"). The handler table itself is the SDK's `OpcodeHandlers` (LOADER).
-
-**Health line.** The first native that a script actually reaches logs `script calls OK (first: <name>)` once in
-`BreachSolverNative.log`. If scripts use CPModLog or auto-solve and this line is missing, calls are lost again.
-
-**Verified in game (2.51, RED4ext `f4e4ea7`, main-menu self-test).** `CPLog.Write` wrote
-`CPLog.Version=0.2.3 Native.Version=0.2.3 Status=0 StatusText=ready (game 3.0.88.65183) SelectCell(null)=false`;
-`SelectCell` was entered and refused the null controller ("object is not a gameuiHackingMinigameLogicController"),
-so the auto-solve native is reachable the same way. The other mods' CPModLog files appeared in the same run. A real
-breach with auto-solve is still to be tested.
+The plugin's startup failure (0.2.1), the address resolver and the build-time address check, and how static natives reach the game's handler table (0.2.3): Moved to [CPModCore's DESIGN.md](../cpmodcore/DESIGN.md) (issue #78).
 
 ## Implementation notes (v0.2.6, 2026-12-13): hint and auto-solve effects (issue #2)
 
@@ -954,122 +779,6 @@ ran), although `breach-solver-ui.archive` was in `archive/pc/mod`. Checked offli
 3. Without the archive: classic frames with clean corners (no "+"), accents visible.
 4. Auto-solve: the last cell pulses and dings, then the result screen appears; rewards as usual.
 
-## Implementation notes (plugin 0.2.4, 2026-12-13): CPRadio (choombox, issue #21)
+## Implementation notes of the plugin modules CPRadio, CPTagMarkers, CPRadioStations
 
-The plugin hosts a third script module, `CPRadio` (class `CPRadioNative`, `src/Radio.cpp`,
-`red4ext/plugins/BreachSolverNative/CPRadio.reds`): playback position, length and seek for Wwise events, used by the
-choombox mod's track bar. It lives in this plugin, not in a new DLL, because the plugin already has what any native
-for 2.51 needs: the static-native recipe that works on 2.51, the address resolver, the build-time address guard and
-the CPModLog file log. A second DLL would duplicate all of it (and the SDK's address pitfalls).
-
-**Addresses.** RED4ext's database stores the SHA-256 of each function's MSVC decorated name as `secondary hash`.
-The four Wwise functions (`AK::SoundEngine::PostEvent` by ID, `SeekOnEvent` (ms, by ID), `GetSourcePlayPosition`,
-`GetIDFromString`) are listed in `Addresses.hpp` as RADIO hashes together with their decorated names;
-`check-addresses.py` fails the build unless each hash exists, lies in `.text` and its secondary hash equals SHA-256 of
-that name (a negative test with one wrong parameter type failed as intended). At runtime RADIO hashes are optional:
-`PreflightRadio` runs after the main preflight; a missing one only sets CPRadio's status to 1 (unavailable), the
-natives are still registered (their `.reds` is always added) and return -1 / false.
-
-**Mechanism.** One RED4ext hook (`sdk->hooking->Attach`) on `PostEvent(ID)`. Events registered with `Watch(name)` (a
-lock-free 1024-slot set; the name is hashed with the game's `GetIDFromString`, cross-checked once against FNV-1 of
-the lower-case name) get `AK_EnableGetSourcePlayPosition` and `AK_Duration | AK_EndOfEvent`. The game's callback is
-replaced by one of eight forwarding wrappers (one per game callback and added-bit set) that records length and end and
-passes every callback type the game asked for to the game's function with the game's cookie; added types are not
-forwarded. With no game callback our own records only. Up to 64 live instances (playing ID, game object, length,
-ended) under an SRW lock. `Position` = `GetSourcePlayPosition(playingID)`, `Duration` = `fDuration`, `Seek` =
-`SeekOnEvent(event, gameObject, ms, false, playingID)`. Unwatched events cost one set lookup. The DLL pins itself
-(`GET_MODULE_HANDLE_EX_FLAG_PIN`) so a late Wwise callback never reaches unmapped code; the hook is detached at
-unload.
-
-**Self-test (main menu, 2.51, 2026-12-13):** watch `mus_radio_01_att_rock_heaven_ho`, `AudioSystem.Play`: position
-5.9 s, length 184.0 s after 6 s; `Seek(90 s)` = AKRESULT 1, position 92.9 s 3 s later; `Seek(10 s)` = 1, 11.9 s 2 s
-later; after `Stop` -1. Log: "watched event 4273305686 started: playing id 19, flags 25 -> 1048601, game callback
-wrapped". The game ran and shut down normally.
-
-**0.2.6 (issue #55): all copies of an event.** A station's song plays once per receiver tuned to the station
-(Radioport / car radio, world radios and elevators select a station through a Wwise switch on their own emitter), and
-the game re-posts the same song event within seconds; some copies never start or have their callbacks cancelled.
-`LiveInstances` copies every live instance of the event, newest first, out of the lock; `Position` returns the first
-readable `GetSourcePlayPosition`; `Duration` returns the longest length any instance of the event ever reported, kept
-per watched event next to the watch set (`gWatchLength`, same slot), but only while an instance is live (choombox's
-"is this jingle playing" test relies on that); the `AK_Duration` handler takes `fEstimatedDuration` when `fDuration`
-is 0. `Seek` calls `SeekOnEvent` for every live instance. An instance older than 5 s with no readable position in the
-last 5 s is marked ended. Radio songs are music segments; 26 of them (clip longer than its audio file, which Wwise
-loops) never send `AK_Duration` at all, so choombox falls back to the game's event metadata for lengths.
-
-## Implementation notes (plugin 0.2.5, 2026-12-13): CPTagMarkers (better-hacking, issue #13)
-
-**Where the limit lives (2.51).** Not in scripts or TweakDB: no script constant or TweakDB flat limits the number of
-tags (`FocusModeTaggingSystem` keeps an unbounded list). The HUD draws each tag marker into a slot of a native widget
-pool. One HUD function (RVA `0x2FF2DC0` in exe 3.0.88.65183) creates the two world-mappin pools through one pool
-constructor (`0xD60F30`, two callers only):
-
-| Pool | Slots | Atlas | Tile (logical) | Stored at |
-| --- | --- | --- | --- | --- |
-| Stealth (tag markers) | 32 (`mov dword [rsp+20h], 20h`) | 1024 x 1024 (`mov [rbp+58h], 1024.0f`, `[rbp+5Ch]`) | 256 x 256 | `this+0x400` |
-| second pool (type not identified) | 9 | 768 x 768 | 256 x 256 | `this+0x3F0` |
-
-The constructor reserves the slot arrays to the requested count and allocates one rectangle per slot from the atlas;
-tiles are scaled by `min(width/3840, height/2160)` of the output (a 3840 x 2160 virtual window), and allocation stops
-when the atlas is full. At 4K a tile is 256 px: 4 x 4 = 16 slots. A tag without a slot keeps its widget in
-`WorldMappins_QueueHolder` ("ghost tag", outline without arrow). This matches TagMarkerAtlasFix's description for 2.50
-(same instruction shape, different offsets: `rbp+67h` there, `rbp+58h` here).
-
-**Route.** Script/TweakXL cannot reach it (immediates in code), so native. The atlas size is two `float` immediates in
-a `mov dword [rbp+disp8], imm32` sequence: patching them is a 2 x 4-byte in-memory write with no code-flow change,
-the same change TagMarkerAtlasFix tested in game on 2.50. With 2048 px all 32 slots fit while a tile is at most
-341 px, i.e. output height up to 2880 (5K); at 8K 16 again.
-
-**Guards (fail closed).** Exact exe file version 3.0.88.65183 (as auto-solve); a 212-byte signature from the function
-start to the pool call (field offsets literal; branch/call displacements, the two atlas floats and the slot count
-wildcarded) must match exactly once in `.text`; the slot count must be 32 (tile size 256.0 is literal). Atlas 1024.0:
-write 2048.0 (`VirtualProtect`, write, restore protection, `FlushInstructionCache`); atlas already 2048 or more:
-status 1, left alone; anything else: status 3, untouched. Runs in `Main(Load)` after the address preflight, long
-before the HUD exists. At unload the original values go back only if they are still ours. No RED4ext address hash is
-used, so `check-addresses.py` is unchanged (still passes).
-
-**Not done: more than 32 slots.** The slot count is also an immediate and the constructor sizes its arrays from it,
-but whether other HUD code assumes at most 32 (masks, fixed arrays) was not checked; raising it is untested anywhere.
-better-hacking's budget therefore stays at most 32.
-
-**Script side.** Module `CPTagMarkers` (class `CPTagMarkerNative`: `Capacity`, `Status`, `StatusText`, `Version`),
-added by the DLL like CPModLog. `Capacity()` = slot count (32) when status is 0 or 1, else 0. better-hacking uses it
-through `@if(ModuleExists("CPTagMarkers"))` (`MarkerPool.reds`).
-
-**Self-test (main menu, 2.51, 2026-12-13):** RED4ext log "tag markers: active: Stealth marker atlas 1024 -> 2048 px,
-32 slots (all fit up to 5K)", "registered statics: ... CPTagMarkers.CPTagMarkerNative 4", the in-game redscript
-compiled `CPTagMarkers.reds` without errors, script calls reached the plugin, the main menu ran normally. Offline:
-the signature matches exactly once in the 2.51 exe. Not yet tested with more than 16 tags at 4K in a game session.
-
-## Implementation notes (plugin 0.2.7, 2026-12-15): CPRadioStations (choombox, issue #70)
-
-**Problem.** The radio quest (`base\media\radio\radio_content.questphase`) hands news, weather and host talk to the
-stations. 611 of 672 events are queued: they wait for the end of the current song. A listener who skips with choombox
-never hears one. Scripts cannot see or start them (2.51 bundle: no API, event or blackboard for radio announcements).
-
-**Station internals (2.51, exe 3.0.88.65183, cdb disassembly).** Station class: size 0x220, vtable `0x1444EEF70`;
-virtual update at slot 23 (`0x1409E6800`, `void (station, float dt)`; referenced only from that vtable). Fields: +0xE0
-name (CName), +0x148 state (0 song, 1 announcement running, 2 song change, 3 / 4 announcement starting, 5 blip),
-+0x14C elapsed, +0x158 current track, +0x170 songs drawn since the last blip, +0x178 blip, +0x120 names of the sounds
-playing (rebuilt each frame), +0x1A0 / +0x1A8 the queued announcement (one slot), +0x1B8 / +0x1C0 the announcement
-player (weak handle), +0x1E0 pending request (type byte, then song name or announcement handle), +0x209 0 while a
-request is pending. When no sound of the station plays, the update hands a queued announcement to `0x1409E6EC0`
-(release: if the player is alive and no announcement runs, write an announcement request) and clears the slot; else a
-blip when 3 or more songs were drawn since the last one; else the next song. The quest node (`0x142E22BD0`) writes the
-slot for queued events (when the station's speaker matches) and calls the release function directly for the others.
-The song request (`0x140A0F4E0`, behind `RequestSongOnRadioStation`) returns false in states 1, 3 and 4; in state 5 its
-request is taken and dropped.
-
-**Hook.** `Stations.cpp`: exact game build; `kStationUpdatePattern` (96 bytes, displacements wildcarded) must match once
-in `.text`; at +0x112 the state switch (`8B 8E 48 01 00 00 ...`) and at +0x2E1 the release block (reads +0x1A8 / +0x1A0,
-calls the release, clears both) must match; the call's target must match `kStationReleasePattern` (the whole 126-byte
-function, no wildcards). Then `hooking->Attach` on the update. The detour (a) before the original update performs a
-release a script asked for within the last 2 s, only in state 0, with no request pending and the player alive,
-calling the game's release with the slot's two words and clearing the slot only if +0x209 became 0 (accepted); (b)
-after it copies state and "queued and player alive" into a 64-entry lock-free table keyed by the station's CName hash,
-with the time. Scripts read the table (an entry older than 2 s is unknown) and set the release request; no script
-thread touches a station. Offline check: the signatures match exactly once and lead to `0x1409E6800` /
-`0x1409E6EC0`.
-
-**To verify in game (0.2.7):** RED4ext log line `radio stations: ready; ...`; after NEXT with a block queued, the plugin
-log `stations: queued announcement released on request` and the block audible; no refusal lines in normal use.
+Moved to [CPModCore's DESIGN.md](../cpmodcore/DESIGN.md) (issue #78).

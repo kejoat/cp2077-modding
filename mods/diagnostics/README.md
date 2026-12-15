@@ -7,7 +7,7 @@ behaviour (for example V stopping although the forward key is still held) can be
 the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing. Test helpers (cheats, give-item helpers) live in this mod, not
 in the gameplay mods.
 
-Status: **0.1.4, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
+Status: **0.1.5, unreleased.** Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and
 1.0.5). **Not yet tested in the game.**
 
 ## What the trace records
@@ -52,14 +52,14 @@ mark buffer holds 256 events, and nothing in the game is changed or consumed: th
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | Settings page. Without it the trace stays off. Needs ArchiveXL 1.28.0+ |
 | Input Loader | 0.2.6 | **Optional.** Only for the mark key |
-| BreachSolverNative plugin | 0.2.3 | From this repository's [breach-solver](../breach-solver/) mod. Writes the log file; without it the lines only go to the game's FTLog, which has no file on 2.51 |
+| [CPModCore](../cpmodcore/) | 0.3.0 | This repository's native plugin (a separate mod). Writes the log file; without it the lines only go to the game's FTLog, which has no file on 2.51 |
 
 Codeware and Cyber Engine Tweaks are not needed.
 
 ## Install
 
-1. Install RED4ext, redscript, Mod Settings (with ArchiveXL), Input Loader for the mark key, and the breach-solver
-   mod's native plugin for the log file.
+1. Install RED4ext, redscript, Mod Settings (with ArchiveXL), Input Loader for the mark key, and the native
+   plugin CPModCore for the log file.
 2. Copy the mod's `r6` folder into the game folder, so the files end up in:
    - `<game folder>/r6/scripts/CPDiag/` (scripts)
    - `<game folder>/r6/input/diagnostics.xml` (mark key, used by Input Loader)
@@ -72,7 +72,7 @@ Codeware and Cyber Engine Tweaks are not needed.
 1. Switch **Input trace** on (any save; nothing is stored in the save).
 2. Play until the problem happens, then press the **mark key** at once.
 3. Switch the trace off again when done.
-4. The log is `<game folder>/red4ext/logs/cp2077-modding/diagnostics.log` (above about 1 MB the plugin moves it to
+4. The log is `<game folder>/red4ext/logs/CPModCore/diagnostics.log` (above about 1 MB the plugin moves it to
    `diagnostics.old.log`). Look for `=== MARK ===`; the lines before it, and the copy below it, show what happened.
 
 ## Cheats (for testing)

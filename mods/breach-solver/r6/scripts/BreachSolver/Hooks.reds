@@ -78,7 +78,7 @@ public func BSStartSession(ctrl: ref<HackingMinigameGameController>) {
 }
 
 // The bottom-row hint for the auto-solve hotkey, only when auto-solve exists.
-@if(ModuleExists("BreachSolver.Native"))
+@if(ModuleExists("CPBreach"))
 public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: ref<Settings>) {
   if !IsDefined(settings.auto) || !BSAutoSolveAvailable() {
     return;
@@ -86,5 +86,5 @@ public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: r
   ctrl.BSAddAutoHint(settings.auto.bsAutoHotkey, settings.debugLog);
 }
 
-@if(!ModuleExists("BreachSolver.Native"))
+@if(!ModuleExists("CPBreach"))
 public func BSShowAutoHint(ctrl: ref<HackingMinigameGameController>, settings: ref<Settings>) {}

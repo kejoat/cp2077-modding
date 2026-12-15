@@ -5,8 +5,8 @@ module BetterHacking
 
 // The game's tag marker pool (issue #13). The HUD draws tag markers from a
 // pool of 32 slots whose atlas holds only 16 of them at 4K; more tags become
-// "ghost tags". The optional native plugin BreachSolverNative (0.2.5 or newer,
-// from the breach-solver mod) enlarges that atlas on the supported game build
+// "ghost tags". The optional native plugin CPModCore (a separate mod) enlarges
+// that atlas on the supported game build
 // and reports it through module CPTagMarkers. Without it (or on another game
 // build) the cap is unknown (0) and the tag budget slider applies.
 
@@ -27,10 +27,10 @@ public func BHMarkerPoolCap() -> Int32 {
 // One line for the debug log: plugin version and the fix's status.
 @if(ModuleExists("CPTagMarkers"))
 public func BHMarkerPoolText() -> String {
-  return "BreachSolverNative " + CPTagMarkerNative.Version() + " tag markers " + CPTagMarkerNative.StatusText();
+  return "CPModCore " + CPTagMarkerNative.Version() + " tag markers " + CPTagMarkerNative.StatusText();
 }
 
 @if(!ModuleExists("CPTagMarkers"))
 public func BHMarkerPoolText() -> String {
-  return "no atlas fix (BreachSolverNative 0.2.5 or newer not loaded)";
+  return "no atlas fix (CPModCore not loaded)";
 }

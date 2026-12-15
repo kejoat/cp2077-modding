@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.1.5 (unreleased)
+
+Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).
+
+- The log plugin is now the separate mod **CPModCore** (was BreachSolverNative, part of Breach Solver). The log file
+  moved with it to `red4ext/logs/CPModCore/diagnostics.log`.
+
 ## 0.1.4 (unreleased)
 
 Issue #66: test cheats. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, not yet tested in the game.

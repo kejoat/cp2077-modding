@@ -10,6 +10,10 @@
     to <game>\.cp2077-modding\<name>.txt. -Remove deletes exactly the files listed there, so it never touches files it
     didn't put there. The game must not be running.
 
+    Renamed mods: a deploy of a mod listed in $legacyDirs first deletes the old game folders it replaces (e.g.
+    cpmodcore and breach-solver delete red4ext\plugins\BreachSolverNative, the shared plugin's name up to 0.2.7,
+    so two DLLs never hook the same game functions).
+
 .PARAMETER Name
     Mod folder name under mods\.
 
@@ -35,6 +39,11 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $repo "mods\$Name"
 $deployRoots = 'r6', 'bin', 'archive', 'red4ext', 'mods', 'engine'
+# Game folders that a renamed mod replaces; deleted (whole folder) before the mod is deployed.
+$legacyDirs = @{
+    'cpmodcore'     = @('red4ext\plugins\BreachSolverNative')
+    'breach-solver' = @('red4ext\plugins\BreachSolverNative')
+}
 
 if (-not $GameDir) { throw 'Game folder unknown: pass -GameDir or set CP2077_GAME_DIR.' }
 if (-not (Test-Path (Join-Path $GameDir 'bin\x64\Cyberpunk2077.exe'))) { throw "Not a Cyberpunk 2077 folder: $GameDir" }
@@ -69,6 +78,16 @@ if (-not (Test-Path $src)) { throw "No such mod: $src" }
 
 # replace a previous deploy cleanly (files deleted from the mod must disappear from the game too)
 if (Test-Path $manifest) { Remove-Deployed }
+
+# old folders of a renamed mod (never two copies of one plugin)
+foreach ($rel in @($legacyDirs[$Name])) {
+    if (-not $rel) { continue }
+    $old = Join-Path $GameDir $rel
+    if ((Test-Path $old) -and $PSCmdlet.ShouldProcess($old, 'remove old folder of a renamed mod')) {
+        Remove-Item $old -Recurse -Force
+        Write-Host "removed old folder $rel"
+    }
+}
 
 $files = foreach ($root in $deployRoots) {
     $r = Join-Path $src $root
