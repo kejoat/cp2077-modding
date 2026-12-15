@@ -8,7 +8,7 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-Status: **0.2.8, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
+Status: **0.2.9, unreleased.** Built and compile-checked against the game's 2.51 scripts and TweakDB. 0.1.0 and 0.1.1
 were tested in the game on old saves; 0.1.2 makes the slot sliders match what the Cyberware screen shows, logs every
 body part's slot state, and no longer redoes its work when another mod saves its settings; 0.1.3 removes the eyes
 slider (the face always stays vanilla); 0.1.4 moves the hooks' work off the game's worker threads (issue #19); 0.1.5
@@ -36,9 +36,12 @@ rows of the compact Cyberware screen, allows 7 nervous system slots, can allow h
 Berserk and makes Plus the default empty-cell icon (Pill and None removed); 0.2.8 shows the own Overclock / Berserk
 keys under their HUD cells through the game's own key binding, gives the charge fill a straight top edge, keeps the
 healing, grenade, car and radio cells on the HUD during Berserk, can use Black Lace from a quickslot with the MaxDoc's
-inhaler animation and adds a Food button to the slot chooser. The quickslots of 0.2.6 (all item types, icons, places on the HUD and in the inventory) and the 0.2.6 fixes
+inhaler animation and adds a Food button to the slot chooser; 0.2.9 keeps the charge fill's width steady while it
+rises (only its top moves). The quickslots of 0.2.6 (all item types, icons, places on the HUD and in the inventory) and the 0.2.6 fixes
 of the used-up slot look, empty Cyberware cells and empty-slot tooltips are confirmed in the game, from 0.2.7 the
-charge fill inside the frame, "Optical Camo like Sandevistan", the Plus empty icon and the aligned rows; 0.1.2 to 0.2.8
+charge fill inside the frame, "Optical Camo like Sandevistan", the Plus empty icon and the aligned rows, from 0.2.8
+the own key labels, Black Lace with the inhaler, the HUD cells and allowed items during Berserk and the Food button;
+0.1.2 to 0.2.9
 are otherwise **not yet tested in the game** (0.2.0 to 0.2.7 partly: see Known limits).
 
 ## Features

@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.2.9 (unreleased)
+
+Owner test of 0.2.8 (2026-12-15): own key labels, Black Lace with the inhaler animation, the HUD cells and the allowed
+healing items and grenades during Berserk, and the Food button are confirmed in the game (issues #38, #40, #59, #60,
+#61 closed). Compile-checked and unit-tested (230 tests); **not yet seen in the game**.
+
+- **Fix: the charge fill changed size inside the cell while it rose or fell** (issue #35). 0.2.8 drew the fill as one
+  rectangle as wide as the frame at the fill line, so once the line reached the cut top corners (the top quarter) the
+  whole fill, down to the bottom, narrowed with it. Now the fill is full width from below the cut corners, and the
+  cut zone is five steps of 5 frame rows, each with a fixed width (the frame's width at the step's top row); only the
+  top step follows the line. The fill so only grows or shrinks at its top, still inside the frame and its corners.
+
 ## 0.2.8 (unreleased)
 
 Owner test of 0.2.7 (issues #35, #38, #59, #60, #61). The owner confirmed in the game that the charge fill now sits

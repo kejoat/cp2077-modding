@@ -3101,9 +3101,10 @@ class Fixes028(unittest.TestCase):
                     self.assertGreaterEqual(left, outline[0], (f, row))
                     self.assertLessEqual(right, outline[1], (f, row))
                     row += 1
-            # the two rectangles never overlap (the opacity would add up)
-            if len(rects) == 2:
-                self.assertLessEqual(rects[0][3], rects[1][1])
+            # the rectangles never overlap (the opacity would add up)
+            ordered = sorted(rects, key=lambda r: r[1])
+            for upper, lower in zip(ordered, ordered[1:]):
+                self.assertLessEqual(upper[3], lower[1], f)
         # the reference matches the script
         logic = read_script("Logic.reds")
         for frag in ("return 113.0 - 111.0 * ClampF(fraction, 0.0, 1.0);", "return MaxF(2.0, 17.0 - top);",
@@ -3114,8 +3115,50 @@ class Fixes028(unittest.TestCase):
         self.assertIn("return 121.0;", body_of(logic, "public static func ChargeFillRight("))
         self.assertIn("return 113.0;", body_of(logic, "public static func ChargeFillBottom("))
         place = body_of(read_script("QuickslotHud.reds"), "private func PlaceChargeFill(")
-        for frag in ("let showBody: Bool = top < footTop;", "CPLogic.ChargeBodyLeft(top)", "CPLogic.ChargeBodyRight(top) - left",
-                     "let start: Float = MaxF(top, footTop);", "CPLogic.ChargeFillBottom() - start"):
+        for frag in ("let showBody: Bool = top < footTop;", "CPLogic.ChargeBodyLeft(bodyTop)",
+                     "CPLogic.ChargeBodyRight(bodyTop) - left", "let start: Float = MaxF(top, footTop);",
+                     "CPLogic.ChargeFillBottom() - start"):
+            self.assertIn(frag, place)
+
+    def test_charge_fill_only_changes_at_its_top(self):
+        # v0.2.9 (#35, owner: "changes size suddenly inside"): in 0.2.8 the whole fill narrowed once the line entered
+        # the cut corners. Now the fill below the line never changes while the line moves: every rectangle that lies
+        # completely below a higher line stays where it was, and the area only grows with the charge.
+        def area(rects):
+            return sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects)
+
+        def shrinks(fn):
+            prev = None
+            for i in range(0, 1001):
+                a = area(fn(i / 1000.0))
+                if prev is not None and a < prev - 1e-9:
+                    return True
+                prev = a
+            return False
+
+        self.assertTrue(shrinks(R.charge_fill_rects_028))   # the bug, reproduced
+        self.assertFalse(shrinks(R.charge_fill_rects))
+        for i in range(0, 1001):
+            f = i / 1000.0
+            top = R.charge_fill_top(f)
+            for (left, rtop, right, bottom) in R.charge_fill_rects(f):
+                if bottom > R.CHARGE_CUT_BOTTOM and rtop < R.charge_foot_top():   # the body: full width, always
+                    self.assertEqual((left, right), (2.0, 121.0), f)
+            # rows below the line keep their width when the line rises further
+            higher = R.charge_fill_rects(min(1.0, f + 0.05))
+            for row in range(int(top) + 1, 113):
+                def width(rects, y=row + 0.5):
+                    return sum(r[2] - r[0] for r in rects if r[1] <= y < r[3])
+                self.assertEqual(width(R.charge_fill_rects(f)), width(higher), (f, row))
+        logic = read_script("Logic.reds")
+        self.assertIn("return 25.0;", body_of(logic, "public static func ChargeCutBottom("))
+        self.assertIn("return 5.0;", body_of(logic, "public static func ChargeStep("))
+        self.assertIn("return 5;", body_of(logic, "public static func ChargeBands("))
+        place = body_of(read_script("QuickslotHud.reds"), "private func PlaceChargeFill(")
+        for frag in ("let bodyTop: Float = MaxF(top, cut);", "let bandBottom: Float = cut - CPLogic.ChargeStep() * Cast<Float>(i);",
+                     "let showBand: Bool = top < bandBottom;", "let stepTop: Float = bandBottom - CPLogic.ChargeStep();",
+                     "let bandTop: Float = MaxF(top, stepTop);", "let bandLeft: Float = CPLogic.ChargeBodyLeft(stepTop);",
+                     "band.SetSize(Vector2(CPLogic.ChargeBodyRight(stepTop) - bandLeft, bandBottom - bandTop));"):
             self.assertIn(frag, place)
 
     def test_own_key_bound_to_own_action(self):
@@ -3241,7 +3284,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.8 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.2.9 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)

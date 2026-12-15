@@ -1817,6 +1817,15 @@ the charge line, so its top corners stay inside the cut corners), and the foot y
 check every charge in steps of 0.001 against the measured outline (`frame_outline`). Same tint binding
 (`DpadDefault.hoverBackgroundColor`) and opacity (0.2 / 0.12) as the vanilla bar, on the canvas.
 
+**0.2.9 (owner: the fill "changes size suddenly inside"):** with the body as wide as the frame at the line, the whole
+fill down to y 104 narrowed (right edge by up to 25, left by up to 15 units) once the line entered the cut corners
+(y < 25). Now the body runs from `max(top, 25)` at full width (2 .. 121), and the cut zone y 0 .. 25 is
+`ChargeBands` (5) steps of `ChargeStep` (5) rows; step i covers y `25 - 5(i+1)` .. `25 - 5i`, shown when the line is
+above its bottom, from `max(top, its top)` down, with a fixed width: the frame's width at its top row (so every row of
+the step is inside the frame). Only the top step's height follows the line. Tests: the filled area never decreases
+with the charge (the 0.2.8 placement fails this, kept as `charge_fill_rects_028`), each row below the line keeps its
+width when the line rises, the body is always full width, no two rectangles overlap, all inside the outline.
+
 ### HUD cells during Berserk (`Berserk.reds`, `Settings.reds`, issue #60)
 
 Two vanilla mechanisms hide them: `HotkeysWidgetController.HandleBerserkActive` (UIGameData.BerserkActive; on attach

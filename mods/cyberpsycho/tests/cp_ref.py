@@ -1059,12 +1059,49 @@ def charge_body_right(top: float) -> float:
     return min(121.0, 96.0 + top)
 
 
-def charge_fill_rects(fraction: float) -> list:
-    """(left, top, right, bottom) of the shown rectangles, as QuickslotHud.PlaceChargeFill places them."""
+CHARGE_CUT_BOTTOM = 25.0
+CHARGE_STEP = 5.0
+CHARGE_BANDS = 5
+
+
+def charge_cut_bottom() -> float:
+    return CHARGE_CUT_BOTTOM
+
+
+def charge_step() -> float:
+    return CHARGE_STEP
+
+
+def charge_bands() -> int:
+    return CHARGE_BANDS
+
+
+def charge_fill_rects_028(fraction: float) -> list:
+    """The 0.2.8 placement (one body as wide as the frame at the line), kept to show the bug in the tests."""
     top = charge_fill_top(fraction)
     rects = []
     if top < CHARGE_FOOT_TOP:
         rects.append((charge_body_left(top), top, charge_body_right(top), CHARGE_FOOT_TOP))
+    start = max(top, CHARGE_FOOT_TOP)
+    if CHARGE_FILL_BOTTOM - start > 0.0:
+        rects.append((CHARGE_FOOT_LEFT, start, CHARGE_FILL_RIGHT, CHARGE_FILL_BOTTOM))
+    return rects
+
+
+def charge_fill_rects(fraction: float) -> list:
+    """(left, top, right, bottom) of the shown rectangles, as QuickslotHud.PlaceChargeFill places them (0.2.9):
+    the body full width from y 25 down, steps of 5 rows through the cut corners, the foot."""
+    top = charge_fill_top(fraction)
+    rects = []
+    if top < CHARGE_FOOT_TOP:
+        body_top = max(top, CHARGE_CUT_BOTTOM)
+        rects.append((charge_body_left(body_top), body_top, charge_body_right(body_top), CHARGE_FOOT_TOP))
+    for i in range(CHARGE_BANDS):
+        band_bottom = CHARGE_CUT_BOTTOM - CHARGE_STEP * i
+        if top < band_bottom:
+            step_top = band_bottom - CHARGE_STEP   # fixed width per step: the frame's width at the step's top row
+            band_top = max(top, step_top)
+            rects.append((charge_body_left(step_top), band_top, charge_body_right(step_top), band_bottom))
     start = max(top, CHARGE_FOOT_TOP)
     if CHARGE_FILL_BOTTOM - start > 0.0:
         rects.append((CHARGE_FOOT_LEFT, start, CHARGE_FILL_RIGHT, CHARGE_FILL_BOTTOM))

@@ -113,6 +113,9 @@ public class CPQsCell {
   public let charge: wref<inkCanvas>;
   public let chargeFill: wref<inkRectangle>;
   public let chargeFoot: wref<inkRectangle>;
+  // v0.2.9: the steps through the cut corners (CPLogic.ChargeBands), the
+  // lowest first.
+  public let chargeBands: array<wref<inkRectangle>>;
   public let counter: wref<inkCanvas>;
   public let counterText: wref<inkText>;
   public let key: wref<inkText>;
@@ -519,6 +522,12 @@ public class CPQuickslotHud {
     cell.charge = bar;
     cell.chargeFill = this.ChargeRect(bar, n"chargebarBody");
     cell.chargeFoot = this.ChargeRect(bar, n"chargebarFoot");
+    ArrayClear(cell.chargeBands);
+    let i: Int32 = 0;
+    while i < CPLogic.ChargeBands() {
+      ArrayPush(cell.chargeBands, this.ChargeRect(bar, n"chargebarStep"));
+      i += 1;
+    }
   }
 
   private func ChargeRect(bar: ref<inkCanvas>, name: CName) -> ref<inkRectangle> {
@@ -536,22 +545,45 @@ public class CPQuickslotHud {
   }
 
   // v0.2.8 (issue #35): the fill up to the charge line (frame units, see
-  // CPLogic.ChargeFillTop): the body from the line down to the foot, as wide
-  // as the frame is at the line; the foot below it.
+  // CPLogic.ChargeFillTop); the foot below y 104. v0.2.9: the body is full
+  // width from the cut corners' bottom (y 25) down; above it, steps of 5 rows
+  // as wide as the frame at their top row, the top one ending at the line.
   private func PlaceChargeFill(cell: ref<CPQsCell>, fraction: Float) {
     let top: Float = CPLogic.ChargeFillTop(fraction);
     let footTop: Float = CPLogic.ChargeFootTop();
+    let cut: Float = CPLogic.ChargeCutBottom();
     let body: ref<inkRectangle> = cell.chargeFill;
     if IsDefined(body) {
       let showBody: Bool = top < footTop;
       if showBody {
-        let left: Float = CPLogic.ChargeBodyLeft(top);
-        body.SetMargin(inkMargin(left, top, 0.0, 0.0));
-        body.SetSize(Vector2(CPLogic.ChargeBodyRight(top) - left, footTop - top));
+        let bodyTop: Float = MaxF(top, cut);
+        let left: Float = CPLogic.ChargeBodyLeft(bodyTop);
+        body.SetMargin(inkMargin(left, bodyTop, 0.0, 0.0));
+        body.SetSize(Vector2(CPLogic.ChargeBodyRight(bodyTop) - left, footTop - bodyTop));
       }
       if NotEquals(body.IsVisible(), showBody) {
         body.SetVisible(showBody);
       }
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(cell.chargeBands) {
+      let band: ref<inkRectangle> = cell.chargeBands[i];
+      let bandBottom: Float = cut - CPLogic.ChargeStep() * Cast<Float>(i);
+      let showBand: Bool = top < bandBottom;
+      if IsDefined(band) {
+        if showBand {
+          // a fixed width per step: the frame's width at the step's top row
+          let stepTop: Float = bandBottom - CPLogic.ChargeStep();
+          let bandTop: Float = MaxF(top, stepTop);
+          let bandLeft: Float = CPLogic.ChargeBodyLeft(stepTop);
+          band.SetMargin(inkMargin(bandLeft, bandTop, 0.0, 0.0));
+          band.SetSize(Vector2(CPLogic.ChargeBodyRight(stepTop) - bandLeft, bandBottom - bandTop));
+        }
+        if NotEquals(band.IsVisible(), showBand) {
+          band.SetVisible(showBand);
+        }
+      }
+      i += 1;
     }
     let foot: ref<inkRectangle> = cell.chargeFoot;
     if IsDefined(foot) {

@@ -938,6 +938,25 @@ public abstract class CPLogic {
   // the frame is at the charge line (so its top corners never cross the cut
   // corners); the "foot" fills y 104 .. 113 from x 16. The charge line moves
   // from y 113 (empty) to y 2 (full).
+  // v0.2.9 (issue #35, owner: the fill "changes size suddenly inside"): one
+  // body as wide as the frame at the line narrowed the whole fill, down to
+  // y 104, once the line entered the cut corners (y < 25). Now the body stays
+  // full width from y ChargeCutBottom (25) down, and the cut zone above is
+  // ChargeBands steps of ChargeStep (5) rows, each as wide as the frame at
+  // its own top row; only the top step follows the line. The fill so only
+  // ever grows or shrinks at its top.
+  public static func ChargeCutBottom() -> Float {
+    return 25.0;
+  }
+
+  public static func ChargeStep() -> Float {
+    return 5.0;
+  }
+
+  public static func ChargeBands() -> Int32 {
+    return 5;
+  }
+
   public static func ChargeFrameWidth() -> Float {
     return 123.0;
   }
