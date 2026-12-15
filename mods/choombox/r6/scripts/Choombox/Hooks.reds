@@ -63,6 +63,9 @@ protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldSt
           bb.GetBool(GetAllBlackboardDefs().UIGameData.Popup_Radio_IsShown), this.CanShowExclusivePopUp());
         if action == CBXRadioLogic.HoldSwallow() {
           sys.SwallowRadioHold();
+          // 0.3.8: the game's hold is the hold gesture (its release that
+          // follows is false, the key is still down)
+          CBXQueueRadioHold(player.GetGame());
           return true;
         }
         if action == CBXRadioLogic.HoldOpen() && sys.OpenFromRadioKey() {
@@ -88,15 +91,29 @@ protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldSt
 public class CBXRadioKeyCallback extends DelayCallback {
   public let game: GameInstance;
   public let pressed: Bool;
+  public let held: Bool;
   public let time: Float;
   public let source: Int32;
 
   public func Call() {
     let sys: ref<CBXSystem> = CBXSystem.Get(this.game);
     if IsDefined(sys) {
-      sys.OnRadioKey(this.pressed, this.time, this.source);
+      if this.held {
+        sys.OnRadioKeyHeld(this.time);
+      } else {
+        sys.OnRadioKey(this.pressed, this.time, this.source);
+      }
     }
   }
+}
+
+// The game's own hold of the radio key (0.3.8), handed over next frame.
+public func CBXQueueRadioHold(game: GameInstance) {
+  let cb: ref<CBXRadioKeyCallback> = new CBXRadioKeyCallback();
+  cb.game = game;
+  cb.held = true;
+  cb.time = EngineTime.ToFloat(GameInstance.GetEngineTime(game));
+  GameInstance.GetDelaySystem(game).DelayCallbackNextFrame(cb);
 }
 
 // Gestures switched on and Choombox ready (read-only).

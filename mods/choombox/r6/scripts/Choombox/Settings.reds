@@ -100,7 +100,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")
   @runtimeProperty("ModSettings.displayName", "Hold time (seconds)")
-  @runtimeProperty("ModSettings.description", "How long to hold the radio key to open the Choombox menu. A shorter press is a tap.")
+  @runtimeProperty("ModSettings.description", "Fallback only: the game reports a held radio key after 0.3 seconds, and the Choombox menu opens then. This time applies where the game does not report the hold. A shorter press is a tap.")
   @runtimeProperty("ModSettings.min", "0.3")
   @runtimeProperty("ModSettings.max", "1.5")
   @runtimeProperty("ModSettings.step", "0.1")

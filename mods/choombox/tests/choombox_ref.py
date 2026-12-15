@@ -365,6 +365,7 @@ def radio_hold_action(enabled: bool, gestures: bool, replace: bool, vehicle_slot
 
 G_NONE, G_TAP, G_DOUBLE, G_HOLD = 0, 1, 2, 3
 DEDUPE_SECONDS = 0.05
+GAME_HOLD_SECONDS = 0.25
 
 
 def clamp_window(seconds: float) -> float:
@@ -406,6 +407,16 @@ class Gesture:
         self.press_time = t
         return G_NONE
 
+    def game_hold(self, t: float) -> int:
+        """0.3.8: the game's own hold (after 0.3 s) is the hold; its release is false."""
+        if self.phase == 1:
+            self.phase = 3
+            return G_HOLD
+        if self.phase == 2 and self.release_time - self.press_time >= GAME_HOLD_SECONDS:
+            self.phase = 0
+            return G_HOLD
+        return G_NONE
+
     def release(self, t: float) -> int:
         if self.phase == 1:
             self.phase = 2
@@ -425,7 +436,8 @@ class Gesture:
 def run_gestures(events: list[tuple[float, bool]], window: float = 0.3, hold: float = 0.5,
                  until: float | None = None) -> list[tuple[float, int]]:
     """Drives a Gesture like CBXSystem: Update before every event, the timer at
-    Deadline(). events = (time, pressed). Returns (time, action) for every action."""
+    Deadline(). events = (time, pressed), pressed True / False or "hold" (the
+    game's own hold, 0.3.8). Returns (time, action) for every action."""
     g = Gesture()
     out: list[tuple[float, int]] = []
 
@@ -443,7 +455,10 @@ def run_gestures(events: list[tuple[float, bool]], window: float = 0.3, hold: fl
         a = g.update(t, window, hold)
         if a:
             out.append((t, a))
-        a = g.press(t, window) if pressed else g.release(t)
+        if pressed == "hold":
+            a = g.game_hold(t)
+        else:
+            a = g.press(t, window) if pressed else g.release(t)
         if a:
             out.append((t, a))
     timers(until if until is not None else (events[-1][0] + 10.0 if events else 0.0))

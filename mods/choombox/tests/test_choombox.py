@@ -479,7 +479,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         self.assertIn("EDPadSlot.VehicleInsideWheel", hooks)
         self.assertIn("EDPadSlot.PocketRadio", hooks)
         self.assertIn("return wrappedMethod(evt);", hooks)
-        self.assertIn("if action == CBXRadioLogic.HoldSwallow() {\n          sys.SwallowRadioHold();\n          return true;",
+        self.assertIn("if action == CBXRadioLogic.HoldSwallow() {\n          sys.SwallowRadioHold();\n",
                       hooks)
         director = read_script("Director.reds")
         self.assertIn("CBXRadioControl.ReleaseRadioHold(this.m_player);", director)
@@ -577,7 +577,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.7", service)
+        self.assertIn("loaded v0.3.8", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -887,6 +887,33 @@ class GestureTests(unittest.TestCase):
         g.release(20.1)
         self.assertEqual(g.update(20.5, self.W, self.H), R.G_TAP)
 
+    def test_game_hold_is_the_hold_and_its_false_release_is_ignored(self):
+        # 0.3.8: the game reports its hold after 0.3 s; Choombox ends it, and the
+        # game then reports a release while the key is still down (owner's log:
+        # release 0.34 s after the press, no second release).
+        out = self.run_g([(10.0, True), (10.3, "hold"), (10.34, False)])
+        self.assertEqual(out, [(10.3, R.G_HOLD)])
+
+    def test_false_release_before_the_game_hold_still_holds(self):
+        out = self.run_g([(10.0, True), (10.34, False), (10.35, "hold")])
+        self.assertEqual(out, [(10.35, R.G_HOLD)])
+
+    def test_game_hold_after_a_short_tap_does_nothing(self):
+        g = R.Gesture()
+        g.press(10.0, self.W)
+        g.release(10.08)
+        self.assertEqual(g.game_hold(10.1), R.G_NONE)
+        self.assertEqual(g.update(10.5, self.W, self.H), R.G_TAP)
+
+    def test_double_tap_held_stays_a_double_tap(self):
+        out = self.run_g([(10.0, True), (10.1, False), (10.2, True), (10.5, "hold"), (10.54, False)])
+        self.assertEqual(out, [(10.2, R.G_DOUBLE)])
+
+    def test_owner_log_hold_was_a_tap_before(self):
+        # Without the game hold (0.3.7) the same input was a tap: next song.
+        out = self.run_g([(10.0, True), (10.34, False)])
+        self.assertEqual([a for _, a in out], [R.G_TAP])
+
     def test_triple_tap_is_double_then_tap(self):
         out = self.run_g([(10.0, True), (10.1, False), (10.2, True), (10.25, False), (10.35, True), (10.4, False)])
         self.assertEqual([a for _, a in out], [R.G_DOUBLE, R.G_TAP])
@@ -915,8 +942,11 @@ class GestureTests(unittest.TestCase):
                        "return this.releaseTime + window;",
                        "public static func DedupeSeconds() -> Float {\n    return 0.05;",
                        "return MinF(MaxF(seconds, 0.1), 1.0);",
-                       "return MinF(MaxF(seconds, 0.2), 3.0);"):
+                       "return MinF(MaxF(seconds, 0.2), 3.0);",
+                       "if this.phase == 2 && this.releaseTime - this.pressTime >= CBXGesture.GameHoldSeconds() {",
+                       "public static func GameHoldSeconds() -> Float {\n    return 0.25;"):
             self.assertIn(needle, rc)
+        self.assertEqual(R.GAME_HOLD_SECONDS, 0.25)
         for name, value in (("None", 0), ("Tap", 1), ("DoubleTap", 2), ("Hold", 3)):
             self.assertIn(f"public static func {name}() -> Int32 {{\n    return {value};", rc)
 
@@ -930,7 +960,12 @@ class GestureTests(unittest.TestCase):
         self.assertIn('!StatusEffectSystem.ObjectHasStatusEffectWithTag(vehicle, n"VehicleBlockRadioInput")', hooks)
         self.assertIn("this.IsRadioEnabled(vehicle.GetGame())", hooks)
         self.assertIn('StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"MetroRide")', hooks)
+        # 0.3.8: the swallowed game hold is handed over as the hold gesture.
+        self.assertIn("sys.SwallowRadioHold();\n", hooks)
+        self.assertIn("CBXQueueRadioHold(player.GetGame());", hooks)
+        self.assertIn("sys.OnRadioKeyHeld(this.time);", hooks)
         director = read_script("Director.reds")
+        self.assertIn("let action: Int32 = this.m_gesture.GameHold(time);", director)
         for needle in ("this.RunGesture(this.m_gesture.Update(time, window, hold));",
                        "action = this.m_gesture.Press(time, window);",
                        "if generation != this.m_gestureGen || !IsDefined(this.m_gesture) {",

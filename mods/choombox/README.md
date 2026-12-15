@@ -7,7 +7,7 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
-Status: **0.3.7, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
+Status: **0.3.8, unreleased.** Built and compile-checked against the game's 2.51 scripts and the radio data of 2.51
 (with Phantom Liberty). The 0.1.x menu, track switching and skip were tested in the game (2.51 + Phantom Liberty);
 the 0.2.x additions (radio-key menu, PLAY / STOP, volume with mouse capture) and the 0.3.0 menu look and track bar
 are **not yet tested in the game** (the native seek itself passed a main-menu self-test). The 0.3.6 radio key
@@ -112,7 +112,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
 | Radio key | Radio key gestures | on | Tap: next song (radio off: on). Double tap: radio on / off. Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
-| Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: how long a hold opens the menu; a shorter press is a tap |
+| Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
 | Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
 | Experimental | Hide OFF tracks from the game | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |

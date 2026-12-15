@@ -271,6 +271,28 @@ public class CBXGesture {
     return CBXGesture.None();
   }
 
+  // The game's own hold of the radio key (0.3.8): the game reports a held key
+  // after 0.3 s (QuickSlotButtonHoldStartEvent). Choombox ends that hold at
+  // once (no station list), and the game then reports a release although the
+  // key is still down, so a hold never reached holdTime and counted as a tap.
+  // The game's hold is the hold: a pending press, or one that lasted at least
+  // GameHoldSeconds and whose (false) release came first, opens the menu.
+  public func GameHold(t: Float) -> Int32 {
+    if this.phase == 1 {
+      this.phase = 3;
+      return CBXGesture.Hold();
+    }
+    if this.phase == 2 && this.releaseTime - this.pressTime >= CBXGesture.GameHoldSeconds() {
+      this.phase = 0;
+      return CBXGesture.Hold();
+    }
+    return CBXGesture.None();
+  }
+
+  public static func GameHoldSeconds() -> Float {
+    return 0.25;
+  }
+
   public func Release(t: Float) -> Int32 {
     if this.phase == 1 {
       this.phase = 2;

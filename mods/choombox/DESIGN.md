@@ -2,7 +2,7 @@
 
 # choombox: design
 
-Status: v0.3.7 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
+Status: v0.3.8 implemented (compile-checked against 2.51; 0.1.x and parts of 0.3.x tested in the game, see the
 CHANGELOG); see "Implementation notes" at the end. Research date: 2026-12. Scripts were checked against the
 2.51 bundle (`final.redscripts` decompiled with redscript-cli 1.0.5). Audio data comes from the 2.51 archives
 (`cooked_metadata.audio_metadata`, `radio_content.questphase`, serialized with WolvenKit.CLI 9.1.1). TweakDB facts come
@@ -488,6 +488,14 @@ one already tested in the game since 0.2.0. F7 / F8 removed: `r6/input/choombox.
 `CBXInputListener`; Input Loader is no longer needed. Settings: `radioKeyGestures` (true), `doubleTapWindow` (0.3 s,
 0.15-0.6, clamped 0.1-1.0), `holdTime` (0.5 s, 0.3-1.5, clamped 0.2-3.0), `replaceRadioMenu` kept (now "Hold opens
 Choombox (gestures off)").
+
+**0.3.8 fix (in-game finding):** every hold counted as a tap. Ending the game's hold with `RadialWheelCloseRequest`
+makes the game report a release of the radio action about 0.34 s after the press while the key is still down, and no
+real release follows (owner's debug log). The gestures waited for `holdTime` (0.5 s), saw that false release first
+and decided "tap". Now the `PopupsManager` hook also hands the swallowed hold over (`CBXQueueRadioHold`, next frame,
+`CBXSystem.OnRadioKeyHeld`) and `CBXGesture.GameHold` makes it the hold: phase "pressed" becomes "used up" (the false
+release then only ends the gesture), or a press of at least 0.25 s whose false release came first. A short tap never
+sees a game hold. `holdTime` stays as the fallback where the game does not report a hold.
 
 **Checked:** redscript 0.5.32 0 errors, 1.0.5 only the 48 known framework errors (none in Choombox; a probe error
 in `Hooks.reds` was reported by both). Python tests: 101.

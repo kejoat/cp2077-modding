@@ -987,6 +987,19 @@ public class CBXSystem extends ScriptableSystem {
     this.ScheduleGesture();
   }
 
+  // The game's own hold of the radio key (0.3.8, Hooks.reds, next frame): the
+  // hold gesture (CBXGesture.GameHold).
+  public func OnRadioKeyHeld(time: Float) {
+    if !IsDefined(this.m_gesture) {
+      this.m_gesture = new CBXGesture();
+    }
+    this.RunGesture(this.m_gesture.Update(time, this.GestureWindow(), this.GestureHold()));
+    let action: Int32 = this.m_gesture.GameHold(time);
+    CBXDebug(this.Settings(), "radio key held (game hold), gesture phase " + IntToString(this.m_gesture.phase));
+    this.RunGesture(action);
+    this.ScheduleGesture();
+  }
+
   public func GestureTimer(generation: Int32) {
     if generation != this.m_gestureGen || !IsDefined(this.m_gesture) {
       return;

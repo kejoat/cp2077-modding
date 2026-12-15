@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.3.8 (unreleased)
+
+Issue #51 follow-up. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested.
+
+- **Holding the radio key opens the Choombox menu again.** With the 0.3.6 gestures every hold counted as a tap (next
+  song, or radio on/off). Cause: the game reports a held radio key after 0.3 s; Choombox ends that hold at once so the
+  game's station list stays closed, and the game then reports a release although the key is still down (log: release
+  0.34 s after the press, never a second one). The gestures waited for the 0.5 s hold time, saw the release first and
+  decided "tap". The game's own hold is now the hold gesture, so the menu opens after 0.3 s; the "Hold time" setting
+  only applies where the game does not report a hold.
+
 ## 0.3.7 (unreleased)
 
 Issue #54. Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen in the game**. No plugin
