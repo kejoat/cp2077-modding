@@ -2,6 +2,8 @@
 
 # CPModCore
 
+<p align="center"><img src="images/cpmodcore-thumb.jpg" alt="CPModCore: a glowing hexagonal power core feeding three plug-in modules in a rainy neon-city alcove" width="640"></p>
+
 The shared native plugin (a RED4ext DLL) of this repository's mods. It does nothing by itself: it gives the other
 mods abilities that game scripts do not have. Each of those mods also works without it, with fewer features.
 
