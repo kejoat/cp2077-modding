@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/better-hacking-thumb.jpg" alt="Better Hacking: a hooded netrunner with glowing data streams in a rainy neon street watched by security cameras" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41472) · source on GitHub (this folder)
+
 Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its own master switch:
 
 - **Tagging**: the Ping quickhack tags what it reveals, by type, within a tag budget that keeps the game's tag markers

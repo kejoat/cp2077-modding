@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/cyberpsycho-thumb.jpg" alt="Cyberpsycho: a cyborg with chrome arms charging through a rainy neon street" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41473) · source on GitHub (this folder)
+
 A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware capacity, more slots per body part,
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
 together with a melee arm, switching between several melee arms, up to six extra quickslots (cells in the inventory's Quick Access panel and on the HUD,

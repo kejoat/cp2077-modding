@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/loot-and-crafting-thumb.jpg" alt="Loot and Crafting: a glowing weapon on a holographic anvil in a workshop" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41474) · source on GitHub (this folder)
+
 Loot, selling and crafting for Cyberpunk 2077: a crafting-first progression (the good stuff is crafted, not looted;
 grenades, health items, quickhacks, weapon mods and components come from your crafting bench and scrapping, and
 crafting costs eddies), every weapon mod and attachment craftable at every quality as one upgrade chain, no broken
