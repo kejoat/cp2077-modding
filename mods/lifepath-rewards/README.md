@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/lifepath-rewards-thumb.jpg" alt="Lifepath Rewards: three silhouettes with a motorbike, a jacket and a pistol at their feet" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41476) · source on GitHub (this folder)
+
 A V of any lifepath gets the vehicles and items that Cyberpunk 2077 keeps for the other lifepaths. Each reward
 arrives at the same story moment at which its own lifepath gets it, never at once on install. Lifepath dialogue,
 lifepath side jobs and scenes stay vanilla: V never counts as another lifepath. Pure redscript; all options are in
