@@ -1519,6 +1519,29 @@ public class SSFToolbar extends inkCustomController {
     } else {
       this.m_filterLabel.SetText("Filters");
     }
+    // Highlight (#93): the label and the frame take SSF's "on" blue (the
+    // checked options of the filter screen) while any option is active.
+    let lit: Bool = n > 0 && SSFService.Get().GetSettings().highlightFilters;
+    this.m_filterLabel.BindProperty(n"tintColor", lit ? SSFFlyout.OnColor() : SSFFlyout.OffColor());
+    this.PaintFilterFrame(lit);
+  }
+
+  // Frame: red while hovered, else blue when lit, else the idle grey.
+  private func PaintFilterFrame(lit: Bool) {
+    if !IsDefined(this.m_filterFrame) {
+      return;
+    }
+    let color: CName = n"MainColors.Fullscreen_SecondaryBackground4";
+    if this.m_filterHovered {
+      color = n"MainColors.Red";
+    } else if lit {
+      color = SSFFlyout.OnColor();
+    }
+    this.m_filterFrame.BindProperty(n"tintColor", color);
+  }
+
+  private func FilterLit() -> Bool {
+    return SSFFacet.CountBits(this.m_pane.query.facets) > 0 && SSFService.Get().GetSettings().highlightFilters;
   }
 
   protected cb func OnFilterButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
@@ -1533,17 +1556,13 @@ public class SSFToolbar extends inkCustomController {
   protected cb func OnFilterButtonHoverOver(evt: ref<inkPointerEvent>) -> Bool {
     this.m_filterHovered = true;
     this.OnHovered();
-    if IsDefined(this.m_filterFrame) {
-      this.m_filterFrame.BindProperty(n"tintColor", n"MainColors.Red");
-    }
+    this.PaintFilterFrame(this.FilterLit());
     return false;
   }
 
   protected cb func OnFilterButtonHoverOut(evt: ref<inkPointerEvent>) -> Bool {
     this.m_filterHovered = false;
-    if IsDefined(this.m_filterFrame) {
-      this.m_filterFrame.BindProperty(n"tintColor", n"MainColors.Fullscreen_SecondaryBackground4");
-    }
+    this.PaintFilterFrame(this.FilterLit());
     return false;
   }
 

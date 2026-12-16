@@ -8,6 +8,8 @@
     (Mod Settings: "Focus key needs Ctrl"). Rebind in Mod Settings (field ssfFocusKey,
     matched through overridableUI).
   - SSFModifier: lets SSF see whether Ctrl is held (Input Loader has no key combinations).
+  - SSFSellStack / SSFSellShift (0.4.21): Shift+F at a vendor sells the whole hovered stack. Rebind the key in
+    Mod Settings (field ssfSellKey). Keyboard and mouse only.
   - SSFFilterMenu: opens and closes the Filters panel on a gamepad (L3 / left stick click).
   Without Input Loader the search box still works by clicking it, and the Filters button by
   clicking it.
@@ -18,6 +20,8 @@
 		<action name="SSFFocusSearch" map="SSFFocusSearch_Button" priority="-1" />
 		<action name="SSFModifier" map="SSFModifier_Button" priority="-1" />
 		<action name="SSFFilterMenu" map="SSFFilterMenu_Button" priority="-1" />
+		<action name="SSFSellStack" map="SSFSellStack_Button" priority="-1" />
+		<action name="SSFSellShift" map="SSFSellShift_Button" priority="-1" />
 	</context>
 	<mapping name="SSFFocusSearch_Button" type="Button">
 		<button id="IK_F" overridableUI="ssfFocusKey" />
@@ -29,6 +33,13 @@
 	<mapping name="SSFFilterMenu_Button" type="Button">
 		<button id="IK_Pad_LeftThumb" />
 	</mapping>
+	<mapping name="SSFSellStack_Button" type="Button">
+		<button id="IK_F" overridableUI="ssfSellKey" />
+	</mapping>
+	<mapping name="SSFSellShift_Button" type="Button">
+		<button id="IK_LShift" />
+		<button id="IK_RShift" />
+	</mapping>
 	<acceptedEvents action="SSFFocusSearch">
 		<event name="BUTTON_PRESSED" />
 		<event name="BUTTON_RELEASED" />
@@ -38,6 +49,14 @@
 		<event name="BUTTON_RELEASED" />
 	</acceptedEvents>
 	<acceptedEvents action="SSFFilterMenu">
+		<event name="BUTTON_RELEASED" />
+	</acceptedEvents>
+	<acceptedEvents action="SSFSellStack">
+		<event name="BUTTON_PRESSED" />
+		<event name="BUTTON_RELEASED" />
+	</acceptedEvents>
+	<acceptedEvents action="SSFSellShift">
+		<event name="BUTTON_PRESSED" />
 		<event name="BUTTON_RELEASED" />
 	</acceptedEvents>
 </bindings>

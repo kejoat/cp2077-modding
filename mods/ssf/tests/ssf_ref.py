@@ -16,6 +16,7 @@
   - r6/scripts/SSF/Messages.reds (messages row bits; 0.4.0)
   - r6/scripts/SSF/Types.reds   (SSFRowMath: the toolbar row on top of a list; 0.4.1)
   - r6/scripts/SSF/Types.reds   (SSFFocusWindow: the focus key window; 0.4.6)
+  - r6/scripts/SSF/SellStack.reds (SSFSellWindow: Shift+F sells the whole stack; 0.4.21)
   - r6/scripts/SSF/Crafting.reds (SSFCraftResetIsStale: vanilla's panel reset after a craft; 0.4.7)
 Strings are compared as UTF-8 bytes (the game's StrCmp / StrContains work on bytes).
 """
@@ -803,6 +804,28 @@ def ctrl_next(current: bool, is_ctrl_key: bool, pressed: bool, released: bool, f
 def focus_armed(needs_ctrl: bool, ctrl_down: bool) -> bool:
     """SSFFocusWindow.Armed."""
     return (not needs_ctrl) or ctrl_down
+
+
+SELL_GRACE = 0.4
+
+
+def sell_armed(needs_shift: bool, shift_down: bool) -> bool:
+    """SSFSellWindow.Armed."""
+    return (not needs_shift) or shift_down
+
+
+def sell_active(armed: bool, down: bool, released_at: float, now: float) -> bool:
+    """SSFSellWindow.Active."""
+    if not armed:
+        return False
+    if down:
+        return True
+    return released_at > 0.0 and now >= released_at and now - released_at <= SELL_GRACE
+
+
+def sell_quantity(stack: int) -> int:
+    """SSFSellWindow.Quantity."""
+    return max(stack, 1)
 
 
 class FocusWindow:

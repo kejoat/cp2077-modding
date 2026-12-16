@@ -53,6 +53,12 @@ public class SSFSettings {
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Highlight active filters")
+  @runtimeProperty("ModSettings.description", "The Filters button turns blue while at least one filter option is on, so a forgotten filter is not mistaken for missing items.")
+  public let highlightFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Keep vanilla sort entries")
   @runtimeProperty("ModSettings.description", "Off: SSF's entries replace the vanilla name, quality, weight, price, type and DPS entries (same keys, stable order, + / ++ counted), so the list stays short. On: both are listed; SSF entries are marked with *.")
   public let keepVanillaSorts: Bool = false;
@@ -119,6 +125,13 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Search, sort and filters in the list of cyberware that opens when you pick a body slot (inventory Cyberware tab and ripperdocs).")
   public let cyberwareEnabled: Bool = true;
 
+  // 0.4.19 (issue #89)
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Ripperdoc: hide owned cyberware")
+  @runtimeProperty("ModSettings.description", "A ripperdoc's list leaves out cyberware you already own (installed or in the backpack) at the same or a higher quality. Higher qualities than yours stay on sale and disappear as soon as you buy them. Off: the game's list, which hides only the exact item you own, so upgraded pieces show up again for sale.")
+  public let cyberwareHideOwned: Bool = true;
+
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Item chooser")
@@ -184,6 +197,25 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.displayName", "Focus key needs Ctrl")
   @runtimeProperty("ModSettings.description", "On: Ctrl + the key above. Off: the key alone (then it can no longer be used for anything else in these menus).")
   public let focusNeedsCtrl: Bool = true;
+
+  // 0.4.21 (issue #92)
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Vendor: sell whole stack")
+  @runtimeProperty("ModSettings.description", "At a vendor, the sell key below on an item of your inventory sells the whole stack at once, without the quantity popup. The game's own warnings (equipped, iconic, legendary stack) stay. Needs Input Loader. Keyboard and mouse only.")
+  public let sellStackEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Sell whole stack key")
+  @runtimeProperty("ModSettings.description", "The key for 'Vendor: sell whole stack' (default Shift+F). Needs Input Loader.")
+  public let ssfSellKey: EInputKey = EInputKey.IK_F;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Hotkeys")
+  @runtimeProperty("ModSettings.displayName", "Sell key needs Shift")
+  @runtimeProperty("ModSettings.description", "On: Shift + the key above. Off: the key alone (then plain F, or the key you chose, sells the whole stack).")
+  public let sellStackNeedsShift: Bool = true;
 
   // ---------------------------------------------------------------- Compatibility
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")

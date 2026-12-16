@@ -345,7 +345,7 @@ repository. Nothing below has been seen in the game yet.
 | `Settings.reds`, `Compat.reds`, `Log.reds` | Mod Settings page, Clean Inventory detection, logging |
 
 `r6/input/ssf.xml` (Input Loader): `SSFFocusSearch` (F, rebindable), `SSFModifier` (Ctrl), `SSFFilterMenu` (L3), all in
-`UIMenu`.
+`UIMenu`. 0.4.21 adds `SSFSellStack` (F, rebindable: `ssfSellKey`) and `SSFSellShift` (either Shift) for `SellStack.reds`.
 
 ### Decisions taken while building
 
@@ -1749,3 +1749,88 @@ Debug log on. Journal > Database, hover each category button: the connector touc
 tooltip's top is level with the top of the button's right section (below the notch step), and its bottom with the
 button's bottom edge; the title has the backpack tooltip's text size. Hover / selected look as in 0.4.17. Send
 `r6/storages/SSF/debug.log` if it is off (the `database tooltip hover` and `database (SSF) tooltip shown` lines).
+
+### #89: ripperdoc, hide owned cyberware (0.4.19)
+
+Owner request (issue #89): no stock entries for cyberware V already owns at the same or a higher quality; higher
+qualities stay and vanish right after the purchase. The vendor-side parts of the issue (all lower qualities on sale,
+buy-back of sold unique cyberware) are in Cyberpsycho 0.2.12, since they change what the vendor offers; this part
+only filters the list, so it lives here, with its own switch (Screens > "Ripperdoc: hide owned cyberware").
+
+- **Why the game shows "duplicates":** `Vendor.GetCyberwareForSale` drops an entry only when V owns its record
+  (`TransactionSystem.HasItem(player, ItemID.CreateQuery(tdbid))`). 2.x cyberware has one record per quality, chained by
+  `NextUpgradeItem` (e.g. `AdvancedKiroshiOpticsPiercingCommon` > `...CommonPlus` > `...Uncommon` > ... >
+  `...LegendaryPlusPlus`); an upgrade at the ripperdoc gives V the next record. The trace of #85 (level 60, Eyes: 6
+  owned + 6 for sale, "owned 0") fits: V's upgraded pieces are other records than the Legendary ones on sale.
+- **Identity:** same equip area, same iconic flag (`IsItemIconic` stat; iconic copies can share the base item's name),
+  and the same record, or the same `Item_Record.DisplayName()` (each product's base record sets `displayName`, its
+  tiers, tutorial and quest copies inherit it; element and other variants set their own), or for records without a
+  name V's record on the entry's `NextUpgradeItem` path (at most 16 steps).
+- **Tier:** `quality * 2 + IsItemPlus` from the item's stats (the game's `RPGManager.GetCombinedItemQualityValue`),
+  at least the record's quality as combined value (`ConvertQualityToCombinedValue`; Plus records such as
+  `AdvancedKiroshiOpticsPlus` inherit "Common" and carry the plus in a stat).
+- **Where:** SSF's existing `RipperdocInventoryController.ShowArea` wrap filters the vendor array before
+  `wrappedMethod` (`SSFOwnedCyberware.Filter`, `Ripperdoc.reds`); V's cyberware comes from
+  `GetItemListByTag(player, n"Cyberware")` (installed cyberware stays in the inventory), limited to the list's body
+  part. No data view work (the filter is outside any native Filter / Sort pass), so the count "shown / total" counts
+  only what is offered. Not dependent on the chooser's search pane (Screens > Cyberware), only on General > Enabled
+  and its own switch.
+- **Immediate refresh:** a purchase adds the item (`OnUIInventoryItemAdded` > `PreparePlayerItems` >
+  `RefreshInventoryNextFrame` > `DisplayInventory` > `ShowArea`), so the open list is rebuilt and filtered again.
+- Owned pieces: the inventory only (installed and backpack), not the stash.
+
+### In-game test plan (0.4.19)
+
+Debug log on. At a ripperdoc, open a body part whose cyberware you have upgraded (e.g. Eyes at a high level): the
+Legendary pieces you own as Legendary+ / ++ are no longer listed for sale; pieces you own at a lower quality still
+show the higher ones. Buy one: the lower qualities of it vanish from the open list. Setting off, list reopened: the
+game's list. Log line `ripperdoc EyesCW: hid N of M entries for sale ...` per opened list.
+
+### #89: owner test of 0.4.19 (0.4.20)
+
+Owner, level 60: lowest qualities still for sale next to better owned pieces; an Adrenaline Converter for sale while one
+is installed; Newton Module for sale while Axolotl is owned. Checked against the 2.51 TweakDB (REDmod sources) and the
+English onscreens table (`lang_en_text.archive`, WolvenKit.CLI unbundle + convert):
+
+- Every stocked tier of a product shares its display name and chains by `nextUpgradeItem` (e.g. Kerenzikov:
+  `AdvancedKerenzikovUncommon` ... `LegendaryPlusPlus`, all `LocKey#40843`), so name matching was right. The weak
+  point was the tier: 0.4.19 took the maximum of the record's quality and `Quality * 2 + IsItemPlus` from the item's
+  stats. Item `Quality` comes from the loot distributions (`items\base_values.tweak`: `random_distributions`
+  `quality_distribution_new`) and a vendor's copy is not normalized for cyberware (`FillVendorInventory` skips its
+  quality modifiers for cyberware), so a copy can rate above its record. 0.4.20 uses the record only.
+- Axolotl = `IconicAdvancedSubdermalCoProcessor*` (`LocKey#94429`), Newton Module = `AdvancedSubdermalCoProcessor*`
+  (`LocKey#85331`); Adreno-trigger = `IconicAdvancedDetectorRush*`, Adrenaline Converter = `AdvancedDetectorRush*`.
+  Iconic pieces have their own name but the standard product's `cyberwareType` flat. Every iconic type in 2.51 maps to
+  one standard product, except `KiroshiOptics` (all optics). Rule: an owned iconic piece covers a standard offer of the
+  same `cyberwareType` (not KiroshiOptics) up to its tier.
+- The base stocks list many products twice (`Prereqs.AfterFirstVisitAtVictor` + band, and band only), so the same
+  record can be offered twice; SSF keeps the first (buyback entries never merged).
+- Optics were missing at lower qualities because every optics entry has both prereqs (Cyberpsycho 0.2.12 refused
+  entries with a second prereq; fixed there).
+
+
+### #92: Shift+F sells the whole stack (0.4.21)
+
+Vanilla (2.51 decompile, `FullscreenVendorGameController`): a click or F on one of V's items goes
+`OnInventoryClick` -> `HandleVendorSlotClick`; quantity 1: equipped -> confirmation, iconic -> confirmation, else
+`SellItem`; quantity > 1: `OpenQuantityPicker`, whose close handler asks for confirmation when the item is legendary
+or iconic, else `SellItem(itemData, chosen)`. `SellItem` (private) queues a request and calls
+`VendorDataManager.SellItemToVendor`, so price, money, buyback and price mods all stay. F is mapped to the same
+"click" action as the left mouse button, so the click event alone cannot tell F from a mouse click.
+
+Design: Input Loader actions `SSFSellStack` (F, `ssfSellKey`) and `SSFSellShift` (Shift) feed the controller's global
+press / release callbacks (`OnPostOnPress` / `OnPostOnRelease`, already hooked for SSF's guards). An armed press
+(Shift held, from the tracked Shift key or `inkPointerEvent.IsShiftDown`) opens a window that lasts until 0.4 s after
+the release (the click is queued at the release). The `OnInventoryClick` wrap serves one click in that window on a
+`VendorPlayer` item: the whole stack through the game's `SellItem`, or `OpenConfirmationPopup` (same cases as the game,
+quantity picked = whole stack). A pending transaction, a favourite weapon and non-sellable items fall through to the
+game's handler. While an SSF search box types (`IsCapturing`) the press never arms. Releases are always tracked.
+No gamepad: no unused modifier on a pad that does not collide with the sort / filter buttons.
+
+#### In-game test plan (0.4.21)
+
+Vendor, your items pane, Shift+F over: a stack of 20+ (sold whole, money = unit price x count, buyback shows it), a
+single item (sold), an equipped item (confirmation), an iconic item (confirmation), a favourite weapon (blocked as in
+the game), a quest item. Plain F and left click: quantity popup as before. Hover hint "[Shift] Sell whole stack"
+present and gone on hover out. Ctrl+F into the search box, type "F" with Shift (capital F): nothing is sold. Setting
+off: Shift+F does nothing special; "needs Shift" off: plain F sells the whole stack. Stash: unchanged.

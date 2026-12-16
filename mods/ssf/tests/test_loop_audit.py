@@ -261,7 +261,10 @@ class HookReentrancyTests(unittest.TestCase):
         self.assertIn("this.m_applying = true;", sort)
         self.assertIn("this.m_applying = false;", sort)
         show = body_of("Cyberware.reds", "ShowArea", "@wrapMethod(RipperdocInventoryController)")
-        self.assertLess(show.index("wrappedMethod(playerItems, vendorItems, area);"), show.index("pane.ApplySort();"))
+        self.assertLess(show.index("wrappedMethod(playerItems, forSale, area);"), show.index("pane.ApplySort();"))
+        # 0.4.19 (issue #89): the owned-cyberware rule runs on vanilla's arrays before the grid gets them
+        self.assertLess(show.index("SSFOwnedCyberware.Filter(vendorItems, area)"),
+                        show.index("wrappedMethod(playerItems, forSale, area);"))
         self.assertIn("if !IsDefined(pane) {", show)
 
     def test_nested_level_pass_only_reads(self):

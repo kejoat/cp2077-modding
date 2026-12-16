@@ -435,6 +435,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                      "public let messagesEnabled: Bool = true;",
                      "public let ssfFocusKey: EInputKey = EInputKey.IK_F;",
                      "public let focusNeedsCtrl: Bool = true;",
+                     "public let sellStackEnabled: Bool = true;",
+                     "public let ssfSellKey: EInputKey = EInputKey.IK_F;",
+                     "public let sellStackNeedsShift: Bool = true;",
                      "public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;"):
             self.assertIn(line, s)
 
@@ -1011,7 +1014,7 @@ class InputXmlTests(unittest.TestCase):
         self.assertEqual(ctx.get("name"), "UIMenu")
         self.assertEqual(ctx.get("append"), "true")
         actions = {a.get("name"): a.get("map") for a in ctx.findall("action")}
-        self.assertEqual(set(actions), {"SSFFocusSearch", "SSFModifier", "SSFFilterMenu"})
+        self.assertEqual(set(actions), {"SSFFocusSearch", "SSFModifier", "SSFFilterMenu", "SSFSellStack", "SSFSellShift"})
         mappings = {m.get("name"): m for m in ours.findall("mapping")}
         for action, mapping in actions.items():
             self.assertIn(mapping, mappings)
@@ -1020,6 +1023,10 @@ class InputXmlTests(unittest.TestCase):
         self.assertEqual(accepted, set(actions))
         focus = mappings[actions["SSFFocusSearch"]].findall("button")
         self.assertEqual([(b.get("id"), b.get("overridableUI")) for b in focus], [("IK_F", "ssfFocusKey")])
+        sell = mappings[actions["SSFSellStack"]].findall("button")
+        self.assertEqual([(b.get("id"), b.get("overridableUI")) for b in sell], [("IK_F", "ssfSellKey")])
+        shift = mappings[actions["SSFSellShift"]].findall("button")
+        self.assertEqual([b.get("id") for b in shift], ["IK_LShift", "IK_RShift"])
         settings = read_script("Settings.reds")
         self.assertIn("public let ssfFocusKey: EInputKey = EInputKey.IK_F;", settings)
 
@@ -1027,6 +1034,66 @@ class InputXmlTests(unittest.TestCase):
         tb = read_script("Toolbar.reds")
         for a in ("SSFFocusSearch", "SSFModifier", "SSFFilterMenu"):
             self.assertIn(f'n"{a}"', tb)
+
+
+class SellStackTests(unittest.TestCase):
+    """0.4.21 (issue #92): Shift+F sells the whole hovered stack without the quantity popup."""
+
+    def test_armed_needs_shift_only_when_asked(self):
+        self.assertFalse(R.sell_armed(True, False))
+        self.assertTrue(R.sell_armed(True, True))
+        self.assertTrue(R.sell_armed(False, False))
+
+    def test_window_covers_press_and_the_click_after_release(self):
+        self.assertTrue(R.sell_active(True, True, 0.0, 5.0))
+        self.assertTrue(R.sell_active(True, False, 5.0, 5.1))
+        self.assertTrue(R.sell_active(True, False, 5.0, 5.0 + R.SELL_GRACE - 0.01))
+        self.assertFalse(R.sell_active(True, False, 5.0, 5.0 + R.SELL_GRACE + 0.01))
+        self.assertFalse(R.sell_active(False, True, 5.0, 5.1))
+        self.assertFalse(R.sell_active(True, False, 0.0, 1.0))  # never released: not a window
+        self.assertFalse(R.sell_active(True, False, 5.0, 4.0))  # clock went backwards
+
+    def test_quantity_is_the_whole_stack(self):
+        self.assertEqual(R.sell_quantity(37), 37)
+        self.assertEqual(R.sell_quantity(1), 1)
+        self.assertEqual(R.sell_quantity(0), 1)
+
+    def test_source_mirrors_the_reference(self):
+        body = read_script("SellStack.reds")
+        self.assertIn("public static func Grace() -> Float = 0.4;", body)
+        self.assertIn("return !needsShift || shiftDown;", body)
+        self.assertIn("return releasedAt > 0.0 && now >= releasedAt && now - releasedAt <= SSFSellWindow.Grace();", body)
+        self.assertIn("return Max(stack, 1);", body)
+
+    def test_game_sell_path_and_warnings_are_kept(self):
+        body = read_script("SellStack.reds")
+        # the game's own sale (price, money, buyback), not a transaction of our own
+        self.assertIn("this.SellItem(item.GetRealItemData(), qty);", body)
+        for needle in ("OpenConfirmationPopup(item, qty, QuantityPickerActionType.Sell, VendorConfirmationPopupType.EquippedItem)",
+                       "OpenConfirmationPopup(item, qty, QuantityPickerActionType.Sell)",
+                       "this.NotGrenadeOrHealingItem(item)", "this.m_transactionPending", "GetIsPlayerFavourite()"):
+            self.assertIn(needle, body)
+        for bad in ("SellItemToVendor", "SellItemsToVendor", "RemoveItem", "AddMoney", "TransactionSystem"):
+            self.assertNotIn(bad, body)
+
+    def test_not_in_the_stash_and_not_while_typing(self):
+        body = read_script("SellStack.reds")
+        self.assertIn("IsDefined(this.m_storageUserData)", body)
+        self.assertIn("SSFService.Get().IsCapturing()", body)
+        self.assertIn("SSFGuardItem(evt.actionName, \"sell stack click\")", body)
+        self.assertIn("ItemDisplayContext.VendorPlayer", body)
+
+    def test_hint_and_actions(self):
+        body = read_script("SellStack.reds")
+        for a in ("SSFSellStack", "SSFSellShift"):
+            self.assertIn(f'n"{a}"', body)
+        self.assertIn('AddButtonHint(n"SSFSellStack"', body)
+        self.assertIn('RemoveButtonHint(n"SSFSellStack")', body)
+
+    def test_no_imgui_or_cet(self):
+        body = read_script("SellStack.reds")
+        for bad in ("ImGui", "registerHotkey", "GameInstance.GetCET"):
+            self.assertNotIn(bad, body)
 
 
 class RepoRuleTests(unittest.TestCase):
@@ -2884,7 +2951,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.18"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.21"', read_script("Service.reds"))
 
 
 class ToolbarEdgeGapTests(unittest.TestCase):
@@ -2989,3 +3056,72 @@ def body_of_wrap(text: str, cls: str, name: str) -> str:
             if depth == 0:
                 return text[head_end + 1:i]
     raise AssertionError("unbalanced braces")
+
+
+class RipperdocOwnedTests(unittest.TestCase):
+    """0.4.19, issue #89: ripperdoc stock that V owns at the same or a higher tier is hidden."""
+
+    def test_setting_default_on(self):
+        s = read_script("Settings.reds")
+        i = s.index("public let cyberwareHideOwned: Bool = true;")
+        head = s[s.rindex("// 0.4.19 (issue #89)", 0, i):i]
+        self.assertIn('"ModSettings.category", "Screens"', head)
+        self.assertIn('"ModSettings.displayName", "Ripperdoc: hide owned cyberware"', head)
+
+    def test_rule(self):
+        r = read_script("Ripperdoc.reds")
+        self.assertIn("s.enabled && s.cyberwareHideOwned", r)
+        self.assertIn("if Equals(o.area, key.area) && SSFOwnedCyberware.Covers(o, key) {", r)
+        covers = r[r.index("public static func Covers("):r.index("public static func OnUpgradePath(")]
+        self.assertLess(covers.index("o.record == k.record"), covers.index("NotEquals(o.iconic, k.iconic)"))
+        self.assertLess(covers.index("NotEquals(o.iconic, k.iconic)"), covers.index("Equals(o.name, k.name)"))
+        self.assertIn("return o.tier >= k.tier;", covers)
+        self.assertIn('NotEquals(a, n"KiroshiOptics")', covers)
+        # installed and backpack: the player's inventory keeps installed cyberware
+        self.assertIn('GetItemListByTag(player, n"Cyberware", list)', r)
+
+    def test_tier_from_the_record_only(self):
+        """0.4.20 (owner test of 0.4.19): a vendor copy's Quality / IsItemPlus stats come from loot rolls."""
+        r = read_script("Ripperdoc.reds")
+        tier = r[r.index("public static func Tier("):r.index("public static func IsCovered(")]
+        self.assertIn("RPGManager.ConvertQualityToCombinedValue(q.Type())", tier)
+        self.assertNotIn("GetStatValueByType", r)
+
+    def test_covers_model(self):
+        """Mirror of SSFOwnedCyberware.Covers with the records of the owner's test (2.51 TweakDB)."""
+        def covers(o, k):
+            if o["rec"] == k["rec"]:
+                return True
+            if o["iconic"] != k["iconic"]:
+                return (o["iconic"] and o["cwt"] == k["cwt"] and o["cwt"] not in ("", "None", "KiroshiOptics")
+                        and o["tier"] >= k["tier"])
+            if k["name"] and o["name"] == k["name"]:
+                return o["tier"] >= k["tier"]
+            return False
+
+        def rec(r, name, tier, cwt, iconic=False):
+            return dict(rec=r, name=name, tier=tier, cwt=cwt, iconic=iconic)
+
+        kerenzikov_lp = rec("AdvancedKerenzikovLegendaryPlus", "LocKey#40843", 9, "Kerenzikov")
+        self.assertTrue(covers(kerenzikov_lp, rec("AdvancedKerenzikovUncommon", "LocKey#40843", 2, "Kerenzikov")))
+        self.assertTrue(covers(kerenzikov_lp, rec("AdvancedKerenzikovLegendary", "LocKey#40843", 8, "Kerenzikov")))
+        epic = rec("AdvancedKerenzikovEpic", "LocKey#40843", 6, "Kerenzikov")
+        self.assertFalse(covers(epic, rec("AdvancedKerenzikovLegendary", "LocKey#40843", 8, "Kerenzikov")))
+        # Axolotl (iconic Newton Module) covers Newton Module up to its tier; never the reverse
+        axolotl = rec("IconicAdvancedSubdermalCoProcessorLegendary", "LocKey#94429", 8, "SubdermalCoProcessor", True)
+        newton_r = rec("AdvancedSubdermalCoProcessorRare", "LocKey#85331", 4, "SubdermalCoProcessor")
+        self.assertTrue(covers(axolotl, newton_r))
+        self.assertFalse(covers(newton_r, axolotl))
+        # Adreno-trigger (iconic) covers Adrenaline Converter (DetectorRush)
+        adreno = rec("IconicAdvancedDetectorRushLegendary", "LocKey#94424", 8, "DetectorRush", True)
+        self.assertTrue(covers(adreno, rec("AdvancedDetectorRushCommon", "LocKey#85327", 0, "DetectorRush")))
+        # optics share one type: the iconic Cockatrice does not cover Clairvoyant
+        cockatrice = rec("Iconic_AdvancedKiroshiOpticsBareLegendary", "LocKey#94426", 8, "KiroshiOptics", True)
+        self.assertFalse(covers(cockatrice, rec("AdvancedKiroshiOpticsWallhackRare", "LocKey#93502", 4, "KiroshiOptics")))
+        # element variants have their own names
+        self.assertFalse(covers(rec("AdvancedMantisBladesLegendary", "LocKey#3717", 8, "MantisBlades"),
+                                rec("AdvancedMantisBladesThermalRare", "LocKey#92423", 4, "MantisBlades")))
+
+    def test_duplicate_records_shown_once(self):
+        r = read_script("Ripperdoc.reds")
+        self.assertIn("!w.IsBuybackStack && ArrayContains(seen, key.record)", r)

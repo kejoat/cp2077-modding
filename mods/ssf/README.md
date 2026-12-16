@@ -81,6 +81,14 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
     Affordable, Owned, For sale. Can equip and Affordable always narrow the list; Owned / For sale combine with OR.
   - The game already shows only unequipped cyberware of the picked body part, so there is no "equipped" or body
     part filter; the arrows above the list switch the body part as before, and the search stays.
+  - **Ripperdoc: hide owned cyberware** (0.4.19): the ripperdoc's stock leaves out what you already own, installed or
+    in the backpack, at the same or a higher quality (the game hides only the exact item, so a piece you upgraded
+    showed up again for sale at its lower quality). "The same cyberware" is the same body part, the same iconic
+    state and the same item name (every quality of a product shares its name). Higher qualities than yours stay on
+    sale; after a purchase the open list drops the lower ones at once. An iconic piece you own also covers the
+    standard product it is the iconic version of (Axolotl covers Newton Module, Adreno-trigger covers Adrenaline
+    Converter; not optics, 0.4.20). The same item offered twice is listed once (0.4.20). Its own switch under
+    Screens.
 - **Inventory item chooser** (pick a weapon, clothing or quick slot in the inventory): the toolbar is a row of its own
   between the category buttons and the grid; search, the sort dropdown with SSF's entries (as in the backpack) and
   the Filters panel (no Affordable). The game's category buttons keep working.
@@ -112,7 +120,7 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler. Codeware and Mod Settings still need 0.5.32 in the game |
 | Codeware | 1.21.6 | **Required.** Text input, UI building blocks, the global service |
 | Mod Settings | 0.2.38 | Settings page and the remembered sorts / filters. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | Optional: Ctrl+F and the controller key for the Filters panel |
+| Input Loader | 0.2.6 | Optional: Ctrl+F, Shift+F (sell whole stack at a vendor) and the controller key for the Filters panel |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and remembered choices last
 until the game is closed. Without Input Loader click the search box and the Filters button.
@@ -154,11 +162,15 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Screens | Journal: search quest descriptions | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
+| Screens | Ripperdoc: hide owned cyberware | on | A ripperdoc's list leaves out cyberware you own (installed or in the backpack) at the same or a higher quality; higher qualities stay and disappear right after you buy them (0.4.19). Works without the Cyberware switch. Off: the game's list (it hides only the exact item you own, so upgraded pieces show up again for sale) |
 | Screens | Item chooser / Wardrobe / Messages | on | SSF on this screen (0.4.0) |
 | Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
 | Layout | Toolbar offset X / Y | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 | Hotkeys | Focus search key | F | The key that puts the cursor into the search box (needs Input Loader) |
 | Hotkeys | Focus key needs Ctrl | on | On: Ctrl + the key. Off: the key alone (it then no longer works for anything else in these menus) |
+| Hotkeys | Vendor: sell whole stack | on | At a vendor, the sell key on one of your items sells the whole stack without the quantity popup; the game's warnings (equipped, iconic, legendary stack) stay (0.4.21). Needs Input Loader; keyboard and mouse only |
+| Hotkeys | Sell whole stack key | F | The key for the above (default Shift+F) |
+| Hotkeys | Sell key needs Shift | on | On: Shift + the key. Off: the key alone |
 | Compatibility | On a conflicting mod | Step aside | Step aside / Run anyway (see Conflicts) |
 | Remembered state | Sort and filters per list | empty | Written by SSF when a menu closes; clear it to forget all |
 | Debug | Debug log | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
@@ -171,6 +183,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Enter, click elsewhere | while typing | Leave the box, keep the text |
 | Esc, right mouse | while typing | Clear the box and leave it |
 | Middle mouse | on the box (not typing) | Clear the box |
+| Shift+F (hover an item of yours) | vendor | Sell the whole stack without the quantity popup (0.4.21; Input Loader; the game's warnings stay; keyboard and mouse only) |
 | Click Filters, L3 (controller) | backpack, vendor, stash, cyberware, item chooser, messages | Open / close the Filters panel |
 | Click the sort button | every SSF screen with a sort list | The list opens under the button (above it near the screen bottom) |
 | D-pad / arrow keys, A / Enter, B / Esc | Filters panel, cyberware and messages sort lists | Move, toggle / pick, close |
@@ -220,9 +233,9 @@ and spacing, the Database's button names on hover, 0.4.12: the type buttons as t
 the Database tooltip next to the button, 0.4.14: the category buttons' hover and selected look, 0.4.16: the
 Database tooltip's look, size and position next to the backpack's tab tooltip, and 0.4.17: the Database buttons'
 hover and selected look again, with the debug log on (tooltip geometry lines), and 0.4.18: the Database tooltip from
-the top of the button's right section to its bottom. The
+the top of the button's right section to its bottom, and 0.4.19 / 0.4.20: a ripperdoc's cyberware list without what you own. The
 checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)", "(0.4.0)", "(0.4.1)", "(0.4.2)",
-"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)", "(0.4.12)", "(0.4.14)", "(0.4.16)", "(0.4.17)" and "(0.4.18)"). If a screen looks wrong, switch it off under Screens and report it with the log.
+"(0.4.6)", "(0.4.8)", "(0.4.9)", "(0.4.10)", "(0.4.11)", "(0.4.12)", "(0.4.14)", "(0.4.16)", "(0.4.17)", "(0.4.18)", "(0.4.19)", "(0.4.20)" and "(0.4.21)": Shift+F sells the whole stack). If a screen looks wrong, switch it off under Screens and report it with the log.
 
 ## Known limits
 
@@ -303,7 +316,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.18 (unreleased).
+Version 0.4.21 (unreleased).
 
 - **Tested in game** (0.1.1): backpack, vendor, stash.
 - **Tested in game** (0.4.x up to 0.4.11): the screens.
@@ -311,6 +324,9 @@ Version 0.4.18 (unreleased).
 - **Not yet tested** (0.4.12, Blade and Blunt 0.4.13): weapon type buttons as tabs like the game's.
 - **Not yet tested** (0.4.14 to 0.4.18): Database category buttons and tooltip in the backpack's look (hover and selected look, the game's own tooltip style and size, tooltip fitted to the button's right section).
 - **Not yet tested** (0.4.15): even toolbar gaps in the backpack.
+- **Tested in game** (0.4.19): Ripperdoc: hide owned cyberware worked partly (lowest qualities and iconic cases still listed).
+- **Not yet tested** (0.4.20): the fixes for those cases.
+- **Not yet tested** (0.4.21): Shift+F sells the whole stack at a vendor.
 - Removed in 0.4.6: the vehicle call list search of 0.4.3.
 - Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and 1.0.5 (also together with Cyberware-EX 1.7.2). See also "Testing in the game" for the test order.
 

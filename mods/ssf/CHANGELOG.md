@@ -2,6 +2,51 @@
 
 # Changelog
 
+## 0.4.21 (unreleased)
+
+Issue #92. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors in
+other frameworks and mods) and unit-tested (261 tests); **not yet seen in the game**.
+
+- **New: Shift+F at a vendor sells the whole hovered stack** of your items at once, without the quantity popup. Plain
+  F and the mouse click are the game's. The sale is the game's own (price, money, buyback, other mods' price changes);
+  the game's warnings stay: an equipped item, an iconic item and a stack of legendary items still ask for
+  confirmation, a favourite weapon is refused as before. A single item is sold directly (as in the game). The trade
+  screen shows a button hint "[Shift] Sell whole stack" over sellable items of yours. Not in the stash. Keyboard and
+  mouse only (no clean gamepad modifier). Needs Input Loader.
+- Settings (Hotkeys): "Vendor: sell whole stack" (on), "Sell whole stack key" (F), "Sell key needs Shift" (on).
+- While an SSF search box types, the key does nothing.
+
+## 0.4.20 (unreleased)
+
+Issue #89, owner test of 0.4.19 (level 60). Compile-checked (redscript 0.5.32 with the full installed mod set: 0
+errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (253 tests); **not yet seen in the
+game**.
+
+- **Fix: low qualities stayed on sale next to a better piece you own.** 0.4.19 rated an item by its record and by its
+  Quality and IsItemPlus stats. A vendor's copy gets those stats from the game's loot rolls, so an offer could rate
+  higher than its record says. The quality now comes from the record only (in 2.x every quality is a record of its
+  own).
+- **Iconic pieces cover their standard product:** an owned iconic piece hides the standard product it is the iconic
+  version of, up to its quality (same cyberware type in TweakDB): Axolotl covers Newton Module, Adreno-trigger covers
+  Adrenaline Converter. Not for optics (every Kiroshi product shares one type). A standard piece never hides an iconic
+  offer.
+- **The same item offered twice is listed once** (the shops list many products twice, with and without "after the
+  first visit at Victor's"). Buyback entries are never merged.
+- The debug line counts the hidden doubles.
+
+## 0.4.19 (unreleased)
+
+Issue #89. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors
+in other frameworks and mods) and unit-tested (251 tests); **not yet seen in the game**.
+
+- **New setting Screens > Ripperdoc: hide owned cyberware** (on by default): a ripperdoc's list leaves out cyberware
+  you already own (installed or in the backpack) at the same or a higher quality. The game hides only the exact item
+  record you own; in 2.x each quality is a record of its own, so after an upgrade (Legendary+) the Legendary showed up
+  for sale again next to yours. Higher qualities than yours stay on sale; after a purchase the open list drops the
+  lower ones at once. "The same cyberware" = same body part, same iconic state, and the same record, the same item
+  name (shared by every quality of a product) or, for records without a name, yours on its upgrade path. Works without
+  Screens > Cyberware. Debug log: one `ripperdoc <area>: hid N of M entries ...` line per list.
+
 ## 0.4.18 (unreleased)
 
 Issue #73 (owner's analysis of 0.4.17). Compile-checked (redscript 0.5.32 and 1.0.5) and unit-tested, **not yet seen

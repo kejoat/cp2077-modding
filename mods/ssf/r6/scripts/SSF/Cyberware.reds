@@ -284,10 +284,12 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>) {
 
 // The chooser opens or switches body part: show the toolbar and keep the
 // SSF sort on the new items. Runs after vanilla filled the list, outside
-// any filter or sort pass.
+// any filter or sort pass. 0.4.19 (issue #89): first the ripperdoc's stock
+// loses what V already owns at the same or a higher tier (Ripperdoc.reds).
 @wrapMethod(RipperdocInventoryController)
 public final func ShowArea(playerItems: array<ref<RipperdocWrappedUIInventoryItem>>, vendorItems: array<ref<RipperdocWrappedUIInventoryItem>>, area: gamedataEquipmentArea) {
-  wrappedMethod(playerItems, vendorItems, area);
+  let forSale: array<ref<RipperdocWrappedUIInventoryItem>> = SSFOwnedCyberware.Filter(vendorItems, area);
+  wrappedMethod(playerItems, forSale, area);
   let pane: ref<SSFPane> = this.SSFGetPane();
   if !IsDefined(pane) {
     return;
