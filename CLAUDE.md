@@ -70,6 +70,9 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
   0.5.32**. redscript 1.0.x rejects their scripts and the game then drops every script mod. Every mod must compile
   with **0 errors on both 0.5.32 and 1.0.5**. Avoid 1.0-only syntax (e.g. `continue`). Check with both
   `redscript-cli` versions before committing.
+- **Every CHANGELOG version has a player summary** (hard rule): directly under the `## x.y.z` heading a `### Summary`
+  with 2-5 `- ` lines in player language (setting names as shown in Mod Settings; no class names, issue numbers, test notes),
+  then `### Details` with the developer text. The release sends only the summaries to Nexus and fails without them.
 - Every mod README lists its requirements (framework and minimum version), the game version it was tested on, install
   and uninstall steps.
 - **Respect other mod authors' permissions.** Copy no code or assets without explicit permission. If a mod's page or

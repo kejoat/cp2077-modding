@@ -6,10 +6,11 @@
 
 .DESCRIPTION
     Checks that <mod> is a folder under mods\ and that the tag version equals the newest "## x.y.z" heading of the
-    mod's CHANGELOG.md (the version source package-mod.ps1 uses too). Writes the changelog section of that version to
-    <OutDir>\notes-<mod>.md. Looks the mod up in .github\nexus-mods.json. Reports needs_wolvenkit=true when the mod's build-outputs.json asks for the WolvenKit tool
+    mod's CHANGELOG.md (the version source package-mod.ps1 uses too). Writes the changelog sections newer than the last
+    released version (newest older git tag <mod>-v*, else the mod's version on Nexus via scripts\nexus.py with
+    NEXUS_API_KEY, else the newest section only) to <OutDir>\notes-<mod>.md. Looks the mod up in .github\nexus-mods.json. Reports needs_wolvenkit=true when the mod's build-outputs.json asks for the WolvenKit tool
     (the workflow then installs the CLI before packing). Also writes the section as plain text for the
-    Nexus changelog field to <OutDir>\changelog-<mod>.txt (Markdown markers stripped, one change per line; the upload
+    Nexus changelog field to <OutDir>\changelog-<mod>.txt (the player summaries (### Summary) of the included versions, Markdown stripped, a "Version x.y.z" line per version; a version without a summary fails; the upload
     action posts it to the mod's changelog). Prints key=value lines; with $env:GITHUB_OUTPUT set they are appended there
     as step outputs (the multi-line changelog via a random heredoc delimiter). Uploads nothing.
 
@@ -33,48 +34,6 @@ $mod = $Matches[1]; $ver = $Matches[2]
 $modDir = Join-Path $repo "mods/$mod"
 if (-not (Test-Path $modDir)) { throw "No mod folder mods/$mod for tag '$Tag'." }
 
-$cl = Join-Path $modDir 'CHANGELOG.md'
-if (-not (Test-Path $cl)) { throw "mods/$mod/CHANGELOG.md is missing." }
-$lines = Get-Content $cl
-$start = -1
-for ($i = 0; $i -lt $lines.Count; $i++) {
-    if ($lines[$i] -match '^##\s+v?(\d+\.\d+\.\d+)') {
-        if ($start -lt 0) {
-            if ($Matches[1] -ne $ver) { throw "Tag version $ver != newest CHANGELOG version $($Matches[1]) of $mod." }
-            $start = $i
-        } else { $end = $i; break }
-    }
-}
-if ($start -lt 0) { throw "No '## x.y.z' heading in mods/$mod/CHANGELOG.md." }
-if (-not $end) { $end = $lines.Count }
-$notes = ($lines[($start + 1)..($end - 1)] -join "`n").Trim()
-if (-not $notes) { throw "Empty changelog section for $mod $ver." }
-New-Item -ItemType Directory -Force $OutDir | Out-Null
-$notesFile = Join-Path $OutDir "notes-$mod.md"
-Set-Content -Path $notesFile -Value $notes -Encoding utf8
-
-# Nexus changelog text: Nexus has no documented Markdown for this field, so strip the markers. One change per line:
-# a list item (with its wrapped continuation lines) or a paragraph becomes one line.
-$items = [System.Collections.Generic.List[string]]::new()
-$cur = $null
-foreach ($l in ($notes -split "`r?`n")) {
-    if (-not $l.Trim()) { if ($cur) { $items.Add($cur); $cur = $null }; continue }
-    if ($l -match '^\s*(?:[-*+]|\d+\.)\s+(.+)$') {
-        if ($cur) { $items.Add($cur) }
-        $cur = $Matches[1].Trim()
-    } elseif ($cur) { $cur += ' ' + $l.Trim() }
-    else { $cur = $l.Trim() }
-}
-if ($cur) { $items.Add($cur) }
-$clText = ($items | ForEach-Object {
-        $t = $_ -replace '\[([^\]]+)\]\([^)]*\)', '$1'
-        $t = $t -replace '\*\*([^*]+)\*\*', '$1' -replace '__([^_]+)__', '$1' -replace '`', ''
-        $t = $t -replace '(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])', '$1'
-        $t -replace '^#+\s*', ''
-    }) -join "`n"
-$clFile = Join-Path $OutDir "changelog-$mod.txt"
-[System.IO.File]::WriteAllText($clFile, $clText + "`n", [System.Text.UTF8Encoding]::new($false))
-
 $cfg = (Get-Content (Join-Path $repo '.github/nexus-mods.json') -Raw | ConvertFrom-Json).mods.$mod
 $modId = ''; $fileId = ''; $display = $mod
 if ($cfg) {
@@ -82,6 +41,91 @@ if ($cfg) {
     if ($cfg.file_id) { $fileId = "$($cfg.file_id)" }
     if ($cfg.display_name) { $display = $cfg.display_name }
 }
+
+$cl = Join-Path $modDir 'CHANGELOG.md'
+if (-not (Test-Path $cl)) { throw "mods/$mod/CHANGELOG.md is missing." }
+$lines = Get-Content $cl
+# sections: newest first, each { Ver; Body }
+$sections = [System.Collections.Generic.List[object]]::new()
+$curSec = $null
+foreach ($l in $lines) {
+    if ($l -match '^##\s+v?(\d+\.\d+\.\d+)') {
+        if ($curSec) { $sections.Add($curSec) }
+        $curSec = [pscustomobject]@{ Ver = $Matches[1]; Lines = [System.Collections.Generic.List[string]]::new() }
+    } elseif ($curSec) { $curSec.Lines.Add($l) }
+}
+if ($curSec) { $sections.Add($curSec) }
+if ($sections.Count -eq 0) { throw "No '## x.y.z' heading in mods/$mod/CHANGELOG.md." }
+if ($sections[0].Ver -ne $ver) { throw "Tag version $ver != newest CHANGELOG version $($sections[0].Ver) of $mod." }
+foreach ($s in $sections) { $s | Add-Member Body (($s.Lines -join "`n").Trim()) }
+if (-not $sections[0].Body) { throw "Empty changelog section for $mod $ver." }
+
+# Last released version: newest older git tag <mod>-v*, else the mod's version on Nexus (scripts/nexus.py; needs
+# NEXUS_API_KEY in the environment, never printed), else only the newest section (with a warning).
+$released = $null; $releasedFrom = ''
+$tagVers = @(git -C $repo tag -l "$mod-v*" 2>$null | ForEach-Object {
+        if ($_ -match "^$([regex]::Escape($mod))-v(\d+\.\d+\.\d+)$") { [version]$Matches[1] }
+    } | Where-Object { $_ -lt [version]$ver } | Sort-Object)
+if ($tagVers.Count) { $released = $tagVers[-1]; $releasedFrom = 'git tag' }
+elseif ($modId) {
+    try {
+        $json = (& python (Join-Path $PSScriptRoot 'nexus.py') mod $modId --raw 2>$null) -join "`n"
+        if ($LASTEXITCODE -eq 0 -and $json) {
+            $nv = "$((ConvertFrom-Json $json).version)"
+            if ($nv -match '^(\d+\.\d+\.\d+)') { $released = [version]$Matches[1]; $releasedFrom = 'Nexus' }
+        }
+    } catch { }
+}
+if (-not $released) { Write-Host "::warning::Last released version of $mod unknown (no older git tag, Nexus not reachable): changelog covers $ver only." }
+$picked = @($sections | Where-Object { [version]$_.Ver -le [version]$ver -and ($null -eq $released -or [version]$_.Ver -gt $released) })
+if (-not $picked.Count) { $picked = @($sections[0]) }   # already released (e.g. re-run): newest section only
+Write-Host "released=$released ($releasedFrom), changelog sections: $(($picked | ForEach-Object { $_.Ver }) -join ', ')"
+
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$notesFile = Join-Path $OutDir "notes-$mod.md"
+$notes = if ($picked.Count -eq 1) { $picked[0].Body } else { ($picked | ForEach-Object { "## Version $($_.Ver)`n`n$($_.Body)" }) -join "`n`n" }
+Set-Content -Path $notesFile -Value $notes -Encoding utf8
+
+# Nexus changelog text: for each version a "Version x.y.z" line plus its player summary lines (### Summary in the
+# CHANGELOG); Markdown is stripped because Nexus has no documented Markdown for this field. A version without a
+# summary fails the release.
+function ConvertTo-NexusLine([string]$t) {
+    $n = '#\d+'; $list = "$n(?:(?:,\s*|\s+and\s+|\s*,\s*and\s+|\s+)$n)*"
+    $t = $t -replace '\[([^\]]+)\]\([^)]*\)', '$1'
+    $t = $t -replace '\*\*([^*]+)\*\*', '$1' -replace '__([^_]+)__', '$1' -replace '`', ''
+    $t = $t -replace '(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])', '$1'
+    $t = $t -replace "^(?:Docs\s*)?\(?[Ii]ssues?\s+$list\)?(?:\s*\([^)]*\))?\s*[:.,;]?\s*", ''   # leading "Issue #95:" / "Issues #72, #73 (owner test). "
+    $t = $t -replace "\s*\([Ii]ssues?\s+$list\)", ''                                              # "(issue #89)"
+    $t = $t -replace "\([Ii]ssues?\s+$list\s*[,;:]\s*", '('                                       # "(issue #89, owner test)" -> "(owner test)"
+    $t = $t -replace "\s+(?:for|in|from|see|of|via)\s+[Ii]ssues?\s+$list", ''                    # " in issue #77"
+    $t = $t -replace "[Ii]ssues?\s+$list", ''
+    $t = $t -replace "\s*$list", ''
+    $t = $t -replace '\s+([,.;:)])', '$1' -replace '\(\s+', '(' -replace '\(\)', '' -replace '\s{2,}', ' '
+    $t = $t -replace '^[\s,.;:]+', '' -replace '^#+\s*', ''
+    $t.Trim()
+}
+$out = [System.Collections.Generic.List[string]]::new()
+$missing = [System.Collections.Generic.List[string]]::new()
+foreach ($sec in $picked) {
+    # player summary: the "- " lines under "### Summary", up to the next "### " heading
+    $sum = [System.Collections.Generic.List[string]]::new()
+    $inSum = $false
+    foreach ($l in ($sec.Body -split "`r?`n")) {
+        if ($l -match '^###\s+Summary\s*$') { $inSum = $true; continue }
+        if ($l -match '^###\s') { $inSum = $false; continue }
+        if ($inSum -and $l -match '^\s*[-*+]\s+(.+)$') {
+            $t = ConvertTo-NexusLine $Matches[1]
+            if ($t) { $sum.Add($t.Substring(0, 1).ToUpper() + $t.Substring(1)) }
+        }
+    }
+    if (-not $sum.Count) { $missing.Add($sec.Ver); continue }
+    $out.Add("Version $($sec.Ver)"); foreach ($k in $sum) { $out.Add($k) }
+}
+if ($missing.Count) { throw "mods/$mod/CHANGELOG.md: version(s) $($missing -join ', ') have no '### Summary' with '- ' lines (the player summary sent to Nexus). Add it and tag again." }
+$clText = $out -join "`n"
+$clFile = Join-Path $OutDir "changelog-$mod.txt"
+[System.IO.File]::WriteAllText($clFile, $clText + "`n", [System.Text.UTF8Encoding]::new($false))
+
 $bo = $null
 $boFile = Join-Path $modDir 'build-outputs.json'
 if (Test-Path $boFile) { $bo = Get-Content $boFile -Raw | ConvertFrom-Json }

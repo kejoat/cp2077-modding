@@ -2,7 +2,15 @@
 
 # Changelog
 
-## 0.4.13 (unreleased)
+## 0.4.13 (unreleased)
+
+### Summary
+
+- Defaults changed for new users (vanilla-first). If you changed a setting yourself, your value stays.
+- Weapon mods > Mods are fixed once installed is now off by default, so scope and muzzle removal works as in the base game.
+- Weapon mods > Lower-quality pieces per upgrade is now 2 (the game's number).
+
+### Details
 
 Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
 only settings still at their default move. Old -> new:

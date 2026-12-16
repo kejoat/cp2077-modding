@@ -9,8 +9,12 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
    workflow builds that first, see "Build outputs" below),
 3. uploads it as a new file version of the mod's existing Nexus page (official
    [Nexus-Mods/upload-action](https://github.com/Nexus-Mods/upload-action), Nexus Upload API, open beta),
-   together with the changelog section as plain text (Markdown stripped, one change per line; Nexus changelog API),
-4. creates a GitHub release with the zip and the changelog section as notes.
+   together with the changelog: for each version a `Version x.y.z` line plus its player summary (`### Summary`, 2-5 `- `
+   lines directly under the `## x.y.z` heading, then `### Details` for the developer text; Markdown is stripped). The release
+   fails, naming the versions, if an included version has no summary. It covers every CHANGELOG section newer than the last
+   released version: the newest older git tag `<mod>-v*`, else the mod's version on Nexus (`scripts/nexus.py`, secret
+   `NEXUS_API_KEY`), else only the newest section. The Nexus file is named `<display_name> <version>`,
+4. creates a GitHub release with the zip and the changelog sections (same range, summary and details in full) as notes.
 
 Description, images, tags and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
 (the API only updates existing files).

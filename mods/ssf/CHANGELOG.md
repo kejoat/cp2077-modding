@@ -2,7 +2,14 @@
 
 # Changelog
 
-## 0.4.22 (unreleased)
+## 0.4.22 (unreleased)
+
+### Summary
+
+- The Filters button turns blue while at least one filter is on, so a forgotten filter is not mistaken for missing items.
+- New setting General > Highlight active filters (on).
+
+### Details
 
 Issue #93. Compile-checked and unit-tested; **not yet seen in the game**.
 
@@ -12,7 +19,14 @@ Issue #93. Compile-checked and unit-tested; **not yet seen in the game**.
   Every view with a Filters button (backpack, vendor, stash, item chooser, cyberware chooser, messages).
 - Setting (General): "Highlight active filters" (on).
 
-## 0.4.21 (unreleased)
+## 0.4.21 (unreleased)
+
+### Summary
+
+- New: Shift+F at a vendor sells the whole hovered stack at once, without the quantity popup. A button hint shows it over your sellable items. Needs Input Loader.
+- New settings under Hotkeys: Vendor: sell whole stack, Sell whole stack key, Sell key needs Shift.
+
+### Details
 
 Issue #92. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors in
 other frameworks and mods) and unit-tested (261 tests); **not yet seen in the game**.
@@ -26,7 +40,15 @@ other frameworks and mods) and unit-tested (261 tests); **not yet seen in the ga
 - Settings (Hotkeys): "Vendor: sell whole stack" (on), "Sell whole stack key" (F), "Sell key needs Shift" (on).
 - While an SSF search box types, the key does nothing.
 
-## 0.4.20 (unreleased)
+## 0.4.20 (unreleased)
+
+### Summary
+
+- Fix: lower qualities no longer stay on sale at ripperdocs next to a better piece you own.
+- An owned iconic piece now also hides the standard product it replaces (for example Axolotl hides Newton Module).
+- The same item offered twice at a vendor is listed once.
+
+### Details
 
 Issue #89, owner test of 0.4.19 (level 60). Compile-checked (redscript 0.5.32 with the full installed mod set: 0
 errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (253 tests); **not yet seen in the
@@ -44,7 +66,13 @@ game**.
   first visit at Victor's"). Buyback entries are never merged.
 - The debug line counts the hidden doubles.
 
-## 0.4.19 (unreleased)
+## 0.4.19 (unreleased)
+
+### Summary
+
+- New setting Screens > Ripperdoc: hide owned cyberware (on by default): a ripperdoc's list leaves out cyberware you already own at the same or a higher quality, also after an upgrade.
+
+### Details
 
 Issue #89. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors
 in other frameworks and mods) and unit-tested (251 tests); **not yet seen in the game**.

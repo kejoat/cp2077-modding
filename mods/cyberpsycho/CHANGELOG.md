@@ -2,7 +2,16 @@
 
 # Changelog
 
-## 0.2.15 (unreleased)
+## 0.2.15 (unreleased)
+
+### Summary
+
+- Defaults changed for new users (vanilla-first). If you changed a setting yourself, your value stays; only settings still at their default move.
+- Cyberware slots > Enabled is now off by default; operating system and arms slots start at 1 (vanilla).
+- Healing items > Charges: Shared (vanilla). Automatic Overclock's two RAM triggers are off. Quickslots > Hide empty slots is on.
+- Cyberware screen > Ripperdocs sell boosters is now off by default.
+
+### Details
 
 Docs (issue #96): prominent warning in the README (top, Requirements, Install, new Troubleshooting) that the mod is not
 compatible with other Cyberware-EX customization files or presets, and a note on what override mode means for
@@ -20,7 +29,14 @@ only settings still at their default move. Old -> new:
 
 The setting descriptions now state the default.
 
-## 0.2.14 (unreleased)
+## 0.2.14 (unreleased)
+
+### Summary
+
+- Fix: "Ripperdocs sell all lower qualities" no longer leaves out most optics, and no piece is listed twice.
+- New setting Cyberware screen > Ripperdocs sell boosters: every ripperdoc also sells Stamina Booster, RAM Jolt and Capacity Booster (3 of each, refilled when the shop restocks).
+
+### Details
 
 Issue #91. Compile-checked (redscript 0.5.32 with the full installed mod set, with and without Cyberware-EX: 0
 errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (247 tests); **not yet seen in the
@@ -38,7 +54,15 @@ game**.
   for the restock). Off: they are no longer listed, without a restart. Loot and Crafting's "No health items for sale"
   leaves them alone (it removes only MaxDoc and Bounce Back).
 
-## 0.2.13 (unreleased)
+## 0.2.13 (unreleased)
+
+### Summary
+
+- With the Cyberware slots settings on and Cyberware-EX installed: skeleton up to 8 slots and hands up to 5.
+- Compact layout: the extra slots go left and right of the body and in the hand row; the meters stay on top and the slots under them stay clickable.
+- The capacity and armor meters are drawn above the slot rows again, so long rows no longer cover their numbers.
+
+### Details
 
 Issue #90. Compile-checked (redscript 0.5.32 with the full installed mod set, with and without Cyberware-EX: 0
 errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (241 tests); **not yet seen in the
@@ -57,7 +81,14 @@ game**.
   still below the item list and its panels). Their invisible hover areas are trimmed to the bars, so the slots under
   the value labels can still be clicked.
 
-## 0.2.12 (unreleased)
+## 0.2.12 (unreleased)
+
+### Summary
+
+- New setting Cyberware screen > Ripperdocs sell all lower qualities (on by default): ripperdocs also offer the lower qualities of cyberware, not only your level band.
+- New setting Cyberware screen > Buy back sold unique cyberware (on by default): unique cyberware you sell can be bought back at any ripperdoc for the normal price while you do not own one.
+
+### Details
 
 Issue #89. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors
 in other frameworks and mods) and unit-tested (238 tests); **not yet seen in the game**.
@@ -73,7 +104,13 @@ in other frameworks and mods) and unit-tested (238 tests); **not yet seen in the
   stock is not changed.
 - Use SSF 0.4.19's "Ripperdoc: hide owned cyberware" with it, so the longer lists leave out what you already have.
 
-## 0.2.11 (unreleased)
+## 0.2.11 (unreleased)
+
+### Summary
+
+- New setting Cyberware screen > Keep optics at ripperdocs (on by default): installed optics can no longer be removed at a ripperdoc, as in the base game, even with Cyberware-EX. Off: Cyberware-EX's removal works again.
+
+### Details
 
 Issue #86. Compile-checked (redscript 0.5.32 with and without Cyberware-EX; 1.0.5) and unit-tested; **not yet seen in
 the game**.

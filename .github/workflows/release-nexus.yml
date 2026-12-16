@@ -28,10 +28,13 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Resolve tag, validate version, extract notes
         id: info
         shell: pwsh
+        env:
+          NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
         run: ./scripts/release-info.ps1 -Tag '${{ github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
 
       # Mods whose build-outputs.json uses the wolvenkit tool (e.g. breach-solver's UI archive) get their git-ignored
@@ -71,7 +74,7 @@ jobs:
           file_id: ${{ steps.info.outputs.nexus_file_id }}
           filename: ${{ runner.temp }}/out/${{ steps.info.outputs.zip }}
           version: ${{ steps.info.outputs.version }}
-          display_name: ${{ steps.info.outputs.display_name }}
+          display_name: ${{ steps.info.outputs.display_name }} ${{ steps.info.outputs.version }}
           category: main
           archive_existing_version: 'true'
           update_mod_version: 'true'

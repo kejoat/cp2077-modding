@@ -2,7 +2,15 @@
 
 # Changelog
 
-## 0.2.7 (unreleased)
+## 0.2.7 (unreleased)
+
+### Summary
+
+- Defaults changed for new users (vanilla-first). If you changed a setting yourself, your value stays.
+- Shard drops: Cyberware capacity shards and Carry capacity shards are now Vanilla. Perks: Engineer level 60 EMP is Keep.
+- Perks > Focus auto-start is now Keep and no longer depends on Input Loader or a mouse button.
+
+### Details
 
 Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
 only settings still at their default move. Old -> new:
