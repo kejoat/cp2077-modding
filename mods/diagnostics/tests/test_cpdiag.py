@@ -306,6 +306,45 @@ class InputXml(unittest.TestCase):
         self.assertIn("public let inputTrace: Bool = false;", read_script("Settings.reds"))
 
 
+class Psychosis(unittest.TestCase):
+    """0.1.9 (Cyberpsycho issue #99): the cyberpsychosis test key and roll log; test helpers live here."""
+
+    def test_settings_unbound_and_off(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let cpDiagPsychosisKey: EInputKey = EInputKey.IK_F24;", s)
+        self.assertIn("public let psychosisRollLog: Bool = false;", s)
+        self.assertEqual(s.count('"ModSettings.category", "Cyberpsychosis test"'), 2)
+        self.assertIn('"ModSettings.category.order", "4"', s)
+        self.assertEqual(len(set(re.findall(r'category\.order", "(\d+)"', s))),
+                         len(re.findall(r'category\.order", "(\d+)"', s)))
+
+    def test_input_xml(self):
+        root = ET.parse(INPUT_XML).getroot()
+        actions = {a.get("name"): a.get("map") for a in root.find("context").findall("action")}
+        self.assertIn("CPDiagPsychosis", actions)
+        mapping = [m for m in root.findall("mapping") if m.get("name") == actions["CPDiagPsychosis"]][0]
+        button = mapping.find("button")
+        self.assertEqual(button.get("overridableUI"), "cpDiagPsychosisKey")
+        self.assertEqual(button.get("id"), "IK_F24")  # unbound; IK_None crashes Input Loader
+        self.assertIn('n"CPDiagPsychosis"', read_script("Psychosis.reds"))
+
+    def test_optional_cyberpsycho(self):
+        text = read_script("Psychosis.reds")
+        self.assertIn('@if(ModuleExists("Cyberpsycho"))\nimport Cyberpsycho.*', text)
+        for fn in ("CPDiagPsychoAvailable", "CPDiagPsychoTrigger", "CPDiagPsychoRolls", "CPDiagPsychoLastRoll"):
+            self.assertEqual(text.count("public func " + fn + "("), 2, fn)  # with and without Cyberpsycho
+        self.assertIn("CPPsychosisApi.DebugTrigger(game)", text)
+        self.assertNotIn("ListenerActionConsumer.Consume", text)
+        # the key listener is undone when the player changes or leaves
+        self.assertIn('old.UnregisterInputListener(this.m_listener, n"CPDiagPsychosis");', text)
+        sys_ = read_script("System.reds")
+        self.assertIn("this.m_psycho.Update(null, null);", sys_)
+        self.assertIn("this.m_psycho.Update(player, this.m_settings);", sys_)
+        # one pending poll, timed, ended by the generation
+        self.assertIn("DelayCallback(cb, 1.0, false)", text)
+        self.assertIn("generation != this.m_generation", text)
+
+
 class RepositoryRules(unittest.TestCase):
     def test_headers(self):
         for name in os.listdir(SCRIPTS):

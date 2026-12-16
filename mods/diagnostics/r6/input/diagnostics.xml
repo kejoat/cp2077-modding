@@ -8,12 +8,20 @@
   driving. Rebind it in Mod Settings (field cpDiagMarkKey, matched through
   overridableUI). Default F11: F9 is the game's quick load. Keyboard only.
   The trace only listens for it while Input trace is on.
+  0.1.9 (Cyberpsycho issue #99): CPDiagPsychosis, "Trigger cyberpsychosis
+  episode" (field cpDiagPsychosisKey). Unbound by default: IK_F24 is a key code
+  no normal keyboard has (IK_None in a mapping crashes the game at startup);
+  set a key in Mod Settings.
 -->
 <bindings>
   <context name="UIExploration" append="true">
     <action name="CPDiagMark" map="CPDiagMark_Button" />
+    <action name="CPDiagPsychosis" map="CPDiagPsychosis_Button" />
   </context>
   <mapping name="CPDiagMark_Button" type="Button">
     <button id="IK_F11" overridableUI="cpDiagMarkKey" />
+  </mapping>
+  <mapping name="CPDiagPsychosis_Button" type="Button">
+    <button id="IK_F24" overridableUI="cpDiagPsychosisKey" />
   </mapping>
 </bindings>

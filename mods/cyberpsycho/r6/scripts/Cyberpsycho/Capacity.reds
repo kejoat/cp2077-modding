@@ -72,8 +72,14 @@ private final func GetMaxCapacityPossible() -> Float {
   if !IsDefined(player) {
     return vanillaMax;
   }
-  let total: Float = GameInstance
-    .GetStatsSystem(player.GetGame())
-    .GetStatValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatType.Humanity);
+  let stats: ref<StatsSystem> = GameInstance.GetStatsSystem(player.GetGame());
+  let id: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+  let total: Float = stats.GetStatValue(id, gamedataStatType.Humanity);
+  // v0.3.0 (issue #99): with cyberpsychosis on, the over-capacity part of
+  // the bar (HumanityTotalMaxValue = installed + available) may be larger.
+  let s: ref<CPSettings> = CPGetSettings(player.GetGame());
+  if IsDefined(s) && s.psychosisEnabled {
+    total = MaxF(total, stats.GetStatValue(id, gamedataStatType.HumanityTotalMaxValue));
+  }
   return MaxF(vanillaMax, total);
 }

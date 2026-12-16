@@ -25,6 +25,7 @@ enum CPHandOp {
   RegenOff = 4,
   ArmSwitched = 5,
   SoldUnique = 6,
+  Kill = 7,
 }
 
 public class CPHandoffCallback extends DelayCallback {
@@ -130,6 +131,10 @@ public func CPRunHandoff(hand: ref<CPHandoffCallback>) {
       break;
     case CPHandOp.SoldUnique:
       CPRecordSold(hand.game, sys.GetSettings(), hand.item);
+      break;
+    case CPHandOp.Kill:
+      // v0.3.0 (issue #99): a stress moment for the cyberpsychosis roll.
+      sys.GetPsychosis().OnKill();
       break;
     default:
       break;

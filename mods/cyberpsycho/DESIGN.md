@@ -2054,3 +2054,129 @@ Booster), `Items.MemoryBooster` (RAM Jolt), `Items.CarryCapacityBooster` (Capaci
 - Option off, reopen the Trade tab: the boosters are gone; on again: back (same counts).
 - A ripperdoc never visited (or after a restock, about 3 in-game days): the boosters are part of its normal stock.
 - Dogtown ripperdocs too.
+
+## Cyberpsychosis (v0.3.0, issue #99)
+
+Design decisions of the owner are in issue #99; the aim takeover (#100) is separate and plugs in later. Research
+2026-12-16 against 2.51: decompiled scripts (redscript-cli 0.5.32), REDmod tweak sources, the player entity
+`player_ma_fpp.ent` and the `.effect` files (WolvenKit.CLI 9.1.1 `unbundle` + `convert serialize`). **[unverified]**
+= read from files or code, not seen in the game.
+
+### How the game handles over-capacity and Edgerunner today (2.51)
+
+- **Stats** (`player_base_stats.tweak`, `cyberware_stats.tweak`): `Humanity` = capacity; `HumanityAvailable` =
+  Humanity - HumanityAllocated (+ perk bonuses); helper stats `HumanityOverallocationPossible` = Allocated + Available
+  - Humanity (the over-capacity allowance), `HumanityOverallocated` = Allocated - Humanity, `HumanityTotalMaxValue` =
+  Allocated + Available. Equipping checks the item's requirement on `HumanityAvailable` (`CheckStatEquipRequirement`).
+  Without a perk the allowance is 0: no over-capacity at all.
+- **Edgerunner** (`NewPerks.Tech_Master_Perk_3`, `new_perks/tech_new_perks.tweak`): sets helper stat
+  `Tech_Master_Perk_3_Humanity` = 50 and adds it to `HumanityAvailable`, so V may install 50 points over capacity
+  (the ripperdoc bar's "overcharge" part = `HumanityOverallocationPossible`). Cost: `EdgerunnerHealthReduction` =
+  (0.5 / OverallocationPossible) x (0.5 x Overallocated), max health x (1 - that): **0.5 % max health per point over,
+  25 % at the full 50** [stat formula read from the record; combined-modifier semantics inferred]. Because the
+  divisor is the allowance, a larger allowance keeps the penalty at 25 % when it is used up.
+- **Fury** = status effect `BaseStatusEffect.Tech_Master_Perk_3_Buff` (tags `InFury`, `PreventLowHealthOverlay`;
+  12 s, +3 s per kill; +30 crit chance, +50 crit damage, +10 % damage; with Engineer 60 an EMP blast). It starts with
+  chance `HumanityOverallocated x 0.1 %` on every kill or takedown in combat (`ApplyStatusEffectByChanceEffector`).
+  Its look: `Tech_Master_Perk_3_VFX` (applied unless a status effect with tag `PreventFuryVFX` is on V) with VFX
+  `perk_edgerunner_player` = `base\fx\gameplay\perks\edgerunner\edgerunner_new.effect`. **Fury is yellow:** its
+  full-screen particle material colour is (242, 201, 77), gold. The 2.x Berserk look `perk_edgerunner` =
+  `edgerunner.effect` uses (255, 5, 11), **red**; the old Berserk `berserk` = `p_berserk.effect` is a colour grade +
+  motion blur x3.5 with violet particles (140, 97, 202) [colours from the effect files, not checked on screen].
+- **Retrofix:** `RetrofixOverallocatedCyberwareEvent` unequips over-allocated cyberware only once for saves of
+  version <= 261 (fact `RetrofixOverallocatedCyberware`); it does not fire for current saves.
+
+### Pool, allowance and risk (owner decisions on #99, 2026-12-16)
+
+- **Over-capacity also without Edgerunner.** Maximum overload: slider in percent of the capacity, default **25 %**
+  (0-100). With Edgerunner it sits on top of the **free pool** (slider 50-500, default 50 = the perk's own value), which
+  carries no risk; without the perk the risk starts right at 100 % capacity. Fury and the perk's health cost stay as
+  in the game (perk only).
+- The mod adds one non-saved `HumanityAvailable` modifier = max(target, installed overload) - the perk's own
+  `Tech_Master_Perk_3_Humanity` (read live, 0 without the perk), target = free pool + capacity x max overload %. The
+  ripperdoc bar's overcharge part follows (it reads the helper stats); the bar maximum wrap also takes
+  `HumanityTotalMaxValue`. Recomputed once a second (level, perk, installs change it).
+- **Calibration in play time** (owner): at 5 % risky over-capacity (points beyond the free pool, in percent of the
+  capacity) about one episode every **3 hours**, at 25 % about one every **5 minutes**; in between log-linear
+  (expected interval T(p) = T5 x (T25 / T5)^((p - 5) / 20), falling exponentially with p); below 5 % rarer still
+  (extrapolated: about 7 h at 1 %), 0 inside the pool, above 25 % more often (at least 30 s). Both anchors are
+  advanced sliders (180 min, 5 min). Black Lace multiplies the rate by 2.0 (setting 1-5), the immunosuppressant by
+  (1 - 50 %) (setting 0-100 %).
+- **Hazard rate:** every tick (0.25 s of sim time, i.e. play time: paused in menus) adds rate x dt to a collected
+  hazard while an episode could start (feature on, idle, past the cooldown, no Fury, V can act: not in a vehicle,
+  scene, menu, not Johnny, no quest restriction). The collected hazard is spent at the next **roll**: at a stress
+  moment (combat starts, V takes damage of 1 % or more between two ticks, health falls below 35 %, V kills or takes
+  down an enemy via `ScriptedPuppet.OnKillRewardEvent` on the player, handed over like the other entity events), at
+  most every 5 s, or, without stress, at the **periodic check** every 2 minutes. A roll spends at most 1 expected
+  episode (chance = spent x 100 %; the rest waits), so the expected number of episodes equals the collected hazard and
+  the interval holds however often V is stressed; episodes cluster at stress moments (unit test: simulated 40 h at
+  25 % gives 480 +- 12 % episodes with stress every 7 s, every 60 s or none). Nothing collects during the cooldown
+  (default 10 min of play, setting 1-60), so the cooldown is added to the interval.
+- The earlier per-roll chance model (risk per percent, max chance, roll interval, "without Edgerunner" toggle) was
+  replaced by this before release.
+
+### Episode
+
+1. **Warning** (default 5 s, setting 0-15): the player effect `hacking_glitch_low` (screen glitch with a HUD
+   parameter track = HUD flicker, its own glitch sound), a short HUD message ("Your chrome is whispering..."), and
+   V draws the last used weapon (`PlayerGameplayRestrictions.RequestLastUsedWeapon`). **Whispers as audio: left
+   out**: no suitable vanilla sound event was found by name (only UI police sounds such as
+   `gmp_ui_prevention_player_marked_psycho`); the glitch effect's sound stands in.
+2. **Episode** (default 45 s, setting 15-180): status effect `Cyberpsycho.PsychosisEpisode` (type Misc, not saved)
+   with VFX `perk_edgerunner` (the red Berserk look, looping until the effect ends, **not** affected by the Berserk
+   screen-effect setting, which only handles effects of type Berserk) and the Berserk activation sound effector.
+   Tags like vanilla Berserk minus "Melee" (#100 needs guns): `GameplayRestriction`, `NoInhalerOrInjector` (no
+   healing items), `NoGrenadeOrGadget`, `VehicleNoInteraction` (no vehicles), `NoTimeSkip`, `PreventFuryVFX` (the
+   yellow look stays off), plus `CyberpsychoEpisode` for other code. **Holstering:** the game's tag for it
+   (`FirearmsNoUnequip`) also forces firearms (`IsUsingFirearmsForced`), which would lock melee builds out; instead
+   the tick draws the last weapon again whenever V's hands are empty (every 3 s). Menus stay usable (a stuck
+   `BlockAllHubMenu` would lock the hub). The Berserk options "allow healing items / grenades" do not lift the
+   episode's blocks (they only lift blocks whose every source is a Berserk).
+   - **NCPD heat 1 star** (option, default on): `PreventionConsoleInstructionRequest` {Active, Heat_1} to the
+     `PreventionSystem` (it runs `ChangeHeatStage`, the same as every star change), only when
+     `PreventionSystem.CanPreventionReact` (system enabled, not locked by a quest, no vehicle combat) and no stars are
+     active. The quest path `SetWantedLevel` was not used: it also sets the quest fact `prevention_quest_disabled`.
+     The stars then behave as after any crime (search, de-escalation) [unverified in game].
+   - **Civilians flee** (option, default on): a `Terror` stimulus from V, radius 30 m, at the start and every 5 s
+     (`StimBroadcasterComponent.BroadcastStim`, as the MaxTac arrival does with 100 m).
+   - Ends early when V dies, enters a scene or the save is left (the effect is not saved).
+3. **Blackout** (option, default on): only when V is out of combat at the end (in combat the episode ends without
+   it). `eyes_closing` (fade to black), V invulnerable (god mode, own reason) for its 2.5 s, game time +60 minutes
+   (setting 0-240, `TimeSystem.SetGameTimeByHMS`, like the wait menu but **without** `FastForwardPlayerState`, which
+   would end every timed status effect, the immunosuppressant too), then `eyes_opening`.
+4. **Aftermath** (default 60 s, setting 0-300): status effect `Cyberpsycho.PsychosisAftermath`: move speed x 0.85
+   and the player VFX `status_drunk_level_1` [look unverified]. Then the cooldown starts.
+
+### Immunosuppressant
+
+New consumable `Items.CyberpsychoImmunosuppressant` (TweakXL, based on `Items.HealthBooster`: price, model, icon of
+a long-lasting consumable), effect `Cyberpsycho.Immunosuppressed` (based on the Capacity Booster's effect: same
+duration `Items.LongLastingConsumableDuration`, no stats, type PassiveBuff so using it never cancels a booster).
+Name and description come from a Codeware localization provider (secondary keys `Cyberpsycho-Immuno-*`); without
+Codeware the item has no name [unverified in game]. **Stock:** `VendorItem` `Cyberpsycho.RipperdocImmunosuppressant`
+(3 per restock), appended to every ripperdoc's stock by the same scriptable tweak as the boosters (#91). The Trade
+tab shows it **only while Cyberpsychosis is on** and "Sell immunosuppressants" is on; ripperdocs visited before get it
+once per save (own seed list `m_immunoVendors`, the boosters' list is separate). With the feature off the entry
+exists in the stock record but is never listed, and no script applies the new status effects: no side effects.
+
+### Feature off
+
+No allowance modifier, no rolls, no hooks act, the immunosuppressant is not listed. **One exception:** a save that is
+still over the vanilla limit when the feature is switched off (or loaded with it off) keeps exactly the allowance it
+needs (no more, so nothing new can be installed) and gets a message to remove cyberware; otherwise the Edgerunner
+health formula would cut max health by more than 25 % (at 200 over a 50 allowance: 100 %). Uninstall: get within
+the vanilla limit first.
+
+### For #100 (aim takeover)
+
+`CPPsychosisApi` (static): `IsEpisodeActive(game)`, `Phase(game)` (0 idle, 1 warning, 2 episode, 3 blackout),
+`RollCount`, `LastRoll`, `Status` and `DebugTrigger(game)` (used by the diagnostics hotkey). The episode effect also
+carries the gameplay tag `CyberpsychoEpisode` (`StatusEffectSystem.ObjectHasStatusEffectWithTag`).
+
+### Not verified / left out
+
+- Everything above is compile-checked only; colours, the glitch's HUD flicker, the fade, the drunk look, the
+  heat request and the stimulus are read from files and code.
+- Whispers as a sound: left out (no known sound event).
+- Holster lock by tag: left out (see above); the weapon is drawn again instead.
+- Settings are per field in `user.ini`; new fields start at their defaults.

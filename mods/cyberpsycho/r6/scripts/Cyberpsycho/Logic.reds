@@ -1178,4 +1178,164 @@ public abstract class CPLogic {
   public static func InhalerAnimScale(inCombat: Bool, fasterHealingPerk: Bool) -> Float {
     return inCombat && fasterHealingPerk ? 1.5 : 1.15;
   }
+
+  // ------------------------------------------------------------ Cyberpsychosis (v0.3.0, issue #99)
+  // Over-capacity V may install (owner decision on #99): the free pool with
+  // Edgerunner, plus the risky part, a share of the capacity, with or
+  // without the perk.
+  public static func PsychoTargetAllowance(hasPerk: Bool, pool: Int32, maxOverloadPercent: Int32, capacity: Float) -> Float {
+    return CPLogic.PsychoFreePool(hasPerk, pool) + MaxF(capacity, 0.0) * Cast<Float>(Max(maxOverloadPercent, 0)) / 100.0;
+  }
+
+  // The risk-free part of the over-capacity (Edgerunner only).
+  public static func PsychoFreePool(hasPerk: Bool, pool: Int32) -> Float {
+    return hasPerk ? Cast<Float>(Max(pool, 0)) : 0.0;
+  }
+
+  // The mod's HumanityAvailable modifier on top of the perk's own allowance.
+  // On: the target, never less than what is installed over capacity right
+  // now (a lowered slider never pushes V past the perk's health formula).
+  // Off: only what an installed overload still needs, so nothing new fits.
+  public static func PsychoModifier(enabled: Bool, target: Float, perkAllowance: Float, over: Float) -> Float {
+    let wanted: Float = enabled ? target : perkAllowance;
+    return MaxF(MaxF(wanted, over) - perkAllowance, 0.0);
+  }
+
+  // Points over capacity beyond the free pool.
+  public static func PsychoRiskyPoints(over: Float, freePool: Float) -> Float {
+    return MaxF(over - freePool, 0.0);
+  }
+
+  // The risky points in percent of the capacity.
+  public static func PsychoOverPercent(risky: Float, capacity: Float) -> Float {
+    if capacity <= 0.0 || risky <= 0.0 {
+      return 0.0;
+    }
+    return risky / capacity * 100.0;
+  }
+
+  // The two calibration points (owner, #99): the expected time between
+  // episodes at 5 % and at 25 % over (beyond the free pool).
+  public static func PsychoLowAnchor() -> Float {
+    return 5.0;
+  }
+
+  public static func PsychoHighAnchor() -> Float {
+    return 25.0;
+  }
+
+  // Expected minutes between episodes at `overPercent` (beyond the pool),
+  // log-linear through the two anchors: lowMinutes at 5 %, highMinutes at
+  // 25 %, falling exponentially with the percentage (rarer below 5 %, more
+  // often above 25 %; at least half a minute). -1: no risk (inside the pool).
+  public static func PsychoIntervalMinutes(overPercent: Float, lowMinutes: Int32, highMinutes: Int32) -> Float {
+    if overPercent <= 0.0 {
+      return -1.0;
+    }
+    let low: Float = Cast<Float>(Max(lowMinutes, 1));
+    let high: Float = MinF(Cast<Float>(Max(highMinutes, 1)), low);
+    let k: Float = (overPercent - CPLogic.PsychoLowAnchor()) / (CPLogic.PsychoHighAnchor() - CPLogic.PsychoLowAnchor());
+    return MaxF(low * PowF(high / low, k), 0.5);
+  }
+
+  // Episode hazard per second of play: 1 / expected interval, times the
+  // Black Lace factor and the immunosuppressant's reduction.
+  public static func PsychoHazardPerSecond(intervalMinutes: Float, blackLace: Bool, blackLaceFactor: Float,
+      immuno: Bool, immunoReduction: Int32) -> Float {
+    if intervalMinutes <= 0.0 {
+      return 0.0;
+    }
+    let h: Float = 1.0 / (intervalMinutes * 60.0);
+    if blackLace {
+      h = h * MaxF(blackLaceFactor, 1.0);
+    }
+    if immuno {
+      h = h * (1.0 - Cast<Float>(Min(Max(immunoReduction, 0), 100)) / 100.0);
+    }
+    return MaxF(h, 0.0);
+  }
+
+  // The hazard collected since the last roll (expected episodes), spent at
+  // the roll: chance in percent that an episode starts. At most 1 is spent
+  // per roll (the rest waits for the next one), so the expected number of
+  // episodes equals the collected hazard: the expected interval holds
+  // however often V is stressed.
+  public static func PsychoSpend(hazard: Float) -> Float {
+    return MinF(MaxF(hazard, 0.0), 1.0);
+  }
+
+  public static func PsychoRollChance(hazard: Float) -> Float {
+    return CPLogic.PsychoSpend(hazard) * 100.0;
+  }
+
+  // A roll hits when the random value in [0, 100) is below the chance.
+  public static func PsychoRollHits(chance: Float, roll: Float) -> Bool {
+    return chance > 0.0 && roll < chance;
+  }
+
+  // Hazard collects only while an episode could start: feature on, idle,
+  // past the cooldown, no Fury, V can act (not in a vehicle, scene or menu).
+  public static func PsychoCollects(enabled: Bool, phase: Int32, now: Float, cooldownUntil: Float, fury: Bool,
+      canAct: Bool) -> Bool {
+    return enabled && phase == 0 && now >= cooldownUntil && !fury && canAct;
+  }
+
+  // Rolls: at a stress moment (at most every 5 s) and, without one, at the
+  // periodic real-time check (every 2 minutes).
+  public static func PsychoRollDue(stress: Bool, now: Float, lastRoll: Float) -> Bool {
+    if stress {
+      return now - lastRoll >= CPLogic.PsychoStressGap();
+    }
+    return now - lastRoll >= CPLogic.PsychoPeriodicSeconds();
+  }
+
+  public static func PsychoStressGap() -> Float {
+    return 5.0;
+  }
+
+  public static func PsychoPeriodicSeconds() -> Float {
+    return 120.0;
+  }
+
+  // Health in percent below which a fall counts as a stress moment (once
+  // per fall; re-armed above it).
+  public static func PsychoLowHealth() -> Float {
+    return 35.0;
+  }
+
+  // V took damage between two ticks (at least 1 % of the health pool).
+  public static func PsychoDamageTaken(lastHealth: Float, health: Float) -> Bool {
+    return lastHealth >= 0.0 && health <= lastHealth - 1.0;
+  }
+
+  // The phase after `phase` once `elapsed` seconds passed in it; the same
+  // phase while it lasts. Warning -> episode; episode -> 3 (ending: blackout
+  // or aftermath, decided by the caller); blackout -> 0.
+  public static func PsychoNextPhase(phase: Int32, elapsed: Float, warning: Int32, duration: Int32) -> Int32 {
+    switch phase {
+      case 1:
+        return elapsed >= Cast<Float>(Max(warning, 0)) ? 2 : 1;
+      case 2:
+        return elapsed >= Cast<Float>(Max(duration, 1)) ? 3 : 2;
+      case 3:
+        return elapsed >= CPLogic.PsychoBlackoutSeconds() ? 0 : 3;
+      default:
+        return 0;
+    }
+  }
+
+  // The blackout: fade, time skip at the dark moment, eyes open at the end.
+  public static func PsychoBlackoutSeconds() -> Float {
+    return 3.0;
+  }
+
+  public static func PsychoSkipAt() -> Float {
+    return 2.5;
+  }
+
+  // Game time after a blackout of `minutes` from h:m:s, as h:m:s with hours
+  // past 23 allowed (the wait menu passes hours above 24 too).
+  public static func PsychoSkipSeconds(hours: Int32, minutes: Int32, seconds: Int32, skipMinutes: Int32) -> Int32 {
+    return hours * 3600 + minutes * 60 + seconds + Max(skipMinutes, 0) * 60;
+  }
 }

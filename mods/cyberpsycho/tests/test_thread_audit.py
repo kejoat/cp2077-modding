@@ -143,11 +143,13 @@ WORKER_HOOKS = (
     ("Healing.reds", "ModifyStatPoolModifierEffector", "RevertPoolModifier", "CPHandOp.RegenOff"),
     ("Healing.reds", "RemoveStatusEffectsEffector", "ProcessAction", "healNoCancel"),
     ("System.reds", "PlayerPuppet", "OnMakePlayerVisibleAfterSpawn", "CPHandOp.PlayerReady"),
+    # v0.3.0 (issue #99): V's kills are a stress moment for the cyberpsychosis roll
+    ("Psychosis.reds", "ScriptedPuppet", "OnKillRewardEvent", "CPHandOp.Kill"),
 )
 FORBIDDEN_IN_HOOKS = ("GetHealing()", "sys.OnPlayerReady", "RequestSettingModifierWithRecord", "Settings.Create(")
 ENTRY = {r"\.OnHealUsed\(": {"CPRunHandoff"}, r"\.OnHealHotkeyChanged\(": {"CPRunHandoff"},
          r"\.PushRegenEffector\(": {"CPRunHandoff"}, r"\.OnRegenReverted\(": {"CPRunHandoff"},
-         r"\bsys\.OnPlayerReady\(": {"CPRunHandoff"}}
+         r"\bsys\.OnPlayerReady\(": {"CPRunHandoff"}, r"\.OnKill\(": {"CPRunHandoff"}}
 
 
 class FaceAndScreenTests(unittest.TestCase):
@@ -414,7 +416,8 @@ class ScreenFxThreadTests(unittest.TestCase):
         self.assertEqual(callers(r"TweakDBManager\.SetFlat\("), {"CPSetCNameArrayFlat", "OnApply"})
         self.assertEqual(callers(r"this\.m_screenFx\.Tick\("), {"OnTick"})
         self.assertEqual(callers(r"this\.m_screenFx\.OnSettingsChanged\("), {"ApplyGeneral"})
-        self.assertEqual(callers(r"BreakEffectLoopEvent\("), {"Call", "OnSettingsChanged"})
+        # v0.3.0: plus the cyberpsychosis warning glitch (tick, player ready, session end)
+        self.assertEqual(callers(r"BreakEffectLoopEvent\("), {"Call", "OnSettingsChanged", "StartEpisode", "Cleanup", "Finish"})
 
 
 class RegenTests(unittest.TestCase):
@@ -453,7 +456,8 @@ class ArmThreadTests(unittest.TestCase):
         self.assertEqual(callers(r"this\.TryDraw\("), {"OnNextArmKey", "Tick"})
         self.assertEqual(callers(r"CPArms\.Draw\("), {"TryDraw"})
         self.assertEqual(callers(r"CPArms\.Announce\("), {"TryDraw", "OnSwitched"})
-        self.assertEqual(callers(r"\bCPToastPlain\("), {"Announce", "OnNextArmKey"})
+        # v0.3.0: plus the cyberpsychosis warning and episode start (tick)
+        self.assertEqual(callers(r"\bCPToastPlain\("), {"Announce", "OnNextArmKey", "StartWarning", "StartEpisode"})
         self.assertEqual(callers(r"this\.m_pending = "), {"OnNextArmKey", "TryDraw"})
 
 

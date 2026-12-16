@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.1.9 (unreleased)
+
+### Summary
+
+- New category "Cyberpsychosis test" for Cyberpsycho's new Cyberpsychosis: a key (unbound by default) that starts an
+  episode at once, and a log line for every risk roll. Not yet tested in the game.
+
+### Details
+
+Cyberpsycho issue #99. Compile-checked (redscript 0.5.32 with the full installed set, with and without Cyberware-EX;
+1.0.5; also alone without Cyberpsycho) and unit-tested, not seen in game.
+
+- Key "Trigger cyberpsychosis episode" (Input Loader action `CPDiagPsychosis` in UIExploration, Mod Settings field
+  `cpDiagPsychosisKey`, default `IK_F24` = unbound): calls Cyberpsycho's `CPPsychosisApi.DebugTrigger` and logs the
+  answer with the current overload and expected interval (`cyberpsychosis test key: ...`). Needs Cyberpsychosis on in
+  Cyberpsycho; refused in vehicles, scenes, during Fury or a running episode.
+- "Log cyberpsychosis rolls" (off): one line per roll (`cyberpsychosis roll N (<reason>): capacity, over, free part,
+  risky %, Black Lace / immunosuppressed, expected interval, chance, rolled value, episode or not`), read from
+  `CPPsychosisApi` once a second (one pending timed callback, generation-guarded).
+- Without Cyberpsycho both compile to stubs that only log that it is missing (`@if(ModuleExists("Cyberpsycho"))`).
+
 ## 0.1.8 (unreleased)
 
 Issue #95: **default changed for new users**. Ripperdoc stock trace: on -> **off** (debug output is opt-in like every

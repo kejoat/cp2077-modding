@@ -2,7 +2,52 @@
 
 # Changelog
 
-## 0.2.15 (unreleased)
+## 0.3.0 (unreleased)
+
+### Summary
+
+- New, off by default: **Cyberpsychosis** (its own category at the top of the settings page). Install cyberware past
+  your capacity, also without Edgerunner (up to 25 % of your capacity), and risk psychotic episodes: rare at a little
+  over (about one in three hours at 5 %), frequent when heavily chromed (about one in five minutes at 25 %), mostly
+  when a fight starts, you get hurt or you kill. Edgerunner's free over-capacity (50 to 500) stays safe; never during
+  Fury.
+- An episode: warning signs, then a red screen, no healing items, grenades, gadgets or vehicles, a weapon in your
+  hands, one NCPD star and fleeing civilians; afterwards a blackout and a short "drained" debuff.
+- Black Lace raises the risk; Immunosuppressants, sold at every ripperdoc, lower it.
+- Not yet tested in the game.
+
+### Details
+
+Issue #99. Compile-checked (redscript 0.5.32 with the full installed set, with and without Cyberware-EX; 1.0.5: no
+errors in the mod) and unit-tested, not seen in game. Design, research and decisions: DESIGN.md "Cyberpsychosis".
+
+- New settings category "Cyberpsychosis" (category order 1; every other category moved down by one): master switch
+  (off), free over-capacity with Edgerunner (50, 50-500), maximum overload in % of capacity (25, 0-100), the two
+  calibration points "minutes between episodes at 5 % / 25 % over" (180 / 5), cooldown (10 min of play), warning (5
+  s), episode length (45 s), NCPD star, civilians flee, blackout (60 in-game minutes), drained debuff (60 s), Black
+  Lace factor (2.0), sell immunosuppressants, immunosuppressant reduction (50 %). New fields start at their defaults.
+- Over-capacity: one non-saved `HumanityAvailable` modifier on top of Edgerunner's own `Tech_Master_Perk_3_Humanity`;
+  the ripperdoc capacity bar also takes `HumanityTotalMaxValue` while the feature is on. With the feature off, a save
+  that is still over the vanilla limit keeps exactly the allowance it needs, with a message (else Edgerunner's health
+  formula would cut max health by more than 25 %).
+- Risk as a hazard rate in play time (expected interval log-linear between the two anchors), collected every tick
+  and spent at stress rolls (combat start, damage, health below 35 %, kills via `ScriptedPuppet.OnKillRewardEvent`,
+  handed over) or the 2-minute check; at most one expected episode per roll, so the mean interval is exact.
+- Episode: player effect `hacking_glitch_low` + message + `RequestLastUsedWeapon` (warning); status effect
+  `Cyberpsycho.PsychosisEpisode` (type Misc, not saved; VFX `perk_edgerunner`, the red Berserk look; tags
+  NoInhalerOrInjector, NoGrenadeOrGadget, VehicleNoInteraction, NoTimeSkip, PreventFuryVFX, CyberpsychoEpisode);
+  `PreventionConsoleInstructionRequest` Heat_1 when the police can react and no stars are active; `Terror` stimulus
+  30 m every 5 s; weapon drawn again on empty hands. Blackout: `eyes_closing`, god mode, `SetGameTimeByHMS`,
+  `eyes_opening` (out of combat only). Aftermath `Cyberpsycho.PsychosisAftermath` (move speed x 0.85, drunk level 1
+  look).
+- Immunosuppressant: `Items.CyberpsychoImmunosuppressant` + effect `Cyberpsycho.Immunosuppressed` (`psychosis.yaml`),
+  names through a Codeware localization provider (`Localization.reds`); vendor entry added to every ripperdoc by the
+  boosters' scriptable tweak, seeded once per save (`m_immunoVendors`), listed only while the feature is on.
+- `CPPsychosisApi` (episode state, rolls, status, test trigger) for the aim takeover (#100) and the diagnostics mod.
+- Left out: whispers as sound (no suitable game sound found), a holster lock by tag (the game's tag forces firearms
+  and would lock melee builds out; the weapon is drawn again instead).
+
+## 0.2.15 (unreleased)
 
 ### Summary
 
@@ -29,7 +74,7 @@ only settings still at their default move. Old -> new:
 
 The setting descriptions now state the default.
 
-## 0.2.14 (unreleased)
+## 0.2.14 (unreleased)
 
 ### Summary
 
@@ -54,7 +99,7 @@ game**.
   for the restock). Off: they are no longer listed, without a restart. Loot and Crafting's "No health items for sale"
   leaves them alone (it removes only MaxDoc and Bounce Back).
 
-## 0.2.13 (unreleased)
+## 0.2.13 (unreleased)
 
 ### Summary
 
@@ -81,7 +126,7 @@ game**.
   still below the item list and its panels). Their invisible hover areas are trimmed to the bars, so the slots under
   the value labels can still be clicked.
 
-## 0.2.12 (unreleased)
+## 0.2.12 (unreleased)
 
 ### Summary
 
@@ -104,7 +149,7 @@ in other frameworks and mods) and unit-tested (238 tests); **not yet seen in the
   stock is not changed.
 - Use SSF 0.4.19's "Ripperdoc: hide owned cyberware" with it, so the longer lists leave out what you already have.
 
-## 0.2.11 (unreleased)
+## 0.2.11 (unreleased)
 
 ### Summary
 

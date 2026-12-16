@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# v0.3.0 (issue #99): records of the cyberpsychosis feature (Psychosis.reds,
+# DESIGN.md "Cyberpsychosis"). New records only; no game record is changed.
+# They are inert while the feature is off: nothing applies the status effects,
+# and the Trade tab lists the immunosuppressant only while the feature and its
+# stock option are on (RipperdocBoosters.reds).
+
+# The episode: the red Berserk look (perk_edgerunner, edgerunner.effect) for
+# the whole episode and the Berserk activation sound; tags like the game's
+# Berserk (status_effect/breserk_advanced.tweak) without "Melee" (guns stay
+# allowed) and without "Berserk" (no Berserk HUD context, and the mod's
+# Berserk options and screen-effect setting do not apply): no healing items,
+# no grenades or gadgets, no vehicles, no time skip, no yellow Fury look.
+# Type Misc, not saved; the script removes it when the episode ends.
+Cyberpsycho.PsychosisEpisode:
+  $type: StatusEffect
+  statusEffectType: BaseStatusEffectTypes.Misc
+  duration: BaseStats.InfiniteDuration
+  savable: false
+  gameplayTags:
+    - CyberpsychoEpisode
+    - GameplayRestriction
+    - NoInhalerOrInjector
+    - NoGrenadeOrGadget
+    - VehicleNoInteraction
+    - NoTimeSkip
+    - PreventFuryVFX
+  VFX:
+    - $type: StatusEffectFX
+      name: perk_edgerunner
+  packages:
+    - $type: GameplayLogicPackage
+      effectors:
+        - BaseStatusEffect.BerserkPlayerSFXEffector
+  uiData:
+    $type: StatusEffectUIData
+    displayName: Cyberpsychosis
+    description: Your chrome has taken over. Healing items, grenades, gadgets and vehicles are locked.
+    iconPath: johnny_sickness_icon
+
+# The aftermath: slower and a blurred view (the game's drunk level 1 look)
+# for as long as the setting says; the script removes it.
+Cyberpsycho.PsychosisAftermath:
+  $type: StatusEffect
+  statusEffectType: BaseStatusEffectTypes.Misc
+  duration: BaseStats.InfiniteDuration
+  savable: false
+  gameplayTags:
+    - Debuff
+  VFX:
+    - $type: StatusEffectFX
+      name: status_drunk_level_1
+  packages:
+    - $type: GameplayLogicPackage
+      stats:
+        - $type: ConstantStatModifier
+          statType: BaseStats.MaxSpeed
+          modifierType: Multiplier
+          value: 0.85
+  uiData:
+    $type: StatusEffectUIData
+    displayName: Drained
+    description: The episode is over. You move slower for a while.
+    iconPath: johnny_sickness_icon
+
+# The immunosuppressant's effect: the Capacity Booster's effect record
+# (duration Items.LongLastingConsumableDuration, as every booster) without its
+# stats. Type PassiveBuff, so taking it never cancels a booster (consumables
+# of one base name cancel effects of the same type, ItemAction
+# ProcessStatusEffects). The risk reduction is read by the script.
+Cyberpsycho.Immunosuppressed:
+  $base: BaseStatusEffect.CarryCapacityBooster
+  statusEffectType: BaseStatusEffectTypes.PassiveBuff
+  packages: []
+  uiData:
+    $type: StatusEffectUIData
+    displayName: Immunosuppressed
+    description: Your body fights your chrome less. The risk of cyberpsychosis is lower.
+    iconPath: health_booster_icon
+
+# The item: a long-lasting consumable like the Health Booster (model, icon,
+# price Price.LongLastingConsumable); its Consume action applies the effect
+# above. Name and description are secondary keys that Codeware's
+# localization provider fills (Localization.reds).
+Items.CyberpsychoImmunosuppressant:
+  $base: Items.HealthBooster
+  displayName: Cyberpsycho-Immuno-Name
+  localizedDescription: Cyberpsycho-Immuno-Desc
+  consumableBaseName: ConsumableBaseName.CarryCapacityBooster
+  OnEquip: []
+  objectActions:
+    - ItemAction.ConsumableDisassemble
+    - $base: ItemAction.Consume
+      completionEffects:
+        - $type: ObjectActionEffect
+          statusEffect: Cyberpsycho.Immunosuppressed
+
+# Ripperdoc stock: 3 per restock, appended to every ripperdoc by
+# CPRipperdocBoosterTweak (RipperdocBoosters.reds).
+Cyberpsycho.RipperdocImmunosuppressant:
+  $type: VendorItem
+  item: Items.CyberpsychoImmunosuppressant
+  quantity:
+    - $type: ConstantStatModifier
+      statType: BaseStats.Quantity
+      modifierType: Additive
+      value: 3

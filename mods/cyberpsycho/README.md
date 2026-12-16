@@ -10,7 +10,8 @@ A cyberware and combat-loadout mod for Cyberpunk 2077: configurable cyberware ca
 cyberware swaps without a ripperdoc, a cyberdeck together with a Sandevistan and a Berserk, a Projectile Launcher
 together with a melee arm, switching between several melee arms, up to six extra quickslots (cells in the inventory's Quick Access panel and on the HUD,
 picked like the game's own), healing items that no longer block
-each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
+each other, Berserk with firearms (optional), automatic Berserk and Overclock triggers, and (optional, 0.3.0) actual
+**cyberpsychosis** when you chrome up past your capacity. Everything is configured in the game through **Mod Settings**.
 
 > [!CAUTION]
 > Not compatible with other Cyberware-EX customization files or presets, or with Cyberware-AE. With both installed, no script mod loads (redscript "compilation failed"). Keep only one.
@@ -18,10 +19,20 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+.
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Cyberware-EX 1.7.2 (slot sliders; needs Codeware and TweakXL), Input Loader 0.2.7+ (the mod's own keys).
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Cyberware-EX 1.7.2 (slot sliders; needs Codeware and TweakXL), Input Loader 0.2.7+ (the mod's own keys), Codeware 1.21.6+ (the name of the Immunosuppressant item, Cyberpsychosis only).
 
 ## Features
 
+- **Cyberpsychosis** (0.3.0, off by default): you may install cyberware over your capacity, also without the
+  Edgerunner perk, by up to 25 % of your capacity (setting). With Edgerunner a free part (50 by default, up to 500)
+  carries no risk; beyond it, and without the perk from the first point, the risk of a psychotic episode builds up
+  while you play: at 5 % over about one episode in three hours, at 25 % over about one in five minutes (both
+  adjustable). Episodes strike mostly at stress moments: combat starts, you take damage, low health, a kill. Never
+  during Edgerunner's Fury. An episode: warning signs (screen glitch, HUD flicker, a message, V draws a weapon), then
+  the red Berserk look for the whole episode, healing items, grenades, gadgets and vehicles locked, V keeps a weapon
+  drawn, one NCPD star and civilians fleeing; afterwards a blackout (fade to black, time passes) and V feels drained
+  for a minute. Black Lace raises the risk; Immunosuppressants, sold at every ripperdoc, lower it. See
+  "Cyberpsychosis" below.
 - **Cyberware capacity:** capacity at level 1, capacity per level and a flat bonus replace the vanilla formula
   (24 + 3 per level). Shards, perks, the Engineer skill and the capacity booster still add on top. Totals may go past
   the engine's own cap of 450 (the mod raises it); the settings warn about that.
@@ -78,6 +89,7 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
 | TweakXL | 1.13.0 | **Required.** Raises the capacity cap, adds two icon records, gives Black Lace the inhaler model and timings and adds the ripperdocs' booster stock (`r6/tweaks`, 0.2.14) |
 | Mod Settings | 0.2.39 | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
 | Input Loader | 0.2.7 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
+| Codeware | 1.21.6 | **Optional.** Only the name and description of the Immunosuppressant (Cyberpsychosis); without it the item has no name |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
 
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
@@ -152,11 +164,64 @@ What else happens to a save:
 - If you lower the capacity below what you have installed, vanilla over-allocation rules apply (you cannot install
   more until you have room).
 
+- **Cyberpsychosis:** turn it off first if you are over the vanilla cyberware limit, and remove cyberware until you
+  are within it (the mod keeps exactly the allowance an installed overload needs while the feature is off and tells
+  you so). Without the mod, Edgerunner's health cost grows with every point over its 50 (0.5 % max health per point),
+  so a large overload would cost a large part of your health. Immunosuppressants you own stay in the inventory as an
+  item without effect.
+
 Settings live in Mod Settings' own file.
+
+## Cyberpsychosis (0.3.0)
+
+How it works:
+
+- **Allowance:** your normal capacity stays. On top of it you may install the free part (Edgerunner only) plus the
+  maximum overload (25 % of your capacity by default), so the ripperdoc's capacity bar shows a larger overcharge part.
+  Edgerunner's health cost (0.5 % max health per point over, 25 % when its allowance is full) scales with the larger
+  allowance, so it stays at 25 % at the most. Without the perk there is no health cost and no Fury.
+- **Risk:** only points beyond the free part count, in percent of your capacity. The expected time between episodes
+  falls evenly on a log scale from 3 hours at 5 % to 5 minutes at 25 % (below 5 % even rarer, above 25 % more often).
+  The risk builds up while you play (not in menus, vehicles or scenes, not during Fury or the cooldown) and is
+  checked at stress moments, at the latest every 2 minutes, so most episodes start in a fight. Black Lace doubles the
+  risk while it works; an Immunosuppressant halves it (both adjustable).
+- **Episode:** warning signs for 5 s, then 45 s of cyberpsychosis (both adjustable): the red Berserk look (not
+  affected by the Berserk screen-effect setting), no healing items, grenades, gadgets or vehicles, no time skip,
+  V draws a weapon again whenever the hands are empty (guns and melee both work), one NCPD star (where the police can
+  react and you have none) and civilians around you panic. It ends early if V dies or a scene starts.
+- **Afterwards:** out of combat V blacks out (fade to black, 60 in-game minutes pass, V cannot be hurt meanwhile); in
+  combat the episode just ends. Then V moves slower with a blurred view for 60 s, and no new episode comes for 10
+  minutes of play.
+- **Immunosuppressant:** a consumable, 3 per restock at every ripperdoc's Trade tab (only listed while Cyberpsychosis
+  and "Sell immunosuppressants" are on), at a booster's price; it works as long as a booster.
+- Testing: the [diagnostics](../diagnostics/) mod has a key that starts an episode at once and a log of every roll.
 
 ## Settings
 
 In the main or pause menu: Mods > Cyberpsycho. Defaults that differ from vanilla are in **bold**.
+
+### Cyberpsychosis (0.3.0)
+
+The first category of the page.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Cyberpsychosis | off | The master switch. Off: none of the below happens and over-capacity is vanilla (Edgerunner's 50) |
+| Free over-capacity (Edgerunner) | 50 | 50 to 500, step 10. Risk-free points over capacity with Edgerunner |
+| Maximum overload (% of capacity) | 25 | 0 to 100, step 5. How far beyond the free part you may go, with or without Edgerunner |
+| Advanced: minutes between episodes at 5 % over | 180 | 15 to 600, step 15 |
+| Advanced: minutes between episodes at 25 % over | 5 | 1 to 60; never more than the value at 5 % |
+| Cooldown after an episode (minutes) | 10 | 1 to 60, minutes of play |
+| Warning signs (seconds) | 5 | 0 to 15 |
+| Episode length (seconds) | 45 | 15 to 180 |
+| NCPD star | on | One star at the start of an episode |
+| Civilians flee | on | Civilians within about 30 m panic |
+| Blackout | on | Fade to black after an episode (out of combat) |
+| Blackout time passed (minutes) | 60 | 0 to 240 in-game minutes |
+| Drained afterwards (seconds) | 60 | 0 to 300: slower, blurred view |
+| Black Lace raises the risk | 2.0 | 1 to 5 times |
+| Sell immunosuppressants | on | 3 per restock at every ripperdoc, only while Cyberpsychosis is on |
+| Immunosuppressant lowers the risk by (%) | 50 | 0 to 100 |
 
 ### Cyberware capacity
 
@@ -511,7 +576,11 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.2.15 (unreleased).
+Version 0.3.0 (unreleased).
+
+- **Not seen in game** (0.3.0): Cyberpsychosis as a whole (compile-checked and unit-tested only): the larger
+  over-capacity at ripperdocs, the rolls, warning signs, the red look, the locks, the NCPD star, fleeing civilians,
+  the blackout, the drained debuff, the Immunosuppressant (stock, name, effect).
 
 - **Tested in game** (0.1.0, 0.1.1): the first version, on old saves.
 - **Tested in game** (0.2.6): quickslots (all item types, icons, places on the HUD and in the inventory), used-up slot look, empty Cyberware cells, empty-slot tooltips.

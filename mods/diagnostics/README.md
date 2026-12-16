@@ -48,7 +48,8 @@ mark buffer holds 256 events, and nothing in the game is changed or consumed: th
 | RED4ext | 1.31.1 | Needed by Mod Settings, Input Loader and the log plugin |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | Settings page. Without it the trace stays off. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | **Optional.** Only for the mark key |
+| Input Loader | 0.2.6 | **Optional.** Only for the mark key and the cyberpsychosis test key |
+| Cyberpsycho | 0.3.0 | **Optional.** Only for the cyberpsychosis test key and roll log |
 | [CPModCore](../cpmodcore/) | 0.3.0 | This repository's native plugin (a separate mod). Writes the log file; without it the lines only go to the game's FTLog, which has no file on 2.51 |
 
 Codeware and Cyber Engine Tweaks are not needed.
@@ -83,6 +84,16 @@ action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate
 | Know all healing and grenade recipes | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe obtainable in the Loot & Crafting 0.4 economy (moved here from that mod in issue #66). Recipes without crafting data (e.g. a Plus quality without TweakXL) are skipped. |
 | Own a faceplate | Gives V the Behavioral Imprint-synced Faceplate (`Items.MaskCW`, face cyberware type `CWMask`) when V owns or wears none. For testing the Cyberpsycho faceplate slot without the quest. Needs Phantom Liberty; without it nothing happens. |
 
+## Cyberpsychosis test
+
+Mods > Diagnostics > Cyberpsychosis test (0.1.9), for Cyberpsycho's Cyberpsychosis (switch it on in Cyberpsycho
+first). Both work without the input trace.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Trigger cyberpsychosis episode | unbound | A key (needs Input Loader) that starts an episode at once: warning signs first, then the episode, ignoring the risk and the cooldown. Not in vehicles, scenes or during Fury. Logs `cyberpsychosis test key:` with the result and the current overload and expected interval |
+| Log cyberpsychosis rolls | off | One line per risk roll: `cyberpsychosis roll N (reason): capacity, over, free, risky %, expected interval, chance, rolled value -> episode or not` |
+
 ## Ripperdoc stock trace
 
 Mods > Diagnostics > Vendor trace > **Ripperdoc stock trace** (off by default since 0.1.8; turn it on for a bug report; it only reads). Each time a ripperdoc's
@@ -115,8 +126,9 @@ saves; its only setting is in Mod Settings' own file.
 
 ## Test status
 
-Version 0.1.8 (unreleased).
+Version 0.1.9 (unreleased).
 
+- **Not seen in game** (0.1.9): the cyberpsychosis test key and roll log.
 - **Not yet tested** (0.1.7): trace, cheats and the ripperdoc stock trace. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

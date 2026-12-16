@@ -38,10 +38,143 @@ enum CPChargeModel {
 }
 
 public class CPSettings {
+  // ---------------------------------------------------------------- Cyberpsychosis (v0.3.0, issue #99)
+  // Master toggle first and default off (vanilla-first); with it off nothing
+  // of the feature acts (Psychosis.reds, DESIGN.md "Cyberpsychosis").
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.description", "Default: off. On: you may install cyberware over your capacity (also without Edgerunner), and going over carries a growing risk of a psychotic episode. Without Edgerunner the risk starts right at your capacity; with it, the free over-capacity below is safe. The risk builds up while you play and strikes mostly at stress moments (combat starts, you take damage, low health, a kill); at 5 % over about one episode in three hours, at 25 % over about one in five minutes. An episode starts with warning signs, then the screen turns red, healing items, grenades, gadgets and vehicles are locked, NCPD gets one star and civilians flee. Afterwards you black out and feel drained for a while. Not during Fury. Off: nothing of this happens and capacity rules are vanilla.")
+  public let psychosisEnabled: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Free over-capacity (Edgerunner)")
+  @runtimeProperty("ModSettings.description", "Default: 50 (the Edgerunner perk's own allowance). With Edgerunner you may install this many points over capacity without any risk; the risk starts beyond it. The perk's health cost and Fury work as in the game. Without the perk there is no free part.")
+  @runtimeProperty("ModSettings.min", "50")
+  @runtimeProperty("ModSettings.max", "500")
+  @runtimeProperty("ModSettings.step", "10")
+  public let psychosisPool: Int32 = 50;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Maximum overload (% of capacity)")
+  @runtimeProperty("ModSettings.description", "Default: 25. How far beyond the free part you may install cyberware, in percent of your capacity (with Edgerunner on top of the free part, without it from your capacity on). Only this part carries the risk, and the more you install, the more often episodes come. 0: nothing beyond the free part.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let psychosisMaxOverload: Int32 = 25;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Advanced: minutes between episodes at 5 % over")
+  @runtimeProperty("ModSettings.description", "Default: 180 (about one episode in three hours of play). The expected time between episodes when your risky over-capacity is 5 % of your capacity. Between 5 % and 25 % the time falls evenly on a log scale; below 5 % episodes are rarer still, inside the free part there are none.")
+  @runtimeProperty("ModSettings.min", "15")
+  @runtimeProperty("ModSettings.max", "600")
+  @runtimeProperty("ModSettings.step", "15")
+  public let psychosisIntervalLow: Int32 = 180;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Advanced: minutes between episodes at 25 % over")
+  @runtimeProperty("ModSettings.description", "Default: 5. The expected time between episodes at 25 % risky over-capacity. Above 25 % episodes come even more often. Never more than the value at 5 %.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "60")
+  @runtimeProperty("ModSettings.step", "1")
+  public let psychosisIntervalHigh: Int32 = 5;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Cooldown after an episode (minutes)")
+  @runtimeProperty("ModSettings.description", "Default: 10. No new episode for this many minutes of play after one ended (the risk does not build up meanwhile).")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "60")
+  @runtimeProperty("ModSettings.step", "1")
+  public let psychosisCooldown: Int32 = 10;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Warning signs (seconds)")
+  @runtimeProperty("ModSettings.description", "Default: 5. Screen glitch, HUD flicker, a message and V drawing a weapon before the episode starts. 0: the episode starts at once.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "15")
+  @runtimeProperty("ModSettings.step", "1")
+  public let psychosisWarning: Int32 = 5;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Episode length (seconds)")
+  @runtimeProperty("ModSettings.description", "Default: 45. The red screen for the whole episode (not changed by the Berserk screen effect setting); healing items, grenades, gadgets and vehicles are locked, and V keeps a weapon drawn. Ends early if V dies or a scene starts.")
+  @runtimeProperty("ModSettings.min", "15")
+  @runtimeProperty("ModSettings.max", "180")
+  @runtimeProperty("ModSettings.step", "5")
+  public let psychosisDuration: Int32 = 45;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "NCPD star")
+  @runtimeProperty("ModSettings.description", "Default: on. An episode gives you one NCPD star (only where the police can react and while you have none).")
+  public let psychosisHeat: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Civilians flee")
+  @runtimeProperty("ModSettings.description", "Default: on. During an episode civilians within about 30 m panic and run.")
+  public let psychosisPanic: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Blackout")
+  @runtimeProperty("ModSettings.description", "Default: on. After an episode the screen fades to black and time passes (only out of combat; in combat the episode just ends).")
+  public let psychosisBlackout: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Blackout time passed (minutes)")
+  @runtimeProperty("ModSettings.description", "Default: 60. In-game minutes that pass during the blackout. 0: the screen goes dark but no time passes.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "240")
+  @runtimeProperty("ModSettings.step", "15")
+  public let psychosisBlackoutMinutes: Int32 = 60;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Drained afterwards (seconds)")
+  @runtimeProperty("ModSettings.description", "Default: 60. After the episode V moves slower and the view is blurred for this long. 0: no debuff.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "300")
+  @runtimeProperty("ModSettings.step", "15")
+  public let psychosisDebuff: Int32 = 60;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Black Lace raises the risk")
+  @runtimeProperty("ModSettings.description", "Default: 2.0. While Black Lace is active the risk builds up this many times faster. 1.0: no effect.")
+  @runtimeProperty("ModSettings.min", "1.0")
+  @runtimeProperty("ModSettings.max", "5.0")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let psychosisBlackLace: Float = 2.0;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Sell immunosuppressants")
+  @runtimeProperty("ModSettings.description", "Default: on. Every ripperdoc sells Immunosuppressants (3 per restock): a consumable that lowers the risk for as long as a booster lasts. Only listed while Cyberpsychosis is on.")
+  public let psychosisImmunoStock: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Immunosuppressant lowers the risk by (%)")
+  @runtimeProperty("ModSettings.description", "Default: 50. While an Immunosuppressant works, the risk builds up this much slower. 100: no episodes at all.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let psychosisImmunoReduction: Int32 = 50;
+
   // ---------------------------------------------------------------- Capacity
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware capacity")
-  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Replaces the vanilla capacity formula (24 at level 1, +3 per level) with the values below. Shards, perks, the Engineer skill and the capacity booster still add on top. Applied on load and right after a change; nothing is saved in the save game.")
   public let capacityEnabled: Bool = false;
@@ -76,7 +209,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Slots
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
-  @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Default: off (no slot changes). Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it these sliders do nothing (the slot repair below works without it). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
   public let slotsEnabled: Bool = false;
@@ -174,7 +307,7 @@ public class CPSettings {
   // Repairing a clean save changes nothing, so it can stay on.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slot repair (old saves)")
-  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Repair cyberware slots")
   @runtimeProperty("ModSettings.description", "For saves that still carry extra slots from a slot mod that is no longer installed (for example Cyberware-EX): those slots show in the Cyberware screen but do not work. Vanilla counts: every body part goes back to its vanilla number of slots; cyberware in the removed slots moves to your inventory. Current settings: with Cyberware-EX the slot counts above, without it the same as Vanilla counts. Works without Cyberware-EX. Runs a few seconds after loading or after you close the menu, never in combat or in a menu. Locked quest cyberware keeps its slot and is reported. A clean save is left alone, so this can stay on. Before uninstalling a slot mod, choose Vanilla counts and load the save once.")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
@@ -185,7 +318,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Cyberware screen (v0.1.6)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Compact layout")
   @runtimeProperty("ModSettings.description", "Rearranges the body parts on the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at the bottom. A body part with more slots than its row holds continues in a second row with the same label. Off: the layout of the game (or of Cyberware-EX). Takes effect the next time the screen opens.")
   public let compactLayout: Bool = true;
@@ -240,7 +373,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Equip cyberware anywhere")
   @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the Cyberware tab of the inventory, without a ripperdoc. Blocked while you are in combat. Capacity, level and perk requirements stay. Buying, selling and upgrading still need a ripperdoc.")
   public let equipAnywhere: Bool = true;
@@ -252,7 +385,7 @@ public class CPSettings {
   // them are ignored.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells after the game's healing and grenade cells in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Projectile Launcher, Optical Camo or Blood Pump (the filter buttons above the list narrow it down). The unequip key on a cell empties it. Sandevistan, Berserk and Overclock are not quickslot items: use the ability key (E) or the own keys under Ability key. Assignments are saved with your save game.")
   public let quickslotsEnabled: Bool = true;
@@ -431,7 +564,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Healing
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "No mutual cancel")
   @runtimeProperty("ModSettings.description", "Vanilla: using a MaxDoc, Bounce Back or Blood Pump ends the effect of the others (a running Bounce Back regeneration stops). On: each keeps running.")
   public let healNoCancel: Bool = true;
@@ -515,7 +648,7 @@ public class CPSettings {
   // ranged-weapons option); stored values are kept (they belong to the fields).
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Allow ranged weapons")
   @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). The full HUD stays during Berserk (crosshair, ammo, loot and quest markers, quest list; Berserk's reduced HUD mode is lifted), its screen effect stays as set under Screen effects. Takes effect at once, also during a running Berserk.")
   public let berserkAllowRanged: Bool = false;
@@ -574,7 +707,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Overclock
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Overclock")
-  @runtimeProperty("ModSettings.category.order", "9")
+  @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.displayName", "Quickhack failed for lack of RAM")
   @runtimeProperty("ModSettings.description", "Default: off. On: when you pick a quickhack that you cannot afford, Overclock starts so you can upload it again (paid with health). Needs the Overclock perk. Never starts during Berserk.")
   public let overclockOnDeniedHack: Bool = false;
@@ -658,7 +791,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Ability key (v0.1.9, OsKey.reds)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
-  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.displayName", "Remove Overclock from the ability key")
   @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Overclock alone or on hold). On: the ability key (E) no longer starts Overclock; use the Overclock key below. Its HUD cell shows only while that key is set (right after the Sandevistan cell, with that key). Sandevistan stays on the ability key.")
   public let osKeyRemoveOverclock: Bool = false;
@@ -689,7 +822,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Arm switching (v0.2.2, Arms.reds)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Arm switching")
-  @runtimeProperty("ModSettings.category.order", "11")
+  @runtimeProperty("ModSettings.category.order", "12")
   @runtimeProperty("ModSettings.displayName", "Enabled")
   @runtimeProperty("ModSettings.description", "For two or more arm slots (Cyberware-EX) with several melee arms installed (Mantis Blades, Gorilla Arms, Monowire): the arm key (4) draws the arm you used last instead of always the first one, and the options below switch between them. A switch is the game's own weapon draw (same animation and rules). The Projectile Launcher is not a melee arm and stays on the grenade key. Off: the game's behaviour (the arm key always draws the first melee arm). Nothing is saved by the mod.")
   public let armSwitching: Bool = true;
@@ -718,7 +851,7 @@ public class CPSettings {
   // instead: Vanilla / Short flash / Off, and Vanilla / Off for Sandevistan.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
-  @runtimeProperty("ModSettings.category.order", "12")
+  @runtimeProperty("ModSettings.category.order", "13")
   @runtimeProperty("ModSettings.displayName", "Overclock screen effect")
   @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs (vignette, colour shift, brighter image). Vanilla: as in the game. Short flash: plays once when Overclock starts (about a second), then fades. Off: not shown. Overclock itself works as always. There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
@@ -753,7 +886,7 @@ public class CPSettings {
   // ---------------------------------------------------------------- Debug
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "13")
+  @runtimeProperty("ModSettings.category.order", "14")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
   public let debugLog: Bool = false;
@@ -814,6 +947,12 @@ public class CPSettings {
       + CPSnapI(EnumInt(this.cyberpsychoOverclockKey)) + CPSnapI(EnumInt(this.cyberpsychoBerserkKey));
     s += CPSnapB(this.armSwitching) + CPSnapB(this.armCycleOnKey) + CPSnapB(this.armShowName)
       + CPSnapI(EnumInt(this.cyberpsychoNextArmKey));
+    s += CPSnapB(this.psychosisEnabled) + CPSnapI(this.psychosisPool) + CPSnapI(this.psychosisMaxOverload)
+      + CPSnapI(this.psychosisIntervalLow) + CPSnapI(this.psychosisIntervalHigh)
+      + CPSnapI(this.psychosisCooldown) + CPSnapI(this.psychosisWarning)
+      + CPSnapI(this.psychosisDuration) + CPSnapB(this.psychosisHeat) + CPSnapB(this.psychosisPanic)
+      + CPSnapB(this.psychosisBlackout) + CPSnapI(this.psychosisBlackoutMinutes) + CPSnapI(this.psychosisDebuff)
+      + CPSnapF(this.psychosisBlackLace) + CPSnapB(this.psychosisImmunoStock) + CPSnapI(this.psychosisImmunoReduction);
     return s;
   }
 

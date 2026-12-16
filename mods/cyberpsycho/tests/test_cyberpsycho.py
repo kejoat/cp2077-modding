@@ -833,7 +833,12 @@ class BerserkRanged(unittest.TestCase):
         tweaks = os.path.join(MOD, "r6", "tweaks", "Cyberpsycho")
         for f in os.listdir(tweaks):
             with open(os.path.join(tweaks, f), encoding="utf-8") as fh:
-                self.assertNotIn("Berserk", fh.read(), f)
+                text = fh.read()
+            if f == "psychosis.yaml":
+                # v0.3.0: new records that reuse the Berserk sound effector; no Berserk record is defined or changed
+                self.assertEqual([k for k in re.findall(r"^(\S+):", text, re.M) if "Berserk" in k], [], f)
+            else:
+                self.assertNotIn("Berserk", text, f)
 
 
 class QuickslotStore(unittest.TestCase):
@@ -1638,8 +1643,8 @@ class ScreenEffects(unittest.TestCase):
             self.assertIn("ModSettings.displayValues.Off", f)
             self.assertEqual("ModSettings.displayValues.Short" in f, enum == "CPScreenFx", field)
         # v0.2.2: "Arm switching" took order 11
-        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "12")
-        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "13")
+        self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "13")  # v0.3.0: +1
+        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "14")
         text = read_script("ScreenFx.reds")
         self.assertRegex(text, r"enum CPScreenFx \{\s*Vanilla = 0,\s*Short = 1,\s*Off = 2,\s*\}")
         self.assertRegex(text, r"enum CPScreenFxSandevistan \{\s*Vanilla = 0,\s*Off = 1,\s*\}")
@@ -1723,7 +1728,7 @@ class AbilityKey(unittest.TestCase):
         for field in ("osKeyRemoveOverclock", "osKeyRemoveBerserk"):
             self.assertEqual(s[field]["default"], "false", field)  # off = vanilla
             self.assertEqual(s[field]["ModSettings.category"], "Ability key")
-        self.assertEqual(s["osKeyRemoveOverclock"]["ModSettings.category.order"], "10")
+        self.assertEqual(s["osKeyRemoveOverclock"]["ModSettings.category.order"], "11")  # v0.3.0: +1
         # v0.2.4 (owner): unassigned by default; Mod Settings' reset key restores the default = none
         self.assertEqual(s["cyberpsychoOverclockKey"]["default"], "EInputKey.IK_F24")
         self.assertEqual(s["cyberpsychoBerserkKey"]["default"], "EInputKey.IK_F24")
@@ -2527,7 +2532,7 @@ class ArmSwitching(unittest.TestCase):
                                ("cyberpsychoNextArmKey", "EInputKey.IK_NumPad5")):
             self.assertEqual(s[field]["default"], default, field)
             self.assertEqual(s[field]["ModSettings.category"], "Arm switching", field)
-        self.assertEqual(s["armSwitching"]["ModSettings.category.order"], "11")
+        self.assertEqual(s["armSwitching"]["ModSettings.category.order"], "12")  # v0.3.0: +1
 
     def test_input_file(self):
         root = ET.parse(INPUT_XML).getroot()
@@ -3384,7 +3389,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.15 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.0 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3512,3 +3517,200 @@ class RipperdocBoosterTests(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertIn("Equals(t, gamedataItemType.Con_Inhaler) || Equals(t, gamedataItemType.Con_Injector)", body)
         self.assertNotIn("Con_LongLasting", body)
+
+
+class Psychosis(unittest.TestCase):
+    """v0.3.0, issue #99: cyberpsychosis (over-capacity risk, episodes). Pure logic in Logic.reds (cp_ref)."""
+
+    FIELDS = ("psychosisEnabled", "psychosisPool", "psychosisMaxOverload", "psychosisIntervalLow",
+              "psychosisIntervalHigh", "psychosisCooldown", "psychosisWarning", "psychosisDuration", "psychosisHeat",
+              "psychosisPanic", "psychosisBlackout", "psychosisBlackoutMinutes", "psychosisDebuff",
+              "psychosisBlackLace", "psychosisImmunoStock", "psychosisImmunoReduction")
+
+    def yaml(self) -> str:
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "psychosis.yaml"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_settings_category_first_and_off(self):
+        s = settings_fields()
+        self.assertEqual(s["psychosisEnabled"]["default"], "false")
+        self.assertEqual(s["psychosisEnabled"]["ModSettings.category"], "Cyberpsychosis")
+        self.assertEqual(s["psychosisEnabled"]["ModSettings.category.order"], "1")
+        self.assertEqual(s["psychosisEnabled"]["ModSettings.displayName"], "Cyberpsychosis")
+        orders = [int(f["ModSettings.category.order"]) for f in s.values() if "ModSettings.category.order" in f]
+        self.assertEqual(min(orders), 1)
+        names = list(s)
+        self.assertEqual(names[0], "psychosisEnabled")  # the master toggle tops the page
+        for name in self.FIELDS:
+            self.assertEqual(s[name]["ModSettings.category"], "Cyberpsychosis", name)
+            self.assertIn("Default:", s[name]["ModSettings.description"], name)
+        self.assertEqual(names[:len(self.FIELDS)], list(self.FIELDS))
+        self.assertEqual((s["psychosisPool"]["ModSettings.min"], s["psychosisPool"]["ModSettings.max"]), ("50", "500"))
+        # owner decisions on #99: pool 50, maximum overload 25 % of capacity, anchors 180 min / 5 min
+        self.assertEqual([s[f]["default"] for f in ("psychosisPool", "psychosisMaxOverload", "psychosisIntervalLow",
+                                                     "psychosisIntervalHigh")], ["50", "25", "180", "5"])
+        for gone in ("psychosisWithoutEdgerunner", "psychosisRiskPerPercent", "psychosisMaxChance",
+                     "psychosisRollInterval"):
+            self.assertNotIn(gone, s)
+
+    def test_allowance(self):
+        # Edgerunner (perk allowance 50), capacity 200: pool 50 + 25 % = 100 -> the mod adds 50
+        self.assertEqual(R.psycho_target_allowance(True, 50, 25, 200.0), 100.0)
+        self.assertEqual(R.psycho_modifier(True, 100.0, 50.0, 20.0), 50.0)
+        # pool 50, no overload = vanilla: no modifier
+        self.assertEqual(R.psycho_modifier(True, R.psycho_target_allowance(True, 50, 0, 200.0), 50.0, 30.0), 0.0)
+        # without the perk: over-capacity possible too (25 % of capacity), no free part
+        self.assertEqual(R.psycho_target_allowance(False, 300, 25, 200.0), 50.0)
+        self.assertEqual(R.psycho_free_pool(False, 300), 0.0)
+        self.assertEqual(R.psycho_free_pool(True, 300), 300.0)
+        # off: nothing, unless an installed overload still needs it (exactly that much)
+        for over in (-50.0, 0.0, 30.0, 50.0):
+            self.assertEqual(R.psycho_modifier(False, 150.0, 50.0, over), 0.0)
+        self.assertEqual(R.psycho_modifier(False, 150.0, 50.0, 120.0), 70.0)
+        self.assertEqual(R.psycho_modifier(False, 0.0, 0.0, 40.0), 40.0)
+        # a lowered slider never drops below what is installed
+        self.assertEqual(R.psycho_modifier(True, 60.0, 50.0, 140.0), 90.0)
+
+    def test_calibration(self):
+        """Owner (#99): ~3 h between episodes at 5 % over, ~5 min at 25 %, log-linear; rarer below 5 %, 0 in the pool."""
+        self.assertAlmostEqual(R.psycho_interval_minutes(5.0, 180, 5), 180.0)
+        self.assertAlmostEqual(R.psycho_interval_minutes(25.0, 180, 5), 5.0)
+        self.assertAlmostEqual(R.psycho_interval_minutes(15.0, 180, 5), 30.0)  # geometric mean
+        self.assertGreater(R.psycho_interval_minutes(1.0, 180, 5), 180.0)
+        self.assertEqual(R.psycho_interval_minutes(0.0, 180, 5), -1.0)
+        self.assertEqual(R.psycho_hazard_per_second(-1.0, True, 5.0, False, 0), 0.0)
+        last = 1e9
+        for pct in range(1, 101):
+            m = R.psycho_interval_minutes(float(pct), 180, 5)
+            self.assertLessEqual(m, last)
+            self.assertGreaterEqual(m, 0.5)
+            last = m
+        # anchors swapped: never more often at the low point
+        self.assertAlmostEqual(R.psycho_interval_minutes(25.0, 10, 60), 10.0)
+        h = R.psycho_hazard_per_second(5.0, False, 2.0, False, 50)
+        self.assertAlmostEqual(h, 1.0 / 300.0)
+        self.assertAlmostEqual(R.psycho_hazard_per_second(5.0, True, 2.0, False, 50), 2.0 / 300.0)
+        self.assertAlmostEqual(R.psycho_hazard_per_second(5.0, True, 2.0, True, 50), 1.0 / 300.0)
+        self.assertEqual(R.psycho_hazard_per_second(5.0, False, 2.0, True, 100), 0.0)
+        self.assertEqual(R.psycho_roll_chance(0.0), 0.0)
+        self.assertAlmostEqual(R.psycho_roll_chance(0.25), 25.0)
+        self.assertEqual(R.psycho_roll_chance(3.0), 100.0)
+        self.assertEqual(R.psycho_spend(3.0), 1.0)
+        self.assertFalse(R.psycho_roll_hits(0.0, 0.0))
+        self.assertTrue(R.psycho_roll_hits(3.0, 2.99))
+        self.assertFalse(R.psycho_roll_hits(3.0, 3.0))
+
+    def test_expected_interval_holds_with_and_without_stress(self):
+        """The collected hazard is spent once per roll, so the episode rate does not depend on stress moments."""
+        hours = 40.0
+        for stress_every in (0.0, 7.0, 60.0):
+            n = sum(R.psycho_simulate(25.0, hours * 3600.0, stress_every, seed=k) for k in range(3)) / 3.0
+            expected = hours * 60.0 / 5.0  # 480
+            self.assertLess(abs(n - expected) / expected, 0.12, (stress_every, n))
+
+    def test_roll_gate(self):
+        ok = dict(enabled=True, phase=0, now=100.0, cooldown_until=0.0, fury=False, can_act=True)
+        self.assertTrue(R.psycho_collects(**ok))
+        for key, value in (("enabled", False), ("phase", 1), ("phase", 2), ("phase", 3), ("cooldown_until", 200.0),
+                           ("fury", True), ("can_act", False)):
+            self.assertFalse(R.psycho_collects(**dict(ok, **{key: value})), key)
+        self.assertTrue(R.psycho_roll_due(True, 100.0, 94.0))
+        self.assertFalse(R.psycho_roll_due(True, 100.0, 96.0))
+        self.assertFalse(R.psycho_roll_due(False, 100.0, 0.0))
+        self.assertTrue(R.psycho_roll_due(False, 120.0, 0.0))
+        self.assertTrue(R.psycho_damage_taken(80.0, 79.0))
+        self.assertFalse(R.psycho_damage_taken(80.0, 79.5))
+        self.assertFalse(R.psycho_damage_taken(-1.0, 10.0))  # first tick after load
+
+    def test_phases(self):
+        self.assertEqual(R.psycho_next_phase(1, 4.9, 5, 45), 1)
+        self.assertEqual(R.psycho_next_phase(1, 5.0, 5, 45), 2)
+        self.assertEqual(R.psycho_next_phase(1, 0.0, 0, 45), 2)  # no warning
+        self.assertEqual(R.psycho_next_phase(2, 44.0, 5, 45), 2)
+        self.assertEqual(R.psycho_next_phase(2, 45.0, 5, 45), 3)
+        self.assertEqual(R.psycho_next_phase(3, 2.9, 5, 45), 3)
+        self.assertEqual(R.psycho_next_phase(3, 3.0, 5, 45), 0)
+        self.assertLess(R.psycho_skip_at(), R.psycho_blackout_seconds())
+        self.assertEqual(R.psycho_skip_seconds(23, 30, 0, 60), 24 * 3600 + 1800)
+        self.assertEqual(R.psycho_skip_seconds(10, 0, 5, 0), 36005)
+
+    def test_logic_mirrors_reference(self):
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func PsychoModifier("):]
+        body = body[:body.index("\n  }\n")]
+        self.assertIn("let wanted: Float = enabled ? target : perkAllowance;", body)
+        self.assertIn("return MaxF(MaxF(wanted, over) - perkAllowance, 0.0);", body)
+        self.assertIn("public static func PsychoLowHealth() -> Float {\n    return 35.0;", text)
+        self.assertIn("public static func PsychoBlackoutSeconds() -> Float {\n    return 3.0;", text)
+        self.assertIn("public static func PsychoSkipAt() -> Float {\n    return 2.5;", text)
+        for name, value in (("PsychoLowAnchor", "5.0"), ("PsychoHighAnchor", "25.0"), ("PsychoStressGap", "5.0"),
+                            ("PsychoPeriodicSeconds", "120.0")):
+            self.assertIn("public static func " + name + "() -> Float {\n    return " + value + ";", text)
+        body = text[text.index("public static func PsychoIntervalMinutes("):]
+        self.assertIn("return MaxF(low * PowF(high / low, k), 0.5);", body[:body.index("\n  }\n")])
+        self.assertIn("return MinF(MaxF(hazard, 0.0), 1.0);", text)
+        self.assertIn("let spent: Float = CPLogic.PsychoSpend(this.m_hazard);\n    this.m_hazard -= spent;",
+                      read_script("Psychosis.reds"))
+
+    def test_feature_off_changes_nothing(self):
+        text = read_script("Psychosis.reds")
+        tick = text[text.index("  public func Tick("):]
+        tick = tick[:tick.index("\n  }\n")]
+        self.assertIn("CPLogic.PsychoCollects(s.psychosisEnabled, ", tick)
+        self.assertLess(tick.index("if !collects {"), tick.index("this.StartWarning("))
+        self.assertLess(tick.index("if !collects {"), tick.index("this.m_hazard += rate * dt;"))
+        trigger = text[text.index("  public func DebugTrigger("):]
+        self.assertIn("if !s.psychosisEnabled {", trigger[:trigger.index("\n  }\n")])
+        allowance = text[text.index("  public func ApplyAllowance("):]
+        self.assertIn("CPLogic.PsychoModifier(s.psychosisEnabled, target, perk, over)", allowance)
+        boost = read_script("RipperdocBoosters.reds")
+        self.assertIn("return IsDefined(s) && s.psychosisEnabled && s.psychosisImmunoStock;", boost)
+        self.assertIn("if ripperdoc && !immunoOn {", boost)
+        self.assertIn("if ripperdoc && immunoOn {\n    this.CyberpsychoSeedImmuno();", boost)
+        cap = read_script("Capacity.reds")
+        self.assertIn("if IsDefined(s) && s.psychosisEnabled {", cap)
+
+    def test_records(self):
+        y = self.yaml()
+        ep = y[y.index("Cyberpsycho.PsychosisEpisode:"):y.index("Cyberpsycho.PsychosisAftermath:")]
+        for tag in ("CyberpsychoEpisode", "GameplayRestriction", "NoInhalerOrInjector", "NoGrenadeOrGadget",
+                    "VehicleNoInteraction", "PreventFuryVFX"):
+            self.assertIn("    - " + tag + "\n", ep)
+        for tag in ("Melee", "Berserk\n", "BlockAllHubMenu", "FirearmsNoUnequip"):
+            self.assertNotIn("    - " + tag, ep)  # guns stay allowed (#100), menus stay usable
+        self.assertIn("statusEffectType: BaseStatusEffectTypes.Misc", ep)  # not Berserk: the dimming setting skips it
+        self.assertIn("name: perk_edgerunner\n", ep)
+        self.assertIn("savable: false", ep)
+        vendor = y[y.index("Cyberpsycho.RipperdocImmunosuppressant:"):]
+        self.assertIn("item: Items.CyberpsychoImmunosuppressant", vendor)
+        self.assertIn("value: 3", vendor)
+        item = y[y.index("Items.CyberpsychoImmunosuppressant:"):y.index("Cyberpsycho.RipperdocImmunosuppressant:")]
+        self.assertIn("statusEffect: Cyberpsycho.Immunosuppressed", item)
+        # names come from the Codeware provider
+        loc = read_script("Localization.reds")
+        for key in re.findall(r"(?:displayName|localizedDescription): (Cyberpsycho-[\w-]+)", item):
+            self.assertIn('this.Text("' + key + '", ', loc)
+        text = read_script("Psychosis.reds")
+        for rec in ("Cyberpsycho.PsychosisEpisode", "Cyberpsycho.PsychosisAftermath", "Cyberpsycho.Immunosuppressed"):
+            self.assertIn(rec + ":", y)
+            self.assertIn('t"' + rec + '"', text)
+        self.assertIn('t"Cyberpsycho.RipperdocImmunosuppressant"', read_script("RipperdocBoosters.reds"))
+
+    def test_api_for_other_code(self):
+        text = read_script("Psychosis.reds")
+        api = text[text.index("public abstract class CPPsychosisApi"):]
+        for name in ("IsEpisodeActive", "Phase", "RollCount", "LastRoll", "Status", "DebugTrigger"):
+            self.assertIn("public static func " + name + "(game: GameInstance)", api)
+        self.assertIn('return n"CyberpsychoEpisode";', text)
+        self.assertIn("ArrayPush(ours, CPRipperdocBoosters.ImmunoEntry());", read_script("RipperdocBoosters.reds"))
+
+    def test_heat_and_time(self):
+        text = read_script("Psychosis.reds")
+        heat = text[text.index("public static func GiveHeat("):]
+        heat = heat[:heat.index("\n  }\n")]
+        self.assertIn("PreventionSystem.CanPreventionReact(", heat)
+        self.assertIn("if ps.IsChasingPlayer() {", heat)
+        self.assertIn("EPreventionHeatStage.Heat_1", heat)
+        self.assertNotIn("SetWantedLevel", text)  # the quest path also sets a quest fact
+        self.assertNotIn("FastForwardPlayerState", text.replace("without FastForwardPlayerState", ""))
+        self.assertIn("gamedataStatType.Tech_Master_Perk_3_Humanity", text)

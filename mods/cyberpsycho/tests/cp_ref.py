@@ -1288,3 +1288,153 @@ def black_lace_animated(option: bool, is_black_lace: bool, healing_possible: boo
 def inhaler_anim_scale(in_combat: bool, faster_healing_perk: bool) -> float:
     """ConsumableTransitions.ChangeConsumableAnimFeature, Con_Inhaler case (2.51)."""
     return 1.5 if in_combat and faster_healing_perk else 1.15
+
+
+# ---------------------------------------------------------------- v0.3.0: cyberpsychosis (issue #99)
+PSYCHO_LOW_ANCHOR = 5.0
+PSYCHO_HIGH_ANCHOR = 25.0
+PSYCHO_STRESS_GAP = 5.0
+PSYCHO_PERIODIC_SECONDS = 120.0
+PSYCHO_LOW_HEALTH = 35.0
+PSYCHO_BLACKOUT_SECONDS = 3.0
+PSYCHO_SKIP_AT = 2.5
+
+
+def psycho_free_pool(has_perk: bool, pool: int) -> float:
+    return float(max(pool, 0)) if has_perk else 0.0
+
+
+def psycho_target_allowance(has_perk: bool, pool: int, max_overload_percent: int, capacity: float) -> float:
+    """Free pool (Edgerunner) + maximum overload in percent of the capacity (with or without the perk)."""
+    return psycho_free_pool(has_perk, pool) + max(capacity, 0.0) * max(max_overload_percent, 0) / 100.0
+
+
+def psycho_modifier(enabled: bool, target: float, perk_allowance: float, over: float) -> float:
+    """HumanityAvailable modifier on top of the perk's own allowance; never below what is installed over."""
+    wanted = target if enabled else perk_allowance
+    return max(max(wanted, over) - perk_allowance, 0.0)
+
+
+def psycho_risky_points(over: float, free_pool: float) -> float:
+    return max(over - free_pool, 0.0)
+
+
+def psycho_over_percent(risky: float, capacity: float) -> float:
+    if capacity <= 0.0 or risky <= 0.0:
+        return 0.0
+    return risky / capacity * 100.0
+
+
+def psycho_low_anchor() -> float:
+    return PSYCHO_LOW_ANCHOR
+
+
+def psycho_high_anchor() -> float:
+    return PSYCHO_HIGH_ANCHOR
+
+
+def psycho_interval_minutes(over_percent: float, low_minutes: int, high_minutes: int) -> float:
+    """Expected minutes between episodes, log-linear through (5 %, low) and (25 %, high); -1 = no risk."""
+    if over_percent <= 0.0:
+        return -1.0
+    low = float(max(low_minutes, 1))
+    high = min(float(max(high_minutes, 1)), low)
+    k = (over_percent - PSYCHO_LOW_ANCHOR) / (PSYCHO_HIGH_ANCHOR - PSYCHO_LOW_ANCHOR)
+    return max(low * (high / low) ** k, 0.5)
+
+
+def psycho_hazard_per_second(interval_minutes: float, black_lace: bool, black_lace_factor: float, immuno: bool,
+                             immuno_reduction: int) -> float:
+    if interval_minutes <= 0.0:
+        return 0.0
+    h = 1.0 / (interval_minutes * 60.0)
+    if black_lace:
+        h = h * max(black_lace_factor, 1.0)
+    if immuno:
+        h = h * (1.0 - min(max(immuno_reduction, 0), 100) / 100.0)
+    return max(h, 0.0)
+
+
+def psycho_spend(hazard: float) -> float:
+    """At most 1 expected episode is spent per roll; the rest waits (keeps the mean exact)."""
+    return min(max(hazard, 0.0), 1.0)
+
+
+def psycho_roll_chance(hazard: float) -> float:
+    """Chance in percent that the collected hazard starts an episode."""
+    return psycho_spend(hazard) * 100.0
+
+
+def psycho_roll_hits(chance: float, roll: float) -> bool:
+    return chance > 0.0 and roll < chance
+
+
+def psycho_collects(enabled: bool, phase: int, now: float, cooldown_until: float, fury: bool, can_act: bool) -> bool:
+    return enabled and phase == 0 and now >= cooldown_until and not fury and can_act
+
+
+def psycho_roll_due(stress: bool, now: float, last_roll: float) -> bool:
+    if stress:
+        return now - last_roll >= PSYCHO_STRESS_GAP
+    return now - last_roll >= PSYCHO_PERIODIC_SECONDS
+
+
+def psycho_stress_gap() -> float:
+    return PSYCHO_STRESS_GAP
+
+
+def psycho_periodic_seconds() -> float:
+    return PSYCHO_PERIODIC_SECONDS
+
+
+def psycho_low_health() -> float:
+    return PSYCHO_LOW_HEALTH
+
+
+def psycho_damage_taken(last_health: float, health: float) -> bool:
+    return last_health >= 0.0 and health <= last_health - 1.0
+
+
+def psycho_next_phase(phase: int, elapsed: float, warning: int, duration: int) -> int:
+    """0 idle, 1 warning, 2 episode, 3 ending/blackout."""
+    if phase == 1:
+        return 2 if elapsed >= float(max(warning, 0)) else 1
+    if phase == 2:
+        return 3 if elapsed >= float(max(duration, 1)) else 2
+    if phase == 3:
+        return 0 if elapsed >= PSYCHO_BLACKOUT_SECONDS else 3
+    return 0
+
+
+def psycho_blackout_seconds() -> float:
+    return PSYCHO_BLACKOUT_SECONDS
+
+
+def psycho_skip_at() -> float:
+    return PSYCHO_SKIP_AT
+
+
+def psycho_skip_seconds(hours: int, minutes: int, seconds: int, skip_minutes: int) -> int:
+    return hours * 3600 + minutes * 60 + seconds + max(skip_minutes, 0) * 60
+
+
+def psycho_simulate(over_percent: float, seconds: float, stress_every: float, low: int = 180, high: int = 5,
+                    tick: float = 0.25, seed: int = 1) -> int:
+    """Model of CPPsychosis.Tick without cooldown: episodes in `seconds` of play (hazard collected per tick,
+    spent at stress rolls every `stress_every` s or the periodic check)."""
+    import random
+    rnd = random.Random(seed)
+    rate = psycho_hazard_per_second(psycho_interval_minutes(over_percent, low, high), False, 1.0, False, 0)
+    hazard, last_roll, last_stress, episodes, now = 0.0, -1e9, 0.0, 0, 0.0
+    while now < seconds:
+        now += tick
+        hazard += rate * tick
+        stress = stress_every > 0 and now - last_stress >= stress_every
+        if stress:
+            last_stress = now
+        if psycho_roll_due(stress, now, last_roll):
+            chance = psycho_roll_chance(hazard)
+            hazard, last_roll = hazard - psycho_spend(hazard), now
+            if psycho_roll_hits(chance, rnd.random() * 100.0):
+                episodes += 1
+    return episodes

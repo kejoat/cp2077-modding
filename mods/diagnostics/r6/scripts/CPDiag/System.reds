@@ -276,6 +276,8 @@ public class CPDiagSystem extends ScriptableSystem {
   private let m_staminaBand: Int32;
   private let m_lastMark: Float;
   private let m_cheatGeneration: Int32;
+  // 0.1.9 (Cyberpsycho issue #99): cyberpsychosis test key and roll log.
+  private let m_psycho: ref<CPDiagPsycho>;
 
   public static func Get(game: GameInstance) -> ref<CPDiagSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"CPDiag.CPDiagSystem") as CPDiagSystem;
@@ -287,11 +289,16 @@ public class CPDiagSystem extends ScriptableSystem {
     this.m_rate = new CPDiagRate();
     this.m_rate.Reset();
     this.m_lastMark = -1000.0;
+    this.m_psycho = new CPDiagPsycho();
+    this.m_psycho.system = this;
     CPDiagRegisterChangeListener(this);
   }
 
   public func OnDetach() {
     this.Stop("session end");
+    if IsDefined(this.m_psycho) {
+      this.m_psycho.Update(null, null);
+    }
     CPDiagUnregisterChangeListener(this);
     if IsDefined(this.m_settings) {
       this.m_settings.Release();
@@ -325,6 +332,7 @@ public class CPDiagSystem extends ScriptableSystem {
     }
     this.Update();
     this.ScheduleCheats(0.2);
+    this.m_psycho.Update(this.m_player, this.m_settings);
     this.m_inSettingsChange = false;
   }
 
@@ -342,6 +350,7 @@ public class CPDiagSystem extends ScriptableSystem {
       this.Record("player ready" + (player.IsReplacer() ? " (replacer)" : ""));
     }
     this.ScheduleCheats(1.0);
+    this.m_psycho.Update(player, this.m_settings);
   }
 
   // ------------------------------------------------------------ cheats (0.1.4)
@@ -385,6 +394,7 @@ public class CPDiagSystem extends ScriptableSystem {
     if !IsDefined(this.m_player) || this.m_player.GetEntityID() == id {
       this.Stop("player detached");
       this.m_player = null;
+      this.m_psycho.Update(null, this.m_settings);
     }
   }
 

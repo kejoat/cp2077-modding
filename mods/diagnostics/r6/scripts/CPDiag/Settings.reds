@@ -51,6 +51,20 @@ public class CPDiagSettings {
   @runtimeProperty("ModSettings.description", "Default: off. On: each time a ripperdoc's Cyberware screen builds its list of cyberware for sale, writes one line to the log: the vendor's stock, how much of it is cyberware, how much the player level allows, how much V already owns (the game hides those), what is left for sale and what reaches the screen. Changes nothing.")
   public let vendorStockTrace: Bool = false;
 
+  // 0.1.9 (Cyberpsycho issue #99): Psychosis.reds.
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis test")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Trigger cyberpsychosis episode")
+  @runtimeProperty("ModSettings.description", "Default: unbound (set a key here). For testing Cyberpsycho's Cyberpsychosis: starts an episode at once (warning signs first), ignoring the risk and the cooldown. Needs Cyberpsychosis switched on in Cyberpsycho's settings, Input Loader and Cyberpsycho; not in vehicles, scenes or during Fury. Writes the result and the current overload and chance to the log.")
+  public let cpDiagPsychosisKey: EInputKey = EInputKey.IK_F24;
+
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis test")
+  @runtimeProperty("ModSettings.displayName", "Log cyberpsychosis rolls")
+  @runtimeProperty("ModSettings.description", "Default: off. On: one log line for every stress roll Cyberpsycho makes: the reason, capacity, points over capacity, the free part, the risky part in percent, Black Lace or immunosuppressant, the chance, the rolled value and whether an episode starts. Changes nothing.")
+  public let psychosisRollLog: Bool = false;
+
   public static func Create() -> ref<CPDiagSettings> {
     let s: ref<CPDiagSettings> = new CPDiagSettings();
     CPDiagRegisterSettings(s);

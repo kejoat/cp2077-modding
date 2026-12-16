@@ -50,6 +50,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_lastLayoutLog: String;
   // v0.1.8: ability screen effects (Sandevistan list state).
   private let m_screenFx: ref<CPScreenEffects>;
+  // v0.3.0 (issue #99): cyberpsychosis (allowance, rolls, episodes).
+  private let m_psychosis: ref<CPPsychosis>;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
     return GameInstance
@@ -65,9 +67,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_quick = new CPQuickslotState();
     this.m_screenFx = new CPScreenEffects();
     this.m_arms = new CPArmState();
+    this.m_psychosis = new CPPsychosis();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.2.15 (session start)");
+    CPDebug(this.m_settings, "loaded v0.3.0 (session start)");
   }
 
   public func OnDetach() {
@@ -75,6 +78,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     if IsDefined(this.m_player) {
       this.m_capacity.Remove(this.m_player);
       this.m_healing.Shutdown(this.m_player);
+      this.m_psychosis.Shutdown(this.m_player);
     }
     this.UnregisterQuickslots();
     this.UnregisterAbilityKeys();
@@ -108,6 +112,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
 
   public func GetArms() -> ref<CPArmState> {
     return this.m_arms;
+  }
+
+  public func GetPsychosis() -> ref<CPPsychosis> {
+    return this.m_psychosis;
   }
 
   // The HUD row registers itself when the game's quickslot widget gets the
@@ -212,6 +220,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     }
     this.m_player = player;
     this.m_readyAt = this.Now();
+    this.m_psychosis.Reset(player);
     this.m_healing.Load(player, this.m_settings);
     this.m_quick.Load(player, this.m_settings);
     this.ApplyAll();
@@ -240,6 +249,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_quick.OnSettingsChanged(player, this.m_settings, fromLoad);
     this.m_healing.OnSettingsChanged(player, this.m_settings);
     this.m_screenFx.OnSettingsChanged(player, this.m_settings);
+    this.m_psychosis.ApplyAllowance(player, this.m_settings, this.Now());
   }
 
   // Deferred apply after a settings change of ours (from the tick).
@@ -332,6 +342,7 @@ public class CyberpsychoSystem extends ScriptableSystem {
       this.m_quick.Tick(player, this, now, this.IsInMenu());
       this.m_screenFx.Tick(player, this.m_settings);
       this.m_arms.Tick(player, this.m_settings, now, this.IsInMenu());
+      this.m_psychosis.Tick(player, this.m_settings, now, this.IsInMenu());
       CPBerserkHud.Tick(player, this);
       this.RefreshAbilityCells();
     }
