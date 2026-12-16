@@ -11,6 +11,11 @@ for the iguana egg, status and "what to do next" hints for the iguana and for Ni
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
 through **Mod Settings**.
 
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there).
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), TweakXL 1.13.0+ (petting buff), CPModCore 0.3.0+ (debug log file).
+
 ## Features
 
 - **Hatch duration:** a slider from instant to 90 days (vanilla). The game itself hatches the egg 90 in-game days
@@ -40,14 +45,14 @@ through **Mod Settings**.
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 | Needed by redscript 1.x and Mod Settings |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
-| Mod Settings | 0.2.38 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
-| TweakXL | 1.13 (optional) | Only for the optional petting buff (`r6/tweaks/ApartmentCompanions/petting.yaml`). Without it the buff is skipped |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| RED4ext | 1.32.0 | Needed by redscript 1.x and Mod Settings |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| Mod Settings | 0.2.39 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.29.0+ |
+| TweakXL | 1.13.0 (optional) | Only for the optional petting buff (`r6/tweaks/ApartmentCompanions/petting.yaml`). Without it the buff is skipped |
 | [CPModCore](../cpmodcore/) | 0.3.0 | **Optional.** This project's native plugin (a separate mod); only writes the debug log file |
 
-Cyber Engine Tweaks and Codeware are not needed. Game version: built for 2.51 (with or without Phantom Liberty); not yet tested in the game.
+Cyber Engine Tweaks and Codeware are not needed. Game version: made for 2.51 (with or without Phantom Liberty).
 
 ## Install
 

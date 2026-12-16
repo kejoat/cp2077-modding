@@ -11,6 +11,14 @@ stations by weight, skip songs with the game's radio key, and mute news, ads and
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. No Cyber Engine Tweaks.
 
+> [!CAUTION]
+> Not compatible with other radio-song mods (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)). Use only one.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar, news and DJ talk on NEXT).
+
 ## Features
 
 - **Pure vanilla by default.** Until you pick a shuffle mode, the game chooses every song; Choombox only acts on
@@ -71,11 +79,11 @@ update), and has a native-looking in-game menu plus a settings page in **Mod Set
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 | Needed by Codeware and Mod Settings |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
-| Codeware | 1.21.6 | **Required.** Resource access, game callbacks, the menu popup |
-| Mod Settings | 0.2.38 | Settings page and the stored playlist (text settings need 0.2.38). Needs ArchiveXL 1.28.0+ |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| RED4ext | 1.32.0 | Needed by Codeware and Mod Settings |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| Codeware | 1.22.0 | **Required.** Resource access, game callbacks, the menu popup |
+| Mod Settings | 0.2.39 | Settings page and the stored playlist (text settings need 0.2.38 or newer). Needs ArchiveXL 1.29.0+ |
 | [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek), exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51 only), and the log file. Without it the track bar is hidden and NEXT always skips |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only

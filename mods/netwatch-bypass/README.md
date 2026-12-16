@@ -10,6 +10,11 @@ A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
 
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (Focus hotkey).
+
 ## Features
 
 - **Perk and attribute points:** points per level (0 to 5 each, vanilla 1) and extra points at the start (0 to 30).
@@ -35,12 +40,12 @@ the game through **Mod Settings**. Most options start at vanilla; the few that d
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 | Needed by TweakXL, Mod Settings and Input Loader |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
-| TweakXL | 1.12.2 | **Required.** Runtime TweakDB changes (shards, perks, arcade) |
-| Mod Settings | 0.2.38 | Settings page. Without it the defaults below apply. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | **Optional.** Only for the Focus hotkey |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| RED4ext | 1.32.0 | Needed by TweakXL, Mod Settings and Input Loader |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
+| TweakXL | 1.13.0 | **Required.** Runtime TweakDB changes (shards, perks, arcade) |
+| Mod Settings | 0.2.39 | Settings page. Without it the defaults below apply. Needs ArchiveXL 1.29.0+ |
+| Input Loader | 0.2.7 | **Optional.** Only for the Focus hotkey |
 
 Codeware and Cyber Engine Tweaks are not needed.
 

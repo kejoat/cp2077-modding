@@ -17,6 +17,14 @@ Hacking quality-of-life for Cyberpunk 2077. Three feature sets, each with its ow
 
 redscript, plus one optional TweakXL record for the vending machine breach; all options are in Mod Settings.
 
+> [!CAUTION]
+> Do not use with "Ping Tags Enemies" (CET or redscript version) or Clairvoyance: they tag on their own and ignore the tag budget. Remove them.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there).
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), TweakXL 1.13.0+ (vending machine breach), CPModCore 0.3.0+ (32 tag markers up to 5K, debug log file).
+
 ## Features
 
 - **Ping tags by type.** Pinging an enemy tags the enemies the Ping reveals (its squad). Netrunners are a type of their
@@ -85,9 +93,9 @@ redscript, plus one optional TweakXL record for the vending machine breach; all 
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
-| Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
+| Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
 | TweakXL | 1.13.0 | **Optional.** Only for the Remote Breach on vending machines without a network ("Breach: standalone machines"). Needs RED4ext |
 | [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (this project's RED4ext plugin, a separate mod; was BreachSolverNative) | 0.3.0 | **Optional.** Enlarges the game's tag marker atlas (32 markers up to 5K instead of 16 at 4K; game 2.51 only, off on other builds) and writes the debug log file. Needs RED4ext |
 

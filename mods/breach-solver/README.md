@@ -10,6 +10,14 @@ Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the bes
 native plugin [CPModCore](../cpmodcore/) it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
 
+> [!CAUTION]
+> Disable other breach solvers and breach overlays (for example Daemon - Skip Breach Protocol, Hack Helper, PreemChoomer Breach). Delete a leftover `red4ext/plugins/BreachSolverNative/` folder.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there).
+>
+> **Optional:** CPModCore 0.3.0+ (auto-solve), Input Loader 0.2.7+ (auto-solve hotkey), Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Codeware 1.22.0+ (faster check of the image archive).
+
 ## Features
 
 - **Highlight mode:** the cells of the best route get an angular cyan frame in the game's style (cut corners, thin
@@ -34,11 +42,11 @@ straight from the game, so there is no screen capture, no OCR and no external pr
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
-| Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.1+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183). Without it the mod highlights only |
-| Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
+| Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.32.0+. Auto-solve works only on game **2.51** (exe file version 3.0.88.65183). Without it the mod highlights only |
+| Input Loader | 0.2.7 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 | Codeware | 1.22 | **Optional.** Only lets the overlay check at once whether its image archive is installed (and tell "not installed" from "not loaded" in the log) |
 
 ArchiveXL and Cyber Engine Tweaks are not needed (ArchiveXL only as a requirement of Mod Settings). The overlay

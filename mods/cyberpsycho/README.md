@@ -12,12 +12,13 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
-> **Warning: not compatible with other Cyberware-EX customization files or presets.**
-> Cyberpsycho ships its own Cyberware-EX customization file (`CyberwareEx.Customization.reds`, it raises the slot
-> maximums). Every other Cyberware-EX customization file or preset (slot, price or limit tweaks) defines the same
-> thing, and the game cannot load two of them. If you install both, you get a redscript "compilation failed" popup
-> at start, and **all script mods are missing**: no Mod Settings page, no Cyberpsycho, nothing. Keep only one and
-> delete the other file; Cyberware-EX itself stays. Your own values then come from Mod Settings (see below).
+> [!CAUTION]
+> Not compatible with other Cyberware-EX customization files or presets, or with Cyberware-AE. With both installed, no script mod loads (redscript "compilation failed"). Keep only one.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Cyberware-EX 1.7.2 (slot sliders; needs Codeware and TweakXL), Input Loader 0.2.7+ (the mod's own keys).
 
 ## Features
 
@@ -71,12 +72,12 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 (on 2.51: a build with the 2.51 fix) | Needed by TweakXL, Mod Settings and Input Loader |
-| redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
-| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap, adds two icon records, gives Black Lace the inhaler model and timings and adds the ripperdocs' booster stock (`r6/tweaks`, 0.2.14) |
-| Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
-| Input Loader | 0.2.6 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| RED4ext | 1.32.0 | Needed by TweakXL, Mod Settings and Input Loader |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler; the scripts compile with both |
+| TweakXL | 1.13.0 | **Required.** Raises the capacity cap, adds two icon records, gives Black Lace the inhaler model and timings and adds the ripperdocs' booster stock (`r6/tweaks`, 0.2.14) |
+| Mod Settings | 0.2.39 | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
+| Input Loader | 0.2.7 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
 
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;

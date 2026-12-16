@@ -10,6 +10,11 @@ Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search b
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
 
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (Ctrl+F, Shift+F, controller key). Clean Inventory and Find-EX overlap with SSF: it detects them and stays off on those screens by default.
+
 ## Screens
 
 | Screen | Lists | Search | Sort | Filters |
@@ -115,12 +120,12 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
-| RED4ext | 1.31.1 | Needed by Codeware, Mod Settings and Input Loader (on 2.51 a build with the 2.51 fix) |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler. Codeware and Mod Settings still need 0.5.32 in the game |
-| Codeware | 1.21.6 | **Required.** Text input, UI building blocks, the global service |
-| Mod Settings | 0.2.38 | Settings page and the remembered sorts / filters. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | Optional: Ctrl+F, Shift+F (sell whole stack at a vendor) and the controller key for the Filters panel |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| RED4ext | 1.32.0 | Needed by Codeware, Mod Settings and Input Loader |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler. Codeware and Mod Settings still need 0.5.32 in the game |
+| Codeware | 1.22.0 | **Required.** Text input, UI building blocks, the global service |
+| Mod Settings | 0.2.39 | Settings page and the remembered sorts / filters. Needs ArchiveXL 1.29.0+ |
+| Input Loader | 0.2.7 | Optional: Ctrl+F, Shift+F (sell whole stack at a vendor) and the controller key for the Filters panel |
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and remembered choices last
 until the game is closed. Without Input Loader click the search box and the Filters button.

@@ -7,6 +7,12 @@
 The shared native plugin (a RED4ext DLL) of this repository's mods. It does nothing by itself: it gives the other
 mods abilities that game scripts do not have. Each of those mods also works without it, with fewer features.
 
+> [!CAUTION]
+> Do not run it together with the old `BreachSolverNative` plugin (Breach Solver up to 0.2.11): delete `red4ext/plugins/BreachSolverNative/`.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). Works only on game build 2.51 (exe 3.0.88.65183); on any other build the features switch themselves off.
+
 Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · source on GitHub (this folder)
 
 ## What it provides
@@ -33,8 +39,8 @@ game patch), it unloads itself and the game starts normally without it. Each gam
 | What | Minimum | Notes |
 | --- | --- | --- |
 | Cyberpunk 2077 | 2.51 | Tested on 2.51 (exe 3.0.88.65183) only |
-| RED4ext | 1.31.1 (a build with the 2.51 fix) | Loads the plugin (github.com/wopss/RED4ext, Nexus 2380). Its address list `bin/x64/cyberpunk2077_addresses.json` must match the game |
-| redscript | 0.5.32 | The plugin's declaration files are compiled with the other scripts. Codeware and Mod Settings still need 0.5.32 in the game |
+| RED4ext | 1.32.0 | Loads the plugin (github.com/wopss/RED4ext, Nexus 2380). Its address list `bin/x64/cyberpunk2077_addresses.json` must match the game |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | The plugin's declaration files are compiled with the other scripts. Codeware and Mod Settings still need 0.5.32 in the game |
 
 No other framework is needed. Which version of CPModCore a mod needs is in that mod's README.
 

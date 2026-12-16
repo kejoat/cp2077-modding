@@ -12,6 +12,14 @@ crafting costs eddies), every weapon mod and attachment craftable at every quali
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
+> [!CAUTION]
+> Not compatible with other mods that change NPC loot or item prices (for example Economy of 2077) or with another auto-disassembly mod (Smarter Scrapper). Use only one.
+
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (own key for unequipping weapon mods).
+
 ## Intended progression (0.4.0 defaults)
 
 Loot gives you **material and knowledge, not the best gear**. Looted weapons are at most Epic(+) and stay at their
@@ -177,12 +185,12 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
-| RED4ext | 1.31.1 | Needed by TweakXL and Mod Settings |
-| TweakXL | 1.12.2 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
-| Mod Settings | 0.2.38 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.28.0+ |
-| Input Loader | 0.2.6 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
+| RED4ext | 1.32.0 | Needed by TweakXL and Mod Settings |
+| TweakXL | 1.13.0 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
+| Mod Settings | 0.2.39 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.29.0+ |
+| Input Loader | 0.2.7 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
 
 Codeware and Cyber Engine Tweaks are not needed.
 

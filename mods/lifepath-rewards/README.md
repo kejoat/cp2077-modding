@@ -11,6 +11,11 @@ arrives at the same story moment at which its own lifepath gets it, never at onc
 lifepath side jobs and scenes stay vanilla: V never counts as another lifepath. Pure redscript; all options are in
 Mod Settings.
 
+> [!IMPORTANT]
+> **Requires:** Made for Cyberpunk 2077 2.51. redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). Phantom Liberty is optional.
+>
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply).
+
 ## Features
 
 | Reward | Vanilla owner | When you get it with this mod |
@@ -38,9 +43,9 @@ entries. The Galena and the jacket arrive as gifts at the moment their side job 
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line. Phantom Liberty is optional |
-| redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
-| Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
+| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
+| Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
 
 Codeware, TweakXL, ArchiveXL (directly), Input Loader and Cyber Engine Tweaks are not needed.
 
