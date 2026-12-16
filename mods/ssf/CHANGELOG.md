@@ -2,6 +2,28 @@
 
 # Changelog
 
+## 0.4.24 (unreleased)
+
+### Summary
+
+- The settings page is shorter: search delay, item count, filter highlight, vanilla sort entries, the food button, quest
+  description search, the weapon type buttons, the Ctrl/Shift modifiers, the toolbar size and offsets and the debug log
+  are now behind a new switch "Show advanced settings" (last category, Advanced, off by default). All values stay as
+  they were.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced (Layout: search box width and toolbar offsets). 13 options advanced, 21 visible. "Sort and
+filters per list" stays visible: `SSFStoreRemembered` writes it through `ModSettings.GetVars`, which leaves out hidden
+rows. The conflict mode stays visible (Compatibility would otherwise be an empty header without a detected conflict).
+Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested, not seen in game.
+
 ## 0.4.23 (unreleased)
 
 ### Summary

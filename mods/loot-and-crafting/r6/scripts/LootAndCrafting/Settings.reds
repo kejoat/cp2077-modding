@@ -139,6 +139,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let craftFeeBase: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -148,6 +149,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let upgradeFeeBase: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -157,6 +159,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "100")
   @runtimeProperty("ModSettings.max", "400")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let feeMultiplier: Int32 = 250;
 
   // Sell prices
@@ -175,6 +178,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellCommon: Int32 = 5;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -184,6 +188,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellUncommon: Int32 = 15;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -193,6 +198,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellRare: Int32 = 40;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -202,6 +208,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellEpic: Int32 = 80;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -211,36 +218,42 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellLegendary: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
   @runtimeProperty("ModSettings.displayName", "Weapons")
   @runtimeProperty("ModSettings.description", "Apply the scaling to weapons (straight line between Common and Legendary; iconic weapons use the Legendary value).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let priceWeapons: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
   @runtimeProperty("ModSettings.displayName", "Clothing")
   @runtimeProperty("ModSettings.description", "Apply the scaling to clothing (vanilla clothing has no quality factor; straight line between Common and Legendary).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let priceClothing: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
   @runtimeProperty("ModSettings.displayName", "Weapon mods and attachments")
   @runtimeProperty("ModSettings.description", "Apply the scaling to weapon mods, scopes and muzzles (exact per quality).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let priceMods: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
   @runtimeProperty("ModSettings.displayName", "Cyberware and cyberware mods")
   @runtimeProperty("ModSettings.description", "Apply the scaling to cyberware and cyberware mods (exact per quality).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let priceCyberware: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
   @runtimeProperty("ModSettings.displayName", "Quickhacks")
   @runtimeProperty("ModSettings.description", "Apply the scaling to quickhacks (exact per quality).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let priceQuickhacks: Bool = true;
 
   // Auto-disassemble
@@ -313,18 +326,21 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Only looted items")
   @runtimeProperty("ModSettings.description", "Only items taken from bodies, containers or the ground. Off: every pickup counts except purchases, crafted items and quest grants.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let onlyLooted: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Show in activity log")
   @runtimeProperty("ModSettings.description", "Write a line to the activity log for every auto-disassembled item.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let logScrapped: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Spare installed mods")
   @runtimeProperty("ModSettings.description", "Before a weapon is disassembled (by hand or automatically), its installed mods, scopes and muzzles go back to the inventory instead of being destroyed. With Mods are fixed once installed on, nothing comes back from regular weapons: the parts are destroyed and teach their recipes.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let spareMods: Bool = false;
 
   // Weapon mods
@@ -349,6 +365,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let modChainPieces: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -358,6 +375,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "30")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let modChainComponents: Int32 = 10;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -385,12 +403,14 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Toggle button in the crafting screen")
   @runtimeProperty("ModSettings.description", "Adds a button after the category filters of the crafting screen that switches Hide lower-quality recipes on and off; the list updates at once. The choice is saved here shortly after you leave the crafting screen. Applies the next time the crafting screen opens.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let showHideButton: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Merge same-quality duplicates")
   @runtimeProperty("ModSettings.description", "With Hide lower recipes: a recipe known twice as an exact copy (same item, quality and ingredients) is listed once.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let collapseSameTier: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -403,12 +423,14 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fill tier gaps by scrapping")
   @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game teaches its own quality too. Every quality of every weapon mod and attachment that exists in the game becomes craftable this way (Common mods, the Epic and Legendary scopes, muzzles and silencers, the tiered sniper scopes), plus Tier 1 quickhacks and Common Metel and Warden. Only the scrapped quality, never the next one.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fillTierGaps: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Learn installed mods by scrapping")
   @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: scrapping a weapon also teaches the recipes of the mods, scopes, muzzles and silencers installed on it, each at its own quality. Parts that Spare installed mods returns teach nothing (scrap them later).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let learnInstalledParts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -421,76 +443,88 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fix the cost of old iconic recipes")
   @runtimeProperty("ModSettings.description", "Iconic recipes without a fixed quality (white in the list, e.g. Butcher's Cleaver, Black Unicorn) cost components by the quality you will craft at your level: Uncommon 75 Tier 2 components, Rare also 55 Tier 3, Epic also 35 Tier 4, Legendary also 15 Tier 5. The game mixes up the qualities there (free at low level, odd sums later).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixRandomRecipeCost: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Neutral item icons in the crafting list")
   @runtimeProperty("ModSettings.description", "Recipe tiles in the crafting list show the item icon and the blueprint background untinted instead of in the quality colour. The quality bar on the left of each tile keeps its colour. Applies the next time the list is drawn.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let neutralRecipeIcons: Bool = true;
 
-  // Duplicates
+  // Advanced (issue #106): the switch, the debug log, then the duplicate-item
+  // and License to Chrome (skeleton cyberware) fixes, all behind the switch.
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.category.order", "9")
-  @runtimeProperty("ModSettings.displayName", "Replace the tutorial Ping")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.category.order", "11")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Debug log")
+  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: pickup decisions, price and loot values, swaps and recipe filtering.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let debugLog: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: replace the tutorial Ping")
   @runtimeProperty("ModSettings.description", "After the prologue, a loose copy of the tutorial Ping (a quest item) becomes the normal Ping, or is removed if you already own a Ping. An installed copy is left alone until you remove it.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let swapQuestPing: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.displayName", "Replace the quest Coronation")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: replace the quest Coronation")
   @runtimeProperty("ModSettings.description", "If the quest copy of Coronation ever stays in your inventory after its quest, it becomes the real iconic revolver.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let swapCoronation: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.displayName", "Dying Night: drop quest tag")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: Dying Night drops its quest tag")
   @runtimeProperty("ModSettings.description", "After the prologue, the prologue copy of Dying Night loses its quest tag, so it can be sold like other iconics.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let untagDyingNight: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Duplicate items")
-  @runtimeProperty("ModSettings.displayName", "Nomad Nova: drop quest tag")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: Nomad Nova drops its quest tag")
   @runtimeProperty("ModSettings.description", "After the prologue, the Nomad start's DR5 Nova loses its quest tag, so it can be sold or disassembled.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let untagNomadNova: Bool = true;
 
-  // License to Chrome (skeleton cyberware)
-
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "License to Chrome")
-  @runtimeProperty("ModSettings.category.order", "10")
-  @runtimeProperty("ModSettings.displayName", "Clean up stray boosted copies")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: clean up stray boosted copies")
   @runtimeProperty("ModSettings.description", "Loose (not installed) boosted copies of skeleton cyberware, left over from the License to Chrome perk, are turned back into the normal item. Installed cyberware and the perk itself are never touched.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let cleanStrayBoosted: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "License to Chrome")
-  @runtimeProperty("ModSettings.displayName", "Fix missing boosts")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: fix missing boosts")
   @runtimeProperty("ModSettings.description", "Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk's stat boost like the other skeleton cyberware. Applies as soon as you leave the menu; an installed item picks it up when it is installed again.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixMissingBoosts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "License to Chrome")
-  @runtimeProperty("ModSettings.displayName", "Kinetic Frame Legendary")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: Kinetic Frame Legendary")
   @runtimeProperty("ModSettings.description", "Removes the extra +40 Armor that only the boosted Legendary Kinetic Frame has (vanilla data slip), so it matches the other qualities.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixKineticLegendary: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "License to Chrome")
-  @runtimeProperty("ModSettings.displayName", "Rara Avis Uncommon tooltip")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: Rara Avis Uncommon tooltip")
   @runtimeProperty("ModSettings.description", "The boosted Uncommon Rara Avis shows +19 % Armor in its tooltip, the value it really gives, instead of 12 %.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixRaraAvisTooltip: Bool = true;
-
-  // Debug
-
-  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
-  @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "11")
-  @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Verbose log for bug reports: pickup decisions, price and loot values, swaps and recipe filtering.")
-  public let debugLog: Bool = false;
 
   public static func Create() -> ref<LACSettings> {
     let s: ref<LACSettings> = new LACSettings();

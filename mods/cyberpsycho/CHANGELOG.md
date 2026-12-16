@@ -2,6 +2,58 @@
 
 # Changelog
 
+## 0.3.7 (unreleased)
+
+### Summary
+
+- The settings page is shorter: the fine-tuning numbers (cyberpsychosis timings and risk values, capacity per level,
+  quickslot HUD position and layout, healing charges and recharge times, Berserk and Overclock thresholds and
+  intervals), a few rarely changed switches, slot repair for old saves and the debug log are now behind a new switch
+  "Show advanced settings" (last category, Advanced, off by default). All values stay as they were.
+- Still on the page: Cyberpsychosis and its main switches, capacity and slots, the cyberware screen and ripperdoc
+  options, quickslots with their keys, the Berserk and Overclock triggers, the ability and arm keys, the screen effects.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced ("Cyberware slot repair (old saves)": "Repair cyberware slots (old saves)"). 49 options
+advanced, 60 visible. The quickslot status row, Clear a slot and every key stay visible: `CPWriteQuickslotRows` and
+`CPMigrateKeys` go through `ModSettings.GetVars`, which leaves out hidden rows. `showAdvanced` is not part of
+`Snapshot()` (it only shows or hides rows). The two interval rows lost their "Advanced:" name prefix. No master-switch
+dependencies were added: Mod Settings takes one condition per row, so the Cyberpsychosis sub-options depend on the
+advanced switch only where they are advanced. Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested, not seen in
+game.
+
+## 0.3.6 (unreleased)
+
+### Summary
+
+- Tech (charge) weapons fire during the takeover: V holds the trigger for 0.4 to 1.2 s and releases it, again and
+  again in the usual bursts and pauses. Before, a Tech gun never fired.
+- Other weapon types are unchanged.
+- Not yet tested in the game.
+
+### Details
+
+Issue #107 (owner: a Tech shotgun never fired). Cause (2.51 scripts): `ChargeDecisions` is only enabled by the fire
+input (its own listener) or a trigger-mode change, and the charge states leave to Shoot when
+`GetActionValue("RangedAttack")` is 0 again. The takeover has no input, so nothing started or released a charge.
+Now, for a gun whose current trigger mode is Charge (`CPTakeover.IsChargeMode`): the burst is a hold of
+`TakeoverChargeSeconds` (0.4-1.2 s), then the pause as before; at each hold the current trigger mode is published
+again on the weapon's blackboard (forced) so `UpdateOnEnterConditionEnabled` runs; seven hooks answer for the input
+(`ChargeDecisions` UpdateOnEnterConditionEnabled / EnterCondition / ToShoot / ToChargeReady, `ChargeReadyDecisions`
+ToShoot, `ChargeMaxDecisions` ToShoot, `DischargeDecisions` EnterCondition): held = the takeover's trigger, released =
+not held. Vanilla's other checks stay (shoot state, magazine, charge pool). After the takeover the enter check
+disables itself unless the real fire input is held. The debug log has `takeover charge start` / `charge release`.
+All charge guns use these states (Tech pistols, rifles, shotguns, sniper rifles); Power guns, Smart guns and the
+rest do not. No bows or thrown weapons are used by the takeover. Compile-checked (0.5.32 and 1.0.5: no errors in the
+mod), 280 tests pass, not seen in game.
+
 ## 0.3.5 (unreleased)
 
 ### Summary

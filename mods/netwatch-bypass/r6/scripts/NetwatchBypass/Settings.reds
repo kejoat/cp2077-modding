@@ -432,6 +432,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.displayValues.X3", "3x")
   @runtimeProperty("ModSettings.displayValues.X5", "5x")
   @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let damageDealtBoss: NWBBossDamageStep = NWBBossDamageStep.SameAsNormal;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -449,6 +450,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.displayValues.X3", "3x")
   @runtimeProperty("ModSettings.displayValues.X5", "5x")
   @runtimeProperty("ModSettings.displayValues.X10", "10x")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let damageTakenBoss: NWBBossDamageStep = NWBBossDamageStep.SameAsNormal;
 
   // ---------------------------------------------------------------- Arcade
@@ -478,6 +480,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.min", "4")
   @runtimeProperty("ModSettings.max", "16")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traumaPlayerHealth: Int32 = 4;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -487,6 +490,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.min", "3.0")
   @runtimeProperty("ModSettings.max", "10.0")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traumaInvincibleTime: Float = 3.0;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -496,6 +500,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.min", "25")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traumaEnemyHealthPercent: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -505,6 +510,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.min", "50")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traumaBulletSpeedPercent: Int32 = 100;
 
   // ---------------------------------------------------------------- Cheats
@@ -540,14 +546,22 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.min", "1.0")
   @runtimeProperty("ModSettings.max", "20.0")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let carryMultiplier: Float = 1.0;
 
-  // ---------------------------------------------------------------- Debug
+  // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: point sync, XP scaling, removed shards, TweakDB changes, damage scaling, god mode, stamina, carry capacity.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<NWBSettings> {

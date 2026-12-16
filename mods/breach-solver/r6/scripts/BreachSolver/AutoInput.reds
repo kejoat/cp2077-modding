@@ -101,6 +101,7 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "BreachSolver.Settings.showAdvanced")
   public let stepDelayMs: Int32 = 150;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
@@ -116,6 +117,7 @@ public class AutoSettings {
   @runtimeProperty("ModSettings.displayValues.Ding", "Ding")
   @runtimeProperty("ModSettings.displayValues.Click", "Breach click")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  @runtimeProperty("ModSettings.dependency", "BreachSolver.Settings.showAdvanced")
   public let pickSound: BSPickSound = BSPickSound.Ding;
 
   public static func Create() -> ref<AutoSettings> {

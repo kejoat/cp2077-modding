@@ -1518,6 +1518,10 @@ def takeover_ammo_refill(before: int, now: int) -> int:
     return max(before - now, 0)
 
 
+def takeover_charge_seconds(r: float) -> float:
+    return 0.4 + 0.8 * r
+
+
 def takeover_swing_gap(r: float) -> float:
     return 0.45 + 0.45 * r
 

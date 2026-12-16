@@ -22,6 +22,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Catch up on load")
   @runtimeProperty("ModSettings.description", "When a save is loaded that is already past a reward's story moment, hand the reward out then. Off: only moments reached while the mod is active count.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let catchUp: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Lifepath Rewards")
@@ -69,13 +70,20 @@ public class Settings {
   @runtimeProperty("ModSettings.description", "Corpo reward (Frank's pistol). Added to your inventory when the Corpo side job would unlock. With Phantom Liberty it is also sold in Dogtown; once you have it, it leaves that stock.")
   public let apparition: Bool = true;
 
-  // Debug
+  // Advanced
 
   @runtimeProperty("ModSettings.mod", "Lifepath Rewards")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Lifepath Rewards")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: facts, decisions, the Tech check values and every grant.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<Settings> {

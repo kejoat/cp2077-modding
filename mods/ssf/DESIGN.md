@@ -182,8 +182,9 @@ SsfAdapter (per view): Extract(row) → SsfRow (cached keys), host widget, sort 
 | Per view | Show search box / Show filter button | bool, on |
 | Debug | Log timings | bool, off |
 
-Each per-view category uses `ModSettings.dependency` on "Enable SSF". Settings changes apply the next time a menu
-opens.
+Planned here: each per-view category depends on "Enable SSF"; built differently: no feature dependencies, only the
+"Show advanced settings" switch (0.4.24, issue #106) hides fine-tuning rows. Settings changes apply the next time a
+menu opens.
 
 ## 5. Prior art and compatibility
 

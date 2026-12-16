@@ -29,6 +29,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "90")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hatchDays: Int32 = 90;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
@@ -50,6 +51,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "72")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let iguanaHintRepeatHours: Int32 = 24;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
@@ -94,6 +96,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "72")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let catHintRepeatHours: Int32 = 24;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
@@ -127,6 +130,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "120")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let petCooldown: Int32 = 10;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
@@ -136,12 +140,19 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.maxLength", "200")
   public let catStatus: String = "Load a save to see the status.";
 
-  // ---------------------------------------------------------------- Debug
+  // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Logs state changes (egg tracking, hatching, hints, the egg container) for bug reports.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<ApcoSettings> {

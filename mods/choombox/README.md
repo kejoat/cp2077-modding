@@ -113,27 +113,30 @@ Choombox) until you remove it there.
 
 In the main or pause menu: Mods > Choombox.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Choombox does nothing; muted segments come back |
 | General | Mode | Vanilla | Vanilla / Station shuffle / Cross-station shuffle (see Features) |
-| General | VIP weight | 4 | 2 to 10: how much more often a VIP track is picked |
-| General | No-repeat window | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
-| General | Respect scenes | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
+| General | VIP weight (advanced) | 4 | 2 to 10: how much more often a VIP track is picked |
+| General | No-repeat window (advanced) | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
+| General | Respect scenes (advanced) | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
 | General | Show song on skip | on | Short message with station and title after a skip or a menu pick |
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
-| Between songs | Jingle every N songs | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
-| Between songs | News and DJ talk on NEXT | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs CPModCore (0.3.13) |
+| Between songs | Jingle every N songs (advanced) | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
+| Between songs | News and DJ talk on NEXT (advanced) | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs CPModCore (0.3.13) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
-| Radio key | Swap tap and double tap | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
-| Radio key | Double tap window (seconds) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
-| Radio key | Hold time (seconds) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
+| Radio key | Swap tap and double tap (advanced) | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
+| Radio key | Double tap window (seconds) (advanced) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
+| Radio key | Hold time (seconds) (advanced) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
 | Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
-| Experimental | Hide OFF tracks from the game | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |
-| Debug | Debug log | off | Verbose log for bug reports and the first in-game tests |
+| Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Advanced | Debug log (advanced) | off | Verbose log for bug reports and the first in-game tests |
+| Advanced | Hide OFF tracks from the game (experimental) (advanced) | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 
 **The playlist code.** Track states and station weights are edited in the menu and stored in the three "Track
 states" text fields, so they are global (all saves, new games). Only changes from the defaults are stored, for
@@ -233,8 +236,9 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.15 (unreleased).
+Version 0.3.16 (unreleased).
 
+- **Not seen in game** (0.3.16): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.1.x, 2.51 + Phantom Liberty): menu, track switching, skip.
 - **Tested in game** (main-menu self-test): the native seek.
 - **Not yet tested** (0.2.x): radio-key menu, PLAY / STOP, volume with mouse capture.

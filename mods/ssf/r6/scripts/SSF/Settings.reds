@@ -25,6 +25,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "500")
   @runtimeProperty("ModSettings.step", "50")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let searchDelayMs: Int32 = 150;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -37,6 +38,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Show item count")
   @runtimeProperty("ModSettings.description", "Shows 'shown / total' next to the search box.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let showCount: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -55,12 +57,14 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Highlight active filters")
   @runtimeProperty("ModSettings.description", "The Filters button turns blue when at least one filter option is on, so a forgotten filter is not mistaken for missing items.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let highlightFilters: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Keep vanilla sort entries")
   @runtimeProperty("ModSettings.description", "Off: SSF's entries replace the vanilla name, quality, weight, price, type and DPS entries (same keys, stable order, + / ++ counted), so the list stays short. On: both are listed; SSF entries are marked with *.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let keepVanillaSorts: Bool = false;
 
   // ---------------------------------------------------------------- Screens
@@ -75,6 +79,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Backpack: food button")
   @runtimeProperty("ModSettings.description", "A burger button after the consumables (pill) button of the backpack: food and drinks. The pill then lists the other consumables (healing items, boosters, Black Lace).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let backpackFoodButton: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -105,6 +110,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Journal: search quest descriptions")
   @runtimeProperty("ModSettings.description", "The quest search also matches each quest's description (the long text on the right). Read once per quest when you first search in the opened journal.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let searchQuestDescriptions: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -142,6 +148,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Item chooser: weapon type buttons")
   @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable tabs among the category tabs when you pick a weapon slot (Ranged, Power, Tech, Smart, Melee, Throwable, Attachments). Like the game's tabs: a type tab lists every weapon of that type; another tab replaces it.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let itemChooserWeaponTypes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -156,34 +163,6 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Search (contact and thread title; with 'Search descriptions too' also the message texts), sort and filters in the phone messages list.")
   public let messagesEnabled: Bool = true;
 
-  // ---------------------------------------------------------------- Layout
-  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
-  @runtimeProperty("ModSettings.category", "Layout")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.displayName", "Search box width")
-  @runtimeProperty("ModSettings.min", "250")
-  @runtimeProperty("ModSettings.max", "900")
-  @runtimeProperty("ModSettings.step", "25")
-  public let boxWidth: Int32 = 450;
-
-  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
-  @runtimeProperty("ModSettings.category", "Layout")
-  @runtimeProperty("ModSettings.displayName", "Toolbar offset X")
-  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button sideways, in 4K layout pixels, if they overlap something at your resolution or UI scale.")
-  @runtimeProperty("ModSettings.min", "-2000")
-  @runtimeProperty("ModSettings.max", "2000")
-  @runtimeProperty("ModSettings.step", "10")
-  public let offsetX: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
-  @runtimeProperty("ModSettings.category", "Layout")
-  @runtimeProperty("ModSettings.displayName", "Toolbar offset Y")
-  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button up (negative) or down.")
-  @runtimeProperty("ModSettings.min", "-1000")
-  @runtimeProperty("ModSettings.max", "1000")
-  @runtimeProperty("ModSettings.step", "10")
-  public let offsetY: Int32 = 0;
-
   // ---------------------------------------------------------------- Hotkeys
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Hotkeys")
@@ -196,6 +175,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Hotkeys")
   @runtimeProperty("ModSettings.displayName", "Focus key needs Ctrl")
   @runtimeProperty("ModSettings.description", "On: Ctrl + the key above. Off: the key alone (then it can no longer be used for anything else in these menus).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let focusNeedsCtrl: Bool = true;
 
   // 0.4.21 (issue #92)
@@ -215,6 +195,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Hotkeys")
   @runtimeProperty("ModSettings.displayName", "Sell key needs Shift")
   @runtimeProperty("ModSettings.description", "On: Shift + the key above. Off: the key alone (then plain F, or the key you chose, sells the whole stack).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let sellStackNeedsShift: Bool = true;
 
   // ---------------------------------------------------------------- Compatibility
@@ -236,13 +217,49 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.maxLength", "200")
   public let remembered: String = "";
 
-  // ---------------------------------------------------------------- Debug
+  // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports and the first in-game tests: attach and detach per screen, queries, sorts, filter timings, blocked hotkeys.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box width")
+  @runtimeProperty("ModSettings.min", "250")
+  @runtimeProperty("ModSettings.max", "900")
+  @runtimeProperty("ModSettings.step", "25")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let boxWidth: Int32 = 450;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Toolbar offset X")
+  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button sideways, in 4K layout pixels, if they overlap something at your resolution or UI scale.")
+  @runtimeProperty("ModSettings.min", "-2000")
+  @runtimeProperty("ModSettings.max", "2000")
+  @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let offsetX: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Toolbar offset Y")
+  @runtimeProperty("ModSettings.description", "Moves the search box and the Filters button up (negative) or down.")
+  @runtimeProperty("ModSettings.min", "-1000")
+  @runtimeProperty("ModSettings.max", "1000")
+  @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let offsetY: Int32 = 0;
 
   public func ViewEnabled(kind: SSFViewKind) -> Bool {
     switch kind {

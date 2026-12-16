@@ -80,6 +80,8 @@ Settings live in Mod Settings' own file.
 
 In the main or pause menu: Mods > Netwatch Bypass. Defaults that differ from vanilla are in **bold**.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 ### Perk and attribute points
 
 | Setting | Default | Meaning |
@@ -148,8 +150,8 @@ rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
 | Enabled | off | Master switch |
 | Damage you deal | 1x | To NPCs. 0.1x, 0.25x, 0.5x, 0.75x, 1x, 1.5x, 2x, 3x, 5x, 10x |
 | Damage you take | 1x | Includes damage from your own explosions. Fall and wall-impact damage stay vanilla |
-| Damage you deal to bosses and elites | Same as normal | Bosses, MaxTac and elite NPCs, or one of the steps |
-| Damage you take from bosses and elites | Same as normal | Same |
+| Damage you deal to bosses and elites (advanced) | Same as normal | Bosses, MaxTac and elite NPCs, or one of the steps |
+| Damage you take from bosses and elites (advanced) | Same as normal | Same |
 
 ### Arcade
 
@@ -157,10 +159,10 @@ rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
 | --- | --- | --- |
 | Roach Race score targets | 100 % | 10 to 100 % of the vanilla leaderboard scores. The game speed is native and stays |
 | Trauma Drama score targets | 100 % | 10 to 100 % |
-| Trauma Drama player health | 4 | 4 to 16 hits |
-| Trauma Drama invincibility after a hit | 3 s | 3 to 10 s |
-| Trauma Drama enemy health | 100 % | 25 to 100 %, bosses included |
-| Trauma Drama enemy bullet speed | 100 % | 50 to 100 % |
+| Trauma Drama player health (advanced) | 4 | 4 to 16 hits |
+| Trauma Drama invincibility after a hit (advanced) | 3 s | 3 to 10 s |
+| Trauma Drama enemy health (advanced) | 100 % | 25 to 100 %, bosses included |
+| Trauma Drama enemy bullet speed (advanced) | 100 % | 50 to 100 % |
 
 Lowered targets are scaled together, so the leaderboard order and the quest rewards for each place keep working.
 
@@ -171,16 +173,17 @@ Lowered targets are scaled together, so the leaderboard order and the quest rewa
 | Infinite health | Off | Off / Immortal (health never below 1, also with many hits at once) / Invulnerable (no damage). Uses the game's god mode under the tag `NetwatchBypass`; story scenes that set god mode themselves are not affected |
 | Infinite stamina | off | Stamina refills the moment it drops |
 | Extra carry capacity (kg) | 0 | 0 to 5000, step 50 |
-| Carry capacity multiplier | 1 | 1 to 20, step 0.5. Applies to the total: (base, perks, shards, cyberware + extra kg) x multiplier |
+| Carry capacity multiplier (advanced) | 1 | 1 to 20, step 0.5. Applies to the total: (base, perks, shards, cyberware + extra kg) x multiplier |
 
 All three are applied on load and right after a change, and removed again when switched off. They are not saved in
 the save game, so uninstalling the mod ends them.
 
-### Debug
+### Advanced
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Debug log | off | Logs point syncs, XP scaling, removed shards, TweakDB changes, spared hits and damage scaling |
+| Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Debug log (advanced) | off | Logs point syncs, XP scaling, removed shards, TweakDB changes, spared hits and damage scaling |
 
 ## Known limits
 
@@ -220,8 +223,9 @@ the save game, so uninstalling the mod ends them.
 
 ## Test status
 
-Version 0.2.7 (unreleased).
+Version 0.2.8 (unreleased).
 
+- **Not seen in game** (0.2.8): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.2.7): all features. Built and compile-checked against the game's 2.51 scripts and TweakDB.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

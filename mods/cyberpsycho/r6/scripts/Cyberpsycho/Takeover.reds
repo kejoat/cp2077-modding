@@ -82,6 +82,9 @@ public class CPTakeover {
   private let m_fire: Bool;
   private let m_swing: Bool;
   private let m_melee: Bool;
+  // v0.3.6 (#107): the gun in hand has the Charge trigger mode (Tech): the
+  // takeover holds the trigger for 0.4-1.2 s (m_fire) and releases it.
+  private let m_chargeGun: Bool;
   // Everything below: fast tick and start/stop only.
   private let m_generation: Int32;
   private let m_item: ItemID;
@@ -160,6 +163,12 @@ public class CPTakeover {
 
   public func Fires() -> Bool {
     return this.m_fire;
+  }
+
+  // A charge gun is driven: the hooks of the charge states answer from it
+  // (held = Fires(), released = not Fires()).
+  public func ChargeControls() -> Bool {
+    return this.m_controls && !this.m_melee && this.m_chargeGun;
   }
 
   public func Swings() -> Bool {
@@ -246,6 +255,7 @@ public class CPTakeover {
     let rest: Float = CPLogic.TakeoverRestSeconds(RandF());
     this.m_controls = false;
     this.m_fire = false;
+    this.m_chargeGun = false;
     this.m_swing = false;
     this.m_resting = true;
     this.m_restUntil = now + rest;
@@ -450,6 +460,7 @@ public class CPTakeover {
     let inHand: Bool = IsDefined(weapon) && weapon.GetItemID() == this.m_item;
     if !inHand {
       this.m_fire = false;
+      this.m_chargeGun = false;
       this.RemoveEffects(player);
       this.SetForceShoot(player, false);
       if now - this.m_lastDrawAt >= 1.5 {
@@ -466,6 +477,7 @@ public class CPTakeover {
     }
     this.ApplyGunEffects(player);
     this.SetForceShoot(player, true);
+    this.m_chargeGun = CPTakeover.IsChargeMode(weapon);
     this.RememberAmmo(player, weapon);
     let ammo: Int32 = Cast<Int32>(WeaponObject.GetMagazineAmmoCount(weapon));
     if this.m_lastAmmo >= 0 && ammo < this.m_lastAmmo {
@@ -504,15 +516,22 @@ public class CPTakeover {
     if now >= this.m_pauseUntil && this.m_burstsDone < this.m_roundBursts {
       this.m_burstsDone += 1;
       let semi: Bool = CPTakeover.IsSemiAuto(weapon);
-      let burst: Float = CPLogic.TakeoverBurstSeconds(RandF(), semi);
+      let burst: Float = this.m_chargeGun ? CPLogic.TakeoverChargeSeconds(RandF()) : CPLogic.TakeoverBurstSeconds(RandF(), semi);
       let pause: Float = CPLogic.TakeoverPauseSeconds(RandF(), RandF());
       this.m_burstUntil = now + burst;
       this.m_pauseUntil = this.m_burstUntil + pause;
       CPDebug(s, "psychosis: takeover burst " + IntToString(this.m_burstsDone) + "/" + IntToString(this.m_roundBursts)
-        + ": " + FloatToStringPrec(burst, 1) + " s" + (semi ? " (semi-auto)" : "") + ", then pause "
-        + FloatToStringPrec(pause, 1) + " s");
+        + ": " + FloatToStringPrec(burst, 1) + " s" + (this.m_chargeGun ? " (charge, then release)" : (semi ? " (semi-auto)" : ""))
+        + ", then pause " + FloatToStringPrec(pause, 1) + " s");
+      if this.m_chargeGun {
+        this.KickCharge(weapon);
+      }
     }
+    let wasFiring: Bool = this.m_fire;
     this.m_fire = now < this.m_burstUntil && ammo > 0;
+    if this.m_chargeGun && (wasFiring && !this.m_fire || !wasFiring && this.m_fire) {
+      CPDebug(s, this.m_fire ? "psychosis: takeover charge start" : "psychosis: takeover charge release");
+    }
     // A gun that does not shoot although the trigger is held (charge mode,
     // a blocked state) is given up after 6 s of trying.
     if this.m_fire {
@@ -867,6 +886,23 @@ public class CPTakeover {
     return IsDefined(mode) && NotEquals(mode.Type(), gamedataTriggerMode.FullAuto);
   }
 
+  // v0.3.6: the Charge trigger mode (Tech weapons) of the weapon in hand.
+  public static func IsChargeMode(weapon: ref<WeaponObject>) -> Bool {
+    let mode: ref<TriggerMode_Record> = IsDefined(weapon) ? weapon.GetCurrentTriggerMode() : null;
+    return IsDefined(mode) && Equals(mode.Type(), gamedataTriggerMode.Charge);
+  }
+
+  // The charge state's enter condition is only evaluated while enabled, and
+  // vanilla enables it on the fire input (OnAction) or on a trigger-mode
+  // change (ChargeDecisions.OnTriggerModeChanged -> UpdateOnEnterConditionEnabled,
+  // wrapped below). Publish the current mode again (forced) to run that.
+  private func KickCharge(weapon: ref<WeaponObject>) {
+    let bb: ref<IBlackboard> = weapon.GetSharedData();
+    if IsDefined(bb) {
+      bb.SetVariant(GetAllBlackboardDefs().Weapon.TriggerMode, ToVariant(weapon.GetCurrentTriggerMode()), true);
+    }
+  }
+
   // The reserve of this gun's ammo type, noted the first time it is in hand
   // (vanilla counts the inventory quantity of WeaponObject.GetAmmoType).
   private func RememberAmmo(player: ref<PlayerPuppet>, weapon: ref<WeaponObject>) {
@@ -1042,4 +1078,101 @@ private final func RefreshEnterCondition() -> Void {
   if IsDefined(t) && t.GunControls() {
     this.EnableOnEnterCondition(true);
   }
+}
+
+// ---------------------------------------------------------------- charge weapons (v0.3.6, #107)
+// Tech weapons use the Charge trigger mode: ChargeDecisions enters on the
+// fire input (its own listener), the charge states leave to Shoot when the
+// input (GetActionValue("RangedAttack")) is 0 again. The takeover has no
+// input, so it answers for them: held = Fires(), released = not Fires().
+// Vanilla's checks stay (ShouldShoot, magazine, charge pool).
+
+@wrapMethod(ChargeDecisions)
+protected final func UpdateOnEnterConditionEnabled() -> Void {
+  wrappedMethod();
+  let t: ref<CPTakeover> = CPTakeover.Of(GetPlayer(GetGameInstance()));
+  if IsDefined(t) && t.ChargeControls() && this.m_triggerModeCorrect {
+    this.EnableOnEnterCondition(true);
+  }
+}
+
+@wrapMethod(ChargeDecisions)
+protected final const func EnterCondition(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    let weapon: ref<WeaponObject> = this.GetWeaponObject(scriptInterface);
+    return t.Fires() && this.ShouldShoot(scriptInterface) && !weapon.IsMagazineEmpty()
+      && scriptInterface.GetStatPoolsSystem().GetStatPoolValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatPoolType.WeaponCharge)
+        <= this.GetWeaponChargeMinValue(scriptInterface);
+  }
+  if !this.m_inputPressed {
+    // The takeover enabled the check; vanilla enables it only on input.
+    this.EnableOnEnterCondition(false);
+    return false;
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(ChargeDecisions)
+protected final const func ToShoot(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    let weapon: ref<WeaponObject> = this.GetWeaponObject(scriptInterface);
+    let statsSystem: ref<StatsSystem> = GameInstance.GetStatsSystem(scriptInterface.GetGame());
+    let ready: Float = statsSystem.GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeReadyPercentage);
+    let whenReady: Bool = statsSystem.GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeShouldFireWhenReady) > 0.0;
+    return whenReady && WeaponObject.GetWeaponChargeNormalized(weapon) >= ready || this.ShouldShoot(scriptInterface) && !t.Fires();
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(ChargeDecisions)
+protected final const func ToChargeReady(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    let weapon: ref<WeaponObject> = this.GetWeaponObject(scriptInterface);
+    let statsSystem: ref<StatsSystem> = GameInstance.GetStatsSystem(scriptInterface.GetGame());
+    let ready: Float = statsSystem.GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeReadyPercentage);
+    let whenReady: Bool = statsSystem.GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeShouldFireWhenReady) > 0.0;
+    return !whenReady && WeaponObject.GetWeaponChargeNormalized(weapon) >= ready && this.ShouldShoot(scriptInterface) && t.Fires();
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(ChargeReadyDecisions)
+protected final const func ToShoot(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    if StatusEffectSystem.ObjectHasStatusEffectWithTag(scriptInterface.executionOwner, n"PerfectChargeIndication") {
+      return false;
+    }
+    return this.ShouldShoot(scriptInterface) && !t.Fires();
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(ChargeMaxDecisions)
+protected final const func ToShoot(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    if !this.ShouldShoot(scriptInterface) {
+      return false;
+    }
+    let weapon: ref<WeaponObject> = this.GetWeaponObject(scriptInterface);
+    let maxTime: Float = GameInstance.GetStatsSystem(scriptInterface.GetGame()).GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeMaxTimeInChargedState);
+    return this.GetInStateTime() >= maxTime || !t.Fires();
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(DischargeDecisions)
+protected final const func EnterCondition(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  let t: ref<CPTakeover> = CPTakeover.Of(scriptInterface.executionOwner);
+  if IsDefined(t) && t.ChargeControls() {
+    let weapon: ref<WeaponObject> = this.GetWeaponObject(scriptInterface);
+    let charge: Float = scriptInterface.GetStatPoolsSystem().GetStatPoolValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatPoolType.WeaponCharge);
+    let ready: Float = GameInstance.GetStatsSystem(scriptInterface.GetGame()).GetStatValue(Cast<StatsObjectID>(weapon.GetEntityID()), gamedataStatType.ChargeReadyPercentage);
+    return charge < ready && (!this.ShouldShoot(scriptInterface) || !t.Fires());
+  }
+  return wrappedMethod(stateContext, scriptInterface);
 }

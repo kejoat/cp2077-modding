@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.16 (unreleased)
+
+### Summary
+
+- The settings page is shorter: VIP weight, no-repeat window, Respect scenes, jingle interval, News and DJ talk on NEXT,
+  the tap timings, swap tap, the experimental "Hide OFF tracks" and the debug log are now behind a new switch "Show
+  advanced settings" (last category, Advanced, off by default). All values stay as they were.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced (Experimental: "Hide OFF tracks from the game (experimental)"). 10 options advanced, 11
+visible. Mode, the News/Ads/DJ talk switches and the three playlist rows stay visible: `CBXStoreSettings` writes them
+through `ModSettings.GetVars`, which leaves out hidden rows. Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested,
+not seen in game.
+
 ## 0.3.15 (unreleased)
 
 ### Summary

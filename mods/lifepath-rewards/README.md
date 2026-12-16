@@ -69,10 +69,12 @@ delivers the tuned bike after uninstalling (the mod set the vanilla fact for it)
 In the pause menu: Mods > Lifepath Rewards (needs Mod Settings). Changes apply at once; a reward switched on later
 arrives on the next load if its moment has passed (with "Catch up on load").
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Master switch. Off: nothing is handed out; rewards already given stay |
-| General | Catch up on load | on | Hand out rewards whose moment a loaded save has already passed. Off: only moments reached while the mod is active count |
+| General | Catch up on load (advanced) | on | Hand out rewards whose moment a loaded save has already passed. Off: only moments reached while the mod is active count |
 | General | Show messages | on | Short on-screen message per reward |
 | Rewards | Jackie's Tuned ARCH | on | Tech check in The Pickup, tuned bike in Heroes (or in place of the normal ARCH after Heroes) |
 | Rewards | Galena "Rattler" | on | When Ghost Town ends |
@@ -80,7 +82,8 @@ arrives on the next load if its moment has passed (with "Catch up on load").
 | Rewards | Lifepath outfits | on | First visit to V's apartment |
 | Rewards | Photo mode stickers | on | After the prologue; includes the Street Kid sticker fix |
 | Rewards | Apparition | on | When the Corpo side job would unlock |
-| Debug | Debug log | off | Verbose log for bug reports |
+| Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Advanced | Debug log (advanced) | off | Verbose log for bug reports |
 
 ## Known limits
 
@@ -114,8 +117,9 @@ arrives on the next load if its moment has passed (with "Catch up on load").
 
 ## Test status
 
-Version 0.1.2 (unreleased).
+Version 0.1.3 (unreleased).
 
+- **Not seen in game** (0.1.3): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.1.2): all features. Built and compile-checked against the game's 2.51 scripts.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

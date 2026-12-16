@@ -761,7 +761,8 @@ Files: `TraceLogic.reds` (pure logic, mirrored by `tests/trace_ref.py`), `TraceS
   both default off in v0.2.0, on since v0.3.0) and `seenKillsLoud` (decision 4). Removed `loudRevealsInstantly` (decision 3), `decayOnlyCrouched`
   (decision 2) and `alertLiftsCap`: a hacked NPC and its squad turn alerted in vanilla anyway, which would make nearly
   every trace loud; decision 4 names the loud cases instead. `suspicionMode` defaults to on (decision 1).
-  `ModSettings.dependency` is not used (not tried in this project yet); the descriptions say what depends on what.
+  `ModSettings.dependency` is used only for the "Show advanced settings" switch (0.3.7, issue #106: one condition per
+  row); for feature dependencies the descriptions say what depends on what.
 - **Safe mode** turns suspicion mode off (no tick, no bump skip, no down checks). The multiplier stays: it is one
   regeneration request right after the vanilla one.
 - **Crash hardening** as in 0.1.1: hooks store numbers and entity IDs only; the tick and the down check look up every

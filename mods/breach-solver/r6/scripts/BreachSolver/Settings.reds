@@ -80,6 +80,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Fastest when time is low")
   @runtimeProperty("ModSettings.description", "When the breach timer is below 25 % at a re-plan, plan for the fewest picks instead.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fastestWhenTimerLow: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
@@ -103,6 +104,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "50")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let numberScale: Int32 = 100;
 
   // 0.2.9: the frame is an image with a fixed stroke, so its thickness is no
@@ -114,6 +116,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "70")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "2")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let frameSize: Int32 = 88;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
@@ -123,6 +126,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let lineThickness: Int32 = 2;
 
   // 0.2.10 (issue #27): the fill was too bright; now darker and adjustable.
@@ -133,6 +137,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "50")
   @runtimeProperty("ModSettings.step", "2")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fillStrength: Int32 = 12;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
@@ -154,10 +159,17 @@ public class Settings {
   public let showArrows: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Breach Solver")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Breach Solver")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports, plus a solver self-test at the start of each breach.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 
   // Auto-solve options (AutoInput.reds); not a Mod Settings field itself.

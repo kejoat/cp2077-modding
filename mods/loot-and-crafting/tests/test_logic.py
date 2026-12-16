@@ -938,8 +938,9 @@ class Progression040(unittest.TestCase):
         body = body[:body.index("\n  }\n")]
         for field in fields:
             n = len(re.findall(r"this\." + field + r"\b", body))
-            # hideLowerRecipes is display only (flipped in memory by the crafting button)
-            self.assertEqual(n, 0 if field == "hideLowerRecipes" else 1, field)
+            # hideLowerRecipes is display only (flipped in memory by the crafting button); showAdvanced (0.4.15,
+            # issue #106) only shows or hides rows on the settings page
+            self.assertEqual(n, 0 if field in ("hideLowerRecipes", "showAdvanced") else 1, field)
 
     def test_listener_only_compares_and_defers(self):
         system = read_script("System.reds")
@@ -1136,4 +1137,4 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
             self.assertIn(field, still)
-        self.assertIn('"loaded v0.4.14 (session start)"', system)
+        self.assertIn('"loaded v0.4.15 (session start)"', system)

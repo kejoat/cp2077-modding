@@ -213,7 +213,7 @@ public class TagSystem extends ScriptableSystem {
     this.m_scan = new BHScanStats();
     this.m_scan.on = this.m_settings.debugLog;
     this.ScheduleStats();
-    BHDebug(this.m_settings, "loaded v0.3.5 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
+    BHDebug(this.m_settings, "loaded v0.3.7 (session start)" + (this.m_settings.safeMode ? ", safe mode on" : ""));
     BHDebug(this.m_settings, "marker pool: " + BHMarkerPoolText() + "; tag budget "
       + IntToString(this.Budget(this.m_settings)));
   }

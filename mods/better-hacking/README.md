@@ -126,61 +126,64 @@ uninstalling, holding the tag key for stage 2 removes them all at once).
 
 In the pause menu: Mods > Better Hacking (needs Mod Settings). Changes apply at once.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Ping, tags and the tag key behave as in vanilla. Auto-tags already placed still expire |
-| General | Safe mode | off | For crash hunting; see "Safe mode" below |
+| General | Safe mode (advanced) | off | For crash hunting; see "Safe mode" below |
 | Ping auto-tag | Enemies | on | Pinging an enemy tags the enemies the Ping reveals |
 | Ping auto-tag | Netrunners | on | Pinging a netrunner tags the netrunners the Ping reveals |
 | Ping auto-tag | Cameras | on | Pinging a camera tags the cameras of its network |
 | Ping auto-tag | Turrets | on | Pinging a turret tags the turrets of its network |
 | Ping auto-tag | Access points | off | Pinging a device tags the access points of its network |
 | Ping auto-tag | Other devices | off | Pinging a computer or other device tags the other devices of its network |
-| Ping auto-tag | Skip inactive devices | on | Devices that are off or without power are not auto-tagged |
+| Ping auto-tag | Skip inactive devices (advanced) | on | Devices that are off or without power are not auto-tagged |
 | Ping auto-tag | Optics auto-tag | off | Also tag enemies revealed by optics; never pushes out older tags |
-| Limits | Tag budget | 16 | 4 to 32. Most tags in total, manual tags included. 16 is safe at 4K, 32 at 1440p and below |
-| Limits | Use the full marker pool | on | With the marker fix of CPModCore active, the budget is 32 (safe up to 5K) and the slider is ignored. Off, or without the fix: the slider applies |
-| Limits | Replace oldest auto-tags | off | When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: only free slots are used |
+| Limits | Tag budget (advanced) | 16 | 4 to 32. Most tags in total, manual tags included. 16 is safe at 4K, 32 at 1440p and below |
+| Limits | Use the full marker pool (advanced) | on | With the marker fix of CPModCore active, the budget is 32 (safe up to 5K) and the slider is ignored. Off, or without the fix: the slider applies |
+| Limits | Replace oldest auto-tags (advanced) | off | When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: only free slots are used |
 | Limits | Auto-tag distance (m) | 50 | 0 to 100 in steps of 5, 0 = no limit |
-| Limits | Auto-tag lifetime (min) | 2 | 0 to 10 in steps of 0.5, 0 = until gone |
-| Limits | On death or defeat | Remove all tags | Remove all tags / Remove auto-tags only / Keep all tags |
-| Limits | Re-tag after EMP | off | Put tags back that an EMP-like effect removed when it ended |
+| Limits | Auto-tag lifetime (min) (advanced) | 2 | 0 to 10 in steps of 0.5, 0 = until gone |
+| Limits | On death or defeat (advanced) | Remove all tags | Remove all tags / Remove auto-tags only / Keep all tags |
+| Limits | Re-tag after EMP (advanced) | off | Put tags back that an EMP-like effect removed when it ended |
 | Tag key | Hold to untag | on | The two hold stages below |
-| Tag key | Stage 1: same type (s) | 1.0 | 0.5 to 5 in steps of 0.5 |
-| Tag key | Stage 2: everything (s) | 2.0 | 0.5 to 5 in steps of 0.5; if not above stage 1, stage 1 + 0.5 s is used |
-| Tag key | Show stage messages | on | On-screen message when a hold stage is reached |
+| Tag key | Stage 1: same type (s) (advanced) | 1.0 | 0.5 to 5 in steps of 0.5 |
+| Tag key | Stage 2: everything (s) (advanced) | 2.0 | 0.5 to 5 in steps of 0.5; if not above stage 1, stage 1 + 0.5 s is used |
+| Tag key | Show stage messages (advanced) | on | On-screen message when a hold stage is reached |
 | Trace | Trace options | on | Master switch for the trace and suspicion options. Off: the trace is vanilla. Independent of "Enabled" |
 | Trace | Trace time multiplier | 1 | 0.5 to 4 in steps of 0.25. Fill time times the vanilla time (60 s; perks still apply on top). Applies from the next trace |
-| Trace | Multiplier: netrunner traces | on | Also apply the multiplier to the trace alerted enemy netrunners start on their own |
-| Trace | Multiplier: police traces | on | Also apply the multiplier to the police trace (40 s in vanilla) |
+| Trace | Multiplier: netrunner traces (advanced) | on | Also apply the multiplier to the trace alerted enemy netrunners start on their own |
+| Trace | Multiplier: police traces (advanced) | on | Also apply the multiplier to the police trace (40 s in vanilla) |
 | Suspicion | Suspicion mode | on | Capped, decaying trace (see Features). Off: vanilla trace with the multiplier. Off in Safe mode |
 | Suspicion | Cap (%) | 85 | 50 to 95 in steps of 5. Highest level subtle hacks can raise the bar to |
-| Suspicion | Control hack step (%) | 25 | 0 to 100 in steps of 5 (vanilla bump 15). 100 = loud |
-| Suspicion | Damage hack step (%) | 40 | 0 to 100 in steps of 5 (vanilla bump 30). 100 = loud |
-| Suspicion | Ultimate hack step (%) | 100 | 0 to 100 in steps of 5 (vanilla bump 50). 100 = loud |
-| Suspicion | Seen kills are loud | on | A kill or takedown during a trace that another squad member sees removes the cap |
-| Suspicion | Hold before decay (s) | 8 | 0 to 30. Seconds after the last hack before the bar goes down |
-| Suspicion | Decay (% per s) | 2 | 0 to 10 in steps of 0.5. 0 = no decay (the bar only stops at the cap) |
+| Suspicion | Control hack step (%) (advanced) | 25 | 0 to 100 in steps of 5 (vanilla bump 15). 100 = loud |
+| Suspicion | Damage hack step (%) (advanced) | 40 | 0 to 100 in steps of 5 (vanilla bump 30). 100 = loud |
+| Suspicion | Ultimate hack step (%) (advanced) | 100 | 0 to 100 in steps of 5 (vanilla bump 50). 100 = loud |
+| Suspicion | Seen kills are loud (advanced) | on | A kill or takedown during a trace that another squad member sees removes the cap |
+| Suspicion | Hold before decay (s) (advanced) | 8 | 0 to 30. Seconds after the last hack before the bar goes down |
+| Suspicion | Decay (% per s) (advanced) | 2 | 0 to 10 in steps of 0.5. 0 = no decay (the bar only stops at the cap) |
 | Vending machines | Vending machine options | on | Master switch. Off: vanilla. With all options below at their defaults the machines are vanilla too |
 | Vending machines | Drink and snack machines | on | Apply the options to drink and snack machines |
 | Vending machines | Ice machines | on | Apply the options to ice machines |
 | Vending machines | Weapon machines | off | Apply the options to weapon vending machines (real stock = weapons) |
 | Vending machines | Drops | Vanilla junk | Vanilla junk / Real stock / Weighted mix / Money shards / Eddies |
-| Vending machines | Mix: junk / stock / money shard / eddies weight | 40 / 40 / 5 / 15 | 0 to 100 in steps of 5. Only for the weighted mix |
-| Vending machines | Eddies per drop | 25 | 5 to 500 in steps of 5; each cash drop is 50 to 150 % of this |
-| Vending machines | Money shard tier | Uncommon | Uncommon / Rare / Epic / Legendary (vanilla values 500 / 2500 / 4000 / 9000 before price modifiers) |
-| Vending machines | Items per hack | 0 | 0 to 30. 0 = vanilla (10 drink and snack, 25 ice, 5 weapons) |
-| Vending machines | Hacks until sold out | 0 | 0 to 20. 0 = vanilla (the machine's own count) |
-| Vending machines | Restock after (game hours) | 0 | 0 to 72. Full again this long after the last hack (saved). 0 = vanilla: full again after loading a save |
-| Vending machines | Scaling | Off | Off / Intelligence / Netrunner skill / Cyberdeck tier |
-| Vending machines | Scaling: top factor | 2 | 1 to 3 in steps of 0.25. Items per hack times this at the top of the scale |
+| Vending machines | Mix: junk / stock / money shard / eddies weight (advanced) | 40 / 40 / 5 / 15 | 0 to 100 in steps of 5. Only for the weighted mix |
+| Vending machines | Eddies per drop (advanced) | 25 | 5 to 500 in steps of 5; each cash drop is 50 to 150 % of this |
+| Vending machines | Money shard tier (advanced) | Uncommon | Uncommon / Rare / Epic / Legendary (vanilla values 500 / 2500 / 4000 / 9000 before price modifiers) |
+| Vending machines | Items per hack (advanced) | 0 | 0 to 30. 0 = vanilla (10 drink and snack, 25 ice, 5 weapons) |
+| Vending machines | Hacks until sold out (advanced) | 0 | 0 to 20. 0 = vanilla (the machine's own count) |
+| Vending machines | Restock after (game hours) (advanced) | 0 | 0 to 72. Full again this long after the last hack (saved). 0 = vanilla: full again after loading a save |
+| Vending machines | Scaling (advanced) | Off | Off / Intelligence / Netrunner skill / Cyberdeck tier |
+| Vending machines | Scaling: top factor (advanced) | 2 | 1 to 3 in steps of 0.25. Items per hack times this at the top of the scale |
 | Vending machines | Breach jackpot | off | A successful breach on a machine drops the jackpot items and empties it |
-| Vending machines | Breach: standalone machines | on | With the jackpot on: a Remote Breach quickhack on machines without a network (needs TweakXL). Off in Safe mode |
-| Vending machines | Jackpot items | 20 | 5 to 40 in steps of 5, by the drop rule above |
+| Vending machines | Breach: standalone machines (advanced) | on | With the jackpot on: a Remote Breach quickhack on machines without a network (needs TweakXL). Off in Safe mode |
+| Vending machines | Jackpot items (advanced) | 20 | 5 to 40 in steps of 5, by the drop rule above |
 | Vending machines | Witnesses | Off | Off / Trace / Trace and police. Off in Safe mode |
-| Vending machines | Witness range (m) | 20 | 5 to 40 in steps of 5 |
-| Vending machines | Notification | off | Short on-screen message after a hack |
-| Debug | Debug log | off | Verbose log for bug reports |
+| Vending machines | Witness range (m) (advanced) | 20 | 5 to 40 in steps of 5 |
+| Vending machines | Notification (advanced) | off | Short on-screen message after a hack |
+| Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Advanced | Debug log (advanced) | off | Verbose log for bug reports |
 
 "Devices" in the hold stage means access points and other devices together.
 
@@ -293,8 +296,9 @@ Tagging:
 
 ## Test status
 
-Version 0.3.6 (unreleased).
+Version 0.3.7 (unreleased).
 
+- **Not seen in game** (0.3.7): the "Show advanced settings" switch and the options behind it (issue #106).
 - **In testing** (0.3.2 to 0.3.5): crash fix for Pings and scanning (issue #19). 0.1.0 to 0.3.1 could crash the game because the hooks wrote shared lists from worker threads; 0.3.2 hands the work to callbacks that run one after the other, 0.3.3 does the same for the trace hooks. Not yet confirmed in the game.
 - **In testing** (0.3.5): vending machine jackpot and Ping auto-tags. Deferred work that 0.3.2 to 0.3.4 never ran (issue #52) is fixed.
 - **Not yet tested** (0.3.4): throttled optics and vending machine hooks, scanner load line in the debug log.

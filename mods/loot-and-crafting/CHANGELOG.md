@@ -2,6 +2,30 @@
 
 # Changelog
 
+## 0.4.15 (unreleased)
+
+### Summary
+
+- The settings page is shorter: the fee values, the per-quality sell percentages and item groups, the auto-disassemble
+  extras, the mod chain amounts, the finer recipe options, the duplicate-item and License to Chrome fixes and the debug
+  log are now behind a new switch "Show advanced settings" (last category, Advanced, off by default). All values stay as
+  they were.
+- Still on the page: every loot, vendor, weapon and quickhack switch, scrap yield, eddy costs, price scaling, the
+  auto-disassemble limits, the weapon mod rules and unequip key, and the main recipe options.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced (Duplicate items and License to Chrome, their names now start with "Duplicates:" and "License
+to Chrome:"). 33 options advanced, 33 visible. "Hide lower-quality recipes" stays visible: `LACStoreHideLower` writes it
+through `ModSettings.GetVars`, which leaves out hidden rows. `showAdvanced` is not part of `Snapshot()`. Compile-checked
+(redscript 0.5.32 and 1.0.5), unit-tested, not seen in game.
+
 ## 0.4.14 (unreleased)
 
 ### Summary

@@ -231,6 +231,8 @@ Settings' own file until you remove them there.
 
 In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | Loot | No broken weapons in loot | on | Off: vanilla chance (may need a game restart, see Known limits) |
@@ -249,41 +251,42 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Quickhacks | Netrunners drop quickhack components | on | While components are out of loot: a quarter of vanilla's chance |
 | Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
 | Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |
-| Components and eddies | Crafting fee at Tier 1 / Upgrade fee at Tier 1 | 100 / 100 | Eddies at Tier 1 |
-| Components and eddies | Fee multiplier per tier (%) | 250 | Each tier costs x2.5 the one below |
+| Components and eddies | Crafting fee at Tier 1 / Upgrade fee at Tier 1 (advanced) | 100 / 100 | Eddies at Tier 1 |
+| Components and eddies | Fee multiplier per tier (%) (advanced) | 250 | Each tier costs x2.5 the one below |
 | Sell prices | Scale sell prices by quality | on | Master switch for the price feature |
-| Sell prices | Common / Uncommon / Rare / Epic (%) | 5 / 15 / 40 / 80 | 0 to 200 % of the vanilla sell price |
-| Sell prices | Legendary and iconic (%) | 100 | Also used for iconic weapons |
-| Sell prices | Weapons / Clothing | on / on | Straight line between Common and Legendary |
-| Sell prices | Weapon mods and attachments / Cyberware and cyberware mods / Quickhacks | on / on / on | Exact value per quality |
+| Sell prices | Common / Uncommon / Rare / Epic (%) (advanced) | 5 / 15 / 40 / 80 | 0 to 200 % of the vanilla sell price |
+| Sell prices | Legendary and iconic (%) (advanced) | 100 | Also used for iconic weapons |
+| Sell prices | Weapons / Clothing (advanced) | on / on | Straight line between Common and Legendary |
+| Sell prices | Weapon mods and attachments / Cyberware and cyberware mods / Quickhacks (advanced) | on / on / on | Exact value per quality |
 | Auto-disassemble | Ranged weapons, Melee weapons, Clothing, Weapon mods and attachments, Cyberware mods, Quickhacks, Food and drink, Junk and jewellery, Cyberware: up to | Off (all) | Off, Common, Uncommon, Rare, Epic, Legendary |
-| Auto-disassemble | Only looted items | on | Off: every pickup counts except purchases, crafted items and quest grants |
-| Auto-disassemble | Show in activity log | on | One line per disassembled item |
-| Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly (nothing from regular weapons while Mods are fixed once installed is on) |
+| Auto-disassemble | Only looted items (advanced) | on | Off: every pickup counts except purchases, crafted items and quest grants |
+| Auto-disassemble | Show in activity log (advanced) | on | One line per disassembled item |
+| Auto-disassemble | Spare installed mods (advanced) | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly (nothing from regular weapons while Mods are fixed once installed is on) |
 | Weapon mods | Mods are fixed once installed | off (before 0.4.13: on) | Regular weapons: installed mods and attachments cannot be removed or swapped; iconic and quest weapons: all removable |
 | Weapon mods | Mod upgrade chain | on | Lowest quality from components, each higher one from pieces one quality lower + components |
-| Weapon mods | Lower-quality pieces per upgrade | 2 (before 0.4.13: 3) | 1 to 5 (vanilla mods: 2) |
-| Weapon mods | Components per upgrade | 10 | 0 to 30 components of the target tier |
+| Weapon mods | Lower-quality pieces per upgrade (advanced) | 2 (before 0.4.13: 3) | 1 to 5 (vanilla mods: 2) |
+| Weapon mods | Components per upgrade (advanced) | 10 | 0 to 30 components of the target tier |
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
 | Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
-| Recipes | Toggle button in the crafting screen | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
-| Recipes | Merge same-quality duplicates | on | Exact copies listed once; only with the option above |
+| Recipes | Toggle button in the crafting screen (advanced) | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
+| Recipes | Merge same-quality duplicates (advanced) | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
-| Recipes | Fill tier gaps by scrapping | on | Also qualities the game has no recipe for, incl. every weapon mod and attachment quality (list above); needs the option above |
-| Recipes | Learn installed mods by scrapping | on | Scrapping a weapon also teaches its installed mods and attachments at their quality |
+| Recipes | Fill tier gaps by scrapping (advanced) | on | Also qualities the game has no recipe for, incl. every weapon mod and attachment quality (list above); needs the option above |
+| Recipes | Learn installed mods by scrapping (advanced) | on | Scrapping a weapon also teaches its installed mods and attachments at their quality |
 | Recipes | Recipes only by scrapping | off | Vendors stop selling the weapon and quickhack recipes scrapping teaches; needs Learn recipes by scrapping |
-| Recipes | Fix the cost of old iconic recipes | on | White iconic recipes cost components by your crafting quality, cumulative |
-| Recipes | Neutral item icons in the crafting list | on | Untinted icon and blueprint background; quality bar stays coloured |
-| Duplicate items | Replace the tutorial Ping | on | After the prologue |
-| Duplicate items | Replace the quest Coronation | on | After its quest |
-| Duplicate items | Dying Night: drop quest tag | on | After the prologue |
-| Duplicate items | Nomad Nova: drop quest tag | on | After the prologue |
-| License to Chrome | Clean up stray boosted copies | on | Loose copies only |
-| License to Chrome | Fix missing boosts | on | Feen-X, Kinetic Frame Rare, Universal Booster Uncommon |
-| License to Chrome | Kinetic Frame Legendary | on | Removes the extra +40 Armor |
-| License to Chrome | Rara Avis Uncommon tooltip | on | Shows 19 % instead of 12 % |
-| Debug | Debug log | off | Verbose log for bug reports |
+| Recipes | Fix the cost of old iconic recipes (advanced) | on | White iconic recipes cost components by your crafting quality, cumulative |
+| Recipes | Neutral item icons in the crafting list (advanced) | on | Untinted icon and blueprint background; quality bar stays coloured |
+| Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Advanced | Debug log (advanced) | off | Verbose log for bug reports |
+| Advanced | Duplicates: replace the tutorial Ping (advanced) | on | After the prologue |
+| Advanced | Duplicates: replace the quest Coronation (advanced) | on | After its quest |
+| Advanced | Duplicates: Dying Night drops its quest tag (advanced) | on | After the prologue |
+| Advanced | Duplicates: Nomad Nova drops its quest tag (advanced) | on | After the prologue |
+| Advanced | License to Chrome: clean up stray boosted copies (advanced) | on | Loose copies only |
+| Advanced | License to Chrome: fix missing boosts (advanced) | on | Feen-X, Kinetic Frame Rare, Universal Booster Uncommon |
+| Advanced | License to Chrome: Kinetic Frame Legendary (advanced) | on | Removes the extra +40 Armor |
+| Advanced | License to Chrome: Rara Avis Uncommon tooltip (advanced) | on | Shows 19 % instead of 12 % |
 
 ## Balance (0.4.0 defaults)
 
@@ -371,8 +374,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.4.14 (unreleased).
+Version 0.4.15 (unreleased).
 
+- **Not seen in game** (0.4.15): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.2.1).
 - **Not yet tested** (0.2.2 to 0.3.0): the changes of these versions.
 - **Not yet tested** (0.4.0): the progression package.

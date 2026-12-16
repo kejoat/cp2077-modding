@@ -87,21 +87,24 @@ it.
 
 In the pause menu: Mods > Breach Solver (needs Mod Settings).
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | on | Off means the minigame is fully vanilla. Applies to the next breach |
 | Priority | Most daemons | Most daemons: as many daemons as possible, then the fewest picks. Prefer category: daemons of the preferred category count ten times. Fastest: the fewest picks that upload at least one daemon |
 | Preferred category | None | Datamine, Cameras, Turrets or Combat (weapon, neural and cyberware daemons). Used by Prefer category and to break ties in Fastest |
-| Fastest when time is low | off | Plan for the fewest picks when the timer is below 25 % at a re-plan |
+| Fastest when time is low (advanced) | off | Plan for the fewest picks when the timer is below 25 % at a re-plan |
 | Show order numbers | on | Numbers on every route cell. Off: only the next cell is marked |
 | Show summary | on | The summary line at the top of the breach screen |
-| Number size | 100 % | Size of the order numbers in the bottom-right corner of each route cell (50-200 %; 100 % = font size 30). Large numbers move outwards so they never cover the hex code |
-| Frame size | 88 % | Size of the frame around route cells, in percent of the cell (70-100). The frame stays centred; the arrows start and end on its edge |
-| Line thickness | 2 | Thickness of the line between route cells (1-6); the arrowhead and the dot grow with it |
-| Fill strength | 12 % | Opacity of the dark tinted fill inside the frames (0-50 %; 0 = no fill) |
+| Number size (advanced) | 100 % | Size of the order numbers in the bottom-right corner of each route cell (50-200 %; 100 % = font size 30). Large numbers move outwards so they never cover the hex code |
+| Frame size (advanced) | 88 % | Size of the frame around route cells, in percent of the cell (70-100). The frame stays centred; the arrows start and end on its edge |
+| Line thickness (advanced) | 2 | Thickness of the line between route cells (1-6); the arrowhead and the dot grow with it |
+| Fill strength (advanced) | 12 % | Opacity of the dark tinted fill inside the frames (0-50 %; 0 = no fill) |
 | Highlight color | Cyan | Color of frames, cell fill, numbers, arrows and summary |
 | Show arrows | on | A solid line with an arrowhead from each route cell to the next |
-| Debug log | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
+| Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Debug log (advanced) | off | Verbose log for bug reports, plus a solver self-test at the start of each breach |
 
 0.2.9 replaced "Number size" (a font size) with a percentage and "Frame thickness" with "Frame size" and "Line
 thickness" (the frame is an image now, its stroke is fixed). Values stored for the old settings are no longer read.
@@ -112,9 +115,9 @@ Auto-solve (category "Auto-solve", shown only when CPModCore is installed):
 | --- | --- | --- |
 | Start | Only with the hotkey | The hotkey always enters the route for you. "Also on open": auto-solve also starts by itself when the breach begins and after a retry |
 | Hotkey | H | Keyboard key in the breach screen (needs Input Loader). H is not used by the game there. Shown as "H Auto-solve" in the screen's bottom hint row |
-| Step delay (ms) | 150 | Pause between two picks (0-1000), so you can follow them. The last pick waits at least 0.45 s (see "Auto-solve") |
+| Step delay (ms) (advanced) | 150 | Pause between two picks (0-1000), so you can follow them. The last pick waits at least 0.45 s (see "Auto-solve") |
 | Auto-solve effects | on | A short pulse on each cell as it is picked, and a pulse over the route when it is complete. Off: no pulses |
-| Pick sound | Ding | Sound on every confirmed pick: Ding (a short confirmation tone), Breach click (the grid's own press sound) or Off |
+| Pick sound (advanced) | Ding | Sound on every confirmed pick: Ding (a short confirmation tone), Breach click (the grid's own press sound) or Off |
 
 ## Auto-solve
 
@@ -174,8 +177,9 @@ Auto-solve (category "Auto-solve", shown only when CPModCore is installed):
 
 ## Test status
 
-Version 0.2.12 (unreleased).
+Version 0.2.13 (unreleased).
 
+- **Not seen in game** (0.2.13): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (2.51): highlight mode and auto-solve (H, all picks confirmed).
 - **Not yet tested** (0.2.10): the restyled overlay (angular frames, solid arrows, pick sound), the image texture, the classic frames and the last auto-solve pick. Compile-checked, not yet seen in a breach. The 0.2.9 overlay images (`breach-solver-ui.archive`) did not load in the game; 0.2.10 fixes this.
 - **Not yet tested** (0.2.12): the native plugin as the separate mod CPModCore; 0.2.11 Mod Settings category order.

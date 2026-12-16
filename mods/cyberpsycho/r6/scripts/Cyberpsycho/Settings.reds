@@ -55,6 +55,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "50")
   @runtimeProperty("ModSettings.max", "500")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisPool: Int32 = 50;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -64,24 +65,27 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisMaxOverload: Int32 = 25;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.displayName", "Advanced: minutes between episodes at 5 % over")
+  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 5 % over")
   @runtimeProperty("ModSettings.description", "Default: 180 (about one episode in three hours of play). The expected time between episodes when your risky over-capacity is 5 % of your capacity. Between 5 % and 25 % the time falls evenly on a log scale; below 5 % episodes are rarer still, inside the free part there are none.")
   @runtimeProperty("ModSettings.min", "15")
   @runtimeProperty("ModSettings.max", "600")
   @runtimeProperty("ModSettings.step", "15")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisIntervalLow: Int32 = 180;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.displayName", "Advanced: minutes between episodes at 25 % over")
+  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 25 % over")
   @runtimeProperty("ModSettings.description", "Default: 5. The expected time between episodes at 25 % risky over-capacity. Above 25 % episodes come even more often. Never more than the value at 5 %.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "60")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisIntervalHigh: Int32 = 5;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -91,6 +95,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "60")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisCooldown: Int32 = 10;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -100,6 +105,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "15")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisWarning: Int32 = 5;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -137,6 +143,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisTakeoverBursts: Int32 = 3;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -146,6 +153,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisTakeoverSway: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -173,6 +181,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "240")
   @runtimeProperty("ModSettings.step", "15")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisBlackoutMinutes: Int32 = 60;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -182,6 +191,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "300")
   @runtimeProperty("ModSettings.step", "15")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisDebuff: Int32 = 60;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -191,6 +201,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1.0")
   @runtimeProperty("ModSettings.max", "5.0")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisBlackLace: Float = 2.0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -206,6 +217,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let psychosisImmunoReduction: Int32 = 50;
 
   // ---------------------------------------------------------------- Capacity
@@ -223,6 +235,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "450")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let capacityAtLevel1: Int32 = 24;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -232,6 +245,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0.0")
   @runtimeProperty("ModSettings.max", "10.0")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let capacityPerLevel: Float = 3.0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -338,20 +352,6 @@ public class CPSettings {
   @runtimeProperty("ModSettings.step", "1")
   public let slotsLegs: Int32 = 1;
 
-  // ---------------------------------------------------------------- Slot repair
-  // A persistent mode, not a one-shot button (Mod Settings has no buttons,
-  // and values must not be written back from settings callbacks, issue #20).
-  // Repairing a clean save changes nothing, so it can stay on.
-  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Cyberware slot repair (old saves)")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.displayName", "Repair cyberware slots")
-  @runtimeProperty("ModSettings.description", "For saves that still carry extra slots from a slot mod that is no longer installed (for example Cyberware-EX): those slots show in the Cyberware screen but do not work. Vanilla counts: every body part goes back to its vanilla number of slots; cyberware in the removed slots moves to your inventory. Current settings: with Cyberware-EX the slot counts above, without it the same as Vanilla counts. Works without Cyberware-EX. Runs a few seconds after loading or after you close the menu, never in combat or in a menu. Locked quest cyberware keeps its slot and is reported. A clean save is left alone, so this can stay on. Before uninstalling a slot mod, choose Vanilla counts and load the save once.")
-  @runtimeProperty("ModSettings.displayValues.Off", "Off")
-  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla counts")
-  @runtimeProperty("ModSettings.displayValues.CurrentSettings", "Current settings")
-  public let slotRepair: CPSlotRepair = CPSlotRepair.Off;
-
   // ---------------------------------------------------------------- Cyberware screen (v0.1.6)
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
@@ -371,6 +371,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Hide face slot without faceplate")
   @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell (Faceplate) appears on the Cyberware screen (inventory and ripperdoc) only while you own a Behavioral Imprint-synced Faceplate (in the inventory or equipped). An equipped faceplate always keeps it visible. Only the cell is hidden; the slot itself and your save are not changed. Checked when the screen opens.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let faceplateOnlyWhenOwned: Bool = true;
 
   // v0.2.6 (owner request, issue #33).
@@ -378,6 +379,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Hide tooltips of empty slots")
   @runtimeProperty("ModSettings.description", "On: pointing at an empty cyberware slot (inventory and ripperdoc) shows no \"No cyberware to install\" tooltip with the body part's description. Installed cyberware keeps its tooltip with the stats, a slot that needs a perk keeps its perk tooltip, and the body part's label keeps its tooltip. Off: as in the game.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hideEmptySlotTooltips: Bool = true;
 
   // v0.2.11 (owner decision, issue #86).
@@ -385,6 +387,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Keep optics at ripperdocs")
   @runtimeProperty("ModSettings.description", "On: installed optics cannot be removed at a ripperdoc, as in the game (Cyberware-EX allows it). Replacing them with other optics still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works (needs Cyberware-EX).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let keepOpticsAtRipperdocs: Bool = true;
 
   // v0.2.12 (issue #89).
@@ -451,6 +454,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "2")
   @runtimeProperty("ModSettings.max", "9")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   // v0.2.1: new name (0.2.0's quickslotInventoryColumns counted from the
   // grenade cell, default 3); a value saved for the old name is ignored.
   public let quickslotInventoryPerRow: Int32 = 4;
@@ -480,12 +484,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Black Lace with the inhaler animation")
   @runtimeProperty("ModSettings.description", "On: Black Lace from a quickslot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Its effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk, climbing, swimming, another item in use), Black Lace is used at once as before. Off: used at once, as from the backpack.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotBlackLaceAnimation: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Hide empty slots")
   @runtimeProperty("ModSettings.description", "Default: on. Empty slots are not drawn; with no slot filled the row disappears. Off: all empty slots are shown.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotHideEmpty: Bool = true;
 
   // v0.2.4 (owner): own empty-cell icon instead of the grenade outline.
@@ -502,6 +508,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayValues.Food", "Food")
   @runtimeProperty("ModSettings.displayValues.Inhaler", "Inhaler")
   @runtimeProperty("ModSettings.displayValues.Grenade", "Grenade")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotEmptySlotIcon: CPEmptySlotIcon = CPEmptySlotIcon.Plus;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -511,6 +518,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "-1000")
   @runtimeProperty("ModSettings.max", "3200")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotHudX: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -520,6 +528,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "-2000")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotHudY: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -528,12 +537,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "50")
   @runtimeProperty("ModSettings.max", "200")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotHudScale: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Show messages")
   @runtimeProperty("ModSettings.description", "Short on-screen messages: slot assigned, recharge time left, missing item.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotMessages: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -610,12 +621,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Healing items")
   @runtimeProperty("ModSettings.displayName", "Regeneration survives swaps")
   @runtimeProperty("ModSettings.description", "Vanilla: a running Bounce Back or Blood Pump regeneration reads its strength from the item in the healing hotkey, so swapping the item weakens or stops it. On: the strength at the moment of use is kept until the effect ends.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let healKeepRegenOnSwap: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
   @runtimeProperty("ModSettings.displayName", "Overlapping regenerations")
   @runtimeProperty("ModSettings.description", "Vanilla: when one health regeneration ends, it resets regeneration to the base value even if another one is still running. On: the other one continues.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let healStackRegen: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -633,6 +646,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let maxDocCharges: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -642,6 +656,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "5.0")
   @runtimeProperty("ModSettings.max", "120.0")
   @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let maxDocRecharge: Float = 28.0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -651,6 +666,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let bounceBackCharges: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -660,6 +676,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "5.0")
   @runtimeProperty("ModSettings.max", "120.0")
   @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let bounceBackRecharge: Float = 28.0;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -669,6 +686,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "6")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let bloodPumpCharges: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -678,6 +696,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "5.0")
   @runtimeProperty("ModSettings.max", "120.0")
   @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let bloodPumpRecharge: Float = 28.0;
 
   // ---------------------------------------------------------------- Berserk
@@ -708,6 +727,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Keep the HUD cells")
   @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk hides the healing, grenade, car and radio cells of the HUD. On: they stay. A cell whose item Berserk blocks is shown red, the way the game shows any item you cannot use right now; with the two options above on, healing items and grenades look and work as usual. Applies from the next Berserk.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let berserkKeepHudCells: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -722,6 +742,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "5")
   @runtimeProperty("ModSettings.max", "90")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let berserkHealthBelow: Int32 = 30;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -731,6 +752,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "10")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let berserkRearmAbove: Int32 = 50;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -739,6 +761,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0.0")
   @runtimeProperty("ModSettings.max", "120.0")
   @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let berserkMinInterval: Float = 10.0;
 
   // ---------------------------------------------------------------- Overclock
@@ -761,6 +784,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockRamBelow: Int32 = 20;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -770,6 +794,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockMinHealth: Int32 = 60;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -778,6 +803,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockRearmRamAbove: Int32 = 50;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -792,6 +818,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockCrowdRamBelow: Int32 = 40;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -800,6 +827,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "2")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockCrowdEnemies: Int32 = 3;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -814,6 +842,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "5")
   @runtimeProperty("ModSettings.max", "90")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockCancelBelowHealth: Int32 = 25;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -823,6 +852,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.min", "0.0")
   @runtimeProperty("ModSettings.max", "120.0")
   @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let overclockMinInterval: Float = 15.0;
 
   // ---------------------------------------------------------------- Ability key (v0.1.9, OsKey.reds)
@@ -868,12 +898,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Arm switching")
   @runtimeProperty("ModSettings.displayName", "Cycle arms with the arm key")
   @runtimeProperty("ModSettings.description", "While a melee arm is drawn and two or more are installed, pressing the arm key (4) again draws the next one instead of putting it away. Put arms away with the holster key (B). With one melee arm the key works as in the game. Off: the arm key draws or holsters as in the game.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let armCycleOnKey: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Arm switching")
   @runtimeProperty("ModSettings.displayName", "Show the arm's name")
   @runtimeProperty("ModSettings.description", "A short notice with the arm's name when you switch arms.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let armShowName: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -918,15 +950,36 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Screen effects")
   @runtimeProperty("ModSettings.displayName", "Black Lace flash")
   @runtimeProperty("ModSettings.description", "On: using Black Lace shows the game's short screen flash of a MaxDoc, so the use is visible (the game shows none for Black Lace). Works for every use: quickslot, backpack or radial menu. Black Lace itself is not changed. Off: as in the game.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let screenFxBlackLaceFlash: Bool = true;
 
-  // ---------------------------------------------------------------- Debug
+  // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "14")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports: capacity values, slot changes, quickslot actions, healing charges, trigger decisions.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
+
+  // A persistent mode, not a one-shot button (Mod Settings has no buttons,
+  // and values must not be written back from settings callbacks, issue #20).
+  // Repairing a clean save changes nothing, so it can stay on.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Repair cyberware slots (old saves)")
+  @runtimeProperty("ModSettings.description", "For saves that still carry extra slots from a slot mod that is no longer installed (for example Cyberware-EX): those slots show in the Cyberware screen but do not work. Vanilla counts: every body part goes back to its vanilla number of slots; cyberware in the removed slots moves to your inventory. Current settings: with Cyberware-EX the slot counts set under Cyberware slots, without it the same as Vanilla counts. Works without Cyberware-EX. Runs a few seconds after loading or after you close the menu, never in combat or in a menu. Locked quest cyberware keeps its slot and is reported. A clean save is left alone, so this can stay on. Before uninstalling a slot mod, choose Vanilla counts and load the save once.")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off")
+  @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla counts")
+  @runtimeProperty("ModSettings.displayValues.CurrentSettings", "Current settings")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let slotRepair: CPSlotRepair = CPSlotRepair.Off;
 
   public static func Create() -> ref<CPSettings> {
     let s: ref<CPSettings> = new CPSettings();

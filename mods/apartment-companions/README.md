@@ -81,15 +81,17 @@ Settings live in Mod Settings' own file.
 
 In the main or pause menu: Mods > Apartment Companions.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 ### Iguana
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | on | Master switch for all iguana and egg features. Off: vanilla |
-| Hatch duration (days) | 90 | 0 (instant, a few in-game minutes) to 90 (vanilla) in-game days after placing the egg |
+| Hatch duration (days) (advanced) | 90 | 0 (instant, a few in-game minutes) to 90 (vanilla) in-game days after placing the egg |
 | Hatch now | off | One-shot: hatches the egg in the bowl after you leave the menu, then switches itself off |
 | On-screen hints | on | Status or next step when you enter V's room; a message when the iguana hatches |
-| Repeat a hint after (in-game hours) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
+| Repeat a hint after (in-game hours) (advanced) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
 | Status | (text) | Written by the mod when you open the pause menu. Your edits are overwritten |
 
 ### Iguana egg
@@ -105,19 +107,20 @@ In the main or pause menu: Mods > Apartment Companions.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Adoption hints | on | How to adopt Nibbles, until the cat is adopted |
-| Repeat a hint after (in-game hours) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
+| Repeat a hint after (in-game hours) (advanced) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
 | Petting | on | The "Pet" prompt near the adopted cat |
 | Petting: purr | on | Nibbles purrs when petted |
 | Petting: message | on | A short message after petting |
 | Petting: buff | off | "Purring Companion": +5% stamina regeneration for 10 minutes. Needs TweakXL |
-| Petting: cooldown (in-game minutes) | 10 | 0 to 120; how long the prompt stays away after petting (10 in-game minutes are about 75 s). At least 3 s |
+| Petting: cooldown (in-game minutes) (advanced) | 10 | 0 to 120; how long the prompt stays away after petting (10 in-game minutes are about 75 s). At least 3 s |
 | Status | (text) | Written by the mod when you open the pause menu |
 
-### Debug
+### Advanced
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Debug log | off | Logs egg tracking, hatching, hints and the egg container for bug reports |
+| Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Debug log (advanced) | off | Logs egg tracking, hatching, hints and the egg container for bug reports |
 
 ## Known limits
 
@@ -162,8 +165,9 @@ In the main or pause menu: Mods > Apartment Companions.
 
 ## Test status
 
-Version 0.2.4 (unreleased).
+Version 0.2.5 (unreleased).
 
+- **Not seen in game** (0.2.5): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.2.4): status rows written only while V stands still; nothing runs in the main menu (fix for a sprint stop after the first load, issue #102).
 - **Not yet tested** (0.2.3): all features. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
 - Petting Nibbles has no animation yet (see "Known limits" and "Planned").

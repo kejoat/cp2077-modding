@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.2.8 (unreleased)
+
+### Summary
+
+- The separate boss and elite damage values, the Trauma Drama difficulty values, the carry multiplier and the debug log
+  are now behind a new switch "Show advanced settings" (last category, Advanced, off by default). All values stay as
+  they were. Points, XP, shards, every perk switch, damage and survival stay on the page.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced. 8 options advanced, 39 visible (the perk switches are the mod's main content).
+Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested, not seen in game.
+
 ## 0.2.7 (unreleased)
 
 ### Summary

@@ -2372,3 +2372,17 @@ The "Unstoppable" effect (`UnstoppableEffector`) adds `KnockdownImmunity`, `Stun
 `ExhaustionImmunity`, `PoisonImmunity` (additive 1). NPCs read `KnockdownImmunity` in their `HitReactionComponent`; V has
 no such component, V's knockdown is the status effect type `Knockdown` (and `Stunned`). The episode effect adds the first
 two. Not covered: vehicle knockdown, physics ragdoll. Unverified: that the knockdown/stun effect records list these stats.
+
+
+### v0.3.6: charge weapons (#107)
+
+Why a Tech gun never fired: the weapon state machine's `ChargeDecisions` registers an input listener on `RangedAttack`
+and is enabled (`EnableOnEnterCondition`) only while that input is pressed (or after a trigger-mode change event); the
+charge states `ChargeReady`/`ChargeMax` leave to Shoot when `GetActionValue("RangedAttack") <= 0` (or after
+`ChargeMaxTimeInChargedState`); `ToShoot` of `ChargeDecisions` also fires at `ChargeReadyPercentage` when the weapon has
+`ChargeShouldFireWhenReady`. `QuestForceShoot` sets only the shoot state (`ShouldShoot`), not the input. Fix: the
+takeover's trigger (`Fires()`) stands in for the input in seven hooks (see CHANGELOG); the enabling is kicked by
+re-publishing the weapon's trigger mode with `forceFire` (vanilla's own `OnTriggerModeChanged` -> `UpdateOnEnterConditionEnabled`).
+`ChargeDecisions.EnterCondition` also disables itself without input (vanilla relies on the enable flag alone, so a
+check left enabled would start a charge by itself). Hold time `TakeoverChargeSeconds` 0.4-1.2 s, then the normal pause.
+Unverified in game: that a forced blackboard publish reaches the listener, partial-charge shots from release before ready.

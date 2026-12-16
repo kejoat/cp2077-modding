@@ -39,6 +39,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.min", "2")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vipMultiplier: Int32 = 4;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -48,12 +49,14 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "20")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let noRepeatWindow: Int32 = 5;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Respect scenes")
   @runtimeProperty("ModSettings.description", "No automatic song changes during scenes and quest locks, so quest songs play as intended. The radio key and the menu still work.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let respectScenes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -89,12 +92,14 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let jingleEvery: Int32 = 3;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "News and DJ talk on NEXT")
   @runtimeProperty("ModSettings.description", "The game plays news and DJ talk only when a song ends by itself, so skipping never reaches them. On: when a block is waiting for the end of the song, NEXT plays it first (the song stops, the block plays, then the station picks its next song). Needs the optional CPModCore plugin; without it NEXT always skips.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let talkOnNext: Bool = true;
 
   // ---------------------------------------------------------------- Radio key (0.3.6)
@@ -109,6 +114,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "Radio key")
   @runtimeProperty("ModSettings.displayName", "Swap tap and double tap")
   @runtimeProperty("ModSettings.description", "Off: tap = radio on or off, double tap = next song. On: tap = next song, double tap = radio on or off. Next song with the radio off turns it on.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let swapTapActions: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -118,6 +124,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.min", "0.15")
   @runtimeProperty("ModSettings.max", "0.6")
   @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let doubleTapWindow: Float = 0.3;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -127,6 +134,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.min", "0.3")
   @runtimeProperty("ModSettings.max", "1.5")
   @runtimeProperty("ModSettings.step", "0.1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let holdTime: Float = 0.5;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -134,14 +142,6 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.displayName", "Hold opens Choombox (gestures off)")
   @runtimeProperty("ModSettings.description", "Only while Radio key gestures is off: holding the radio key opens the Choombox menu instead of the game's station list. With both off the key is fully vanilla and the Choombox menu cannot be opened.")
   public let replaceRadioMenu: Bool = true;
-
-  // ---------------------------------------------------------------- Experimental
-  @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Experimental")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.displayName", "Hide OFF tracks from the game")
-  @runtimeProperty("ModSettings.description", "Also removes OFF tracks from the game's own station lists in memory, so the game should never start them (no short glitch before the replacement). Untested; turn off if stations go silent.")
-  public let hideOffTracks: Bool = false;
 
   // ---------------------------------------------------------------- Playlist
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -166,13 +166,27 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.maxLength", "1000")
   public let states3: String = "";
 
-  // ---------------------------------------------------------------- Debug
+  // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Choombox")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Verbose log for bug reports and the first in-game tests: catalog counts, every track change and how it was classified, forced songs, skips, segment edits, menu actions.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Hide OFF tracks from the game (experimental)")
+  @runtimeProperty("ModSettings.description", "Also removes OFF tracks from the game's own station lists in memory, so the game should never start them (no short glitch before the replacement). Untested; turn off if stations go silent.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let hideOffTracks: Bool = false;
 
   public static func Create() -> ref<CBXSettings> {
     let s: ref<CBXSettings> = new CBXSettings();

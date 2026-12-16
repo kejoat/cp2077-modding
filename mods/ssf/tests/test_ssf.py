@@ -2983,7 +2983,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.23"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.24"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):

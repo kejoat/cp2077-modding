@@ -449,6 +449,7 @@ class SlotRepair(unittest.TestCase):
 
         snap, slot_snap = body("Snapshot"), body("SlotSnapshot")
         written_by_mod = {"quickslotStatus"}  # rewriting this row must not count as a change of ours
+        written_by_mod.add("showAdvanced")  # v0.3.7 (#106): only shows or hides rows, nothing to re-apply
         for field in fields:
             n_general = len(re.findall(r"this\." + field + r"\b", snap))
             n_slots = len(re.findall(r"this\." + field + r"\b", slot_snap))
@@ -1644,7 +1645,9 @@ class ScreenEffects(unittest.TestCase):
             self.assertEqual("ModSettings.displayValues.Short" in f, enum == "CPScreenFx", field)
         # v0.2.2: "Arm switching" took order 11
         self.assertEqual(s["screenFxOverclock"]["ModSettings.category.order"], "13")  # v0.3.0: +1
-        self.assertEqual(s["debugLog"]["ModSettings.category.order"], "14")
+        # v0.3.7 (#106): "Debug" became "Advanced"; the switch carries the order, the debug log is behind it
+        self.assertEqual(s["showAdvanced"]["ModSettings.category.order"], "14")
+        self.assertEqual(s["debugLog"]["ModSettings.category"], "Advanced")
         text = read_script("ScreenFx.reds")
         self.assertRegex(text, r"enum CPScreenFx \{\s*Vanilla = 0,\s*Short = 1,\s*Off = 2,\s*\}")
         self.assertRegex(text, r"enum CPScreenFxSandevistan \{\s*Vanilla = 0,\s*Off = 1,\s*\}")
@@ -3389,7 +3392,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.5 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.7 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3845,6 +3848,25 @@ class Takeover(unittest.TestCase):
         self.assertIn("this.m_takeover.Start(player, s, now);", start)
         self.assertIn("GameObject.StopSoundEvent(player, this.m_screamName);", text)
 
+    def test_charge_weapons(self):
+        """v0.3.6 (#107): Tech charge guns: hold 0.4-1.2 s, release; the charge states answer from the takeover."""
+        take = read_script("Takeover.reds")
+        for cls, fn in (("ChargeDecisions", "UpdateOnEnterConditionEnabled"), ("ChargeDecisions", "EnterCondition"),
+                        ("ChargeDecisions", "ToShoot"), ("ChargeDecisions", "ToChargeReady"),
+                        ("ChargeReadyDecisions", "ToShoot"), ("ChargeMaxDecisions", "ToShoot"),
+                        ("DischargeDecisions", "EnterCondition")):
+            self.assertRegex(take, r"@wrapMethod\(" + cls + r"\)\nprotected final (const )?func " + fn + r"\(")
+        self.assertIn("this.EnableOnEnterCondition(true);", take[take.index("func UpdateOnEnterConditionEnabled"):])
+        self.assertIn("GetAllBlackboardDefs().Weapon.TriggerMode, ToVariant(weapon.GetCurrentTriggerMode()), true);", take)
+        self.assertIn("CPLogic.TakeoverChargeSeconds(RandF())", take)
+        self.assertIn('"psychosis: takeover charge release"', take)
+        self.assertIn('"psychosis: takeover charge start"', take)
+        for v in (0.0, 0.5, 0.999):
+            self.assertAlmostEqual(R.takeover_charge_seconds(v), 0.4 + 0.8 * v)
+        self.assertGreaterEqual(R.takeover_charge_seconds(0.0), 0.4)
+        self.assertLessEqual(R.takeover_charge_seconds(0.9999), 1.2)
+        self.assertIn("TakeoverChargeSeconds(r: Float)", read_script("Logic.reds"))
+
     def test_episode_knockdown_immunity(self):
         """v0.3.5 (#105): the episode effect carries the game's knockdown and stun immunity stats."""
         y = open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "psychosis.yaml"), encoding="utf-8").read()
@@ -3914,9 +3936,17 @@ class Takeover(unittest.TestCase):
                                       # v0.3.2: the shoot states' own entry, enabled without input
                                       ("SemiAutoDecisions", "EnterCondition"), ("FullAutoDecisions", "EnterCondition"),
                                       ("FullAutoDecisions", "ToReady"), ("SemiAutoDecisions", "RefreshEnterCondition"),
-                                      ("FullAutoDecisions", "RefreshEnterCondition")})
+                                      ("FullAutoDecisions", "RefreshEnterCondition"),
+                                      # v0.3.6 (#107): the charge states (Tech weapons)
+                                      ("ChargeDecisions", "UpdateOnEnterConditionEnabled"), ("ChargeDecisions", "EnterCondition"),
+                                      ("ChargeDecisions", "ToShoot"), ("ChargeDecisions", "ToChargeReady"), ("ChargeReadyDecisions", "ToShoot"),
+                                      ("ChargeMaxDecisions", "ToShoot"), ("DischargeDecisions", "EnterCondition")})
         for part in take.split("@wrapMethod(")[1:]:
-            if "RefreshEnterCondition" in part.split("\n", 2)[1]:
+            if "UpdateOnEnterConditionEnabled" in part.split("\n", 2)[1]:
+                self.assertIn("wrappedMethod();", part)
+                self.assertIn("t.ChargeControls()", part)
+                self.assertIn("this.EnableOnEnterCondition(true);", part)
+            elif "RefreshEnterCondition" in part.split("\n", 2)[1]:
                 self.assertIn("wrappedMethod();", part)  # vanilla first, then kept on
                 self.assertIn("t.GunControls()", part)
                 self.assertIn("this.EnableOnEnterCondition(true);", part)

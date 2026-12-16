@@ -129,7 +129,8 @@ A save remembers every cyberware slot a slot mod added (for example Cyberware-EX
 uninstalling the slot mod they still show in the Cyberware screen, cannot be used properly, and the cyberware in them
 can neither be unequipped nor be relied on (a second operating system, for example, is not active).
 
-1. Mods > Cyberpsycho > **Cyberware slot repair (old saves)** > **Repair cyberware slots**:
+1. Mods > Cyberpsycho > **Advanced** > switch on **Show advanced settings**, then **Repair cyberware slots (old saves)**
+   (same category):
    - **Vanilla counts:** every body part goes back to its vanilla number of slots;
    - **Current settings:** with Cyberware-EX the slot sliders; without it the same as Vanilla counts.
 2. Close the menu and wait a few seconds out of combat (or load the save). A message reports how many slots were
@@ -208,6 +209,7 @@ How it works:
   long death scream), played three ways at once and repeated once or twice later in a longer episode.
 - **Unstoppable (0.3.5):** during the episode V cannot be knocked down or stunned (the game's own knockdown and stun
   immunity), and can be again afterwards.
+- **Tech weapons (0.3.6):** charge guns work in the takeover too: V holds the trigger for 0.4 to 1.2 s, then lets go.
 - **Afterwards:** out of combat V blacks out (fade to black, 60 in-game minutes pass, V cannot be hurt meanwhile); in
   combat the episode just ends. Then V moves slower with a blurred view for 60 s, and no new episode comes for 10
   minutes of play.
@@ -219,6 +221,8 @@ How it works:
 
 In the main or pause menu: Mods > Cyberpsycho. Defaults that differ from vanilla are in **bold**.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 ### Cyberpsychosis (0.3.0)
 
 The first category of the page.
@@ -226,34 +230,34 @@ The first category of the page.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Cyberpsychosis | off | The master switch. Off: none of the below happens and over-capacity is vanilla (Edgerunner's 50) |
-| Free over-capacity (Edgerunner) | 50 | 50 to 500, step 10. Risk-free points over capacity with Edgerunner |
-| Maximum overload (% of capacity) | 25 | 0 to 100, step 5. How far beyond the free part you may go, with or without Edgerunner |
-| Advanced: minutes between episodes at 5 % over | 180 | 15 to 600, step 15 |
-| Advanced: minutes between episodes at 25 % over | 5 | 1 to 60; never more than the value at 5 % |
-| Cooldown after an episode (minutes) | 10 | 1 to 60, minutes of play |
-| Warning signs (seconds) | 5 | 0 to 15 |
+| Free over-capacity (Edgerunner) (advanced) | 50 | 50 to 500, step 10. Risk-free points over capacity with Edgerunner |
+| Maximum overload (% of capacity) (advanced) | 25 | 0 to 100, step 5. How far beyond the free part you may go, with or without Edgerunner |
+| Minutes between episodes at 5 % over (advanced) | 180 | 15 to 600, step 15 |
+| Minutes between episodes at 25 % over (advanced) | 5 | 1 to 60; never more than the value at 5 % |
+| Cooldown after an episode (minutes) (advanced) | 10 | 1 to 60, minutes of play |
+| Warning signs (seconds) (advanced) | 5 | 0 to 15 |
 | Episode length (seconds) | 45 | 15 to 180 |
 | NCPD star | on | One star at the start of an episode |
 | Civilians flee | on | Civilians within about 30 m panic |
 | Take over aim and trigger | on | 0.3.1: V aims and fires (or attacks in melee) on its own during the episode; your aim and fire input is ignored |
-| Takeover: bursts per round | 3 | 0.3.3, 1 to 5: each round is 1 to this many bursts (default 1 to 3), then 4 to 8 s of control, until the episode ends; melee 3 to 6 s per round |
-| Takeover: aim sway (%) | 100 | 0 to 200: how much the aim wobbles |
+| Takeover: bursts per round (advanced) | 3 | 0.3.3, 1 to 5: each round is 1 to this many bursts (default 1 to 3), then 4 to 8 s of control, until the episode ends; melee 3 to 6 s per round |
+| Takeover: aim sway (%) (advanced) | 100 | 0 to 200: how much the aim wobbles |
 | Free ammo during takeover | off | 0.3.2: the takeover's shots don't cost your ammo reserve (restored when the episode ends; magazines still empty and reload) |
 | Screams | on | 0.3.1: V screams at the start and every 2 to 5 s |
 | Blackout | on | Fade to black after an episode (out of combat) |
-| Blackout time passed (minutes) | 60 | 0 to 240 in-game minutes |
-| Drained afterwards (seconds) | 60 | 0 to 300: slower, blurred view |
-| Black Lace raises the risk | 2.0 | 1 to 5 times |
+| Blackout time passed (minutes) (advanced) | 60 | 0 to 240 in-game minutes |
+| Drained afterwards (seconds) (advanced) | 60 | 0 to 300: slower, blurred view |
+| Black Lace raises the risk (advanced) | 2.0 | 1 to 5 times |
 | Sell immunosuppressants | on | 3 per restock at every ripperdoc, only while Cyberpsychosis is on |
-| Immunosuppressant lowers the risk by (%) | 50 | 0 to 100 |
+| Immunosuppressant lowers the risk by (%) (advanced) | 50 | 0 to 100 |
 
 ### Cyberware capacity
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | off | Use the values below instead of the vanilla formula |
-| Capacity at level 1 | 24 | 0 to 2000 |
-| Capacity per level | 3 | 0 to 20, step 0.5 |
+| Capacity at level 1 (advanced) | 24 | 0 to 2000 |
+| Capacity per level (advanced) | 3 | 0 to 20, step 0.5 |
 | Extra capacity | 0 | 0 to 2000, step 10 |
 
 Totals above 450 go past the vanilla engine cap. The mod raises the cap to 10000 and widens the ripperdoc bar, but
@@ -291,11 +295,11 @@ opened before that still shows the old counts; close it and wait a moment. With 
 line per body part (record count, the saved slot array that this mod, the Cyberware screen and Cyberware-EX all
 read, the slots drawn, the setting, the target and the action).
 
-### Cyberware slot repair (old saves)
+### Cyberware slot repair (old saves, in the Advanced category)
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Repair cyberware slots | off | Off, Vanilla counts, Current settings (see "Old saves" above). Works without Cyberware-EX |
+| Repair cyberware slots (old saves) (advanced) | off | Off, Vanilla counts, Current settings (see "Old saves" above). Works without Cyberware-EX |
 
 ### Cyberware screen
 
@@ -303,9 +307,9 @@ read, the slots drawn, the setting, the target and the action).
 | --- | --- | --- |
 | Compact layout | **on** | Rearranges the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body, wider bottom rows; a body part fills its own row outward as far as the meters allow and continues in another row with the same label only when that row is full (a part and the row directly below it are balanced, e.g. 4 + 4). The capacity and armor meters move 100 units outward (0.1.7) and 100 units up (0.1.9); when it saves a row, the left nervous and integumentary rows move down a little so the nervous row lies below the meter and may reach the screen margin. At the maxima: frontal cortex 5 + 4 on the left, skeleton 4 left + 3 right, nervous system 6 in one row, integumentary 7 and circulatory 7 at the bottom. When you open a body part's item list, its slots go back into one row. Off: the game's (or Cyberware-EX's) layout. Takes effect the next time the screen opens |
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
-| Hide face slot without faceplate | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
-| Hide tooltips of empty slots | **on** | Pointing at an empty slot (inventory and ripperdoc) shows no "No cyberware to install" tooltip with the body part's description (0.2.6). Installed cyberware keeps its tooltip, a slot that needs a perk its perk tooltip, the body part's label its own tooltip. Off: as in the game |
-| Keep optics at ripperdocs | **on** | Installed optics cannot be removed at a ripperdoc, as in the game; Cyberware-EX would allow it (0.2.11). Replacing optics with others still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works |
+| Hide face slot without faceplate (advanced) | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
+| Hide tooltips of empty slots (advanced) | **on** | Pointing at an empty slot (inventory and ripperdoc) shows no "No cyberware to install" tooltip with the body part's description (0.2.6). Installed cyberware keeps its tooltip, a slot that needs a perk its perk tooltip, the body part's label its own tooltip. Off: as in the game |
+| Keep optics at ripperdocs (advanced) | **on** | Installed optics cannot be removed at a ripperdoc, as in the game; Cyberware-EX would allow it (0.2.11). Replacing optics with others still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works |
 | Ripperdocs sell all lower qualities | **on** | A ripperdoc also sells the lower qualities of its cyberware, not only the quality of your level band (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary) (0.2.12). Entries a shop offers only after a quest, and the game's "next quality" offers, stay as in the game; cyberware you own is still left out by the game's rule. The lists get long: SSF's filters and its "Ripperdoc: hide owned cyberware" help. Off: as in the game |
 | Buy back sold unique cyberware | **on** | Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks (0.2.12). Only pieces you sold yourself (at any vendor), kept per save; while you own one of that item it is not offered. Off: only the game's own buyback at the vendor you sold it to |
 | Ripperdocs sell boosters | off | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
@@ -339,16 +343,16 @@ installed item with the inventory's faint frame. Off: the game's read-only look 
 | Enabled | **on** | Needs Input Loader |
 | Number of slots | **4** | 1 to 6 slots and keys (0.2.4: at most six) |
 | Cells in the inventory | **on** | The slots as extra cells in the inventory's Quick Access panel, after the game's healing and grenade cells. Off: no extra cells (and the game's layout). Read when the inventory opens |
-| Cells per row in the inventory | **4** | 2 to 9: cells side by side in Quick Access, the game's healing and grenade cells included, before a new row starts below (0.2.1; the 0.2.0 value is not taken over). Lower it if the cells reach the character preview |
+| Cells per row in the inventory (advanced) | **4** | 2 to 9: cells side by side in Quick Access, the game's healing and grenade cells included, before a new row starts below (0.2.1; the 0.2.0 value is not taken over). Lower it if the cells reach the character preview |
 | Backpack shortcut | off | The 0.1.9 way as an extra: point at an item in the backpack (or the Cyberware tab) and press a slot's key |
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Optical Camo like Sandevistan | off | Off (as in the game): the camo starts only with a full charge, and ending it early (second press) still locks it (red) until it is full. On (0.2.7): press to turn it on, press again to turn it off; its charge drains while on and refills while off, and it can be turned on whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed are the game's (camo duration, recharge time). The game's own gadget key still needs a full charge |
-| Black Lace with the inhaler animation | **on** | On (0.2.8): Black Lace from a slot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk without "Allow healing items", climbing, swimming, another item in use) it is used at once as before. Off: used at once, as from the backpack |
-| Hide empty slots | **on** | Empty cells are not drawn; with nothing assigned the row is hidden |
-| Empty quickslot icon | **Plus** | What an empty slot cell shows, inventory and HUD: Plus (the game's generic empty slot, the default since 0.2.7), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Grenade (the game's empty grenade cell, the look before 0.2.4). 0.2.7 removed Pill and None (None left the game's own empty image of the cell visible) and renamed the setting, so a stored choice starts over at Plus once (pick it again) |
-| HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
-| HUD scale | 100 % | 50 to 200 % |
-| Show messages | on | Short on-screen messages (missing item, recharge time, grenade type) |
+| Black Lace with the inhaler animation (advanced) | **on** | On (0.2.8): Black Lace from a slot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk without "Allow healing items", climbing, swimming, another item in use) it is used at once as before. Off: used at once, as from the backpack |
+| Hide empty slots (advanced) | **on** | Empty cells are not drawn; with nothing assigned the row is hidden |
+| Empty quickslot icon (advanced) | **Plus** | What an empty slot cell shows, inventory and HUD: Plus (the game's generic empty slot, the default since 0.2.7), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Grenade (the game's empty grenade cell, the look before 0.2.4). 0.2.7 removed Pill and None (None left the game's own empty image of the cell visible) and renamed the setting, so a stored choice starts over at Plus once (pick it again) |
+| HUD horizontal offset / vertical offset (advanced) | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
+| HUD scale (advanced) | 100 % | 50 to 200 % |
+| Show messages (advanced) | on | Short on-screen messages (missing item, recharge time, grenade type) |
 | Slot 1 to 6 key | **5, 6, 7, 8, 9, 0** | Any key. Uses the slot in the world (and assigns with the backpack shortcut on). None of the defaults is bound by the game in the world (5 to 0 only feed UI number actions that no script reads); in menus 8 / 9 also switch sub-tabs, and slot keys pressed in a menu never use a slot. **Old defaults are moved once per save (0.2.4):** a slot 4 / 5 / 6 key still stored as F6 / F10 / F4 (the 0.1.7 to 0.2.0 defaults) becomes 8 / 9 / 0; any other key you set stays. Slots 7 and 8 are gone |
 | Assigned (this save) | | Read only: written by the mod after loading and after every change, e.g. `1 [5] MaxDoc Mk.3; 2 [6] empty` |
 | Clear a slot | No | Pick a slot (or all slots) and return to the game: that slot is emptied in the current save, the option goes back to No |
@@ -424,8 +428,8 @@ when it is already out, so a second melee arm could never be used.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enabled | on | The arm key draws the melee arm you used last (the game itself remembers it in your save) instead of always the first one. Off: the game's behaviour, all options below do nothing |
-| Cycle arms with the arm key | on | While a melee arm is out, pressing 4 again draws the next installed melee arm instead of putting it away. Put arms away with the holster key (**B**). With only one melee arm, 4 works as in the game |
-| Show the arm's name | on | A short notice with the arm's name on every switch |
+| Cycle arms with the arm key (advanced) | on | While a melee arm is out, pressing 4 again draws the next installed melee arm instead of putting it away. Put arms away with the holster key (**B**). With only one melee arm, 4 works as in the game |
+| Show the arm's name (advanced) | on | A short notice with the arm's name on every switch |
 | Next arm key | **Num 5** | Draws the next melee arm: with an arm out the one after it, otherwise (gun or empty hands) the one after the arm you used last. While you attack, block, reload, switch, throw or heal, it waits up to 2 s for a free moment; in a vehicle, a scene, while swimming or carrying a body it does nothing |
 
 Every switch is the game's own weapon draw: the arm key's own request, or for the Num 5 key the request the weapon
@@ -439,11 +443,11 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | No mutual cancel | **on** | Using one healing item no longer ends the others' effects |
-| Regeneration survives swaps | **on** | Regeneration keeps the strength it had when used |
-| Overlapping regenerations | **on** | When one regeneration ends, another running one continues |
+| Regeneration survives swaps (advanced) | **on** | Regeneration keeps the strength it had when used |
+| Overlapping regenerations (advanced) | **on** | When one regeneration ends, another running one continues |
 | Charges | Shared (vanilla) | Shared (vanilla, default since 0.2.15) or Per item |
-| MaxDoc / Bounce Back / Blood Pump charges | 2 | 1 to 6 each (per item mode) |
-| MaxDoc / Bounce Back / Blood Pump recharge time | 28 s | 5 to 120 s per charge (per item mode) |
+| MaxDoc / Bounce Back / Blood Pump charges (advanced) | 2 | 1 to 6 each (per item mode) |
+| MaxDoc / Bounce Back / Blood Pump recharge time (advanced) | 28 s | 5 to 120 s per charge (per item mode) |
 
 ### Berserk
 
@@ -451,12 +455,12 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 | --- | --- | --- |
 | Allow healing items | off | On (0.2.7): MaxDoc, Bounce Back and Blood Pump work during Berserk, with the healing key and from the quickslots; the game's charges and recharge times stay. Off: as in the game |
 | Allow grenades | off | On (0.2.7): grenades can be thrown during Berserk, with the grenade key and from the quickslots; the game's charges and recharge times stay. Only grenades: Optical Camo and the Projectile Launcher stay blocked. Off: as in the game |
-| Keep the HUD cells | **on** | On (0.2.8): the healing, grenade, car and radio cells stay on the HUD during Berserk (the game hides them). A healing or grenade cell that Berserk blocks is red, the way the game shows any item you cannot use right now (the mod's quickslot cells too); with the two options above on they look and work as usual. Off: hidden as in the game. Applies from the next Berserk |
+| Keep the HUD cells (advanced) | **on** | On (0.2.8): the healing, grenade, car and radio cells stay on the HUD during Berserk (the game hides them). A healing or grenade cell that Berserk blocks is red, the way the game shows any item you cannot use right now (the mod's quickslot cells too); with the two options above on they look and work as usual. Off: hidden as in the game. Applies from the next Berserk |
 | Allow ranged weapons | off | On: Berserk keeps the gun in your hands (no swap to melee), firearms can be drawn and switched (number keys, weapon wheel). Everything else of Berserk stays: its stats, no healing items, no grenades. The full HUD stays during the whole Berserk (0.2.3: Berserk's reduced HUD mode is lifted: crosshair, ammo, hit markers, loot and quest markers, quest list, notifications); its screen effect follows the Screen effects settings. Applies at once, also during a running Berserk. From empty hands the game still draws a melee weapon first, and the Projectile Launcher stays blocked during Berserk |
 | Automatic Berserk at low health | off | Starts an installed, charged Berserk in combat |
-| Health threshold | 30 % | Fires at or below |
-| Re-arm above health | 50 % | At least threshold + 5 |
-| Minimum time between starts | 10 s | |
+| Health threshold (advanced) | 30 % | Fires at or below |
+| Re-arm above health (advanced) | 50 % | At least threshold + 5 |
+| Minimum time between starts (advanced) | 10 s | |
 
 ### Automatic Overclock
 
@@ -464,12 +468,12 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 | --- | --- | --- |
 | Quickhack failed for lack of RAM | off | Overclock starts; upload the hack again |
 | Low RAM while healthy | off | In combat, RAM at or below the RAM threshold and health at or above the health threshold |
-| RAM threshold | 20 % | |
-| Health threshold | 60 % | For both low-RAM triggers |
-| Re-arm above RAM | 50 % | |
-| Low RAM with many enemies | off | Crowd RAM threshold 40 %, crowd size 3 |
-| Auto-cancel at low health | off | Ends Overclock below 25 % health |
-| Minimum time between starts | 15 s | Shared by all Overclock triggers |
+| RAM threshold (advanced) | 20 % | |
+| Health threshold (advanced) | 60 % | For both low-RAM triggers |
+| Re-arm above RAM (advanced) | 50 % | |
+| Low RAM with many enemies | off | Crowd RAM threshold 40 %, crowd size 3 (both advanced) |
+| Auto-cancel at low health | off | Ends Overclock below 25 % health (advanced: Cancel below health) |
+| Minimum time between starts (advanced) | 15 s | Shared by all Overclock triggers |
 
 All triggers need the ability installed and ready, and never fire in vehicles, scenes or as Johnny.
 
@@ -480,7 +484,7 @@ All triggers need the ability installed and ready, and never fire in vehicles, s
 | Overclock screen effect | Vanilla | Vanilla, **Short flash** (the purple overlay plays once when Overclock starts, about a second, then fades), **Off** (not shown). Overclock itself is unchanged |
 | Berserk screen effect | Vanilla | Vanilla, Short flash (one to two seconds at the start), Off. Berserk itself is unchanged |
 | Sandevistan screen effect | Vanilla | Vanilla or **Off**: the Sandevistan look that the game draws during its slow motion is switched off; slow motion and everything else stay |
-| Black Lace flash | **on** | On (0.2.7): using Black Lace shows the game's short MaxDoc flash (the game shows nothing for Black Lace). Every use: quickslot, backpack, radial menu. Off: as in the game |
+| Black Lace flash (advanced) | **on** | On (0.2.7): using Black Lace shows the game's short MaxDoc flash (the game shows nothing for Black Lace). Every use: quickslot, backpack, radial menu. Off: as in the game |
 
 Why there is no 0-100 % slider: none of these effects has a strength value. Overclock and Berserk play fixed effect
 files of the game (no input parameter), and the Sandevistan look is built into the renderer (no script access). Short
@@ -491,11 +495,12 @@ running. Sandevistan: applied a moment after closing the menu, when no slow moti
 yet**; if switching it shows no change, load a save or restart the game. Other slow-motion moments that use the
 Sandevistan look may lose it too. Nothing of this is stored in the save.
 
-### Debug
+### Advanced
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Debug log | off | Logs capacity values, slot changes, quickslot actions, healing charges and trigger decisions |
+| Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Debug log (advanced) | off | Logs capacity values, slot changes, quickslot actions, healing charges and trigger decisions |
 
 ## Troubleshooting
 
@@ -604,8 +609,9 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.5 (unreleased).
+Version 0.3.7 (unreleased).
 
+- **Not seen in game** (0.3.7): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (first 0.3.2 build, owner): V fires on its own; aiming and random shooting work and are not
   too precise. Asked for: slower target changes, rounds until the episode ends, free ammo off, louder sounds; done
   in 0.3.3 (**not seen in game yet**).

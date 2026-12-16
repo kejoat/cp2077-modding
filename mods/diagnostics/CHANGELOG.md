@@ -2,6 +2,40 @@
 
 # Changelog
 
+## 0.1.11 (unreleased)
+
+### Summary
+
+- The temporary test category "Test: advanced toggle" is gone again. The check is done: the other mods now use a
+  "Show advanced settings" switch.
+
+### Details
+
+Issue #106. Removed the fields `advancedTest` and `advTest*`, the enum `CPDiagAdvMode`, the `advanced test:` log line
+(`CPDiagSystem.LogAdvancedTest`), the action `CPDiagAdvTest` (F23) in `diagnostics.xml`, the `AdvancedToggleTest`
+tests and the README section. Owner check of 0.1.10 in game: dependent rows are hidden (not greyed) and appear or
+disappear at once when the switch changes, without Apply. Diagnostics gets no advanced switch of its own (a test mod
+with eight options).
+
+## 0.1.10 (unreleased)
+
+### Summary
+
+- New test category "Test: advanced toggle" (last on the page) for issue #106: a switch "Show advanced settings (test)"
+  and options that depend on it (bool, int and float slider, list, key, one in another category, one inverted). They
+  only log their value. Temporary: removed after the check. Not yet tested in the game.
+
+### Details
+
+Issue #106 (Mod Settings `ModSettings.dependency`). Compile-checked and unit-tested, not seen in game.
+
+- Fields `advancedTest` (switch, default off) and `advTestBool/Int/Float/Mode/Key` with `ModSettings.dependency`
+  `advancedTest` (value defaults to `true`); `advTestOnOptionB` with `advTestMode=OptionB` (dependency on an enum);
+  `advTestInverted` with `advancedTest=false` (Mod Settings has no `!`); `advTestCross` in the category Input trace.
+- Changes are logged as one `advanced test: switch ..., bool ..., ...` line when any value differs (Mod Settings
+  change callback, so it appears after Apply/Back, and once at the first callback).
+- `diagnostics.xml`: action `CPDiagAdvTest` (F23, unbound), only so the test key shows; nothing listens.
+
 ## 0.1.9 (unreleased)
 
 ### Summary

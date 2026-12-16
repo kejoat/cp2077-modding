@@ -152,34 +152,37 @@ filters stay in Mod Settings' own file (`red4ext/plugins/mod_settings/user.ini`)
 
 In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply the next time a menu opens.
 
+**Show advanced settings** (last category, Advanced; default off) lists the options marked *(advanced)* below: fine-tuning values, timings, rarely needed fixes and the debug log. They appear in their own categories at once. Hidden options keep their values and keep working.
+
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: everything vanilla |
-| General | Search delay (ms) | 150 | 0 to 500: how long after the last key the list filters (0 = every key) |
+| General | Search delay (ms) (advanced) | 150 | 0 to 500: how long after the last key the list filters (0 = every key) |
 | General | Search descriptions too | off | Also match the item tooltip's text: description, effect lines with values, mods, stats (built once per item per menu) |
-| General | Show item count | on | "shown / total" next to the Filters button |
+| General | Show item count (advanced) | on | "shown / total" next to the Filters button |
 | General | Remember sort | on | Restore the last SSF sort per list (global) |
 | General | Remember filters | on | Restore the filters per list (global); the search text is never kept |
-| General | Highlight active filters | on | The Filters button (label and frame) turns blue while at least one filter option is on (0.4.22) |
-| General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
+| General | Highlight active filters (advanced) | on | The Filters button (label and frame) turns blue while at least one filter option is on (0.4.22) |
+| General | Keep vanilla sort entries (advanced) | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
-| Screens | Backpack: food button | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
-| Screens | Item chooser: weapon type buttons | on | Power, Tech, Smart, Blade, Throwable and Blunt tabs in the weapon slot chooser, among the game's tabs; each lists every weapon of its type (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13) |
+| Screens | Backpack: food button (advanced) | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
+| Screens | Item chooser: weapon type buttons (advanced) | on | Power, Tech, Smart, Blade, Throwable and Blunt tabs in the weapon slot chooser, among the game's tabs; each lists every weapon of its type (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13) |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
-| Screens | Journal: search quest descriptions | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
+| Screens | Journal: search quest descriptions (advanced) | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
 | Screens | Ripperdoc: hide owned cyberware | on | A ripperdoc's list leaves out cyberware you own (installed or in the backpack) at the same or a higher quality; higher qualities stay and disappear right after you buy them (0.4.19). Works without the Cyberware switch. Off: the game's list (it hides only the exact item you own, so upgraded pieces show up again for sale) |
 | Screens | Item chooser / Wardrobe / Messages | on | SSF on this screen (0.4.0) |
-| Layout | Search box width | 450 | 250 to 900 (4K layout pixels) |
-| Layout | Toolbar offset X / Y | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 | Hotkeys | Focus search key | F | The key that puts the cursor into the search box (needs Input Loader) |
-| Hotkeys | Focus key needs Ctrl | on | On: Ctrl + the key. Off: the key alone (it then no longer works for anything else in these menus) |
+| Hotkeys | Focus key needs Ctrl (advanced) | on | On: Ctrl + the key. Off: the key alone (it then no longer works for anything else in these menus) |
 | Hotkeys | Vendor: sell whole stack | on | At a vendor, the sell key on one of your items sells the whole stack without the quantity popup; the game's warnings (equipped, iconic, legendary stack) stay (0.4.21). Needs Input Loader; keyboard and mouse only |
 | Hotkeys | Sell whole stack key | F | The key for the above (default Shift+F) |
-| Hotkeys | Sell key needs Shift | on | On: Shift + the key. Off: the key alone |
+| Hotkeys | Sell key needs Shift (advanced) | on | On: Shift + the key. Off: the key alone |
 | Compatibility | On a conflicting mod | Step aside | Step aside / Run anyway (see Conflicts) |
 | Remembered state | Sort and filters per list | empty | Written by SSF when a menu closes; clear it to forget all |
-| Debug | Debug log | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
+| Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
+| Advanced | Debug log (advanced) | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
+| Advanced | Search box width (advanced) | 450 | 250 to 900 (4K layout pixels) |
+| Advanced | Toolbar offset X / Y (advanced) | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
 
 ## Hotkeys
 
@@ -256,7 +259,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   filter buttons (including loot-and-crafting's extra button) and the list, the list moves down and gets 25 px
   shorter; journal = between the type buttons and the list; database = after the category buttons; shards and
   messages = top of the list. Where the list moves down, it gets shorter by the same amount, so its bottom edge stays
-  (crafting: it ends in the gap where 0.4.0 had the toolbar). If it overlaps something, use the Layout offsets.
+  (crafting: it ends in the gap where 0.4.0 had the toolbar). If it overlaps something, use the toolbar offsets (Advanced).
 - **Sort list position** is computed from the button's position when the list opens (the game's layout data). If the
   list still opens somewhere else, please report it with your resolution and UI scale.
 - **Database / shards:** while searching, the group arrows may still show "collapsed" although the group's matches
@@ -264,7 +267,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 - **Journal:** the quest title and the objective line of the list entry are searched; "Search descriptions too" adds
   the active objectives, "Journal: search quest descriptions" (0.4.8) the description text on the right.
 - **Cyberware:** the toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
-  the button hints at every resolution is not verified (use the Layout offsets, or report it). Since 0.4.6 effect
+  the button hints at every resolution is not verified (use the toolbar offsets under Advanced, or report it). Since 0.4.6 effect
   texts are searched with their numbers filled in (formatted by SSF like the tooltip; small differences in number
   format, e.g. decimals, are possible).
 - **Item chooser / wardrobe / messages (0.4.0):** the toolbar positions come from the layout files: item chooser =
@@ -322,8 +325,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.23 (unreleased).
+Version 0.4.24 (unreleased).
 
+- **Not seen in game** (0.4.24): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.1.1): backpack, vendor, stash.
 - **Tested in game** (0.4.x up to 0.4.11): the screens.
 - **Tested in game** (0.4.12): Database tooltip position.

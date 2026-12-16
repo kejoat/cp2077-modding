@@ -1461,6 +1461,12 @@ public abstract class CPLogic {
     return semi ? 0.5 * s : s;
   }
 
+  // v0.3.6 (#107): a charge gun (Tech): the trigger is held 0.4-1.2 s, then
+  // released (the shot). r in [0, 1).
+  public static func TakeoverChargeSeconds(r: Float) -> Float {
+    return 0.4 + 0.8 * r;
+  }
+
   public static func TakeoverPauseSeconds(r: Float, longRoll: Float) -> Float {
     if longRoll < 0.2 {
       return 4.0 + 2.0 * r;

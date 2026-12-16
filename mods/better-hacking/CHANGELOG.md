@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.7 (unreleased)
+
+### Summary
+
+- The settings page is shorter: fine-tuning (tag budget and limits, hold stages, trace extras, suspicion steps and
+  decay, vending machine amounts, weights and scaling, safe mode, debug log) is now behind a new switch "Show advanced
+  settings" (last category, Advanced, off by default). All values stay as they were.
+- Still on the page: Enabled, what Ping auto-tags, optics, the distance, hold to untag, trace and suspicion on/off with
+  their main value, and the vending machine switches.
+- Not yet tested in the game.
+
+### Details
+
+Issue #106. New field `showAdvanced` (Bool, default off) as the first row of a last category "Advanced" (the former
+"Debug" category, same `category.order`); every advanced option gets `@runtimeProperty("ModSettings.dependency",
+"showAdvanced")`, so Mod Settings hides its row while the switch is off (hidden, not greyed; the page updates at once,
+checked in game with diagnostics 0.1.10). No field was renamed or retyped and storage is per class and field, so all
+saved values stay. Mod Settings lists a category header even when all its rows are hidden, so categories that would be
+empty moved into Advanced. 35 options advanced, 21 visible. Session start line says `loaded v0.3.7` (was still v0.3.5).
+Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested, not seen in game.
+
 ## 0.3.6 (unreleased)
 
 Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).

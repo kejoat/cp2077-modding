@@ -27,6 +27,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Safe mode")
   @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots); death or defeat and the tag key's hold stages still untag. Off in safe mode: device Pings and network reveals, optics, re-tag after EMP, replacing old auto-tags, and the lifetime and distance cleanup (auto-tags then stay until death, defeat or the tag key). Trace: only the time multiplier works; suspicion mode is off. Vending machines: no standalone breach and no witness reactions.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let safeMode: Bool = false;
 
   // Ping auto-tag
@@ -72,6 +73,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Ping auto-tag")
   @runtimeProperty("ModSettings.displayName", "Skip inactive devices")
   @runtimeProperty("ModSettings.description", "Do not auto-tag devices that are off or without power.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let skipInactiveDevices: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -90,18 +92,21 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "4")
   @runtimeProperty("ModSettings.max", "32")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let tagBudget: Int32 = 16;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.displayName", "Use the full marker pool")
   @runtimeProperty("ModSettings.description", "Needs the optional CPModCore plugin (a separate mod), which enlarges the game's tag marker atlas so all 32 markers show up to 5K. On and the fix active: the budget is 32 and the slider above is ignored. Off, or without the fix: the slider applies. The debug log names the fix's status at session start.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let budgetFromPool: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.displayName", "Replace oldest auto-tags")
   @runtimeProperty("ModSettings.description", "When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: new auto-tags only go into free slots; old ones leave by lifetime, distance, death or the tag key. Manual tags are never removed.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let replaceOldest: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -120,6 +125,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let autoTagLifetime: Float = 2.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -129,12 +135,14 @@ public class Settings {
   @runtimeProperty("ModSettings.displayValues.RemoveAll", "Remove all tags")
   @runtimeProperty("ModSettings.displayValues.AutoOnly", "Remove auto-tags only")
   @runtimeProperty("ModSettings.displayValues.KeepAll", "Keep all tags")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let onDeath: BHDeathPolicy = BHDeathPolicy.RemoveAll;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.displayName", "Re-tag after EMP")
   @runtimeProperty("ModSettings.description", "Effects that tag on their own (EMP, some weapon mods) remove the tag when they end, even if the NPC was tagged before. On: put such tags back.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let retagAfterEmp: Bool = false;
 
   // Tag key
@@ -153,6 +161,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0.5")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let holdStage1: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -162,12 +171,14 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0.5")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let holdStage2: Float = 2.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Tag key")
   @runtimeProperty("ModSettings.displayName", "Show stage messages")
   @runtimeProperty("ModSettings.description", "Show a short on-screen message when a hold stage is reached.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let holdFeedback: Bool = true;
 
   // Trace (feature set 2)
@@ -192,12 +203,14 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Trace")
   @runtimeProperty("ModSettings.displayName", "Multiplier: netrunner traces")
   @runtimeProperty("ModSettings.description", "Also apply the multiplier to the trace that alerted enemy netrunners start on their own.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traceSlowNetrunners: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Trace")
   @runtimeProperty("ModSettings.displayName", "Multiplier: police traces")
   @runtimeProperty("ModSettings.description", "Also apply the multiplier to the police trace (40 s in vanilla) while the police is after you.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let traceSlowPolice: Bool = true;
 
   // Suspicion (feature set 2)
@@ -225,6 +238,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let weightControl: Int32 = 25;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -234,6 +248,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let weightDamage: Int32 = 40;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -243,12 +258,14 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let weightUltimate: Int32 = 100;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Suspicion")
   @runtimeProperty("ModSettings.displayName", "Seen kills are loud")
   @runtimeProperty("ModSettings.description", "A kill or takedown during a trace that another squad member sees removes the cap. Unseen kills stay subtle.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let seenKillsLoud: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -258,6 +275,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "30")
   @runtimeProperty("ModSettings.step", "1")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let holdSeconds: Float = 8.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -267,6 +285,7 @@ public class Settings {
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let decayPerSecond: Float = 2.0;
 
   // Vending machines (feature set 3). Every default is vanilla.
@@ -314,6 +333,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Mix: junk weight")
   @runtimeProperty("ModSettings.description", "Weight of junk in the weighted mix.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendMixJunk: Int32 = 40;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -323,6 +343,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Mix: stock weight")
   @runtimeProperty("ModSettings.description", "Weight of the machine's own stock in the weighted mix.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendMixStock: Int32 = 40;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -332,6 +353,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Mix: money shard weight")
   @runtimeProperty("ModSettings.description", "Weight of money shards in the weighted mix.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendMixShards: Int32 = 5;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -341,6 +363,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Mix: eddies weight")
   @runtimeProperty("ModSettings.description", "Weight of eddies in the weighted mix.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendMixEddies: Int32 = 15;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -350,6 +373,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Eddies per drop")
   @runtimeProperty("ModSettings.description", "Average eddies in one cash drop (each drop is 50 to 150 % of this).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendEddies: Int32 = 25;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -360,6 +384,7 @@ public class Settings {
   @runtimeProperty("ModSettings.displayValues.Rare", "Rare")
   @runtimeProperty("ModSettings.displayValues.Epic", "Epic")
   @runtimeProperty("ModSettings.displayValues.Legendary", "Legendary")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendShardTier: BHVendShardTier = BHVendShardTier.Uncommon;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -369,6 +394,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "1")
   @runtimeProperty("ModSettings.displayName", "Items per hack")
   @runtimeProperty("ModSettings.description", "Items one hack drops. 0 = vanilla (10 for drink and snack machines, 25 for ice machines, 5 for weapon machines).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendItemsPerHack: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -378,6 +404,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "1")
   @runtimeProperty("ModSettings.displayName", "Hacks until sold out")
   @runtimeProperty("ModSettings.description", "Hacks a machine gives before it is sold out. 0 = vanilla (the machine's own count).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendHackLimit: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -387,6 +414,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "1")
   @runtimeProperty("ModSettings.displayName", "Restock after (game hours)")
   @runtimeProperty("ModSettings.description", "A machine is full again this many in-game hours after its last hack; saved with the game. 0 = vanilla (machines refill when a save is loaded).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendRestockHours: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -397,6 +425,7 @@ public class Settings {
   @runtimeProperty("ModSettings.displayValues.Intelligence", "Intelligence")
   @runtimeProperty("ModSettings.displayValues.HackingSkill", "Netrunner skill")
   @runtimeProperty("ModSettings.displayValues.DeckTier", "Cyberdeck tier")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendScaling: BHVendScaling = BHVendScaling.Off;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -406,6 +435,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "0.25")
   @runtimeProperty("ModSettings.displayName", "Scaling: top factor")
   @runtimeProperty("ModSettings.description", "Items per hack are multiplied by this at the top of the scale.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendScaleMax: Float = 2.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -418,6 +448,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Vending machines")
   @runtimeProperty("ModSettings.displayName", "Breach: standalone machines")
   @runtimeProperty("ModSettings.description", "With the jackpot on, machines without a network get a Remote Breach quickhack too (needs TweakXL). Not offered in Safe mode.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendStandaloneBreach: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -427,6 +458,7 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Jackpot items")
   @runtimeProperty("ModSettings.description", "Items a jackpot drops (with the drop rule above).")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendJackpotItems: Int32 = 20;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -445,21 +477,30 @@ public class Settings {
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.displayName", "Witness range (m)")
   @runtimeProperty("ModSettings.description", "Witnesses are looked for within this distance of you.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendWitnessRange: Float = 20.0;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Vending machines")
   @runtimeProperty("ModSettings.displayName", "Notification")
   @runtimeProperty("ModSettings.description", "Show a short message after a hack: items dropped, hacks left, sold out or the restock time.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let vendNotify: Bool = false;
 
-  // Debug
+  // Advanced
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Show advanced settings")
+  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  public let showAdvanced: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Better Hacking")
+  @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
   @runtimeProperty("ModSettings.description", "Log for bug reports: Ping sources, one summary line per Ping (events, repeats, tags placed and removed, budget), cleanup, hold stages, trace steps and vending machine hacks.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 
   public static func Create() -> ref<Settings> {

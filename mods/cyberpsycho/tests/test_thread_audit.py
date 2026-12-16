@@ -249,7 +249,11 @@ TAKEOVER_HOOKS = {("WeaponTransition", "IsSemiAutoAction"), ("WeaponTransition",
                   # vanilla does
                   ("SemiAutoDecisions", "EnterCondition"), ("FullAutoDecisions", "EnterCondition"),
                   ("FullAutoDecisions", "ToReady"), ("SemiAutoDecisions", "RefreshEnterCondition"),
-                  ("FullAutoDecisions", "RefreshEnterCondition")}
+                  ("FullAutoDecisions", "RefreshEnterCondition"),
+                  # v0.3.6 (#107): the charge states (Tech weapons)
+                  ("ChargeDecisions", "UpdateOnEnterConditionEnabled"), ("ChargeDecisions", "EnterCondition"),
+                  ("ChargeDecisions", "ToShoot"), ("ChargeDecisions", "ToChargeReady"), ("ChargeReadyDecisions", "ToShoot"),
+                  ("ChargeMaxDecisions", "ToShoot"), ("DischargeDecisions", "EnterCondition")}
 
 
 def wraps() -> list[tuple[str, str, str]]:
@@ -527,7 +531,7 @@ class TakeoverThreadTests(unittest.TestCase):
     def test_hooks(self):
         found = {(cls, name) for f, cls, name in wraps() if f == "Takeover.reds"}
         self.assertEqual(found, TAKEOVER_HOOKS)
-        helpers = [body_of("Takeover.reds", n) for n in ("Of", "Controls", "Fires", "Swings", "IsMelee", "GunControls")]
+        helpers = [body_of("Takeover.reds", n) for n in ("Of", "Controls", "Fires", "Swings", "IsMelee", "GunControls", "ChargeControls")]
         for cls, name in TAKEOVER_HOOKS:
             body = wrap_body("Takeover.reds", cls, name)
             for text in [body] + helpers:
