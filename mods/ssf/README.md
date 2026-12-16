@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/ssf-thumb.jpg" alt="SSF: a holographic inventory grid with a search bar and one highlighted item" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41470) · source on GitHub (this folder)
+
 Search, extra sorts and filters for the list menus of Cyberpunk 2077: a search box that filters as you type, more
 sort keys in the game's own sort dropdown, and a Filters panel for type, quality and state. Native-looking UI
 (Codeware), all settings in **Mod Settings**, no Cyber Engine Tweaks.
