@@ -13,7 +13,7 @@ Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · so
 
 | Module | For | What it adds |
 | --- | --- | --- |
-| `CPBreach` | [breach-solver](../breach-solver/) | Auto-solve: enters the route through the game's own click path |
+| `CPBreach` | [breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469) | Auto-solve: enters the route through the game's own click path |
 | `CPModLog` | every mod of this repository | Log files: `<game folder>/red4ext/logs/CPModCore/<mod>.log` |
 | `CPRadio` | [choombox](../choombox/) | Track bar: playback position, length and seek of the playing song |
 | `CPRadioStations` | [choombox](../choombox/) | News and DJ talk on NEXT: a station's state and its queued announcement |

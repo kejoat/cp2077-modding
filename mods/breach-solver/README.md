@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/breach-solver-thumb.jpg" alt="Breach Solver: a hex code grid with a glowing cyan route over a rainy neon skyline" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41469) · source on GitHub (this folder)
+
 Solves the Breach Protocol minigame inside Cyberpunk 2077 and highlights the best route on the grid. With the optional
 native plugin [CPModCore](../cpmodcore/) it can also enter the route for you (auto-solve). The mod reads the grid, the daemons and the buffer size
 straight from the game, so there is no screen capture, no OCR and no external program.
