@@ -18,9 +18,31 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
    `.github/nexus-mods.json`; computed by `release-info.ps1`), not the page's mod id. The Nexus step is `continue-on-error`:
    if it fails (upload or changelog) the GitHub release is still created, then the job is failed by a final step.
 4. creates a GitHub release with the zip and the changelog sections (same range, summary and details in full) as notes.
+5. updates the page description from `mods/<mod>/nexus/description.bbcode` (see "Page description" below). This step
+   is `continue-on-error` and only warns when it fails: the description is cosmetic, so it never fails the job.
 
-Description, images, tags and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
+Images, tags, summary and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
 (the API only updates existing files).
+
+## Page description
+
+The description of each Nexus page is kept as BBCode in `mods/<mod>/nexus/description.bbcode` (public text, it is on
+the page anyway). The Nexus API v3 has `PATCH /v3/mods/{composite uid}` (operation `editMod`, body
+`{"description": "<BBCode>"}` and/or `{"summary": ...}`, answers 204, personal API key in the `apikey` header, the
+caller must be on the mod's team; source: the OpenAPI schema in the upload-action repo, `src/openapi.schema.ts`).
+`scripts/nexus-description.ps1 <mod|all>`:
+
+- validates the BBCode: not blank, at most 30000 characters (own soft limit, Nexus documents none), balanced tags
+  (`[*]` items may stay open), and no `[center]`/`[left]`/`[right]` spanning the whole text,
+- compares with the live page (keyless GET; the live text is stored HTML-escaped with `<br />` after each line, which
+  is normalised) and says if it differs,
+- is a **dry run by default**; `-Send` really updates (needs `NEXUS_API_KEY` in the environment),
+- `-Copy <mod>` validates and copies the text to the clipboard for pasting in the page editor's **source mode**.
+  Do not switch back to the visual editor before saving: it rewrites `[center]` and alignment tags (one CPModCore page
+  ended up with a single `[center]` around everything and 30 `[left]` patches).
+
+Edit the file, commit, and the next release of that mod updates the page. To push descriptions without a release run
+the workflow "Nexus description" (Actions > Run workflow; input `mod` = a mod or `all`; `dry_run` is on by default).
 
 ## One-time setup (repository owner)
 

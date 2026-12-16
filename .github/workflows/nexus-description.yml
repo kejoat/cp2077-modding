@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Push the page descriptions (mods/<mod>/nexus/description.bbcode) to Nexus without a release. Manual run only;
+# needs the repo secret NEXUS_API_KEY. Input "mod": a mod folder name or "all". See docs/releasing.md.
+name: Nexus description
+
+on:
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: 'Mod folder name under mods/, or "all"'
+        required: true
+        default: all
+      dry_run:
+        description: 'Dry run (validate and compare only, send nothing)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  description:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Update descriptions
+        shell: pwsh
+        env:
+          NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
+          MOD: ${{ inputs.mod }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if ($env:DRY_RUN -eq 'true') { ./scripts/nexus-description.ps1 $env:MOD } else { ./scripts/nexus-description.ps1 $env:MOD -Send }

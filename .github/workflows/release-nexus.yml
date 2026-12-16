@@ -86,6 +86,24 @@ jobs:
           mod_id: ${{ steps.info.outputs.nexus_mod_uid }}
           changelog: ${{ steps.info.outputs.changelog }}
 
+      # The page description (BBCode in mods/<mod>/nexus/description.bbcode) is sent only when it differs from the live
+      # page. Cosmetic, so it never fails the job: continue-on-error + a warning annotation, and it runs even when the
+      # file upload failed. The script validates the BBCode first (see scripts/nexus-description.ps1).
+      - name: Update Nexus page description
+        id: description
+        if: ${{ !cancelled() && steps.info.outputs.nexus_mod_uid != '' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
+        run: ./scripts/nexus-description.ps1 '${{ steps.info.outputs.mod }}' -Send
+
+      - name: Warn if the description update failed
+        if: ${{ !cancelled() && steps.description.outcome == 'failure' }}
+        shell: pwsh
+        run: |
+          Write-Host '::warning::The Nexus page description was not updated (see the Update Nexus page description step). Upload and release are unaffected; paste it with scripts/nexus-description.ps1 -Copy <mod>.'
+
       - name: Note skipped Nexus upload
         if: steps.info.outputs.nexus_file_id == ''
         shell: pwsh
