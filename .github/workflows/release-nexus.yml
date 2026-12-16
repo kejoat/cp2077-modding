@@ -63,11 +63,16 @@ jobs:
 
       # package-mod.ps1 builds declared outputs when possible and refuses an incomplete mod (build-outputs.json)
       - name: Build package
+        id: pkg
         shell: pwsh
         run: ./scripts/package-mod.ps1 '${{ steps.info.outputs.mod }}' -OutDir "$env:RUNNER_TEMP/out" -Version '${{ steps.info.outputs.version }}'
 
+      # continue-on-error so the GitHub release below is still created when only the changelog call fails; the
+      # last step fails the job again if this step failed (upload or changelog).
       - name: Upload to Nexus Mods
+        id: nexus
         if: steps.info.outputs.nexus_file_id != ''
+        continue-on-error: true
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUS_API_KEY }}
@@ -78,7 +83,7 @@ jobs:
           category: main
           archive_existing_version: 'true'
           update_mod_version: 'true'
-          mod_id: ${{ steps.info.outputs.nexus_mod_id }}
+          mod_id: ${{ steps.info.outputs.nexus_mod_uid }}
           changelog: ${{ steps.info.outputs.changelog }}
 
       - name: Note skipped Nexus upload
@@ -88,6 +93,7 @@ jobs:
           Write-Host "::warning::No Nexus file_id for '${{ steps.info.outputs.mod }}' in .github/nexus-mods.json: Nexus upload skipped, GitHub release only."
 
       - name: Create GitHub release
+        if: ${{ !cancelled() && steps.pkg.conclusion == 'success' }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,3 +102,10 @@ jobs:
           gh release create '${{ github.ref_name }}' "$out/${{ steps.info.outputs.zip }}" `
             --title '${{ steps.info.outputs.mod }} ${{ steps.info.outputs.version }}' `
             --notes-file '${{ steps.info.outputs.notes_file }}' --verify-tag
+
+      - name: Fail if the Nexus step failed
+        if: ${{ !cancelled() && steps.nexus.outcome == 'failure' }}
+        shell: pwsh
+        run: |
+          Write-Host '::error::The Nexus upload or its changelog failed (see the Upload to Nexus Mods step). The GitHub release was still created.'
+          exit 1

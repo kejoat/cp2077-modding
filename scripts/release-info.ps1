@@ -34,10 +34,15 @@ $mod = $Matches[1]; $ver = $Matches[2]
 $modDir = Join-Path $repo "mods/$mod"
 if (-not (Test-Path $modDir)) { throw "No mod folder mods/$mod for tag '$Tag'." }
 
-$cfg = (Get-Content (Join-Path $repo '.github/nexus-mods.json') -Raw | ConvertFrom-Json).mods.$mod
-$modId = ''; $fileId = ''; $display = $mod
+$nexusCfg = Get-Content (Join-Path $repo '.github/nexus-mods.json') -Raw | ConvertFrom-Json
+$cfg = $nexusCfg.mods.$mod
+$modId = ''; $modUid = ''; $fileId = ''; $display = $mod
 if ($cfg) {
-    if ($cfg.mod_id) { $modId = "$($cfg.mod_id)" }
+    if ($cfg.mod_id) {
+        $modId = "$($cfg.mod_id)"
+        # Nexus API v3 /mods/{id}/changelogs wants the composite mod UID (game_id << 32 | game-scoped mod id)
+        $modUid = "$(([int64]$nexusCfg.game_id -shl 32) + [int64]$cfg.mod_id)"
+    }
     if ($cfg.file_id) { $fileId = "$($cfg.file_id)" }
     if ($cfg.display_name) { $display = $cfg.display_name }
 }
@@ -132,7 +137,7 @@ if (Test-Path $boFile) { $bo = Get-Content $boFile -Raw | ConvertFrom-Json }
 $needsWk = if ($bo -and $bo.tool -eq 'wolvenkit') { 'true' } else { 'false' }
 $out = [ordered]@{
     mod = $mod; version = $ver; notes_file = $notesFile; zip = "$mod-$ver.zip"
-    nexus_mod_id = $modId; nexus_file_id = $fileId; display_name = $display; needs_wolvenkit = $needsWk
+    nexus_mod_id = $modId; nexus_mod_uid = $modUid; nexus_file_id = $fileId; display_name = $display; needs_wolvenkit = $needsWk
 }
 foreach ($k in $out.Keys) {
     $line = "$k=$($out[$k])"

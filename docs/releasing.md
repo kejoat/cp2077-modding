@@ -14,6 +14,9 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
    fails, naming the versions, if an included version has no summary. It covers every CHANGELOG section newer than the last
    released version: the newest older git tag `<mod>-v*`, else the mod's version on Nexus (`scripts/nexus.py`, secret
    `NEXUS_API_KEY`), else only the newest section. The Nexus file is named `<display_name> <version>`,
+   The changelog endpoint takes the composite mod UID `(game_id << 32) | mod_id` (`game_id` 3333 = Cyberpunk 2077, in
+   `.github/nexus-mods.json`; computed by `release-info.ps1`), not the page's mod id. The Nexus step is `continue-on-error`:
+   if it fails (upload or changelog) the GitHub release is still created, then the job is failed by a final step.
 4. creates a GitHub release with the zip and the changelog sections (same range, summary and details in full) as notes.
 
 Description, images, tags and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too

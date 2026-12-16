@@ -1,5 +1,6 @@
 {
-  "_comment": "Release mapping for .github/workflows/release-nexus.yml. mod_id: from the Nexus page URL. file_id: the file group id of the mod's main file on Nexus (null = not set yet; the workflow then skips the Nexus upload and only makes the GitHub release). Find it on the mod page: Files tab > Advanced, or Manage Files > edit menu. Mods not listed here (diagnostics) are GitHub-only.",
+  "_comment": "Release mapping for .github/workflows/release-nexus.yml. mod_id: from the Nexus page URL. file_id: the file group id of the mod's main file on Nexus (null = not set yet; the workflow then skips the Nexus upload and only makes the GitHub release). Find it on the mod page: Files tab > Advanced, or Manage Files > edit menu. game_id: Nexus numeric id of Cyberpunk 2077 (verified via the public API); the changelog endpoint wants the composite mod UID (game_id << 32 | mod_id). Mods not listed here (diagnostics) are GitHub-only.",
+  "game_id": 3333,
   "mods": {
     "cpmodcore":          { "mod_id": 41468, "file_id": 8615250, "display_name": "CPModCore" },
     "breach-solver":      { "mod_id": 41469, "file_id": 8615316, "display_name": "Breach Solver" },
