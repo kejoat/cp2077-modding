@@ -32,6 +32,20 @@ Cyberpsycho.PsychosisEpisode:
       name: perk_edgerunner
   packages:
     - $type: GameplayLogicPackage
+      # v0.3.5 (#105): V cannot be knocked down or stunned during the
+      # episode. The game's own mechanism (as the Unstoppable effect's
+      # UnstoppableEffector): the stats KnockdownImmunity / StunImmunity;
+      # applying a status effect is refused when one of the effect's
+      # immunityStats is above 0 on the target. Gone with the effect.
+      stats:
+        - $type: ConstantStatModifier
+          statType: BaseStats.KnockdownImmunity
+          modifierType: Additive
+          value: 1
+        - $type: ConstantStatModifier
+          statType: BaseStats.StunImmunity
+          modifierType: Additive
+          value: 1
       effectors:
         - BaseStatusEffect.BerserkPlayerSFXEffector
   uiData:

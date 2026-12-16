@@ -2,7 +2,24 @@
 
 # Changelog
 
-## 0.3.4 (unreleased)
+## 0.3.5 (unreleased)
+
+### Summary
+
+- During a cyberpsychosis episode V can no longer be knocked down or stunned. It ends with the episode.
+- Not yet tested in the game.
+
+### Details
+
+Issue #105. The episode's status effect (`Cyberpsycho.PsychosisEpisode`, psychosis.yaml) gets two stat modifiers,
+`BaseStats.KnockdownImmunity` and `BaseStats.StunImmunity` (additive 1), the same stats the game's own "Unstoppable"
+effect (`UnstoppableEffector`) sets. The game refuses to apply a status effect whose `immunityStats` include a stat
+that is above 0 on the target, so knockdown and stun effects never start. The effect is already removed on every end
+path, so the immunity ends with it. Assumed, not verified: that the knockdown and stun effects list these two stats
+(TweakDB was not readable offline); vehicle knockdown and ragdoll from physics are not covered. Compile-checked (0.5.32
+and 1.0.5: no errors in the mod), tests pass.
+
+## 0.3.4
 
 ### Summary
 

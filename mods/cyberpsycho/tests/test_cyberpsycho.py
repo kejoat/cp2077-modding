@@ -3389,7 +3389,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.4 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.5 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3844,6 +3844,16 @@ class Takeover(unittest.TestCase):
         self.assertIn("if s.psychosisScreams {", start)
         self.assertIn("this.m_takeover.Start(player, s, now);", start)
         self.assertIn("GameObject.StopSoundEvent(player, this.m_screamName);", text)
+
+    def test_episode_knockdown_immunity(self):
+        """v0.3.5 (#105): the episode effect carries the game's knockdown and stun immunity stats."""
+        y = open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "psychosis.yaml"), encoding="utf-8").read()
+        ep = y[y.index("Cyberpsycho.PsychosisEpisode:"):y.index("Cyberpsycho.PsychosisTakeover:")]
+        for stat in ("BaseStats.KnockdownImmunity", "BaseStats.StunImmunity"):
+            i = ep.index("statType: " + stat)
+            self.assertIn("modifierType: Additive", ep[i:i + 80])
+            self.assertIn("value: 1", ep[i:i + 120])
+        self.assertNotIn("KnockdownImmunity", y[y.index("Cyberpsycho.PsychosisAftermath:"):])
 
     def test_big_scream(self):
         """v0.3.4 (#104): owner's picks, one long scream per voice at the start and repeated later."""

@@ -2362,3 +2362,13 @@ setting. Why `ono_v_death_long` was silent in 0.3.2 is unknown (a state gate is 
 playback paths and logs them; if it is still silent, the female scream falls back to another ono event. Gender:
 `GetResolvedGenderName()`; a V whose voice differs from the body would get the wrong pick (a setting can be added).
 Repeats: `PsychoBigScreamAt` (40 % and 75 % of the duration). The start layer (panic scream + pain cry) is dropped.
+
+
+### v0.3.5: no knockdown during the episode (#105)
+
+Vanilla mechanism (2.51 scripts): status effect application is refused when one of the effect's `immunityStats`
+(`StatusEffect_Record.ImmunityStats`) has a value above 0 on the target (the check ends with `GetStatValue(...) > 0`).
+The "Unstoppable" effect (`UnstoppableEffector`) adds `KnockdownImmunity`, `StunImmunity`, `BlindImmunity`, `EMPImmunity`,
+`ExhaustionImmunity`, `PoisonImmunity` (additive 1). NPCs read `KnockdownImmunity` in their `HitReactionComponent`; V has
+no such component, V's knockdown is the status effect type `Knockdown` (and `Stunned`). The episode effect adds the first
+two. Not covered: vehicle knockdown, physics ragdoll. Unverified: that the knockdown/stun effect records list these stats.
