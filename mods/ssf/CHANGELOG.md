@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.4.22 (unreleased)
+
+Issue #93. Compile-checked and unit-tested; **not yet seen in the game**.
+
+- **New: the Filters button turns blue while at least one filter option is on** (label and frame, the blue of the
+  checked options in the filter screen), so a forgotten filter is not mistaken for missing items. "Filters (n)" stays.
+  Updates on every toggle, on reset, and when a view opens with remembered filters. Hover still shows the red frame.
+  Every view with a Filters button (backpack, vendor, stash, item chooser, cyberware chooser, messages).
+- Setting (General): "Highlight active filters" (on).
+
 ## 0.4.21 (unreleased)
 
 Issue #92. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors in

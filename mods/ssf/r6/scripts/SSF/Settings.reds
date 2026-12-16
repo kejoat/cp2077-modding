@@ -54,7 +54,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Highlight active filters")
-  @runtimeProperty("ModSettings.description", "The Filters button turns blue while at least one filter option is on, so a forgotten filter is not mistaken for missing items.")
+  @runtimeProperty("ModSettings.description", "The Filters button turns blue when at least one filter option is on, so a forgotten filter is not mistaken for missing items.")
   public let highlightFilters: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")

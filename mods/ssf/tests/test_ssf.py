@@ -2951,7 +2951,34 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.21"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.22"', read_script("Service.reds"))
+
+
+class FilterHighlightTests(unittest.TestCase):
+    """0.4.22 (issue #93): the Filters button is blue while any option is active."""
+
+    def test_label_and_frame_follow_the_active_count(self):
+        tb = read_script("Toolbar.reds")
+        part = tb[tb.index("public func UpdateFilterLabel()"):tb.index("protected cb func OnFilterButtonRelease")]
+        self.assertIn("SSFFacet.CountBits(this.m_pane.query.facets)", part)
+        self.assertIn("GetSettings().highlightFilters", part)
+        self.assertIn("lit ? SSFFlyout.OnColor() : SSFFlyout.OffColor()", part)
+        self.assertIn("this.PaintFilterFrame(lit);", part)
+        # hover wins over blue, hover-out falls back to the lit state
+        self.assertIn('color = n"MainColors.Red";', part)
+        hover = tb[tb.index("OnFilterButtonHoverOver("):tb.index("public func ToggleFlyout()")]
+        self.assertEqual(hover.count("this.PaintFilterFrame(this.FilterLit());"), 2)
+
+    def test_every_facet_change_and_open_refreshes(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("this.UpdateFilterLabel();\n    this.UpdateSortLabel();\n  }\n\n  private func MakeTimerWidget", tb)
+        t = tb[tb.index("public func ToggleFacet"):tb.index("protected cb func OnGlobalPress")]
+        self.assertGreaterEqual(t.count("this.UpdateFilterLabel();"), 2)
+
+    def test_setting_default_on(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let highlightFilters: Bool = true;", s)
+        self.assertIn('"Highlight active filters"', s)
 
 
 class ToolbarEdgeGapTests(unittest.TestCase):

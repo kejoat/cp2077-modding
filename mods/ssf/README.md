@@ -155,6 +155,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Show item count | on | "shown / total" next to the Filters button |
 | General | Remember sort | on | Restore the last SSF sort per list (global) |
 | General | Remember filters | on | Restore the filters per list (global); the search text is never kept |
+| General | Highlight active filters | on | The Filters button (label and frame) turns blue while at least one filter option is on (0.4.22) |
 | General | Keep vanilla sort entries | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
 | Screens | Backpack: food button | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
@@ -316,7 +317,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.21 (unreleased).
+Version 0.4.22 (unreleased).
 
 - **Tested in game** (0.1.1): backpack, vendor, stash.
 - **Tested in game** (0.4.x up to 0.4.11): the screens.
@@ -327,6 +328,7 @@ Version 0.4.21 (unreleased).
 - **Tested in game** (0.4.19): Ripperdoc: hide owned cyberware worked partly (lowest qualities and iconic cases still listed).
 - **Not yet tested** (0.4.20): the fixes for those cases.
 - **Not yet tested** (0.4.21): Shift+F sells the whole stack at a vendor.
+- **Not yet tested** (0.4.22): the Filters button is blue while a filter option is on (setting "Highlight active filters").
 - Removed in 0.4.6: the vehicle call list search of 0.4.3.
 - Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and 1.0.5 (also together with Cyberware-EX 1.7.2). See also "Testing in the game" for the test order.
 
