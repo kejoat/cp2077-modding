@@ -8,8 +8,10 @@
     Checks that <mod> is a folder under mods\ and that the tag version equals the newest "## x.y.z" heading of the
     mod's CHANGELOG.md (the version source package-mod.ps1 uses too). Writes the changelog section of that version to
     <OutDir>\notes-<mod>.md. Looks the mod up in .github\nexus-mods.json. Reports needs_wolvenkit=true when the mod's build-outputs.json asks for the WolvenKit tool
-    (the workflow then installs the CLI before packing). Prints key=value lines; with
-    $env:GITHUB_OUTPUT set they are appended there as step outputs. Uploads nothing.
+    (the workflow then installs the CLI before packing). Also writes the section as plain text for the
+    Nexus changelog field to <OutDir>\changelog-<mod>.txt (Markdown markers stripped, one change per line; the upload
+    action posts it to the mod's changelog). Prints key=value lines; with $env:GITHUB_OUTPUT set they are appended there
+    as step outputs (the multi-line changelog via a random heredoc delimiter). Uploads nothing.
 
 .PARAMETER Tag
     Release tag, e.g. ssf-v0.4.18.
@@ -51,6 +53,28 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $notesFile = Join-Path $OutDir "notes-$mod.md"
 Set-Content -Path $notesFile -Value $notes -Encoding utf8
 
+# Nexus changelog text: Nexus has no documented Markdown for this field, so strip the markers. One change per line:
+# a list item (with its wrapped continuation lines) or a paragraph becomes one line.
+$items = [System.Collections.Generic.List[string]]::new()
+$cur = $null
+foreach ($l in ($notes -split "`r?`n")) {
+    if (-not $l.Trim()) { if ($cur) { $items.Add($cur); $cur = $null }; continue }
+    if ($l -match '^\s*(?:[-*+]|\d+\.)\s+(.+)$') {
+        if ($cur) { $items.Add($cur) }
+        $cur = $Matches[1].Trim()
+    } elseif ($cur) { $cur += ' ' + $l.Trim() }
+    else { $cur = $l.Trim() }
+}
+if ($cur) { $items.Add($cur) }
+$clText = ($items | ForEach-Object {
+        $t = $_ -replace '\[([^\]]+)\]\([^)]*\)', '$1'
+        $t = $t -replace '\*\*([^*]+)\*\*', '$1' -replace '__([^_]+)__', '$1' -replace '`', ''
+        $t = $t -replace '(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])', '$1'
+        $t -replace '^#+\s*', ''
+    }) -join "`n"
+$clFile = Join-Path $OutDir "changelog-$mod.txt"
+[System.IO.File]::WriteAllText($clFile, $clText + "`n", [System.Text.UTF8Encoding]::new($false))
+
 $cfg = (Get-Content (Join-Path $repo '.github/nexus-mods.json') -Raw | ConvertFrom-Json).mods.$mod
 $modId = ''; $fileId = ''; $display = $mod
 if ($cfg) {
@@ -71,3 +95,8 @@ foreach ($k in $out.Keys) {
     Write-Host $line
     if ($env:GITHUB_OUTPUT) { Add-Content -Path $env:GITHUB_OUTPUT -Value $line }
 }
+if ($env:GITHUB_OUTPUT) {
+    $delim = 'EOF_' + [guid]::NewGuid().ToString('N')
+    Add-Content -Path $env:GITHUB_OUTPUT -Value "changelog<<$delim`n$clText`n$delim"
+}
+Write-Host "changelog_file=$clFile"

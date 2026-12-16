@@ -75,6 +75,8 @@ jobs:
           category: main
           archive_existing_version: 'true'
           update_mod_version: 'true'
+          mod_id: ${{ steps.info.outputs.nexus_mod_id }}
+          changelog: ${{ steps.info.outputs.changelog }}
 
       - name: Note skipped Nexus upload
         if: steps.info.outputs.nexus_file_id == ''
