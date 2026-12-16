@@ -20,13 +20,13 @@ craft a clean copy. Legendary weapons are crafted, and a crafted Legendary can b
 Bounce Back are crafted once (they recharge): loot drops their **recipes**. Quickhacks too: loot hands out recipes up
 to Rare, netrunner vendors and access-point breaches the Epic and Legendary ones, and each tier is crafted from the
 tier below plus quickhack components. Weapon mods and attachments are a chain: Common from components, each quality
-from three of the one below. Components do not drop: you get them by scrapping (half of vanilla), from breaching and
+from two of the one below (three with the slider). Components do not drop: you get them by scrapping (half of vanilla), from breaching and
 from enemy netrunners. Crafting and upgrading cost eddies, so selling and gigs matter. Everything is a switch; with
 all of them off the game is vanilla again (see Settings).
 
 Balance at the defaults (the numbers behind them are in "Balance" below): a Tier 3 weapon costs 30 Rare components
 (about 10 Rare scraps) and 625 eddies; a Legendary weapon 30 Legendary components and 3,906 eddies; a Legendary weapon
-mod from scratch 81 Common mods worth of components (see the table) and about 14,600 eddies in fees along the chain.
+mod from scratch 16 Common mods worth of components (see the table) and about 6,600 eddies in fees along the chain.
 
 ## Crafting-first economy (0.3.0, still part of the defaults)
 
@@ -34,7 +34,7 @@ You **craft** what you use. Grenades, MaxDoc, Bounce Back and quickhack componen
 sold; buy their recipes from gunsmiths, medics and netrunners and craft them. Weapon mods, scopes, muzzles and
 silencers no longer drop loose; looted weapons still carry what is installed on them, and **scrapping a weapon teaches
 the recipes of its parts** at their quality. Every quality of every mod and attachment that exists in the game can be
-crafted. Parts are **fixed once installed** on regular weapons (no taking them out, no swapping), so choose what you
+crafted. With the switch "Mods are fixed once installed" (off by default since 0.4.13), parts are fixed on regular weapons (no taking them out, no swapping), so choose what you
 put on a weapon; iconic and quest weapons stay fully modifiable. Starting items, quest loot and quest rewards are
 unchanged. Each part of this is a switch (see Settings); turn them off for vanilla behaviour.
 
@@ -74,7 +74,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     sale). Applies when a vendor restocks or is loaded again.
   - *Learn installed mods by scrapping*: scrapping a weapon teaches the recipes of its installed mods and attachments
     at their own quality.
-  - *Mods are fixed once installed*: on regular weapons, installed mods, scopes, muzzles and silencers cannot be
+  - *Mods are fixed once installed* (off by default since 0.4.13): on regular weapons, installed mods, scopes, muzzles and silencers cannot be
     removed or swapped out (this includes the game's own scope and muzzle removal). Iconic and quest weapons keep
     every part removable, because they can often not be crafted again.
 - **No broken loot.** Enemies no longer drop broken weapons (vanilla: 60 % of NPC weapon drops). Toggle in Mod
@@ -252,9 +252,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Auto-disassemble | Only looted items | on | Off: every pickup counts except purchases, crafted items and quest grants |
 | Auto-disassemble | Show in activity log | on | One line per disassembled item |
 | Auto-disassemble | Spare installed mods | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly (nothing from regular weapons while Mods are fixed once installed is on) |
-| Weapon mods | Mods are fixed once installed | on | Regular weapons: installed mods and attachments cannot be removed or swapped; iconic and quest weapons: all removable |
+| Weapon mods | Mods are fixed once installed | off (before 0.4.13: on) | Regular weapons: installed mods and attachments cannot be removed or swapped; iconic and quest weapons: all removable |
 | Weapon mods | Mod upgrade chain | on | Lowest quality from components, each higher one from pieces one quality lower + components |
-| Weapon mods | Lower-quality pieces per upgrade | 3 | 1 to 5 (vanilla mods: 2) |
+| Weapon mods | Lower-quality pieces per upgrade | 2 (before 0.4.13: 3) | 1 to 5 (vanilla mods: 2) |
 | Weapon mods | Components per upgrade | 10 | 0 to 30 components of the target tier |
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
@@ -293,16 +293,16 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   weapon recipe costs 30 components of its tier, so about 10 scraps of that tier. Legendary components come only from
   the 5:1 component upgrade (Legendary loot is capped) and from scrapping crafted Legendary items. Raise the slider if
   that feels slow; 100 % is vanilla.
-- **Mod chain X = 3, Y = 10**: totals for one Legendary mod from scratch (vanilla had 16 Common pieces and no
+- **Mod chain X = 2, Y = 10 (default since 0.4.13; before: X = 3)**: totals for one Legendary mod from scratch (vanilla had 16 Common pieces and no
   components):
 
   | X / Y | Common pieces | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 components |
   | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-  | 3 / 10 (default) | 81 | 810 | 270 | 90 | 30 | 10 |
-  | 2 / 10 | 16 | 160 | 80 | 40 | 20 | 10 |
+  | 3 / 10 (default before 0.4.13) | 81 | 810 | 270 | 90 | 30 | 10 |
+  | 2 / 10 (default) | 16 | 160 | 80 | 40 | 20 | 10 |
   | 2 / 0 (vanilla-like) | 16 | 160 | 0 | 0 | 0 | 0 |
 
-  Tier 1 here is 10 Tier 1 components per Common piece. Fees along the default chain: about 14,600 eddies.
+  Tier 1 here is 10 Tier 1 components per Common piece. Fees along the default chain: about 6,600 eddies (about 14,600 with X = 3).
 - **Netrunner drop**: per netrunner body about 25 % for one stack (6-8 Tier 2 components at low level, 3-6 Tier 3,
   1-5 Tier 4, Tier 5 rarely); see RECIPES.md for the table.
 
@@ -363,7 +363,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.4.12 (unreleased).
+Version 0.4.13 (unreleased).
 
 - **Tested in game** (0.2.1).
 - **Not yet tested** (0.2.2 to 0.3.0): the changes of these versions.

@@ -161,8 +161,8 @@ class Slots(unittest.TestCase):
             # the slider minimum is exactly the vanilla array, never more
             self.assertEqual(R.plan_target(2, vanilla, int(f["ModSettings.min"]), CWEX_MAX[area], hidden), vanilla)
         # decision 1: OS 3, Arms 2, rest vanilla
-        self.assertEqual(s["slotsOS"]["default"], "3")
-        self.assertEqual(s["slotsArms"]["default"], "2")
+        self.assertEqual(s["slotsOS"]["default"], "1")
+        self.assertEqual(s["slotsArms"]["default"], "1")
         for area, vanilla in SLIDERS.items():
             if area not in ("OS", "Arms"):
                 self.assertEqual(int(s["slots" + area]["default"]), vanilla - HIDDEN.get(area, 0), area)
@@ -534,8 +534,8 @@ class Triggers(unittest.TestCase):
 
     def test_overclock_defaults_follow_decision_4(self):
         s = settings_fields()
-        self.assertEqual(s["overclockOnDeniedHack"]["default"], "true")
-        self.assertEqual(s["overclockOnRamLow"]["default"], "true")
+        self.assertEqual(s["overclockOnDeniedHack"]["default"], "false")
+        self.assertEqual(s["overclockOnRamLow"]["default"], "false")
         self.assertEqual(s["overclockRamBelow"]["default"], "20")
         self.assertEqual(s["overclockMinHealth"]["default"], "60")
         self.assertEqual(s["overclockOnCrowd"]["default"], "false")
@@ -3384,7 +3384,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.14 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.2.15 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3459,7 +3459,7 @@ class RipperdocStockTests(unittest.TestCase):
 
 
 class RipperdocBoosterTests(unittest.TestCase):
-    """v0.2.14, issue #91: Stamina Booster, RAM Jolt and Capacity Booster at every ripperdoc (option, default on)."""
+    """v0.2.14, issue #91: Stamina Booster, RAM Jolt and Capacity Booster at every ripperdoc (option, default off since 0.2.15)."""
 
     RECORDS = {"Cyberpsycho.RipperdocStaminaBooster": "Items.StaminaBooster",
                "Cyberpsycho.RipperdocMemoryBooster": "Items.MemoryBooster",
@@ -3467,7 +3467,7 @@ class RipperdocBoosterTests(unittest.TestCase):
 
     def test_setting(self):
         f = settings_fields()["ripperdocBoosters"]
-        self.assertEqual(f["default"], "true")
+        self.assertEqual(f["default"], "false")
         self.assertEqual(f["ModSettings.category"], "Cyberware screen")
         self.assertEqual(f["ModSettings.displayName"], "Ripperdocs sell boosters")
 

@@ -78,26 +78,26 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it these sliders do nothing (the slot repair below works without it). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
-  public let slotsEnabled: Bool = true;
+  @runtimeProperty("ModSettings.description", "Default: off (no slot changes). Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it these sliders do nothing (the slot repair below works without it). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
+  public let slotsEnabled: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Operating system")
-  @runtimeProperty("ModSettings.description", "Vanilla: 1. 3 lets you run a cyberdeck, a Sandevistan and a Berserk at the same time (one of each type).")
+  @runtimeProperty("ModSettings.description", "Vanilla and default: 1. 3 lets you run a cyberdeck, a Sandevistan and a Berserk at the same time (one of each type).")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "4")
   @runtimeProperty("ModSettings.step", "1")
-  public let slotsOS: Int32 = 3;
+  public let slotsOS: Int32 = 1;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Arms")
-  @runtimeProperty("ModSettings.description", "Vanilla: 1. 2 lets you carry a Projectile Launcher and a melee arm (Mantis Blades, Gorilla Arms or Monowire) together.")
+  @runtimeProperty("ModSettings.description", "Vanilla and default: 1. 2 lets you carry a Projectile Launcher and a melee arm (Mantis Blades, Gorilla Arms or Monowire) together.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "4")
   @runtimeProperty("ModSettings.step", "1")
-  public let slotsArms: Int32 = 2;
+  public let slotsArms: Int32 = 1;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
@@ -234,8 +234,8 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Ripperdocs sell boosters")
-  @runtimeProperty("ModSettings.description", "Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks. A ripperdoc you visited before gets them the first time you open its Trade tab. Off: they are no longer listed (takes effect when the tab opens again).")
-  public let ripperdocBoosters: Bool = true;
+  @runtimeProperty("ModSettings.description", "Default: off. On: every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks. A ripperdoc you visited before gets them the first time you open its Trade tab. Off: they are no longer listed (takes effect when the tab opens again).")
+  public let ripperdocBoosters: Bool = false;
 
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -315,8 +315,8 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Hide empty slots")
-  @runtimeProperty("ModSettings.description", "Empty slots are not drawn; with no slot filled the row disappears.")
-  public let quickslotHideEmpty: Bool = false;
+  @runtimeProperty("ModSettings.description", "Default: on. Empty slots are not drawn; with no slot filled the row disappears. Off: all empty slots are shown.")
+  public let quickslotHideEmpty: Bool = true;
 
   // v0.2.4 (owner): own empty-cell icon instead of the grenade outline.
   // v0.2.6 (issue #31): new name (quickslotEmptyCellIcon), default None.
@@ -451,10 +451,10 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
   @runtimeProperty("ModSettings.displayName", "Charges")
-  @runtimeProperty("ModSettings.description", "Shared: vanilla, all healing items use one pool of charges. Per item: MaxDoc, Bounce Back and Blood Pump each have their own charges and recharge time (below); the charge display shows the item in the healing hotkey. In this mode perks and cyberware that change the number of charges or the recharge speed have no effect.")
+  @runtimeProperty("ModSettings.description", "Shared (default, vanilla): all healing items use one pool of charges. Per item: MaxDoc, Bounce Back and Blood Pump each have their own charges and recharge time (below); the charge display shows the item in the healing hotkey. In this mode perks and cyberware that change the number of charges or the recharge speed have no effect.")
   @runtimeProperty("ModSettings.displayValues.Shared", "Shared (vanilla)")
   @runtimeProperty("ModSettings.displayValues.PerItem", "Per item")
-  public let healChargeModel: CPChargeModel = CPChargeModel.PerItem;
+  public let healChargeModel: CPChargeModel = CPChargeModel.Shared;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
@@ -576,14 +576,14 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Automatic Overclock")
   @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Quickhack failed for lack of RAM")
-  @runtimeProperty("ModSettings.description", "When you pick a quickhack that you cannot afford, Overclock starts so you can upload it again (paid with health). Needs the Overclock perk. Never starts during Berserk.")
-  public let overclockOnDeniedHack: Bool = true;
+  @runtimeProperty("ModSettings.description", "Default: off. On: when you pick a quickhack that you cannot afford, Overclock starts so you can upload it again (paid with health). Needs the Overclock perk. Never starts during Berserk.")
+  public let overclockOnDeniedHack: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Overclock")
   @runtimeProperty("ModSettings.displayName", "Low RAM while healthy")
-  @runtimeProperty("ModSettings.description", "In combat: starts Overclock when RAM is at or below the RAM threshold and health is at or above the health threshold. Re-arms when RAM is back above the re-arm value.")
-  public let overclockOnRamLow: Bool = true;
+  @runtimeProperty("ModSettings.description", "Default: off. On: in combat, starts Overclock when RAM is at or below the RAM threshold and health is at or above the health threshold. Re-arms when RAM is back above the re-arm value.")
+  public let overclockOnRamLow: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Automatic Overclock")

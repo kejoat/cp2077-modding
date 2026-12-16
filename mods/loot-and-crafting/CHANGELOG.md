@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.4.13 (unreleased)
+
+Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
+only settings still at their default move. Old -> new:
+
+- Weapon mods > Mods are fixed once installed: on -> **off** (vanilla scope and muzzle removal works; the switch stays
+  as an opt-in "hardcore" rule).
+- Weapon mods > Lower-quality pieces per upgrade: 3 -> **2** (the game's number; a Legendary mod from Common takes 16
+  Common pieces instead of 81).
+
+Scrap yield, sell prices and all other settings are unchanged. The setting descriptions now state the default.
+
 ## 0.4.12 (unreleased)
 
 Issue #66: test helpers live in the Diagnostics mod, not in the gameplay mods. Compile-checked (redscript 0.5.32 and

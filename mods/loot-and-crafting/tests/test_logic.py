@@ -891,7 +891,7 @@ class Progression040(unittest.TestCase):
                      "public let craftFeeBase: Int32 = 100;", "public let upgradeFeeBase: Int32 = 100;",
                      "public let feeMultiplier: Int32 = 250;", "public let vendorNoItemComponents: Bool = true;",
                      "public let vendorModRecipes: Bool = true;", "public let modChainCost: Bool = true;",
-                     "public let modChainPieces: Int32 = 3;", "public let modChainComponents: Int32 = 10;"):
+                     "public let modChainPieces: Int32 = 2;", "public let modChainComponents: Int32 = 10;"):
             self.assertIn(line, settings)
 
     def test_hooks_and_freeze_rules(self):

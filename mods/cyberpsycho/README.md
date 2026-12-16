@@ -18,12 +18,12 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
   (24 + 3 per level). Shards, perks, the Engineer skill and the capacity booster still add on top. Totals may go past
   the engine's own cap of 450 (the mod raises it); the settings warn about that.
 - **Slots per body part** (needs Cyberware-EX): one slider per body part except the face (eyes) and the immune
-  system, which stay vanilla. Defaults: operating system 3, arms 2, all others vanilla. Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until
+  system, which stay vanilla. Off by default (0.2.15); when you turn it on, every count starts at vanilla (operating system 1, arms 1). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until
   you are out of combat. Buying slots at ripperdocs is switched off while the sliders are on.
 - **Slot repair for old saves** (works without Cyberware-EX): removes slots that a slot mod which is no longer
   installed left in the save; the cyberware in them goes to your inventory. See "Old saves" below.
-- **Cyberdeck + Sandevistan + Berserk** at the same time (OS slots 3 or more; one of each type).
-- **Projectile Launcher + melee arm** at the same time (arm slots 2 or more).
+- **Cyberdeck + Sandevistan + Berserk** at the same time (slots on, OS slots 3 or more; one of each type).
+- **Projectile Launcher + melee arm** at the same time (slots on, arm slots 2 or more).
 - **Arm switching** (0.2.2): with two or more melee arms installed (Mantis Blades, Gorilla Arms, Monowire), the arm
   key (4) draws the arm you used last; pressing it again while an arm is out draws the next one; an own key (Num 5)
   does the same from any weapon. A short notice shows the arm's name. The Projectile Launcher stays on the grenade
@@ -42,10 +42,10 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
   - no mutual cancel: a MaxDoc no longer ends a running Bounce Back or Blood Pump regeneration;
   - a running regeneration keeps its strength when you swap the item in the healing hotkey;
   - when two regenerations overlap and one ends, the other continues;
-  - **separate charges and recharge times per item** (MaxDoc, Bounce Back, Blood Pump), each configurable. The
+  - **separate charges and recharge times per item** (option, off by default since 0.2.15: the game's shared charges; MaxDoc, Bounce Back, Blood Pump), each configurable. The
     charge display shows the item in the healing hotkey.
-- **Automatic Overclock**, each trigger a toggle: on by default "quickhack failed for lack of RAM" and "RAM at or
-  below 20 % with health at or above 60 %"; off by default "low RAM with 3 or more enemies" and "auto-cancel below
+- **Automatic Overclock**, each trigger a toggle, all off by default (since 0.2.15; Overclock is paid with health): "quickhack failed for lack of RAM", "RAM at or
+  below 20 % with health at or above 60 %", "low RAM with 3 or more enemies" and "auto-cancel below
   25 % health". Never starts during Berserk; one shared minimum interval.
 - **Automatic Berserk** at low health (off by default), with a re-arm threshold and a minimum interval.
 - Sandevistan is never triggered automatically.
@@ -158,9 +158,9 @@ the game was never made for such values (bars, menus): **untested**.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| Enabled | **on** | Off: the mod does not touch slot counts (and Cyberware-EX's own slot purchase works again) |
-| Operating system | **3** | 1 to 4 |
-| Arms | **2** | 1 to 4 |
+| Enabled | off | Off (default since 0.2.15): the mod does not touch slot counts (and Cyberware-EX's own slot purchase works again) |
+| Operating system | 1 | 1 to 4 (default since 0.2.15; before: 3) |
+| Arms | 1 | 1 to 4 (default since 0.2.15; before: 2) |
 | Frontal cortex | 3 | 3 to **9** (Cyberware-EX alone: 6) |
 | Skeleton | 3 | 3 to **8** (0.2.13; Cyberware-EX alone: 6) |
 | Integumentary, circulatory | 3 | 3 to **7** (Cyberware-EX alone: 6) |
@@ -203,7 +203,7 @@ read, the slots drawn, the setting, the target and the action).
 | Keep optics at ripperdocs | **on** | Installed optics cannot be removed at a ripperdoc, as in the game; Cyberware-EX would allow it (0.2.11). Replacing optics with others still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works |
 | Ripperdocs sell all lower qualities | **on** | A ripperdoc also sells the lower qualities of its cyberware, not only the quality of your level band (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary) (0.2.12). Entries a shop offers only after a quest, and the game's "next quality" offers, stay as in the game; cyberware you own is still left out by the game's rule. The lists get long: SSF's filters and its "Ripperdoc: hide owned cyberware" help. Off: as in the game |
 | Buy back sold unique cyberware | **on** | Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks (0.2.12). Only pieces you sold yourself (at any vendor), kept per save; while you own one of that item it is not offered. Off: only the game's own buyback at the vendor you sold it to |
-| Ripperdocs sell boosters | **on** | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
+| Ripperdocs sell boosters | off | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -239,7 +239,7 @@ installed item with the inventory's faint frame. Off: the game's read-only look 
 | Healing through the healing key | off | Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container, the game's healing cell keeps its item. On: the 0.1.9 way (the item is put into the healing cell for the use). Blood Pump always uses the second way |
 | Optical Camo like Sandevistan | off | Off (as in the game): the camo starts only with a full charge, and ending it early (second press) still locks it (red) until it is full. On (0.2.7): press to turn it on, press again to turn it off; its charge drains while on and refills while off, and it can be turned on whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed are the game's (camo duration, recharge time). The game's own gadget key still needs a full charge |
 | Black Lace with the inhaler animation | **on** | On (0.2.8): Black Lace from a slot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk without "Allow healing items", climbing, swimming, another item in use) it is used at once as before. Off: used at once, as from the backpack |
-| Hide empty slots | off | Empty cells are not drawn; with nothing assigned the row is hidden |
+| Hide empty slots | **on** | Empty cells are not drawn; with nothing assigned the row is hidden |
 | Empty quickslot icon | **Plus** | What an empty slot cell shows, inventory and HUD: Plus (the game's generic empty slot, the default since 0.2.7), Food (the game's outline-style consumable icon), Inhaler (the game's empty healing cell), Grenade (the game's empty grenade cell, the look before 0.2.4). 0.2.7 removed Pill and None (None left the game's own empty image of the cell visible) and renamed the setting, so a stored choice starts over at Plus once (pick it again) |
 | HUD horizontal offset / vertical offset | 0 / 0 | HUD units (screen 3840 x 2160); 0 = right after the game's own quickslots, bottom left |
 | HUD scale | 100 % | 50 to 200 % |
@@ -336,7 +336,7 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 | No mutual cancel | **on** | Using one healing item no longer ends the others' effects |
 | Regeneration survives swaps | **on** | Regeneration keeps the strength it had when used |
 | Overlapping regenerations | **on** | When one regeneration ends, another running one continues |
-| Charges | **Per item** | Shared (vanilla) or Per item |
+| Charges | Shared (vanilla) | Shared (vanilla, default since 0.2.15) or Per item |
 | MaxDoc / Bounce Back / Blood Pump charges | 2 | 1 to 6 each (per item mode) |
 | MaxDoc / Bounce Back / Blood Pump recharge time | 28 s | 5 to 120 s per charge (per item mode) |
 
@@ -357,8 +357,8 @@ neither by the game nor by any other mod of this repository. Not tested in the g
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Quickhack failed for lack of RAM | **on** | Overclock starts; upload the hack again |
-| Low RAM while healthy | **on** | In combat, RAM at or below the RAM threshold and health at or above the health threshold |
+| Quickhack failed for lack of RAM | off | Overclock starts; upload the hack again |
+| Low RAM while healthy | off | In combat, RAM at or below the RAM threshold and health at or above the health threshold |
 | RAM threshold | 20 % | |
 | Health threshold | 60 % | For both low-RAM triggers |
 | Re-arm above RAM | 50 % | |
@@ -487,7 +487,7 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.2.14 (unreleased).
+Version 0.2.15 (unreleased).
 
 - **Tested in game** (0.1.0, 0.1.1): the first version, on old saves.
 - **Tested in game** (0.2.6): quickslots (all item types, icons, places on the HUD and in the inventory), used-up slot look, empty Cyberware cells, empty-slot tooltips.

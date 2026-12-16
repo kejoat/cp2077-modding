@@ -2,10 +2,10 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Settings page (Mods > Netwatch Bypass) through Mod Settings. Every default is
-// vanilla except the ones decided for v0.1.0 (see DESIGN.md, "Decisions"):
-// capacity and carry-capacity shard drops off, Ticking Time Bomb without side
-// effect, Engineer-60 EMP blasts off, Chain Lightning and Vulnerability
-// Analytics spare non-hostiles, Focus does not start on its own.
+// vanilla except (see DESIGN.md, "Decisions"): Ticking Time Bomb without side
+// effect, Chain Lightning and Vulnerability Analytics spare non-hostiles.
+// Since v0.2.7 (issue #95) capacity and carry-capacity shard drops, the
+// Engineer-60 EMP and Focus auto-start are vanilla by default too.
 // Without Mod Settings installed these defaults apply.
 
 module NetwatchBypass
@@ -194,19 +194,19 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Shard drops")
   @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Cyberware capacity shards")
-  @runtimeProperty("ModSettings.description", "No random drops: enemies stop dropping capacity shards; cyberpsycho, cyberjunkie and quest shards stay. No drops: also those. Shards you already learned keep their capacity.")
+  @runtimeProperty("ModSettings.description", "Default: Vanilla. No random drops: enemies stop dropping capacity shards; cyberpsycho, cyberjunkie and quest shards stay. No drops: also those. Shards you already learned keep their capacity.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.NoRandomDrops", "No random drops")
   @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
-  public let shardCapacity: NWBCapacityShards = NWBCapacityShards.NoRandomDrops;
+  public let shardCapacity: NWBCapacityShards = NWBCapacityShards.Vanilla;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Shard drops")
   @runtimeProperty("ModSettings.displayName", "Carry capacity shards")
-  @runtimeProperty("ModSettings.description", "Carry capacity shards from Phantom Liberty airdrops.")
+  @runtimeProperty("ModSettings.description", "Default: Vanilla. No drops: removes the carry capacity shards from Phantom Liberty airdrops.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.NoDrops", "No drops")
-  public let shardCarry: NWBShardDrops = NWBShardDrops.NoDrops;
+  public let shardCarry: NWBShardDrops = NWBShardDrops.Vanilla;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Shard drops")
@@ -246,10 +246,10 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Perks")
   @runtimeProperty("ModSettings.displayName", "Engineer level 60 EMP")
-  @runtimeProperty("ModSettings.description", "The EMP blasts during Edgerunner's Fury. Blasts off: Fury itself stays.")
+  @runtimeProperty("ModSettings.description", "Default: Keep (vanilla). The EMP blasts during Edgerunner's Fury. Blasts off: Fury itself stays.")
   @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
   @runtimeProperty("ModSettings.displayValues.Fix", "Blasts off")
-  public let perkEngineerEmp: NWBPerkOption = NWBPerkOption.Fix;
+  public let perkEngineerEmp: NWBPerkOption = NWBPerkOption.Keep;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Perks")
@@ -318,10 +318,10 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Perks")
   @runtimeProperty("ModSettings.displayName", "Focus auto-start")
-  @runtimeProperty("ModSettings.description", "Off: aiming no longer forces Focus mode. Start it with the Focus hotkey below instead (needs Input Loader).")
+  @runtimeProperty("ModSettings.description", "Default: Keep (vanilla). Off: aiming no longer forces Focus mode. Start it with the Focus hotkey below instead (needs Input Loader).")
   @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
   @runtimeProperty("ModSettings.displayValues.Fix", "Off (hotkey)")
-  public let perkFocusAuto: NWBPerkOption = NWBPerkOption.Fix;
+  public let perkFocusAuto: NWBPerkOption = NWBPerkOption.Keep;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Perks")

@@ -118,7 +118,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.12 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.13 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();

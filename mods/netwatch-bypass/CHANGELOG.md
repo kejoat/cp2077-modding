@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.2.7 (unreleased)
+
+Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
+only settings still at their default move. Old -> new:
+
+- Shard drops > Cyberware capacity shards: No random drops -> **Vanilla**.
+- Shard drops > Carry capacity shards: No drops -> **Vanilla**.
+- Perks > Engineer level 60 EMP: Blasts off -> **Keep**.
+- Perks > Focus auto-start: Off (hotkey) -> **Keep** (Focus no longer depends on Input Loader or a mouse button).
+
+The setting descriptions now state the default.
+
 ## 0.2.6 (unreleased)
 
 Owner report (issue #16): died again with Immortal on (21:12). Compile-checked (redscript 0.5.32 and 1.0.5) and

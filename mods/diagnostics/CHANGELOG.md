@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.1.8 (unreleased)
+
+Issue #95: **default changed for new users**. Ripperdoc stock trace: on -> **off** (debug output is opt-in like every
+other mod's debug log). Users who changed the setting keep their stored value. The description now states the default.
+
 ## 0.1.7 (unreleased)
 
 Issue #85, second look. The 0.1.6 line showed the ripperdoc's stock reaching the screen's per-area cache (100 of 100

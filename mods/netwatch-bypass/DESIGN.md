@@ -289,12 +289,12 @@ In game (by the owner; nothing is tested by Claude):
 2. **Points per level in existing saves: always sync automatically.** When the settings change, the points for the
    current level are recalculated. Already spent points are never removed.
 3. **Shards: one switch per shard type** (capacity, perk/attribute, Relic, skill, carry-capacity). By default, drops are
-   disabled for **capacity** and **carry-capacity** shards; the others default to vanilla.
+   disabled for **capacity** and **carry-capacity** shards; the others default to vanilla. **Changed in 0.2.7 (#95): all shard defaults are vanilla.**
 4. **Cyberware capacity moves to Cyberpsycho (#17)** and may exceed the engine's 450 cap there. Netwatch Bypass keeps
    the capacity **shards** (point 3) and no capacity sliders.
 5. **Perks:** every perk in `PERKS.md` gets its own switch. Defaults:
-   - on by default: Ticking Time Bomb "no side effect"; Engineer-60 EMP blasts off; Chain Lightning "enemies only";
-     Vulnerability Analytics "non-hostiles knocked down but not hurt"; **Focus auto-start off**
+   - on by default: Ticking Time Bomb "no side effect"; Engineer-60 EMP blasts off (vanilla since 0.2.7, #95); Chain Lightning "enemies only";
+     Vulnerability Analytics "non-hostiles knocked down but not hurt"; **Focus auto-start off** (vanilla since 0.2.7, #95)
    - available, default off: the area-attack fixes (Quake mid-air only, Jailbreak/Limiter Removal, Wrecking Ball/
      Savage Sling, Flash and Thunderclap), the auto-action perks (Vanishing Act, Sensory Protocol, Dash snap, Road
      Warrior), Deep Breath and High Noon slow motion

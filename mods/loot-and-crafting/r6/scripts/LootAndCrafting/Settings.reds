@@ -333,8 +333,8 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Mods are fixed once installed")
-  @runtimeProperty("ModSettings.description", "On regular weapons, installed weapon mods, scopes, muzzles and silencers stay where they are: they cannot be removed or swapped out, whoever made them (this also blocks the game's own scope and muzzle removal). Scrap the weapon to learn their recipes. Iconic and quest weapons keep every part removable, because they can often not be crafted again. Overrides Unequip weapon mods below.")
-  public let modRemovalRules: Bool = true;
+  @runtimeProperty("ModSettings.description", "Default: off (vanilla removal). On: on regular weapons, installed weapon mods, scopes, muzzles and silencers stay where they are: they cannot be removed or swapped out, whoever made them (this also blocks the game's own scope and muzzle removal). Scrap the weapon to learn their recipes. Iconic and quest weapons keep every part removable, because they can often not be crafted again. Overrides Unequip weapon mods below.")
+  public let modRemovalRules: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
@@ -345,11 +345,11 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.displayName", "Lower-quality pieces per upgrade")
-  @runtimeProperty("ModSettings.description", "How many pieces of the next lower quality one chain step uses (vanilla mods: 2). With 3, a Legendary mod from Common takes 81 Common pieces in all.")
+  @runtimeProperty("ModSettings.description", "How many pieces of the next lower quality one chain step uses (vanilla mods: 2, default 2). With 2, a Legendary mod from Common takes 16 Common pieces in all; with 3, 81.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "1")
-  public let modChainPieces: Int32 = 3;
+  public let modChainPieces: Int32 = 2;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")

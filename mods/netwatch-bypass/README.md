@@ -101,8 +101,8 @@ and you have already spent the points, only unspent points are removed; the rest
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Cyberware capacity shards | **No random drops** | Vanilla / No random drops (enemies) / No drops (also cyberpsycho, cyberjunkie and quest shards) |
-| Carry capacity shards | **No drops** | Phantom Liberty airdrops |
+| Cyberware capacity shards | Vanilla (before 0.2.7: No random drops) | Vanilla / No random drops (enemies) / No drops (also cyberpsycho, cyberjunkie and quest shards) |
+| Carry capacity shards | Vanilla (before 0.2.7: No drops) | Phantom Liberty airdrops |
 | Perk and attribute point shards | Vanilla | Fixed rewards from minor activities and quests |
 | Relic point shards | Vanilla | |
 | Skill XP shards | Vanilla | Vendor stock is never affected |
@@ -112,7 +112,7 @@ and you have already spent the points, only unspent points are removed; the rest
 | Setting | Default | Options |
 | --- | --- | --- |
 | Ticking Time Bomb | **No side effect** | Keep / No side effect (no self-damage, non-hostiles not hurt) / Disable perk |
-| Engineer level 60 EMP | **Blasts off** | Keep / Blasts off (Fury stays) |
+| Engineer level 60 EMP | Keep (before 0.2.7: Blasts off) | Keep / Blasts off (Fury stays) |
 | Edgerunner health cost | Keep | Keep / No health cost |
 | Quake | Keep | Keep / Mid-air only |
 | Vanishing Act | Keep | Keep / Disable perk |
@@ -121,7 +121,7 @@ and you have already spent the points, only unspent points are removed; the rest
 | Overclock health cost | Keep | Keep / No health cost (a cheat) |
 | Jailbreak / Limiter Removal | Keep | Keep / Spare non-hostiles (charged Projectile Launcher shots) |
 | Wrecking Ball / Savage Sling | Keep | Keep / Spare non-hostiles |
-| Focus auto-start | **Off (hotkey)** | Keep / Off. Off: start Focus with the hotkey |
+| Focus auto-start | Keep (before 0.2.7: Off) | Keep / Off. Off: start Focus with the hotkey |
 | Focus hotkey | Mouse 4 | Any key. Needs Input Loader; works only while aiming |
 | Deep Breath slow motion | Keep | Keep / Off |
 | High Noon slow motion | Keep | Keep / Off |
@@ -215,9 +215,9 @@ the save game, so uninstalling the mod ends them.
 
 ## Test status
 
-Version 0.2.6 (unreleased).
+Version 0.2.7 (unreleased).
 
-- **Not yet tested** (0.2.6): all features. Built and compile-checked against the game's 2.51 scripts and TweakDB.
+- **Not yet tested** (0.2.7): all features. Built and compile-checked against the game's 2.51 scripts and TweakDB.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

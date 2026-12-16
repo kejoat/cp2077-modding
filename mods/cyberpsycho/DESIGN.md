@@ -164,8 +164,8 @@ Defaults are vanilla except where the owner's request implies otherwise (marked 
 | Capacity | `capacityAtLevel1` | int | 0 .. 2000 | 24 |
 | Capacity | `capacityPerLevel` | float | 0 .. 20, step 0.5 | 3 |
 | Capacity | `capacityBonus` | int | 0 .. 2000; description warns that totals above 450 exceed the vanilla engine cap | 0 |
-| Slots | `slotsEnabled` | bool (needs Cyberware-EX) | | true * |
-| Slots | `slotsOS`, `slotsArms` | int | 1 .. 4 | 3 *, 2 * |
+| Slots | `slotsEnabled` | bool (needs Cyberware-EX) | | false (was true * until 0.2.14, #95) |
+| Slots | `slotsOS`, `slotsArms` | int | 1 .. 4 | 1, 1 (were 3 *, 2 * until 0.2.14, #95: now vanilla; turning slots on starts from vanilla counts) |
 | Slots | `slotsFrontal`, `slotsCardio`, `slotsNervous`, `slotsIntegumentary`, `slotsSkeleton` | int | 3 .. 6 | 3 |
 | Slots | `slotsImmune` / `slotsEyes` | int | 2 .. 6 / 1 .. 4 (v0.1.2: drawn slots, mask slot not counted); both removed: immune never had one, eyes since v0.1.3 | 2 / 1 |
 | Slots | `slotsHands` / `slotsLegs` | int | 2 .. 4 / 1 .. 4 | 2 / 1 |

@@ -4,7 +4,7 @@
 
 A developer and testing helper (not a gameplay mod): a debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
-the game through **Mod Settings** (Mods > Diagnostics). The input trace is off by default; with it off it registers nothing. A read-only ripperdoc stock trace (on by default) writes one line per ripperdoc list. Test helpers (cheats, give-item helpers) live in this mod, not
+the game through **Mod Settings** (Mods > Diagnostics). The input trace is off by default; with it off it registers nothing. A read-only ripperdoc stock trace (off by default since 0.1.8) writes one line per ripperdoc list. Test helpers (cheats, give-item helpers) live in this mod, not
 in the gameplay mods.
 
 ## What the trace records
@@ -85,7 +85,7 @@ action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate
 
 ## Ripperdoc stock trace
 
-Mods > Diagnostics > Vendor trace > **Ripperdoc stock trace** (on by default; it only reads). Each time a ripperdoc's
+Mods > Diagnostics > Vendor trace > **Ripperdoc stock trace** (off by default since 0.1.8; turn it on for a bug report; it only reads). Each time a ripperdoc's
 Cyberware screen builds its list of cyberware for sale (on opening, and after a buy or sale), one line goes to the log:
 
 ```
@@ -115,7 +115,7 @@ saves; its only setting is in Mod Settings' own file.
 
 ## Test status
 
-Version 0.1.7 (unreleased).
+Version 0.1.8 (unreleased).
 
 - **Not yet tested** (0.1.7): trace, cheats and the ripperdoc stock trace. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
 

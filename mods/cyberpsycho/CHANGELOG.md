@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.2.15 (unreleased)
+
+Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
+only settings still at their default move. Old -> new:
+
+- Cyberware slots > Enabled: on -> **off** (no slot changes unless you opt in).
+- Operating system slots: 3 -> **1**, Arms slots: 2 -> **1** (vanilla; turning Enabled on starts from vanilla counts).
+- Healing items > Charges: Per item -> **Shared (vanilla)**.
+- Automatic Overclock > "Quickhack failed for lack of RAM" and "Low RAM while healthy": on -> **off**.
+- Quickslots > Hide empty slots: off -> **on**.
+- Cyberware screen > Ripperdocs sell boosters: on -> **off**.
+
+The setting descriptions now state the default.
+
 ## 0.2.14 (unreleased)
 
 Issue #91. Compile-checked (redscript 0.5.32 with the full installed mod set, with and without Cyberware-EX: 0
