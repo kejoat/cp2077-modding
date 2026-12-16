@@ -24,6 +24,7 @@ enum CPHandOp {
   RegenOn = 3,
   RegenOff = 4,
   ArmSwitched = 5,
+  SoldUnique = 6,
 }
 
 public class CPHandoffCallback extends DelayCallback {
@@ -85,6 +86,17 @@ public func CPHandArm(game: GameInstance, player: ref<GameObject>, item: ItemID)
   CPPost(hand);
 }
 
+// v0.2.12 (issue #89): V sold unique cyberware (Vendor.SellItemsToVendor
+// hook, market system request); the record is written from the callback.
+public func CPHandSold(game: GameInstance, player: ref<GameObject>, item: ItemID) {
+  if !IsDefined(player) {
+    return;
+  }
+  let hand: ref<CPHandoffCallback> = CPHandoff(game, CPHandOp.SoldUnique, player.GetEntityID());
+  hand.item = item;
+  CPPost(hand);
+}
+
 // Callback side (delay system update): system and player are looked up again.
 public func CPRunHandoff(hand: ref<CPHandoffCallback>) {
   if !IsDefined(hand) {
@@ -115,6 +127,9 @@ public func CPRunHandoff(hand: ref<CPHandoffCallback>) {
       break;
     case CPHandOp.ArmSwitched:
       sys.GetArms().OnSwitched(player, sys.GetSettings(), hand.item);
+      break;
+    case CPHandOp.SoldUnique:
+      CPRecordSold(hand.game, sys.GetSettings(), hand.item);
       break;
     default:
       break;

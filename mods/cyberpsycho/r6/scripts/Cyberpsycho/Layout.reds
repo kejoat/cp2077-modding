@@ -48,6 +48,18 @@
 // the legs at y 1460 to 1800) and may end at 3780, up to 40 units into the x
 // range of those marks (x 3740+) [verify in game]. The nervous system goes up
 // to 7 (CPSlots.RaisedMax); 7 fit the deep row 3 (x 157 to 1717).
+//
+// v0.2.13 (issue #90, owner): skeleton up to 8, hands up to 5. Their right
+// rows (the skeleton's continuation in the spare hand row, the hands row)
+// would need about 200 more than the armor meter leaves (row 2 holds 3,
+// row 1 holds 4). The meter cannot move further out (its max label already
+// ends near the screen edge at 16:9), so the right rows 0-3 may now run
+// under the meter's value-label column, up to 30 left of its bars
+// (UnderLimitRight); the meters are drawn above the slots (Screen.reds), so
+// the value badge stays readable where it crosses such a cell. This room is
+// tried in extra passes after the clear ones and wins only with a strictly
+// better score, so every layout that fits without it stays exactly as it
+// was (unit-tested over the old maxima).
 
 module Cyberpsycho
 
@@ -116,6 +128,30 @@ public abstract class CPLayoutLogic {
 
   public static func MeterLimitRight(cwex: Bool) -> Int32 {
     return cwex ? 3300 : 3182;
+  }
+
+  // v0.2.13 (issue #90): how far the right rows 0-3 may reach under the
+  // armor meter's value-label column (Screen.reds draws the meters above the
+  // slots). The meter's origin is 3840 minus its right margin (Cyberware-EX
+  // 370, vanilla 490, each minus MeterShift); its bars and frame start 40
+  // left of it, its value labels 250 left of it (ripperdoc.inkwidget,
+  // armor_bar).
+  public static func UnderLimitRight(cwex: Bool) -> Int32 {
+    return cwex ? 3500 : 3380;
+  }
+
+  // Cells of the right rows 0-3 that reach past the clear limit (logged).
+  public static func UnderCells(segs: array<ref<CPLayoutSeg>>, rightLimit: Int32) -> Int32 {
+    let n: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(segs) {
+      let s: ref<CPLayoutSeg> = segs[i];
+      if s.side == 1 && s.row >= 0 && s.row <= 3 {
+        n += Max(0, s.count - CPLayoutLogic.Cap(rightLimit - s.edge));
+      }
+      i += 1;
+    }
+    return n;
   }
 
   // v0.1.9: the compact layout also lifts both meters by this much
@@ -391,8 +427,9 @@ public abstract class CPLayoutLogic {
   }
 
   // counts: drawn slots per body part (ids above); leftLimit / rightLimit:
-  // MeterLimitLeft / MeterLimitRight.
-  public static func Compute(counts: array<Int32>, leftLimit: Int32, rightLimit: Int32) -> array<ref<CPLayoutSeg>> {
+  // MeterLimitLeft / MeterLimitRight; underRight: UnderLimitRight (v0.2.13;
+  // pass rightLimit for no room under the armor meter).
+  public static func Compute(counts: array<Int32>, leftLimit: Int32, rightLimit: Int32, underRight: Int32) -> array<ref<CPLayoutSeg>> {
     let segs: array<ref<CPLayoutSeg>>;
     if ArraySize(counts) < 10 {
       return segs;
@@ -452,52 +489,60 @@ public abstract class CPLayoutLogic {
     let topR: array<Int32>;
     let capL: array<Int32>;
     let capR: array<Int32>;
-    let deepTry: Int32 = 0;
-    while deepTry < 2 {
-      let deep: Bool = deepTry == 1;
-      ArrayClear(topL);
-      ArrayClear(topR);
-      ArrayClear(capL);
-      ArrayClear(capR);
-      r = 0;
-      while r < 6 {
-        ArrayPush(topL, CPLayoutLogic.RowTop(r));
-        ArrayPush(topR, CPLayoutLogic.RowTop(r));
-        r += 1;
-      }
-      if deep {
-        topL[3] = CPLayoutLogic.DeepTop3();
-        topL[4] = CPLayoutLogic.DeepTop4();
-        // v0.2.7 (issue #39): the right rows at the same heights.
-        topR[3] = CPLayoutLogic.DeepTop3();
-        topR[4] = CPLayoutLogic.DeepTop4();
-      }
-      // A left row whose frames start below the meter may reach the margin.
-      r = 0;
-      while r < 5 {
-        let farL: Int32 = topL[r] + 60 >= CPLayoutLogic.MeterBottom() ? 100 : leftLimit;
-        let farR: Int32 = r == 4 ? farR4 : rightLimit;
-        ArrayPush(capL, CPLayoutLogic.Cap(innerL[r] - farL));
-        ArrayPush(capR, CPLayoutLogic.Cap(farR - innerR[r]));
-        r += 1;
-      }
-      ArrayPush(capL, CPLayoutLogic.Cap(edge5L - 100));
-      ArrayPush(capR, CPLayoutLogic.Cap(3550 - edge5R));
-      let i: Int32 = 0;
-      while i < 4 {
-        let j: Int32 = 0;
-        while j < 4 {
-          let cand: ref<CPLayoutTry> = CPLayoutLogic.TryCombo(counts, order[i], order[j], capL, capR, innerL, innerR, topL, topR);
-          let score: Int32 = CPLayoutLogic.Score(cand.cost, order[i], order[j], deep);
-          if !IsDefined(best) || score < bestScore {
-            best = cand;
-            bestScore = score;
-          }
-          j += 1;
+    // v0.2.13 (issue #90): passes 0-1 clear of the armor meter (normal,
+    // deep), passes 2-3 the same with the right rows 0-3 reaching under its
+    // value-label column. Those run only when that adds room and, coming
+    // last, win only with a strictly better score.
+    let step: Int32 = 0;
+    while step < 4 {
+      let deep: Bool = step == 1 || step == 3;
+      let under: Bool = step >= 2;
+      let farR03: Int32 = under ? underRight : rightLimit;
+      if !under || underRight > rightLimit {
+        ArrayClear(topL);
+        ArrayClear(topR);
+        ArrayClear(capL);
+        ArrayClear(capR);
+        r = 0;
+        while r < 6 {
+          ArrayPush(topL, CPLayoutLogic.RowTop(r));
+          ArrayPush(topR, CPLayoutLogic.RowTop(r));
+          r += 1;
         }
-        i += 1;
+        if deep {
+          topL[3] = CPLayoutLogic.DeepTop3();
+          topL[4] = CPLayoutLogic.DeepTop4();
+          // v0.2.7 (issue #39): the right rows at the same heights.
+          topR[3] = CPLayoutLogic.DeepTop3();
+          topR[4] = CPLayoutLogic.DeepTop4();
+        }
+        // A left row whose frames start below the meter may reach the margin.
+        r = 0;
+        while r < 5 {
+          let farL: Int32 = topL[r] + 60 >= CPLayoutLogic.MeterBottom() ? 100 : leftLimit;
+          let farR: Int32 = r == 4 ? farR4 : farR03;
+          ArrayPush(capL, CPLayoutLogic.Cap(innerL[r] - farL));
+          ArrayPush(capR, CPLayoutLogic.Cap(farR - innerR[r]));
+          r += 1;
+        }
+        ArrayPush(capL, CPLayoutLogic.Cap(edge5L - 100));
+        ArrayPush(capR, CPLayoutLogic.Cap(3550 - edge5R));
+        let i: Int32 = 0;
+        while i < 4 {
+          let j: Int32 = 0;
+          while j < 4 {
+            let cand: ref<CPLayoutTry> = CPLayoutLogic.TryCombo(counts, order[i], order[j], capL, capR, innerL, innerR, topL, topR);
+            let score: Int32 = CPLayoutLogic.Score(cand.cost, order[i], order[j], deep);
+            if !IsDefined(best) || score < bestScore {
+              best = cand;
+              bestScore = score;
+            }
+            j += 1;
+          }
+          i += 1;
+        }
       }
-      deepTry += 1;
+      step += 1;
     }
     let k: Int32 = 0;
     while k < ArraySize(best.segs) {

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# v0.2.14 (issue #91): stock entries for three booster consumables at
+# ripperdocs: Stamina Booster (Items.StaminaBooster), RAM Jolt
+# (Items.MemoryBooster) and Capacity Booster (Items.CarryCapacityBooster),
+# 3 of each per restock (medic stores stock 2). New records only; the script
+# CPRipperdocBoosterTweak (RipperdocBoosters.reds) appends them to the
+# itemStock of every ripperdoc vendor record at start. Prices are the items'
+# own (Price.LongLastingConsumable), as at any vendor. With the Mod Settings
+# option off they are hidden from the Trade tab.
+Cyberpsycho.RipperdocStaminaBooster:
+  $type: VendorItem
+  item: Items.StaminaBooster
+  quantity:
+    - $type: ConstantStatModifier
+      statType: BaseStats.Quantity
+      modifierType: Additive
+      value: 3
+
+Cyberpsycho.RipperdocMemoryBooster:
+  $type: VendorItem
+  item: Items.MemoryBooster
+  quantity:
+    - $type: ConstantStatModifier
+      statType: BaseStats.Quantity
+      modifierType: Additive
+      value: 3
+
+Cyberpsycho.RipperdocCarryCapacityBooster:
+  $type: VendorItem
+  item: Items.CarryCapacityBooster
+  quantity:
+    - $type: ConstantStatModifier
+      statType: BaseStats.Quantity
+      modifierType: Additive
+      value: 3

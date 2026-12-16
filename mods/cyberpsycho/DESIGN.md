@@ -1898,3 +1898,159 @@ state (input listener, tick).
   allowed): used at once. Option off: at once.
 - Quickslot chooser with food, drinks, healing items, boosters: buttons All, Consumables (pill), Food (burger),
   Grenades, Cyberware; Food lists food and drinks only, Consumables no food or drinks; tooltip "Food and drinks".
+
+## Implementation notes (v0.2.12): ripperdoc stock (issue #89)
+
+Owner request: ripperdocs sell every lower quality, and sold quest cyberware can be bought back. The display rules of
+the same issue (hide what V owns at the same or a higher quality, keep upgrades visible) are in SSF 0.4.19
+(`Ripperdoc.reds`), since they only filter a list; this mod changes what the vendor offers. Both have their own
+switches and work without each other.
+
+### Lower qualities (`RipperdocStock.reds`)
+
+- Read from the 2.51 scripts and `vendors\ripperdocs.tweak`: every shop derives from
+  `AdvancedCollectiveRipperDocGeneral` / `Victor` (EP1: `Dogtown`), which stock each product in every quality, each
+  entry with one generation prereq `LootPrereqs.<Quality>CWLevelAvailabilityAtVendor` (player `Level`: Common < 10,
+  Uncommon 10-19, Rare 20-29, Epic 30-39, Legendary 40-60). `Vendor.CreateStacksFromVendorItem` ignores the prereqs,
+  so `m_stock` holds them all and `FillVendorInventory` puts them all on the NPC. `PlayerCanBuy` drops the other bands.
+- Wrap of `Vendor.GetCyberwareForSale(checkPlayerCanBuy)` (ripperdocs only, `checkPlayerCanBuy` true, i.e. the
+  ripperdoc screen): after vanilla, every stock entry tagged `Cyberware` that vanilla's owned rule keeps (record not
+  owned, or `UsesVariants`) and whose generation prereqs are all level bands below the player's is added, after the
+  vendor's filter tags (`VendorFilterTags` on the NPC's item) and with `isAvailable` from the availability prereq,
+  as `PlayerCanBuy` would. Any other prereq (quest facts like `Prereqs.WakakoReward`, the `NextTier*` queries) keeps
+  the entry out.
+- Not changed: the stock itself, the "new" marks (`m_newItems` holds every stock record, so lower-quality tiles can
+  show the game's "new" dot until hovered), the minigrid counters (`DoesEquipAreaContainNewItems` uses `PlayerCanBuy`).
+
+### Buy back sold unique cyberware
+
+- "Unique" = cyberware that is iconic (`IsItemIconic` stat) or has no entry with the same display name and body part
+  in the three base ripperdoc stocks. Every quality of a product shares its display name; variants (elements,
+  iconic copies, sensor vs. piercing optics) have their own.
+- `Vendor.SellItemsToVendor` (every vendor; runs in the market system's request handling) is wrapped: before the
+  sale it picks the unique cyberware stacks, after it those V no longer has go to a `CPHandoffCallback`
+  (`CPHandOp.SoldUnique`), which adds the ItemID to `CPSoldCyberware` (a `ScriptableSystem` with a `persistent`
+  `array<ItemID>`, one per record, newest last, at most 200). Recorded whatever the setting.
+- At a ripperdoc each recorded item whose record V does not own and that is not already listed is given to the NPC
+  (`GiveItem` with the recorded ItemID, so the same seed and stats) and listed with quantity 1. `m_stock` is not
+  touched: the game's buy (`BuyItemsFromVendor` -> `PerformItemTransfer`) only needs the item on the NPC
+  (`RemoveItemsFromStock` then finds nothing, which it ignores), and `FillVendorInventory` (which removes and re-gives
+  the NPC's items) runs inside `GetCyberwareForSale` before the wrap adds them again.
+- The record is kept after a buy-back: while owned it is not offered; sold or lost again, it is offered again.
+- **Unverified:** that a `persistent` field of a mod's scriptable system is saved and loaded by the game (redscript
+  documents it; not yet seen here).
+
+### Threads (v0.2.12)
+
+`GetCyberwareForSale` is called from the ripperdoc screen (UI, game thread) and changes only its own result and the
+NPC's inventory (as vanilla does there). The sale hook only reads and hands over; the record is written only from the
+handoff callback (`test_thread_audit.RipperdocStockThreadTests`).
+
+### In-game test checklist (v0.2.12)
+
+- High-level character at a ripperdoc: each body part also lists Common to Epic pieces (with SSF's "hide owned" on,
+  minus what you own at that quality or better). The debug log has `ripperdoc stock: N for sale in the game, + M lower
+  qualities, + K sold unique pieces`. Setting off, screen reopened: only the level band again.
+- Buy a lower-quality piece: the purchase and install work as for any stock item.
+- Sell an iconic or quest cyberware (any vendor; debug log: `sold unique cyberware recorded for buy-back`). Go to
+  another ripperdoc: it is offered. Buy it back: the same piece (stats) arrives. Sell again, wait for a restock (or
+  another day): still offered. Save, load: still offered.
+- Sell a standard piece (e.g. a Legendary that ripperdocs stock): not recorded.
+
+
+## Implementation notes (v0.2.13): skeleton 8, hands 5, meters above the slots (issue #90)
+
+### Slots
+
+`CPSlots.RaisedMax` returns 8 for the skeleton and 5 for the hands; `CyberwareEx.Customization.reds` hands these to
+Cyberware-EX as its maxima, and the sliders go up to 8 and 5. Cyberware-EX creates `EquipmentArea.<Area>_Slot_<i>` on
+demand (skeleton slots with a per-index License to Chrome power-up package); its extra attachment slots are per
+cyberware type (hands: 6 distinct types), so nothing else is needed. Without Cyberware-EX the sliders do nothing, as
+before.
+
+### Layout (`Layout.reds`, mirrored in `tests/cp_ref.py`)
+
+The right rows 1 (hands) and 2 (the spare hand row that takes the skeleton's continuation) hold 4 and 3 cells before
+the armor meter. Geometry of the meter (`ripperdoc.inkwidget`, `armor_bar`, origin X0 = 3840 minus its right margin:
+Cyberware-EX 370, vanilla 490, minus `MeterShift`): value labels X0-250..X0-130 (they ride the fill line), frame and
+bars from X0-40, max label X0+170..X0+290 (already near the screen edge at 16:9, so the meter cannot move further
+out), hover area X0-200..X0+200 (interactive). With Cyberware-EX X0 = 3570.
+
+`UnderLimitRight` (3500 with Cyberware-EX, 3380 without) lets the right rows 0-3 run under the value-label column, up
+to 30 left of the bars. `Compute` runs two extra passes (normal, deep) with that limit after the two clear ones; a
+pass only replaces the best layout with a strictly lower score, so every layout that fits without the extra room is
+unchanged (test over the 0.2.12 maxima). The owner's maxima (frontal 9, skeleton 8, nervous 7, integumentary 7, OS 4,
+hands 5, arms 4, circulatory 7, legs 4) give skeleton 4 left + 4 right in the hand row (x 2546..3422) and hands 5 in
+row 1 (x 2393..3497). A penalty per cell under the meter was tried: it made the skeleton 8 with 2-3 hand slots move
+the frontal cortex's second row to the right side instead, which looks less consistent. The screen log line now ends
+the counts part with `under the armor meter N`.
+
+Ultrawide: the layout is in the 3840 x 2160 canvas units; a wider screen scales by height, and the meters are anchored
+to the screen edges (TopLeft / TopRight), so they can only gain distance from the slots there [not seen in game].
+
+### Meters above the slots (`Screen.reds`)
+
+Vanilla draws `capacity_bar` and `armor_bar` as children of the screen root after `wrapper` (above every slot).
+Cyberware-EX reparents each into `wrapper` at `paperDollWrapper + 1` in its `OnIntroAnimationFinished_METER` wrap, so
+every body part anchor after it draws over the meter. With the compact layout on, `CPMeters.OnTop` moves the meter
+inside `wrapper` to right before `Inventory` (the item list): above the doll and all anchors, below the item list,
+`attributeRootDefault`, the selectors, `perkAnchor` and `upgradeComponentsAnchor`. Child indices 0-18 are then
+vanilla again (the inkanim path `[0,14]` of `ripper_choice_intro` hits `OcularNew` again; Cyberware-EX alone shifted
+it to the integumentary anchor). Cyberware-EX's wrap runs after ours (folder order), so the move is queued as a
+`CPMeterOnTopEvent` from our wrap of `OnIntroAnimationFinished_METER` and repeated in `OnMeterIntroFinished_LEFT` /
+`_RIGHT`; it is idempotent. Without Cyberware-EX the meters stay root children (already on top).
+
+The hover areas (`m_hoverArea`, interactive, meter tooltip) would take the mouse from cells under them once the meter
+is on top: `CPMeters.TrimHover` cuts the armor one to start at X0-40 (width 400 -> 240) and the capacity one 20 shorter
+at the bottom (it ended 20 below `MeterBottom`, where the deep left row 3 starts). The capacity meter's interactive
+`overchargeBox` (X0-77, 280 wide, at the overcharge threshold) is left alone [could touch the leftmost deep row 3 cell
+only when the threshold sits at the bottom].
+
+### In-game test checklist (v0.2.13)
+
+- Cyberware-EX installed, sliders skeleton 8 and hands 5 (Mod Settings), close the menu, wait: the debug log's slot
+  pass grows both areas. Inventory Cyberware tab and a ripperdoc: skeleton 4 left + 4 right in the hand row, hands 5
+  in their row; the screen log line says `under the armor meter 2`.
+- The last hands cell and the last skeleton cell: hover, equip and unequip work (inventory and ripperdoc); the armor
+  meter's value badge draws over the cell where it crosses it; the meter tooltip still shows over the bars.
+- Skeleton slot 8 with License to Chrome level 3: the item gets its boost (Cyberware-EX's per-index power-up).
+- Both meters draw above every slot row, also with the item list open and closed again; the item list, selectors and
+  the ripperdoc's upgrade panel still draw above the meters. The doll's zoom when opening a body part still works, and
+  the face slot reacts as before when the choice panel opens.
+- 16:9 and ultrawide: nothing of the meters is covered; the armor meter's max label is not cut at the right edge.
+- Compact layout off: the meters stay where Cyberware-EX puts them (below the slots), as before.
+
+## Implementation notes (v0.2.14): boosters at ripperdocs (issue #91)
+
+Records (2.51, `items/consumables/longlasting.tweak`, names from the en-us onscreens): `Items.StaminaBooster` (Stamina
+Booster), `Items.MemoryBooster` (RAM Jolt), `Items.CarryCapacityBooster` (Capacity Booster); item type
+`Con_LongLasting`, price `Price.LongLastingConsumable`. Medic stores stock them with quantity 2.
+
+- **Stock entries, not a script list:** `r6/tweaks/Cyberpsycho/boosters.yaml` adds three `VendorItem` records
+  (`Cyberpsycho.Ripperdoc<Item>`, quantity 3). `CPRipperdocBoosterTweak` (a TweakXL `ScriptableTweak`, compiled only
+  with TweakXL) appends them to `itemStock` of every `Vendor_Record` whose `VendorType` is `RipperDoc`, so Dogtown and
+  added ripperdocs are covered without a list. From then on the game handles them: `InitializeStock` builds the stacks,
+  `RegenerateStock` refills them on restock (its stock limit is 1000, so nothing is left out), prices and the purchase
+  are vanilla. A static TweakXL append per vendor record was the alternative; the scriptable tweak needs no vendor list
+  and is idempotent.
+- **Saves with ripperdocs visited before:** `Vendor.m_stock` is persistent and only rebuilt on restock. The
+  `GetItemsForSale` wrap (the Trade tab's list) seeds the stacks once per vendor and save with vanilla's
+  `CreateStacksFromVendorItem` and clears `m_inventoryInit`, so vanilla's `FillVendorInventory` (called right after
+  inside `GetItemsForSale`) gives the vendor NPC the items. The per-save list `CPBoosterSeed.m_vendors` (vendor record
+  ids, bounded 500) keeps a bought-out stack from coming back before the restock; a vendor whose stock already holds
+  an entry is only remembered.
+- **Option off:** the wrap drops stacks whose `vendorItemID` is one of the three from the Trade tab's list. No
+  restart; the stock keeps them, so turning it on shows them again.
+- **Loot and Crafting:** its vendor filter (`LACVendorItemClass`) drops only `Con_Inhaler` / `Con_Injector` for "No
+  health items for sale"; boosters are `Con_LongLasting` (unit test reads its source).
+- Threads: `GetItemsForSale` runs from the vendor UI (game thread), like `GetCyberwareForSale` (#89).
+
+### In-game test checklist (v0.2.14)
+
+- A ripperdoc visited before: open its Trade tab. Stamina Booster, RAM Jolt and Capacity Booster are listed (3 each)
+  at their normal price; the debug log has `ripperdoc boosters: 3 entries added to the stock`. Buy one: it arrives;
+  close and reopen: 2 left (not refilled).
+- With Loot and Crafting's "No health items for sale" on: MaxDoc / Bounce Back still gone, the boosters listed.
+- Option off, reopen the Trade tab: the boosters are gone; on again: back (same counts).
+- A ripperdoc never visited (or after a restock, about 3 in-game days): the boosters are part of its normal stock.
+- Dogtown ripperdocs too.

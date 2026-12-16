@@ -2,6 +2,59 @@
 
 # Changelog
 
+## 0.2.14 (unreleased)
+
+Issue #91. Compile-checked (redscript 0.5.32 with the full installed mod set, with and without Cyberware-EX: 0
+errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (247 tests); **not yet seen in the
+game**.
+
+- **Fix: "Ripperdocs sell all lower qualities" left out most optics and listed some pieces twice** (issue #89, owner
+  test of 0.2.12). Most optics (and many other entries) need "after the first visit at Victor's" besides their level
+  band; 0.2.12 refused every entry with a second condition. Now an entry is added when its level bands are all below
+  yours and its other conditions are met. The shops list many products twice (with and without that condition); each
+  record is now added once. An entry whose item is missing on the vendor gets it. The debug line also counts the
+  entries per body part.
+- **New setting Cyberware screen > Ripperdocs sell boosters** (on by default): every ripperdoc's Trade tab also sells
+  Stamina Booster, RAM Jolt and Capacity Booster, 3 of each at the game's prices, refilled when the shop restocks.
+  A ripperdoc visited before gets them the first time its Trade tab opens (once per save, so a bought-out stack waits
+  for the restock). Off: they are no longer listed, without a restart. Loot and Crafting's "No health items for sale"
+  leaves them alone (it removes only MaxDoc and Bounce Back).
+
+## 0.2.13 (unreleased)
+
+Issue #90. Compile-checked (redscript 0.5.32 with the full installed mod set, with and without Cyberware-EX: 0
+errors; 1.0.5: only the known errors in other frameworks and mods) and unit-tested (241 tests); **not yet seen in the
+game**.
+
+- **Skeleton up to 8 slots, hands up to 5** (Cyberware slots settings; Cyberware-EX alone allows 6 and 4). The mod
+  raises Cyberware-EX's maxima through its customization module, as for the other raised body parts; Cyberware-EX
+  creates the extra slot records (a skeleton slot with its own License to Chrome boost) by itself. Without
+  Cyberware-EX nothing changes.
+- **Compact layout:** a skeleton of 8 is 4 slots left of the body plus 4 right of it in the hand row; 5 hand slots
+  stay in one row. Their last slot reaches under the armor meter's value label (the meter's bars cannot move further
+  out at 16:9). This extra room is only used when it gives a better layout; every layout that fit before stays
+  exactly the same.
+- **Meters above the slots:** Cyberware-EX moves the capacity and armor meters below the slot rows, so long rows
+  covered their numbers and bars. With the compact layout on, both meters are drawn above every slot row again (and
+  still below the item list and its panels). Their invisible hover areas are trimmed to the bars, so the slots under
+  the value labels can still be clicked.
+
+## 0.2.12 (unreleased)
+
+Issue #89. Compile-checked (redscript 0.5.32 with the full installed mod set: 0 errors; 1.0.5: only the known errors
+in other frameworks and mods) and unit-tested (238 tests); **not yet seen in the game**.
+
+- **New setting Cyberware screen > Ripperdocs sell all lower qualities** (on by default): a ripperdoc's stock holds
+  every quality of its cyberware, but the game offers only the entries of your level band (from level 40 only
+  Legendary). The mod also lists the entries whose only condition is a lower level band. Entries behind a quest and
+  the game's "next quality" offers stay as in the game, as do its other rules (owned items left out, the shop's
+  hidden tags).
+- **New setting Cyberware screen > Buy back sold unique cyberware** (on by default): unique cyberware you sell
+  (iconic pieces, and pieces no standard ripperdoc stocks, such as quest rewards) is remembered per save. Every
+  ripperdoc then offers it for the normal price while you do not own one of it, also after a restock. The shops' own
+  stock is not changed.
+- Use SSF 0.4.19's "Ripperdoc: hide owned cyberware" with it, so the longer lists leave out what you already have.
+
 ## 0.2.11 (unreleased)
 
 Issue #86. Compile-checked (redscript 0.5.32 with and without Cyberware-EX; 1.0.5) and unit-tested; **not yet seen in

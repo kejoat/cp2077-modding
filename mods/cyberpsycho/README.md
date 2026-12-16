@@ -67,7 +67,7 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line, with or without Phantom Liberty |
 | RED4ext | 1.31.1 (on 2.51: a build with the 2.51 fix) | Needed by TweakXL, Mod Settings and Input Loader |
 | redscript | 0.5.32 or 1.0.5 | Script compiler; the scripts compile with both |
-| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap, adds two icon records and gives Black Lace the inhaler model and timings (`r6/tweaks`) |
+| TweakXL | 1.12.2 (2.51: 1.13.0) | **Required.** Raises the capacity cap, adds two icon records, gives Black Lace the inhaler model and timings and adds the ripperdocs' booster stock (`r6/tweaks`, 0.2.14) |
 | Mod Settings | 0.2.38 (2.51: a build with the key-binding fix) | Settings page and key fields. Without it the defaults apply. Needs ArchiveXL |
 | Input Loader | 0.2.6 | **Optional.** Only for the mod's own keys (quickslots and the optional backpack shortcut, Overclock / Berserk keys, next-arm key) |
 | Cyberware-EX | 1.7.2 | **Optional (soft dependency).** Needed for the slot sliders and therefore for deck + Sandevistan + Berserk, launcher + melee arm and several melee arms. Needs Codeware and TweakXL |
@@ -126,6 +126,9 @@ What else happens to a save:
 - Capacity, the healing changes, quickslots and the triggers end with the mod (nothing of them is stored in the save,
   except the per-item charge counters and the quickslot assignments, which are quest facts `cyberpsycho_heal_*` and
   `cyberpsycho_qs*` that then do nothing).
+- The list of sold unique cyberware (0.2.12, "Buy back sold unique cyberware") is a field of the mod's own scriptable
+  system in the save (`Cyberpsycho.CPSoldCyberware`); without the mod the game skips it. Nothing is added to the
+  shops' own stock.
 - Items the quickslots lend to the grenade hotkey (and a Blood Pump to the healing hotkey) are back there a moment
   after use; the heal values a MaxDoc or Bounce Back lends are back a second after the heal. A Projectile Launcher
   that a slot put on the grenade key stays there (as if you had chosen it). The extra Quick Access cells are not
@@ -159,9 +162,10 @@ the game was never made for such values (bars, menus): **untested**.
 | Operating system | **3** | 1 to 4 |
 | Arms | **2** | 1 to 4 |
 | Frontal cortex | 3 | 3 to **9** (Cyberware-EX alone: 6) |
-| Skeleton, integumentary, circulatory | 3 | 3 to **7** (Cyberware-EX alone: 6) |
+| Skeleton | 3 | 3 to **8** (0.2.13; Cyberware-EX alone: 6) |
+| Integumentary, circulatory | 3 | 3 to **7** (Cyberware-EX alone: 6) |
 | Nervous system | 3 | 3 to **7** (0.2.7; Cyberware-EX alone: 6) |
-| Hands | 2 | 2 to 4 |
+| Hands | 2 | 2 to **5** (0.2.13; Cyberware-EX alone: 4) |
 | Legs | 1 | 1 to 4 |
 
 The immune system has no extra slots in Cyberware-EX and has no slider. The face (eyes) has no slider either
@@ -172,6 +176,10 @@ screen. With Cyberware-EX in override mode, the
 perk-gated vanilla slots (third skeleton slot, second hand slot) are always open.
 
 The sliders count the slots the Cyberware screen draws.
+
+With the compact layout, a skeleton of 8 shows as 4 slots left of the body and 4 right of it in the hand row, and 5
+hand slots in one row (0.2.13). Their last slot reaches under the armor meter's value label; the meters are drawn
+above the slots, so the numbers stay readable.
 
 Slot changes are made a few seconds after loading or after you close the menu, out of combat. A Cyberware screen
 opened before that still shows the old counts; close it and wait a moment. With Debug log on, every pass logs one
@@ -193,6 +201,9 @@ read, the slots drawn, the setting, the target and the action).
 | Hide face slot without faceplate | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
 | Hide tooltips of empty slots | **on** | Pointing at an empty slot (inventory and ripperdoc) shows no "No cyberware to install" tooltip with the body part's description (0.2.6). Installed cyberware keeps its tooltip, a slot that needs a perk its perk tooltip, the body part's label its own tooltip. Off: as in the game |
 | Keep optics at ripperdocs | **on** | Installed optics cannot be removed at a ripperdoc, as in the game; Cyberware-EX would allow it (0.2.11). Replacing optics with others still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works |
+| Ripperdocs sell all lower qualities | **on** | A ripperdoc also sells the lower qualities of its cyberware, not only the quality of your level band (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary) (0.2.12). Entries a shop offers only after a quest, and the game's "next quality" offers, stay as in the game; cyberware you own is still left out by the game's rule. The lists get long: SSF's filters and its "Ripperdoc: hide owned cyberware" help. Off: as in the game |
+| Buy back sold unique cyberware | **on** | Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks (0.2.12). Only pieces you sold yourself (at any vendor), kept per save; while you own one of that item it is not offered. Off: only the game's own buyback at the vendor you sold it to |
+| Ripperdocs sell boosters | **on** | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -476,13 +487,13 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.2.11 (unreleased).
+Version 0.2.14 (unreleased).
 
 - **Tested in game** (0.1.0, 0.1.1): the first version, on old saves.
 - **Tested in game** (0.2.6): quickslots (all item types, icons, places on the HUD and in the inventory), used-up slot look, empty Cyberware cells, empty-slot tooltips.
 - **Tested in game** (0.2.7): charge fill inside the frame, "Optical Camo like Sandevistan", Plus empty-cell icon, aligned rows.
 - **Tested in game** (0.2.8): own key labels, Black Lace with the inhaler, HUD cells and allowed items during Berserk, Food button.
-- **Not yet tested** (0.1.2 to 0.2.11): everything else, including the 0.2.9 to 0.2.11 changes. 0.2.0 to 0.2.7 are partly tested (see Known limits).
+- **Not yet tested** (0.1.2 to 0.2.14): everything else, including the 0.2.9 to 0.2.14 changes (0.2.12: lower qualities and buy-back of sold unique cyberware at ripperdocs; whether the sold list survives save and load is not verified; 0.2.13: skeleton 8, hands 5, meters above the slots; 0.2.14: boosters at ripperdocs). 0.2.0 to 0.2.7 are partly tested (see Known limits).
 - Built and compile-checked against the game's 2.51 scripts and TweakDB.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

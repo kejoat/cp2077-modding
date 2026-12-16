@@ -37,7 +37,8 @@ SLIDERS = {k: v for k, v in VANILLA_SLOTS.items() if k not in NO_SLIDER}
 CWEX_DEFAULT_MAX = {"OS": 4, "Arms": 4, "Frontal": 6, "Eyes": 5, "Cardio": 6, "Nervous": 6,
                     "Integumentary": 6, "Skeleton": 6, "Hands": 4, "Legs": 4}
 # v0.1.7: the maxima Cyberware-EX uses with this mod (CyberwareEx.Customization.reds -> CPSlots.RaisedMax).
-RAISED = {"Frontal": 9, "Skeleton": 7, "Integumentary": 7, "Cardio": 7, "Nervous": 7}  # v0.1.9: frontal 9; v0.2.7: nervous 7
+# v0.1.9: frontal 9; v0.2.7: nervous 7; v0.2.13 (issue #90): skeleton 8, hands 5
+RAISED = {"Frontal": 9, "Skeleton": 8, "Integumentary": 7, "Cardio": 7, "Nervous": 7, "Hands": 5}
 CWEX_MAX = {k: max(v, RAISED.get(k, 0)) for k, v in CWEX_DEFAULT_MAX.items()}
 # Record slots hidden while locked (unlock prereq, visibleWhenLocked false): the eyes' mask slot. The
 # sliders count drawn slots only (v0.1.2), so their range is shifted down by these.
@@ -704,18 +705,19 @@ class RaisedMaxima(unittest.TestCase):
 
     AREA = {"Frontal": "FrontalCortexCW", "Skeleton": "MusculoskeletalSystemCW",
             "Integumentary": "IntegumentarySystemCW", "Cardio": "CardiovascularSystemCW",
-            "Nervous": "NervousSystemCW"}
+            "Nervous": "NervousSystemCW", "Hands": "HandsCW"}
 
     def test_sliders_reach_the_raised_maxima(self):
         s = settings_fields()
         for area, mx in RAISED.items():
             self.assertEqual(int(s["slots" + area]["ModSettings.max"]), mx, area)
             # the slot pass takes the maximum from Cyberware-EX's state, which now reports it
-            self.assertEqual(R.plan_target(2, 3, mx, CWEX_MAX[area], 0), mx, area)
-            self.assertEqual(R.clamp_slot_target(mx + 3, 3, CWEX_MAX[area]), mx, area)
+            v = VANILLA_SLOTS[area]
+            self.assertEqual(R.plan_target(2, v, mx, CWEX_MAX[area], 0), mx, area)
+            self.assertEqual(R.clamp_slot_target(mx + 3, v, CWEX_MAX[area]), mx, area)
             # vanilla counts (slot repair) are unaffected
-            self.assertEqual(R.plan_target(1, 3, mx, CWEX_MAX[area], 0), 3, area)
-        for area in ("OS", "Arms", "Hands", "Legs"):
+            self.assertEqual(R.plan_target(1, v, mx, CWEX_MAX[area], 0), v, area)
+        for area in ("OS", "Arms", "Legs"):
             self.assertEqual(CWEX_MAX[area], CWEX_DEFAULT_MAX[area])
 
     def test_raised_max_function(self):
@@ -739,10 +741,11 @@ class RaisedMaxima(unittest.TestCase):
 
     def test_layout_at_the_maximum(self):
         for face in (1, 2):
-            for hands in (2, 3, 4):
+            for hands in (2, 3, 4, 5):
+              for skeleton in (7, 8):
                 counts = [CWEX_DRAWN_MAX[a] for a in range(10)]
-                counts[R.A_FACE], counts[R.A_HANDS] = face, hands
-                segs = R.compute(counts, R.meter_limit_left(True), R.meter_limit_right(True))
+                counts[R.A_FACE], counts[R.A_HANDS], counts[R.A_SKELETON] = face, hands, skeleton
+                segs = layout(counts)
                 self.assertFalse(any(s.crammed for s in segs), counts)
                 p = place(segs)
                 # v0.1.9: frontal cortex 9 = 5 (head row) + 4 below; v0.2.7: nervous system 7 in its own row
@@ -750,7 +753,13 @@ class RaisedMaxima(unittest.TestCase):
                 self.assertEqual(p[("frontal", 5)], (0, 1, 4), counts)
                 self.assertEqual(p[("nervous", 0)], (0, 3, 7), counts)
                 self.assertEqual(p[("skeleton", 0)], (0, 2, 4), counts)
-                self.assertEqual(p[("skeleton", 4)], (1, 2, 3), counts)
+                # v0.2.13 (issue #90): the skeleton continues in the right hand row (8: 4 + 4), the hands keep
+                # their own row (5 in one row), both reaching under the armor meter's value labels if needed
+                self.assertEqual(p[("skeleton", 4)], (1, 2, skeleton - 4), counts)
+                self.assertEqual(p[("hands", 0)], (1, 1, hands), counts)
+                self.assertEqual(p[("os", 0)], (1, 0, 4), counts)
+                self.assertEqual(R.under_cells(segs, R.meter_limit_right(True)),
+                                 (skeleton == 8) + (hands == 5), counts)
                 self.assertEqual(p[("integumentary", 0)], (0, 4, 7), counts)
                 self.assertEqual(p[("cardio", 0)], (1, 4, 7), counts)
                 cardio = next(s for s in segs if s.area == R.A_CARDIO)
@@ -1066,8 +1075,14 @@ BODY = ((255, 480, 1893, 2043), (480, 560, 1765, 2178), (560, 860, 1600, 2343), 
 # measured; v0.1.9: the compact layout lifts both by METER_LIFT.
 METER_Y = (330 - R.METER_LIFT, 1420 - R.METER_LIFT)
 # Maxima (Cyberware-EX with this mod's raised ones) for the drawn slots; the face has 1 optics + 1 faceplate slot.
-CWEX_DRAWN_MAX = {R.A_FRONTAL: 9, R.A_SKELETON: 7, R.A_NERVOUS: 7, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 4,
-                  R.A_ARMS: 4, R.A_CARDIO: 7, R.A_FACE: 2, R.A_LEGS: 4}  # v0.1.7: raised maxima
+CWEX_DRAWN_MAX = {R.A_FRONTAL: 9, R.A_SKELETON: 8, R.A_NERVOUS: 7, R.A_INTEGUMENTARY: 7, R.A_OS: 4, R.A_HANDS: 5,
+                  R.A_ARMS: 4, R.A_CARDIO: 7, R.A_FACE: 2, R.A_LEGS: 4}  # v0.1.7: raised maxima; v0.2.13: skeleton 8, hands 5
+# Before v0.2.13 (issue #90): every layout within these stays exactly as it was.
+CWEX_DRAWN_MAX_0212 = dict(CWEX_DRAWN_MAX)
+CWEX_DRAWN_MAX_0212[R.A_SKELETON], CWEX_DRAWN_MAX_0212[R.A_HANDS] = 7, 4
+# Armor meter (ripperdoc.inkwidget armor_bar, origin X0 = 3840 - right margin): value labels X0-250..X0-130, bars
+# and frame from X0-40. Cyberware-EX margin 370, vanilla 490, both minus METER_SHIFT.
+ARMOR_X0 = {True: 3840 - 370 + R.METER_SHIFT, False: 3840 - 490 + R.METER_SHIFT}
 VANILLA_DRAWN = [3, 3, 3, 3, 1, 2, 1, 3, 1, 1]
 
 
@@ -1087,7 +1102,7 @@ def hit(a, b):
 
 
 def layout(counts, cwex=True):
-    return R.compute(list(counts), R.meter_limit_left(cwex), R.meter_limit_right(cwex))
+    return R.compute(list(counts), R.meter_limit_left(cwex), R.meter_limit_right(cwex), R.under_limit_right(cwex))
 
 
 def place(segs):
@@ -1124,11 +1139,16 @@ class ScreenLayout(unittest.TestCase):
                 self.assertLessEqual(frames[2], below, where)
             if frames[3] > 2040:  # button hints at the bottom right
                 self.assertLessEqual(frames[2], 3550, where)
-            # meters
+            # meters; v0.2.13 (issue #90): the frames of right rows 0-3 may reach under the armor meter's value
+            # labels (the meter is drawn above them), never its bars; labels stay clear
+            under_limit = R.under_limit_right(cwex)
+            self.assertLessEqual(under_limit, ARMOR_X0[cwex] - 40 - 20)
             for box in (frames, label):
                 if box[1] < METER_Y[1] and box[3] > METER_Y[0]:
                     self.assertGreaterEqual(box[0], left_limit, (where, NAMES[s.area], s.row))
-                    self.assertLessEqual(box[2], right_limit, (where, NAMES[s.area], s.row))
+                    may_go_under = box is frames and s.side == R.SIDE_RIGHT and 0 <= s.row <= 3
+                    self.assertLessEqual(box[2], under_limit if may_go_under else right_limit,
+                                         (where, NAMES[s.area], s.row))
             # body: only the legs row sits behind it (on purpose)
             if s.area != R.A_LEGS:
                 for b in BODY:
@@ -1256,6 +1276,75 @@ class ScreenLayout(unittest.TestCase):
             counts[R.A_LEGS] = legs
             self.check(counts)
 
+    def test_old_maxima_layouts_unchanged(self):
+        """v0.2.13 (issue #90): the room under the armor meter is used only when it gives a strictly better
+        layout; every count within the 0.2.12 maxima keeps its layout exactly (with Cyberware-EX)."""
+        rnd = random.Random(90)
+        key = lambda segs: sorted((s.area, s.first, s.count, s.side, s.row, s.edge, s.top) for s in segs)
+        lo = {R.A_FRONTAL: 3, R.A_SKELETON: 2, R.A_NERVOUS: 3, R.A_INTEGUMENTARY: 3, R.A_OS: 1, R.A_HANDS: 2,
+              R.A_ARMS: 1, R.A_CARDIO: 3, R.A_FACE: 1, R.A_LEGS: 1}
+        for _ in range(3000):
+            counts = [rnd.randint(lo[a], CWEX_DRAWN_MAX_0212[a]) for a in range(10)]
+            old = R.compute(counts, R.meter_limit_left(True), R.meter_limit_right(True))
+            self.assertEqual(key(layout(counts)), key(old), counts)
+            self.assertEqual(R.under_cells(old, R.meter_limit_right(True)), 0, counts)
+        # the vanilla counts without Cyberware-EX too
+        self.assertEqual(key(layout(VANILLA_DRAWN, cwex=False)),
+                         key(R.compute(VANILLA_DRAWN, R.meter_limit_left(False), R.meter_limit_right(False))))
+
+    def test_owner_counts_v0213(self):
+        """Issue #90: the owner's maxima (frontal 9, skeleton 8, nervous 7, integumentary 7, OS 4, hands 5, arms 4,
+        circulatory 7, legs 4): the skeleton 4 + 4 on both sides of the hand row, the hands 5 in their own row."""
+        for face in (1, 2):
+            counts = [9, 8, 7, 7, 4, 5, 4, 7, face, 4]
+            segs = self.check(counts)
+            p = place(segs)
+            self.assertEqual(p[("skeleton", 0)], (0, 2, 4))
+            self.assertEqual(p[("skeleton", 4)], (1, 2, 4))
+            self.assertEqual(p[("hands", 0)], (1, 1, 5))
+            self.assertEqual(p[("frontal", 5)], (0, 1, 4))
+            hands = next(s for s in segs if s.area == R.A_HANDS)
+            skel = next(s for s in segs if s.area == R.A_SKELETON and s.first == 4)
+            self.assertEqual(R.block_box(hands)[2], 3497)
+            self.assertEqual(R.block_box(skel)[2], 3422)
+            # under the value labels (X0-250 ..), clear of the bars (X0-40)
+            self.assertGreater(R.block_box(hands)[2], ARMOR_X0[True] - 250)
+            self.assertLess(R.block_box(hands)[2], ARMOR_X0[True] - 40)
+
+    def test_meters_above_the_slots(self):
+        """v0.2.13 (issue #90): Cyberware-EX puts the meters into "wrapper" below the slot anchors; with the
+        compact layout they move right before the item list (after its wrap: queued event + intro end), and
+        their hover areas are cut to the bars."""
+        text = read_script("Screen.reds")
+        on_top = body_of(text, "public static func OnTop(")
+        self.assertIn('NotEquals(parent.GetName(), n"wrapper")', on_top)
+        self.assertIn('Equals(w.GetName(), n"Inventory")', on_top)
+        self.assertIn("let target: Int32 = own < inv ? inv - 1 : inv;", on_top)
+        self.assertIn("parent.ReorderChild(root, target);", on_top)
+        for cls, fin in (("RipperdocMetersCapacity", "OnMeterIntroFinished_LEFT"),
+                         ("RipperdocMetersArmor", "OnMeterIntroFinished_RIGHT")):
+            self.assertIn("@wrapMethod(%s)\nprotected cb func OnIntroAnimationFinished_METER(" % cls, text)
+            self.assertIn("@wrapMethod(%s)\nprotected cb func %s(" % (cls, fin), text)
+            self.assertIn("@addMethod(%s)\nprotected cb func OnCPMeterOnTop(evt: ref<CPMeterOnTopEvent>)" % cls, text)
+        self.assertEqual(text.count("this.QueueEvent(new CPMeterOnTopEvent());"), 2)
+        self.assertIn("if !CPMetersShiftOn() {", body_of(text, "public static func Raise("))
+        self.assertEqual(text.count("CPMeters.TrimHover(inkWidgetRef.Get(this.m_hoverArea), "), 2)
+        # mirror of ReorderChild (remove + insert): the meter lands right before "Inventory"
+        children = list(R.WRAPPER_CHILDREN)
+        for m in ("armor_bar", "capacity_bar"):  # Cyberware-EX: inserted right after paperDollWrapper
+            children.insert(children.index("paperDollWrapper") + 1, m)
+        for m in ("capacity_bar", "armor_bar"):
+            own, inv = children.index(m), children.index("Inventory")
+            target = inv - 1 if own < inv else inv
+            R.reorder_child(children, m, target)
+            self.assertEqual(children.index(m) + 1, children.index("Inventory"))
+        self.assertEqual(children[:19], list(R.WRAPPER_CHILDREN[:19]))  # OcularNew back at 14, doll at 7
+        self.assertTrue(all(children.index(m) > children.index("legsAnchor") for m in ("capacity_bar", "armor_bar")))
+        # the armor hover (x X0-200 .. X0+200) is cut to X0-40, right of every cell
+        self.assertIn("return -40.0;", body_of(text, "public static func HoverLeftArmor("))
+        for cwex in (True, False):
+            self.assertLess(R.under_limit_right(cwex), ARMOR_X0[cwex] - 40)
+
     def test_vanilla_counts_without_cwex(self):
         p = place(self.check(VANILLA_DRAWN, cwex=False))
         self.assertTrue(all(first == 0 for _, first in p))  # one row each
@@ -1321,7 +1410,13 @@ class ScreenLayout(unittest.TestCase):
         self.assertIn("return %d;" % R.DEEP_TOP4, text)
         self.assertIn("(deep ? %d : 0)" % R.DEEP_PENALTY, text)
         self.assertIn("fs == pSide[p] && fr == pRow[p] + 1 && n == excess", text)
-        self.assertIn("r == 4 ? farR4 : rightLimit", text)
+        self.assertIn("r == 4 ? farR4 : farR03", text)
+        # v0.2.13 (issue #90): under the armor meter's value labels, in passes after the clear ones
+        self.assertIn("return cwex ? %d : %d;" % (R.under_limit_right(True), R.under_limit_right(False)), text)
+        self.assertIn("let farR03: Int32 = under ? underRight : rightLimit;", text)
+        self.assertIn("if !under || underRight > rightLimit {", text)
+        self.assertIn("let deep: Bool = step == 1 || step == 3;", text)
+        self.assertIn("let under: Bool = step >= 2;", text)
         self.assertIn("let farR4: Int32 = %d;" % R.RIGHT_FAR_ROW4, text)
         self.assertIn("innerR[4] = CPLayoutLogic.WideInner();", text)
         self.assertIn("farR4 = CPLayoutLogic.WideFar();", text)
@@ -1563,8 +1658,13 @@ class ScreenEffects(unittest.TestCase):
         self.assertIn("TweakDBManager.SetFlat(", guarded)
         self.assertEqual(text.count("TweakDBManager"), 1)
         for name in os.listdir(SCRIPTS):
-            if name != "ScreenFx.reds":
+            if name not in ("ScreenFx.reds", "RipperdocBoosters.reds"):
                 self.assertNotIn("TweakDBManager", read_script(name), name)
+        # v0.2.14 (issue #91): the booster stock tweak, TweakXL-guarded too
+        boost = read_script("RipperdocBoosters.reds")
+        self.assertEqual(boost.count('@if(ModuleExists("TweakXL"))'), 1)
+        self.assertLess(boost.index('@if(ModuleExists("TweakXL"))'), boost.index("TweakDBManager"))
+        self.assertIn('@if(ModuleExists("TweakXL"))\npublic class CPRipperdocBoosterTweak extends ScriptableTweak', boost)
 
 
 if __name__ == "__main__":
@@ -3284,8 +3384,131 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.2.11 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.2.14 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
         self.assertLess(log.index("## 0.2.8"), log.index("## 0.2.7"))
+
+
+class RipperdocStockTests(unittest.TestCase):
+    """v0.2.12, issue #89: lower qualities at ripperdocs, buy back of sold unique cyberware."""
+
+    def test_settings_default_on(self):
+        f = settings_fields()
+        for name in ("ripperdocAllQualities", "ripperdocBuyBackUnique"):
+            self.assertEqual(f[name]["default"], "true", name)
+            self.assertEqual(f[name]["ModSettings.category"], "Cyberware screen", name)
+
+    def test_level_bands_match_the_ripperdoc_prereqs(self):
+        r = read_script("RipperdocStock.reds")
+        for band, q in enumerate(("Common", "Uncommon", "Rare", "Epic", "Legendary")):
+            m = re.search(r't"LootPrereqs\.' + q + r'CWLevelAvailabilityAtVendor" \{\s*return (\d+);', r)
+            self.assertIsNotNone(m, q)
+            self.assertEqual(int(m.group(1)), band, q)
+        player = r[r.index("public static func PlayerBand("):r.index("public static func OnlyLowerBands(")]
+        self.assertEqual(re.findall(r"level (<=?) (\d+)\.0", player),
+                         [("<", "10"), ("<", "20"), ("<", "30"), ("<", "40"), ("<=", "60")])
+
+    def test_band_model(self):
+        def player_band(level):
+            for b, (op, lim) in enumerate(((float.__lt__, 10), (float.__lt__, 20), (float.__lt__, 30),
+                                          (float.__lt__, 40), (float.__le__, 60))):
+                if op(float(level), float(lim)):
+                    return b
+            return 5
+
+        def only_lower(bands, player, others_pass=True):  # mirror of OnlyLowerBands (-1 = another prereq)
+            level = [b for b in bands if b >= 0]
+            if any(b >= player for b in level):
+                return False
+            if any(b < 0 for b in bands) and not others_pass:
+                return False
+            return len(level) > 0
+
+        self.assertEqual(player_band(60), 4)
+        self.assertTrue(only_lower([0], player_band(60)))
+        self.assertTrue(only_lower([3], player_band(60)))
+        self.assertFalse(only_lower([4], player_band(60)))   # the own band: vanilla already offers it
+        self.assertFalse(only_lower([-1], player_band(60)))  # no level band: stays as in the game
+        # 0.2.13 (owner test): optics need "after the first visit at Victor's" too
+        self.assertTrue(only_lower([-1, 0], player_band(60)))
+        self.assertFalse(only_lower([-1, 0], player_band(60), others_pass=False))
+        self.assertFalse(only_lower([], player_band(60)))
+        self.assertFalse(only_lower([0], player_band(5)))
+
+    def test_stock_rules(self):
+        r = read_script("RipperdocStock.reds")
+        wrap = r[r.index("public final func GetCyberwareForSale("):r.index("private final func CyberpsychoAddLowerQualities(")]
+        self.assertIn("gamedataVendorType.RipperDoc", wrap)
+        self.assertIn("!checkPlayerCanBuy", wrap)
+        lower = r[r.index("private final func CyberpsychoAddLowerQualities("):r.index("private final func CyberpsychoPassesFilterTags(")]
+        # vanilla's owned rule and filter tags are kept
+        self.assertIn("rec.UsesVariants() || !ts.HasItem(player, ItemID.CreateQuery(", lower)
+        self.assertIn("CyberpsychoPassesFilterTags(", lower)
+        # 0.2.13: one entry per record, and the item is on the vendor NPC
+        self.assertIn("!CPRipperdocStock.Lists(result, ItemID.GetTDBID(stack.itemID))", lower)
+        self.assertIn("ts.GiveItem(this.m_vendorObject, stack.itemID, 1)", lower)
+        bands = r[r.index("public static func OnlyLowerBands("):r.index("public static func StandardVendors(")]
+        self.assertIn("RPGManager.CheckPrereq(prereqs[i], player)", bands)
+        self.assertIn("return bands > 0;", bands)
+        unique = r[r.index("private final func CyberpsychoAddSoldUnique("):]
+        self.assertIn("!ts.HasItem(player, ItemID.CreateQuery(tdbid))", unique)
+        self.assertIn("ts.GiveItem(this.m_vendorObject, id, 1)", unique)
+        self.assertIn("private persistent let m_items: array<ItemID>;", r)
+
+
+class RipperdocBoosterTests(unittest.TestCase):
+    """v0.2.14, issue #91: Stamina Booster, RAM Jolt and Capacity Booster at every ripperdoc (option, default on)."""
+
+    RECORDS = {"Cyberpsycho.RipperdocStaminaBooster": "Items.StaminaBooster",
+               "Cyberpsycho.RipperdocMemoryBooster": "Items.MemoryBooster",
+               "Cyberpsycho.RipperdocCarryCapacityBooster": "Items.CarryCapacityBooster"}
+
+    def test_setting(self):
+        f = settings_fields()["ripperdocBoosters"]
+        self.assertEqual(f["default"], "true")
+        self.assertEqual(f["ModSettings.category"], "Cyberware screen")
+        self.assertEqual(f["ModSettings.displayName"], "Ripperdocs sell boosters")
+
+    def test_vendor_item_records(self):
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "boosters.yaml"), encoding="utf-8") as f:
+            yaml = f.read()
+        for rec, item in self.RECORDS.items():
+            block = yaml[yaml.index(rec + ":"):]
+            block = block[:block.index("value: 3") + 8]
+            self.assertIn("$type: VendorItem", block)
+            self.assertIn("item: " + item, block)
+            self.assertIn("statType: BaseStats.Quantity", block)
+        text = read_script("RipperdocBoosters.reds")
+        entries = body_of(text, "public static func Entries(")
+        self.assertEqual(set(re.findall(r't"(Cyberpsycho\.\w+)"', entries)), set(self.RECORDS))
+
+    def test_stock_rules(self):
+        text = read_script("RipperdocBoosters.reds")
+        tweak = text[text.index("class CPRipperdocBoosterTweak extends ScriptableTweak"):]
+        self.assertIn("gamedataVendorType.RipperDoc", tweak)
+        self.assertIn('TweakDBInterface.GetRecords(n"Vendor_Record")', tweak)
+        self.assertIn("if !ArrayContains(stock, ours[k]) {", tweak)  # idempotent
+        wrap = text[text.index("public final func GetItemsForSale("):text.index("private final func CyberpsychoSeedBoosters(")]
+        self.assertIn("if ripperdoc && on {", wrap)
+        self.assertIn("if ripperdoc && !on {", wrap)
+        self.assertIn("CPRipperdocBoosters.IsEntry(items[i].vendorItemID)", wrap)
+        seed = text[text.index("private final func CyberpsychoSeedBoosters("):]
+        self.assertIn("seed.Has(this.m_tweakID)", seed)
+        self.assertIn("this.m_inventoryInit = false;", seed)
+        self.assertIn("if present || added > 0 {", seed)
+        self.assertIn("private persistent let m_vendors: array<TweakDBID>;", text)
+
+    def test_loot_and_crafting_keeps_them(self):
+        """L&C's "No health items for sale" drops only inhalers and injectors; the boosters are long-lasting."""
+        lac = os.path.normpath(os.path.join(MOD, "..", "loot-and-crafting", "r6", "scripts", "LootAndCrafting",
+                                            "VendorRecipes.reds"))
+        if not os.path.exists(lac):
+            self.skipTest("loot-and-crafting not in this checkout")
+        with open(lac, encoding="utf-8") as f:
+            text = f.read()
+        body = text[text.index("public func LACVendorItemClass("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("Equals(t, gamedataItemType.Con_Inhaler) || Equals(t, gamedataItemType.Con_Injector)", body)
+        self.assertNotIn("Con_LongLasting", body)

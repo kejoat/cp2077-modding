@@ -667,6 +667,10 @@ LEFT_FAR, RIGHT_FAR_ROW4, RIGHT_FAR_ROW5 = 100, 3730, 3550
 # row's height (was lifted to 1456), first frame at 2213, ending at most at 3780 (40 into the right-edge marks' x range).
 WIDE_R4_INNER, WIDE_R4_FAR = 2213, 3780
 METER_SHIFT = 100
+# v0.2.13 (issue #90): right rows 0-3 may run under the armor meter's value-label column (the meter is drawn above
+# the slots), up to 30 left of its bars: Cyberware-EX X0 = 3840 - 270, bars from X0 - 40; without it X0 = 3450.
+# These passes run after the clear ones and win only with a strictly better score (ties keep the clear layout).
+UNDER_RIGHT_CWEX, UNDER_RIGHT_VANILLA = 3500, 3380
 # v0.1.9: both meters lifted by METER_LIFT; nothing of a meter is below METER_BOTTOM (the capacity value badge at
 # an empty meter reaches y 1420 before the lift). Deep variant: left rows 3 and 4 move down to these label tops.
 METER_LIFT = 100
@@ -743,6 +747,19 @@ def meter_limit_left(cwex: bool) -> int:
 
 def meter_limit_right(cwex: bool) -> int:
     return 3300 if cwex else 3182
+
+
+def under_limit_right(cwex: bool) -> int:
+    return UNDER_RIGHT_CWEX if cwex else UNDER_RIGHT_VANILLA
+
+
+def under_cells(segs: list[Seg], right_limit: int) -> int:
+    """Cells of the right rows 0-3 that reach past the clear limit (under the armor meter's value column)."""
+    n = 0
+    for s in segs:
+        if s.side == SIDE_RIGHT and 0 <= s.row <= 3:
+            n += max(0, s.count - cap(right_limit - s.edge))
+    return n
 
 
 def meter_lift() -> int:
@@ -904,7 +921,10 @@ def try_combo(counts: list[int], spare_l: int, spare_r: int, cap_l: list[int], c
     return segs, cost
 
 
-def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
+def compute(counts: list[int], left_limit: int, right_limit: int, under_right: int | None = None) -> list[Seg]:
+    """under_right: how far the right rows 0-3 may run under the armor meter (None: not at all, as before 0.2.13)."""
+    if under_right is None:
+        under_right = right_limit
     segs: list[Seg] = []
     inner_l = list(LEFT_INNER)
     inner_r = list(RIGHT_INNER)
@@ -932,7 +952,10 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
     edge_r = inner_r + [edge5_r]
     best: list[Seg] = []
     best_score = -1
-    for deep in (False, True):
+    for under, deep in ((False, False), (False, True), (True, False), (True, True)):
+        if under and under_right <= right_limit:
+            continue
+        far_r03 = under_right if under else right_limit
         top_l = [row_top(r) for r in range(6)]
         top_r = [row_top(r) for r in range(6)]
         if deep:
@@ -942,7 +965,7 @@ def compute(counts: list[int], left_limit: int, right_limit: int) -> list[Seg]:
         cap_r = []
         for r in range(5):
             far_l = LEFT_FAR if top_l[r] + 60 >= meter_bottom() else left_limit
-            far_r = far_r4 if r == 4 else right_limit
+            far_r = far_r4 if r == 4 else far_r03
             cap_l.append(cap(inner_l[r] - far_l))
             cap_r.append(cap(far_r - inner_r[r]))
         cap_l.append(cap(edge5_l - LEFT_FAR))

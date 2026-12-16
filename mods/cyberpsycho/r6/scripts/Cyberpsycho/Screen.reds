@@ -25,6 +25,9 @@
 //   go back into the vanilla grid ("fold"); back home they are split again.
 //   UpdateMinigrids folds before vanilla touches the widgets and re-splits
 //   after it (and re-lays out if a slot count changed).
+// - v0.2.13 (issue #90): both meters are drawn above the slot rows again
+//   (Cyberware-EX moves them below), and their hover areas are trimmed to
+//   the bars; see "meters above the slots" at the end.
 // The slot widgets, their controllers, callbacks and indices are never
 // replaced, only reparented. Off: nothing here runs (Cyberware-EX's screen).
 
@@ -144,6 +147,8 @@ public abstract class CPScreen {
       i += 1;
     }
     s += "; Cyberware-EX " + (cwex ? "yes" : "no");
+    // v0.2.13 (issue #90): cells under the armor meter's value labels.
+    s += "; under the armor meter " + IntToString(CPLayoutLogic.UnderCells(layout, CPLayoutLogic.MeterLimitRight(cwex)));
     i = 0;
     while i < ArraySize(layout) {
       let g: ref<CPLayoutSeg> = layout[i];
@@ -204,7 +209,8 @@ private func CyberpsychoComputeLayout() -> Bool {
   }
   let counts: array<Int32> = this.CyberpsychoCounts();
   let cwex: Bool = CPScreen.HasCwex();
-  this.cpLayout = CPLayoutLogic.Compute(counts, CPLayoutLogic.MeterLimitLeft(cwex), CPLayoutLogic.MeterLimitRight(cwex));
+  this.cpLayout = CPLayoutLogic.Compute(counts, CPLayoutLogic.MeterLimitLeft(cwex), CPLayoutLogic.MeterLimitRight(cwex),
+    CPLayoutLogic.UnderLimitRight(cwex));
   this.cpLayoutOn = ArraySize(this.cpLayout) > 0;
   let key: String = CPScreen.Describe(counts, this.cpLayout, cwex);
   let changed: Bool = NotEquals(key, this.cpLayoutKey);
@@ -741,6 +747,7 @@ protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -
     margin.left = margin.left - Cast<Float>(CPLayoutLogic.MeterShift());
     margin.top = margin.top - Cast<Float>(CPLayoutLogic.MeterLift());
     root.SetMargin(margin);
+    CPMeters.TrimHover(inkWidgetRef.Get(this.m_hoverArea), false);
   }
   return wrappedMethod(widget, data);
 }
@@ -754,6 +761,159 @@ protected cb func OnBarSpawned(widget: ref<inkWidget>, data: ref<IScriptable>) -
     margin.right = margin.right - Cast<Float>(CPLayoutLogic.MeterShift());
     margin.top = margin.top - Cast<Float>(CPLayoutLogic.MeterLift());
     root.SetMargin(margin);
+    CPMeters.TrimHover(inkWidgetRef.Get(this.m_hoverArea), true);
   }
   return wrappedMethod(widget, data);
+}
+
+// ---------------------------------------------------------------- meters above the slots (v0.2.13, issue #90)
+// Vanilla draws both meters above every slot: they are children of the
+// screen's root canvas after "wrapper", the canvas of all body part anchors
+// (ripperdoc.inkwidget). Cyberware-EX moves each meter into "wrapper" right
+// after paperDollWrapper when the meter's intro starts (its wrap of
+// OnIntroAnimationFinished_METER), so every slot anchor after it draws over
+// the meter, and long rows hide its numbers and bars. With the compact
+// layout on, the mod moves each meter on inside "wrapper", to right before
+// the item list ("Inventory"): above the doll and all slot rows, below the
+// item list, the selectors and the upgrade panel. That also gives OcularNew
+// its vanilla index 14 back (inkanim targets are child-index paths;
+// Cyberware-EX's insertion shifts it). Cyberware-EX's wrap runs after ours
+// (folder order), so the move is queued as an event (handled after it) and
+// repeated when the meter's intro has finished; it is idempotent. Without
+// Cyberware-EX the meters stay where vanilla has them (already on top).
+// The hover areas of the meters are interactive (meter tooltips). Drawn
+// above the slots they would take the mouse from the cells under them, so
+// TrimHover cuts them to the bars: the armor meter's starts 40 left of its
+// origin instead of 200 (cells may now reach under its value labels,
+// CPLayoutLogic.UnderLimitRight), the capacity meter's ends 20 higher (the
+// deep left row 3 starts at CPLayoutLogic.MeterBottom).
+public class CPMeterOnTopEvent extends Event {}
+
+public abstract class CPMeters {
+  // Armor hover: margin.left -200, width 400 in 2.51; capacity hover: height
+  // 1100 (ripperdoc.inkwidget). Trimmed relative to what is set, once.
+  public static func HoverLeftArmor() -> Float {
+    return -40.0;
+  }
+
+  public static func HoverTrimCapacity() -> Float {
+    return 20.0;
+  }
+
+  public static func TrimHover(area: wref<inkWidget>, armor: Bool) {
+    if !IsDefined(area) {
+      return;
+    }
+    let margin: inkMargin = area.GetMargin();
+    let size: Vector2 = area.GetSize();
+    if armor {
+      let cut: Float = CPMeters.HoverLeftArmor() - margin.left;
+      if cut > 0.0 && size.X > cut {
+        margin.left = CPMeters.HoverLeftArmor();
+        size.X = size.X - cut;
+        area.SetMargin(margin);
+        area.SetSize(size);
+      }
+    } else {
+      if size.Y > CPMeters.HoverTrimCapacity() {
+        size.Y = size.Y - CPMeters.HoverTrimCapacity();
+        area.SetSize(size);
+      }
+    }
+  }
+
+  // Moves a meter that Cyberware-EX put into "wrapper" to right before the
+  // item list there. Returns what was done ("" when nothing was to do).
+  public static func OnTop(root: wref<inkWidget>) -> String {
+    if !IsDefined(root) {
+      return "";
+    }
+    let parent: wref<inkCompoundWidget> = root.GetParentWidget() as inkCompoundWidget;
+    if !IsDefined(parent) || NotEquals(parent.GetName(), n"wrapper") {
+      return "";
+    }
+    let n: Int32 = parent.GetNumChildren();
+    let own: Int32 = -1;
+    let inv: Int32 = -1;
+    let i: Int32 = 0;
+    while i < n {
+      let w: wref<inkWidget> = parent.GetWidgetByIndex(i);
+      if w == root {
+        own = i;
+      }
+      if IsDefined(w) && Equals(w.GetName(), n"Inventory") {
+        inv = i;
+      }
+      i += 1;
+    }
+    if own < 0 {
+      return "";
+    }
+    if inv < 0 {
+      inv = n;
+    }
+    // ReorderChild removes, then inserts: a child before the target lands
+    // one lower.
+    let target: Int32 = own < inv ? inv - 1 : inv;
+    if target == own {
+      return "";
+    }
+    parent.ReorderChild(root, target);
+    return NameToString(root.GetName()) + " " + IntToString(own) + " -> " + IntToString(target) + " of "
+      + IntToString(n) + " in wrapper (above the slot rows)";
+  }
+
+  public static func Raise(root: wref<inkWidget>) {
+    if !CPMetersShiftOn() {
+      return;
+    }
+    let done: String = CPMeters.OnTop(root);
+    if NotEquals(done, "") {
+      CPTrace(GetGameInstance(), "screen: meter " + done);
+    }
+  }
+}
+
+@wrapMethod(RipperdocMetersCapacity)
+protected cb func OnIntroAnimationFinished_METER(proxy: ref<inkAnimProxy>) -> Bool {
+  let result: Bool = wrappedMethod(proxy);
+  if CPMetersShiftOn() {
+    this.QueueEvent(new CPMeterOnTopEvent());
+  }
+  return result;
+}
+
+@wrapMethod(RipperdocMetersCapacity)
+protected cb func OnMeterIntroFinished_LEFT(proxy: ref<inkAnimProxy>) -> Bool {
+  let result: Bool = wrappedMethod(proxy);
+  CPMeters.Raise(this.GetRootWidget());
+  return result;
+}
+
+@addMethod(RipperdocMetersCapacity)
+protected cb func OnCPMeterOnTop(evt: ref<CPMeterOnTopEvent>) -> Bool {
+  CPMeters.Raise(this.GetRootWidget());
+  return false;
+}
+
+@wrapMethod(RipperdocMetersArmor)
+protected cb func OnIntroAnimationFinished_METER(proxy: ref<inkAnimProxy>) -> Bool {
+  let result: Bool = wrappedMethod(proxy);
+  if CPMetersShiftOn() {
+    this.QueueEvent(new CPMeterOnTopEvent());
+  }
+  return result;
+}
+
+@wrapMethod(RipperdocMetersArmor)
+protected cb func OnMeterIntroFinished_RIGHT(proxy: ref<inkAnimProxy>) -> Bool {
+  let result: Bool = wrappedMethod(proxy);
+  CPMeters.Raise(this.GetRootWidget());
+  return result;
+}
+
+@addMethod(RipperdocMetersArmor)
+protected cb func OnCPMeterOnTop(evt: ref<CPMeterOnTopEvent>) -> Bool {
+  CPMeters.Raise(this.GetRootWidget());
+  return false;
 }

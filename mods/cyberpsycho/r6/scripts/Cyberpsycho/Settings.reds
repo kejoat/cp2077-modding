@@ -144,18 +144,18 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Skeleton")
-  @runtimeProperty("ModSettings.description", "Vanilla: 3 (the third needs a perk in vanilla; with Cyberware-EX it is always open). Up to 7 (Cyberware-EX alone allows 6; this mod raises its maximum).")
+  @runtimeProperty("ModSettings.description", "Vanilla: 3 (the third needs a perk in vanilla; with Cyberware-EX it is always open). Up to 8 (Cyberware-EX alone allows 6; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "3")
-  @runtimeProperty("ModSettings.max", "7")
+  @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsSkeleton: Int32 = 3;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.displayName", "Hands")
-  @runtimeProperty("ModSettings.description", "Vanilla: 2 (the second needs a perk in vanilla; with Cyberware-EX it is always open).")
+  @runtimeProperty("ModSettings.description", "Vanilla: 2 (the second needs a perk in vanilla; with Cyberware-EX it is always open). Up to 5 (Cyberware-EX alone allows 4; this mod raises its maximum).")
   @runtimeProperty("ModSettings.min", "2")
-  @runtimeProperty("ModSettings.max", "4")
+  @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "1")
   public let slotsHands: Int32 = 2;
 
@@ -216,6 +216,26 @@ public class CPSettings {
   @runtimeProperty("ModSettings.displayName", "Keep optics at ripperdocs")
   @runtimeProperty("ModSettings.description", "On: installed optics cannot be removed at a ripperdoc, as in the game (Cyberware-EX allows it). Replacing them with other optics still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works (needs Cyberware-EX).")
   public let keepOpticsAtRipperdocs: Bool = true;
+
+  // v0.2.12 (issue #89).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Ripperdocs sell all lower qualities")
+  @runtimeProperty("ModSettings.description", "Ripperdocs also sell the lower qualities of their cyberware, not only the quality of your level (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary). Items a ripperdoc offers only after a quest stay as in the game. Use SSF's filters for the longer lists. Off: as in the game.")
+  public let ripperdocAllQualities: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Buy back sold unique cyberware")
+  @runtimeProperty("ModSettings.description", "Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks. Only pieces you sold yourself, kept per save; while you own the piece it is not offered. Off: only the game's buyback at the vendor you sold it to.")
+  public let ripperdocBuyBackUnique: Bool = true;
+
+  // v0.2.14 (issue #91): RipperdocBoosters.reds, r6/tweaks/Cyberpsycho/boosters.yaml.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Ripperdocs sell boosters")
+  @runtimeProperty("ModSettings.description", "Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks. A ripperdoc you visited before gets them the first time you open its Trade tab. Off: they are no longer listed (takes effect when the tab opens again).")
+  public let ripperdocBoosters: Bool = true;
 
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -765,7 +785,8 @@ public class CPSettings {
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
       + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned)
-      + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.keepOpticsAtRipperdocs) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.keepOpticsAtRipperdocs) + CPSnapB(this.ripperdocAllQualities)
+      + CPSnapB(this.ripperdocBuyBackUnique) + CPSnapB(this.ripperdocBoosters) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryPerRow)
       + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)

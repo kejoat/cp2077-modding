@@ -188,6 +188,12 @@ UI_HOOK_CLASSES = {"RipperDocGameController", "CyberwareInventoryMiniGrid", "Qui
                    # v0.2.8: the HUD hotkey cells (Berserk), the chooser's filter buttons and its item list's data view
                    "ChargedHotkeyItemConsumableController", "ChargedHotkeyItemGadgetController", "GenericHotkeyController",
                    "BackpackFilterButtonController", "ItemModeGridView"}
+# v0.2.12 (issue #89): the ripperdoc's stock list (built from the ripperdoc screen, UI = game thread; changes only
+# its own result and the vendor NPC's inventory) and the sale (market system request: only reads and hands over).
+RIPPERDOC_STOCK_HOOKS = {("Vendor", "GetCyberwareForSale"), ("Vendor", "SellItemsToVendor")}
+# v0.2.14 (issue #91): the Trade tab's list (vendor UI, game thread); it adds the booster stacks to the stock the way
+# vanilla builds it (CreateStacksFromVendorItem) and remembers the vendor in the per-save seed list.
+RIPPERDOC_BOOSTER_HOOKS = {("Vendor", "GetItemsForSale")}
 # Equipment data hooks that only read and change the slot array being built (FaceAndScreenTests).
 FACE_HOOKS = {("EquipmentSystemPlayerData", "IsSlotLocked"), ("EquipmentSystemPlayerData", "InitializeEquipSlotsFromRecords"),
               ("EquipmentSystemPlayerData", "EquipItem")}
@@ -248,7 +254,9 @@ class QuickslotThreadTests(unittest.TestCase):
             known = ((cls, name) in worker or (cls, name) in FACE_HOOKS or (cls, name) in READ_ONLY_HOOKS
                      or (cls, name) in BERSERK_HUD_HOOKS or (cls, name) in BERSERK_ITEM_HOOKS
                      or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or (cls, name) in ARM_HOOKS
-                     or (cls, name) in BLACK_LACE_HOOKS or cls in UI_HOOK_CLASSES)
+                     or (cls, name) in BLACK_LACE_HOOKS or (cls, name) in RIPPERDOC_STOCK_HOOKS
+                     or (cls, name) in RIPPERDOC_BOOSTER_HOOKS
+                     or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
     def test_os_key_hooks(self):
@@ -402,7 +410,8 @@ class ScreenFxThreadTests(unittest.TestCase):
 
     def test_writes_only_from_the_tick(self):
         self.assertEqual(callers(r"\bCPSetCNameArrayFlat\("), {"Tick"})
-        self.assertEqual(callers(r"TweakDBManager\.SetFlat\("), {"CPSetCNameArrayFlat"})
+        # v0.2.14 (issue #91): plus the booster stock's scriptable tweak (runs when TweakDB loads, before any save)
+        self.assertEqual(callers(r"TweakDBManager\.SetFlat\("), {"CPSetCNameArrayFlat", "OnApply"})
         self.assertEqual(callers(r"this\.m_screenFx\.Tick\("), {"OnTick"})
         self.assertEqual(callers(r"this\.m_screenFx\.OnSettingsChanged\("), {"ApplyGeneral"})
         self.assertEqual(callers(r"BreakEffectLoopEvent\("), {"Call", "OnSettingsChanged"})
@@ -447,3 +456,49 @@ class ArmThreadTests(unittest.TestCase):
         self.assertEqual(callers(r"\bCPToastPlain\("), {"Announce", "OnNextArmKey"})
         self.assertEqual(callers(r"this\.m_pending = "), {"OnNextArmKey", "TryDraw"})
 
+
+class RipperdocStockThreadTests(unittest.TestCase):
+    """v0.2.12, issue #89: the sale hook only reads and hands over; the record is written only from the handoff."""
+
+    def test_hooks_are_the_stock_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "RipperdocStock.reds"}
+        self.assertEqual(found, RIPPERDOC_STOCK_HOOKS)
+
+    def test_sale_hook_only_reads_and_hands_over(self):
+        body = wrap_body("RipperdocStock.reds", "Vendor", "SellItemsToVendor")
+        self.assertIn("CPHandSold(", body)
+        self.assertIsNone(SHARED_WRITE.search(body))
+        for bad in (".Add(", "CPRecordSold(", "CPDebug(", "CPLog(", "GiveItem(", "SetFact("):
+            self.assertNotIn(bad, body, bad)
+        self.assertIn("CPHandOp.SoldUnique", body_of("Handoff.reds", "CPHandSold"))
+        self.assertIn("CPPost(hand)", body_of("Handoff.reds", "CPHandSold"))
+
+    def test_record_written_only_from_the_handoff(self):
+        self.assertEqual(callers(r"\bCPRecordSold\("), {"CPRunHandoff"})
+        self.assertEqual(callers(r"\bsold\.Add\("), {"CPRecordSold"})
+
+    def test_stock_hook_does_not_write_the_record(self):
+        texts = [wrap_body("RipperdocStock.reds", "Vendor", "GetCyberwareForSale")]
+        texts += [body_of("RipperdocStock.reds", n, "@addMethod(Vendor)")
+                  for n in ("CyberpsychoAddLowerQualities", "CyberpsychoAddSoldUnique", "CyberpsychoPassesFilterTags")]
+        for text in texts:
+            self.assertNotIn(".Add(", text)
+            self.assertNotIn("AddItemsToStock(", text)  # the vendor's own stock stays as the game keeps it
+            self.assertNotIn("m_stock =", text)
+
+
+class RipperdocBoosterThreadTests(unittest.TestCase):
+    """v0.2.14, issue #91: only the Trade tab's list is hooked; the seed list is written only from there."""
+
+    def test_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "RipperdocBoosters.reds"}
+        self.assertEqual(found, RIPPERDOC_BOOSTER_HOOKS)
+
+    def test_seed_written_only_from_the_trade_tab(self):
+        self.assertEqual(callers(r"\bseed\.Add\("), {"CyberpsychoSeedBoosters"})
+        self.assertEqual(callers(r"CyberpsychoSeedBoosters\("), {"GetItemsForSale"})
+        seed = body_of("RipperdocBoosters.reds", "CyberpsychoSeedBoosters", "@addMethod(Vendor)")
+        # the stock grows only through vanilla's own stack builder
+        self.assertIn("this.CreateStacksFromVendorItem(this.m_stock, pool[i], player);", seed)
+        self.assertNotIn("AddItemsToStock(", seed)
+        self.assertNotIn("GiveItem(", seed)

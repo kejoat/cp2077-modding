@@ -52,15 +52,20 @@ public class CPShrinkResult {
 
 public abstract class CPSlots {
   // v0.1.7: slot maxima above Cyberware-EX's defaults (owner request; v0.1.9:
-  // frontal cortex 9; v0.2.7, issue #39: nervous system 7), used by
-  // CyberwareEx.Customization.reds. Never lowers a maximum.
+  // frontal cortex 9; v0.2.7, issue #39: nervous system 7; v0.2.13, issue
+  // #90: skeleton 8, hands 5), used by CyberwareEx.Customization.reds. Never
+  // lowers a maximum. Cyberware-EX creates the slot records per index on
+  // demand (a skeleton slot also gets its own License to Chrome power-up),
+  // and its extra attachment slots are per cyberware type, so higher maxima
+  // need nothing else; hands cyberware has 6 distinct types.
   public static func RaisedMax(area: gamedataEquipmentArea, cwexMax: Int32) -> Int32 {
     switch area {
       case gamedataEquipmentArea.FrontalCortexCW: return Max(cwexMax, 9);
       case gamedataEquipmentArea.NervousSystemCW: return Max(cwexMax, 7);
-      case gamedataEquipmentArea.MusculoskeletalSystemCW: return Max(cwexMax, 7);
+      case gamedataEquipmentArea.MusculoskeletalSystemCW: return Max(cwexMax, 8);
       case gamedataEquipmentArea.IntegumentarySystemCW: return Max(cwexMax, 7);
       case gamedataEquipmentArea.CardiovascularSystemCW: return Max(cwexMax, 7);
+      case gamedataEquipmentArea.HandsCW: return Max(cwexMax, 5);
       default: return cwexMax;
     }
   }
