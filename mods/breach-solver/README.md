@@ -35,7 +35,7 @@ straight from the game, so there is no screen capture, no OCR and no external pr
 | Cyberpunk 2077 | 2.51 | Built for the 2.5x patch line |
 | redscript | 0.5.32 (recommended; also compiles with 1.0.5) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.38 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.31.0+ and ArchiveXL 1.28.0+ |
-| [CPModCore](../cpmodcore/) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.1+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183). Without it the mod highlights only |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.31.1+ (on 2.51: a build with the 2.51 fix). Auto-solve works only on game **2.51** (exe file version 3.0.88.65183). Without it the mod highlights only |
 | Input Loader | 0.2.6 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 | Codeware | 1.22 | **Optional.** Only lets the overlay check at once whether its image archive is installed (and tell "not installed" from "not loaded" in the log) |
 

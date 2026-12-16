@@ -7,6 +7,8 @@
 The shared native plugin (a RED4ext DLL) of this repository's mods. It does nothing by itself: it gives the other
 mods abilities that game scripts do not have. Each of those mods also works without it, with fewer features.
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · source on GitHub (this folder)
+
 ## What it provides
 
 | Module | For | What it adds |

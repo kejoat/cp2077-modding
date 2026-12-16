@@ -14,6 +14,8 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
 > In testing. Built for game version **2.51 (with Phantom Liberty)**; each mod's README has a "Test status" section.
 > No releases yet: install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
+>
+> Mods are being published on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077) step by step; [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) is the first.
 
 ## Mods
 
@@ -23,7 +25,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | [better-hacking](mods/better-hacking/) | 0.3.6 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
 | [breach-solver](mods/breach-solver/) | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
 | [choombox](mods/choombox/) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
-| [cpmodcore](mods/cpmodcore/) | 0.3.0 | **CPModCore**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
+| [cpmodcore](mods/cpmodcore/) | 0.3.0 | **[CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468)**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
 | [cyberpsycho](mods/cyberpsycho/) | 0.2.10 | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers |
 | [diagnostics](mods/diagnostics/) | 0.1.5 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |
 | [lifepath-rewards](mods/lifepath-rewards/) | 0.1.2 | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment |
@@ -52,7 +54,7 @@ READMEs (the versions listed in brackets are known to work together on 2.51):
 | Codeware | 1.21.6 | 1.22.1 | **required** by choombox and ssf; optional for breach-solver and better-hacking (log file) |
 | TweakXL | 1.12.2 (1.13.0 on 2.51) | 1.13.0 | **required** by cyberpsycho, loot-and-crafting, netwatch-bypass; optional for apartment-companions and better-hacking |
 | Input Loader | 0.2.6 | 0.2.7 | optional hotkeys: breach-solver, cyberpsycho, diagnostics, loot-and-crafting, netwatch-bypass, ssf |
-| CPModCore (this repository) | see below | 0.3.0 | optional native plugin of breach-solver, better-hacking, choombox and the log files of every mod |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (this repository) | see below | 0.3.0 | optional native plugin of breach-solver, better-hacking, choombox and the log files of every mod |
 | Cyberware-EX | 1.7.2 | | optional, cyberpsycho slot sliders |
 
 Per mod:
