@@ -77,6 +77,9 @@ public class CPPsychosis {
   private let m_screamAt: Float;
   private let m_screamLast: Int32;
   private let m_screamName: CName;
+  // v0.3.4: the long scream (start + repeats): name, repeats done.
+  private let m_bigName: CName;
+  private let m_bigDone: Int32;
   private let m_notes: array<String>;
   private let m_noteCount: Int32;
 
@@ -115,12 +118,23 @@ public class CPPsychosis {
   // (PlayVoiceOver contexts the player state machine uses: onPlayerHit =
   // pain cry, meleeAttack = attack shout). The start adds a second scream
   // and the cyberpsychosis quickhack's sound (an effect, not a voice).
-  public static func StartScream() -> CName {
-    return n"ono_v_fear_panic_scream";
+  // v0.3.4 (#104, owner picked from exported candidates): the start scream
+  // and its repeats are one long scream per voice. Female V: the long
+  // death scream of V's voice event (the game picks V's female recording
+  // through the VO_player_gender switch); male V: the quest scream event
+  // sq023_sc_10_scream_long (an NPC-bank event in sfx_container, the same
+  // bank as every ono_v_* event). Each event picks one of several
+  // recordings at random, the owner's pick is one of them. The start used
+  // to add a panic scream and a pain cry on top: dropped, they would mask
+  // the long scream.
+  public static func BigScream(female: Bool) -> CName {
+    return female ? n"ono_v_death_long" : n"sq023_sc_10_scream_long";
   }
 
-  public static func StartScreamSecond() -> CName {
-    return n"ono_v_pain_long";
+  // The body gender the game resolves for V ("Male" / "Female"). Assumed to
+  // match V's voice (the voice switch itself is not readable from script).
+  public static func IsFemale(player: ref<PlayerPuppet>) -> Bool {
+    return Equals(player.GetResolvedGenderName(), n"Female");
   }
 
   public static func StartSting() -> CName {
@@ -492,11 +506,9 @@ public class CPPsychosis {
     CPLog("psychosis: episode started for " + IntToString(s.psychosisDuration) + " s; NCPD star: " + heat);
     this.m_screamLast = -1;
     if s.psychosisScreams {
-      this.Scream(player, s, CPPsychosis.StartScream(), now);
-      this.Layer(player, CPPsychosis.StartScreamSecond());
+      this.m_bigDone = 0;
+      this.BigScream(player, s, now, "start");
       GameObject.PlaySoundEvent(player, CPPsychosis.StartSting());
-      this.NoteDebug(s, "start scream layered with " + NameToString(CPPsychosis.StartScreamSecond()) + " and "
-        + NameToString(CPPsychosis.StartSting()));
     }
     if IsDefined(this.m_takeover) {
       this.m_takeover.Start(player, s, now);
@@ -522,6 +534,13 @@ public class CPPsychosis {
           this.StopEpisodeExtras(player, player.IsDead() ? "V died" : "a scene started");
           this.Finish(player, s, now, "episode ended early (death or scene)");
           return;
+        }
+        if s.psychosisScreams {
+          let due: Float = CPLogic.PsychoBigScreamAt(s.psychosisDuration, this.m_bigDone + 1);
+          if due > 0.0 && elapsed >= due {
+            this.m_bigDone += 1;
+            this.BigScream(player, s, now, "repeat " + IntToString(this.m_bigDone));
+          }
         }
         if s.psychosisScreams && now >= this.m_screamAt {
           let list: array<CName> = CPPsychosis.Screams();
@@ -619,6 +638,28 @@ public class CPPsychosis {
       + ", next in " + FloatToStringPrec(gap, 1) + " s");
   }
 
+  // The long scream of V's voice, three instances at once through three
+  // paths (the event on V's entity, the audio system on V's entity, and on
+  // the emitter "Head"; about +3 to +5 dB over one, the owner wanted about
+  // +20 % over the 0.3.3 level). No volume control exists that touches only
+  // this sound: the audio parameters VO_Volume / SFX_Volume / Main_Volume are
+  // the player's global sliders. The log line names the paths.
+  private func BigScream(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float, why: String) {
+    let female: Bool = CPPsychosis.IsFemale(player);
+    let name: CName = CPPsychosis.BigScream(female);
+    this.m_bigName = name;
+    GameObject.PlaySoundEvent(player, name);
+    let audio: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+    audio.Play(name, player.GetEntityID());
+    audio.PlayOnEmitter(name, player.GetEntityID(), n"Head");
+    // The ordinary screams wait until the long one is over.
+    if this.m_screamAt < now + 4.5 {
+      this.m_screamAt = now + 4.5;
+    }
+    this.NoteDebug(s, "long scream (" + why + ") " + NameToString(name) + ", " + (female ? "female" : "male")
+      + " V, paths: PlaySoundEvent + AudioSystem.Play + PlayOnEmitter(Head)");
+  }
+
   // Two instances of one event: on V's entity and through the audio system.
   private func Layer(player: ref<PlayerPuppet>, name: CName) {
     GameObject.PlaySoundEvent(player, name);
@@ -631,6 +672,13 @@ public class CPPsychosis {
       GameInstance.GetAudioSystem(player.GetGame()).Stop(this.m_screamName, player.GetEntityID());
     }
     this.m_screamName = n"None";
+    if IsNameValid(this.m_bigName) && IsDefined(player) {
+      GameObject.StopSoundEvent(player, this.m_bigName);
+      let audio: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+      audio.Stop(this.m_bigName, player.GetEntityID());
+      audio.Stop(this.m_bigName, player.GetEntityID(), n"Head");
+    }
+    this.m_bigName = n"None";
   }
 
   // ------------------------------------------------------------ consequences

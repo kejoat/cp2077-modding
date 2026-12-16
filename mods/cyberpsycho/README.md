@@ -204,6 +204,8 @@ How it works:
 - **Screams (0.3.1 to 0.3.3):** V screams when the episode starts and screams, shouts or laughs every 2 to 5 s
   while it lasts, in V's own voice; each sound is played twice at once plus one of V's own pain or attack cries, to
   be louder.
+  Since 0.3.4 the start is one long scream chosen by V's voice (male: a quest scream from the game; female: her
+  long death scream), played three ways at once and repeated once or twice later in a longer episode.
 - **Afterwards:** out of combat V blacks out (fade to black, 60 in-game minutes pass, V cannot be hurt meanwhile); in
   combat the episode just ends. Then V moves slower with a blurred view for 60 s, and no new episode comes for 10
   minutes of play.
@@ -600,7 +602,7 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.3 (unreleased).
+Version 0.3.4 (unreleased).
 
 - **Tested in game** (first 0.3.2 build, owner): V fires on its own; aiming and random shooting work and are not
   too precise. Asked for: slower target changes, rounds until the episode ends, free ammo off, louder sounds; done

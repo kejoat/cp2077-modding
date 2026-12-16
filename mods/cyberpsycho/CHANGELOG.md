@@ -2,6 +2,33 @@
 
 # Changelog
 
+## 0.3.4 (unreleased)
+
+### Summary
+
+- A long, loud scream when the episode starts, chosen by V's voice: a male V gets a long quest scream from the game
+  (`sq023_sc_10_scream_long`), a female V the long death scream of her own voice (`ono_v_death_long`). The scream is
+  played three ways at once to be louder than before, and it is repeated once or twice later in a long episode.
+- The old start (panic scream plus pain cry) is gone, so it does not cover the new scream.
+- Not yet tested in the game.
+
+### Details
+
+Issue #104: the owner listened to exported candidates and picked these two. Compile-checked (redscript 0.5.32
+and 1.0.5: no errors in the mod) and unit-tested, not heard in game. DESIGN.md "v0.3.4".
+
+- `CPPsychosis.BigScream(female)`: female -> `ono_v_death_long`, male -> `sq023_sc_10_scream_long`; the gender is
+  `PlayerPuppet.GetResolvedGenderName()` (body gender; assumed to match V's voice, not verifiable from script). Each
+  event plays one of several recordings at random; the owner's pick is one of them.
+- Playback: `GameObject.PlaySoundEvent` on V, `AudioSystem.Play(name, V)` and `AudioSystem.PlayOnEmitter(name, V,
+  "Head")` (three instances, about +3 to +5 dB over one). The debug log line `long scream (start|repeat n) ... paths:`
+  names them. The start sting `quickhack_cyberpsychosis` stays (an effect, not a voice); the ordinary screams every 2
+  to 5 s wait 4.5 s after a long scream.
+- Repeats: at 40 % of the episode (episodes of 20 s or more) and at 75 % (60 s or more): `CPLogic.PsychoBigScreamAt`.
+- No volume setting: the audio parameters found (`VO_Volume`, `SFX_Volume`, `Main_Volume`) are the player's global
+  sliders and would change everything; layering is the only per-sound boost.
+- Version string in the session log: 0.3.4.
+
 ## 0.3.3 (unreleased)
 
 ### Summary

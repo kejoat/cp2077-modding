@@ -2348,3 +2348,17 @@ wanted rounds until the episode ends, free ammo off by default, much louder soun
   `eventsmetadata.json` as events; NPC VO is per voiceset, and a male NPC voice on a female V would be wrong),
   `sq012_02a_psycho_laughs` (an NPC psycho laugh from a braindance), `q304_sc_09a_somi_scream` (Songbird, scene).
 
+
+
+### v0.3.4: long start scream by voice (#104)
+
+Owner picked two sounds from the exported candidates (WAV review set, local): male V `sq023_sc_10_scream_long`, female
+V `ono_v_death_long` (the long take). Facts from the sound data (2.51): both events are in `sfx_container.bnk`, the
+general bank every `ono_v_*` event is in, so they play outside their quest; `ono_v_*` events are Switch containers on
+`VO_player_gender` and `game_language`; gender also exists as the game parameter `vo_ono_v_gender` and the events
+`ono_v_gender_switch_*` (not played by scripts). `AudioSystem` has `Play`, `PlayOnEmitter`, `Switch`, `Parameter`,
+`GlobalParameter`; the only volume parameters are the global `VO_Volume`/`SFX_Volume`/`Main_Volume`, so no per-sound volume
+setting. Why `ono_v_death_long` was silent in 0.3.2 is unknown (a state gate is a guess); 0.3.4 therefore uses three
+playback paths and logs them; if it is still silent, the female scream falls back to another ono event. Gender:
+`GetResolvedGenderName()`; a V whose voice differs from the body would get the wrong pick (a setting can be added).
+Repeats: `PsychoBigScreamAt` (40 % and 75 % of the duration). The start layer (panic scream + pain cry) is dropped.

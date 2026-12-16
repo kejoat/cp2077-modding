@@ -1490,6 +1490,19 @@ public abstract class CPLogic {
     return 2.0 + 3.0 * r;
   }
 
+  // v0.3.4 (#104): the long scream is repeated during an episode: once at 40 %
+  // of the duration (episodes of 20 s or more), a second time at 75 % (60 s
+  // or more). `which` 1 or 2; returns seconds after the start, 0 = none.
+  public static func PsychoBigScreamAt(duration: Int32, which: Int32) -> Float {
+    if which == 1 && duration >= 20 {
+      return 0.4 * Cast<Float>(duration);
+    }
+    if which == 2 && duration >= 60 {
+      return 0.75 * Cast<Float>(duration);
+    }
+    return 0.0;
+  }
+
   // Index into `count` screams from r in [0, 1), never the same twice in a
   // row (last = -1: any).
   public static func PsychoScreamPick(last: Int32, r: Float, count: Int32) -> Int32 {

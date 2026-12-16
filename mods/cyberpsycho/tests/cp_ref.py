@@ -1526,6 +1526,14 @@ def psycho_scream_gap(r: float) -> float:
     return 2.0 + 3.0 * r
 
 
+def psycho_big_scream_at(duration: int, which: int) -> float:
+    if which == 1 and duration >= 20:
+        return 0.4 * duration
+    if which == 2 and duration >= 60:
+        return 0.75 * duration
+    return 0.0
+
+
 def psycho_scream_pick(last: int, r: float, count: int) -> int:
     if count <= 0:
         return -1

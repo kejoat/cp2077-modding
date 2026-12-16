@@ -3389,7 +3389,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.3 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.4 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3827,11 +3827,11 @@ class Takeover(unittest.TestCase):
         names = re.findall(r'n"(ono_v_[a-z_]+)"', text)
         self.assertGreaterEqual(len(set(names)), 5)
         # all from the game's eventsmetadata.json (2.51, tags v + Ono)
-        known = {"ono_v_attack_long", "ono_v_effort_long", "ono_v_pain_long", "ono_v_laughs_hard", "ono_v_knock_down",
+        known = {"ono_v_death_long", "ono_v_attack_long", "ono_v_effort_long", "ono_v_pain_long", "ono_v_laughs_hard", "ono_v_knock_down",
                  "ono_v_fear_panic_scream"}
         self.assertLessEqual(set(names), known)
-        # v0.3.3 (owner: much too quiet, start scream not heard): no death events, no quiet ones; layered playback
-        for quiet in ("ono_v_breath_heavy", "ono_v_attack_short", "ono_v_death_long", "ono_v_death_short"):
+        # v0.3.3 (owner: much too quiet): no quiet ones in the ordinary list; layered playback
+        for quiet in ("ono_v_breath_heavy", "ono_v_attack_short", "ono_v_death_short"):
             self.assertNotIn('n"' + quiet + '"', text)
         layer = text[text.index("  private func Layer("):]
         layer = layer[:layer.index("\n  }\n")]
@@ -3844,6 +3844,31 @@ class Takeover(unittest.TestCase):
         self.assertIn("if s.psychosisScreams {", start)
         self.assertIn("this.m_takeover.Start(player, s, now);", start)
         self.assertIn("GameObject.StopSoundEvent(player, this.m_screamName);", text)
+
+    def test_big_scream(self):
+        """v0.3.4 (#104): owner's picks, one long scream per voice at the start and repeated later."""
+        text = read_script("Psychosis.reds")
+        self.assertIn('return female ? n"ono_v_death_long" : n"sq023_sc_10_scream_long";', text)
+        self.assertIn('Equals(player.GetResolvedGenderName(), n"Female")', text)
+        big = text[text.index("  private func BigScream("):]
+        big = big[:big.index("\n  }\n")]
+        for path in ("GameObject.PlaySoundEvent(player, name);", "audio.Play(name, player.GetEntityID());",
+                     'audio.PlayOnEmitter(name, player.GetEntityID(), n"Head");'):
+            self.assertIn(path, big)
+        start = text[text.index("  private func StartEpisode("):]
+        start = start[:start.index("\n  }\n")]
+        self.assertIn('this.BigScream(player, s, now, "start");', start)
+        self.assertNotIn("StartScreamSecond", text)
+        tick = text[text.index("  private func TickEpisode("):]
+        self.assertIn("CPLogic.PsychoBigScreamAt(s.psychosisDuration, this.m_bigDone + 1)", tick)
+        stop = text[text.index("  private func StopScream("):]
+        self.assertIn("audio.Stop(this.m_bigName, player.GetEntityID(), n\"Head\");", stop)
+        self.assertEqual(R.psycho_big_scream_at(15, 1), 0.0)
+        self.assertEqual(R.psycho_big_scream_at(30, 1), 12.0)
+        self.assertEqual(R.psycho_big_scream_at(30, 2), 0.0)
+        self.assertEqual(R.psycho_big_scream_at(60, 2), 45.0)
+        self.assertEqual(R.psycho_big_scream_at(60, 3), 0.0)
+        self.assertIn("PsychoBigScreamAt(duration: Int32, which: Int32)", read_script("Logic.reds"))
 
     def test_takeover_ends_everywhere(self):
         text = read_script("Psychosis.reds")
