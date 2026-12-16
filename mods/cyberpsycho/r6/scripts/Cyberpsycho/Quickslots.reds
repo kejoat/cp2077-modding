@@ -187,6 +187,21 @@ public class CPQuickslotListener {
 }
 
 public abstract class CPQuickslots {
+  // v0.3.1 (issue #102): V stands still on foot, outside combat (player
+  // state machine blackboard). Without the blackboard: not still.
+  public static func PlayerStill(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let d: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return CPLogic.WriteAllowed(psm.GetInt(d.Locomotion), psm.GetBool(d.IsMovingHorizontally),
+      psm.GetBool(d.MountedToVehicle), player.IsInCombat());
+  }
+
   public static func MaxSlots() -> Int32 {
     return CPLogic.MaxQuickslots();
   }
@@ -1111,7 +1126,10 @@ public class CPQuickslotState {
     }
     this.TickCamo(player, s);
     this.RefreshHud(player, sys);
-    if !inMenu {
+    // v0.3.1 (issue #102): both write Mod Settings (AcceptChanges), which
+    // re-runs the game's key-binding pass and can cut a sprint; only while V
+    // stands still. The 0.25 s tick retries.
+    if !inMenu && CPQuickslots.PlayerStill(player) {
       this.MigrateKeys(player);
       this.FlushRows(s);
     }

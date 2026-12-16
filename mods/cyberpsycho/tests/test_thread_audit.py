@@ -240,6 +240,18 @@ OS_KEY_HOOKS = {("PlayerPuppet", "ActivateIconicCyberware"), ("PlayerPuppet", "E
 ARM_HOOKS = {("EquipmentSystemPlayerData", "GetActiveMeleeWare"), ("EquipmentSystemPlayerData", "GetWeaponSlotItem")}
 
 
+# v0.3.1 (issue #100) aim takeover: the player state machine's trigger, public-safe and melee-attack questions
+# (possibly workers). They only read the takeover's Bool flags through the system and answer, else vanilla.
+TAKEOVER_HOOKS = {("WeaponTransition", "IsSemiAutoAction"), ("WeaponTransition", "IsFullAutoAction"),
+                  ("PublicSafeDecisions", "ToPublicSafeToReady"), ("PublicSafeDecisions", "EnterCondition"),
+                  ("MeleeTransition", "WantsToLightAttack"), ("MeleeTransition", "WantsToStrongAttack"),
+                  # v0.3.2: the shoot states' entry; RefreshEnterCondition sets the transition's own enable flag as
+                  # vanilla does
+                  ("SemiAutoDecisions", "EnterCondition"), ("FullAutoDecisions", "EnterCondition"),
+                  ("FullAutoDecisions", "ToReady"), ("SemiAutoDecisions", "RefreshEnterCondition"),
+                  ("FullAutoDecisions", "RefreshEnterCondition")}
+
+
 def wraps() -> list[tuple[str, str, str]]:
     out = []
     for f, d, n, b in all_functions():
@@ -257,7 +269,7 @@ class QuickslotThreadTests(unittest.TestCase):
                      or (cls, name) in BERSERK_HUD_HOOKS or (cls, name) in BERSERK_ITEM_HOOKS
                      or (cls, name) in SCREEN_FX_HOOKS or (cls, name) in OS_KEY_HOOKS or (cls, name) in ARM_HOOKS
                      or (cls, name) in BLACK_LACE_HOOKS or (cls, name) in RIPPERDOC_STOCK_HOOKS
-                     or (cls, name) in RIPPERDOC_BOOSTER_HOOKS
+                     or (cls, name) in RIPPERDOC_BOOSTER_HOOKS or (cls, name) in TAKEOVER_HOOKS
                      or cls in UI_HOOK_CLASSES)
             self.assertTrue(known, f"{f}: {cls}.{name} is a new hook: classify its thread (handoff if it may run on a worker)")
 
@@ -454,7 +466,8 @@ class ArmThreadTests(unittest.TestCase):
         self.assertEqual(callers(r"\.OnNextArmKey\("), {"OnAction"})
         self.assertEqual(callers(r"this\.m_arms\.Tick\("), {"OnTick"})
         self.assertEqual(callers(r"this\.TryDraw\("), {"OnNextArmKey", "Tick"})
-        self.assertEqual(callers(r"CPArms\.Draw\("), {"TryDraw"})
+        # v0.3.1 (issue #100): plus the aim takeover's own draw (its fast tick, game thread)
+        self.assertEqual(callers(r"CPArms\.Draw\("), {"TryDraw", "TickGun", "TickMelee"})
         self.assertEqual(callers(r"CPArms\.Announce\("), {"TryDraw", "OnSwitched"})
         # v0.3.0: plus the cyberpsychosis warning and episode start (tick)
         self.assertEqual(callers(r"\bCPToastPlain\("), {"Announce", "OnNextArmKey", "StartWarning", "StartEpisode"})
@@ -506,3 +519,30 @@ class RipperdocBoosterThreadTests(unittest.TestCase):
         self.assertIn("this.CreateStacksFromVendorItem(this.m_stock, pool[i], player);", seed)
         self.assertNotIn("AddItemsToStock(", seed)
         self.assertNotIn("GiveItem(", seed)
+
+
+class TakeoverThreadTests(unittest.TestCase):
+    """v0.3.1, issue #100: the state machine hooks only read flags; the takeover changes only from its own tick."""
+
+    def test_hooks(self):
+        found = {(cls, name) for f, cls, name in wraps() if f == "Takeover.reds"}
+        self.assertEqual(found, TAKEOVER_HOOKS)
+        helpers = [body_of("Takeover.reds", n) for n in ("Of", "Controls", "Fires", "Swings", "IsMelee", "GunControls")]
+        for cls, name in TAKEOVER_HOOKS:
+            body = wrap_body("Takeover.reds", cls, name)
+            for text in [body] + helpers:
+                self.assertIsNone(SHARED_WRITE.search(text), name)
+                for bad in ("CPLog(", "CPDebug(", "Note(", "Settings.Create(", "QueueRequest(", "ApplyStatusEffect(",
+                            "RemoveStatusEffect(", "LookAt(", "Draw(", "DelayCallback", " = true", " = false"):
+                    self.assertNotIn(bad, text, f"{name}: {bad}")
+
+    def test_flags_written_only_by_the_takeover(self):
+        for flag in ("m_controls", "m_fire", "m_swing", "m_melee"):
+            self.assertLessEqual(callers(r"this\." + flag + r" = "),
+                                 {"Start", "Stop", "OnFastTick", "TickGun", "TickMelee", "ChooseWeapon",
+                                  "StartRound", "Rest"}, flag)
+        self.assertEqual(callers(r"\.OnFastTick\("), {"Call"})
+        self.assertEqual(callers(r"m_takeover\.Start\("), {"StartEpisode"})
+        self.assertEqual(callers(r"this\.TickGun\(|this\.TickMelee\("), {"OnFastTick"})
+        # the takeover object is made once per session, never replaced under the hooks
+        self.assertEqual(callers(r"new CPTakeover\(\)"), {"Init"})

@@ -426,7 +426,7 @@ class SlotRepair(unittest.TestCase):
         quick = read_script("Quickslots.reds")
         tick = quick[quick.index("  public func Tick("):]
         tick = tick[:tick.index("\n  }\n")]
-        self.assertIn("if !inMenu {\n      this.MigrateKeys(player);", tick)
+        self.assertIn("if !inMenu && CPQuickslots.PlayerStill(player) {\n      this.MigrateKeys(player);", tick)
         migrate = read_script("Settings.reds")
         migrate = migrate[migrate.index("public func CPMigrateKeys() -> Int32 {"):]
         migrate = migrate[:migrate.index("\n}\n")]
@@ -1007,7 +1007,7 @@ class QuickslotUse(unittest.TestCase):
         self.assertIn("!= this.m_rbUsed", restore)  # only if the slot's grenade is still on the key
         tick = self.body("Tick")
         self.assertIn("CPLogic.RestoreDue(", tick)
-        self.assertIn("if !inMenu {", tick)  # the Mod Settings row is never written in a menu
+        self.assertIn("if !inMenu && CPQuickslots.PlayerStill(player) {", tick)  # never in a menu (v0.3.1: V still)
 
     def test_every_old_content_is_still_supported(self):
         quick = read_script("Quickslots.reds")
@@ -3389,7 +3389,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.0 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.3 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
@@ -3524,7 +3524,8 @@ class Psychosis(unittest.TestCase):
 
     FIELDS = ("psychosisEnabled", "psychosisPool", "psychosisMaxOverload", "psychosisIntervalLow",
               "psychosisIntervalHigh", "psychosisCooldown", "psychosisWarning", "psychosisDuration", "psychosisHeat",
-              "psychosisPanic", "psychosisBlackout", "psychosisBlackoutMinutes", "psychosisDebuff",
+              "psychosisPanic", "psychosisTakeover", "psychosisTakeoverBursts", "psychosisTakeoverSway",
+              "psychosisTakeoverFreeAmmo", "psychosisScreams", "psychosisBlackout", "psychosisBlackoutMinutes", "psychosisDebuff",
               "psychosisBlackLace", "psychosisImmunoStock", "psychosisImmunoReduction")
 
     def yaml(self) -> str:
@@ -3714,3 +3715,265 @@ class Psychosis(unittest.TestCase):
         self.assertNotIn("SetWantedLevel", text)  # the quest path also sets a quest fact
         self.assertNotIn("FastForwardPlayerState", text.replace("without FastForwardPlayerState", ""))
         self.assertIn("gamedataStatType.Tech_Master_Perk_3_Humanity", text)
+
+
+class Takeover(unittest.TestCase):
+    """v0.3.1, issue #100: the episode takes over aim and trigger; screams. Pure logic in Logic.reds (cp_ref)."""
+
+    def test_settings(self):
+        s = settings_fields()
+        self.assertEqual(s["psychosisTakeover"]["default"], "true")
+        self.assertEqual(s["psychosisScreams"]["default"], "true")
+        bursts = s["psychosisTakeoverBursts"]  # v0.3.3: rounds of 1-N bursts replace the magazine count
+        self.assertEqual((bursts["default"], bursts["ModSettings.min"], bursts["ModSettings.max"]), ("3", "1", "5"))
+        self.assertNotIn("psychosisTakeoverMags", s)
+        sway = s["psychosisTakeoverSway"]
+        self.assertEqual((sway["default"], sway["ModSettings.min"], sway["ModSettings.max"]), ("100", "0", "200"))
+        snap = read_script("Settings.reds")
+        self.assertEqual(s["psychosisTakeoverFreeAmmo"]["default"], "false")  # owner, v0.3.3
+        for name in ("psychosisTakeover", "psychosisTakeoverBursts", "psychosisTakeoverSway", "psychosisTakeoverFreeAmmo",
+                     "psychosisScreams"):
+            self.assertIn("(this." + name + ")", snap)
+
+    def test_weapon_rank(self):
+        # owner (#100): SMG / AR / LMG first, then pistol, then shotgun, then the rest
+        for t in ("Wea_SubmachineGun", "Wea_AssaultRifle", "Wea_LightMachineGun"):
+            self.assertEqual(R.takeover_rank(t), 0)
+        self.assertEqual(R.takeover_rank("Wea_Handgun"), 1)
+        self.assertEqual(R.takeover_rank("Wea_Revolver"), 1)
+        self.assertEqual(R.takeover_rank("Wea_Shotgun"), 2)
+        self.assertEqual(R.takeover_rank("Wea_SniperRifle"), 3)
+        self.assertEqual(R.takeover_rank("Wea_Katana"), -1)
+        text = read_script("Logic.reds")
+        body = text[text.index("public static func TakeoverRank("):]
+        body = body[:body.index("\n  }\n")]
+        for t, rank in R.TAKEOVER_RANKS.items():
+            case = body.index("case gamedataItemType." + t + ":")
+            self.assertEqual(body[case:].index("rank = %d;" % rank), body[case:].index("rank = "), t)
+
+    def test_rounds(self):
+        """v0.3.3 owner: rounds of 1-3 bursts, control back for 4-8 s, again until the episode ends."""
+        self.assertEqual({R.takeover_round_bursts(3, k / 100.0) for k in range(100)}, {1, 2, 3})
+        self.assertEqual(R.takeover_round_bursts(1, 0.99), 1)
+        self.assertEqual(R.takeover_round_bursts(9, 0.99), 5)
+        for r in (0.0, 0.5, 0.999):
+            self.assertTrue(4.0 <= R.takeover_rest_seconds(r) < 8.0)
+            self.assertTrue(3.0 <= R.takeover_melee_round_seconds(r) < 6.0)
+            self.assertTrue(0.4 <= R.takeover_turn_seconds(r) < 0.8)
+        self.assertGreaterEqual(R.takeover_max_seconds(), 180.0)  # longer than the longest episode
+        take = read_script("Takeover.reds")
+        gun = take[take.index("  private func TickGun("):]
+        gun = gun[:gun.index("\n  }\n")]
+        self.assertIn("if this.m_burstsDone >= this.m_roundBursts && now >= this.m_burstUntil {\n      this.Rest(", gun)
+        self.assertNotIn("magazines done", take)
+        fast = take[take.index("  public func OnFastTick("):]
+        fast = fast[:fast.index("\n  }\n")]
+        self.assertIn("if now >= this.m_restUntil {\n        this.StartRound(player, s, now);", fast)
+        rest = take[take.index("  private func Rest("):]
+        rest = rest[:rest.index("\n  }\n")]
+        for line in ("this.m_controls = false;", "this.RemoveEffects(player);", "this.StopLook(player);",
+                     "this.SetForceShoot(player, false);"):
+            self.assertIn(line, rest)  # control fully back between rounds
+
+    def test_smooth_turns(self):
+        """v0.3.3 owner: no aimbot flicks; eased turn with a small overshoot."""
+        self.assertAlmostEqual(R.takeover_ease(0.0), 0.0)
+        self.assertAlmostEqual(R.takeover_ease(1.0), 1.0)
+        values = [R.takeover_ease(k / 200.0) for k in range(201)]
+        self.assertTrue(1.02 < max(values) < 1.12)  # overshoot
+        self.assertLess(values[20], 0.05)  # slow start
+        for r in (0.0, 0.999):
+            self.assertTrue(1.2 <= R.takeover_focus_seconds(r, False) < 2.4)
+            self.assertTrue(1.5 <= R.takeover_focus_seconds(r, True) < 3.0)
+        take = read_script("Takeover.reds")
+        self.assertIn("this.Aim(player, this.Eased(point, now), now, s.psychosisTakeoverSway, false);", take)
+
+    def test_sway_bounded_and_scaled(self):
+        for strength in (0, 50, 100, 200):
+            peak = max(abs(R.takeover_sway(t / 20.0, 1.0, strength)) for t in range(2000))
+            self.assertLessEqual(peak, R.TAKEOVER_SWAY_DEGREES * strength / 100.0 + 1e-9)
+            self.assertLess(peak, R.takeover_aim_tolerance(strength))  # a swaying aim still fires
+        self.assertEqual(R.takeover_sway(3.0, 1.0, 0), 0.0)
+        self.assertGreater(max(abs(R.takeover_sway(t / 20.0, 0.3, 100)) for t in range(400)), 1.0)  # visible
+
+    def test_target_order(self):
+        far_hostile = R.takeover_target_score(True, True, 30.0, False)
+        near_civilian = R.takeover_target_score(False, True, 2.0, False)
+        self.assertLess(far_hostile, near_civilian)  # hostiles and police first
+        self.assertLess(R.takeover_target_score(True, True, 20.0, False), R.takeover_target_score(True, False, 5.0, False))
+        self.assertLess(R.takeover_target_score(True, True, 10.0, True), R.takeover_target_score(True, True, 8.0, False))
+
+    def test_rhythm_and_screams(self):
+        for r in (0.0, 0.5, 0.999):
+            # owner design (v0.3.2): bursts 1-2 s (semi-auto: a few shots), pauses 2-3 s, now and then 4-6 s
+            self.assertTrue(1.0 <= R.takeover_burst_seconds(r, False) < 2.0)
+            self.assertTrue(0.5 <= R.takeover_burst_seconds(r, True) < 1.0)
+            self.assertTrue(2.0 <= R.takeover_pause_seconds(r, 0.5) < 3.0)
+            self.assertTrue(4.0 <= R.takeover_pause_seconds(r, 0.1) < 6.0)
+            self.assertTrue(0.45 <= R.takeover_swing_gap(r) < 0.9)
+            self.assertTrue(2.0 <= R.psycho_scream_gap(r) < 5.0)  # owner (0.3.1 test): every 2-5 s
+        self.assertTrue(0.0 < R.takeover_target_share() < 1.0)  # targets and random directions
+        self.assertLessEqual(R.takeover_look_seconds(), 0.1)
+        for last in range(-1, 7):
+            for k in range(50):
+                i = R.psycho_scream_pick(last, k / 50.0, 7)
+                self.assertTrue(0 <= i < 7)
+                self.assertNotEqual(i, last)
+        self.assertEqual(R.psycho_scream_pick(0, 0.0, 1), 0)
+        self.assertEqual(R.psycho_scream_pick(-1, 0.5, 0), -1)
+
+    def test_scream_events(self):
+        text = read_script("Psychosis.reds")
+        names = re.findall(r'n"(ono_v_[a-z_]+)"', text)
+        self.assertGreaterEqual(len(set(names)), 5)
+        # all from the game's eventsmetadata.json (2.51, tags v + Ono)
+        known = {"ono_v_attack_long", "ono_v_effort_long", "ono_v_pain_long", "ono_v_laughs_hard", "ono_v_knock_down",
+                 "ono_v_fear_panic_scream"}
+        self.assertLessEqual(set(names), known)
+        # v0.3.3 (owner: much too quiet, start scream not heard): no death events, no quiet ones; layered playback
+        for quiet in ("ono_v_breath_heavy", "ono_v_attack_short", "ono_v_death_long", "ono_v_death_short"):
+            self.assertNotIn('n"' + quiet + '"', text)
+        layer = text[text.index("  private func Layer("):]
+        layer = layer[:layer.index("\n  }\n")]
+        self.assertIn("GameObject.PlaySoundEvent(player, name);", layer)
+        self.assertIn("GameInstance.GetAudioSystem(player.GetGame()).Play(name, player.GetEntityID());", layer)
+        self.assertIn("GameObject.PlayVoiceOver(player, bark, ", text)
+        self.assertIn('return n"quickhack_cyberpsychosis";', text)
+        start = text[text.index("  private func StartEpisode("):]
+        start = start[:start.index("\n  }\n")]
+        self.assertIn("if s.psychosisScreams {", start)
+        self.assertIn("this.m_takeover.Start(player, s, now);", start)
+        self.assertIn("GameObject.StopSoundEvent(player, this.m_screamName);", text)
+
+    def test_takeover_ends_everywhere(self):
+        text = read_script("Psychosis.reds")
+        for fn in ("EndEpisode", "Cleanup"):
+            body = text[text.index("  private func " + fn + "("):]
+            body = body[:body.index("\n  }\n")]
+            self.assertTrue("StopEpisodeExtras(" in body or "m_takeover.Stop(" in body, fn)
+        tick = text[text.index("  private func TickEpisode("):]
+        tick = tick[:tick.index("\n  }\n")]
+        broken = tick[tick.index("case 2:"):tick.index("case 3:")]
+        self.assertLess(broken.index("this.StopEpisodeExtras("), broken.index("this.Finish("))
+        take = read_script("Takeover.reds")
+        fast = take[take.index("  public func OnFastTick("):]
+        fast = fast[:fast.index("\n  }\n")]
+        for why in ('"turned off in the settings"', '"V died"', '"time limit"'):
+            self.assertIn(why, fast)
+        self.assertIn("if generation != this.m_generation || !this.m_active {", fast)
+        stop = take[take.index("  public func Stop("):]
+        stop = stop[:stop.index("\n  }\n")]
+        for line in ("this.m_controls = false;", "this.m_fire = false;", "this.m_swing = false;",
+                     "this.m_generation += 1;", "this.RemoveEffects(player);", "this.StopLook(player);"):
+            self.assertIn(line, stop)
+        self.assertIn("this.m_psychosis.Init();", read_script("System.reds"))
+
+    def test_hooks_fall_back_to_vanilla(self):
+        take = read_script("Takeover.reds")
+        hooks = re.findall(r"@wrapMethod\((\w+)\)\n[^\n]*func (\w+)\(", take)
+        self.assertEqual(set(hooks), {("WeaponTransition", "IsSemiAutoAction"), ("WeaponTransition", "IsFullAutoAction"),
+                                      ("PublicSafeDecisions", "ToPublicSafeToReady"),
+                                      ("PublicSafeDecisions", "EnterCondition"),
+                                      ("MeleeTransition", "WantsToLightAttack"),
+                                      ("MeleeTransition", "WantsToStrongAttack"),
+                                      # v0.3.2: the shoot states' own entry, enabled without input
+                                      ("SemiAutoDecisions", "EnterCondition"), ("FullAutoDecisions", "EnterCondition"),
+                                      ("FullAutoDecisions", "ToReady"), ("SemiAutoDecisions", "RefreshEnterCondition"),
+                                      ("FullAutoDecisions", "RefreshEnterCondition")})
+        for part in take.split("@wrapMethod(")[1:]:
+            if "RefreshEnterCondition" in part.split("\n", 2)[1]:
+                self.assertIn("wrappedMethod();", part)  # vanilla first, then kept on
+                self.assertIn("t.GunControls()", part)
+                self.assertIn("this.EnableOnEnterCondition(true);", part)
+            else:
+                self.assertIn("CPTakeover.Of(scriptInterface.executionOwner)", part)
+                self.assertIn("return wrappedMethod(", part)
+        self.assertGreaterEqual(take.count("this.ShouldShoot(scriptInterface)"), 5)  # vanilla's shoot-state gate stays
+        self.assertIn("this.CanPerformNextSemiAutoShot(weapon, stateContext, scriptInterface)", take)
+        self.assertIn("this.CanPerformNextFullAutoShot(weapon, stateContext, scriptInterface)", take)
+
+    def test_fires_without_target(self):
+        """v0.3.2 (owner test of 0.3.1): fire continuously in bursts, whatever is under the crosshair."""
+        take = read_script("Takeover.reds")
+        gun = take[take.index("  private func TickGun("):]
+        gun = gun[:gun.index("\n  }\n")]
+        self.assertIn("this.m_fire = now < this.m_burstUntil && ammo > 0;", gun)
+        self.assertNotIn("aimed", gun)
+        self.assertIn("this.SetForceShoot(player, true);", gun)
+        self.assertIn("takeover shot x", gun)  # each shot is logged
+        force = take[take.index("  private func SetForceShoot("):]
+        self.assertIn("PlayerStateMachine.QuestForceShoot", force[:force.index("\n  }\n")])
+        stop = take[take.index("  public func Stop("):]
+        self.assertIn("this.SetForceShoot(player, false);", stop[:stop.index("\n  }\n")])
+
+    def test_records(self):
+        with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "psychosis.yaml"), encoding="utf-8") as f:
+            y = f.read()
+        gun = y[y.index("Cyberpsycho.PsychosisTakeover:"):y.index("Cyberpsycho.PsychosisAftermath:")]
+        self.assertIn("    - FirearmsNoSwitch\n", gun)
+        self.assertIn("savable: false", gun)
+        # v0.3.2 (owner): hip fire, no forced ADS
+        self.assertNotIn("ForceAim", y)
+        self.assertNotIn("PsychosisTakeoverAim", y)
+        take = read_script("Takeover.reds")
+        self.assertIn('t"Cyberpsycho.PsychosisTakeover"', take)
+        self.assertNotIn("PsychosisTakeoverAim", take)
+        # the firearm tag only for a gun in hand, never in melee mode
+        self.assertEqual(take.count("this.ApplyGunEffects(player);"), 1)
+
+
+class SprintSafeWrites(unittest.TestCase):
+    """v0.3.1, issue #102: the tick's Mod Settings writes (AcceptChanges re-runs the key bindings) wait for V to
+    stand still."""
+
+    def test_gate(self):
+        self.assertTrue(R.write_allowed(0, False, False, False))
+        for args in ((2, False, False, False), (1, False, False, False), (0, True, False, False),
+                     (0, False, True, False), (0, False, False, True)):
+            self.assertFalse(R.write_allowed(*args), args)
+
+    def test_tick_writes_only_when_still(self):
+        text = read_script("Quickslots.reds")
+        tick = text[text.index("  public func Tick(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>"):]
+        tick = tick[:tick.index("\n  }\n")]
+        self.assertIn("if !inMenu && CPQuickslots.PlayerStill(player) {\n      this.MigrateKeys(player);\n"
+                      "      this.FlushRows(s);", tick)
+        still = text[text.index("public static func PlayerStill("):]
+        still = still[:still.index("\n  }\n")]
+        for part in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()",
+                     "CPLogic.WriteAllowed("):
+            self.assertIn(part, still)
+        # the only callers of the two writers stay in that gated tick
+        self.assertEqual(text.count("this.MigrateKeys(player);"), 1)
+        self.assertEqual(text.count("this.FlushRows(s);"), 1)
+
+
+class TakeoverBurstsAndAmmo(unittest.TestCase):
+    """v0.3.2 owner design: random short bursts with pauses; free ammo restored when the takeover ends."""
+
+    def test_pause_mix(self):
+        longs = sum(1 for k in range(1000) if R.takeover_pause_seconds(0.5, k / 1000.0) >= 4.0)
+        self.assertEqual(longs, 200)  # about one pause in five is long
+
+    def test_refill(self):
+        self.assertEqual(R.takeover_ammo_refill(300, 240), 60)
+        self.assertEqual(R.takeover_ammo_refill(300, 320), 0)  # picked-up ammo is never taken away
+
+    def test_restore_paths(self):
+        take = read_script("Takeover.reds")
+        stop = take[take.index("  public func Stop("):]
+        stop = stop[:stop.index("\n  }\n")]
+        self.assertIn("this.RestoreAmmo(player, restoreAmmo);", stop)
+        restore = take[take.index("  private func RestoreAmmo("):]
+        restore = restore[:restore.index("\n  }\n")]
+        self.assertIn("ts.GiveItem(player, ammo, missing);", restore)
+        self.assertIn("ArrayClear(this.m_ammoTypes);", restore)  # once only
+        self.assertIn("rounds of", restore)  # logged
+        remember = take[take.index("  private func RememberAmmo("):]
+        self.assertIn("WeaponObject.GetAmmoType(weapon)", remember[:remember.index("\n  }\n")])
+        self.assertIn("this.m_freeAmmo = s.psychosisTakeoverFreeAmmo;", take)
+        # every stop restores, except load and session end (the save has its own ammo)
+        psy = read_script("Psychosis.reds")
+        self.assertIn('this.m_takeover.Stop(player, "load or session end", false);', psy)
+        self.assertIn("this.m_takeover.Stop(player, why, true);", psy)
+        self.assertEqual(len(re.findall(r"this\.Stop\(player, \"[^\"]+\", true\);", take)), 4)

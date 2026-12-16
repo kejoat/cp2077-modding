@@ -1338,4 +1338,189 @@ public abstract class CPLogic {
   public static func PsychoSkipSeconds(hours: Int32, minutes: Int32, seconds: Int32, skipMinutes: Int32) -> Int32 {
     return hours * 3600 + minutes * 60 + seconds + Max(skipMinutes, 0) * 60;
   }
+
+  // ------------------------------------------------------------ Aim takeover and screams (v0.3.1, issue #100)
+  // Weapon pick: 0 = fast firing (SMG, assault rifle, LMG, HMG), 1 = pistol
+  // or revolver, 2 = shotgun, 3 = other ranged (precision, sniper rifle),
+  // -1 = not a ranged weapon. Lower is preferred.
+  public static func TakeoverRank(t: gamedataItemType) -> Int32 {
+    let rank: Int32 = -1;
+    switch t {
+      case gamedataItemType.Wea_SubmachineGun:
+      case gamedataItemType.Wea_AssaultRifle:
+      case gamedataItemType.Wea_LightMachineGun:
+      case gamedataItemType.Wea_HeavyMachineGun:
+        rank = 0;
+        break;
+      case gamedataItemType.Wea_Handgun:
+      case gamedataItemType.Wea_Revolver:
+        rank = 1;
+        break;
+      case gamedataItemType.Wea_Shotgun:
+      case gamedataItemType.Wea_ShotgunDual:
+        rank = 2;
+        break;
+      case gamedataItemType.Wea_PrecisionRifle:
+      case gamedataItemType.Wea_SniperRifle:
+      case gamedataItemType.Wea_Rifle:
+        rank = 3;
+        break;
+      default:
+        rank = -1;
+    }
+    return rank;
+  }
+
+  // v0.3.3 rounds: 1 to `setting` bursts (1-5), r in [0, 1). Default 3:
+  // 1, 2 or 3 bursts, as the owner asked.
+  public static func TakeoverRoundBursts(setting: Int32, r: Float) -> Int32 {
+    let n: Int32 = Min(Max(setting, 1), 5);
+    return Min(1 + Cast<Int32>(r * Cast<Float>(n)), n);
+  }
+
+  // Control back between rounds: 4-8 s.
+  public static func TakeoverRestSeconds(r: Float) -> Float {
+    return 4.0 + 4.0 * r;
+  }
+
+  // A melee round: 3-6 s of swinging.
+  public static func TakeoverMeleeRoundSeconds(r: Float) -> Float {
+    return 3.0 + 3.0 * r;
+  }
+
+  // The turn to a new focus: 0.4-0.8 s.
+  public static func TakeoverTurnSeconds(r: Float) -> Float {
+    return 0.4 + 0.4 * r;
+  }
+
+  // Eased turn progress for u in [0, 1] ("in-out back", c2 = 1.83): a slow
+  // start with a slight pull back, a fast middle, a small overshoot (about
+  // 5 %) and settling on the focus.
+  public static func TakeoverEase(u: Float) -> Float {
+    let c: Float = 1.83;
+    let x: Float = MinF(MaxF(u, 0.0), 1.0);
+    if x < 0.5 {
+      let a: Float = 2.0 * x;
+      return a * a * ((c + 1.0) * a - c) / 2.0;
+    }
+    let b: Float = 2.0 * x - 2.0;
+    return (b * b * ((c + 1.0) * b + c) + 2.0) / 2.0;
+  }
+
+  // Aim sway in degrees at time t: three sines (slow drift, medium wobble,
+  // fast tremor) with a per-takeover phase. 100 % = up to 6 degrees (v0.3.2:
+  // wild spray, was 2.5).
+  public static func TakeoverSway(t: Float, phase: Float, strength: Int32) -> Float {
+    let a: Float = CPLogic.TakeoverSwayDegrees() * Cast<Float>(Max(strength, 0)) / 100.0;
+    return a * (0.6 * SinF(1.3 * t + phase) + 0.3 * SinF(2.9 * t + 2.0 * phase) + 0.1 * SinF(7.3 * t + 3.0 * phase));
+  }
+
+  public static func TakeoverSwayDegrees() -> Float {
+    return 6.0;
+  }
+
+  // The trigger is pulled while the camera points within this many degrees
+  // of the target (wider with more sway, so a strong sway still shoots).
+  public static func TakeoverAimTolerance(strength: Int32) -> Float {
+    return 5.0 + CPLogic.TakeoverSwayDegrees() * Cast<Float>(Max(strength, 0)) / 100.0;
+  }
+
+  // Lower is the better target: hostiles and police first, then anyone
+  // else; visible before hidden; then the nearest. The current target gets
+  // a bonus so V does not flick between two at the same distance.
+  public static func TakeoverTargetScore(preferred: Bool, visible: Bool, distance: Float, current: Bool) -> Float {
+    let score: Float = MaxF(distance, 0.0);
+    if !preferred {
+      score += 1000.0;
+    }
+    if !visible {
+      score += 100.0;
+    }
+    if current {
+      score -= 5.0;
+    }
+    return score;
+  }
+
+  // Search radius (m): ranged and melee.
+  public static func TakeoverRange(melee: Bool) -> Float {
+    return melee ? 15.0 : 35.0;
+  }
+
+  // Melee: attack when the target is this close (m); the game's own lunge
+  // closes the rest.
+  public static func TakeoverMeleeReach() -> Float {
+    return 3.5;
+  }
+
+  // Bursts (owner design, v0.3.2): fire 1-2 s (semi-auto half: a few quick
+  // shots), then pause 2-3 s; one pause in five (longRoll < 0.2) is 4-6 s.
+  // r and longRoll in [0, 1).
+  public static func TakeoverBurstSeconds(r: Float, semi: Bool) -> Float {
+    let s: Float = 1.0 + r;
+    return semi ? 0.5 * s : s;
+  }
+
+  public static func TakeoverPauseSeconds(r: Float, longRoll: Float) -> Float {
+    if longRoll < 0.2 {
+      return 4.0 + 2.0 * r;
+    }
+    return 2.0 + r;
+  }
+
+  // Free ammo: rounds to give back so the reserve is what it was (never
+  // negative: ammo picked up meanwhile stays).
+  public static func TakeoverAmmoRefill(before: Int32, now: Int32) -> Int32 {
+    return Max(before - now, 0);
+  }
+
+  // Melee: one swing every 0.45-0.9 s.
+  public static func TakeoverSwingGap(r: Float) -> Float {
+    return 0.45 + 0.45 * r;
+  }
+
+  // Safety cap for one takeover (s), on top of the episode's own end.
+  // v0.3.3: rounds run until the episode ends (up to 180 s by setting).
+  public static func TakeoverMaxSeconds() -> Float {
+    return 200.0;
+  }
+
+  // Screams: next one after 2-5 s (r in [0, 1); v0.3.2, was 3-8 s).
+  public static func PsychoScreamGap(r: Float) -> Float {
+    return 2.0 + 3.0 * r;
+  }
+
+  // Index into `count` screams from r in [0, 1), never the same twice in a
+  // row (last = -1: any).
+  public static func PsychoScreamPick(last: Int32, r: Float, count: Int32) -> Int32 {
+    if count <= 0 {
+      return -1;
+    }
+    let i: Int32 = Min(Max(Cast<Int32>(r * Cast<Float>(count)), 0), count - 1);
+    if i == last && count > 1 {
+      i = (i + 1) % count;
+    }
+    return i;
+  }
+
+  // v0.3.1 (issue #102): Mod Settings writes only while V stands still
+  // (locomotion Default, not moving, not in a vehicle, out of combat).
+  public static func WriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {
+    return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;
+  }
+
+  // v0.3.2 spray: a new focus every 0.5-1.4 s; 65 % of them a person, the
+  // rest a random direction; a look-at request every 0.1 s.
+  // v0.3.3 (slower switching): a person 1.2-2.4 s, empty space 1.5-3 s.
+  public static func TakeoverFocusSeconds(r: Float, empty: Bool) -> Float {
+    return empty ? 1.5 + 1.5 * r : 1.2 + 1.2 * r;
+  }
+
+  public static func TakeoverTargetShare() -> Float {
+    return 0.65;
+  }
+
+  public static func TakeoverLookSeconds() -> Float {
+    return 0.1;
+  }
 }

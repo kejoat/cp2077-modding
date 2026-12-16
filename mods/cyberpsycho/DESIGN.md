@@ -2167,7 +2167,7 @@ needs (no more, so nothing new can be installed) and gets a message to remove cy
 health formula would cut max health by more than 25 % (at 200 over a 50 allowance: 100 %). Uninstall: get within
 the vanilla limit first.
 
-### For #100 (aim takeover)
+### For #100 (aim takeover; built in v0.3.1, see "Aim takeover and screams")
 
 `CPPsychosisApi` (static): `IsEpisodeActive(game)`, `Phase(game)` (0 idle, 1 warning, 2 episode, 3 blackout),
 `RollCount`, `LastRoll`, `Status` and `DebugTrigger(game)` (used by the diagnostics hotkey). The episode effect also
@@ -2180,3 +2180,171 @@ carries the gameplay tag `CyberpsychoEpisode` (`StatusEffectSystem.ObjectHasStat
 - Whispers as a sound: left out (no known sound event).
 - Holster lock by tag: left out (see above); the weapon is drawn again instead.
 - Settings are per field in `user.ini`; new fields start at their defaults.
+
+## Aim takeover and screams (v0.3.1, issue #100)
+
+During an episode the chrome takes over aim and trigger (owner design on #100); V also screams (owner request on
+#99). Code: `Takeover.reds` (class `CPTakeover`, its delay callback and the state machine hooks), `Psychosis.reds`
+(start, stop, screams, log lines), `Logic.reds` (`Takeover*`, `PsychoScream*`), `psychosis.yaml` (two status
+effects). Everything below was found in the 2.51 scripts (decompiled `final.redscripts`) and the game's sound
+metadata; compile-checked, **not seen in game**.
+
+### How the player's weapon can be driven from script (2.51)
+
+| Option | Finding | Used |
+| --- | --- | --- |
+| Input injection | No script API feeds actions into the player's input; the state machine reads `scriptInterface.GetActionValue(n"RangedAttack")` etc. natively | no |
+| `AIWeapon.Fire` | Has a player branch (shoots from the camera with `AI_ShootForwards`), but bypasses the player's shoot states (no recoil anim, ammo UI, stimuli as for V's shots); meant for AI | no |
+| `WeaponObject.SetTriggerDown` / `StartReload` | Natives the shoot and reload states call themselves; calling them from outside fights the state machine | no |
+| Wrap the trigger question | `WeaponTransition.IsSemiAutoAction` / `IsFullAutoAction` decide every frame whether the trigger is pulled (`ToSemiAutoTransitionCondition`, `ToFullAutoTransitionCondition`, used from Ready, Reload, SemiAuto ...). Vanilla returns true there without input during Valentino's Frenzy (`BaseStatusEffect.ValentinosFrenzySE`): the game's own auto-fire | **yes** |
+| Reload | An empty magazine goes to NoAmmo, whose `ToReload` returns true after `timeToAutoReload` (0.3 s) without input, except a sniper rifle while aiming | the game's own |
+| Lowered weapon | `PublicSafeDecisions.ToPublicSafeToReady` / `EnterCondition` (raised in combat, by input or `ForceReadyState`) | wrapped |
+| Camera | `TargetingSystem.LookAt(player, AimRequest)` with `lookAtTarget` = a world position: vanilla turns the player's camera this way (`ForcePlayerLookat_Kurt`, quickhack target change, `LookAtTargetExecutor`). `endOnCameraInputApplied = false`, break magnitudes 1000, `processAsInput`, 0.15 s, re-sent every 0.05 s; `BreakLookAt` at the end | **yes** |
+| ADS | `AimingStateDecisions` aims while a status effect with the gameplay tag `ForceAim` is on (`m_aimForced`, updated by its status-effect listener) | 0.3.1 only; removed in 0.3.2 (owner: hip fire) |
+| Weapon switch lock | Gameplay tag `FirearmsNoSwitch` blocks the slot keys and the weapon wheel and forces firearms (`IsUsingFirearmsForced`) | only with the gun in hand |
+| Melee | `MeleeTransition.WantsToLightAttack` / `WantsToStrongAttack` (static) read the attack input for every melee attack decision | wrapped: light-attack pulses |
+| Moving V | No script move command for the player; a per-frame teleport would slide through walls and off ledges | no (melee lunge only) |
+| Targets | `TargetingSystem.GetTargetParts(player, query)` with `TSF_NPC()` (vanilla's "NPC" filter, as `GameObject.GetEntitiesAroundObject` uses it), `TargetingSet.Visible` and `Complete`, `maxDistance` + `filterObjectByDistance` | **yes** |
+
+### Behaviour
+
+- **Start:** with the episode (after the warning), if "Take over aim and trigger" is on and V is not in a vehicle.
+  Magazines: the setting or one fewer at random (default 3: 2 or 3).
+- **Gun choice:** the three `Weapon` equipment slots; rank SMG / assault rifle / LMG / HMG, then handgun / revolver,
+  then shotgun, then precision / sniper rifle, guns with a Charge primary trigger mode last. Drawn with the weapon
+  wheel's `DrawItemRequest` (`CPArms.Draw`), retried every 1.5 s, four tries.
+- **Firing:** target picked every second (hostile or police first, then anyone; visible first; then the nearest; the
+  current one keeps a 5 m bonus); valid: active NPC, not a companion, not friendly, not a child. The camera is pulled
+  to the chest (1.35 m above the feet) plus sway: `CPLogic.TakeoverSway` (0.6 sin(1.3t) + 0.3 sin(2.9t) + 0.1
+  sin(7.3t), random phases, 2.5 degrees at 100 %, pitch 0.7 of it). The trigger is pulled while the camera points
+  within 5 degrees plus the sway amplitude, in bursts of 0.5-1.5 s with 0.15-0.5 s pauses.
+- **Counting:** the magazine count from the weapon's blackboard; each drop is a shot, each fall to 0 an emptied
+  magazine. After the last one the takeover ends (the game then reloads as usual).
+- **Fallbacks:** not drawn after four tries, out of reserve ammo, or the trigger held 5 s without a shot (charge mode,
+  a blocked state, or the hooks not working): that gun is skipped; without guns: melee.
+- **Melee:** a melee weapon from the slots, else a melee arm, else the game's melee pick (`RequestMeleeWeapon`: last
+  melee weapon or fists). Light-attack pulses (0.12 s) every 0.45-0.9 s while the target is within 3.5 m and in view;
+  8 s per "magazine". Sway a third of the setting.
+- **Input:** while the takeover runs, the trigger, melee attacks and the lowered-weapon state answer from it only;
+  the camera is pulled every 0.05 s, so mouse input barely moves it; ADS and the weapon keys are forced or locked by
+  the two status effects. Movement, jumping, dodging and quick melee stay with the player.
+- **End:** magazines done, melee time over, the episode's end (normal or early: death, scene), a load or session end
+  (`Reset`/`Shutdown` -> `Cleanup`), the setting switched off, or 120 s. `Stop` clears the flags, bumps the
+  generation (the pending callback ends), removes both status effects and breaks the look-at. In menus the callback
+  does not run (game time); if it does, it pulls nothing.
+- **Threads:** the six hooks run in the player state machine (possibly workers): they only read the takeover's Bool
+  flags through `CyberpsychoSystem.Get` and answer, else vanilla. The flags are written only by the takeover's own
+  delay callback and by `Start`/`Stop` from the psychosis tick. The takeover object is made once per session
+  (`CPPsychosis.Init` in `OnAttach`), never replaced under the hooks.
+
+### Screams
+
+- **Events:** the game's `base\sound\event\eventsmetadata.json` (2.51, read with WolvenKit CLI) lists 33 `ono_v_*`
+  events with the tags `v` and `Ono`, e.g. `ono_v_fear_panic_scream` (0.2-2.3 s), `ono_v_attack_long` (to 1.4 s),
+  `ono_v_effort_long` (to 5 s), `ono_v_pain_long` (to 4 s), `ono_v_laughs_hard` (to 6.2 s), `ono_v_attack_short`,
+  `ono_v_breath_heavy`, plus `ono_v_gender_switch_female` / `_male` (0 s): the Wwise switch for V's voice, so the
+  same event plays in the chosen voice [assumed; not heard]. No scripted caller of these events exists; the
+  animations and the voice system play them.
+- **Use:** `GameObject.PlaySoundEvent(player, name)`: `ono_v_fear_panic_scream` at the episode start, then one of
+  seven every 3-8 s (`PsychoScreamGap`), never the same twice in a row (`PsychoScreamPick`); `StopSoundEvent` on the
+  last one at the end. Alternative not used: `GameObject.PlayVoiceOver(player, n"meleeAttack" / n"onPlayerHit")`
+  (VO contexts the player state machine uses; no control over which line plays).
+
+### Log
+
+Start, gun or melee choice, each emptied magazine and the stop line (shots, magazines, swings, seconds) go to the
+mod's log; target changes and scream names with Debug log. All of them also reach the diagnostics mod's "Log
+cyberpsychosis rolls": `CPPsychosisApi.RollCount` counts rolls plus these lines, and `LastRoll` returns the lines
+waiting since the last poll (at most 12), one per line, else the last roll.
+
+### In-game test checklist (v0.3.1)
+
+1. Cyberpsychosis on, a gun in a weapon slot (an SMG if possible), hostiles or civilians around; diagnostics roll log
+   on. Trigger an episode with the diagnostics key.
+2. After the warning: V draws the gun, aims down sights, the view wobbles toward a person, V fires in bursts,
+   reloads on its own, and after 2-3 magazines the view is free again. Log: `takeover start: gun ...`,
+   `magazine 1/3 empty (...)`, `takeover stop (magazines done): N shots ...`.
+3. Your mouse and the fire button do nothing useful meanwhile; WASD still moves; number keys do not switch.
+4. Only melee weapons: V draws one and swings at people within reach.
+5. V screams at the start and every few seconds, in V's voice; the log lists `scream ono_v_...`.
+6. Die, load a save, or open the menu during a takeover: control comes back, no forced aiming remains.
+7. A sniper rifle as the only gun: no forced ADS; it reloads on its own.
+
+### Not verified / left out
+
+- Everything above is compile-checked only. Most at risk: that `LookAt` re-sent every 0.05 s gives a smooth pull
+  (it may stutter or fight the mouse), that the hooks make the shoot states fire without input in every weapon
+  state, and that `ForceAim` from a mod's status effect behaves like the quest one.
+- Moving V toward melee victims: left out (no player move command; teleport steps would be unsafe).
+- Charge weapons in charge mode: not fired (the charge path reads the input directly); skipped after 5 s.
+
+### v0.3.2: owner test of 0.3.1, fixes
+
+Owner test (diagnostics key, SMG Saratoga): the takeover started, picked targets (log), screams played, but V fired
+only with the trigger held or, rarely, with the crosshair on a target (28 shots in 45 s, no magazine emptied); V
+aimed down sights the whole time; screams too few and too quiet.
+
+- **Why it did not fire:** `SemiAutoDecisions` / `FullAutoDecisions` evaluate their `EnterCondition` only while it
+  is enabled (`EnableOnEnterCondition`). They enable it in `RefreshEnterCondition` only on fire input
+  (`m_inputValue > 0`, their own RangedAttack listener) or a Valentino's Frenzy shoot state, and in
+  `OnQuestForcedShoot` when the PSM blackboard bool `QuestForceShoot` changes (the quests' forced shooting). The
+  0.3.1 hooks on `IsSemiAutoAction` / `IsFullAutoAction` only answered when something else asked (Reload's
+  `ToSemiAuto`, the rare Ready paths), and the trigger was further gated on the camera pointing at the target.
+- **Fix:** the takeover sets `QuestForceShoot` while its gun is in hand (enables both conditions), a wrap of
+  `RefreshEnterCondition` keeps them enabled after input or shoot-state changes (the transition's own flag, set as
+  vanilla sets it), wraps of both `EnterCondition`s answer `Fires() && ShouldShoot && CanPerformNext...Shot`, and a
+  wrap of `FullAutoDecisions.ToReady` keeps full auto running while the trigger is held (vanilla leaves after every
+  shot without input). The trigger no longer depends on the aim: bursts of 0.8-2.0 s with 0.1-0.35 s pauses.
+  `QuestForceShoot` is reset at stop, on a gun switch and while the gun is not in hand. Each shot is logged (Debug
+  log: `takeover shot xN (total, left in the magazine)`). [fires in game: unverified]
+- **Hip fire, spray:** no `ForceAim` record any more. The view gets a new focus every 0.5-1.4 s: one of the three
+  best targets (65 %) or a random direction (yaw +-70, pitch -8 to +12 degrees around the current view, 15 m out).
+  Sway 6 degrees at 100 % (was 2.5). Look-at every 0.1 s with the melee finisher's request (`maxDuration` set); a
+  Debug line once a second gives the camera's angle off the focus, to see whether the look-at turns the view.
+- **Screams:** `eventsmetadata.json` has no loudness value (only min/max duration and attenuation; V's events are
+  2D, attenuation 0). Longest V scream: `ono_v_death_long` (to 6.4 s), now the start scream. Every 2-5 s one of
+  `ono_v_fear_panic_scream` (to 2.3 s), `ono_v_attack_long` (1.4 s), `ono_v_pain_long` (4.0 s), `ono_v_knock_down`
+  (6.1 s), `ono_v_effort_long` (5.0 s), `ono_v_laughs_hard` (6.2 s), `ono_v_death_short` (1.3 s); the quiet
+  `ono_v_breath_heavy` and `ono_v_attack_short` are out. Other screams found but not V's: NPC `ono_<name>_fear_panic_scream`,
+  `q304_sc_09a_somi_scream` (scene, 4.7 s), `cs_corp_suicide_live_scream`, `cmn_generic_*_scream`; Berserk activation
+  `w_cyb_berserker_activate` (already played by the episode effect's sound effector).
+- **Bursts (owner design, after 0.3.1):** short random bursts instead of continuous fire: 1-2 s (half as long for
+  semi-auto, burst and charge modes, `WeaponObject.GetCurrentTriggerMode`, so a few quick shots), pauses 2-3 s, one
+  pause in five 4-6 s. Internal constants in `CPLogic.TakeoverBurstSeconds` / `TakeoverPauseSeconds`, no setting.
+  Reload stays the game's own; the end is still magazines or the episode, whichever comes first.
+- **Free ammo (setting, on):** no stat found that stops the player's weapon from using reserve ammo for a while
+  (magazine use is native), so the reserve is restored: the inventory quantity of each ammo type the takeover's guns
+  use (`WeaponObject.GetAmmoType` = `ItemID.CreateQuery(weapon record Ammo())`, `TransactionSystem.GetItemQuantity`;
+  vanilla's own refill in the vehicle combat state uses the same pair plus `GiveItem`) is noted when that gun is first
+  in hand, and topped up when the takeover stops (`CPLogic.TakeoverAmmoRefill`: never negative, ammo picked up
+  meanwhile stays). Not on load or session end (`Stop(..., false)`): the loaded save has its own ammo. Logged:
+  `takeover free ammo: N rounds of Ammo.X restored`. [GiveItem with the query ItemID as vanilla does: unverified in
+  game]
+
+### v0.3.3: rounds, smooth turns, louder screams (owner test of the first 0.3.2 build)
+
+Owner: firing works, aiming and random shooting good and not too precise; target changes too fast (like an aimbot);
+wanted rounds until the episode ends, free ammo off by default, much louder sounds (start scream missing).
+
+- **Rounds:** `m_active` (the takeover runs for the episode) and `m_controls` (a round is on; the hooks answer) are
+  separate now. A round: `TakeoverRoundBursts` = 1 to the setting "bursts per round" (default 3), each burst as in
+  0.3.2; after the last burst `Rest`: everything is handed back (flags, `FirearmsNoSwitch` effect, look-at,
+  `QuestForceShoot`) for 4-8 s, then `StartRound` (gun chosen again; melee rounds 3-6 s). The episode's own end
+  stops it. The magazines setting is replaced: with rounds of bursts and the game's reload, a magazine count is
+  neither needed nor clear to players; "bursts per round" says what happens.
+- **Smooth turns:** `PickFocus` notes where the view points (`camera + forward * 15 m`) and a turn time of 0.4-0.8
+  s; `Eased` moves the look point from there to the focus with `TakeoverEase` (in-out-back: slight pull back, fast
+  middle, about 5 % overshoot, settle). The focus moves with the target meanwhile. Holds: person 1.2-2.4 s, empty
+  space 1.5-3 s. Sway (6 degrees at 100 %) stays on top.
+- **Sounds:** the owner's `cyberpsycho.log` shows all screams sent (`ono_v_death_long` at the start, then knock_down,
+  effort_long, laughs_hard, pain_long, fear_panic_scream, death_short), so the events reach the game but are quiet;
+  the death ones are likely gated on the death state. No loudness data exists in `eventsmetadata.json` and no louder
+  V variants exist. Choice: layering. Each scream plays twice (`GameObject.PlaySoundEvent` and
+  `AudioSystem.Play(name, entityID)`; whether Wwise allows two instances on one emitter is unverified), plus for
+  screams/pain `PlayVoiceOver(player, n"onPlayerHit")` and for attack/effort `n"meleeAttack"`: V's own barks from
+  the player's voiceset, played on the voice-over bus, which is mixed louder than effort sounds [assumed;
+  unverified]. Start: `ono_v_fear_panic_scream` + `ono_v_pain_long` + `quickhack_cyberpsychosis` (3.5-4 s, the
+  cyberpsychosis quickhack's effect sound, not a voice). Considered and not used: NPC cyberpsycho voice lines (not in
+  `eventsmetadata.json` as events; NPC VO is per voiceset, and a male NPC voice on a female V would be wrong),
+  `sq012_02a_psycho_laughs` (an NPC psycho laugh from a braindance), `q304_sc_09a_somi_scream` (Songbird, scene).
+

@@ -31,8 +31,9 @@ each other, Berserk with firearms (optional), automatic Berserk and Overclock tr
   during Edgerunner's Fury. An episode: warning signs (screen glitch, HUD flicker, a message, V draws a weapon), then
   the red Berserk look for the whole episode, healing items, grenades, gadgets and vehicles locked, V keeps a weapon
   drawn, one NCPD star and civilians fleeing; afterwards a blackout (fade to black, time passes) and V feels drained
-  for a minute. Black Lace raises the risk; Immunosuppressants, sold at every ripperdoc, lower it. See
-  "Cyberpsychosis" below.
+  for a minute. Black Lace raises the risk; Immunosuppressants, sold at every ripperdoc, lower it. Since 0.3.1 the
+  chrome takes over during the episode: in rounds until it ends, V sprays bullets from the hip at people nearby and
+  into empty space (or attacks with a melee weapon), and screams. See "Cyberpsychosis" below.
 - **Cyberware capacity:** capacity at level 1, capacity per level and a flat bonus replace the vanilla formula
   (24 + 3 per level). Shards, perks, the Engineer skill and the capacity booster still add on top. Totals may go past
   the engine's own cap of 450 (the mod raises it); the settings warn about that.
@@ -189,6 +190,20 @@ How it works:
   affected by the Berserk screen-effect setting), no healing items, grenades, gadgets or vehicles, no time skip,
   V draws a weapon again whenever the hands are empty (guns and melee both work), one NCPD star (where the police can
   react and you have none) and civilians around you panic. It ends early if V dies or a scene starts.
+- **Takeover (0.3.1 to 0.3.3):** the chrome takes over aim and trigger, in rounds until the episode ends. V draws
+  the fastest-firing gun from the three weapon slots (SMG, assault rifle or machine gun first, then pistol or
+  revolver, then shotgun, then the rest) and sprays from the hip: the view turns, a little too far and back, between
+  nearby people (enemies and police first, otherwise civilians; never companions or friendly NPCs) and empty space,
+  with a strong wobble, and V fires whether or not anyone is in the crosshair. A round is 1 to 3 short bursts
+  (setting; 1 to 2 s, a few quick shots with semi-automatic guns) with pauses of 2 to 3 s, sometimes 4 to 6 s; then
+  you get control back for 4 to 8 s, then the next round, until the episode wears off. Reloads are the game's own.
+  With "Free ammo during takeover" (off by default) your ammo reserve is back to what it was afterwards. A gun
+  without ammo is skipped. Without a gun V attacks the nearest victim within reach with a melee weapon, melee
+  cyberarms or fists, 3 to 6 s per round. During a round your aim and fire input is ignored and the weapon keys are
+  locked; you can still move.
+- **Screams (0.3.1 to 0.3.3):** V screams when the episode starts and screams, shouts or laughs every 2 to 5 s
+  while it lasts, in V's own voice; each sound is played twice at once plus one of V's own pain or attack cries, to
+  be louder.
 - **Afterwards:** out of combat V blacks out (fade to black, 60 in-game minutes pass, V cannot be hurt meanwhile); in
   combat the episode just ends. Then V moves slower with a blurred view for 60 s, and no new episode comes for 10
   minutes of play.
@@ -216,6 +231,11 @@ The first category of the page.
 | Episode length (seconds) | 45 | 15 to 180 |
 | NCPD star | on | One star at the start of an episode |
 | Civilians flee | on | Civilians within about 30 m panic |
+| Take over aim and trigger | on | 0.3.1: V aims and fires (or attacks in melee) on its own during the episode; your aim and fire input is ignored |
+| Takeover: bursts per round | 3 | 0.3.3, 1 to 5: each round is 1 to this many bursts (default 1 to 3), then 4 to 8 s of control, until the episode ends; melee 3 to 6 s per round |
+| Takeover: aim sway (%) | 100 | 0 to 200: how much the aim wobbles |
+| Free ammo during takeover | off | 0.3.2: the takeover's shots don't cost your ammo reserve (restored when the episode ends; magazines still empty and reload) |
+| Screams | on | 0.3.1: V screams at the start and every 2 to 5 s |
 | Blackout | on | Fade to black after an episode (out of combat) |
 | Blackout time passed (minutes) | 60 | 0 to 240 in-game minutes |
 | Drained afterwards (seconds) | 60 | 0 to 300: slower, blurred view |
@@ -486,6 +506,10 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 - **Not yet tested in the game.** Everything is built against the game's 2.51 scripts and TweakDB data and compiles
   with redscript 0.5.32 and 1.0.5. 0.1.0 and 0.1.1 were tried on old saves (see the changelog); 0.1.2 to 0.1.9 are
   not tested yet.
+- **Cyberpsychosis takeover (0.3.1):** V is not walked toward a melee victim (only the game's own melee lunge closes
+  short gaps); you keep moving yourself. Weapons that only fire on a held charge (tech weapons in charge mode) come
+  last and are given up after 5 s without a shot. Your mouse still nudges the view, but the takeover pulls it back
+  every frame. Not in vehicles.
 - **Per-item charges** replace the vanilla charge rules: perks and cyberware that add charges or speed up recharging
   do not apply in that mode. The HUD shows at most as many charges as the vanilla pool holds (2 plus perk bonuses).
   The vanilla pool still regenerates between the mod's updates (4 per second), so a use can come up to 0.25 s early.
@@ -576,8 +600,20 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.0 (unreleased).
+Version 0.3.3 (unreleased).
 
+- **Tested in game** (first 0.3.2 build, owner): V fires on its own; aiming and random shooting work and are not
+  too precise. Asked for: slower target changes, rounds until the episode ends, free ammo off, louder sounds; done
+  in 0.3.3 (**not seen in game yet**).
+
+- **Tested in game** (0.3.1, owner): the takeover starts with the episode, picks a gun and targets, screams play.
+  Found: V fired only with the trigger held or the crosshair on a target, aimed down sights, screams too few and
+  quiet; fixed in 0.3.2 (**not seen in game yet**).
+
+- **Not seen in game** (0.3.1): the aim takeover (firing through the state machine hooks, camera look-at and sway,
+  forced aiming, automatic reload, weapon choice and fallbacks, melee swings) and the screams (sound events on V).
+- **Not seen in game** (0.3.1, issue #102): the quickslot status row and key update are written only while V stands
+  still (no sprint cut after loading a save).
 - **Not seen in game** (0.3.0): Cyberpsychosis as a whole (compile-checked and unit-tested only): the larger
   over-capacity at ripperdocs, the rolls, warning signs, the red look, the locks, the NCPD star, fleeing civilians,
   the blackout, the drained debuff, the Immunosuppressant (stock, name, effect).

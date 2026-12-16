@@ -1438,3 +1438,132 @@ def psycho_simulate(over_percent: float, seconds: float, stress_every: float, lo
             if psycho_roll_hits(chance, rnd.random() * 100.0):
                 episodes += 1
     return episodes
+
+
+# ---------------------------------------------------------------- v0.3.1: aim takeover and screams (issue #100)
+TAKEOVER_RANKS = {
+    "Wea_SubmachineGun": 0, "Wea_AssaultRifle": 0, "Wea_LightMachineGun": 0, "Wea_HeavyMachineGun": 0,
+    "Wea_Handgun": 1, "Wea_Revolver": 1,
+    "Wea_Shotgun": 2, "Wea_ShotgunDual": 2,
+    "Wea_PrecisionRifle": 3, "Wea_SniperRifle": 3, "Wea_Rifle": 3,
+}
+TAKEOVER_SWAY_DEGREES = 6.0
+
+
+def takeover_rank(item_type: str) -> int:
+    return TAKEOVER_RANKS.get(item_type, -1)
+
+
+def takeover_round_bursts(setting: int, r: float) -> int:
+    n = min(max(setting, 1), 5)
+    return min(1 + int(r * n), n)
+
+
+def takeover_rest_seconds(r: float) -> float:
+    return 4.0 + 4.0 * r
+
+
+def takeover_melee_round_seconds(r: float) -> float:
+    return 3.0 + 3.0 * r
+
+
+def takeover_turn_seconds(r: float) -> float:
+    return 0.4 + 0.4 * r
+
+
+def takeover_ease(u: float) -> float:
+    c = 1.83
+    x = min(max(u, 0.0), 1.0)
+    if x < 0.5:
+        a = 2.0 * x
+        return a * a * ((c + 1.0) * a - c) / 2.0
+    b = 2.0 * x - 2.0
+    return (b * b * ((c + 1.0) * b + c) + 2.0) / 2.0
+
+
+def takeover_sway(t: float, phase: float, strength: int) -> float:
+    import math
+    a = TAKEOVER_SWAY_DEGREES * max(strength, 0) / 100.0
+    return a * (0.6 * math.sin(1.3 * t + phase) + 0.3 * math.sin(2.9 * t + 2.0 * phase)
+                + 0.1 * math.sin(7.3 * t + 3.0 * phase))
+
+
+def takeover_aim_tolerance(strength: int) -> float:
+    return 5.0 + TAKEOVER_SWAY_DEGREES * max(strength, 0) / 100.0
+
+
+def takeover_target_score(preferred: bool, visible: bool, distance: float, current: bool) -> float:
+    score = max(distance, 0.0)
+    if not preferred:
+        score += 1000.0
+    if not visible:
+        score += 100.0
+    if current:
+        score -= 5.0
+    return score
+
+
+def takeover_burst_seconds(r: float, semi: bool) -> float:
+    s = 1.0 + r
+    return 0.5 * s if semi else s
+
+
+def takeover_pause_seconds(r: float, long_roll: float) -> float:
+    if long_roll < 0.2:
+        return 4.0 + 2.0 * r
+    return 2.0 + r
+
+
+def takeover_ammo_refill(before: int, now: int) -> int:
+    return max(before - now, 0)
+
+
+def takeover_swing_gap(r: float) -> float:
+    return 0.45 + 0.45 * r
+
+
+def psycho_scream_gap(r: float) -> float:
+    return 2.0 + 3.0 * r
+
+
+def psycho_scream_pick(last: int, r: float, count: int) -> int:
+    if count <= 0:
+        return -1
+    i = min(max(int(r * count), 0), count - 1)
+    if i == last and count > 1:
+        i = (i + 1) % count
+    return i
+
+
+def takeover_sway_degrees() -> float:
+    return TAKEOVER_SWAY_DEGREES
+
+
+def takeover_range(melee: bool) -> float:
+    return 15.0 if melee else 35.0
+
+
+def takeover_melee_reach() -> float:
+    return 3.5
+
+
+def takeover_max_seconds() -> float:
+    return 200.0
+
+
+def write_allowed(locomotion: int, moving_horizontally: bool, mounted: bool, in_combat: bool) -> bool:
+    """v0.3.1 (issue #102): Mod Settings writes only while V stands still."""
+    return locomotion == 0 and not moving_horizontally and not mounted and not in_combat
+
+
+# v0.3.2: spray focus
+def takeover_focus_seconds(r: float, empty: bool) -> float:
+    return 1.5 + 1.5 * r if empty else 1.2 + 1.2 * r
+
+
+def takeover_target_share() -> float:
+    return 0.65
+
+
+def takeover_look_seconds() -> float:
+    return 0.1

@@ -27,6 +27,11 @@
 //   civilians flee (Terror stimulus), the weapon drawn again when the hands
 //   are empty; then blackout (fade, time passes, out of combat only) and the
 //   aftermath debuff; then the cooldown.
+// - v0.3.1 (issue #100): during the episode the chrome takes over aim and
+//   trigger (Takeover.reds) and V screams every few seconds (ono_v_* sound
+//   events on the player, which play in V's own voice). Takeover and scream
+//   lines go to the log and, through RollCount/LastRoll, to the diagnostics
+//   mod's roll log.
 //
 // Threads: everything here runs from the system's tick (DelaySystem
 // callback, game thread), the kill hand-over callback and the diagnostics
@@ -66,6 +71,14 @@ public class CPPsychosis {
   // Hazard collected since the last roll (expected episodes).
   private let m_hazard: Float;
   private let m_lastCollect: Float;
+  // v0.3.1 (issue #100): the aim takeover, screams, and the lines waiting
+  // for the diagnostics roll log.
+  private let m_takeover: ref<CPTakeover>;
+  private let m_screamAt: Float;
+  private let m_screamLast: Int32;
+  private let m_screamName: CName;
+  private let m_notes: array<String>;
+  private let m_noteCount: Int32;
 
   // ------------------------------------------------------------ records and names
   public static func EpisodeEffect() -> TweakDBID {
@@ -92,6 +105,46 @@ public class CPPsychosis {
     return n"CyberpsychoBlackout";
   }
 
+  // V's onomatopoeia events (eventsmetadata.json, tags "v" + "Ono"; the game
+  // switches them to V's voice with ono_v_gender_switch_*). v0.3.3 (owner:
+  // much too quiet, the start scream (ono_v_death_long in 0.3.2) not heard,
+  // although the log shows it was sent; death events are likely tied to the
+  // death state): no death events. Every scream is layered for loudness:
+  // the event twice (on V's entity and through the audio system), plus for
+  // screams and shouts one of V's own voice-over barks on the dialogue bus
+  // (PlayVoiceOver contexts the player state machine uses: onPlayerHit =
+  // pain cry, meleeAttack = attack shout). The start adds a second scream
+  // and the cyberpsychosis quickhack's sound (an effect, not a voice).
+  public static func StartScream() -> CName {
+    return n"ono_v_fear_panic_scream";
+  }
+
+  public static func StartScreamSecond() -> CName {
+    return n"ono_v_pain_long";
+  }
+
+  public static func StartSting() -> CName {
+    return n"quickhack_cyberpsychosis";
+  }
+
+  public static func Screams() -> array<CName> {
+    let list: array<CName> = [n"ono_v_fear_panic_scream", n"ono_v_attack_long", n"ono_v_pain_long",
+      n"ono_v_knock_down", n"ono_v_effort_long", n"ono_v_laughs_hard"];
+    return list;
+  }
+
+  // The voice-over bark layered on a scream: pain cry, attack shout or none
+  // (laughs).
+  public static func ScreamBark(name: CName) -> CName {
+    if Equals(name, n"ono_v_fear_panic_scream") || Equals(name, n"ono_v_pain_long") || Equals(name, n"ono_v_knock_down") {
+      return n"onPlayerHit";
+    }
+    if Equals(name, n"ono_v_attack_long") || Equals(name, n"ono_v_effort_long") {
+      return n"meleeAttack";
+    }
+    return n"None";
+  }
+
   // ------------------------------------------------------------ state for other code (#100, diagnostics)
   public func Phase() -> Int32 {
     return this.m_phase;
@@ -101,12 +154,62 @@ public class CPPsychosis {
     return this.m_phase == EnumInt(CPPsychoPhase.Episode);
   }
 
+  // Rolls plus takeover and scream lines: changes whenever the diagnostics
+  // roll log has something new.
   public func RollCount() -> Int32 {
-    return this.m_rolls;
+    return this.m_rolls + this.m_noteCount;
   }
 
+  // The lines since the last call (oldest first, one per line), else the
+  // last roll. Called by the diagnostics poll (game thread).
   public func LastRoll() -> String {
-    return this.m_lastRollText;
+    let n: Int32 = ArraySize(this.m_notes);
+    if n == 0 {
+      return this.m_lastRollText;
+    }
+    let out: String = "";
+    let i: Int32 = 0;
+    while i < n {
+      out += (i > 0 ? "\ncyberpsychosis " : "") + this.m_notes[i];
+      i += 1;
+    }
+    ArrayClear(this.m_notes);
+    return out;
+  }
+
+  public func GetTakeover() -> ref<CPTakeover> {
+    return this.m_takeover;
+  }
+
+  // Session start (system attach): the takeover object lives as long as the
+  // system, so the state machine hooks never see it replaced.
+  public func Init() {
+    if !IsDefined(this.m_takeover) {
+      this.m_takeover = new CPTakeover();
+      this.m_takeover.owner = this;
+    }
+  }
+
+  // A takeover or scream line: the mod's log plus the diagnostics roll log.
+  public func Note(text: String) {
+    CPLog("psychosis: " + text);
+    this.PushNote(text, true);
+  }
+
+  private func NoteDebug(s: ref<CPSettings>, text: String) {
+    CPDebug(s, "psychosis: " + text);
+    this.PushNote(text, true);
+  }
+
+  // At most 12 lines wait (the diagnostics mod may not be installed).
+  private func PushNote(text: String, count: Bool) {
+    ArrayPush(this.m_notes, text);
+    if ArraySize(this.m_notes) > 12 {
+      ArrayErase(this.m_notes, 0);
+    }
+    if count {
+      this.m_noteCount += 1;
+    }
   }
 
   public func Status() -> String {
@@ -143,9 +246,14 @@ public class CPPsychosis {
   }
 
   private func Cleanup(player: ref<PlayerPuppet>) {
+    if IsDefined(this.m_takeover) {
+      this.m_takeover.Stop(player, "load or session end", false);
+      this.m_takeover.RemoveEffects(player);
+    }
     if !IsDefined(player) {
       return;
     }
+    this.StopScream(player);
     if StatusEffectSystem.ObjectHasStatusEffect(player, CPPsychosis.EpisodeEffect()) {
       StatusEffectHelper.RemoveStatusEffect(player, CPPsychosis.EpisodeEffect());
     }
@@ -325,6 +433,7 @@ public class CPPsychosis {
     this.m_lastRollText = "roll " + IntToString(this.m_rolls) + " (" + reason + "): " + this.m_status + ", chance "
       + FloatToStringPrec(chance, 2) + " %, rolled " + FloatToStringPrec(roll, 2) + (hit ? " -> EPISODE" : " -> no episode");
     CPDebug(s, "psychosis: " + this.m_lastRollText);
+    this.PushNote(this.m_lastRollText, false);
     if hit {
       this.StartWarning(player, s, now, false);
     }
@@ -381,6 +490,17 @@ public class CPPsychosis {
     this.DrawWeapon(player, now);
     CPToastPlain(player.GetGame(), "CYBERPSYCHOSIS", 3.0);
     CPLog("psychosis: episode started for " + IntToString(s.psychosisDuration) + " s; NCPD star: " + heat);
+    this.m_screamLast = -1;
+    if s.psychosisScreams {
+      this.Scream(player, s, CPPsychosis.StartScream(), now);
+      this.Layer(player, CPPsychosis.StartScreamSecond());
+      GameObject.PlaySoundEvent(player, CPPsychosis.StartSting());
+      this.NoteDebug(s, "start scream layered with " + NameToString(CPPsychosis.StartScreamSecond()) + " and "
+        + NameToString(CPPsychosis.StartSting()));
+    }
+    if IsDefined(this.m_takeover) {
+      this.m_takeover.Start(player, s, now);
+    }
   }
 
   private func TickEpisode(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
@@ -399,14 +519,24 @@ public class CPPsychosis {
       case 2:
         if broken {
           StatusEffectHelper.RemoveStatusEffect(player, CPPsychosis.EpisodeEffect());
+          this.StopEpisodeExtras(player, player.IsDead() ? "V died" : "a scene started");
           this.Finish(player, s, now, "episode ended early (death or scene)");
           return;
+        }
+        if s.psychosisScreams && now >= this.m_screamAt {
+          let list: array<CName> = CPPsychosis.Screams();
+          this.m_screamLast = CPLogic.PsychoScreamPick(this.m_screamLast, RandF(), ArraySize(list));
+          if this.m_screamLast >= 0 {
+            this.Scream(player, s, list[this.m_screamLast], now);
+          }
         }
         if s.psychosisPanic && now - this.m_lastPanic >= 5.0 {
           CPPsychosis.Panic(player);
           this.m_lastPanic = now;
         }
-        if now - this.m_lastDraw >= 3.0 && !IsDefined(GameObject.GetActiveWeapon(player))
+        // While the takeover controls V it draws its own weapon.
+        let takeover: Bool = IsDefined(this.m_takeover) && this.m_takeover.Controls();
+        if !takeover && now - this.m_lastDraw >= 3.0 && !IsDefined(GameObject.GetActiveWeapon(player))
             && !VehicleComponent.IsMountedToVehicle(player.GetGame(), player) {
           this.DrawWeapon(player, now);
         }
@@ -433,6 +563,7 @@ public class CPPsychosis {
 
   private func EndEpisode(player: ref<PlayerPuppet>, s: ref<CPSettings>, now: Float) {
     StatusEffectHelper.RemoveStatusEffect(player, CPPsychosis.EpisodeEffect());
+    this.StopEpisodeExtras(player, "episode over");
     if s.psychosisBlackout && !player.IsInCombat() && CPPsychosis.SceneFree(player) {
       this.m_phase = EnumInt(CPPsychoPhase.Blackout);
       this.m_phaseAt = now;
@@ -464,6 +595,42 @@ public class CPPsychosis {
       this.m_debuffUntil = now + Cast<Float>(s.psychosisDebuff);
     }
     CPLog("psychosis: " + why + "; next episode possible in " + IntToString(s.psychosisCooldown) + " min");
+  }
+
+  // ------------------------------------------------------------ takeover and screams (v0.3.1)
+  private func StopEpisodeExtras(player: ref<PlayerPuppet>, why: String) {
+    if IsDefined(this.m_takeover) {
+      this.m_takeover.Stop(player, why, true);
+    }
+    this.StopScream(player);
+  }
+
+  // Plays one of V's onomatopoeia events on V and schedules the next.
+  private func Scream(player: ref<PlayerPuppet>, s: ref<CPSettings>, name: CName, now: Float) {
+    this.m_screamName = name;
+    let gap: Float = CPLogic.PsychoScreamGap(RandF());
+    this.m_screamAt = now + gap;
+    this.Layer(player, name);
+    let bark: CName = CPPsychosis.ScreamBark(name);
+    if IsNameValid(bark) {
+      GameObject.PlayVoiceOver(player, bark, n"Scripts:CyberpsychoScream");
+    }
+    this.NoteDebug(s, "scream " + NameToString(name) + " x2" + (IsNameValid(bark) ? " + voice-over " + NameToString(bark) : "")
+      + ", next in " + FloatToStringPrec(gap, 1) + " s");
+  }
+
+  // Two instances of one event: on V's entity and through the audio system.
+  private func Layer(player: ref<PlayerPuppet>, name: CName) {
+    GameObject.PlaySoundEvent(player, name);
+    GameInstance.GetAudioSystem(player.GetGame()).Play(name, player.GetEntityID());
+  }
+
+  private func StopScream(player: ref<PlayerPuppet>) {
+    if IsNameValid(this.m_screamName) && IsDefined(player) {
+      GameObject.StopSoundEvent(player, this.m_screamName);
+      GameInstance.GetAudioSystem(player.GetGame()).Stop(this.m_screamName, player.GetEntityID());
+    }
+    this.m_screamName = n"None";
   }
 
   // ------------------------------------------------------------ consequences

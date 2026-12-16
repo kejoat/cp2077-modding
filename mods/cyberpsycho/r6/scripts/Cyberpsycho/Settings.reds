@@ -123,6 +123,43 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Default: on. During an episode civilians within about 30 m panic and run.")
   public let psychosisPanic: Bool = true;
 
+  // v0.3.1 (issue #100): the episode takes over aim and trigger (Takeover.reds).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Take over aim and trigger")
+  @runtimeProperty("ModSettings.description", "Default: on. During an episode your chrome takes over: V draws the fastest-firing gun from the three weapon slots (SMG, assault rifle or machine gun first, then pistol, then shotgun), sprays from the hip at people nearby (hostiles and police first, else anyone) and into empty space with a wild wobble, in short bursts whether or not anyone is in the crosshair, reloading as needed. This comes in rounds until the episode ends, with a few seconds of control in between. Without a gun V goes for the nearest victim with a melee weapon, arms cyberware or fists. Your aim and fire input is ignored meanwhile; you can still move. Afterwards you get control back.")
+  public let psychosisTakeover: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Takeover: bursts per round")
+  @runtimeProperty("ModSettings.description", "Default: 3. The chrome takes over in rounds until the episode ends: each round is 1 to this many bursts (default 1, 2 or 3), then you get control back for 4 to 8 seconds, then the next round. With a melee weapon a round is 3 to 6 seconds of swinging.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "5")
+  @runtimeProperty("ModSettings.step", "1")
+  public let psychosisTakeoverBursts: Int32 = 3;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Takeover: aim sway (%)")
+  @runtimeProperty("ModSettings.description", "Default: 100. How much V's aim wobbles while the chrome is in control. 0: steady aim; 200: wild.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "200")
+  @runtimeProperty("ModSettings.step", "10")
+  public let psychosisTakeoverSway: Int32 = 100;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Free ammo during takeover")
+  @runtimeProperty("ModSettings.description", "Default: off. On: shots the chrome fires during the episode do not cost you ammo; your reserve is back to what it was when the episode ends. Magazines still empty and reload as usual.")
+  public let psychosisTakeoverFreeAmmo: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberpsychosis")
+  @runtimeProperty("ModSettings.displayName", "Screams")
+  @runtimeProperty("ModSettings.description", "Default: on. V lets out a long scream when the episode starts and screams, shouts and laughs every 2 to 5 seconds while it lasts (V's own voice).")
+  public let psychosisScreams: Bool = true;
+
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Blackout")
@@ -951,6 +988,9 @@ public class CPSettings {
       + CPSnapI(this.psychosisIntervalLow) + CPSnapI(this.psychosisIntervalHigh)
       + CPSnapI(this.psychosisCooldown) + CPSnapI(this.psychosisWarning)
       + CPSnapI(this.psychosisDuration) + CPSnapB(this.psychosisHeat) + CPSnapB(this.psychosisPanic)
+      + CPSnapB(this.psychosisTakeover) + CPSnapI(this.psychosisTakeoverBursts) + CPSnapI(this.psychosisTakeoverSway)
+      + CPSnapB(this.psychosisTakeoverFreeAmmo)
+      + CPSnapB(this.psychosisScreams)
       + CPSnapB(this.psychosisBlackout) + CPSnapI(this.psychosisBlackoutMinutes) + CPSnapI(this.psychosisDebuff)
       + CPSnapF(this.psychosisBlackLace) + CPSnapB(this.psychosisImmunoStock) + CPSnapI(this.psychosisImmunoReduction);
     return s;

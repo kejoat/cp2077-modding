@@ -2,6 +2,132 @@
 
 # Changelog
 
+## 0.3.3 (unreleased)
+
+### Summary
+
+- Cyberpsychosis takeover in waves: a round of 1 to 3 short bursts, then you get control back for a few seconds,
+  then the chrome takes over again, until the episode wears off.
+- The view no longer snaps from target to target: it turns over about half a second, a bit past the target and back,
+  and sometimes lingers on empty space.
+- "Free ammo during takeover" is now off by default.
+- Louder screams: each one plays twice at once plus one of V's own pain or attack cries; a new start scream (the old
+  one did not play).
+- Setting "Takeover: magazines" is replaced by "Takeover: bursts per round".
+- Not yet tested in the game.
+
+### Details
+
+Owner test of the first 0.3.2 build (#100): firing works, "aiming and random shooting pretty good (not too
+precise)". Compile-checked (redscript 0.5.32 with the full installed set, with and without Cyberware-EX; 1.0.5: no
+errors in the mod) and unit-tested, not seen in game. DESIGN.md "v0.3.3".
+
+- Rounds: `CPLogic.TakeoverRoundBursts` (1 to the new setting `psychosisTakeoverBursts`, default 3, 1-5), then
+  `Rest` for 4-8 s (`TakeoverRestSeconds`: flags off, status effect off, look-at broken, `QuestForceShoot` off), then
+  `StartRound` (weapon chosen again) until the episode ends; melee rounds 3-6 s. The magazine count no longer ends
+  anything (still logged); `psychosisTakeoverMags` is gone (a new field, so it starts at its default). Safety cap
+  200 s.
+- Smooth turns: each new focus starts from the current view and is reached over 0.4-0.8 s with an in-out-back ease
+  (`TakeoverEase`, small pull back, about 5 % overshoot); a person holds 1.2-2.4 s, empty space 1.5-3 s (was 0.5-1.4
+  s for both).
+- Free ammo default: off (owner).
+- Sounds: the owner's log shows every scream was sent, including the 0.3.2 start scream `ono_v_death_long`, which
+  was not heard (likely tied to the death state). Now: start = `ono_v_fear_panic_scream` + `ono_v_pain_long` +
+  `quickhack_cyberpsychosis` (the cyberpsychosis quickhack's effect sound); each scream plays twice (on V's entity
+  and through `AudioSystem.Play`) plus a voice-over bark on the dialogue bus (`PlayVoiceOver`, `onPlayerHit` for
+  screams and pain, `meleeAttack` for attack and effort shouts). Death events dropped. The game's sound metadata has
+  no loudness value; louder variants of V's events do not exist. NPC cyberpsycho voices are not used on V.
+
+## 0.3.2 (unreleased)
+
+### Summary
+
+- Cyberpsychosis takeover: V now really fires on its own, in short random bursts (1 to 2 seconds, a few quick shots
+  with semi-automatic guns) with pauses of 2 to 3 seconds, sometimes longer, magazine after magazine, whether or not
+  anyone is in the crosshair (in 0.3.1 it only fired when you pulled the trigger).
+- New setting "Free ammo during takeover" (on): the takeover's shots don't cost your ammo reserve; magazines still
+  empty and reload.
+- No more aiming down sights: V sprays from the hip, the view jerks between people nearby and random directions with
+  a wild wobble.
+- Louder screams: a long scream when the episode starts, then a scream, shout or laugh every 2 to 5 seconds.
+- Not yet tested in the game.
+
+### Details
+
+Owner test of 0.3.1 (#100). Compile-checked (redscript 0.5.32 with the full installed set, with and without
+Cyberware-EX; 1.0.5: no errors in the mod) and unit-tested, not seen in game. DESIGN.md "v0.3.2: owner test of 0.3.1,
+fixes".
+
+- Firing: `SemiAutoDecisions` / `FullAutoDecisions` evaluate their enter condition only while it is enabled, which
+  vanilla does only on fire input or the PSM blackboard bool `QuestForceShoot`. The takeover now sets
+  `QuestForceShoot`, keeps the condition enabled (`RefreshEnterCondition` wraps), answers both `EnterCondition`s
+  itself and keeps full auto running (`FullAutoDecisions.ToReady`). The trigger is no longer tied to the aim.
+  Each shot is logged with Debug log.
+- Bursts (owner design): 1-2 s (half for semi-auto, burst and charge trigger modes), pauses 2-3 s, one pause in five
+  4-6 s (`CPLogic.TakeoverBurstSeconds` / `TakeoverPauseSeconds`, internal constants); each burst is logged with
+  Debug log. The takeover still ends after its magazines or with the episode.
+- Free ammo (new setting, on): the inventory count of each ammo type (`WeaponObject.GetAmmoType`,
+  `TransactionSystem.GetItemQuantity`) is noted when its gun is first in hand and topped up with `GiveItem` when the
+  takeover ends (magazines done, episode end, death, setting off, time limit), never below what V has then; not on
+  load or session end (the loaded save keeps its own ammo). The restored rounds are logged.
+- Aim: status effect `Cyberpsycho.PsychosisTakeoverAim` (`ForceAim`) removed. Spray focus every 0.5-1.4 s: one of
+  the three best targets (65 %) or a random direction; sway 6 degrees at 100 % (was 2.5); look-at every 0.1 s with
+  `maxDuration`; a Debug line once a second with the view's angle off the focus.
+- Screams: start `ono_v_death_long` (the longest V scream, to 6.4 s); every 2-5 s (was 3-8) one of
+  `ono_v_fear_panic_scream`, `ono_v_attack_long`, `ono_v_pain_long`, `ono_v_knock_down`, `ono_v_effort_long`,
+  `ono_v_laughs_hard`, `ono_v_death_short` (from the game's `eventsmetadata.json`; `ono_v_breath_heavy` and
+  `ono_v_attack_short` dropped as too quiet).
+
+## 0.3.1 (unreleased)
+
+### Summary
+
+- During a cyberpsychosis episode your chrome takes over: V draws the fastest-firing gun from the weapon slots, aims
+  at people nearby with a shaking hand (enemies and police first, otherwise anyone), fires, reloads and fires again
+  for two or three magazines. Without a gun V goes at the nearest victim with a blade, cyberarms or fists. You cannot
+  aim or fire yourself meanwhile, but you can still move. New settings: on/off, magazines, aim sway.
+- V screams when an episode starts and shouts, groans and laughs every few seconds while it lasts (setting
+  "Screams").
+- Fix: a sprint started right after loading a save could stop by itself. The quickslot status row and the one-time key
+  update are now saved only while V stands still.
+- Not yet tested in the game.
+
+### Details
+
+Issue #100 (plus the screams, an owner request on #99). Compile-checked (redscript 0.5.32 with the full installed
+set, with and without Cyberware-EX; 1.0.5: no errors in the mod) and unit-tested, not seen in game. Research and
+decisions: DESIGN.md "Aim takeover and screams".
+
+- New settings in "Cyberpsychosis": Take over aim and trigger (on), Takeover: magazines (3 = 2 or 3 at random, 1-5),
+  Takeover: aim sway (100 %, 0-200), Screams (on).
+- Firing: wraps of `WeaponTransition.IsSemiAutoAction` / `IsFullAutoAction` answer from the takeover instead of the
+  RangedAttack input (the path vanilla uses for Valentino's Frenzy auto-fire), so the game's own shoot and reload
+  states run; `PublicSafeDecisions` raises the lowered weapon. Bursts of 0.5-1.5 s with short pauses, only while the
+  camera points at the target. Reload is the game's automatic one on an empty magazine.
+- Aim: `TargetingSystem.LookAt` with an `AimRequest` at the target's chest plus a sway offset (three sines),
+  re-sent every 0.05 s from the takeover's own delay callback; status effects `Cyberpsycho.PsychosisTakeover`
+  (`FirearmsNoSwitch`, only with the gun in hand) and `Cyberpsycho.PsychosisTakeoverAim` (`ForceAim`, not for
+  sniper rifles).
+- Targets: `TargetingSystem.GetTargetParts` with `TSF_NPC()` within 35 m (melee 15 m), active NPCs only, no
+  companions, friendly NPCs or children; hostiles and police first, visible first, then the nearest.
+- Melee: `MeleeTransition.WantsToLightAttack` / `WantsToStrongAttack` answer with light-attack pulses within 3.5 m;
+  about 8 s per "magazine". V is not moved.
+- Fallbacks: a gun that cannot be drawn, has no ammo left or does not fire for 5 s is skipped (next gun, then melee).
+  The takeover ends after its magazines, with the episode, on death, a scene, a load or when switched off.
+- Screams: `ono_v_*` sound events (`ono_v_fear_panic_scream` at the start, then one of seven every 3-8 s, never the
+  same twice in a row), stopped at the end.
+- Log: takeover start, gun or melee choice, each emptied magazine, stop with shots fired; scream names with Debug
+  log. The same lines reach the diagnostics mod's "Log cyberpsychosis rolls" (through `CPPsychosisApi.RollCount` /
+  `LastRoll`, no diagnostics change).
+- Issue #102: every Mod Settings write calls `ModSettings.AcceptChanges`, which re-runs the game's key-binding pass and
+  can drop a held sprint (found for Apartment Companions). The quickslot "Assigned" row (`FlushRows`) and the
+  one-time key migration (`MigrateKeys`) ran from the 0.25 s tick whenever no menu was open; the row is rewritten
+  right after spawn when a save with other quickslots loads. Both now run only while V stands still:
+  `CPQuickslots.PlayerStill` (player state machine `Locomotion` Default, not `IsMovingHorizontally`, not
+  `MountedToVehicle`, out of combat; `CPLogic.WriteAllowed`). The tick retries every 0.25 s, so nothing is lost;
+  without the blackboard nothing is written. Same gate as Apartment Companions 0.2.4, SSF 0.4.23, Loot and Crafting
+  0.4.14, Choombox 0.3.15.
+
 ## 0.3.0 (unreleased)
 
 ### Summary

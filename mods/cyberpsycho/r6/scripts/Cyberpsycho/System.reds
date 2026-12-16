@@ -50,7 +50,8 @@ public class CyberpsychoSystem extends ScriptableSystem {
   private let m_lastLayoutLog: String;
   // v0.1.8: ability screen effects (Sandevistan list state).
   private let m_screenFx: ref<CPScreenEffects>;
-  // v0.3.0 (issue #99): cyberpsychosis (allowance, rolls, episodes).
+  // v0.3.0 (issue #99): cyberpsychosis (allowance, rolls, episodes); v0.3.1
+  // (issue #100): its aim takeover and screams.
   private let m_psychosis: ref<CPPsychosis>;
 
   public static func Get(game: GameInstance) -> ref<CyberpsychoSystem> {
@@ -68,9 +69,10 @@ public class CyberpsychoSystem extends ScriptableSystem {
     this.m_screenFx = new CPScreenEffects();
     this.m_arms = new CPArmState();
     this.m_psychosis = new CPPsychosis();
+    this.m_psychosis.Init();
     CPRegisterChangeListener(this);
     this.m_osKeyState = -1;
-    CPDebug(this.m_settings, "loaded v0.3.0 (session start)");
+    CPDebug(this.m_settings, "loaded v0.3.3 (session start)");
   }
 
   public func OnDetach() {

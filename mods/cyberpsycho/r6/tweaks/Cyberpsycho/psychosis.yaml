@@ -40,6 +40,20 @@ Cyberpsycho.PsychosisEpisode:
     description: Your chrome has taken over. Healing items, grenades, gadgets and vehicles are locked.
     iconPath: johnny_sickness_icon
 
+# v0.3.1 (issue #100): the aim takeover with a gun (Takeover.reds). Applied
+# only once the chosen gun is in V's hands, removed when the takeover ends.
+# FirearmsNoSwitch: the game's own quest tag that keeps a firearm in hand and
+# blocks the weapon keys and wheel (it also forces firearms, so it is never
+# applied for melee). No uiData: no icon.
+Cyberpsycho.PsychosisTakeover:
+  $type: StatusEffect
+  statusEffectType: BaseStatusEffectTypes.Misc
+  duration: BaseStats.InfiniteDuration
+  savable: false
+  gameplayTags:
+    - CyberpsychoTakeover
+    - FirearmsNoSwitch
+
 # The aftermath: slower and a blurred view (the game's drunk level 1 look)
 # for as long as the setting says; the script removes it.
 Cyberpsycho.PsychosisAftermath:
