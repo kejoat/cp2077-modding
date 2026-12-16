@@ -303,6 +303,16 @@ public class CPDiagSystem extends ScriptableSystem {
     return this.m_active;
   }
 
+  // 0.1.6 (issue #85): the ripperdoc stock trace (VendorTrace.reds).
+  public func VendorTraceWanted() -> Bool {
+    return IsDefined(this.m_settings) && this.m_settings.vendorStockTrace;
+  }
+
+  // One line at once, for traces that run on the game thread (menus).
+  public func WriteTraceLine(text: String) {
+    this.WriteNow(text);
+  }
+
   // Mod Settings callback, also for every other mod's AcceptChanges. Only
   // reads the setting; re-entrancy guarded.
   public func OnModSettingsChange() -> Void {

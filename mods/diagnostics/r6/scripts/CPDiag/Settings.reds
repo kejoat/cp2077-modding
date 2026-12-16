@@ -43,6 +43,14 @@ public class CPDiagSettings {
   @runtimeProperty("ModSettings.description", "Gives V the Behavioral Imprint-synced Faceplate when V owns none, after loading a save and right after switching this on. Needs Phantom Liberty. Switching it off removes nothing.")
   public let ownFaceplate: Bool = false;
 
+  // 0.1.6 (issue #85): read-only, one line per ripperdoc list build.
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Vendor trace")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Ripperdoc stock trace")
+  @runtimeProperty("ModSettings.description", "Each time a ripperdoc's Cyberware screen builds its list of cyberware for sale, writes one line to the log: the vendor's stock, how much of it is cyberware, how much the player level allows, how much V already owns (the game hides those), what is left for sale and what reaches the screen. Changes nothing.")
+  public let vendorStockTrace: Bool = true;
+
   public static func Create() -> ref<CPDiagSettings> {
     let s: ref<CPDiagSettings> = new CPDiagSettings();
     CPDiagRegisterSettings(s);

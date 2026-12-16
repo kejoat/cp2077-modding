@@ -4,7 +4,7 @@
 
 A developer and testing helper (not a gameplay mod): a debug tool for Cyberpunk 2077: an **input trace** that writes what the game did around a moment you mark, so odd
 behaviour (for example V stopping although the forward key is still held) can be traced to its cause. Configured in
-the game through **Mod Settings** (Mods > Diagnostics). Off by default; with it off the mod registers nothing. Test helpers (cheats, give-item helpers) live in this mod, not
+the game through **Mod Settings** (Mods > Diagnostics). The input trace is off by default; with it off it registers nothing. A read-only ripperdoc stock trace (on by default) writes one line per ripperdoc list. Test helpers (cheats, give-item helpers) live in this mod, not
 in the gameplay mods.
 
 ## What the trace records
@@ -83,6 +83,31 @@ action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate
 | Know all healing and grenade recipes | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe obtainable in the Loot & Crafting 0.4 economy (moved here from that mod in issue #66). Recipes without crafting data (e.g. a Plus quality without TweakXL) are skipped. |
 | Own a faceplate | Gives V the Behavioral Imprint-synced Faceplate (`Items.MaskCW`, face cyberware type `CWMask`) when V owns or wears none. For testing the Cyberpsycho faceplate slot without the quest. Needs Phantom Liberty; without it nothing happens. |
 
+## Ripperdoc stock trace
+
+Mods > Diagnostics > Vendor trace > **Ripperdoc stock trace** (on by default; it only reads). Each time a ripperdoc's
+Cyberware screen builds its list of cyberware for sale (on opening, and after a buy or sale), one line goes to the log:
+
+```
+ripperdoc stock: Vendors.<vendor>: player level L, stock N, cyberware C, buyable (level band) B, of those already
+owned O, for sale S, for sale but no item on the vendor X, vendor inventory filled true, vendor NPC active true,
+on the screen K, screen Ripperdoc, tutorial false
+```
+
+When a body slot's list opens at a ripperdoc, two more lines follow it to the grid (0.1.7):
+
+```
+ripperdoc grid: area <area>, received player P / vendor V, data source player P / vendor V (no item object N),
+vendor entries the view lets through T, view size S, view <class>
+ripperdoc list: area <area> (cache index I, cached C), vendor entries E: no item object N, equipped Q, recipe R,
+side upgrade equipped U, other area A (first <area>), pass F
+```
+
+It follows the game's own steps, so the first number that drops to 0 is where the stock got lost: the vendor's stock
+entries, the cyberware among them, the ones the player level allows (each entry has a level band; at level 40 to 60
+only Legendary), the ones V does not own yet (the game hides cyberware records V already has), the item on the
+vendor's NPC, and the entries the screen keeps.
+
 ## Uninstall
 
 Delete `<game folder>/r6/scripts/CPDiag/` and `<game folder>/r6/input/diagnostics.xml`. The mod stores nothing in
@@ -90,9 +115,9 @@ saves; its only setting is in Mod Settings' own file.
 
 ## Test status
 
-Version 0.1.5 (unreleased).
+Version 0.1.7 (unreleased).
 
-- **Not yet tested** (0.1.5): trace and cheats. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
+- **Not yet tested** (0.1.7): trace, cheats and the ripperdoc stock trace. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

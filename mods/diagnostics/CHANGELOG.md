@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.1.7 (unreleased)
+
+Issue #85, second look. The 0.1.6 line showed the ripperdoc's stock reaching the screen's per-area cache (100 of 100
+entries), yet a body slot's list showed only owned cyberware. Compile-checked (redscript 0.5.32 with the full mod set,
+with and without Cyberware-EX; 1.0.5), not yet tested in the game.
+
+- The Ripperdoc stock trace now also writes two lines each time a body slot's list opens at a ripperdoc:
+  `ripperdoc grid:` (what `RipperdocInventoryController.ShowArea` received, the grid's data source, how many vendor
+  entries the grid's data view lets through, the view's size and class) and `ripperdoc list:` (the slot's area, its
+  cache entries and why the game's own filter would drop each: no item object, equipped, recipe, side upgrade
+  equipped, other area, or pass). The grid line comes first (it is written inside the list build).
+
+## 0.1.6 (unreleased)
+
+Issue #85 (ripperdocs list no cyberware for sale). Compile-checked (redscript 0.5.32 with the full mod set, and 1.0.5),
+not yet tested in the game.
+
+- New setting Vendor trace > Ripperdoc stock trace (on by default, read-only): one log line each time a ripperdoc's
+  Cyberware screen builds its list of cyberware for sale, with the count after each of the game's steps (stock,
+  cyberware, player level band, already owned, item on the vendor, on the screen), the player level and the vendor.
+
 ## 0.1.5 (unreleased)
 
 Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).
