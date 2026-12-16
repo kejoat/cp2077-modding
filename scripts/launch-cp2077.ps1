@@ -22,6 +22,15 @@
 .PARAMETER GameArgs
     Arguments for the game. Default: --launcher-skip -skipStartScreen
 
+.PARAMETER Affinity
+    Optional CPU affinity mask for the game as a hex string (e.g. 0xFFFF = logical processors 0-15). Empty = no
+    affinity (default). Applied to the started process right away, so its threads inherit it.
+
+.PARAMETER PreferLargestL3
+    Computes the affinity mask from the logical processors that share the largest L3 cache (e.g. the X3D CCD of a
+    dual-CCD CPU). Only for a single processor group; if several L3 caches tie for largest (or the topology can't be
+    read), no affinity is set and the reason is logged. Ignored when -Affinity is given.
+
 .PARAMETER LogFile
     Log path. Default: %LOCALAPPDATA%\cp2077-modding\launcher.log
 #>
@@ -30,11 +39,54 @@ param(
     [string]$GameDir = $env:CP2077_GAME_DIR,
     [string]$HdrMatch = '',
     [string[]]$GameArgs = @('--launcher-skip', '-skipStartScreen'),
+    [string]$Affinity = '',
+    [switch]$PreferLargestL3,
     [string]$LogFile = (Join-Path $env:LOCALAPPDATA 'cp2077-modding\launcher.log')
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
 function Write-Log([string]$m) { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $m) -Encoding UTF8 }
+
+# Returns @{ Mask = [uint64]; Note = text }. Mask 0 = none (Note says why).
+function Get-LargestL3Mask {
+    if (-not ('Cp2077.Topo' -as [type])) {
+        Add-Type -Namespace Cp2077 -Name Topo -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError=true)]
+public static extern bool GetLogicalProcessorInformationEx(int rel, IntPtr buf, ref uint len);
+'@
+    }
+    $len = [uint32]0
+    [void][Cp2077.Topo]::GetLogicalProcessorInformationEx(2, [IntPtr]::Zero, [ref]$len)   # 2 = RelationCache
+    if ($len -eq 0) { return @{ Mask = [uint64]0; Note = 'cache topology unavailable' } }
+    $buf = [Runtime.InteropServices.Marshal]::AllocHGlobal([int]$len)
+    try {
+        if (-not [Cp2077.Topo]::GetLogicalProcessorInformationEx(2, $buf, [ref]$len)) { return @{ Mask = [uint64]0; Note = 'cache topology query failed' } }
+        $l3 = @{}   # mask -> size
+        $off = 0
+        while ($off -lt $len) {
+            $size = [Runtime.InteropServices.Marshal]::ReadInt32($buf, $off + 4)
+            $level = [Runtime.InteropServices.Marshal]::ReadByte($buf, $off + 8)
+            if ($level -eq 3) {
+                $cacheSize = [Runtime.InteropServices.Marshal]::ReadInt32($buf, $off + 12)
+                $groups = [Runtime.InteropServices.Marshal]::ReadInt16($buf, $off + 38)
+                if ($groups -ne 1) { return @{ Mask = [uint64]0; Note = 'L3 spans several processor groups' } }
+                $mask = [uint64][Runtime.InteropServices.Marshal]::ReadInt64($buf, $off + 40)
+                $grp = [Runtime.InteropServices.Marshal]::ReadInt16($buf, $off + 48)
+                if ($grp -ne 0) { return @{ Mask = [uint64]0; Note = "L3 in processor group $grp (only group 0 supported)" } }
+                $l3[$mask] = $cacheSize
+            }
+            if ($size -le 0) { break }
+            $off += $size
+        }
+        if ($l3.Count -eq 0) { return @{ Mask = [uint64]0; Note = 'no L3 cache found' } }
+        $max = ($l3.Values | Measure-Object -Maximum).Maximum
+        $best = @($l3.GetEnumerator() | Where-Object { $_.Value -eq $max })
+        if ($best.Count -ne 1) { return @{ Mask = [uint64]0; Note = "$($best.Count) L3 caches tie for largest ($([int]($max/1MB)) MB)" } }
+        if ($l3.Count -eq 1) { return @{ Mask = [uint64]0; Note = 'only one L3 cache, nothing to restrict' } }
+        return @{ Mask = [uint64]$best[0].Key; Note = "largest L3 = $([int]($max/1MB)) MB" }
+    }
+    finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($buf) }
+}
 
 try {
     if (-not $GameDir) { throw 'Game folder unknown: pass -GameDir or set CP2077_GAME_DIR.' }
@@ -56,8 +108,46 @@ try {
         }
     }
 
-    Start-Process -FilePath $exe -ArgumentList $GameArgs -WorkingDirectory (Split-Path -Parent $exe)
+    # Resolve the affinity mask (default: none)
+    [uint64]$mask = 0
+    if ($Affinity) {
+        try { $mask = [Convert]::ToUInt64(($Affinity -replace '^0[xX]', ''), 16) }
+        catch { Write-Log "affinity: cannot parse '$Affinity', not applying" }
+        if ($mask -eq 0) { Write-Log "affinity: mask '$Affinity' is empty, not applying" }
+    }
+    elseif ($PreferLargestL3) {
+        try {
+            $r = Get-LargestL3Mask
+            $mask = $r.Mask
+            if ($mask -eq 0) { Write-Log "affinity: not applied ($($r.Note))" } else { Write-Log ("affinity: L3 detection ok ({0}), mask 0x{1:X}" -f $r.Note, $mask) }
+        }
+        catch { Write-Log "affinity: L3 detection failed ($($_.Exception.Message)), not applying" }
+    }
+
+    $proc = Start-Process -FilePath $exe -ArgumentList $GameArgs -WorkingDirectory (Split-Path -Parent $exe) -PassThru
     Write-Log ("started: $exe " + ($GameArgs -join ' '))
+
+    if ($mask -ne 0) {
+        # Set it on the started process at once; if that exe exited (stub/launcher), find the real game by name.
+        $applied = $false
+        $deadline = (Get-Date).AddSeconds(60)
+        while (-not $applied -and (Get-Date) -lt $deadline) {
+            $cands = @()
+            if ($proc -and -not $proc.HasExited) { $cands += $proc }
+            $cands += @(Get-Process -Name Cyberpunk2077 -ErrorAction SilentlyContinue | Where-Object { $cands.Id -notcontains $_.Id })
+            foreach ($p in $cands) {
+                try {
+                    $p.ProcessorAffinity = [IntPtr][int64]$mask
+                    $p.Refresh()
+                    Write-Log ("affinity applied to pid {0}: 0x{1:X} (read back 0x{2:X})" -f $p.Id, $mask, [int64]$p.ProcessorAffinity)
+                    $applied = $true
+                }
+                catch { Write-Log "affinity: pid $($p.Id) failed: $($_.Exception.Message)" }
+            }
+            if (-not $applied) { Start-Sleep -Milliseconds 200 }
+        }
+        if (-not $applied) { Write-Log 'affinity: game process not found/settable within 60 s, not applied' }
+    }
 }
 catch {
     Write-Log "ERROR: $($_.Exception.Message)"

@@ -15,6 +15,12 @@
 .PARAMETER HdrMatch
     Part of the HDR monitor's name (see set-windows-hdr.ps1 output). Empty = the launcher doesn't touch HDR.
 
+.PARAMETER Affinity
+    Optional CPU affinity mask (hex, e.g. 0xFFFF) the launcher applies to the game. Empty = none.
+
+.PARAMETER PreferLargestL3
+    The launcher restricts the game to the logical processors sharing the largest L3 cache (e.g. the X3D CCD).
+
 .PARAMETER ShortcutName
     Desktop shortcut name. Default: Cyberpunk 2077
 
@@ -25,6 +31,8 @@
 param(
     [string]$GameDir = $env:CP2077_GAME_DIR,
     [string]$HdrMatch = '',
+    [string]$Affinity = '',
+    [switch]$PreferLargestL3,
     [string]$ShortcutName = 'Cyberpunk 2077'
 )
 $ErrorActionPreference = 'Stop'
@@ -41,6 +49,8 @@ $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $launcher = Join-Path $dest 'launch-cp2077.ps1'
 $psArgs = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -GameDir `"$GameDir`""
 if ($HdrMatch) { $psArgs += " -HdrMatch `"$HdrMatch`"" }
+if ($Affinity) { $psArgs += " -Affinity `"$Affinity`"" }
+elseif ($PreferLargestL3) { $psArgs += ' -PreferLargestL3' }
 
 $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) "$ShortcutName.lnk"
 $shell = New-Object -ComObject WScript.Shell
