@@ -78,6 +78,38 @@ public abstract class SSFSafeStart {
     }
     return IsDefined(players.GetLocalPlayerMainGameObject());
   }
+
+  // 0.4.23 (issue #102): a Mod Settings write (AcceptChanges) re-runs the
+  // game's key-binding pass, which can cut V's sprint. Writes wait until V
+  // stands still on foot, outside combat: locomotion state Default (0), not
+  // moving horizontally, not in a vehicle.
+  public static func WriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {
+    return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;
+  }
+
+  // V's current state, from the player state machine blackboard. No player
+  // or blackboard: not still (the caller tries again).
+  public static func PlayerStill() -> Bool {
+    let game: GameInstance = GetGameInstance();
+    if !GameInstance.IsValid(game) {
+      return false;
+    }
+    let players: ref<PlayerSystem> = GameInstance.GetPlayerSystem(game);
+    if !IsDefined(players) {
+      return false;
+    }
+    let player: ref<PlayerPuppet> = players.GetLocalPlayerMainGameObject() as PlayerPuppet;
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let d: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return SSFSafeStart.WriteAllowed(psm.GetInt(d.Locomotion), psm.GetBool(d.IsMovingHorizontally),
+      psm.GetBool(d.MountedToVehicle), player.IsInCombat());
+  }
 }
 
 // Writes the remembered state outside of every menu callback (deferred from
@@ -144,6 +176,8 @@ public class SSFService extends ScriptableService {
   private let m_memoryDirty: Bool;
   private let m_persistPending: Bool;
   private let m_persisting: Bool;
+  // 0.4.23 (issue #102): retries of the deferred write while V moves.
+  private let m_persistRetries: Int32;
   private let m_loggedStepAside: Bool;
   private let m_loggedFindEx: Bool;
   private let m_armed: Bool;
@@ -177,7 +211,7 @@ public class SSFService extends ScriptableService {
   // last (this game run; the game's own saved filter stays Consumables)
   private let m_foodWanted: Bool;
 
-  public static func Version() -> String = "0.4.22";
+  public static func Version() -> String = "0.4.23";
 
   public func FoodWanted() -> Bool {
     return this.m_foodWanted;
@@ -381,12 +415,29 @@ public class SSFService extends ScriptableService {
 
   public static func PersistDelay() -> Float = 0.5;
 
+  // 0.4.23 (issue #102): while V moves, the write is retried every
+  // PersistDelay, at most PersistRetries times (10 s); after that the state
+  // stays in memory until the next menu closes.
+  public static func PersistRetries() -> Int32 = 20;
+
   public func PersistFromDelay() {
     this.m_persistPending = false;
     // A supported menu is open again: it requests a new write when it closes.
     if ArraySize(this.m_toolbars) > 0 {
+      this.m_persistRetries = 0;
       return;
     }
+    if !SSFSafeStart.PlayerStill() {
+      if this.m_persistRetries < SSFService.PersistRetries() {
+        this.m_persistRetries += 1;
+        this.RequestPersist();
+      } else {
+        this.m_persistRetries = 0;
+        SSFDebug("remembered state not written (V kept moving); kept until the next menu closes");
+      }
+      return;
+    }
+    this.m_persistRetries = 0;
     this.PersistMemory();
   }
 

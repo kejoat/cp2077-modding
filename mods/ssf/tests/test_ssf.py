@@ -1135,6 +1135,38 @@ class RepoRuleTests(unittest.TestCase):
                     self.assertIsNone(pattern.search(text), os.path.join(root, n))
 
 
+class StandStillWriteTests(unittest.TestCase):
+    """0.4.23 (issue #102): the Mod Settings write waits until V stands still (AcceptChanges re-runs key bindings)."""
+
+    @staticmethod
+    def allowed(locomotion, moving, mounted, combat):
+        return locomotion == 0 and not moving and not mounted and not combat
+
+    def test_rule_matches_reds(self):
+        s = read_script("Service.reds")
+        self.assertIn("public static func WriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {", s)
+        self.assertIn("return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;", s)
+        self.assertTrue(self.allowed(0, False, False, False))
+        for loco in range(1, 11):
+            self.assertFalse(self.allowed(loco, False, False, False))
+        self.assertFalse(self.allowed(0, True, False, False))
+        self.assertFalse(self.allowed(0, False, True, False))
+        self.assertFalse(self.allowed(0, False, False, True))
+
+    def test_persist_waits_and_is_bounded(self):
+        s = read_script("Service.reds")
+        body = s[s.index("public func PersistFromDelay() {"):]
+        body = body[: body.index("\n  }\n")]
+        self.assertLess(body.index("SSFSafeStart.PlayerStill()"), body.index("this.PersistMemory();"))
+        self.assertIn("this.m_persistRetries < SSFService.PersistRetries()", body)
+        self.assertLess(body.index("this.m_persistRetries += 1;"), body.index("this.RequestPersist();"))
+        self.assertIn("public static func PersistRetries() -> Int32 = 20;", s)
+        still = s[s.index("public static func PlayerStill() -> Bool {"):]
+        still = still[: still.index("\n  }\n")]
+        for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()"):
+            self.assertIn(field, still)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -2951,7 +2983,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.22"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.23"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):

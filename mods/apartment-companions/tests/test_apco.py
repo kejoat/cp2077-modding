@@ -456,3 +456,43 @@ class HintRepeat(unittest.TestCase):
         # the two room hints go through HintDue; nothing else queues them
         self.assertEqual(system.count("this.Queue(this.IguanaStatusText())"), 0)
         self.assertEqual(system.count("this.Queue(this.CatStatusText())"), 0)
+
+
+class FirstLoadSprint(unittest.TestCase):
+    """0.2.4 (issue #102): the status-row write (AcceptChanges) cut V's sprint once after the first load."""
+
+    def test_gameplay_player(self):
+        self.assertTrue(R.is_gameplay_player(False, False))
+        self.assertFalse(R.is_gameplay_player(True, False))   # main-menu puppet
+        self.assertFalse(R.is_gameplay_player(False, True))   # replacer
+
+    def test_row_write_allowed(self):
+        self.assertTrue(R.row_write_allowed(0, False, False, False))
+        for loco in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10):            # crouch, sprint, slide, jump, ...
+            self.assertFalse(R.row_write_allowed(loco, False, False, False), loco)
+        self.assertFalse(R.row_write_allowed(0, True, False, False))   # walking / running
+        self.assertFalse(R.row_write_allowed(0, False, True, False))   # in a vehicle
+        self.assertFalse(R.row_write_allowed(0, False, False, True))   # in combat
+
+    def test_script(self):
+        logic = read_script("Logic.reds")
+        system = read_script("System.reds")
+        self.assertIn("public static func IsGameplayPlayer(isMenuPuppet: Bool, isReplacer: Bool) -> Bool {", logic)
+        self.assertIn("return !isMenuPuppet && !isReplacer;", logic)
+        self.assertIn("public static func RowWriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {", logic)
+        self.assertIn("return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;", logic)
+        ready = system[system.index("public func OnPlayerReady(player: ref<PlayerPuppet>)"):]
+        ready = ready[: ready.index("this.m_player = player;")]
+        self.assertIn('player.GetRecordID() == t"Character.Player_Puppet_Menu"', ready)
+        self.assertIn("ApcoLogic.IsGameplayPlayer(", ready)
+        flush = system[system.index("private func FlushStatusRows()"):]
+        flush = flush[: flush.index("\n  }\n")]
+        self.assertLess(flush.index("this.PlayerStill()"), flush.index("ApcoWriteSettingRows("))
+        still = system[system.index("private func PlayerStill() -> Bool {"):]
+        still = still[: still.index("\n  }\n")]
+        for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()"):
+            self.assertIn(field, still)
+        self.assertIn("ApcoLogic.RowWriteAllowed(", still)
+        # AcceptChanges stays in the one write function, reached only from FlushStatusRows
+        self.assertEqual(sum(read_script(n).count("ModSettings.AcceptChanges()") for n in os.listdir(SCRIPTS) if n.endswith(".reds")), 1)
+        self.assertEqual(system.count("ApcoWriteSettingRows("), 1)

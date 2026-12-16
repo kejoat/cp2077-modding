@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.14 (unreleased)
+
+### Summary
+
+- Fixed: closing the crafting screen after using "Hide lower-quality recipes" and sprinting off at once could stop
+  V's sprint. The setting is now saved once V stands still.
+
+### Details
+
+Issue #102 (audit of every Mod Settings write during gameplay). Compile-checked (redscript 0.5.32 with the full
+installed set, 1.0.5) and unit-tested; not yet seen in the game.
+
+- The crafting screen's toggle was written 0.5 s after the menu closed. `ModSettings.AcceptChanges()` rewrites Mod Settings' `user.ini`, re-runs the game's key-binding pass and calls every mod's settings callback; when that happened while V was sprinting, the sprint stopped once (issue #102).
+- `PersistHideLower` now writes only while V stands still on foot outside combat (`LACWriteAllowed`: player state
+  machine `Locomotion` Default, not `IsMovingHorizontally`, not `MountedToVehicle`, not in combat). Otherwise it
+  retries every 0.5 s, at most 20 times (10 s); after that the toggle stays in memory and the next crafting-screen
+  close tries again (debug line "crafting toggle not saved yet (V kept moving)").
+- New tests (`StandStillWriteTests`). Session start line says `loaded v0.4.14`.
+
 ## 0.4.13 (unreleased)
 
 ### Summary

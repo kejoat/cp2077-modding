@@ -507,6 +507,14 @@ public func LACPersistStepFor(dirty: Bool, menuOpen: Bool, busy: Bool) -> LACPer
   return LACPersistStep.Write;
 }
 
+// 0.4.14 (issue #102): a Mod Settings write (AcceptChanges) re-runs the
+// game's key-binding pass, which can cut V's sprint. The write waits until V
+// stands still on foot, outside combat: locomotion state Default (0), not
+// moving horizontally, not in a vehicle.
+public func LACWriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {
+  return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;
+}
+
 // Issue #23: did any of this mod's own settings change since the last
 // snapshot? Mod Settings notifies every listener for any mod's save.
 public func LACSnapshotChanged(last: String, now: String) -> Bool {

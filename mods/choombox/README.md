@@ -233,7 +233,7 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.14 (unreleased).
+Version 0.3.15 (unreleased).
 
 - **Tested in game** (0.1.x, 2.51 + Phantom Liberty): menu, track switching, skip.
 - **Tested in game** (main-menu self-test): the native seek.
@@ -241,6 +241,7 @@ Version 0.3.14 (unreleased).
 - **Not yet tested** (0.3.0): menu look and track bar.
 - **Not yet tested** (0.3.6 / 0.3.7): radio key gestures, News / DJ talk fix.
 - **Not yet tested** (0.3.10 / 0.3.13): jingles as tracks, song-length table, news and DJ talk on NEXT.
+- **Not yet tested** (0.3.15): the save after the radio menu waits until V stands still.
 - Built and compile-checked against the game's 2.51 scripts and radio data (with Phantom Liberty).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

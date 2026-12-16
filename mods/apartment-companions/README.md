@@ -162,8 +162,9 @@ In the main or pause menu: Mods > Apartment Companions.
 
 ## Test status
 
-Version 0.2.3 (unreleased).
+Version 0.2.4 (unreleased).
 
+- **Not yet tested** (0.2.4): status rows written only while V stands still; nothing runs in the main menu (fix for a sprint stop after the first load, issue #102).
 - **Not yet tested** (0.2.3): all features. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
 - Petting Nibbles has no animation yet (see "Known limits" and "Planned").
 

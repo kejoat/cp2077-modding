@@ -371,12 +371,13 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.4.13 (unreleased).
+Version 0.4.14 (unreleased).
 
 - **Tested in game** (0.2.1).
 - **Not yet tested** (0.2.2 to 0.3.0): the changes of these versions.
 - **Not yet tested** (0.4.0): the progression package.
 - **Not yet tested** (0.4.x): the fixes.
+- **Not yet tested** (0.4.14): the crafting screen's toggle is saved only while V stands still.
 - Built and checked against the game's 2.51 scripts and data. [RECIPES.md](RECIPES.md) reviews every recipe of the game against this mod and holds the obtainability check.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

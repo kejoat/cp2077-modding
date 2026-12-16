@@ -101,6 +101,9 @@ public class CBXSystem extends ScriptableSystem {
   private let m_player: wref<PlayerPuppet>;
   private let m_tickId: DelayID;
   private let m_savePending: Bool;
+  // 0.3.15 (issue #102): retries of the save after the menu closed until V
+  // stands still.
+  private let m_saveRetries: Int32;
   private let m_ticking: Bool;
   // Last observed receiver state.
   private let m_lastOn: Bool;
@@ -1455,8 +1458,10 @@ public class CBXSystem extends ScriptableSystem {
     CBXDebug(this.Settings(), "menu closed");
   }
 
-  // One-shot, never re-scheduled from itself. Player detach and session end
-  // still save directly as a fallback (SavePlaylist is a no-op unless dirty).
+  // One-shot; re-scheduled from SaveFromDelay only when V moves, at most
+  // CBXStoreLogic.SaveRetries() times (0.3.15, issue #102). Player detach and
+  // session end still save directly as a fallback (SavePlaylist is a no-op
+  // unless dirty).
   private func RequestSave() {
     if this.m_savePending || !IsDefined(this.m_service) {
       return;
@@ -1471,9 +1476,39 @@ public class CBXSystem extends ScriptableSystem {
     this.m_savePending = false;
     // Reopened in the meantime: the next close requests a new save.
     if this.m_menuOpen || !IsDefined(this.m_service) {
+      this.m_saveRetries = 0;
       return;
     }
+    // 0.3.15 (issue #102): never write when V moves (the write re-runs the
+    // key bindings and cut the sprint); retried, bounded.
+    if !this.PlayerStill() {
+      if this.m_saveRetries < CBXStoreLogic.SaveRetries() {
+        this.m_saveRetries += 1;
+        this.RequestSave();
+      } else {
+        this.m_saveRetries = 0;
+        CBXDebug(this.Settings(), "save after the menu skipped (V kept moving); detach or session end saves");
+      }
+      return;
+    }
+    this.m_saveRetries = 0;
     this.m_service.SavePlaylist();
     this.SaveVolumeAtClose();
+  }
+
+  // 0.3.15 (issue #102): V stands still on foot, outside combat (player
+  // state machine blackboard). No player or blackboard: not still.
+  private func PlayerStill() -> Bool {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let d: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return CBXStoreLogic.WriteAllowed(psm.GetInt(d.Locomotion), psm.GetBool(d.IsMovingHorizontally),
+      psm.GetBool(d.MountedToVehicle), player.IsInCombat());
   }
 }

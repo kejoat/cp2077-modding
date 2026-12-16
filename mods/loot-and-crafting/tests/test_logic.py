@@ -1114,3 +1114,26 @@ class ShortNumberTests(unittest.TestCase):
                        "LACShortUnit(n, 1000000, \"M\")", "return n >= 10000 ? LACShortNumber(n) : IntToString(n);",
                        "n\"UIIcon.LootingShadow_Cash\""):
             self.assertIn(needle, src)
+
+
+class StandStillWriteTests(unittest.TestCase):
+    """0.4.14 (issue #102): the crafting toggle's Mod Settings write waits until V stands still."""
+
+    def test_rule(self):
+        logic = read_script("Logic.reds")
+        self.assertIn("public func LACWriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {", logic)
+        self.assertIn("return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;", logic)
+
+    def test_persist_waits_and_is_bounded(self):
+        system = read_script("System.reds")
+        body = system[system.index("public func PersistHideLower() {"):]
+        body = body[: body.index("\n  }\n")]
+        self.assertLess(body.index("this.PlayerStill()"), body.index("LACStoreHideLower("))
+        self.assertIn("this.m_persistRetries < this.m_persistRetryMax", body)
+        self.assertLess(body.index("this.m_persistRetries += 1;"), body.index("this.SchedulePersist();"))
+        self.assertIn("private let m_persistRetryMax: Int32 = 20;", system)
+        still = system[system.index("private func PlayerStill() -> Bool {"):]
+        still = still[: still.index("\n  }\n")]
+        for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
+            self.assertIn(field, still)
+        self.assertIn('"loaded v0.4.14 (session start)"', system)

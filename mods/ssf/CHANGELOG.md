@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.4.23 (unreleased)
+
+### Summary
+
+- Fixed: closing a menu and sprinting off at once could stop V's sprint when SSF saved its remembered sort and
+  filters. The save now waits until V stands still.
+
+### Details
+
+Issue #102 (audit of every Mod Settings write during gameplay). Compile-checked (redscript 0.5.32 with the full
+installed set, 1.0.5) and unit-tested; not yet seen in the game.
+
+- The remembered sort/filter state was written 0.5 s after a menu closed. `ModSettings.AcceptChanges()` rewrites Mod Settings' `user.ini`, re-runs the game's key-binding pass and calls every mod's settings callback; when that happened while V was sprinting, the sprint stopped once (issue #102).
+- `PersistFromDelay` now writes only while V stands still on foot outside combat (`SSFSafeStart.WriteAllowed` /
+  `PlayerStill`: player state machine `Locomotion` Default, not `IsMovingHorizontally`, not `MountedToVehicle`, not
+  in combat). Otherwise it retries every 0.5 s, at most `PersistRetries()` = 20 times (10 s); after that the state
+  stays in memory until the next menu closes (debug line "remembered state not written (V kept moving)").
+- New tests (`StandStillWriteTests`). `Version()` says 0.4.23.
+
 ## 0.4.22 (unreleased)
 
 ### Summary

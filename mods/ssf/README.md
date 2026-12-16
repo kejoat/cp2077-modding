@@ -322,7 +322,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.22 (unreleased).
+Version 0.4.23 (unreleased).
 
 - **Tested in game** (0.1.1): backpack, vendor, stash.
 - **Tested in game** (0.4.x up to 0.4.11): the screens.
@@ -334,6 +334,7 @@ Version 0.4.22 (unreleased).
 - **Not yet tested** (0.4.20): the fixes for those cases.
 - **Not yet tested** (0.4.21): Shift+F sells the whole stack at a vendor.
 - **Not yet tested** (0.4.22): the Filters button is blue while a filter option is on (setting "Highlight active filters").
+- **Not yet tested** (0.4.23): the remembered sort/filter state is saved only while V stands still.
 - Removed in 0.4.6: the vehicle call list search of 0.4.3.
 - Built and compile-checked against the game's 2.51 scripts with redscript 0.5.32 and 1.0.5 (also together with Cyberware-EX 1.7.2). See also "Testing in the game" for the test order.
 

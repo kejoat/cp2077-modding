@@ -192,6 +192,24 @@ public abstract class ApcoLogic {
     return elapsed >= Clamp(repeatHours, 0, 72) * 60;
   }
 
+  // ---------------------------------------------------------------- player
+
+  // 0.2.4 (issue #102): only the gameplay V counts. The main menu has its
+  // own player puppet (Character.Player_Puppet_Menu, level 1, no quest facts);
+  // a replacer (Johnny) is not V either.
+  public static func IsGameplayPlayer(isMenuPuppet: Bool, isReplacer: Bool) -> Bool {
+    return !isMenuPuppet && !isReplacer;
+  }
+
+  // 0.2.4 (issue #102): a status-row write (ModSettings.AcceptChanges) re-runs
+  // the game's key-binding pass, which cut V's sprint once after loading. Rows
+  // are written only while V stands still on foot, outside combat:
+  // locomotion state Default (0), not moving horizontally, not in a vehicle.
+  // Otherwise the write waits for a later tick.
+  public static func RowWriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {
+    return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;
+  }
+
   // ---------------------------------------------------------------- petting
 
   // Slider maximum of the petting cooldown (in-game minutes).

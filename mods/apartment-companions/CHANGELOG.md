@@ -2,6 +2,30 @@
 
 # Changelog
 
+## 0.2.4 (unreleased)
+
+### Summary
+
+- Fixed: right after loading the first save of a game start, V's sprint could stop once. The mod no longer runs in
+  the main menu, and it updates its status rows in the settings only while V stands still.
+
+### Details
+
+Issue #102. Compile-checked (redscript 0.5.32 with the full installed set, 1.0.5) and unit-tested; not yet seen in
+the game.
+
+- Cause: `OnPlayerReady` skipped only replacers, not the main menu's own player puppet
+  (`Character.Player_Puppet_Menu`). At every game start the mod therefore wrote the main menu's status texts into
+  the iguana and cat rows; on the first real load the texts differed, and the first tick (2 s after V appeared)
+  rewrote them. `ModSettings.AcceptChanges()` rewrites Mod Settings' `user.ini`, re-runs the game's key-binding pass and calls every mod's settings callback; when that happened while V was sprinting, the sprint stopped once (issue #102). A reload in the same game run found the rows current and wrote nothing.
+- Now the main-menu puppet and replacers are ignored (`ApcoLogic.IsGameplayPlayer`, debug line "player ready
+  ignored").
+- The status rows are written only while V stands still on foot outside combat (`ApcoLogic.RowWriteAllowed`: player
+  state machine `Locomotion` Default, not `IsMovingHorizontally`, not `MountedToVehicle`, not in combat); otherwise
+  the 2 s tick tries again (debug line "status rows waiting until V stands still", once per wait). The rows may
+  therefore be a few seconds late in the pause menu.
+- New tests (`FirstLoadSprint`). Session start line says `loaded v0.2.4`.
+
 ## 0.2.3 (unreleased)
 
 Owner feedback (issue #10): the iguana and Nibbles messages repeated on every visit (log: the cat-food hint four times

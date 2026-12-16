@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.3.15 (unreleased)
+
+### Summary
+
+- Fixed: closing the radio menu and sprinting off at once could stop V's sprint when the playlist was saved. The
+  save now waits until V stands still.
+
+### Details
+
+Issue #102 (audit of every Mod Settings write during gameplay). Compile-checked (redscript 0.5.32 with the full
+installed set, 1.0.5) and unit-tested; not yet seen in the game.
+
+- The playlist / mode / segment switches (Mod Settings) and the volume (the game's `UserSettings.json`) were saved
+  0.5 s after the menu closed. `ModSettings.AcceptChanges()` rewrites Mod Settings' `user.ini`, re-runs the game's key-binding pass and calls every mod's settings callback; when that happened while V was sprinting, the sprint stopped once (issue #102).
+- `SaveFromDelay` now saves only while V stands still on foot outside combat (`CBXStoreLogic.WriteAllowed`: player
+  state machine `Locomotion` Default, not `IsMovingHorizontally`, not `MountedToVehicle`, not in combat). Otherwise
+  it retries every 0.5 s, at most `CBXStoreLogic.SaveRetries()` = 20 times (10 s); after that player detach and
+  session end save as before.
+- New tests (`StandStillSaveTests`). Session start line says `loaded v0.3.15`.
+
 ## 0.3.14 (unreleased)
 
 Issue #78. Text only; compile-checked (redscript 0.5.32 and 1.0.5).

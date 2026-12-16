@@ -244,3 +244,16 @@ def status_texts_for(enabled: bool, placed: bool, hatched: bool, heist_done: boo
     remaining = remaining_minutes(elapsed, duration_minutes(days))
     stage = iguana_stage(enabled, placed, hatched, heist_done, pft_done, has_egg)
     return iguana_status(stage, elapsed, remaining, exact, by_mod)
+
+
+# ---------------------------------------------------------------- player (Logic.reds, 0.2.4, issue #102)
+
+
+def is_gameplay_player(is_menu_puppet: bool, is_replacer: bool) -> bool:
+    """ApcoLogic.IsGameplayPlayer."""
+    return not is_menu_puppet and not is_replacer
+
+
+def row_write_allowed(locomotion: int, moving_horizontally: bool, mounted: bool, in_combat: bool) -> bool:
+    """ApcoLogic.RowWriteAllowed: 0 = gamePSMLocomotionStates.Default."""
+    return locomotion == 0 and not moving_horizontally and not mounted and not in_combat

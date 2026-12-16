@@ -38,6 +38,8 @@ public class ApcoSystem extends ScriptableSystem {
   private let m_rowsClearHatch: Bool;
   private let m_lastIguanaRow: String;
   private let m_lastCatRow: String;
+  // 0.2.4 (issue #102): one debug line per wait for V to stand still.
+  private let m_rowsWaitLogged: Bool;
   private let m_petting: ref<ApcoPetting>;
   private let m_cat: wref<NPCPuppet>;
 
@@ -81,7 +83,7 @@ public class ApcoSystem extends ScriptableSystem {
     ApcoRegisterChangeListener(this);
     this.m_petting = new ApcoPetting();
     this.m_petting.Init(this);
-    ApcoDebug(this.m_settings, "loaded v0.2.3 (session start)");
+    ApcoDebug(this.m_settings, "loaded v0.2.4 (session start)");
   }
 
   public func OnDetach() {
@@ -127,7 +129,14 @@ public class ApcoSystem extends ScriptableSystem {
 
   // Player in the world: after loading a save and after the new-game spawn.
   public func OnPlayerReady(player: ref<PlayerPuppet>) {
-    if !IsDefined(player) || player.IsReplacer() {
+    if !IsDefined(player) {
+      return;
+    }
+    // 0.2.4 (issue #102): the main-menu puppet ran this whole path at every
+    // game start and wrote its own status texts, so the first real load
+    // rewrote them (AcceptChanges) right after V gained control.
+    if !ApcoLogic.IsGameplayPlayer(player.GetRecordID() == t"Character.Player_Puppet_Menu", player.IsReplacer()) {
+      ApcoDebug(this.m_settings, "player ready ignored (main menu puppet or replacer)");
       return;
     }
     this.m_player = player;
@@ -504,6 +513,16 @@ public class ApcoSystem extends ScriptableSystem {
     if !this.m_rowsDirty && Equals(iguana, this.m_lastIguanaRow) && Equals(cat, this.m_lastCatRow) {
       return;
     }
+    // 0.2.4 (issue #102): AcceptChanges re-runs the game's key-binding pass;
+    // never while V moves (it cut the sprint). Retried on the next tick.
+    if !this.PlayerStill() {
+      if !this.m_rowsWaitLogged {
+        this.m_rowsWaitLogged = true;
+        ApcoDebug(this.m_settings, "status rows waiting until V stands still");
+      }
+      return;
+    }
+    this.m_rowsWaitLogged = false;
     this.m_writingRows = true;
     let ok: Bool = ApcoWriteSettingRows(iguana, cat, this.m_rowsClearHatch);
     this.m_writingRows = false;
@@ -515,6 +534,22 @@ public class ApcoSystem extends ScriptableSystem {
     } else {
       ApcoDebug(this.m_settings, "status rows not written (Mod Settings missing or unsaved changes), retry next tick");
     }
+  }
+
+  // 0.2.4 (issue #102): V stands still on foot, outside combat (player state
+  // machine blackboard). Without the blackboard: not still (try again later).
+  private func PlayerStill() -> Bool {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let d: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return ApcoLogic.RowWriteAllowed(psm.GetInt(d.Locomotion), psm.GetBool(d.IsMovingHorizontally),
+      psm.GetBool(d.MountedToVehicle), player.IsInCombat());
   }
 }
 

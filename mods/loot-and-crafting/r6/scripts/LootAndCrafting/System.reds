@@ -113,12 +113,16 @@ public class LACSystem extends ScriptableSystem {
   private let m_persistPending: Bool;
   private let m_persisting: Bool;
   private let m_craftingOpen: Bool;
+  // 0.4.14 (issue #102): retries of the deferred write until V stands still
+  // (every m_persistDelay, at most m_persistRetryMax times = 10 s).
+  private let m_persistRetries: Int32;
+  private let m_persistRetryMax: Int32 = 20;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.13 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.14 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -468,9 +472,14 @@ public class LACSystem extends ScriptableSystem {
   // Called from the crafting menu's OnUninitialize: only schedules the write.
   public func OnCraftingMenuClosed() {
     this.m_craftingOpen = false;
+    this.m_persistRetries = 0;
     if !this.m_hideDirty || this.m_persistPending {
       return;
     }
+    this.SchedulePersist();
+  }
+
+  private func SchedulePersist() {
     let delays: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if !IsDefined(delays) {
       return; // stays in memory; the next close tries again
@@ -487,6 +496,19 @@ public class LACSystem extends ScriptableSystem {
     if NotEquals(step, LACPersistStep.Write) {
       return; // Nothing to do, or the crafting menu is open again: its close schedules anew
     }
+    // 0.4.14 (issue #102): never write when V moves (AcceptChanges re-runs the
+    // key bindings and cut the sprint); retried, bounded.
+    if !this.PlayerStill() {
+      if this.m_persistRetries < this.m_persistRetryMax {
+        this.m_persistRetries += 1;
+        this.SchedulePersist();
+      } else {
+        this.m_persistRetries = 0;
+        this.Debug("crafting toggle not saved yet (V kept moving); the next crafting menu close tries again");
+      }
+      return;
+    }
+    this.m_persistRetries = 0;
     this.m_persisting = true;
     this.m_hideDirty = false;
     let s: ref<LACSettings> = this.GetSettings();
@@ -495,6 +517,22 @@ public class LACSystem extends ScriptableSystem {
     s.hideLowerRecipes = this.m_hideWanted;
     this.m_persisting = false;
     this.Debug("crafting toggle saved: " + BoolToString(this.m_hideWanted) + (result == 2 ? " (written)" : result == 1 ? " (already stored)" : " (session only, Mod Settings not found)"));
+  }
+
+  // 0.4.14 (issue #102): V stands still on foot, outside combat (player state
+  // machine blackboard). No player or blackboard: not still.
+  private func PlayerStill() -> Bool {
+    let player: ref<PlayerPuppet> = GameInstance.GetPlayerSystem(this.GetGameInstance()).GetLocalPlayerMainGameObject() as PlayerPuppet;
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let d: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return LACWriteAllowed(psm.GetInt(d.Locomotion), psm.GetBool(d.IsMovingHorizontally),
+      psm.GetBool(d.MountedToVehicle), player.IsInCombat());
   }
 
   // ----- learn recipes by scrapping -----

@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.13", service)
+        self.assertIn("loaded v0.3.15", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -697,6 +697,27 @@ class RepoRuleTests(unittest.TestCase):
                     with open(os.path.join(root, n), encoding="utf-8") as f:
                         text = f.read()
                     self.assertIsNone(pattern.search(text), os.path.join(root, n))
+
+class StandStillSaveTests(unittest.TestCase):
+    """0.3.15 (issue #102): the save after the menu closed waits until V stands still."""
+
+    def test_rule(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public static func WriteAllowed(locomotion: Int32, movingHorizontally: Bool, mounted: Bool, inCombat: Bool) -> Bool {", settings)
+        self.assertIn("return locomotion == 0 && !movingHorizontally && !mounted && !inCombat;", settings)
+
+    def test_save_waits_and_is_bounded(self):
+        director = read_script("Director.reds")
+        body = director[director.index("public func SaveFromDelay() {"):]
+        body = body[: body.index("\n  }\n")]
+        self.assertLess(body.index("this.PlayerStill()"), body.index("this.m_service.SavePlaylist();"))
+        self.assertLess(body.index("this.PlayerStill()"), body.index("this.SaveVolumeAtClose();"))
+        self.assertIn("this.m_saveRetries < CBXStoreLogic.SaveRetries()", body)
+        self.assertLess(body.index("this.m_saveRetries += 1;"), body.index("this.RequestSave();"))
+        still = director[director.index("private func PlayerStill() -> Bool {"):]
+        still = still[: still.index("\n  }\n")]
+        for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()"):
+            self.assertIn(field, still)
 
 
 if __name__ == "__main__":
