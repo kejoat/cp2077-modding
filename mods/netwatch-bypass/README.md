@@ -239,7 +239,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 <table>
   <tr>
     <td><img src="images/netwatch-bypass-progression-dials.jpg" alt="Progression tuning: a console with glowing dials and a rising graph" width="400"></td>
-    <td><img src="images/netwatch-bypass-arcade.jpg" alt="Easier arcade: a neon arcade cabinet showing an abstract racing track" width="400"></td>
+    <td><img src="images/netwatch-bypass-arcade.jpg" alt="Easier arcade: two neon arcade cabinets with pixel-art game screens in a rainy room" width="400"></td>
   </tr>
 </table>
 

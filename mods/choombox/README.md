@@ -2,7 +2,7 @@
 
 # Choombox
 
-<p align="center"><img src="images/choombox-thumb.jpg" alt="Choombox: a car dashboard with a glowing radio dial and equaliser bars" width="640"></p>
+<p align="center"><img src="images/choombox-thumb.jpg" alt="Choombox: three cyberware-eyed punks in a rainy neon alley around a glowing boombox" width="640"></p>
 
 A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
 stations by weight, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
@@ -252,7 +252,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 
 <table>
   <tr>
-    <td><img src="images/choombox-radio-menu.jpg" alt="In-game menu: a floating control panel with toggles, sliders and a waveform" width="400"></td>
+    <td><img src="images/choombox-radio-menu.jpg" alt="In-game menu: a floating radio control panel with station list, volume and mode controls over a rainy neon street" width="400"></td>
     <td><img src="images/choombox-shuffle-stations.jpg" alt="Cross-station shuffle: radio towers across a skyline linked to a shuffle symbol" width="400"></td>
   </tr>
   <tr>
