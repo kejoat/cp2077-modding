@@ -4,6 +4,10 @@
 
 ## 0.2.15 (unreleased)
 
+Docs (issue #96): prominent warning in the README (top, Requirements, Install, new Troubleshooting) that the mod is not
+compatible with other Cyberware-EX customization files or presets, and a note on what override mode means for
+Cyberware-EX users.
+
 Issue #95: **defaults changed for new users** (vanilla-first). Users who changed a setting keep their stored value;
 only settings still at their default move. Old -> new:
 

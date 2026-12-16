@@ -12,6 +12,13 @@ together with a melee arm, switching between several melee arms, up to six extra
 picked like the game's own), healing items that no longer block
 each other, Berserk with firearms (optional), and automatic Berserk and Overclock triggers. Everything is configured in the game through **Mod Settings**.
 
+> **Warning: not compatible with other Cyberware-EX customization files or presets.**
+> Cyberpsycho ships its own Cyberware-EX customization file (`CyberwareEx.Customization.reds`, it raises the slot
+> maximums). Every other Cyberware-EX customization file or preset (slot, price or limit tweaks) defines the same
+> thing, and the game cannot load two of them. If you install both, you get a redscript "compilation failed" popup
+> at start, and **all script mods are missing**: no Mod Settings page, no Cyberpsycho, nothing. Keep only one and
+> delete the other file; Cyberware-EX itself stays. Your own values then come from Mod Settings (see below).
+
 ## Features
 
 - **Cyberware capacity:** capacity at level 1, capacity per level and a flat bonus replace the vanilla formula
@@ -75,17 +82,25 @@ each other, Berserk with firearms (optional), and automatic Berserk and Overcloc
 Without Cyberware-EX, capacity, insta-swap, quickslots, healing, the automatic triggers and the slot repair work;
 the slot sliders do nothing. Cyber Engine Tweaks is not needed.
 
+**What override mode means for Cyberware-EX users:** this mod switches Cyberware-EX to its "override mode" (file
+`CyberwareEx.OverrideMode.reds`, an empty marker file). In override mode extra slots are counted per save and changed
+by script instead of by the game's data. That is what the slot sliders need. Cyberware-EX's slot prices and maximums
+are its own defaults, except the raised maximums above. If you used Cyberware-EX without it, its slots may be handled
+differently from before: check the Cyberware screen once after installing, and see "Old saves" below. Details of
+Cyberware-EX's normal mode are not verified here. Cyberware-EX's own override add-on is not needed (having both is
+harmless, it is the same empty marker).
+
 **Cyberware-EX:** install only Cyberware-EX itself. Its optional override config is not needed (this mod ships the
 same switch, `CyberwareEx.OverrideMode.reds`; having both is harmless). Since 0.1.7 this mod also ships Cyberware-EX's
-customization module (`CyberwareEx.Customization.reds`: Cyberware-EX's own defaults, only the frontal cortex,
-skeleton, integumentary and circulatory maxima raised to 8 / 7 / 7 / 7). **Do not install any Cyberware-EX
-customization add-on together with this mod**: two of them do not compile, and then no script mod loads. Do not
+customization module (`CyberwareEx.Customization.reds`: Cyberware-EX's own defaults, only the maxima raised: frontal
+cortex 9, skeleton 8, nervous system, integumentary and circulatory 7, hands 5). **Do not install any Cyberware-EX
+customization file or preset together with this mod**: two of them do not compile, and then no script mod loads. Do not
 install Cyberware-AE (a fork) alongside.
 
 ## Install
 
 1. Install RED4ext, redscript, TweakXL, Mod Settings (with ArchiveXL), and if wanted Input Loader and Cyberware-EX
-   (with Codeware).
+   (with Codeware). **Do not add any other Cyberware-EX customization file or preset** (see the warning at the top).
 2. Copy the mod's `r6` folder into the game folder, so the files end up in:
    - `<game folder>/r6/scripts/Cyberpsycho/` (scripts)
    - `<game folder>/r6/tweaks/Cyberpsycho/` (TweakXL data)
@@ -391,6 +406,14 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Debug log | off | Logs capacity values, slot changes, quickslot actions, healing charges and trigger decisions |
+
+## Troubleshooting
+
+- **"Compilation failed" popup at start, no Mod Settings page, all script mods missing:** most likely a second
+  Cyberware-EX customization file or preset is installed next to this mod (both define `UserConfig`). Delete the
+  other file (or `r6/scripts/Cyberpsycho/CyberwareEx.Customization.reds` if you prefer the other one; then the raised
+  slot maximums are gone), start again. The redscript log (`r6/logs/redscript_rCURRENT.log`) names the duplicate
+  `UserConfig`.
 
 ## Known limits
 
