@@ -15,8 +15,8 @@ Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · so
 | --- | --- | --- |
 | `CPBreach` | [breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469) | Auto-solve: enters the route through the game's own click path |
 | `CPModLog` | every mod of this repository | Log files: `<game folder>/red4ext/logs/CPModCore/<mod>.log` |
-| `CPRadio` | [choombox](../choombox/) | Track bar: playback position, length and seek of the playing song |
-| `CPRadioStations` | [choombox](../choombox/) | News and DJ talk on NEXT: a station's state and its queued announcement |
+| `CPRadio` | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | Track bar: playback position, length and seek of the playing song |
+| `CPRadioStations` | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | News and DJ talk on NEXT: a station's state and its queued announcement |
 | `CPTagMarkers` | [better-hacking](../better-hacking/) | Tag marker fix: all 32 tag markers up to 5K (the game shows 16 at 4K) |
 
 Without CPModCore: Breach Solver only highlights the route (no auto-solve), Choombox hides its track bar and NEXT

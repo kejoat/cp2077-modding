@@ -15,7 +15,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 > In testing. Built for game version **2.51 (with Phantom Liberty)**; each mod's README has a "Test status" section.
 > No releases yet: install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
 >
-> Mods are being published on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077) step by step; [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469) and [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470) are the first.
+> Mods are being published on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077) step by step; [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469), [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470) and [Choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) are the first.
 
 ## Mods
 
@@ -24,7 +24,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | [apartment-companions](mods/apartment-companions/) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
 | [better-hacking](mods/better-hacking/) | 0.3.6 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
 | **[breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469)** | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
-| [choombox](mods/choombox/) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
+| [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
 | [cpmodcore](mods/cpmodcore/) | 0.3.0 | **[CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468)**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
 | [cyberpsycho](mods/cyberpsycho/) | 0.2.10 | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers |
 | [diagnostics](mods/diagnostics/) | 0.1.5 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |

@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/choombox-thumb.jpg" alt="Choombox: three cyberware-eyed punks in a rainy neon alley around a glowing boombox" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41471) · source on GitHub (this folder)
+
 A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
 stations by weight, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
