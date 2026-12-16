@@ -7,6 +7,9 @@
 .DESCRIPTION
     1. If -HdrMatch is given: checks Windows HDR on the monitor whose name contains that text and turns it on if it is
        off (uses set-windows-hdr.ps1 next to this script), then waits briefly so the game sees HDR at start.
+       With -Hdr Off it turns Windows HDR off for that monitor instead.
+    1b. With -Hdr On|Off: sets the game's own HDR mode in UserSettings.json (/video/display HDRModes; only while the
+       game is not running; one backup of the original into <Extras>\backup\launcher-hdr\; other content untouched).
     2. Starts bin\x64\Cyberpunk2077.exe with --launcher-skip -skipStartScreen (skips the CDPR launcher and the
        "Breaching" start screen). The intro logo videos have no official switch (use a mod for those).
 
@@ -18,6 +21,23 @@
 
 .PARAMETER HdrMatch
     Part of the HDR monitor's name (as listed by set-windows-hdr.ps1). Empty = don't touch HDR.
+
+.PARAMETER Hdr
+    On | Off | (empty = current behaviour, game setting untouched). On: Windows HDR on (needs -HdrMatch), then the
+    game's HDR mode on: the mode the player used last (current file, else the earliest backup that has one), else
+    HDR10_PQ. Off: Windows HDR off, game HDR mode None. Other HDR values (peak/paper-white brightness) stay as they are.
+    HDRModes is a dynamic list in the file (no value list stored); the game accepts the values it offers, so only
+    values the game itself wrote earlier (None, HDR10_PQ) are used.
+
+.PARAMETER ExtrasDir
+    Sidecar folder for backups (<ExtrasDir>\backup\launcher-hdr\). Default: "<GameDir> Extras" if that exists, else no
+    game-settings change is made.
+
+.PARAMETER SettingsFile
+    UserSettings.json to change. Default: %LOCALAPPDATA%\CD Projekt Red\Cyberpunk 2077\UserSettings.json
+
+.PARAMETER SettingsOnly
+    Test mode: only apply the game-setting part to -SettingsFile (required), then exit. No Windows HDR, no game start.
 
 .PARAMETER GameArgs
     Arguments for the game. Default: --launcher-skip -skipStartScreen
@@ -38,6 +58,10 @@
 param(
     [string]$GameDir = $env:CP2077_GAME_DIR,
     [string]$HdrMatch = '',
+    [ValidateSet('', 'On', 'Off')][string]$Hdr = '',
+    [string]$ExtrasDir = '',
+    [string]$SettingsFile = '',
+    [switch]$SettingsOnly,
     [string[]]$GameArgs = @('--launcher-skip', '-skipStartScreen'),
     [string]$Affinity = '',
     [switch]$PreferLargestL3,
@@ -88,24 +112,88 @@ public static extern bool GetLogicalProcessorInformationEx(int rel, IntPtr buf, 
     finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($buf) }
 }
 
+# Sets /video/display HDRModes in UserSettings.json by text replacement (keeps all other content and formatting).
+function Set-GameHdr([string]$File, [string]$State, [string]$Extras) {
+    if (-not (Test-Path $File)) { Write-Log "game HDR: settings file not found ($File), not changed"; return }
+    $rx = '("name":\s*"HDRModes",\s*"type":\s*"string_list",\s*"is_dynamic":\s*true,\s*"value":\s*")([^"]*)(",\s*"index":\s*)(\d+)'
+    $text = [IO.File]::ReadAllText($File, [Text.Encoding]::UTF8)
+    $m = [regex]::Match($text, $rx)
+    if (-not $m.Success) { Write-Log 'game HDR: HDRModes entry not found, not changed'; return }
+    $curVal = $m.Groups[2].Value; $curIdx = $m.Groups[4].Value
+    if ($State -eq 'Off') { $val = 'None'; $idx = '0'; $why = 'off' }
+    elseif ($curVal -ne 'None') { $val = $curVal; $idx = $curIdx; $why = 'kept current mode' }
+    else {
+        $val = 'HDR10_PQ'; $idx = '1'; $why = 'default HDR10_PQ'
+        if ($Extras -and (Test-Path (Join-Path $Extras 'backup'))) {
+            foreach ($b in Get-ChildItem (Join-Path $Extras 'backup') -Recurse -Filter UserSettings.json -File | Sort-Object LastWriteTime) {
+                $bm = [regex]::Match([IO.File]::ReadAllText($b.FullName, [Text.Encoding]::UTF8), $rx)
+                if ($bm.Success -and $bm.Groups[2].Value -ne 'None') { $val = $bm.Groups[2].Value; $idx = $bm.Groups[4].Value; $why = 'mode from earliest backup'; break }
+            }
+        }
+    }
+    if ($curVal -eq $val -and $curIdx -eq $idx) { Write-Log "game HDR: already $val (index $idx), unchanged"; return }
+    if (-not $Extras -or -not (Test-Path $Extras)) { Write-Log 'game HDR: no Extras folder for the backup, not changed'; return }
+    $bdir = Join-Path $Extras 'backup\launcher-hdr'
+    if (-not (Test-Path (Join-Path $bdir 'UserSettings.json'))) {
+        New-Item -ItemType Directory -Force -Path $bdir | Out-Null
+        Copy-Item $File (Join-Path $bdir 'UserSettings.json')
+        Write-Log "game HDR: original backed up to $bdir"
+    }
+    $new = $text.Substring(0, $m.Index) + $m.Groups[1].Value + $val + $m.Groups[3].Value + $idx + $text.Substring($m.Index + $m.Length)
+    $tmp = "$File.tmp"
+    [IO.File]::WriteAllText($tmp, $new, (New-Object Text.UTF8Encoding($false)))
+    try {
+        $j = (Get-Content -Raw $tmp -Encoding UTF8) | ConvertFrom-Json
+        $o = ($j.data | Where-Object group_name -eq '/video/display').options | Where-Object name -eq 'HDRModes'
+        if ($o.value -ne $val) { throw 'validation: HDRModes value mismatch' }
+    }
+    catch { Remove-Item $tmp -ErrorAction SilentlyContinue; throw "game HDR: validation failed, file not changed ($($_.Exception.Message))" }
+    Move-Item $tmp $File -Force
+    Write-Log "game HDR: HDRModes $curVal/$curIdx -> $val/$idx ($why)"
+}
+
 try {
+    if ($SettingsOnly) {
+        if (-not $SettingsFile -or -not $Hdr) { throw '-SettingsOnly needs -SettingsFile and -Hdr.' }
+        $ex = $ExtrasDir; if (-not $ex -and $GameDir -and (Test-Path "$GameDir Extras")) { $ex = "$GameDir Extras" }
+        Set-GameHdr $SettingsFile $Hdr $ex
+        return
+    }
     if (-not $GameDir) { throw 'Game folder unknown: pass -GameDir or set CP2077_GAME_DIR.' }
     $exe = Join-Path $GameDir 'bin\x64\Cyberpunk2077.exe'
     if (-not (Test-Path $exe)) { throw "Game exe not found: $exe" }
     if (Get-Process -Name Cyberpunk2077 -ErrorAction SilentlyContinue) { Write-Log 'game already running, nothing to do'; return }
 
     if ($HdrMatch) {
-        $hdr = Join-Path $PSScriptRoot 'set-windows-hdr.ps1'
-        if (-not (Test-Path $hdr)) { throw "set-windows-hdr.ps1 not found next to this script ($hdr)" }
-        $line = & $hdr | Where-Object { $_ -match [regex]::Escape($HdrMatch) } | Select-Object -First 1
+        $hdrScript = Join-Path $PSScriptRoot 'set-windows-hdr.ps1'
+        if (-not (Test-Path $hdrScript)) { throw "set-windows-hdr.ps1 not found next to this script ($hdrScript)" }
+        $line = & $hdrScript | Where-Object { $_ -match [regex]::Escape($HdrMatch) } | Select-Object -First 1
         if (-not $line) { Write-Log "HDR: no monitor matching '$HdrMatch' found, starting anyway" }
-        elseif ($line -match 'enabled=True') { Write-Log "HDR already on: $line" }
         elseif ($line -match 'supported=False') { Write-Log "HDR not supported: $line" }
+        elseif ($Hdr -eq 'Off') {
+            if ($line -notmatch 'enabled=True') { Write-Log "Windows HDR already off: $line" }
+            else {
+                $out = & $hdrScript -Match $HdrMatch -Disable
+                Write-Log ("Windows HDR switched off: " + (($out | Where-Object { $_ -match 'HDR' }) -join ' '))
+                Start-Sleep -Seconds 2
+            }
+        }
+        elseif ($line -match 'enabled=True') { Write-Log "HDR already on: $line" }
         else {
-            $out = & $hdr -Match $HdrMatch -Enable
+            $out = & $hdrScript -Match $HdrMatch -Enable
             Write-Log ("HDR switched on: " + (($out | Where-Object { $_ -match 'HDR on' }) -join ' '))
             Start-Sleep -Seconds 2   # let the display settle before the game reads the colour mode
         }
+    }
+    elseif ($Hdr) { Write-Log "HDR: -Hdr $Hdr given without -HdrMatch, Windows HDR untouched" }
+
+    if ($Hdr) {
+        try {
+            $ex = $ExtrasDir; if (-not $ex -and (Test-Path "$GameDir Extras")) { $ex = "$GameDir Extras" }
+            $sf = $SettingsFile; if (-not $sf) { $sf = Join-Path $env:LOCALAPPDATA 'CD Projekt Red\Cyberpunk 2077\UserSettings.json' }
+            Set-GameHdr $sf $Hdr $ex
+        }
+        catch { Write-Log "game HDR: ERROR $($_.Exception.Message), starting anyway" }
     }
 
     # Resolve the affinity mask (default: none)

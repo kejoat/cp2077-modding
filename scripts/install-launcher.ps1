@@ -21,6 +21,15 @@
 .PARAMETER PreferLargestL3
     The launcher restricts the game to the logical processors sharing the largest L3 cache (e.g. the X3D CCD).
 
+.PARAMETER Hdr
+    On | Off | empty. The launcher also switches the game's own HDR setting (see launch-cp2077.ps1 -Hdr). Empty = not.
+
+.PARAMETER ExtrasDir
+    Sidecar folder for the settings backup, passed to the launcher. Default: "<GameDir> Extras" if it exists.
+
+.PARAMETER BothHdrShortcuts
+    Creates two shortcuts: "<ShortcutName>" (-Hdr On) and "<ShortcutName> (SDR)" (-Hdr Off). Needs -HdrMatch.
+
 .PARAMETER ShortcutName
     Desktop shortcut name. Default: Cyberpunk 2077
 
@@ -33,6 +42,9 @@ param(
     [string]$HdrMatch = '',
     [string]$Affinity = '',
     [switch]$PreferLargestL3,
+    [ValidateSet('', 'On', 'Off')][string]$Hdr = '',
+    [string]$ExtrasDir = '',
+    [switch]$BothHdrShortcuts,
     [string]$ShortcutName = 'Cyberpunk 2077'
 )
 $ErrorActionPreference = 'Stop'
@@ -47,20 +59,28 @@ foreach ($f in 'launch-cp2077.ps1', 'set-windows-hdr.ps1') { Copy-Item (Join-Pat
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $launcher = Join-Path $dest 'launch-cp2077.ps1'
-$psArgs = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -GameDir `"$GameDir`""
-if ($HdrMatch) { $psArgs += " -HdrMatch `"$HdrMatch`"" }
-if ($Affinity) { $psArgs += " -Affinity `"$Affinity`"" }
-elseif ($PreferLargestL3) { $psArgs += ' -PreferLargestL3' }
+$baseArgs = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -GameDir `"$GameDir`""
+if ($HdrMatch) { $baseArgs += " -HdrMatch `"$HdrMatch`"" }
+if ($Affinity) { $baseArgs += " -Affinity `"$Affinity`"" }
+elseif ($PreferLargestL3) { $baseArgs += ' -PreferLargestL3' }
+if ($ExtrasDir) { $baseArgs += " -ExtrasDir `"$ExtrasDir`"" }
+if ($BothHdrShortcuts -and -not $HdrMatch) { throw '-BothHdrShortcuts needs -HdrMatch.' }
+$variants = if ($BothHdrShortcuts) { @(@{ Name = $ShortcutName; Hdr = 'On' }, @{ Name = "$ShortcutName (SDR)"; Hdr = 'Off' }) }
+            else { @(@{ Name = $ShortcutName; Hdr = $Hdr }) }
 
-$lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) "$ShortcutName.lnk"
 $shell = New-Object -ComObject WScript.Shell
-$lnk = $shell.CreateShortcut($lnkPath)
-$lnk.TargetPath = $conhost
-$lnk.Arguments = "--headless `"$ps`" $psArgs"
-$lnk.WorkingDirectory = Split-Path -Parent $exe
-$lnk.IconLocation = "$exe,0"
-$lnk.Description = 'Cyberpunk 2077 (direct start' + $(if ($HdrMatch) { ', HDR check' } else { '' }) + ')'
-$lnk.WindowStyle = 7   # minimized, in case conhost ever shows something
-$lnk.Save()
+foreach ($v in $variants) {
+    $psArgs = $baseArgs
+    if ($v.Hdr) { $psArgs += " -Hdr $($v.Hdr)" }
+    $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) "$($v.Name).lnk"
+    $lnk = $shell.CreateShortcut($lnkPath)
+    $lnk.TargetPath = $conhost
+    $lnk.Arguments = "--headless `"$ps`" $psArgs"
+    $lnk.WorkingDirectory = Split-Path -Parent $exe
+    $lnk.IconLocation = "$exe,0"
+    $lnk.Description = 'Cyberpunk 2077 (direct start' + $(if ($HdrMatch) { ', HDR check' } else { '' }) + $(if ($v.Hdr) { ", HDR $($v.Hdr)" } else { '' }) + ')'
+    $lnk.WindowStyle = 7   # minimized, in case conhost ever shows something
+    $lnk.Save()
+    Write-Host "shortcut:  $lnkPath"
+}
 Write-Host "installed to $dest"
-Write-Host "shortcut:  $lnkPath"
