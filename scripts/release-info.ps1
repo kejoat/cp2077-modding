@@ -109,19 +109,37 @@ function ConvertTo-NexusLine([string]$t) {
     $t = $t -replace '^[\s,.;:]+', '' -replace '^#+\s*', ''
     $t.Trim()
 }
+# Test-status sentences ("Not yet tested in the game.", "Untested.") are for the GitHub notes only.
+function Remove-TestStatus([string]$t) {
+    $keep = ($t -split '(?<=[.!?])\s+') | Where-Object {
+        $_ -notmatch '(?i)^(?:note:\s*)?(?:untested\b|not\s+(?:yet\s+)?(?:been\s+)?(?:tested|seen|verified)\b)' -and
+        $_ -notmatch '(?i)\bnot\s+yet\s+(?:tested|seen)\s+in\s+(?:the\s+)?game'
+    }
+    ($keep -join ' ').Trim()
+}
 $out = [System.Collections.Generic.List[string]]::new()
 $missing = [System.Collections.Generic.List[string]]::new()
 foreach ($sec in $picked) {
-    # player summary: the "- " lines under "### Summary", up to the next "### " heading
-    $sum = [System.Collections.Generic.List[string]]::new()
+    # player summary: the "- " bullets under "### Summary", up to the next "### " heading; a bullet wrapped over
+    # several source lines (non-bullet, non-blank lines after it) is joined into one line
+    $raw = [System.Collections.Generic.List[string]]::new()
+    $cur = $null
     $inSum = $false
     foreach ($l in ($sec.Body -split "`r?`n")) {
         if ($l -match '^###\s+Summary\s*$') { $inSum = $true; continue }
-        if ($l -match '^###\s') { $inSum = $false; continue }
-        if ($inSum -and $l -match '^\s*[-*+]\s+(.+)$') {
-            $t = ConvertTo-NexusLine $Matches[1]
-            if ($t) { $sum.Add($t.Substring(0, 1).ToUpper() + $t.Substring(1)) }
-        }
+        if ($l -match '^###\s') { $inSum = $false }
+        if (-not $inSum) { continue }
+        if ($l -match '^\s*[-*+]\s+(.+)$') {
+            if ($cur) { $raw.Add($cur) }
+            $cur = $Matches[1].Trim()
+        } elseif ($l.Trim() -and $cur) { $cur += ' ' + $l.Trim() }
+        elseif (-not $l.Trim() -and $cur) { $raw.Add($cur); $cur = $null }
+    }
+    if ($cur) { $raw.Add($cur) }
+    $sum = [System.Collections.Generic.List[string]]::new()
+    foreach ($r in $raw) {
+        $t = Remove-TestStatus (ConvertTo-NexusLine $r)
+        if ($t) { $sum.Add($t.Substring(0, 1).ToUpper() + $t.Substring(1)) }
     }
     if (-not $sum.Count) { $missing.Add($sec.Ver); continue }
     $out.Add("Version $($sec.Ver)"); foreach ($k in $sum) { $out.Add($k) }
