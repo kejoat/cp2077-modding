@@ -79,7 +79,8 @@ jobs:
       - name: Note skipped Nexus upload
         if: steps.info.outputs.nexus_file_id == ''
         shell: pwsh
-        run: Write-Host "::warning::No Nexus file_id for '${{ steps.info.outputs.mod }}' in .github/nexus-mods.json: Nexus upload skipped, GitHub release only."
+        run: |
+          Write-Host "::warning::No Nexus file_id for '${{ steps.info.outputs.mod }}' in .github/nexus-mods.json: Nexus upload skipped, GitHub release only."
 
       - name: Create GitHub release
         shell: pwsh
