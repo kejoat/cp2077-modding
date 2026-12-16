@@ -1,0 +1,5 @@
+{
+  "outputs": ["red4ext/plugins/CPModCore/CPModCore.dll"],
+  "build": "native/build.ps1",
+  "tool": "manual"
+}

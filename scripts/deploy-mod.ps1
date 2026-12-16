@@ -20,6 +20,11 @@
 .PARAMETER GameDir
     Game folder. Default: environment variable CP2077_GAME_DIR.
 
+.PARAMETER WolvenKitCli
+    WolvenKit.CLI.exe, used to build a mod's missing build outputs (see scripts\build-outputs.ps1; default: environment
+    variable CP2077_WOLVENKIT_CLI). A mod with a missing output that cannot be built is refused before the game folder
+    is touched.
+
 .PARAMETER Remove
     Undeploy: delete the files from the last deploy manifest.
 
@@ -33,11 +38,13 @@
 param(
     [Parameter(Mandatory)][string]$Name,
     [string]$GameDir = $env:CP2077_GAME_DIR,
+    [string]$WolvenKitCli = '',
     [switch]$Remove
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $repo "mods\$Name"
+. (Join-Path $PSScriptRoot 'build-outputs.ps1')
 $deployRoots = 'r6', 'bin', 'archive', 'red4ext', 'mods', 'engine'
 # Game folders that a renamed mod replaces; deleted (whole folder) before the mod is deployed.
 $legacyDirs = @{
@@ -75,6 +82,9 @@ function Remove-Deployed {
 
 if ($Remove) { Remove-Deployed; return }
 if (-not (Test-Path $src)) { throw "No such mod: $src" }
+
+# declared build outputs (git-ignored: absent in a clean checkout/worktree) must exist BEFORE anything is removed
+Ensure-BuildOutputs -ModDir $src -WolvenKitCli $WolvenKitCli -DryRun:$WhatIfPreference
 
 # replace a previous deploy cleanly (files deleted from the mod must disappear from the game too)
 if (Test-Path $manifest) { Remove-Deployed }

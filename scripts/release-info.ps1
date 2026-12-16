@@ -7,7 +7,8 @@
 .DESCRIPTION
     Checks that <mod> is a folder under mods\ and that the tag version equals the newest "## x.y.z" heading of the
     mod's CHANGELOG.md (the version source package-mod.ps1 uses too). Writes the changelog section of that version to
-    <OutDir>\notes-<mod>.md. Looks the mod up in .github\nexus-mods.json. Prints key=value lines; with
+    <OutDir>\notes-<mod>.md. Looks the mod up in .github\nexus-mods.json. Reports needs_wolvenkit=true when the mod's build-outputs.json asks for the WolvenKit tool
+    (the workflow then installs the CLI before packing). Prints key=value lines; with
     $env:GITHUB_OUTPUT set they are appended there as step outputs. Uploads nothing.
 
 .PARAMETER Tag
@@ -57,9 +58,13 @@ if ($cfg) {
     if ($cfg.file_id) { $fileId = "$($cfg.file_id)" }
     if ($cfg.display_name) { $display = $cfg.display_name }
 }
+$bo = $null
+$boFile = Join-Path $modDir 'build-outputs.json'
+if (Test-Path $boFile) { $bo = Get-Content $boFile -Raw | ConvertFrom-Json }
+$needsWk = if ($bo -and $bo.tool -eq 'wolvenkit') { 'true' } else { 'false' }
 $out = [ordered]@{
     mod = $mod; version = $ver; notes_file = $notesFile; zip = "$mod-$ver.zip"
-    nexus_mod_id = $modId; nexus_file_id = $fileId; display_name = $display
+    nexus_mod_id = $modId; nexus_file_id = $fileId; display_name = $display; needs_wolvenkit = $needsWk
 }
 foreach ($k in $out.Keys) {
     $line = "$k=$($out[$k])"

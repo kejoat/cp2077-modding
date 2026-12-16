@@ -5,7 +5,8 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
 
 1. checks that the tag version equals the newest `## x.y.z` heading of `mods/<mod>/CHANGELOG.md`
    (`scripts/release-info.ps1`),
-2. builds `<mod>-<version>.zip` in game layout (`scripts/package-mod.ps1`),
+2. builds `<mod>-<version>.zip` in game layout (`scripts/package-mod.ps1`; for a mod with git-ignored build output the
+   workflow builds that first, see "Build outputs" below),
 3. uploads it as a new file version of the mod's existing Nexus page (official
    [Nexus-Mods/upload-action](https://github.com/Nexus-Mods/upload-action), Nexus Upload API, open beta),
 4. creates a GitHub release with the zip and the changelog section as notes.
@@ -33,8 +34,18 @@ Dry run locally (uploads nothing):
 .\scripts\package-mod.ps1 ssf -OutDir $env:TEMP\out
 ```
 
+## Build outputs
+
+A mod can declare git-ignored build output in `mods/<mod>/build-outputs.json` (`outputs`, `build` script, `tool`).
+`deploy-mod.ps1` and `package-mod.ps1` build a missing output or refuse before changing anything; they never pack or
+deploy an incomplete mod. Tool `wolvenkit` (breach-solver's UI archive): built when the WolvenKit CLI is given
+(`-WolvenKitCli` or `CP2077_WOLVENKIT_CLI`). The release workflow does that on `windows-latest`: it installs .NET 10,
+downloads `WolvenKit.Console-9.1.1.zip` from the official release, checks the pinned SHA-256 and sets
+`CP2077_WOLVENKIT_CLI` (update version and checksum together in the workflow). Python comes from the runner image.
+Tool `manual` (cpmodcore's native DLL): never built automatically, the release fails.
+
 ## Limits
 
-- `cpmodcore` has a native DLL that CI does not build; its package step fails. Release it by hand until a build job exists.
+- `cpmodcore` has a native DLL that CI does not build; its package step fails (build-outputs `manual`). Release it by hand until a build job exists.
 - `diagnostics` is GitHub-only (no Nexus entry in `nexus-mods.json`).
 - Tags with a pre-release suffix are not matched.

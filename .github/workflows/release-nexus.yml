@@ -34,6 +34,31 @@ jobs:
         shell: pwsh
         run: ./scripts/release-info.ps1 -Tag '${{ github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
 
+      # Mods whose build-outputs.json uses the wolvenkit tool (e.g. breach-solver's UI archive) get their git-ignored
+      # build output built here. WolvenKit.CLI comes from the official release, pinned version + SHA-256.
+      - name: Set up .NET (WolvenKit.CLI runtime)
+        if: steps.info.outputs.needs_wolvenkit == 'true'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install WolvenKit.CLI
+        if: steps.info.outputs.needs_wolvenkit == 'true'
+        shell: pwsh
+        env:
+          WK_VERSION: '9.1.1'
+          WK_SHA256: 'a14eae46931251635256e7b209cd4aa998ae5039a5fbd506fefaab671bf7f451'
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "WolvenKit.Console-$env:WK_VERSION.zip"
+          Invoke-WebRequest "https://github.com/WolvenKit/WolvenKit/releases/download/$env:WK_VERSION/WolvenKit.Console-$env:WK_VERSION.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:WK_SHA256) { throw 'WolvenKit.Console checksum mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP 'wolvenkit-cli'
+          Expand-Archive $zip $dir
+          $exe = Get-ChildItem $dir -Recurse -Filter WolvenKit.CLI.exe | Select-Object -First 1
+          if (-not $exe) { throw 'WolvenKit.CLI.exe not found in the archive' }
+          "CP2077_WOLVENKIT_CLI=$($exe.FullName)" | Add-Content $env:GITHUB_ENV
+
+      # package-mod.ps1 builds declared outputs when possible and refuses an incomplete mod (build-outputs.json)
       - name: Build package
         shell: pwsh
         run: ./scripts/package-mod.ps1 '${{ steps.info.outputs.mod }}' -OutDir "$env:RUNNER_TEMP/out" -Version '${{ steps.info.outputs.version }}'

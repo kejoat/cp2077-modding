@@ -11,9 +11,11 @@
     in a folder `<name>-docs\` (outside the game folders, so a drop-in install doesn't scatter them). The version is
     the first "## x.y.z" heading of the mod's CHANGELOG.md, or -Version.
 
-    Native parts: a mod with a `native\` source folder must have its built DLL(s) in red4ext\plugins\ (they are
-    git-ignored); the script refuses to pack without them. Build them first (e.g. mods\cpmodcore\native\build.ps1,
-    which also runs the address check).
+    Build outputs: files a mod declares in mods\<name>\build-outputs.json (git-ignored: a WolvenKit archive, a native
+    DLL) must exist. Missing ones are built when possible (WolvenKit archive: needs -WolvenKitCli / CP2077_WOLVENKIT_CLI),
+    otherwise the script refuses; an incomplete mod is never packed. A native DLL is never built here: build it first
+    (mods\cpmodcore\native\build.ps1, which also runs the address check). A mod with a `native\` folder and no DLL is
+    refused too.
 
     Leak guard: the script refuses to pack if any file contains this machine's user profile, temp or repo path
     (ASCII or UTF-16), e.g. a PDB path baked into a DLL.
@@ -26,6 +28,9 @@
 .PARAMETER OutDir
     Where the zip goes. Default: <repo>\dist (git-ignored).
 
+.PARAMETER WolvenKitCli
+    WolvenKit.CLI.exe for building missing build outputs (default: environment variable CP2077_WOLVENKIT_CLI).
+
 .PARAMETER Version
     Overrides the version from CHANGELOG.md.
 
@@ -36,11 +41,13 @@
 param(
     [Parameter(Mandatory)][string]$Name,
     [string]$OutDir = '',
-    [string]$Version = ''
+    [string]$Version = '',
+    [string]$WolvenKitCli = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $repo "mods\$Name"
+. (Join-Path $PSScriptRoot 'build-outputs.ps1')
 $roots = 'r6', 'bin', 'archive', 'red4ext', 'mods', 'engine'
 if (-not (Test-Path $src)) { throw "No mod folder: $src" }
 if (-not $OutDir) { $OutDir = Join-Path $repo 'dist' }
@@ -54,6 +61,9 @@ if (-not $Version) {
 }
 if (-not $Version) { throw 'Version unknown: add a "## x.y.z" heading to CHANGELOG.md or pass -Version.' }
 
+# declared build outputs (mods\<name>\build-outputs.json): build them or refuse; never pack an incomplete mod
+Ensure-BuildOutputs -ModDir $src -WolvenKitCli $WolvenKitCli
+
 $files = @()
 foreach ($r in $roots) {
     $dir = Join-Path $src $r
@@ -61,7 +71,7 @@ foreach ($r in $roots) {
 }
 if (-not $files) { throw "Nothing to pack in $src (none of: $($roots -join ', '))" }
 
-# A mod with native sources must ship its built plugin.
+# A mod with native sources must ship its built plugin (backstop for a mod without a build-outputs.json).
 if (Test-Path (Join-Path $src 'native')) {
     $dlls = @($files | Where-Object { $_.Extension -eq '.dll' })
     if (-not $dlls) { throw "Native mod without a built DLL in red4ext\plugins: build it first (native\build.ps1)." }

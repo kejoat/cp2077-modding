@@ -200,6 +200,10 @@ shapes on transparent, tinted in the game): `cell_frame` and `cell_fill` (256 x 
 `line_dot` (32 x 32). `assets/build.ps1` redraws them and packs `archive/pc/mod/breach-solver-ui.archive` (git-ignored,
 like the DLL) with WolvenKit.CLI (9.1.1 tested):
 
+`scripts/deploy-mod.ps1` and `scripts/package-mod.ps1` build it automatically when it is missing (declared in `build-outputs.json`)
+and the WolvenKit CLI is given (`CP2077_WOLVENKIT_CLI`); without it they refuse, so a clean checkout never deploys or packs
+the mod without its archive. The release workflow builds it too (see `docs/releasing.md`).
+
 ```powershell
 $env:WOLVENKIT_CLI = '<path>\WolvenKit.CLI.exe'; mods/breach-solver/assets/build.ps1
 ```
