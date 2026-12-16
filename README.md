@@ -15,13 +15,13 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 > In testing. Built for game version **2.51 (with Phantom Liberty)**; each mod's README has a "Test status" section.
 > No releases yet: install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
 >
-> Mods are being published on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077) step by step; [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469), [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470), [Choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471), [Better Hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472), [Cyberpsycho](https://www.nexusmods.com/cyberpunk2077/mods/41473) and [Loot and Crafting](https://www.nexusmods.com/cyberpunk2077/mods/41474) are the first seven.
+> Mods are being published on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077) step by step; [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469), [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470), [Choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471), [Better Hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472), [Cyberpsycho](https://www.nexusmods.com/cyberpunk2077/mods/41473), [Loot and Crafting](https://www.nexusmods.com/cyberpunk2077/mods/41474) and [Apartment Companions](https://www.nexusmods.com/cyberpunk2077/mods/41475) are the first eight.
 
 ## Mods
 
 | Mod | Version | What it does |
 |---|---|---|
-| [apartment-companions](mods/apartment-companions/) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
+| [apartment-companions](https://www.nexusmods.com/cyberpunk2077/mods/41475) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
 | [better-hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472) | 0.3.6 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
 | **[breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469)** | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
 | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |

@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/apartment-companions-thumb.jpg" alt="Apartment Companions: an iguana on a shelf and a cat on the windowsill looking out at a neon city" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41475) · source on GitHub (this folder)
+
 Quality-of-life features for V's pets in the Megabuilding H10 apartment in Cyberpunk 2077: a configurable hatch time
 for the iguana egg, status and "what to do next" hints for the iguana and for Nibbles the cat, a hint to grab the egg
 during "The Heist", an optional rescue for a missed egg, and petting Nibbles. Everything is configured in the game
