@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Release: push a tag "<mod>-v<x.y.z>" (mod = folder under mods/, version = newest "## x.y.z" heading of its
+# CHANGELOG.md). Builds the game-layout zip, uploads it as a new version of the mod's existing Nexus page (official
+# Nexus-Mods/upload-action, needs the repo secret NEXUS_API_KEY and file_id in .github/nexus-mods.json) and creates the
+# GitHub release with the zip. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags:
+      - '*-v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Resolve tag, validate version, extract notes
+        id: info
+        shell: pwsh
+        run: ./scripts/release-info.ps1 -Tag '${{ github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
+
+      - name: Build package
+        shell: pwsh
+        run: ./scripts/package-mod.ps1 '${{ steps.info.outputs.mod }}' -OutDir "$env:RUNNER_TEMP/out" -Version '${{ steps.info.outputs.version }}'
+
+      - name: Upload to Nexus Mods
+        if: steps.info.outputs.nexus_file_id != ''
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUS_API_KEY }}
+          file_id: ${{ steps.info.outputs.nexus_file_id }}
+          filename: ${{ runner.temp }}/out/${{ steps.info.outputs.zip }}
+          version: ${{ steps.info.outputs.version }}
+          display_name: ${{ steps.info.outputs.display_name }}
+          category: main
+          archive_existing_version: 'true'
+          update_mod_version: 'true'
+
+      - name: Note skipped Nexus upload
+        if: steps.info.outputs.nexus_file_id == ''
+        shell: pwsh
+        run: Write-Host "::warning::No Nexus file_id for '${{ steps.info.outputs.mod }}' in .github/nexus-mods.json: Nexus upload skipped, GitHub release only."
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = "$env:RUNNER_TEMP/out"
+          gh release create '${{ github.ref_name }}' "$out/${{ steps.info.outputs.zip }}" `
+            --title '${{ steps.info.outputs.mod }} ${{ steps.info.outputs.version }}' `
+            --notes-file '${{ steps.info.outputs.notes_file }}' --verify-tag

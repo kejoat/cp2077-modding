@@ -1,0 +1,40 @@
+# Releasing a mod
+
+A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `ssf-v0.4.18`). The workflow
+`.github/workflows/release-nexus.yml` then:
+
+1. checks that the tag version equals the newest `## x.y.z` heading of `mods/<mod>/CHANGELOG.md`
+   (`scripts/release-info.ps1`),
+2. builds `<mod>-<version>.zip` in game layout (`scripts/package-mod.ps1`),
+3. uploads it as a new file version of the mod's existing Nexus page (official
+   [Nexus-Mods/upload-action](https://github.com/Nexus-Mods/upload-action), Nexus Upload API, open beta),
+4. creates a GitHub release with the zip and the changelog section as notes.
+
+Description, images, tags and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
+(the API only updates existing files).
+
+## One-time setup (repository owner)
+
+- Create a personal API key on the Nexus Mods API key settings page and store it as repository secret `NEXUS_API_KEY`
+  (Settings > Secrets and variables > Actions). Never commit it.
+- Fill `file_id` per mod in `.github/nexus-mods.json`: the file id of the mod's main file on Nexus (mod page > Files >
+  Advanced, or Manage Files > edit menu). Without it the Nexus step is skipped and only the GitHub release is made.
+
+## Releasing
+
+1. Set the newest heading of `mods/<mod>/CHANGELOG.md` to the release version (no "unreleased" mark needed, but harmless).
+2. Commit and push, then `git tag <mod>-v<x.y.z>` and `git push origin <mod>-v<x.y.z>`.
+3. Watch the Actions run. Check the new file on the Nexus page.
+
+Dry run locally (uploads nothing):
+
+```powershell
+.\scripts\release-info.ps1 -Tag ssf-v0.4.18 -OutDir $env:TEMP\out
+.\scripts\package-mod.ps1 ssf -OutDir $env:TEMP\out
+```
+
+## Limits
+
+- `cpmodcore` has a native DLL that CI does not build; its package step fails. Release it by hand until a build job exists.
+- `diagnostics` is GitHub-only (no Nexus entry in `nexus-mods.json`).
+- Tags with a pre-release suffix are not matched.

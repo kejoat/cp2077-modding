@@ -1,0 +1,15 @@
+{
+  "_comment": "Release mapping for .github/workflows/release-nexus.yml. mod_id: from the Nexus page URL. file_id: the file group id of the mod's main file on Nexus (null = not set yet; the workflow then skips the Nexus upload and only makes the GitHub release). Find it on the mod page: Files tab > Advanced, or Manage Files > edit menu. Mods not listed here (diagnostics) are GitHub-only.",
+  "mods": {
+    "cpmodcore":          { "mod_id": 41468, "file_id": null, "display_name": "CPModCore" },
+    "breach-solver":      { "mod_id": 41469, "file_id": null, "display_name": "Breach Solver" },
+    "ssf":                { "mod_id": 41470, "file_id": null, "display_name": "SSF - Sort Search and Filter" },
+    "choombox":           { "mod_id": 41471, "file_id": null, "display_name": "Choombox" },
+    "better-hacking":     { "mod_id": 41472, "file_id": null, "display_name": "Better Hacking" },
+    "cyberpsycho":        { "mod_id": 41473, "file_id": null, "display_name": "Cyberpsycho" },
+    "loot-and-crafting":  { "mod_id": 41474, "file_id": null, "display_name": "Loot and Crafting" },
+    "apartment-companions": { "mod_id": 41475, "file_id": null, "display_name": "Apartment Companions" },
+    "lifepath-rewards":   { "mod_id": 41476, "file_id": null, "display_name": "Lifepath Rewards" },
+    "netwatch-bypass":    { "mod_id": 41477, "file_id": null, "display_name": "Netwatch Bypass" }
+  }
+}
