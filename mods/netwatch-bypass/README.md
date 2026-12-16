@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/netwatch-bypass-thumb.jpg" alt="Netwatch Bypass: a glowing padlock opening above a dark server corridor" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41477) · source on GitHub (this folder)
+
 A progression tuning mod for Cyberpunk 2077: perk and attribute points, XP speed, shard drops, damage scaling,
 switches for perks with annoying or harmful side effects, and easier arcade cabinets. Everything is configured in
 the game through **Mod Settings**. Most options start at vanilla; the few that do not are listed under "Settings".
