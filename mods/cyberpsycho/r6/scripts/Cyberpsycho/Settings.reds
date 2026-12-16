@@ -210,6 +210,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "On: pointing at an empty cyberware slot (inventory and ripperdoc) shows no \"No cyberware to install\" tooltip with the body part's description. Installed cyberware keeps its tooltip with the stats, a slot that needs a perk keeps its perk tooltip, and the body part's label keeps its tooltip. Off: as in the game.")
   public let hideEmptySlotTooltips: Bool = true;
 
+  // v0.2.11 (owner decision, issue #86).
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Keep optics at ripperdocs")
+  @runtimeProperty("ModSettings.description", "On: installed optics cannot be removed at a ripperdoc, as in the game (Cyberware-EX allows it). Replacing them with other optics still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works (needs Cyberware-EX).")
+  public let keepOpticsAtRipperdocs: Bool = true;
+
   // ---------------------------------------------------------------- Insta-swap
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Insta-swap")
@@ -758,7 +765,7 @@ public class CPSettings {
   public func Snapshot() -> String {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
       + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned)
-      + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.keepOpticsAtRipperdocs) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryPerRow)
       + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)

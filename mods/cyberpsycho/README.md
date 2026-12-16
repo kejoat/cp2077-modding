@@ -192,6 +192,7 @@ read, the slots drawn, the setting, the target and the action).
 | Faceplate slot | off | Opens the second face slot (normally unlocked by a Phantom Liberty quest) for the Behavioral Imprint-synced Faceplate. Slot 1 then takes optics only, slot 2 the faceplate only, whatever equips them. The quest's own progress is not changed (the mod keeps its own save fact). Off: a faceplate in slot 2 goes to your inventory, unless the quest has unlocked the slot. Applied a few seconds after closing the menu, out of combat |
 | Hide face slot without faceplate | **on** | With the faceplate slot on: the Faceplate cell appears on the Cyberware screen only while you own a faceplate (in the inventory or equipped); an equipped one always keeps it. Only the cell is hidden (not drawn, not counted in the compact layout); the slot and the save are unchanged. Checked when the screen opens (0.2.1) |
 | Hide tooltips of empty slots | **on** | Pointing at an empty slot (inventory and ripperdoc) shows no "No cyberware to install" tooltip with the body part's description (0.2.6). Installed cyberware keeps its tooltip, a slot that needs a perk its perk tooltip, the body part's label its own tooltip. Off: as in the game |
+| Keep optics at ripperdocs | **on** | Installed optics cannot be removed at a ripperdoc, as in the game; Cyberware-EX would allow it (0.2.11). Replacing optics with others still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -475,13 +476,13 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.2.10 (unreleased).
+Version 0.2.11 (unreleased).
 
 - **Tested in game** (0.1.0, 0.1.1): the first version, on old saves.
 - **Tested in game** (0.2.6): quickslots (all item types, icons, places on the HUD and in the inventory), used-up slot look, empty Cyberware cells, empty-slot tooltips.
 - **Tested in game** (0.2.7): charge fill inside the frame, "Optical Camo like Sandevistan", Plus empty-cell icon, aligned rows.
 - **Tested in game** (0.2.8): own key labels, Black Lace with the inhaler, HUD cells and allowed items during Berserk, Food button.
-- **Not yet tested** (0.1.2 to 0.2.10): everything else, including the 0.2.9 and 0.2.10 changes. 0.2.0 to 0.2.7 are partly tested (see Known limits).
+- **Not yet tested** (0.1.2 to 0.2.11): everything else, including the 0.2.9 to 0.2.11 changes. 0.2.0 to 0.2.7 are partly tested (see Known limits).
 - Built and compile-checked against the game's 2.51 scripts and TweakDB.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

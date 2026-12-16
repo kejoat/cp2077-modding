@@ -189,6 +189,46 @@ private final func EquipCyberware(itemData: wref<gameItemData>) -> Bool {
   return sent;
 }
 
+// ---------------------------------------------------------------- v0.2.11: optics stay at ripperdocs (issue #86)
+// Vanilla blocks removing optics at a ripperdoc (OnSlotClick: Eyes area +
+// unequip_item -> FaceUnequipBlocked). Cyberware-EX's own OnSlotClick wrap
+// handles that click first (Eyes, m_isActivePanel) and calls UnequipCyberware
+// directly; its wrap runs outside ours (bundle order SSF > Cyberware-EX >
+// Cyberpsycho > vanilla), so an OnSlotClick wrap here never sees the click.
+// This wrap of the shared unequip step blocks a plain removal (no item to
+// equip in its place) of an Eyes item on the ripperdoc screen while the
+// setting is on. A replacement (the equip path passes itemToEquip) and the
+// faceplate in its own slot (Cyberpsycho's faceplate slot) still go through.
+// Works the same without Cyberware-EX (vanilla never gets here for optics).
+@wrapMethod(RipperDocGameController)
+private final func UnequipCyberware(itemData: wref<gameItemData>, opt itemToEquip: wref<gameItemData>, opt skipRefresh: Bool) -> Bool {
+  if this.CyberpsychoKeepsOptics(itemData, itemToEquip) {
+    this.m_isInEquipPopup = false;
+    this.CyberpsychoNotify(UIMenuNotificationType.FaceUnequipBlocked);
+    CPTrace(this.m_player.GetGame(), "optics stay at ripperdocs: removal blocked");
+    return false;
+  }
+  return wrappedMethod(itemData, itemToEquip, skipRefresh);
+}
+
+@addMethod(RipperDocGameController)
+private func CyberpsychoKeepsOptics(itemData: wref<gameItemData>, itemToEquip: wref<gameItemData>) -> Bool {
+  if !IsDefined(itemData) || IsDefined(itemToEquip) || !IsDefined(this.m_player)
+      || !Equals(this.m_screen, CyberwareScreenType.Ripperdoc) {
+    return false;
+  }
+  let game: GameInstance = this.m_player.GetGame();
+  let s: ref<CPSettings> = CPGetSettings(game);
+  if !IsDefined(s) || !s.keepOpticsAtRipperdocs {
+    return false;
+  }
+  let id: ItemID = itemData.GetID();
+  if NotEquals(EquipmentSystem.GetEquipAreaType(id), gamedataEquipmentArea.EyesCW) {
+    return false;
+  }
+  return !(CPFace.IsFaceplate(id) && CPFace.Enforced(game));
+}
+
 // ---------------------------------------------------------------- v0.2.4: the clicked cell's slot (issue #17)
 // Owner log of 0.2.3 (skeleton raised to 7): "Spring Joints into skeleton
 // slot 3 (empty)", "Bionic Joints into slot 4 (empty)", then Dense Marrow and

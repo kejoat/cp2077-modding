@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.2.11 (unreleased)
+
+Issue #86. Compile-checked (redscript 0.5.32 with and without Cyberware-EX; 1.0.5) and unit-tested; **not yet seen in
+the game**.
+
+- **New setting Cyberware screen > Keep optics at ripperdocs** (on by default, owner decision): installed optics can no
+  longer be removed at a ripperdoc, as in the game. Cyberware-EX adds that removal (its own click handler, which runs
+  before this mod's), so the mod now blocks a plain removal of an Eyes item in the screen's shared unequip step
+  (`RipperDocGameController.UnequipCyberware`) with the game's "can't remove" notice. Replacing optics with other optics
+  and removing the faceplate from its own slot still work. Off: Cyberware-EX's removal works again.
+
 ## 0.2.10 (unreleased)
 
 - **Shorter setting name** (owner request): "Show the faceplate slot only when you own a faceplate" is now
