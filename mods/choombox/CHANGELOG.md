@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.3.31 (unreleased)
+
+### Summary
+
+- Moving a song with Ctrl + drag now shows a copy of the whole row under the pointer, and the station's other songs
+  move up or down to make room, so the list always shows the order you get when you let go.
+- Letting go puts the song into the gap; letting go outside the station's songs cancels and everything snaps back.
+
+### Details
+
+Issue #131; replaces 0.3.27's drop line (kept self-contained in one commit so a `git revert` brings the line back).
+`CBXOrderLogic.ViewIndex(pos, from, to)` maps each visible row to the entry it shows while the entry `from` is dragged
+to `to` (the others shift by one); `TargetEntry` = the row under the pointer when it is one of the station's rows
+(else -1: unchanged order, the release cancels); `GhostTop` keeps the grabbed point under the pointer within the list.
+Mirrored as `view_index`, `target_entry`, `ghost_top`. Menu: `DrawRows` draws `ViewEntry(offset + slot)`; the dragged
+song shows faded in the gap; a non-interactive copy of the row (`MakeGhost`: band, brighter hover look, full title,
+state box) follows the pointer. The drop index is the gap's index (`to = over`). During the drag hover does not move
+the selection and `RedrawEntry` redraws all rows. Auto-scroll as before (`Scroll` then `UpdateMove`). Session line
+`loaded v0.3.31`; bridge `init.lua` version 0.3.31 (it still said 0.3.27; no code change). Not seen in the game yet.
+
 ## 0.3.30 (unreleased)
 
 ### Summary

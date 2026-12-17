@@ -30,10 +30,12 @@
 // volume; 0.3.20), confirm = open or play, back = close. Slider
 // drags capture the mouse until the button is released (0.2.1).
 // 0.3.27 (issue #127): Ctrl + press on a song title grabs the song; a drag
-// moves it within its station (a line shows where it lands, the pointer turns
-// into the game's hand, the list scrolls at its top and bottom edge), the
-// release drops it; a release outside the station's songs cancels. The order
-// is the ORDER mode's play order (CBXOrderLogic, Order.reds).
+// moves it within its station (the pointer turns into the game's hand, the
+// list scrolls at its top and bottom edge), the release drops it; a release
+// outside the station's songs cancels. The order is the ORDER mode's play
+// order (CBXOrderLogic, Order.reds). 0.3.31 (issue #131): live preview instead
+// of 0.3.27's drop line: a copy of the row follows the pointer and the
+// station's other rows shift to show the order after the drop.
 //
 // Performance (issue #14): widgets are built once in OnCreate. Every setter
 // goes through a cache, a hover redraws two rows, the director tick (0.5 s
@@ -975,8 +977,10 @@ public class CBXMenu extends InGamePopup {
   // station), its index among the station's songs, the row slot pressed (its
   // widget maps the pointer: only the distance from the press is used), the
   // list position (y from the top of the first visible row) at the press and
-  // now, the song under the pointer (index, -1 = none: the release cancels)
-  // and which edge is nearer.
+  // now, the song under the pointer (index, -1 = none: the release cancels).
+  // 0.3.31 (issue #131): the station's first and last entry, the target entry
+  // (-1 = none: the list shows the unchanged order), the grabbed point's place
+  // in its row, and the floating copy of the row.
   private let m_moveEntry: Int32;
   private let m_moveExt: Bool;
   private let m_moveStation: Int32;
@@ -986,9 +990,15 @@ public class CBXMenu extends InGamePopup {
   private let m_moveStartY: Float;
   private let m_moveY: Float;
   private let m_moveOver: Int32;
-  private let m_moveAfter: Bool;
-  private let m_moveLine: wref<inkRectangle>;
   private let m_moveScrollPending: Bool;
+  private let m_moveFirst: Int32;
+  private let m_moveLast: Int32;
+  private let m_moveTo: Int32;
+  private let m_moveInRow: Float;
+  private let m_ghost: wref<inkCanvas>;
+  private let m_ghostTitle: wref<inkText>;
+  private let m_ghostState: wref<inkText>;
+  private let m_ghostFrame: wref<inkImage>;
 
   public static func Create(system: ref<CBXSystem>) -> ref<CBXMenu> {
     let menu: ref<CBXMenu> = new CBXMenu();
@@ -1090,10 +1100,8 @@ public class CBXMenu extends InGamePopup {
       i += 1;
     }
     this.MakeScrollbar(body);
-    // 0.3.27 (issue #127): where a dragged song lands (in the gap above or
-    // below a row), drawn over the rows.
-    this.m_moveLine = CBXUI.Rect(body, 30.0, 0.0, CBXMenu.RowWidth() - 30.0, 4.0, CBXUI.ActiveBlue(), 1.0);
-    this.m_moveLine.SetVisible(false);
+    // 0.3.31 (issue #131): the dragged row's floating copy, over the rows.
+    this.MakeGhost(body);
     this.m_description = CBXUI.Text(body, "", 28, n"Medium", 0.0, 1084.0, CBXUI.Grey(), CBXUI.ColorStyle(),
       n"MainColors.Grey");
     // 0.3.4: what played between songs in this session.
@@ -1114,6 +1122,7 @@ public class CBXMenu extends InGamePopup {
     this.m_pressAction = -1;
     this.m_moveEntry = -1;
     this.m_moveOver = -1;
+    this.m_moveTo = -1;
     this.InitEntries();
   }
 
@@ -1358,6 +1367,38 @@ public class CBXMenu extends InGamePopup {
     return row;
   }
 
+  // 0.3.31 (issue #131): the floating copy of a dragged track row: the row's
+  // band, the hover look a little brighter, the full title and the state in
+  // the state button's place. Nothing in it is interactive.
+  private func MakeGhost(body: ref<inkCanvas>) {
+    let h: Float = CBXMenu.RowHeight() - 6.0;
+    let g: ref<inkCanvas> = CBXUI.Canvas(body, 0.0, 0.0, CBXMenu.RowWidth(), h);
+    CBXUI.Rect(g, 0.0, 0.0, CBXMenu.RowWidth(), h, CBXUI.BgDarkest(), 0.95);
+    let look: ref<inkCanvas> = CBXUI.Canvas(g, 0.0, 0.0, CBXMenu.RowWidth(), h);
+    look.SetStyle(CBXUI.ButtonStyle());
+    CBXUI.Cell(look, n"cell_bg", n"Button.bgColor", n"", CBXUI.FaintBlue(), 0.6);
+    CBXUI.Cell(look, n"cell_fg", n"", n"", CBXUI.ActiveBlue(), 0.9);
+    look.SetState(n"Hover");
+    CBXUI.Rect(g, 30.0, 8.0, 3.0, h - 16.0, CBXUI.MildBlue(), 0.8);
+    let title: ref<inkText> = CBXUI.Text(g, "", 34, n"Medium", 96.0, 6.0, CBXUI.ActiveBlue(), CBXUI.ColorStyle(), n"");
+    title.SetFitToContent(false);
+    title.SetSize(Vector2(CBXMenuLogic.TuneX() - 96.0 - 16.0, 44.0));
+    title.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
+    let box: ref<inkCanvas> = CBXUI.Canvas(g, CBXMenuLogic.TuneX(), 0.0, 240.0, h);
+    let frame: ref<inkImage> = CBXUI.Cell(box, n"cell_fg", n"", n"", CBXUI.Green(), 0.8);
+    let state: ref<inkText> = CBXUI.Text(box, "", 34, n"Medium", 0.0, 6.0, CBXUI.Green(), CBXUI.ColorStyle(), n"");
+    state.SetFitToContent(false);
+    state.SetSize(Vector2(240.0, 44.0));
+    state.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    state.SetContentHAlign(inkEHorizontalAlign.Center);
+    state.SetLetterCase(textLetterCase.UpperCase);
+    g.SetVisible(false);
+    this.m_ghost = g;
+    this.m_ghostTitle = title;
+    this.m_ghostState = state;
+    this.m_ghostFrame = frame;
+  }
+
   // Level meter (issue #113). 0.3.20 (issue #117): a box like TUNE (cell_bg
   // fill + cell_fg frame bound to the Settings button style, so frame,
   // colours, cut corner and hover look match), the full box is the hit area
@@ -1457,6 +1498,8 @@ public class CBXMenu extends InGamePopup {
         // 0.3.27: a song drag is dropped (nothing moves).
         if this.m_drag == 4 {
           this.SetGrabCursor(false);
+          this.m_moveTo = -1;
+          this.m_ghost.SetVisible(false);
         }
         this.m_drag = 0;
         this.UnhookDrag();
@@ -1983,6 +2026,7 @@ public class CBXMenu extends InGamePopup {
       let songs: array<Int32> = catalog.Listed(catalog.stations[t.station], show);
       from = ArrayFindFirst(songs, t.index);
       title = t.title;
+      this.ShowGhost(title, t.state);
     } else if kind == 3 {
       let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
       this.m_moveExt = true;
@@ -1990,8 +2034,10 @@ public class CBXMenu extends InGamePopup {
       let extSongs: array<Int32> = catalog.others[song.station].songs;
       from = ArrayFindFirst(extSongs, song.index);
       title = song.title;
+      this.ShowGhost(title, song.state);
     }
     if from < 0 {
+      this.m_ghost.SetVisible(false);
       return;
     }
     // Only distances count (CBXMenuLogic.DragWeight's rule): the press's place
@@ -2006,13 +2052,42 @@ public class CBXMenu extends InGamePopup {
     this.m_moveSlot = slot;
     this.m_movePressMapped = mapped.Y;
     this.m_moveStartY = Cast<Float>(slot) * CBXMenu.RowHeight() + inRow;
+    this.m_moveInRow = inRow;
     this.m_drag = 4;
+    // 0.3.31: the station's rows are contiguous entries; only they shift.
+    let first: Int32;
+    let last: Int32;
+    this.MoveRange(first, last);
+    this.m_moveFirst = first;
+    this.m_moveLast = last;
     this.HookDrag();
     this.SetGrabCursor(true);
     CBXDebug(this.m_service.GetSettings(), "drag: song \"" + title + "\" grabbed at " + IntToString(from + 1)
       + ", row " + IntToString(slot) + ", mapped y " + FloatToString(mapped.Y) + ", in row " + FloatToString(inRow));
     this.UpdateMove(this.m_moveStartY);
-    this.RedrawEntry(entry);
+    this.m_ghost.SetVisible(true);
+  }
+
+  // 0.3.31 (issue #131): text and state of the floating copy.
+  private func ShowGhost(title: String, state: CBXTrackState) {
+    this.m_ghostTitle.SetText(title);
+    this.m_ghostState.SetText(CBXMenu.StateLabel(state));
+    let color: HDRColor = CBXUI.Green();
+    if Equals(state, CBXTrackState.Vip) {
+      color = CBXUI.Yellow();
+    } else if Equals(state, CBXTrackState.Off) {
+      color = CBXUI.Grey();
+    }
+    this.m_ghostState.SetTintColor(color);
+    this.m_ghostFrame.SetTintColor(color);
+  }
+
+  // 0.3.31: the list entry a row slot shows (the drag preview's order).
+  private func ViewEntry(pos: Int32) -> Int32 {
+    if this.m_drag != 4 {
+      return pos;
+    }
+    return CBXOrderLogic.ViewIndex(pos, this.m_moveEntry, this.m_moveTo);
   }
 
   // The pointer moved: list position = the press plus the mapped distance.
@@ -2050,30 +2125,19 @@ public class CBXMenu extends InGamePopup {
     return -1;
   }
 
-  // Drop target and line for list position y.
+  // 0.3.31 (issue #131): drop target for list position y, the rows in the
+  // order after the drop (the gap shows the song faded) and the floating copy
+  // under the pointer. Outside the station's rows: no target, the list shows
+  // the order unchanged.
   private func UpdateMove(y: Float) {
     this.m_moveY = y;
-    let slot: Int32 = CBXOrderLogic.SlotAt(y, CBXMenu.RowHeight());
-    let over: Int32 = -1;
-    if slot >= 0 && slot < CBXMenu.VisibleRows() {
-      over = this.MoveTargetAt(this.m_offset + slot);
-    }
-    this.m_moveOver = over;
-    if over < 0 {
-      this.m_moveLine.SetVisible(false);
-      return;
-    }
-    let after: Bool = CBXOrderLogic.DropAfter(y - Cast<Float>(slot) * CBXMenu.RowHeight(), CBXMenu.RowHeight());
-    this.m_moveAfter = after;
-    // No line where the song would stay where it is.
-    if CBXOrderLogic.DropIndex(this.m_moveFrom, over, after) == this.m_moveFrom {
-      this.m_moveLine.SetVisible(false);
-      return;
-    }
-    let rowTop: Float = CBXMenu.ListTop() + Cast<Float>(slot) * CBXMenu.RowHeight();
-    let lineY: Float = after ? rowTop + CBXMenu.RowHeight() - 5.0 : rowTop - 5.0;
-    this.m_moveLine.SetMargin(inkMargin(30.0, lineY, 0.0, 0.0));
-    this.m_moveLine.SetVisible(true);
+    let to: Int32 = CBXOrderLogic.TargetEntry(y, CBXMenu.RowHeight(), CBXMenu.VisibleRows(), this.m_offset,
+      this.m_moveFirst, this.m_moveLast);
+    this.m_moveTo = to;
+    this.m_moveOver = to >= 0 ? to - this.m_moveFirst : -1;
+    let top: Float = CBXOrderLogic.GhostTop(y, this.m_moveInRow, CBXMenu.RowHeight(), CBXMenu.VisibleRows());
+    this.m_ghost.SetMargin(inkMargin(0.0, CBXMenu.ListTop() + top, 0.0, 0.0));
+    this.DrawRows();
   }
 
   // The first and last entry of the dragged song's station's song rows.
@@ -2147,17 +2211,19 @@ public class CBXMenu extends InGamePopup {
     let over: Int32 = this.m_moveOver;
     this.m_moveEntry = -1;
     this.m_moveOver = -1;
-    this.m_moveLine.SetVisible(false);
+    this.m_moveTo = -1;
+    this.m_ghost.SetVisible(false);
     this.SetGrabCursor(false);
     let s: ref<CBXSettings> = this.m_service.GetSettings();
     if over < 0 {
       CBXDebug(s, "drag: song released outside its station's songs: not moved");
-      this.RedrawEntry(entry);
+      this.DrawRows();
       return;
     }
-    let to: Int32 = CBXOrderLogic.DropIndex(this.m_moveFrom, over, this.m_moveAfter);
+    // 0.3.31: the gap the preview showed is the new place.
+    let to: Int32 = over;
     if to == this.m_moveFrom {
-      this.RedrawEntry(entry);
+      this.DrawRows();
       return;
     }
     let catalog: ref<CBXCatalog> = this.Catalog();
@@ -2181,7 +2247,8 @@ public class CBXMenu extends InGamePopup {
     this.m_drag = 0;
     this.m_moveEntry = -1;
     this.m_moveOver = -1;
-    this.m_moveLine.SetVisible(false);
+    this.m_moveTo = -1;
+    this.m_ghost.SetVisible(false);
     this.SetGrabCursor(false);
     this.RequestUnhookDrag();
   }
@@ -2330,7 +2397,8 @@ public class CBXMenu extends InGamePopup {
   private func DrawRows() {
     let i: Int32 = 0;
     while i < ArraySize(this.m_rows) {
-      this.DrawRow(this.m_rows[i], this.m_offset + i);
+      // 0.3.31 (issue #131): during a song drag the order after the drop.
+      this.DrawRow(this.m_rows[i], this.ViewEntry(this.m_offset + i));
       i += 1;
     }
   }
@@ -2685,6 +2753,10 @@ public class CBXMenu extends InGamePopup {
   public func OnControlHover(slot: Int32, action: Int32) {
     this.m_hoverSlot = slot;
     this.m_hoverAction = action;
+    // 0.3.31: rows show a preview order while a song is dragged.
+    if this.m_drag == 4 {
+      return;
+    }
     if slot >= 0 {
       let entry: Int32 = this.m_offset + slot;
       if entry >= 0 && entry < ArraySize(this.m_kind) {
@@ -2718,6 +2790,11 @@ public class CBXMenu extends InGamePopup {
   }
 
   private func RedrawEntry(entry: Int32) {
+    // 0.3.31: a slot does not show its own entry during a song drag.
+    if this.m_drag == 4 {
+      this.DrawRows();
+      return;
+    }
     let slot: Int32 = entry - this.m_offset;
     if slot >= 0 && slot < ArraySize(this.m_rows) {
       this.DrawRow(this.m_rows[slot], entry);

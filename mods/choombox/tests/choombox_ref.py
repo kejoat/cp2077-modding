@@ -1186,3 +1186,30 @@ def move_item(items: list[int], frm: int, to: int) -> list[int]:
     item = out.pop(frm)
     out.insert(to, item)
     return out
+
+
+def view_index(pos: int, frm: int, to: int) -> int:
+    """0.3.31 (issue #131): CBXOrderLogic.ViewIndex, the entry shown at `pos` while `frm` is dragged to `to`."""
+    if to < 0 or frm == to:
+        return pos
+    if pos == to:
+        return frm
+    if frm < to and frm <= pos < to:
+        return pos + 1
+    if frm > to and to < pos <= frm:
+        return pos - 1
+    return pos
+
+
+def target_entry(y: float, row_height: float, visible_rows: int, offset: int, first: int, last: int) -> int:
+    slot = slot_at(y, row_height)
+    if slot < 0 or slot >= visible_rows:
+        return -1
+    pos = offset + slot
+    if first < 0 or pos < first or pos > last:
+        return -1
+    return pos
+
+
+def ghost_top(y: float, grab_in_row: float, row_height: float, visible_rows: int) -> float:
+    return min(max(y - grab_in_row, -row_height * 0.5), row_height * (visible_rows - 0.5))

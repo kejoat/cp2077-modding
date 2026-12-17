@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.29", service)
+        self.assertIn("loaded v0.3.31", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -2396,3 +2396,69 @@ class JingleTests(unittest.TestCase):
         move = block(service, "public func MoveSong(")
         self.assertIn("CBXOrderLogic.MoveListed(st.tracks, this.m_catalog.ListedFlags(st, show), from, to)", move)
         self.assertIn("this.m_catalog.TrackKeys(this.m_catalog.DefaultTracks(st))", move)
+
+
+class DragPreviewTests(unittest.TestCase):
+    """0.3.31 (issue #131): live preview while a song is dragged (replaces 0.3.27's drop line)."""
+
+    def test_view_is_the_order_after_the_drop(self):
+        entries = list(range(10))
+        first, last = 2, 8  # the station's song rows
+        for frm in range(first, last + 1):
+            for to in range(first, last + 1):
+                view = [R.view_index(p, frm, to) for p in entries]
+                self.assertEqual(view, R.move_item(entries, frm, to))
+                # Dropping there gives exactly what the preview showed.
+                st_from, st_to = frm - first, to - first
+                songs = list(range(first, last + 1))
+                self.assertEqual(view[first:last + 1], R.move_item(songs, st_from, st_to))
+            # No target: the order is unchanged (snap back).
+            self.assertEqual([R.view_index(p, frm, -1) for p in entries], entries)
+
+    def test_target_entry(self):
+        rh = 58.0
+        # Visible rows show entries 5..16; the station's songs are entries 7..20.
+        self.assertEqual(R.target_entry(0.0, rh, 12, 5, 7, 20), -1)  # the header / another station
+        self.assertEqual(R.target_entry(2 * rh + 1, rh, 12, 5, 7, 20), 7)
+        self.assertEqual(R.target_entry(11 * rh + 57, rh, 12, 5, 7, 20), 16)
+        self.assertEqual(R.target_entry(12 * rh + 1, rh, 12, 5, 7, 20), -1)  # below the list
+        self.assertEqual(R.target_entry(-1.0, rh, 12, 5, 7, 20), -1)  # above the list
+        self.assertEqual(R.target_entry(3 * rh, rh, 12, 5, 7, 7), -1)  # past the station's last row
+        self.assertEqual(R.target_entry(2 * rh, rh, 12, 5, -1, -1), -1)
+
+    def test_ghost_follows_the_pointer_within_the_list(self):
+        rh = 58.0
+        self.assertEqual(R.ghost_top(100.0, 20.0, rh, 12), 80.0)  # the grabbed point stays under the pointer
+        self.assertEqual(R.ghost_top(-200.0, 20.0, rh, 12), -29.0)
+        self.assertEqual(R.ghost_top(5000.0, 20.0, rh, 12), rh * 11.5)
+
+    def test_redscript(self):
+        order = read_script("Order.reds")
+        for needle in ("if pos == to {\n      return from;", "if from < to && pos >= from && pos < to {\n      return pos + 1;",
+                       "if from > to && pos > to && pos <= from {\n      return pos - 1;",
+                       "if first < 0 || pos < first || pos > last {",
+                       "return MinF(MaxF(top, -rowHeight * 0.5), lowest);"):
+            self.assertIn(needle, order)
+        menu = read_script("Menu.reds")
+        self.assertNotIn("m_moveLine", menu)  # the 0.3.27 drop line is gone (git revert brings it back)
+        self.assertIn("this.DrawRow(this.m_rows[i], this.ViewEntry(this.m_offset + i));", block(menu, "private func DrawRows() {"))
+        update = block(menu, "private func UpdateMove(y: Float) {")
+        self.assertIn("CBXOrderLogic.TargetEntry(y, CBXMenu.RowHeight(), CBXMenu.VisibleRows(), this.m_offset,", update)
+        self.assertIn("this.m_ghost.SetMargin(inkMargin(0.0, CBXMenu.ListTop() + top, 0.0, 0.0));", update)
+        self.assertIn("this.DrawRows();", update)
+        ghost = block(menu, "private func MakeGhost(")
+        self.assertNotIn("SetInteractive(true)", ghost)  # never takes the pointer's events
+        self.assertIn("g.SetVisible(false);", ghost)
+        finish = block(menu, "private func FinishMove() {")
+        self.assertIn("let to: Int32 = over;", finish)
+        self.assertIn("this.m_ghost.SetVisible(false);", finish)
+        self.assertIn("this.m_ghost.SetVisible(false);", block(menu, "private func CancelMove() {"))
+        self.assertIn("if this.m_drag == 4 {\n      return;", block(menu, "public func OnControlHover("))
+        begin = block(menu, "private func BeginMove(")
+        self.assertIn("this.MoveRange(first, last);", begin)
+        self.assertIn("this.m_ghost.SetVisible(true);", begin)
+        # Auto-scroll redraws through Scroll -> Refresh and then the preview.
+        auto = block(menu, "public func AutoScrollFromDelay() {")
+        self.assertLess(auto.index("this.Scroll(dir);"), auto.index("this.UpdateMove(this.m_moveY);"))
+        lua = read_bridge()
+        self.assertIn('local VERSION = "0.3.31"', lua)

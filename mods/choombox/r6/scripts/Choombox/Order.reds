@@ -228,6 +228,50 @@ public abstract class CBXOrderLogic {
     return out;
   }
 
+  // 0.3.31 (issue #131): live drag preview. The list entry shown at position
+  // `pos` while the entry `from` is dragged to position `to` (to < 0 = no
+  // target: unchanged order): the others shift by one to open the gap.
+  public static func ViewIndex(pos: Int32, from: Int32, to: Int32) -> Int32 {
+    if to < 0 || from == to {
+      return pos;
+    }
+    if pos == to {
+      return from;
+    }
+    if from < to && pos >= from && pos < to {
+      return pos + 1;
+    }
+    if from > to && pos > to && pos <= from {
+      return pos - 1;
+    }
+    return pos;
+  }
+
+  // The list position (entry) the dragged item goes to: the row under the
+  // pointer (list position y from the top of the first visible row) when that
+  // row is one of the station's items (entries first..last), else -1 (the
+  // release cancels).
+  public static func TargetEntry(y: Float, rowHeight: Float, visibleRows: Int32, offset: Int32, first: Int32,
+    last: Int32) -> Int32 {
+    let slot: Int32 = CBXOrderLogic.SlotAt(y, rowHeight);
+    if slot < 0 || slot >= visibleRows {
+      return -1;
+    }
+    let pos: Int32 = offset + slot;
+    if first < 0 || pos < first || pos > last {
+      return -1;
+    }
+    return pos;
+  }
+
+  // The floating copy's top (list units from the top of the first visible
+  // row): the grabbed point stays under the pointer, kept within the list.
+  public static func GhostTop(y: Float, grabInRow: Float, rowHeight: Float, visibleRows: Int32) -> Float {
+    let top: Float = y - grabInRow;
+    let lowest: Float = rowHeight * (Cast<Float>(visibleRows) - 0.5);
+    return MinF(MaxF(top, -rowHeight * 0.5), lowest);
+  }
+
   // `items` with the entry at `from` moved to index `to`.
   public static func MoveItem(items: array<Int32>, from: Int32, to: Int32) -> array<Int32> {
     let out: array<Int32> = items;

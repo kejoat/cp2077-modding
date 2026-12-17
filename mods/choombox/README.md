@@ -37,8 +37,9 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
     one playable song it restarts that song, with none it says "nothing to skip to". The other modes ignore the
     order.
 - **Your own song order** (0.3.27): in the menu, hold **Ctrl** and press on a song's title, then drag it up or down
-  within its station and let go. A line shows where it lands (above or below the song under the pointer, whichever
-  edge is nearer), the pointer turns into the game's hand while you drag, and the list scrolls when you reach its
+  within its station and let go. A copy of the row follows the pointer and the station's other songs move up or down
+  to show the order as it will be after you let go (0.3.31; 0.3.27 to 0.3.30 showed a line instead); the song lands
+  in the gap shown. The pointer turns into the game's hand while you drag, and the list scrolls when you reach its
   top or bottom edge. Letting go outside the station's songs cancels. Without Ctrl a press works as before. The
   order is saved with the playlist; Mod Settings' **Defaults** brings back the game's order. Mouse only (no keyboard
   or controller equivalent). Jingles are not in the list (0.3.28), unless **Show jingles in the list** is on (0.3.29):
@@ -340,7 +341,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.29 (unreleased).
+Version 0.3.31 (unreleased).
+
+- **Not seen in game** (0.3.31): live preview while dragging a song (copy under the pointer, the other songs make
+  room) (issue #131).
 
 - **Not seen in game** (0.3.29): "Show jingles in the list" (jingle rows, states, Ctrl + drag, jingles at their place
   in Order mode; off: states and places kept but ignored) (issue #129).

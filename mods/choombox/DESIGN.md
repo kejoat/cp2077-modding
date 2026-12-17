@@ -342,6 +342,32 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.31, issue #131): live drag preview
+
+Owner: while Ctrl + dragging, draw the grabbed row (full text) under the pointer; the station's other rows move
+live to open the gap; the drop inserts there; outside the station it cancels and snaps back. Built as one
+self-contained change so that reverting its commit restores 0.3.27's drop line (no setting).
+
+- `CBXOrderLogic.ViewIndex(pos, from, to)`: the entry a list position shows while `from` is dragged to `to`;
+  `DrawRows` draws `ViewEntry(offset + slot)`, so the visible order is always the order after the drop. The dragged
+  song itself shows faded in the gap.
+- `TargetEntry(y, ...)`: the row under the pointer (slot from the press place plus the mapped distance, as in 0.3.27)
+  if it is one of the station's rows (`m_moveFirst..m_moveLast`, contiguous entries found at the press), else -1:
+  no gap, the release cancels. The drop index is that row's index among the station's items.
+- Floating copy (`MakeGhost`, over the rows, nothing interactive): dark band, the hover look with an ActiveBlue
+  frame, the full title (dots at the end only past the state box) and the state in its button's place;
+  `GhostTop` keeps the grabbed point under the pointer and the copy within the list.
+- During the drag `OnControlHover` does not move the selection and `RedrawEntry` redraws every row (a slot does not
+  show its own entry). Auto-scroll at the edges as before: `Scroll` redraws with the preview, then `UpdateMove`
+  finds the new target under the pointer.
+
+**Owner test** (0.3.31): 1. Ctrl + drag a song down three rows: a copy of the row with its full title follows the
+pointer, the rows below move up one by one, the song shows faded in the gap. Release: it stays there (log `menu:
+"..." moved on ... from N to M`). 2. Drag onto the station header, another station or outside the list: the rows
+snap back; release: nothing moves. 3. A long station: hold the copy at the bottom edge: the list scrolls and the gap
+follows. 4. Same with a RadioExt station and with "Show jingles in the list" on (a jingle row). 5. If you prefer the
+line: revert the 0.3.31 commit.
+
 ## Implementation notes (v0.3.29, issue #129): "Show jingles in the list" (optional)
 
 Owner: an option, default off, to list the jingles again; on: listed once each, clickable, ON / VIP / OFF, Ctrl + drag
