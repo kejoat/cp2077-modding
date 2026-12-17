@@ -444,7 +444,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_talkCut = -1;
       if !IsDefined(t) {
         this.BeginPhase(st.trackName, now);
-      } else if !t.jingle {
+      } else if !t.jingle || this.m_service.ShowJingles() {
         this.m_lastSong = t.index;
       }
       // An OFF track found playing on a station just tuned in is replaced too
@@ -488,7 +488,8 @@ public class CBXSystem extends ScriptableSystem {
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
       CBXDebug(s, "ours: " + track.title + before);
       this.m_requestedTrack = -1;
-      if !track.jingle {
+      // 0.3.29: a listed jingle is a place in the order too.
+      if !track.jingle || this.m_service.ShowJingles() {
         this.m_lastSong = track.index;
       }
       this.CountPlayed(track);
@@ -971,6 +972,11 @@ public class CBXSystem extends ScriptableSystem {
     if currentIdx >= 0 && catalog.tracks[currentIdx].jingle {
       return -1;
     }
+    // 0.3.29 (issue #129): with jingles listed, Order mode plays them at their
+    // places only; "Jingle every N songs" adds none there.
+    if this.m_service.ShowJingles() && Equals(this.Settings().mode, CBXMode.Order) {
+      return -1;
+    }
     let i: Int32 = station.index;
     if !CBXJingleLogic.Due(this.m_songsSince[i], this.JingleTarget(i)) {
       return -1;
@@ -988,12 +994,15 @@ public class CBXSystem extends ScriptableSystem {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let ids: array<Int32>;
+    let off: array<Bool>;
     for idx in station.tracks {
       if catalog.tracks[idx].jingle {
         ArrayPush(ids, idx);
+        // 0.3.29 (issue #129): OFF counts only while jingles are listed.
+        ArrayPush(off, this.m_service.JingleOff(catalog.tracks[idx]));
       }
     }
-    let weights: array<Int32> = CBXJingleLogic.Weights(ids, this.m_lastJingle[station.index]);
+    let weights: array<Int32> = CBXJingleLogic.Weights(ids, off, this.m_lastJingle[station.index]);
     let pick: Int32 = CBXSelector.Pick(weights, RandF());
     CBXDebug(s, "  jingle due on " + station.displayName + ": " + IntToString(CBXSelector.CountPositive(weights))
       + " candidates" + (pick >= 0 ? "" : ", none usable"));
@@ -1002,7 +1011,9 @@ public class CBXSystem extends ScriptableSystem {
 
   // A jingle the game drew from its list as if it were a song: kept when one
   // is due (or Choombox's jingles are off), else replaced by a song. 0.3.28:
-  // jingles have no OFF state any more.
+  // no OFF state; 0.3.29 (issue #129): an OFF jingle (while jingles are
+  // listed) is replaced, and in Order mode with jingles listed it is kept only
+  // when it is the next place in the order.
   private func NaturalJingle(track: ref<CBXTrack>, st: ref<CBXReceiverState>, before: String) {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
@@ -1010,13 +1021,23 @@ public class CBXSystem extends ScriptableSystem {
     let due: Bool = this.EnsureJingleState()
       && CBXJingleLogic.Due(this.m_songsSince[track.station], this.JingleTarget(track.station));
     CBXDebug(s, "natural jingle: " + track.title + " on " + station.displayName + (due ? " (due)" : " (not due)") + before);
-    let keep: Bool = due || !this.m_service.JinglesActive();
+    let orderListed: Bool = this.m_service.ShowJingles() && Equals(s.mode, CBXMode.Order);
+    let keep: Bool = (due || !this.m_service.JinglesActive()) && !this.m_service.JingleOff(track) && !orderListed;
+    let pick: Int32 = -1;
+    if orderListed {
+      pick = this.OrderNext(station, this.m_lastSong);
+      keep = pick == track.index;
+    }
     if keep || (s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
+      if this.m_service.ShowJingles() {
+        this.m_lastSong = track.index;
+      }
       this.CountPlayed(track);
       return;
     }
-    let pick: Int32;
-    if Equals(s.mode, CBXMode.CrossStation) {
+    if orderListed {
+      // pick: the next place in the order (above)
+    } else if Equals(s.mode, CBXMode.CrossStation) {
       pick = this.DrawCross(-1);
     } else if Equals(s.mode, CBXMode.Order) {
       pick = this.OrderNext(station, this.m_lastSong);
@@ -1129,13 +1150,18 @@ public class CBXSystem extends ScriptableSystem {
     }
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
-    let songs: array<Int32> = catalog.OrderedSongs(station);
+    // 0.3.29 (issue #129): with "Show jingles in the list" on, the jingles are
+    // places in the order too (playable while not OFF and jingles can play).
+    let show: Bool = this.m_service.ShowJingles();
+    let songs: array<Int32> = catalog.Listed(station, show);
+    let jinglesOn: Bool = this.m_service.JinglesActive();
     let playable: array<Bool>;
     let pos: Int32 = -1;
     let i: Int32 = 0;
     while i < ArraySize(songs) {
       let t: ref<CBXTrack> = catalog.tracks[songs[i]];
-      ArrayPush(playable, this.IsUsable(t, streamer) && !Equals(t.state, CBXTrackState.Off));
+      let usable: Bool = t.jingle ? jinglesOn : this.IsUsable(t, streamer);
+      ArrayPush(playable, usable && !Equals(t.state, CBXTrackState.Off));
       if songs[i] == current {
         pos = i;
       }
@@ -1617,9 +1643,12 @@ public class CBXSystem extends ScriptableSystem {
         return;
       }
       // Quick NEXT presses go on from the song just asked for.
-      let orderBase: Int32 = currentIdx >= 0 ? currentIdx : this.m_lastSong;
+      // (A hidden jingle playing is no place in the order: after the last song.)
+      let orderBase: Int32 = currentIdx >= 0 && (!current.jingle || this.m_service.ShowJingles()) ? currentIdx
+        : this.m_lastSong;
       let asked: Int32 = this.RequestedTrack();
-      if asked >= 0 && asked < ArraySize(catalog.tracks) && !catalog.tracks[asked].jingle
+      if asked >= 0 && asked < ArraySize(catalog.tracks)
+        && (!catalog.tracks[asked].jingle || this.m_service.ShowJingles())
         && catalog.tracks[asked].station == orderStation.index {
         orderBase = asked;
         fromAsked = asked != currentIdx;

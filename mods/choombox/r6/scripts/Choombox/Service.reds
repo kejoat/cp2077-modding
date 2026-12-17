@@ -96,7 +96,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.28, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.29, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -423,23 +423,11 @@ public class CBXService extends ScriptableService {
     if !this.m_catalog.ready {
       return;
     }
-    let dropped: Int32 = 0;
+    // 0.3.29 (issue #129): jingles keep their stored state too; it counts only
+    // while "Show jingles in the list" is on (JingleOff), and it stays stored
+    // while that is off (0.3.28 dropped it).
     for t in this.m_catalog.tracks {
-      if t.jingle {
-        // 0.3.28 (issue #128): jingles have no state; an old one is dropped
-        // from the playlist (saved with the next playlist save).
-        t.state = CBXTrackState.On;
-        if this.m_playlist.GetTrackState(t.key) != 0 {
-          this.m_playlist.SetTrackState(t.key, 0);
-          dropped += 1;
-        }
-      } else {
-        t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));
-      }
-    }
-    if dropped > 0 {
-      this.m_dirty = true;
-      CBXDebug(this.m_settings, "playlist: " + IntToString(dropped) + " old jingle states dropped (jingles have none since 0.3.28)");
+      t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));
     }
     for st in this.m_catalog.stations {
       st.weight = this.m_playlist.GetStationWeight(st.enumIndex);
@@ -452,7 +440,7 @@ public class CBXService extends ScriptableService {
   }
 
   public func SetTrackState(t: ref<CBXTrack>, state: CBXTrackState) {
-    if !IsDefined(t) || t.jingle || Equals(t.state, state) {
+    if !IsDefined(t) || (t.jingle && !this.ShowJingles()) || Equals(t.state, state) {
       return;
     }
     t.state = state;
@@ -478,37 +466,29 @@ public class CBXService extends ScriptableService {
   }
 
   // 0.3.27 (issue #127): the menu moved a song of a game station from index
-  // `from` to `to` (indices among the station's songs, jingles not counted).
+  // `from` to `to` (indices in the list the menu shows: songs, plus the
+  // jingles while "Show jingles in the list" is on, 0.3.29). Hidden jingles
+  // keep their places among the songs (CBXOrderLogic.MoveListed).
   public func MoveSong(st: ref<CBXStation>, from: Int32, to: Int32) -> Bool {
     if !IsDefined(st) {
       return false;
     }
-    let songs: array<Int32> = this.m_catalog.OrderedSongs(st);
-    if from < 0 || from >= ArraySize(songs) || to < 0 || to >= ArraySize(songs) || from == to {
+    let show: Bool = this.ShowJingles();
+    let listed: array<Int32> = this.m_catalog.Listed(st, show);
+    if from < 0 || from >= ArraySize(listed) || to < 0 || to >= ArraySize(listed) || from == to {
       return false;
     }
-    let moved: array<Int32> = CBXOrderLogic.MoveItem(songs, from, to);
-    let jingles: array<Int32>;
-    for idx in st.tracks {
-      if this.m_catalog.tracks[idx].jingle {
-        ArrayPush(jingles, idx);
-      }
-    }
-    ArrayClear(st.tracks);
-    for idx in moved {
-      ArrayPush(st.tracks, idx);
-    }
-    for j in jingles {
-      ArrayPush(st.tracks, j);
-    }
+    let item: Int32 = listed[from];
+    let full: array<Int32> = CBXOrderLogic.MoveListed(st.tracks, this.m_catalog.ListedFlags(st, show), from, to);
+    st.tracks = full;
     let keys: array<String>;
     let anchors: array<String>;
-    let defaultKeys: array<String> = this.m_catalog.TrackKeys(this.m_catalog.DefaultSongs(st));
-    CBXCatalog.MovesFor(defaultKeys, this.m_catalog.TrackKeys(moved), keys, anchors);
+    let defaultKeys: array<String> = this.m_catalog.TrackKeys(this.m_catalog.DefaultTracks(st));
+    CBXCatalog.MovesFor(defaultKeys, this.m_catalog.TrackKeys(full), keys, anchors);
     this.m_playlist.SetStationMoves(defaultKeys, keys, anchors);
     this.m_dirty = true;
     this.BumpPlan();
-    CBXDebug(this.m_settings, "menu: \"" + this.m_catalog.tracks[moved[to]].title + "\" moved on " + st.displayName
+    CBXDebug(this.m_settings, "menu: \"" + this.m_catalog.tracks[item].title + "\" moved on " + st.displayName
       + " from " + IntToString(from + 1) + " to " + IntToString(to + 1) + " (" + IntToString(ArraySize(keys))
       + " order moves stored for the station)");
     return true;
@@ -612,7 +592,8 @@ public class CBXService extends ScriptableService {
     let off: array<CName>;
     if this.m_catalog.ready {
       for t in this.m_catalog.tracks {
-        if Equals(t.state, CBXTrackState.Off) {
+        // 0.3.29: a jingle's OFF counts only while jingles are listed.
+        if Equals(t.state, CBXTrackState.Off) && (!t.jingle || this.ShowJingles()) {
           ArrayPush(off, t.eventName);
         }
       }
@@ -621,10 +602,23 @@ public class CBXService extends ScriptableService {
   }
 
   // 0.3.10 (issue #56): jingles are in the game's station lists and drawn by
-  // Choombox ("Ads and jingles" on, "Jingle every N songs" above 0).
+  // Choombox ("Ads and jingles" on, "Jingle every N songs" above 0). 0.3.29
+  // (issue #129): also with "Show jingles in the list" on (they can be played
+  // from the menu and in Order mode); the every-N cadence still needs N > 0.
   public func JinglesActive() -> Bool {
     let s: ref<CBXSettings> = this.GetSettings();
-    return IsDefined(s) && s.enabled && s.adsOn && s.jingleEvery > 0;
+    return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles);
+  }
+
+  // 0.3.29 (issue #129): "Show jingles in the list".
+  public func ShowJingles() -> Bool {
+    let s: ref<CBXSettings> = this.GetSettings();
+    return IsDefined(s) && s.showJingles;
+  }
+
+  // A jingle that is OFF and the OFF counts (only while jingles are listed).
+  public func JingleOff(t: ref<CBXTrack>) -> Bool {
+    return IsDefined(t) && t.jingle && this.ShowJingles() && Equals(t.state, CBXTrackState.Off);
   }
 
   // Mod Settings callback (by name) after the player applied changes.

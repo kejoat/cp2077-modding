@@ -22,8 +22,8 @@
 //   - RadioExt songs (0.3.18, issue #110): only while the optional CET bridge
 //     runs (Bridge.reds). SyncExt fills `extSongs` and the RadioExt stations'
 //     songs, weight and key from what the bridge reported.
-//   - Song order (0.3.27, issue #127): a station's `tracks` (songs first, then
-//     its jingles) and a RadioExt station's `songs` are kept in the player's
+//   - Song order (0.3.27, issue #127): a station's `tracks` (songs and, since
+//     0.3.29, its jingles in one order) and a RadioExt station's `songs` are kept in the player's
 //     order (ApplyOrder, from the playlist's moves, CBXOrderLogic); the
 //     default order is the catalog order (ascending index).
 // The receivers report the playing track as a CName. It is matched against
@@ -268,15 +268,32 @@ public class CBXCatalog {
     return out;
   }
 
-  // A station's songs (no jingles) in the default order.
-  public func DefaultSongs(st: ref<CBXStation>) -> array<Int32> {
-    let songs: array<Int32>;
+  // 0.3.29 (issue #129): a station's full default order: its songs, then its
+  // jingles (jingle indices come after every song's), by catalog index.
+  public func DefaultTracks(st: ref<CBXStation>) -> array<Int32> {
+    return CBXCatalog.Sorted(st.tracks);
+  }
+
+  // 0.3.29: what the menu lists and ORDER plays, in the player's order: the
+  // songs, plus the jingles at their places while "Show jingles in the list"
+  // is on.
+  public func Listed(st: ref<CBXStation>, withJingles: Bool) -> array<Int32> {
+    let items: array<Int32>;
     for idx in st.tracks {
-      if !this.tracks[idx].jingle {
-        ArrayPush(songs, idx);
+      if withJingles || !this.tracks[idx].jingle {
+        ArrayPush(items, idx);
       }
     }
-    return CBXCatalog.Sorted(songs);
+    return items;
+  }
+
+  // `listed[i]` for each of the station's tracks (full order).
+  public func ListedFlags(st: ref<CBXStation>, withJingles: Bool) -> array<Bool> {
+    let flags: array<Bool>;
+    for idx in st.tracks {
+      ArrayPush(flags, withJingles || !this.tracks[idx].jingle);
+    }
+    return flags;
   }
 
   // A station's songs (no jingles) in the player's order.
@@ -322,21 +339,15 @@ public class CBXCatalog {
     }
   }
 
+  // 0.3.29 (issue #129): songs and jingles in one order (jingles' places
+  // count only while "Show jingles in the list" is on; the order is kept
+  // either way, so their places come back when it is turned on again).
   private func OrderStation(st: ref<CBXStation>, playlist: ref<CBXPlaylist>) {
-    let songs: array<Int32> = this.DefaultSongs(st);
-    let jingles: array<Int32>;
-    for idx in st.tracks {
-      if this.tracks[idx].jingle {
-        ArrayPush(jingles, idx);
-      }
-    }
-    let order: array<Int32> = CBXOrderLogic.Apply(this.TrackKeys(songs), playlist.moveKeys, playlist.moveAnchors);
+    let all: array<Int32> = this.DefaultTracks(st);
+    let order: array<Int32> = CBXOrderLogic.Apply(this.TrackKeys(all), playlist.moveKeys, playlist.moveAnchors);
     ArrayClear(st.tracks);
     for p in order {
-      ArrayPush(st.tracks, songs[p]);
-    }
-    for j in CBXCatalog.Sorted(jingles) {
-      ArrayPush(st.tracks, j);
+      ArrayPush(st.tracks, all[p]);
     }
   }
 

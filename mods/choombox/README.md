@@ -41,7 +41,8 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   edge is nearer), the pointer turns into the game's hand while you drag, and the list scrolls when you reach its
   top or bottom edge. Letting go outside the station's songs cancels. Without Ctrl a press works as before. The
   order is saved with the playlist; Mod Settings' **Defaults** brings back the game's order. Mouse only (no keyboard
-  or controller equivalent). Jingles are not in the list (0.3.28).
+  or controller equivalent). Jingles are not in the list (0.3.28), unless **Show jingles in the list** is on (0.3.29):
+  then they can be moved like songs, to any place in their station.
 - **No repeats:** the last N tracks (default 5) are never picked again by Choombox (not used by Order).
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
 - **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = radio on or off**,
@@ -76,9 +77,13 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   or DJ talk (by the station's host). The debug log writes one line per segment with its length.
 - **Jingles between songs** (0.3.10): with **Jingle every N songs** (default 3), NEXT, the radio key and the
   Choombox modes play a random one of the station's jingles about every N songs before the next song; jingles the
-  station plays on its own count too. Since 0.3.28 jingles are no longer listed in the menu and have no ON / VIP /
-  OFF (0.3.10 to 0.3.27 listed them as tracks; an OFF set there kept them from ever playing, and such old states are
-  now dropped). They are never picked as songs in any mode.
+  station plays on its own count too. Since 0.3.28 jingles are not listed in the menu by default and are never
+  picked as songs in any mode (0.3.10 to 0.3.27 listed them as tracks; an OFF set there kept them from ever playing).
+- **Show jingles in the list** (0.3.29, Advanced, off by default): lists each station's jingles in the menu again,
+  once each: click to play, ON / VIP / OFF, Ctrl + drag to any place in the station. In Order mode a jingle that is
+  not OFF plays at its place and Jingle every N songs adds none; in the other modes Jingle every N songs picks a random
+  jingle that is not OFF. Off: jingles are hidden and play at random as above; their states and places stay saved
+  and come back when you turn the option on again.
   News and DJ talk play where the game puts them, at the end of a song that ran to its end; see the next point for
   NEXT.
 - **News and DJ talk on NEXT** (0.3.13, needs the native plugin CPModCore): the game queues a news or DJ talk block on a
@@ -207,6 +212,7 @@ In the main or pause menu: Mods > Choombox.
 | Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
 | Advanced | Debug log (advanced) | off | Verbose log for bug reports and the first in-game tests |
 | Advanced | Hide OFF tracks from the game (experimental) (advanced) | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
+| Advanced | Show jingles in the list (advanced) | off | Lists the jingles in the menu with ON / VIP / OFF and a place in the order (Ctrl + drag); in Order mode they play at their place. Off: hidden, played at random every N songs; their states and places stay saved (0.3.29) |
 | Advanced | Control RadioExt stations (advanced) | on | Only with Cyber Engine Tweaks and RadioExt: Choombox's NEXT, ON / VIP / OFF, modes and weights work on RadioExt's stations (0.3.18). Off: RadioExt picks its own songs |
 
 **The playlist code.** Track states, station weights and the song order are edited in the menu and stored in the
@@ -267,7 +273,7 @@ confirmation in the settings menu.
   later patch adds by name are covered too.
 - **Jingles between songs (0.3.10) are untested in the game.** The game plays a requested song only if it is in the
   station's track list, so Choombox adds the jingles to those lists in memory while "Jingle every N songs" is above 0
-  (hidden from the menu since 0.3.28).
+  (hidden from the menu since 0.3.28 unless "Show jingles in the list" is on).
   The game may then also pick a jingle by itself instead of a song; Choombox replaces it with a song unless a jingle
   is due. What the car radio's song pop-up shows during a jingle is not known yet. News and DJ talk cannot be
   requested (they are scenes run by the game's quest system, not sound events); 0.3.13 starts a block the game has
@@ -334,7 +340,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.28 (unreleased).
+Version 0.3.29 (unreleased).
+
+- **Not seen in game** (0.3.29): "Show jingles in the list" (jingle rows, states, Ctrl + drag, jingles at their place
+  in Order mode; off: states and places kept but ignored) (issue #129).
 
 - **Not seen in game** (0.3.28): jingles no longer listed in the menu, a random jingle every N songs whatever an
   older version saved for them (issue #128).

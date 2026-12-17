@@ -342,6 +342,35 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.29, issue #129): "Show jingles in the list" (optional)
+
+Owner: an option, default off, to list the jingles again; on: listed once each, clickable, ON / VIP / OFF, Ctrl + drag
+anywhere in the station; ORDER plays a non-OFF jingle at its place and "Jingle every N songs" adds none; other modes
+pick a random non-OFF jingle. Off: 0.3.28 behaviour, saved jingle states and places ignored but kept.
+
+- Setting `showJingles` (Advanced, behind `showAdvanced`; Choombox never rewrites it via `GetVars`).
+- One order per station: `CBXStation.tracks` holds songs and jingles in the player's order; default = songs then jingles
+  by catalog index (`DefaultTracks`). Moves are computed over the full list (`MovesFor` with all keys). 0.3.27 moves
+  (songs only) apply unchanged. `Listed(st, show)` = what the menu lists and ORDER plays.
+- A move in the menu (`MoveSong`, indices among the shown items) goes through `CBXOrderLogic.MoveListed`: the item is
+  put right before the shown item that follows it in the new order (or after the one before it at the end), so
+  hidden jingles keep their places among the songs.
+- States: every track keeps its playlist state (0.3.28 dropped jingle states; reversed). A jingle's state counts only
+  with the option on (`JingleOff`, `SetTrackState`, `ApplyHiddenTracks`, `DrawJingle` weights).
+- `JinglesActive` (jingles in the game's lists, playable on request) = enabled, Ads and jingles on, and N > 0 or the
+  option on. The every-N cadence still needs N > 0 (`Target(0)` = never due).
+- ORDER with the option on: `OrderNext` walks the listed items (jingle playable = jingles active and not OFF);
+  `DueJingle` returns none; a jingle the game draws by itself is kept only when it is the next place (else the next
+  place plays); `m_lastSong` includes listed jingles, so ORDER goes on after a jingle. Option off: NEXT while a hidden
+  jingle plays continues after the last song.
+
+**Owner test** (0.3.29): 1. Option off (default): no jingle rows; jingles every N songs at random, also ones set OFF
+before; Ctrl + drag of songs as before. 2. Turn it on (Mods > Choombox > Advanced): jingle rows appear under their
+station with their earlier states; click one: it plays; set one OFF; Ctrl + drag a jingle between two songs. 3. Mode
+Order: the jingle plays at its place, OFF ones never, no extra jingles. 4. Station shuffle with N = 3: random jingles,
+never an OFF one. 5. Turn the option off and on again: the jingle's place and state come back; songs keep their order
+while it is off.
+
 ## Implementation notes (v0.3.28, issue #128): jingles out of the track list, still played at random
 
 Owner: jingles were set OFF to clean up the 0.3.10 track list, and then "Jingle every N songs" found nothing (log
@@ -353,6 +382,7 @@ the due jingle is a random one of the station's jingles; they are never songs in
 - Menu: `RebuildEntries` skips jingle tracks (no row, no state button, no Ctrl + drag); `SetTrackState` ignores them.
 - Old states: `ApplyPlaylistToCatalog` forces jingles to ON and removes their playlist entries (state 0 removes an
   entry, the normal store path), marks the playlist dirty, so the next playlist save writes the cleaned code.
+  (Reversed in 0.3.29, #129: states are kept and ignored while jingles are hidden.)
 - Kept internally: jingles stay in `CBXCatalog.tracks` and `CBXStation.tracks` after the songs (the station plays a
   requested event only from its track list, Jingles.reds) and are added to the game's lists while "Jingle every N
   songs" > 0 and "Ads and jingles" is on. `IsUsable`, `OrderedSongs` and `CountStates` already left them out of every

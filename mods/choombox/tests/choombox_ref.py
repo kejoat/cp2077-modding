@@ -700,10 +700,15 @@ def jingle_due(songs: int, target: int) -> bool:
     return target > 0 and songs >= target
 
 
-def jingle_weights(ids: list[int], last: int) -> list[int]:
-    """0.3.28 (issue #128): CBXJingleLogic.Weights: 1 each (no states), the last one 0 while another exists."""
-    others = sum(1 for i in ids if i != last)
-    return [0 if (others > 0 and i == last) else 1 for i in ids]
+def jingle_weights(ids: list[int], off: list[bool], last: int) -> list[int]:
+    """CBXJingleLogic.Weights: 1 each, 0 for OFF (0.3.29: only passed while jingles are listed), the last
+    one 0 while another drawable jingle exists (0.3.28, issue #128)."""
+    is_off = [i < len(off) and off[i] for i in range(len(ids))]
+    others = sum(1 for k, i in enumerate(ids) if i != last and not is_off[k])
+    out = [0 if is_off[k] else 1 for k in range(len(ids))]
+    if others > 0:
+        out = [0 if ids[k] == last else w for k, w in enumerate(out)]
+    return out
 
 
 def jingle_title(event_name: str) -> str:
@@ -1154,6 +1159,23 @@ def scroll_direction(y: float, row_height: float, visible_rows: int) -> int:
     if y > row_height * (visible_rows - 0.5):
         return 1
     return 0
+
+
+def move_listed(full: list[int], listed: list[bool], frm: int, to: int) -> list[int]:
+    """0.3.29 (issue #129): CBXOrderLogic.MoveListed: a move among the shown items applied to the full order."""
+    shown = [x for i, x in enumerate(full) if i < len(listed) and listed[i]]
+    n = len(shown)
+    if frm < 0 or frm >= n or to < 0 or to >= n or frm == to:
+        return list(full)
+    new_shown = move_item(shown, frm, to)
+    item = shown[frm]
+    out = list(full)
+    out.remove(item)
+    if to + 1 < n:
+        out.insert(out.index(new_shown[to + 1]), item)
+    else:
+        out.insert(out.index(new_shown[to - 1]) + 1, item)
+    return out
 
 
 def move_item(items: list[int], frm: int, to: int) -> list[int]:

@@ -205,6 +205,14 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hideOffTracks: Bool = false;
 
+  // 0.3.29 (issue #129): jingles as list rows again (0.3.10 to 0.3.27 style).
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Show jingles in the list")
+  @runtimeProperty("ModSettings.description", "Lists each station's jingles in the Choombox menu like songs: click to play, ON / VIP / OFF, Ctrl + drag to any place. In Order mode a jingle that is not OFF plays at its place (Jingle every N songs adds none there); in the other modes Jingle every N songs picks a random jingle that is not OFF. Off: jingles are hidden and play at random every N songs; their states and places are kept for when you turn this on again.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let showJingles: Bool = false;
+
   // 0.3.18 (issue #110): the optional CET bridge to RadioExt (Bridge.reds).
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Advanced")

@@ -1532,17 +1532,17 @@ public class CBXMenu extends InGamePopup {
     ArrayClear(this.m_kind);
     ArrayClear(this.m_ref);
     let catalog: ref<CBXCatalog> = this.Catalog();
+    // 0.3.28 (issue #128): jingles are not listed (played at random by "Jingle
+    // every N songs"); 0.3.29 (issue #129): unless "Show jingles in the list"
+    // is on, then at their places in the station's order.
+    let showJingles: Bool = this.m_service.ShowJingles();
     for st in catalog.stations {
       ArrayPush(this.m_kind, 0);
       ArrayPush(this.m_ref, st.index);
       if this.m_expanded[st.index] {
-        for idx in st.tracks {
-          // 0.3.28 (issue #128): jingles are not listed (no state, played at
-          // random by "Jingle every N songs").
-          if !catalog.tracks[idx].jingle {
-            ArrayPush(this.m_kind, 1);
-            ArrayPush(this.m_ref, idx);
-          }
+        for idx in catalog.Listed(st, showJingles) {
+          ArrayPush(this.m_kind, 1);
+          ArrayPush(this.m_ref, idx);
         }
       }
     }
@@ -1961,8 +1961,7 @@ public class CBXMenu extends InGamePopup {
   // ------------------------------------------------------------ song order (0.3.27, issue #127)
 
   // Ctrl + press on a song title: grab it (game station songs and RadioExt
-  // songs; jingles are not listed since 0.3.28 and keep their place after the
-  // songs).
+  // songs; jingles only while "Show jingles in the list" is on, 0.3.29).
   private func BeginMove(slot: Int32, screen: Vector2) {
     let entry: Int32 = this.m_offset + slot;
     if slot < 0 || slot >= ArraySize(this.m_rows) || entry < 0 || entry >= ArraySize(this.m_kind) {
@@ -1974,12 +1973,14 @@ public class CBXMenu extends InGamePopup {
     let title: String;
     if kind == 1 {
       let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
-      if t.jingle {
+      let show: Bool = this.m_service.ShowJingles();
+      if t.jingle && !show {
         return;
       }
       this.m_moveExt = false;
       this.m_moveStation = t.station;
-      let songs: array<Int32> = catalog.OrderedSongs(catalog.stations[t.station]);
+      // 0.3.29 (issue #129): the listed tracks (jingles too while shown).
+      let songs: array<Int32> = catalog.Listed(catalog.stations[t.station], show);
       from = ArrayFindFirst(songs, t.index);
       title = t.title;
     } else if kind == 3 {
@@ -2031,10 +2032,11 @@ public class CBXMenu extends InGamePopup {
     let kind: Int32 = this.m_kind[entry];
     if !this.m_moveExt && kind == 1 {
       let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
-      if t.jingle || t.station != this.m_moveStation {
+      let show: Bool = this.m_service.ShowJingles();
+      if (t.jingle && !show) || t.station != this.m_moveStation {
         return -1;
       }
-      let songs: array<Int32> = catalog.OrderedSongs(catalog.stations[t.station]);
+      let songs: array<Int32> = catalog.Listed(catalog.stations[t.station], show);
       return ArrayFindFirst(songs, t.index);
     }
     if this.m_moveExt && kind == 3 {

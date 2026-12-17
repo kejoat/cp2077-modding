@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.28", service)
+        self.assertIn("loaded v0.3.29", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1407,7 +1407,8 @@ class JingleTrackTests(unittest.TestCase):
         self.assertIn("t.key = CBXU64ToString(NameToHash(blip));", catalog)
         service = read_script("Service.reds")
         self.assertIn("this.m_catalog.Build(this.m_metadata, null, s, this.m_segments.OriginalBlipNames())", service)
-        self.assertIn("return IsDefined(s) && s.enabled && s.adsOn && s.jingleEvery > 0;", service)
+        # 0.3.29 (issue #129): listed jingles keep them in the station lists too.
+        self.assertIn("return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles);", service)
         self.assertIn("public let jingleEvery: Int32 = 3;", read_script("Settings.reds"))
 
 
@@ -2218,7 +2219,7 @@ class OrderTests(unittest.TestCase):
         self.assertIn("case CBXMode.Order:\n        return this.OrderNext(station, previous);", decide)
         skip = block(director, "public func Skip(source: String) {")
         self.assertIn("extPick = this.ExtOrderNext(other, extBase);", skip)
-        self.assertIn("let orderBase: Int32 = currentIdx >= 0 ? currentIdx : this.m_lastSong;", skip)
+        self.assertIn("let orderBase: Int32 = currentIdx >= 0 && (!current.jingle || this.m_service.ShowJingles()) ? currentIdx", skip)
         self.assertIn("pick = this.OrderNext(orderStation, orderBase);", skip)
         # #123: the result still goes through NextOutcome (restart / nothing to skip to).
         self.assertEqual(skip.count("CBXRadioLogic.NextOutcome("), 2)
@@ -2240,7 +2241,7 @@ class OrderTests(unittest.TestCase):
         self.assertIn("} else if action == 1 && evt.IsControlDown() {\n      // 0.3.27", press)
         self.assertIn("this.BeginMove(slot, evt.GetScreenSpacePosition());", press)
         begin = block(menu, "private func BeginMove(")
-        self.assertIn("if t.jingle {\n        return;", begin)
+        self.assertIn("if t.jingle && !show {\n        return;", begin)
         self.assertIn("this.m_drag = 4;", begin)
         self.assertIn("this.SetGrabCursor(true);", begin)
         self.assertIn("WidgetUtils.GlobalToLocal(this.m_rows[slot].root, screen)", begin)
@@ -2271,49 +2272,127 @@ class OrderTests(unittest.TestCase):
         self.assertIn("this.m_catalog.ApplyOrder(this.m_playlist);", block(service, "public func ApplyPlaylistToCatalog() {"))
 
 
-class JingleNoStateTests(unittest.TestCase):
-    """0.3.28 (issue #128): jingles out of the track list, still played at random."""
+class JingleTests(unittest.TestCase):
+    """0.3.28 (issue #128): jingles out of the track list, played at random. 0.3.29 (issue #129): the Advanced
+    option "Show jingles in the list" (default off) lists them again with states and a place in the order."""
 
-    def test_pick_ignores_states(self):
+    def test_random_pick(self):
         ids = [101, 102, 103]
-        self.assertEqual(R.jingle_weights(ids, -1), [1, 1, 1])
-        self.assertEqual(R.jingle_weights(ids, 102), [1, 0, 1])  # never the last one twice
-        self.assertEqual(R.jingle_weights([101], 101), [1])  # the only jingle may repeat
-        self.assertEqual(R.jingle_weights([], -1), [])
-        counts = histogram(R.jingle_weights(ids, 102))
+        off3 = [False, False, False]
+        self.assertEqual(R.jingle_weights(ids, off3, -1), [1, 1, 1])
+        self.assertEqual(R.jingle_weights(ids, off3, 102), [1, 0, 1])  # never the last one twice
+        self.assertEqual(R.jingle_weights([101], [False], 101), [1])  # the only jingle may repeat
+        self.assertEqual(R.jingle_weights([], [], -1), [])
+        counts = histogram(R.jingle_weights(ids, off3, 102))
         self.assertEqual(counts[1], 0)
         self.assertAlmostEqual(counts[0] / DRAWS, 0.5, delta=0.02)
+        # Option on: OFF jingles are never drawn; the last one may repeat when it is the only drawable one.
+        self.assertEqual(R.jingle_weights(ids, [True, False, False], -1), [0, 1, 1])
+        self.assertEqual(R.jingle_weights(ids, [True, False, True], 102), [0, 1, 0])
+        self.assertEqual(R.jingle_weights(ids, [True, True, True], -1), [0, 0, 0])
         jl = read_script("Jingles.reds")
-        self.assertIn("ArrayPush(weights, 1);", jl)
+        self.assertIn("ArrayPush(weights, isOff ? 0 : 1);", jl)
         director = read_script("Director.reds")
         draw = block(director, "public func DrawJingle(")
-        self.assertIn("CBXJingleLogic.Weights(ids, this.m_lastJingle[station.index])", draw)
-        self.assertNotIn("StateWeight", draw)
-        self.assertNotIn("t.state", draw)
+        self.assertIn("CBXJingleLogic.Weights(ids, off, this.m_lastJingle[station.index])", draw)
+        # Option off: no state counts (JingleOff is false while jingles are hidden).
+        self.assertIn("ArrayPush(off, this.m_service.JingleOff(catalog.tracks[idx]));", draw)
+        service = read_script("Service.reds")
+        self.assertIn("return IsDefined(t) && t.jingle && this.ShowJingles() && Equals(t.state, CBXTrackState.Off);",
+                      block(service, "public func JingleOff("))
         natural = block(director, "private func NaturalJingle(")
-        self.assertIn("let keep: Bool = due || !this.m_service.JinglesActive();", natural)
-        self.assertNotIn("CBXTrackState.Off", natural)
+        self.assertIn("!this.m_service.JingleOff(track) && !orderListed", natural)
 
-    def test_jingles_are_never_songs_or_rows(self):
+    def test_option_setting(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let showJingles: Bool = false;", settings)
+        row = settings[settings.index('"Show jingles in the list"') - 200:settings.index("public let showJingles")]
+        self.assertIn('@runtimeProperty("ModSettings.category", "Advanced")', row)
+        self.assertIn('@runtimeProperty("ModSettings.dependency", "showAdvanced")', row)
+        # Not a row the mod rewrites through GetVars (CBXStoreSettings).
+        self.assertNotIn('n"showJingles"', settings)
+        service = read_script("Service.reds")
+        self.assertIn("s.adsOn && (s.jingleEvery > 0 || s.showJingles)", block(service, "public func JinglesActive() -> Bool {"))
+
+    def test_rows_and_songs(self):
         director = read_script("Director.reds")
         usable = block(director, "private func IsUsable(")
-        self.assertIn("if t.jingle {\n      return false;", usable)
+        self.assertIn("if t.jingle {\n      return false;", usable)  # never in a song draw
         catalog = read_script("Catalog.reds")
-        self.assertIn("if !this.tracks[idx].jingle {", block(catalog, "public func OrderedSongs("))
-        # Counts in the station row: songs only.
+        self.assertIn("if withJingles || !this.tracks[idx].jingle {", block(catalog, "public func Listed("))
+        # Counts in the station row: songs only (either way).
         self.assertIn("if this.tracks[idx].jingle {", block(catalog, "public func CountStates("))
         menu = read_script("Menu.reds")
         rebuild = block(menu, "private func RebuildEntries() {")
-        self.assertIn("if !catalog.tracks[idx].jingle {", rebuild)
+        self.assertIn("for idx in catalog.Listed(st, showJingles) {", rebuild)
+        self.assertIn("if t.jingle && !show {\n        return;", block(menu, "private func BeginMove("))
+        self.assertIn("(t.jingle && !show) || t.station != this.m_moveStation", block(menu, "private func MoveTargetAt("))
+        order = block(director, "public func OrderNext(")
+        self.assertIn("let songs: array<Int32> = catalog.Listed(station, show);", order)
+        self.assertIn("let usable: Bool = t.jingle ? jinglesOn : this.IsUsable(t, streamer);", order)
+        # Order mode with jingles listed: no extra jingles from "Jingle every N songs".
+        due = block(director, "private func DueJingle(")
+        self.assertIn("if this.m_service.ShowJingles() && Equals(this.Settings().mode, CBXMode.Order) {\n      return -1;", due)
 
-    def test_old_jingle_states_dropped(self):
+    def test_states_kept_while_hidden(self):
         service = read_script("Service.reds")
         apply = block(service, "public func ApplyPlaylistToCatalog() {")
-        self.assertIn("t.state = CBXTrackState.On;", apply)
-        self.assertIn("this.m_playlist.SetTrackState(t.key, 0);", apply)
-        self.assertIn("this.m_dirty = true;", apply)
-        self.assertIn("|| t.jingle ||", block(service, "public func SetTrackState("))
-        # The store stays valid: dropping a state is the plain "state 0 removes the entry" path.
-        p = R.decode(["52818v,9988776655443322110o,s3=8"])
-        p.set_track_state("9988776655443322110", 0)
-        self.assertEqual(R.entries(p), ["52818v", "s3=8"])
+        self.assertNotIn("SetTrackState(t.key, 0)", apply)  # 0.3.28 dropped them; 0.3.29 keeps them
+        self.assertIn("t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));", apply)
+        self.assertIn("(t.jingle && !this.ShowJingles())", block(service, "public func SetTrackState("))
+        self.assertIn("(!t.jingle || this.ShowJingles())", block(service, "public func ApplyHiddenTracks() {"))
+        # Store round trip with the option off: jingle states and places stay in the code.
+        songs = ["52001", "52002", "52003"]
+        jingles = ["9988776655443322110", "9988776655443322111"]
+        full = songs + jingles
+        p = R.Playlist()
+        p.set_track_state("52002", 1)
+        p.set_track_state(jingles[0], 2)
+        cur = ["52001", jingles[1], "52003", "52002", jingles[0]]
+        p.set_station_moves(full, *R.moves_for(full, cur))
+        q = R.decode(R.encode(p, 1000, 5)[0])
+        self.assertEqual(R.entries(q), R.entries(p))
+        self.assertEqual(q.get_track_state(jingles[0]), 2)
+        order = [full[i] for i in R.order_apply(full, q.move_keys, q.move_anchors)]
+        self.assertEqual(order, cur)
+        # Hidden: the songs' order is the order without the jingles.
+        self.assertEqual([k for k in order if k in songs], ["52001", "52003", "52002"])
+        # 0.3.27 data (moves over songs only) still applies to the full list; jingles stay at the end.
+        old = R.Playlist()
+        old.set_station_moves(songs, *R.moves_for(songs, ["52003", "52001", "52002"]))
+        self.assertEqual([full[i] for i in R.order_apply(full, old.move_keys, old.move_anchors)],
+                         ["52003", "52001", "52002"] + jingles)
+
+    def test_move_with_hidden_jingles(self):
+        # Full order: S1 J1 S2 S3 J2; jingles hidden: shown = S1 S2 S3.
+        full = [1, 10, 2, 3, 11]
+        listed = [True, False, True, True, False]
+        self.assertEqual(R.move_listed(full, listed, 2, 0), [3, 1, 10, 2, 11])  # S3 to the top
+        self.assertEqual(R.move_listed(full, listed, 0, 2), [10, 2, 3, 1, 11])  # S1 to the end: after S3
+        self.assertEqual(R.move_listed(full, listed, 0, 1), [10, 2, 1, 3, 11])  # J1 keeps its place before S2
+        self.assertEqual(R.move_listed(full, listed, 1, 1), full)
+        # Shown jingles: plain move in the full list.
+        all_on = [True] * 5
+        for frm in range(5):
+            for to in range(5):
+                self.assertEqual(R.move_listed(full, all_on, frm, to), R.move_item(full, frm, to))
+        rng = random.Random(3)
+        for _ in range(200):
+            n = rng.randint(2, 9)
+            f = list(range(n))
+            rng.shuffle(f)
+            lst = [rng.random() < 0.7 for _ in range(n)]
+            shown = [x for x, l in zip(f, lst) if l]
+            if len(shown) < 2:
+                continue
+            a, b = rng.randrange(len(shown)), rng.randrange(len(shown))
+            out = R.move_listed(f, lst, a, b)
+            self.assertEqual(sorted(out), sorted(f))
+            self.assertEqual([x for x in out if x in shown], R.move_item(shown, a, b))
+            hidden = [x for x in f if x not in shown]
+            self.assertEqual([x for x in out if x in hidden], hidden)
+        self.assertIn("ArrayInsert(out, ArrayFindFirst(out, newShown[to + 1]), item);", read_script("Order.reds"))
+        service = read_script("Service.reds")
+        move = block(service, "public func MoveSong(")
+        self.assertIn("CBXOrderLogic.MoveListed(st.tracks, this.m_catalog.ListedFlags(st, show), from, to)", move)
+        self.assertIn("this.m_catalog.TrackKeys(this.m_catalog.DefaultTracks(st))", move)

@@ -197,6 +197,37 @@ public abstract class CBXOrderLogic {
     return 0;
   }
 
+  // 0.3.29 (issue #129): a move in the list the menu shows (`listed[i]` =
+  // full[i] is shown; songs only while jingles are hidden) applied to the
+  // station's full order (songs and jingles): the item lands right before the
+  // shown item that follows it in the new shown order (or right after the one
+  // before it at the end), so hidden jingles keep their place among the songs.
+  // `from` / `to` are indices among the shown items.
+  public static func MoveListed(full: array<Int32>, listed: array<Bool>, from: Int32, to: Int32) -> array<Int32> {
+    let shown: array<Int32>;
+    let i: Int32 = 0;
+    while i < ArraySize(full) {
+      if i < ArraySize(listed) && listed[i] {
+        ArrayPush(shown, full[i]);
+      }
+      i += 1;
+    }
+    let n: Int32 = ArraySize(shown);
+    if from < 0 || from >= n || to < 0 || to >= n || from == to {
+      return full;
+    }
+    let newShown: array<Int32> = CBXOrderLogic.MoveItem(shown, from, to);
+    let item: Int32 = shown[from];
+    let out: array<Int32> = full;
+    ArrayRemove(out, item);
+    if to + 1 < n {
+      ArrayInsert(out, ArrayFindFirst(out, newShown[to + 1]), item);
+    } else {
+      ArrayInsert(out, ArrayFindFirst(out, newShown[to - 1]) + 1, item);
+    }
+    return out;
+  }
+
   // `items` with the entry at `from` moved to index `to`.
   public static func MoveItem(items: array<Int32>, from: Int32, to: Int32) -> array<Int32> {
     let out: array<Int32> = items;

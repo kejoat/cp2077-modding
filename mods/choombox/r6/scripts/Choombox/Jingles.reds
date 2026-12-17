@@ -16,9 +16,11 @@
 // jingle's length has passed and draws the next song itself.
 //
 // 0.3.28 (issue #128): jingles are no longer menu rows and have no ON / VIP /
-// OFF state; the due jingle is a random one of the station's jingles (old
-// saved states are ignored and dropped), never the last one again while
-// another exists. Internally they stay "tracks" (the station only plays a
+// OFF state; the due jingle is a random one of the station's jingles, never
+// the last one again while another exists. 0.3.29 (issue #129): the Advanced
+// option "Show jingles in the list" (off by default) lists them again with
+// states and a place in the order; off, their saved states and places are
+// ignored but kept in the playlist. Internally they stay "tracks" (the station only plays a
 // requested event from its track list) and never count as songs.
 //
 // Cadence: "about every N songs" per station. A song that played counts one; any
@@ -42,17 +44,21 @@ public abstract class CBXJingleLogic {
     return target > 0 && songs >= target;
   }
 
-  // 0.3.28 (issue #128): draw weights of a station's jingles (`ids`): 1 each,
-  // whatever state an old version saved for them; the last one played gets 0
-  // while another jingle exists.
-  public static func Weights(ids: array<Int32>, last: Int32) -> array<Int32> {
+  // 0.3.28 (issue #128): draw weights of a station's jingles (`ids`): 1 each;
+  // the last one played gets 0 while another jingle can be drawn. 0.3.29
+  // (issue #129): `off[i]` = that jingle is OFF (only while "Show jingles in
+  // the list" is on; else all false): weight 0.
+  public static func Weights(ids: array<Int32>, off: array<Bool>, last: Int32) -> array<Int32> {
     let weights: array<Int32>;
     let others: Int32 = 0;
-    for id in ids {
-      ArrayPush(weights, 1);
-      if id != last {
+    let i: Int32 = 0;
+    while i < ArraySize(ids) {
+      let isOff: Bool = i < ArraySize(off) && off[i];
+      ArrayPush(weights, isOff ? 0 : 1);
+      if ids[i] != last && !isOff {
         others += 1;
       }
+      i += 1;
     }
     if others > 0 {
       let k: Int32 = 0;

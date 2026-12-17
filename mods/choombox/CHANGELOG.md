@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.3.29 (unreleased)
+
+### Summary
+
+- New option **Show jingles in the list** (Advanced, off by default): the jingles appear under their station again,
+  can be played with a click, set ON / VIP / OFF and moved with Ctrl + drag like songs.
+- With it on, **Order** mode plays a jingle that is not OFF at its place in the list (**Jingle every N songs** adds
+  none there); the other modes pick a random jingle that is not OFF.
+- With it off (default) jingles work as in 0.3.28; their states and places are kept and come back when you turn the
+  option on.
+
+### Details
+
+Issue #129. Setting `showJingles` (Advanced, `dependency showAdvanced`; not rewritten through `GetVars`). A station's
+`tracks` is now one order of songs and jingles (`CBXCatalog.OrderStation` over `DefaultTracks` = songs, then jingles by
+index; 0.3.27 moves over songs only apply unchanged, jingles then stay at the end). `Listed(st, withJingles)` is what
+the menu shows and ORDER plays; `CBXOrderLogic.MoveListed` applies a move among the shown items to the full order
+(hidden jingles keep their places among the songs; mirrored as `move_listed`). Jingle states stay in the playlist
+(0.3.28's drop at read is gone); they count only while the option is on (`CBXService.JingleOff`, `SetTrackState`,
+`ApplyHiddenTracks`). `JinglesActive` = Ads and jingles on and (N > 0 or the option on), so listed jingles are in the
+game's station lists. `CBXJingleLogic.Weights(ids, off, last)` leaves OFF jingles out (option on). ORDER with the option
+on: `OrderNext` walks songs and jingles (a jingle is playable when not OFF and jingles are active), `DueJingle` adds
+none, a jingle the game draws is kept only when it is the next place, `m_lastSong` includes listed jingles. NEXT on a
+hidden jingle in ORDER continues after the last song. Session line `loaded v0.3.29`. Not seen in the game yet.
+
 ## 0.3.28 (unreleased)
 
 ### Summary
