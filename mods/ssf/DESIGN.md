@@ -1835,3 +1835,44 @@ single item (sold), an equipped item (confirmation), an iconic item (confirmatio
 the game), a quest item. Plain F and left click: quantity popup as before. Hover hint "[Shift] Sell whole stack"
 present and gone on hover out. Ctrl+F into the search box, type "F" with Shift (capital F): nothing is sold. Setting
 off: Shift+F does nothing special; "needs Shift" off: plain F sells the whole stack. Stash: unchanged.
+
+
+### #108: search box and Filters button per screen (0.4.25)
+
+Reason: another mod's button sits under SSF's search box or Filters button on one screen. Mod Settings, category
+Advanced (behind "Show advanced settings"): "Search box: <screen>" for all 11 screens, "Filters button: <screen>" for
+the 6 screens with SSF's Filters panel (backpack, vendors, stash, cyberware, item chooser, messages); default on.
+Vendors and stash: one switch covers both panes. Settings apply the next time a menu opens (the pane reads them once).
+
+- **Not built.** `SSFPane.searchOn` / `filtersOn` (from `SSFSettings.SearchOn` / `FiltersOn` by view kind) are read
+  in `SSFPane.Make`; the toolbar builds the box only with `ShowsSearch()` and the Filters button only with
+  `ShowsFilters()` (= the switch and `HasFilters()`).
+- **Not filtering.** The only writers of the query are `SetSearch` (text) and `SetFacets` / the four restores of the
+  remembered mask in the `Create*` functions. With the box off `SetSearch` takes "" whatever it is given; with the
+  button off the restores are skipped and `SetFacets` keeps 0, so `RememberMask` is never called and the stored mask
+  in "Sort and filters per list" stays as it was (it applies again when the button is back). The search text was
+  never kept across menu openings (the item chooser's reused pane keeps its box and text only while its inventory
+  menu stays open, and only with the box on). So no invisible filter is possible.
+- **Layout.** `SpaceFields()` gives every field but the first the toolbar gap (before: fixed left margins that assumed
+  the box was first); the adopted game sort button goes to `SortSlot()` (after the box, else first). The backpack's
+  edge refit measures from `FirstField()` (box, else sort, else Filters, else count), so the gap after the game's
+  last category button stays even. `FitWidth` only sizes the box, so without one it changes nothing. A toolbar with
+  nothing but the count (journal, database, shards with the box off; `SSFPanes.SearchOnly`) is not attached at all
+  (`Attach` returns false before any reparent, push or shrink), so those lists keep their vanilla position; the
+  database keeps SSF's button look and tooltips.
+- **Keys.** Focus key: `OnFocusKeyPressed` / `OnFocusKeyReleased` / `FocusFromKey` do nothing without a box, and the
+  service's guards (`SwallowFocusKey`, the focus-key part of `SwallowItemAction`) only block the key while a shown
+  toolbar has a box (`HasSearchBox`), so on such a screen Ctrl+F (or plain F with "Focus key needs Ctrl" off) is the
+  game's key again (no latch, no window). The pad's Filters key already needs `m_showFilters`. Esc / letter blocking
+  only act while SSF captures (typing, a panel open), which cannot start from a missing element; `OnEscapeDone`
+  checks the box before reading its text.
+
+#### In-game test plan (0.4.25)
+
+Defaults: every toolbar as in 0.4.24. Then, with "Show advanced settings" on: backpack search off (toolbar starts
+with the sort button the game's gap after the last category button; Ctrl+F over an item uses it as in the game), backpack
+filters off with a remembered filter (no Filters button, all items listed, count = total; switch it on again: the
+filter is back), both off (sort + count). Vendor / stash: each switch, both panes. Crafting search off (sort list
+stays). Journal, database, shards search off (no toolbar, lists at their vanilla place; database buttons keep SSF's
+look). Cyberware and messages: search off (own sort button first), filters off. Item chooser: both. Wardrobe: search
+off (sort list stays).

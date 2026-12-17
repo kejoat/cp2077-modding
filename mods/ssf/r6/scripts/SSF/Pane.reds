@@ -81,6 +81,13 @@ public class SSFPane {
   // (SSFWeaponTypes key, 0 = none). Written by the chooser's own button
   // callback and its refresh wrap, read by ItemModeGridView.FilterItem.
   public let weaponType: Int32;
+  // 0.4.25 (issue #108): the screen's search box and Filters button are
+  // switched on (Mod Settings, read once when the pane is made). Off: the
+  // toolbar leaves the element out and the query never takes a search text
+  // or a filter for it (SetSearch / SetFacets / the restored filters), so
+  // nothing filters that the player cannot see or clear.
+  public let searchOn: Bool;
+  public let filtersOn: Bool;
   private let m_view: wref<ScriptableDataView>;
   private let m_itemView: wref<BackpackDataView>;
   // Cyberware chooser (0.3.0): SSF's own data view, the player (equip
@@ -117,7 +124,7 @@ public class SSFPane {
     let p: ref<SSFPane> = SSFPane.Make(id, view, source);
     p.m_itemView = view;
     let svc: ref<SSFService> = SSFService.Get();
-    if IsDefined(svc) && svc.GetSettings().rememberFilters {
+    if IsDefined(svc) && svc.GetSettings().rememberFilters && p.filtersOn {
       p.query.facets = svc.RememberedMask(id);
     }
     view.ssf_pane = p;
@@ -137,7 +144,7 @@ public class SSFPane {
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) {
       let s: ref<SSFSettings> = svc.GetSettings();
-      if s.rememberFilters {
+      if s.rememberFilters && p.filtersOn {
         p.query.facets = svc.RememberedMask(SSFPaneId.Cyberware);
       }
       if s.rememberSort {
@@ -156,7 +163,7 @@ public class SSFPane {
     let p: ref<SSFPane> = SSFPane.Make(SSFPaneId.ItemChooser, view, source);
     p.m_gridView = view;
     let svc: ref<SSFService> = SSFService.Get();
-    if IsDefined(svc) && svc.GetSettings().rememberFilters {
+    if IsDefined(svc) && svc.GetSettings().rememberFilters && p.filtersOn {
       p.query.facets = svc.RememberedMask(SSFPaneId.ItemChooser) & (SSFFacet.AllMask() - SSFFacet.Equipped());
     }
     view.ssf_pane = p;
@@ -183,7 +190,7 @@ public class SSFPane {
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) {
       let s: ref<SSFSettings> = svc.GetSettings();
-      if s.rememberFilters {
+      if s.rememberFilters && p.filtersOn {
         p.query.facets = svc.RememberedMask(SSFPaneId.Messages);
       }
       if s.rememberSort {
@@ -210,10 +217,19 @@ public class SSFPane {
     p.query = new SSFQuery();
     p.m_view = view;
     p.m_source = source;
+    p.searchOn = true;
+    p.filtersOn = true;
     let svc: ref<SSFService> = SSFService.Get();
     if IsDefined(svc) {
       p.searchDescriptions = svc.GetSettings().searchDescriptions;
       p.searchQuestDescriptions = svc.GetSettings().searchQuestDescriptions;
+      let s: ref<SSFSettings> = svc.GetSettings();
+      p.searchOn = s.SearchOn(p.kind);
+      p.filtersOn = s.FiltersOn(p.kind);
+      if !p.searchOn || !p.filtersOn {
+        SSFDebug(SSFPanes.Label(id) + ": search box " + (p.searchOn ? "on" : "off") + ", Filters button "
+          + (p.filtersOn ? "on" : "off"));
+      }
     }
     return p;
   }
@@ -247,6 +263,22 @@ public class SSFPane {
   public func HasFilters() -> Bool {
     return this.IsItemList() || this.IsCyberware() || this.IsMessages()
       || Equals(this.id, SSFPaneId.ItemChooser);
+  }
+
+  // What the toolbar builds (0.4.25, issue #108): the screen has the element
+  // and its switch is on.
+  public func ShowsSearch() -> Bool {
+    return this.searchOn;
+  }
+
+  public func ShowsFilters() -> Bool {
+    return this.filtersOn && this.HasFilters();
+  }
+
+  // Lists whose toolbar holds only the search box and the count (journal,
+  // database, shards): without the box there is no toolbar.
+  public func SearchOnly() -> Bool {
+    return SSFPanes.SearchOnly(this.id);
   }
 
   // No vanilla sort button (cyberware chooser, messages): the toolbar draws one.
@@ -420,8 +452,10 @@ public class SSFPane {
     return this.m_inHook || this.m_applying;
   }
 
+  // A switched-off search box never filters (issue #108).
   public func SetSearch(text: String) {
-    if this.query.SetText(text) {
+    let wanted: String = this.searchOn ? text : "";
+    if this.query.SetText(wanted) {
       this.m_levelsValid = false;
       this.ApplyFilter();
       this.ResetNestedList();
@@ -452,8 +486,10 @@ public class SSFPane {
     }
   }
 
+  // A switched-off Filters button never filters and never overwrites the
+  // remembered filters (issue #108): the mask stays 0.
   public func SetFacets(mask: Int32) {
-    let clean: Int32 = mask & SSFFacet.AllMask();
+    let clean: Int32 = this.filtersOn ? (mask & SSFFacet.AllMask()) : 0;
     if clean == this.query.facets {
       return;
     }

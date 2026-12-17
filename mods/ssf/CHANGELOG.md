@@ -2,6 +2,39 @@
 
 # Changelog
 
+## 0.4.25 (unreleased)
+
+### Summary
+
+- New under Advanced: "Search box: Backpack", "Filters button: Backpack" and the same for the other screens turn
+  SSF's search box or Filters button off on a single screen, for when another mod's button sits underneath.
+  Everything stays on by default.
+- A switched-off search box or Filters button never filters: remembered filters of that screen are ignored until the
+  button is back, so no hidden filter can hide items.
+- On a screen without the search box, Ctrl+F is the game's key again.
+
+### Details
+
+Issue #108. 17 new Bool fields in the Advanced category, all with `ModSettings.dependency "showAdvanced"`, default
+on: `backpackSearch`, `vendorSearch`, `stashSearch`, `craftingSearch`, `questsSearch`, `codexSearch`, `shardsSearch`,
+`cyberwareSearch`, `itemChooserSearch`, `wardrobeSearch`, `messagesSearch`, and `backpackFilters`, `vendorFilters`,
+`stashFilters`, `cyberwareFilters`, `itemChooserFilters`, `messagesFilters` (screens with SSF's Filters panel only;
+vendors and stash: one switch for both panes). `SSFSettings.SearchOn` / `FiltersOn` map a view kind to its switch.
+
+- `SSFPane.searchOn` / `filtersOn` are read once in `Make`. `SetSearch` takes "" and `SetFacets` keeps 0 for a
+  switched-off element; the four restores of the remembered mask need `filtersOn`. The stored mask is never
+  overwritten while the button is off (`RememberMask` runs only from `SetFacets` on a change).
+- `SSFToolbar`: the box and the Filters button are built only when shown (`ShowsSearch` / `ShowsFilters`). New
+  `SpaceFields()` (gap before every field but the first) replaces the fixed left margins; the adopted game sort button
+  goes to `SortSlot()` (after the box, else first); the backpack's edge refit measures from `FirstField()`. A toolbar
+  with only the count (journal, database, shards with the box off, `SSFPanes.SearchOnly`) is not attached
+  (`HasFields`), so those lists keep their vanilla place.
+- Focus key: `OnFocusKeyPressed` / `OnFocusKeyReleased` / `FocusFromKey` return without a box; the service's focus-key
+  guards (`SwallowFocusKey`, `SwallowItemAction`) need a shown toolbar with a box (`HasSearchBox`), so the key is not
+  blocked or latched where there is none. `OnEscapeDone` checks the box before reading its text.
+- New tests `ToolbarPartsTests` (reference model `toolbar_fields`, `field_margins`, `pane_query`,
+  `remembered_after`). `Version()` says 0.4.25. Compile-checked (redscript 0.5.32 and 1.0.5), not seen in game.
+
 ## 0.4.24 (unreleased)
 
 ### Summary
@@ -43,7 +76,7 @@ installed set, 1.0.5) and unit-tested; not yet seen in the game.
   stays in memory until the next menu closes (debug line "remembered state not written (V kept moving)").
 - New tests (`StandStillWriteTests`). `Version()` says 0.4.23.
 
-## 0.4.22 (unreleased)
+## 0.4.22 (unreleased)
 
 ### Summary
 
@@ -60,7 +93,7 @@ Issue #93. Compile-checked and unit-tested; **not yet seen in the game**.
   Every view with a Filters button (backpack, vendor, stash, item chooser, cyberware chooser, messages).
 - Setting (General): "Highlight active filters" (on).
 
-## 0.4.21 (unreleased)
+## 0.4.21 (unreleased)
 
 ### Summary
 
@@ -81,7 +114,7 @@ other frameworks and mods) and unit-tested (261 tests); **not yet seen in the ga
 - Settings (Hotkeys): "Vendor: sell whole stack" (on), "Sell whole stack key" (F), "Sell key needs Shift" (on).
 - While an SSF search box types, the key does nothing.
 
-## 0.4.20 (unreleased)
+## 0.4.20 (unreleased)
 
 ### Summary
 
@@ -107,7 +140,7 @@ game**.
   first visit at Victor's"). Buyback entries are never merged.
 - The debug line counts the hidden doubles.
 
-## 0.4.19 (unreleased)
+## 0.4.19 (unreleased)
 
 ### Summary
 

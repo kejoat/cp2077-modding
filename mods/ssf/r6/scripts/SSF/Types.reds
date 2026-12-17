@@ -91,6 +91,12 @@ public abstract class SSFPanes {
     return Equals(pane, SSFPaneId.Cyberware) || Equals(pane, SSFPaneId.Messages);
   }
 
+  // Journal quests, database, shards: the toolbar is the search box and the
+  // count only (no sort button, no Filters button; 0.4.25, issue #108).
+  public static func SearchOnly(pane: SSFPaneId) -> Bool {
+    return Equals(pane, SSFPaneId.Quests) || Equals(pane, SSFPaneId.Codex) || Equals(pane, SSFPaneId.Shards);
+  }
+
   // Codex and shards: lists of headers with collapsible entries.
   public static func IsNested(pane: SSFPaneId) -> Bool {
     return Equals(pane, SSFPaneId.Codex) || Equals(pane, SSFPaneId.Shards);

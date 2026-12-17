@@ -1839,3 +1839,51 @@ CODEX_TIP_PIXELS = {
 def same_size(a: dict, b: dict, tolerance_px: float = 2.0) -> bool:
     """The tooltip parts are equal within a few pixels (anti-aliasing, crop edges)."""
     return all(abs(a[k] - b[k]) <= tolerance_px for k in ("box_h", "cap_h", "x_height", "connector_w"))
+
+
+# ---------------------------------------------------------------- 0.4.25: search box / Filters button per screen (#108)
+
+# Panes whose toolbar is the search box and the count only (SSFPanes.SearchOnly).
+SEARCH_ONLY_PANES = ("quests", "codex", "shards")
+# Panes with SSF's Filters panel (SSFPane.HasFilters): the item lists, cyberware, item chooser, messages.
+FILTER_PANES = ("backpack", "vendor_player", "vendor_stock", "stash_player", "stash_storage", "cyberware",
+                "item_chooser", "messages")
+# Screens (SSFViewKind) with a "Filters button" switch; every screen has a "Search box" switch.
+FILTER_VIEWS = ("Backpack", "Vendor", "Stash", "Cyberware", "ItemChooser", "Messages")
+
+
+def toolbar_fields(pane: int, search_on: bool, filters_on: bool) -> list[str]:
+    """SSFToolbar's fields left to right (OnCreate, then AdoptSort for the game's sort button); [] = no toolbar
+    (Attach refuses: HasFields is false)."""
+    name = PANES[pane]
+    show_filters = filters_on and name in FILTER_PANES
+    has_sort = name not in SEARCH_ONLY_PANES  # own sort (cyberware, messages) or the game's, moved in
+    if not (search_on or show_filters or has_sort):
+        return []
+    fields = ["search"] if search_on else []
+    if has_sort:
+        fields.append("sort")
+    if show_filters:
+        fields.append("filters")
+    fields.append("count")
+    return fields
+
+
+def field_margins(fields: list[str], gap: float) -> list[float]:
+    """SSFToolbar.SpaceFields: the gap goes before every field but the first (the search box never has one)."""
+    return [0.0 if i == 0 else gap for i in range(len(fields))]
+
+
+def pane_query(search_on: bool, filters_on: bool, typed: str, remembered: int, remember_filters: bool) -> tuple[str, int]:
+    """What the pane's query holds: SetSearch and SetFacets take nothing for a switched-off element, and the
+    remembered mask is restored only with the Filters button on (it stays stored for later)."""
+    text = typed if search_on else ""
+    facets = remembered if (remember_filters and filters_on) else 0
+    return text, facets
+
+
+def remembered_after(filters_on: bool, stored: int, new_mask: int) -> int:
+    """SSFPane.SetFacets: a switched-off Filters button never overwrites the stored mask."""
+    clean = (new_mask & ALL_MASK) if filters_on else 0
+    current = stored if filters_on else 0
+    return clean if clean != current else stored

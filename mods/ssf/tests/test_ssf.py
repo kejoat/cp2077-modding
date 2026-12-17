@@ -644,8 +644,10 @@ class ToolbarWidthTests(unittest.TestCase):
         order = ["input.Reparent(panel);", "this.MakeFilterButton(panel)", "count.Reparent(panel, -1);"]
         positions = [create.index(x) for x in order]
         self.assertEqual(positions, sorted(positions))
-        # the sort button goes right after the search box, and back where it came from
-        self.assertIn("button.Reparent(panel, 1);", tb)
+        # the sort button goes right after the search box (first without one, 0.4.25), and back where it came from
+        self.assertIn("button.Reparent(panel, this.SortSlot());", tb)
+        slot = func_body(tb, "private func SortSlot()")
+        self.assertIn("if IsDefined(this.m_input) {\n      slot += 1;", slot)
         restore = func_body(tb, "public func RestoreSort()")
         self.assertIn("parent.ReorderChild(button, this.m_sortIndex);", restore)
         detach = func_body(tb, "public func Detach(removeWidget: Bool)")
@@ -2983,7 +2985,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.24"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.25"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3184,3 +3186,143 @@ class RipperdocOwnedTests(unittest.TestCase):
     def test_duplicate_records_shown_once(self):
         r = read_script("Ripperdoc.reds")
         self.assertIn("!w.IsBuybackStack && ArrayContains(seen, key.record)", r)
+
+
+class ToolbarPartsTests(unittest.TestCase):
+    """0.4.25 (issue #108): search box and Filters button can be switched off per screen; off means not built
+    and not filtering (no hidden search text or remembered filter)."""
+
+    SEARCH = {"Backpack": "backpackSearch", "Vendor": "vendorSearch", "Stash": "stashSearch",
+              "Crafting": "craftingSearch", "Quests": "questsSearch", "Codex": "codexSearch",
+              "Shards": "shardsSearch", "Cyberware": "cyberwareSearch", "ItemChooser": "itemChooserSearch",
+              "Wardrobe": "wardrobeSearch", "Messages": "messagesSearch"}
+    FILTERS = {"Backpack": "backpackFilters", "Vendor": "vendorFilters", "Stash": "stashFilters",
+               "Cyberware": "cyberwareFilters", "ItemChooser": "itemChooserFilters", "Messages": "messagesFilters"}
+
+    def test_defaults_keep_the_old_toolbar(self):
+        for i, name in enumerate(R.PANES):
+            fields = R.toolbar_fields(i, True, True)
+            self.assertEqual(fields[0], "search", name)
+            self.assertEqual(fields[-1], "count", name)
+            self.assertEqual("filters" in fields, name in R.FILTER_PANES, name)
+            self.assertEqual("sort" in fields, name not in R.SEARCH_ONLY_PANES, name)
+
+    def test_switched_off_parts_are_left_out_and_the_rest_closes_up(self):
+        for i, name in enumerate(R.PANES):
+            for search_on, filters_on in itertools.product((True, False), repeat=2):
+                fields = R.toolbar_fields(i, search_on, filters_on)
+                self.assertEqual("search" in fields, search_on and bool(fields), name)
+                if not filters_on:
+                    self.assertNotIn("filters", fields, name)
+                margins = R.field_margins(fields, R.GAP)
+                if fields:
+                    self.assertEqual(margins[0], 0.0, (name, search_on, filters_on))
+                    self.assertTrue(all(m == R.GAP for m in margins[1:]))
+        # search-only lists lose the whole toolbar with the box; the others keep at least the sort button
+        for name in R.SEARCH_ONLY_PANES:
+            self.assertEqual(R.toolbar_fields(R.PANES.index(name), False, True), [])
+        self.assertEqual(R.toolbar_fields(R.PANES.index("backpack"), False, False), ["sort", "count"])
+        self.assertEqual(R.toolbar_fields(R.PANES.index("crafting"), False, True), ["sort", "count"])
+        self.assertEqual(R.toolbar_fields(R.PANES.index("messages"), False, True), ["sort", "filters", "count"])
+        self.assertEqual(R.toolbar_fields(R.PANES.index("vendor_stock"), True, False), ["search", "sort", "count"])
+
+    def test_nothing_filters_that_cannot_be_seen(self):
+        for search_on, filters_on, remember in itertools.product((True, False), repeat=3):
+            text, facets = R.pane_query(search_on, filters_on, "pistol", 0b1011, remember)
+            if not search_on:
+                self.assertEqual(text, "")
+            if not filters_on:
+                self.assertEqual(facets, 0)
+        # the stored filters survive while the button is off and apply again when it is on
+        stored = 0b1011
+        self.assertEqual(R.remembered_after(False, stored, 0), stored)
+        self.assertEqual(R.remembered_after(False, stored, 0b1), stored)
+        self.assertEqual(R.pane_query(True, True, "", stored, True)[1], stored)
+        self.assertEqual(R.remembered_after(True, stored, 0), 0)
+
+    def test_settings(self):
+        s = read_script("Settings.reds")
+        adv = s[s.index("public let showAdvanced: Bool = false;"):s.index("public func ViewEnabled(")]
+        for view, field in self.SEARCH.items():
+            self.assertIn(f"public let {field}: Bool = true;", adv)
+            block = adv[:adv.index(f"public let {field}:")]
+            block = block[block.rindex("@runtimeProperty(\"ModSettings.mod\""):]
+            self.assertIn('"ModSettings.displayName", "Search box: ', block)
+            self.assertIn('@runtimeProperty("ModSettings.dependency", "showAdvanced")', block)
+            self.assertNotIn("while", block)  # loop audit scans descriptions too
+        for view, field in self.FILTERS.items():
+            self.assertIn(f"public let {field}: Bool = true;", adv)
+            block = adv[:adv.index(f"public let {field}:")]
+            block = block[block.rindex("@runtimeProperty(\"ModSettings.mod\""):]
+            self.assertIn('"ModSettings.displayName", "Filters button: ', block)
+            self.assertIn('@runtimeProperty("ModSettings.dependency", "showAdvanced")', block)
+        self.assertEqual(set(self.FILTERS), set(R.FILTER_VIEWS))
+        self.assertEqual(set(self.SEARCH), set(R.VIEWS))
+        search = func_body(s, "public func SearchOn(")
+        filters = func_body(s, "public func FiltersOn(")
+        for view, field in self.SEARCH.items():
+            if view != "Backpack":
+                self.assertIn(f"case SSFViewKind.{view}:\n        return this.{field};", search)
+        self.assertIn("default:\n        return this.backpackSearch;", search)
+        for view, field in self.FILTERS.items():
+            self.assertIn(f"case SSFViewKind.{view}:\n        return this.{field};", filters)
+        # the filter-pane list of the reference matches the script's HasFilters views
+        self.assertEqual({R.PANE_VIEW[R.PANES.index(p)] for p in R.FILTER_PANES}, set(R.FILTER_VIEWS))
+
+    def test_pane_never_takes_a_hidden_search_or_filter(self):
+        p = read_script("Pane.reds")
+        self.assertIn("p.searchOn = s.SearchOn(p.kind);", p)
+        self.assertIn("p.filtersOn = s.FiltersOn(p.kind);", p)
+        # every restore of the remembered filters needs the button
+        restores = re.findall(r"if ([^\n]*)\{\n\s*p\.query\.facets = svc\.RememberedMask", p)
+        self.assertEqual(len(restores), 4)
+        for cond in restores:
+            self.assertIn("rememberFilters && p.filtersOn", cond)
+        self.assertEqual(p.count("query.facets = "), 5)  # 4 restores + SetFacets
+        self.assertIn('let wanted: String = this.searchOn ? text : "";', func_body(p, "public func SetSearch("))
+        self.assertIn("this.query.SetText(wanted)", p)
+        self.assertNotIn("this.query.SetText(text)", p)
+        self.assertIn("let clean: Int32 = this.filtersOn ? (mask & SSFFacet.AllMask()) : 0;", func_body(p, "public func SetFacets("))
+        self.assertIn("return this.filtersOn && this.HasFilters();", p)
+        types = read_script("Types.reds")
+        only = func_body(types, "public static func SearchOnly(")
+        for name in ("Quests", "Codex", "Shards"):
+            self.assertIn(f"SSFPaneId.{name}", only)
+
+    def test_toolbar_builds_only_what_is_on(self):
+        tb = read_script("Toolbar.reds")
+        create = tb[tb.index("protected cb func OnCreate()"):tb.index("private func MakeTimerWidget(")]
+        self.assertLess(create.index("if this.m_showSearch {"), create.index("SSFSearchInput.Make(this)"))
+        self.assertLess(create.index("if this.m_showFilters {"), create.index("this.MakeFilterButton(panel)"))
+        self.assertIn("this.SpaceFields();\n    this.SetRootWidget(panel);", create)
+        self.assertIn("self.m_showSearch = pane.ShowsSearch();", tb)
+        self.assertIn("self.m_showFilters = pane.ShowsFilters();", tb)
+        attach = func_body(tb, "public func Attach(")
+        self.assertLess(attach.index("if !this.HasFields() {"), attach.index("this.Reparent(parent, this.m_owner);"))
+        self.assertIn("this.SpaceFields();", func_body(tb, "public func AdoptSort("))
+        self.assertIn("this.SpaceFields();", func_body(tb, "private func SetFieldGap("))
+        space = func_body(tb, "private func SpaceFields()")
+        self.assertIn("let first: Bool = !IsDefined(this.m_input);", space)
+        self.assertEqual(space.count("first ? 0.0 : this.m_gap"), 4)
+        # the backpack's edge gap is measured from the first field, not only the box
+        edge = func_body(tb, "private func RefitEdge()")
+        self.assertIn("let field: wref<inkWidget> = this.FirstField();", edge)
+        self.assertIn("WidgetUtils.LocalToGlobal(field)", edge)
+        self.assertNotIn("this.m_input", edge)
+
+    def test_keys_leave_a_missing_box_alone(self):
+        tb = read_script("Toolbar.reds")
+        for sig in ("private func OnFocusKeyPressed(", "private func OnFocusKeyReleased("):
+            body = func_body(tb, sig)
+            self.assertIn("if !IsDefined(this.m_input) {\n      return;\n    }", body.split("let svc")[0], sig)
+        self.assertIn("if !this.m_attached || !IsDefined(this.m_input) || this.IsTyping() {",
+                      func_body(tb, "public func FocusFromKey("))
+        self.assertIn("if IsDefined(this.m_input) && StrLen(this.m_input.GetText()) > 0 {",
+                      tb[tb.index("protected cb func OnEscapeDone("):tb.index("protected cb func OnSearchInput(")])
+        self.assertIn("evt.IsAction(n\"SSFFilterMenu\") && this.m_showFilters", tb)
+        svc = read_script("Service.reds")
+        self.assertIn('if evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown()) && this.HasSearchBox() {',
+                      func_body(svc, "public func SwallowFocusKey("))
+        self.assertIn("if focusKey && this.FocusArmed(false) && this.HasSearchBox() {",
+                      svc[svc.index("public func SwallowItemAction("):svc.index("public func SwallowActivation(")])
+        self.assertIn("if t.HasSearch() && t.IsShown() {", func_body(svc, "public func HasSearchBox()"))

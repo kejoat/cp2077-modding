@@ -261,6 +261,181 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let offsetY: Int32 = 0;
 
+  // 0.4.25 (issue #108): the search box and the Filters button per screen,
+  // for a mod whose UI sits under one of them. Off: the element is not built
+  // and does not filter (search text and remembered filters of that screen
+  // are ignored; the remembered filters stay stored for when it is on again).
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Backpack")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the backpack (for a mod whose button sits there). Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let backpackSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Vendors")
+  @runtimeProperty("ModSettings.description", "Off: no search box in either pane of the vendor screen. Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let vendorSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Stash")
+  @runtimeProperty("ModSettings.description", "Off: no search box in either pane of the stash. Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let stashSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Crafting")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the crafting and upgrade tabs. The sort list stays.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let craftingSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Journal")
+  @runtimeProperty("ModSettings.description", "Off: no search box (and no count) above the quest list.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let questsSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Database")
+  @runtimeProperty("ModSettings.description", "Off: no search box (and no count) next to the database's category buttons. The buttons keep SSF's look and tooltips.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let codexSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Shards")
+  @runtimeProperty("ModSettings.description", "Off: no search box (and no count) above the shard list; the list keeps its vanilla place.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let shardsSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Cyberware")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the cyberware list of a body slot. Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let cyberwareSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Item chooser")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the list of an equipment slot. Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let itemChooserSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Wardrobe")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the outfit editor. The sort list stays.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let wardrobeSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Search box: Messages")
+  @runtimeProperty("ModSettings.description", "Off: no search box in the phone's message list. Sort and filters stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let messagesSearch: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Backpack")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in the backpack, and its remembered filters do not apply (they come back when it is on again). The game's category buttons stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let backpackFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Vendors")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in either pane of the vendor screen, and their remembered filters do not apply.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let vendorFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Stash")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in either pane of the stash, and their remembered filters do not apply.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let stashFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Cyberware")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in the cyberware list of a body slot, and its remembered filters do not apply.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let cyberwareFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Item chooser")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in the list of an equipment slot, and its remembered filters do not apply. The game's category buttons stay.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let itemChooserFilters: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Filters button: Messages")
+  @runtimeProperty("ModSettings.description", "Off: no Filters button in the phone's message list, and its remembered filters do not apply.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let messagesFilters: Bool = true;
+
+  // The search box of a screen is switched on (issue #108).
+  public func SearchOn(kind: SSFViewKind) -> Bool {
+    switch kind {
+      case SSFViewKind.Vendor:
+        return this.vendorSearch;
+      case SSFViewKind.Stash:
+        return this.stashSearch;
+      case SSFViewKind.Crafting:
+        return this.craftingSearch;
+      case SSFViewKind.Quests:
+        return this.questsSearch;
+      case SSFViewKind.Codex:
+        return this.codexSearch;
+      case SSFViewKind.Shards:
+        return this.shardsSearch;
+      case SSFViewKind.Cyberware:
+        return this.cyberwareSearch;
+      case SSFViewKind.ItemChooser:
+        return this.itemChooserSearch;
+      case SSFViewKind.Wardrobe:
+        return this.wardrobeSearch;
+      case SSFViewKind.Messages:
+        return this.messagesSearch;
+      default:
+        return this.backpackSearch;
+    }
+    return this.backpackSearch;
+  }
+
+  // The Filters button of a screen is switched on (issue #108). Screens
+  // without SSF's Filters panel (crafting, journal, database, shards,
+  // wardrobe) have no switch.
+  public func FiltersOn(kind: SSFViewKind) -> Bool {
+    switch kind {
+      case SSFViewKind.Vendor:
+        return this.vendorFilters;
+      case SSFViewKind.Stash:
+        return this.stashFilters;
+      case SSFViewKind.Cyberware:
+        return this.cyberwareFilters;
+      case SSFViewKind.ItemChooser:
+        return this.itemChooserFilters;
+      case SSFViewKind.Messages:
+        return this.messagesFilters;
+      case SSFViewKind.Backpack:
+        return this.backpackFilters;
+      default:
+        return true;
+    }
+    return true;
+  }
+
   public func ViewEnabled(kind: SSFViewKind) -> Bool {
     switch kind {
       case SSFViewKind.Vendor:

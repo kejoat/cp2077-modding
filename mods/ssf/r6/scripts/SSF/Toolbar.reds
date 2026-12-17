@@ -18,6 +18,12 @@
 // instance. Input focus: click the box or press the focus key (Ctrl+F,
 // Input Loader). Enter or a click elsewhere leaves the box and keeps the
 // text; Esc clears it and leaves the box, and the menu stays open.
+//
+// 0.4.25 (issue #108): the search box and the Filters button can be switched
+// off per screen (Mod Settings, Advanced). The toolbar then leaves them out,
+// the remaining fields close up (SpaceFields: no gap before the first one),
+// the focus key is not SSF's on that screen, and a toolbar with nothing left
+// but the count (journal, database, shards without the box) is not attached.
 
 module SortSearchFilter
 
@@ -384,7 +390,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_pane: ref<SSFPane>;
   private let m_owner: wref<inkGameController>;
   private let m_preferred: Bool;
+  private let m_showSearch: Bool;
   private let m_showFilters: Bool;
+  // the count sits left of the box (Overlay with countLeft)
+  private let m_countLeft: Bool;
   private let m_attached: Bool;
   private let m_panel: wref<inkHorizontalPanel>;
   private let m_input: ref<SSFSearchInput>;
@@ -467,7 +476,8 @@ public class SSFToolbar extends inkCustomController {
     self.m_pane = pane;
     self.m_owner = owner;
     self.m_preferred = preferred;
-    self.m_showFilters = pane.HasFilters();
+    self.m_showSearch = pane.ShowsSearch();
+    self.m_showFilters = pane.ShowsFilters();
     self.CreateInstance();
     pane.SetToolbar(self);
     return self;
@@ -596,23 +606,23 @@ public class SSFToolbar extends inkCustomController {
     panel.SetVAlign(inkEVerticalAlign.Center);
     this.m_panel = panel;
 
-    let input: ref<SSFSearchInput> = SSFSearchInput.Make(this);
-    input.SetName(n"ssf_search");
-    input.SetDefaultText("Search");
-    input.SetMaxLength(64);
-    input.SetWidth(Cast<Float>(s.boxWidth));
-    input.Reparent(panel);
-    input.RegisterToCallback(n"OnInput", this, n"OnSearchInput");
-    this.m_input = input;
+    if this.m_showSearch {
+      let input: ref<SSFSearchInput> = SSFSearchInput.Make(this);
+      input.SetName(n"ssf_search");
+      input.SetDefaultText("Search");
+      input.SetMaxLength(64);
+      input.SetWidth(Cast<Float>(s.boxWidth));
+      input.Reparent(panel);
+      input.RegisterToCallback(n"OnInput", this, n"OnSearchInput");
+      this.m_input = input;
+    }
 
     if this.m_pane.OwnSort() {
       this.m_ownSort = this.MakeSortButton(panel);
-      this.m_ownSort.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     }
 
     if this.m_showFilters {
       this.m_filterButton = this.MakeFilterButton(panel);
-      this.m_filterButton.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     }
 
     let count: ref<inkText> = new inkText();
@@ -626,7 +636,6 @@ public class SSFToolbar extends inkCustomController {
     count.SetSize(Vector2(SSFToolbar.CountWidth(), 48.0));
     count.SetHAlign(inkEHorizontalAlign.Left);
     count.SetVAlign(inkEVerticalAlign.Center);
-    count.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
     count.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
     count.BindProperty(n"tintColor", n"MainColors.Red");
     count.SetVisible(s.showCount);
@@ -639,6 +648,7 @@ public class SSFToolbar extends inkCustomController {
     this.m_focusTimer = this.MakeTimerWidget(panel, n"ssf_t4");
     this.m_refilterTimer = this.MakeTimerWidget(panel, n"ssf_t5");
 
+    this.SpaceFields();
     this.SetRootWidget(panel);
     this.UpdateFilterLabel();
     this.UpdateSortLabel();
@@ -767,13 +777,79 @@ public class SSFToolbar extends inkCustomController {
     this.m_sortHAlign = button.GetHAlign();
     this.m_sortVAlign = button.GetVAlign();
     this.m_sortVisible = button.IsVisible();
-    button.Reparent(panel, 1);
-    button.SetMargin(inkMargin(this.m_gap, 0.0, 0.0, 0.0));
+    // right after the search box, or first without one (issue #108)
+    button.Reparent(panel, this.SortSlot());
     button.SetHAlign(inkEHorizontalAlign.Left);
     button.SetVAlign(inkEVerticalAlign.Center);
     button.SetVisible(true);
     this.m_sort = button;
+    this.SpaceFields();
     this.FitWidth(this.m_maxWidth);
+  }
+
+  // The panel index of the adopted sort button: after the search box (and
+  // after the count when it sits left of the box), else first.
+  private func SortSlot() -> Int32 {
+    let slot: Int32 = 0;
+    if IsDefined(this.m_input) {
+      slot += 1;
+    }
+    if this.m_countLeft {
+      slot += 1;
+    }
+    return slot;
+  }
+
+  // The gap goes before every field but the first, so a toolbar without the
+  // search box (issue #108) starts at its first button. Order in the panel:
+  // [count, when left of the box] search box, sort (the game's or SSF's own),
+  // Filters, count.
+  private func SpaceFields() {
+    let first: Bool = !IsDefined(this.m_input);
+    if IsDefined(this.m_sort) {
+      this.m_sort.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+      first = false;
+    }
+    if IsDefined(this.m_ownSort) {
+      this.m_ownSort.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+      first = false;
+    }
+    if IsDefined(this.m_filterButton) {
+      this.m_filterButton.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+      first = false;
+    }
+    if IsDefined(this.m_count) && !this.m_countLeft {
+      this.m_count.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+    }
+  }
+
+  // The left-most field (search box, else the sort button, else Filters,
+  // else the count): where the backpack's edge gap is measured.
+  private func FirstField() -> wref<inkWidget> {
+    if IsDefined(this.m_input) {
+      return this.m_input.GetRootWidget();
+    }
+    if IsDefined(this.m_sort) {
+      return this.m_sort;
+    }
+    if IsDefined(this.m_ownSort) {
+      return this.m_ownSort;
+    }
+    if IsDefined(this.m_filterButton) {
+      return this.m_filterButton;
+    }
+    return this.m_count;
+  }
+
+  // The toolbar has something besides the count: the search box, a sort
+  // button (SSF's own, or the game's that the adapter moves in after Attach;
+  // every list but journal, database and shards) or the Filters button.
+  public func HasFields() -> Bool {
+    return this.m_showSearch || this.m_showFilters || this.m_pane.OwnSort() || !this.m_pane.SearchOnly();
+  }
+
+  public func HasSearch() -> Bool {
+    return IsDefined(this.m_input);
   }
 
   public func RestoreSort() {
@@ -828,6 +904,11 @@ public class SSFToolbar extends inkCustomController {
       SSFLog("no place for the toolbar of the " + SSFPanes.Label(this.m_pane.id) + " list");
       return false;
     }
+    if !this.HasFields() {
+      // issue #108: the search box is off on a list that has nothing else
+      SSFDebug("search box off: no toolbar on the " + SSFPanes.Label(this.m_pane.id) + " list");
+      return false;
+    }
     let parent: wref<inkCompoundWidget> = place.parent;
     let s: ref<SSFSettings> = SSFService.Get().GetSettings();
     this.Reparent(parent, this.m_owner);
@@ -856,6 +937,8 @@ public class SSFToolbar extends inkCustomController {
         if place.countLeft && IsDefined(this.m_count) {
           this.m_count.Reparent(panel, 0);
           this.m_count.SetMargin(inkMargin(0.0, 0.0, SSFToolbar.Gap(), 0.0));
+          this.m_countLeft = true;
+          this.SpaceFields();
         }
         this.m_overlayRow = place.rowHeight;
         this.m_overlayRight = place.rightMargin;
@@ -1113,6 +1196,9 @@ public class SSFToolbar extends inkCustomController {
   // 0.4.9 (issue #42): a release that counts with no window open (its press
   // was not seen) sets the latch and opens the window too.
   private func OnFocusKeyReleased(source: String, eventCtrl: Bool) {
+    if !IsDefined(this.m_input) {
+      return;
+    }
     let svc: ref<SSFService> = SSFService.Get();
     if !this.m_focusPending && svc.GetTarget(this.m_owner) != this {
       return;
@@ -1139,7 +1225,7 @@ public class SSFToolbar extends inkCustomController {
   // (0.4.9, issue #42): called shortly after from SSFFocusOpenCallback.
   // released: the key is already up, so the window closes shortly after.
   public func FocusFromKey(where: String, released: Bool) {
-    if !this.m_attached || this.IsTyping() {
+    if !this.m_attached || !IsDefined(this.m_input) || this.IsTyping() {
       return;
     }
     if this.m_focusPending {
@@ -1158,7 +1244,11 @@ public class SSFToolbar extends inkCustomController {
   // A press of the focus key (raw key event or the menu's press callback):
   // opens the focus key window when it counts. Only reads state and starts
   // the window (RequestSetFocus + an ink timer).
+  // No search box on this list (issue #108): the key is not SSF's here.
   private func OnFocusKeyPressed(source: String, eventCtrl: Bool) {
+    if !IsDefined(this.m_input) {
+      return;
+    }
     let svc: ref<SSFService> = SSFService.Get();
     if svc.GetTarget(this.m_owner) != this {
       return;
@@ -1228,7 +1318,7 @@ public class SSFToolbar extends inkCustomController {
     }
     this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
     this.m_applyingSearch = true;
-    if StrLen(this.m_input.GetText()) > 0 {
+    if IsDefined(this.m_input) && StrLen(this.m_input.GetText()) > 0 {
       this.m_input.SetText("");
     }
     this.m_pane.SetSearch("");
@@ -1405,18 +1495,7 @@ public class SSFToolbar extends inkCustomController {
   // The gap between Search, Sort, Filters and the count.
   private func SetFieldGap(gap: Float) {
     this.m_gap = gap;
-    if IsDefined(this.m_ownSort) {
-      this.m_ownSort.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
-    }
-    if IsDefined(this.m_filterButton) {
-      this.m_filterButton.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
-    }
-    if IsDefined(this.m_count) {
-      this.m_count.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
-    }
-    if IsDefined(this.m_sort) {
-      this.m_sort.SetMargin(inkMargin(gap, 0.0, 0.0, 0.0));
-    }
+    this.SpaceFields();
   }
 
   private func InverseUIScale() -> Float {
@@ -1438,7 +1517,9 @@ public class SSFToolbar extends inkCustomController {
   // so the next poll measures the result and changes nothing more.
   private func RefitEdge() {
     let grid: wref<inkCompoundWidget> = this.m_edgeGrid;
-    if !IsDefined(grid) || !IsDefined(this.m_input) || !IsDefined(this.m_panel) {
+    // the box, or the first field when the box is off (issue #108)
+    let field: wref<inkWidget> = this.FirstField();
+    if !IsDefined(grid) || !IsDefined(field) || !IsDefined(this.m_panel) {
       return;
     }
     let last: wref<inkWidget>;
@@ -1461,7 +1542,7 @@ public class SSFToolbar extends inkCustomController {
     let inv: Float = this.InverseUIScale();
     let lastPos: Vector2 = WidgetUtils.LocalToGlobal(last);
     let prevPos: Vector2 = WidgetUtils.LocalToGlobal(prev);
-    let boxPos: Vector2 = WidgetUtils.LocalToGlobal(this.m_input.GetRootWidget());
+    let boxPos: Vector2 = WidgetUtils.LocalToGlobal(field);
     let lastX: Float = lastPos.X;
     let prevX: Float = prevPos.X;
     let boxX: Float = boxPos.X;

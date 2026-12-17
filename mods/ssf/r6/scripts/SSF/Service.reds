@@ -211,7 +211,7 @@ public class SSFService extends ScriptableService {
   // last (this game run; the game's own saved filter stays Consumables)
   private let m_foodWanted: Bool;
 
-  public static func Version() -> String = "0.4.24";
+  public static func Version() -> String = "0.4.25";
 
   public func FoodWanted() -> Bool {
     return this.m_foodWanted;
@@ -638,6 +638,18 @@ public class SSFService extends ScriptableService {
     return IsDefined(evt) && evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown());
   }
 
+  // 0.4.25 (issue #108): a shown toolbar with a search box. Without one (the
+  // box is switched off on this screen) the focus key is the game's key again:
+  // no latch, no window, nothing blocked. Called only for focus key events.
+  public func HasSearchBox() -> Bool {
+    for t in this.m_toolbars {
+      if t.HasSearch() && t.IsShown() {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Debug trace of the focus key (0.4.8, issue #42): one line per event
   // (source, Ctrl flags, decision); key repeats of the same line are counted.
   public func TraceFocusKey(line: String) {
@@ -846,7 +858,7 @@ public class SSFService extends ScriptableService {
     if !IsDefined(evt) {
       return false;
     }
-    if evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown()) {
+    if evt.IsAction(n"SSFFocusSearch") && this.FocusArmed(evt.IsControlDown()) && this.HasSearchBox() {
       this.TraceFocusKey("hook " + where + (keyRelease ? " release" : " press") + ", ctrl event "
         + BoolToString(evt.IsControlDown()) + " / held " + BoolToString(this.m_ctrlDown) + ": blocked");
       this.NoteFocusKey("hook " + where, keyRelease);
@@ -890,7 +902,7 @@ public class SSFService extends ScriptableService {
     // 0.4.6 (issue #42): the focus key (Ctrl+F) never reaches an item, even
     // outside the focus key window
     let focusKey: Bool = IsDefined(action) && action.IsAction(n"SSFFocusSearch");
-    if focusKey && this.FocusArmed(false) {
+    if focusKey && this.FocusArmed(false) && this.HasSearchBox() {
       this.TraceFocusKey("item event " + where + ", held " + BoolToString(this.m_ctrlDown) + ": blocked");
       this.NoteFocusKey("item event " + where, false);
       return true;

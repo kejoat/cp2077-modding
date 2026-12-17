@@ -110,6 +110,12 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
   text is not kept.
 - **Per-screen switches** (backpack, vendors, stash, crafting, journal, database, shards, cyberware, item chooser,
   wardrobe, messages) to keep another mod on a screen.
+- **Search box and Filters button per screen** (0.4.25, Advanced): if another mod's button sits under SSF's search box
+  or Filters button on one screen, switch just that element off there. The rest of the toolbar closes up. A
+  switched-off element never filters: no search text applies there, and the remembered filters of that screen are
+  ignored (they stay stored and apply again when the button is back). On a screen without a search box Ctrl+F is
+  the game's key again. Journal, database and shards have nothing but the box and the count, so there the whole
+  toolbar goes.
 - **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens and
   says so on the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
@@ -183,12 +189,14 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Advanced | Debug log (advanced) | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
 | Advanced | Search box width (advanced) | 450 | 250 to 900 (4K layout pixels) |
 | Advanced | Toolbar offset X / Y (advanced) | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
+| Advanced | Search box: Backpack / Vendors / Stash / Crafting / Journal / Database / Shards / Cyberware / Item chooser / Wardrobe / Messages (advanced) | on | Off: no search box on that screen, and no search applies there; the other toolbar fields close up (journal, database, shards: no toolbar at all) (0.4.25) |
+| Advanced | Filters button: Backpack / Vendors / Stash / Cyberware / Item chooser / Messages (advanced) | on | Off: no Filters button on that screen, and its remembered filters do not apply (they stay stored for when the button is on again); the game's own category buttons stay (0.4.25) |
 
 ## Hotkeys
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Click on the search box, Ctrl+F | every SSF screen | Type in the search box (Ctrl+F needs Input Loader; at a vendor it goes to the pane you used last, else the stock; on the crafting screen to the open tab) |
+| Click on the search box, Ctrl+F | every SSF screen with a search box | Type in the search box (Ctrl+F needs Input Loader; at a vendor it goes to the pane you used last, else the stock; on the crafting screen to the open tab) |
 | Enter, click elsewhere | while typing | Leave the box, keep the text |
 | Esc, right mouse | while typing | Clear the box and leave it |
 | Middle mouse | on the box (not typing) | Clear the box |
@@ -325,8 +333,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.24 (unreleased).
+Version 0.4.25 (unreleased).
 
+- **Not seen in game** (0.4.25): the per-screen "Search box" and "Filters button" switches (issue #108).
 - **Not seen in game** (0.4.24): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.1.1): backpack, vendor, stash.
 - **Tested in game** (0.4.x up to 0.4.11): the screens.
