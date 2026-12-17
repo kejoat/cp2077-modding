@@ -63,9 +63,11 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
 - Mod naming: folder `kebab-case`; redscript module/namespace `PascalCase` with a unique prefix to avoid clashes.
 - **Settings UI (hard rule):** every mod is configurable in the game through **Mod Settings**, a native-looking page in
   the main and pause menus (`@runtimeProperty("ModSettings.*")`; hotkeys via Mod Settings keybinds + Input Loader).
-  **No CET ImGui overlay windows** (the floating overlay UI), not even for options or debug. CET is used only when a
-  feature is impossible otherwise; then its options go through Native Settings UI, never ImGui. A third-party mod
-  that only offers a CET overlay is a candidate for an own re-implementation.
+  **No CET ImGui overlay windows** (the floating overlay UI), not even for options or debug. **CET is never a
+  requirement:** every mod works fully without it. An optional CET Lua bridge is fine for talking to CET-based mods
+  (e.g. steering another mod that only has a Lua API): it ships with the mod, runs only when CET and the other mod are
+  present, and otherwise does nothing (no errors, no crash). Its options live on the mod's Mod Settings page. A
+  third-party mod that only offers a CET overlay is a candidate for an own re-implementation.
   **Page layout:** the options most players want (feature switches, main values, needed hotkeys) stay visible; the
   rest (fine-tuning numbers, timings, rarely needed fixes, debug log) sits behind a Bool `showAdvanced` "Show advanced
   settings" (default off), the first row of the last category "Advanced", via
