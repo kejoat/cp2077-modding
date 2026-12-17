@@ -2,6 +2,51 @@
 
 # Changelog
 
+## 0.3.22 (unreleased)
+
+### Summary
+
+- Fixed: letting go of the mouse after dragging a weight, the volume or the track bar no longer clicks the button
+  the pointer happens to be over (for example TUNE).
+- A button now reacts only when the mouse button is pressed and released on that same button.
+- Fixed: pressing the volume knob again (for example after dragging it to 0) no longer makes it jump; the knob stays
+  under the mouse pointer.
+- The menu's arrow buttons now have clean corners like the station arrows.
+
+### Details
+
+Issues #120, #121 and #114 (owner test of 0.3.21). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in
+Choombox, only the known Codeware and Mod Settings ones), unit-tested (181 tests); not seen in the game yet.
+
+- **#121 volume knob jump: cause.** The owner's log has every press on both sliders mapped to `screen x - 1807`:
+  `WidgetUtils.GlobalToLocal` answered in the sliders' parent space (the menu body), not on the slider itself, so the
+  volume slider's reading was its x in the body (962) too large and the track bar's 52 too large. The 0.3.3 "side
+  bar" correction (minus 640 on a 21:9 screen) brought the volume reading only roughly close: a press on the knob at
+  0 % read as about 85 % and jumped there, and the drag kept that offset. (#118 on the track bar had the same root.)
+- **#121 fix.** One mapping for both sliders and the scrollbar: `CBXRadioLogic.PickLocal(mapped, own offset, size)`
+  takes the widget's own offset in its parent off when that lands on the widget (else the plain reading, in case a
+  game version answers widget-local). The side-bar shift (`UseShiftedMapping`, `SideBar`, the resolution read) is
+  gone. Press on the knob: the knob stays and follows the mouse 1:1; beside it: it jumps there. The volume slider and
+  the track bar are the same `CBXSlider` code. The scrollbar's page click had the same error in y (fixed). The debug
+  line now reads `drag: volume press, screen x ..., mapped ..., slider x ..., local ..., knob at ..., offset ...`.
+- **#114 arrows.** From the owner's screenshots: the stepper arrow's sides run past its base line at both base
+  corners. That is the atlas part itself: `arrow_rect_fg` (44 x 38) has its sides end about 4 rows below the base
+  line. The steppers and the expand arrow are now one drawn outline (`CBXArrow`: base and two sides as 2 px
+  rectangles meeting exactly, 28 x 28, pointing right, turned 180 for left and 90 for an open station), with the hover
+  / press / disabled looks as before.
+
+- **Cause.** Every menu control reports its mouse release (`CBXButton.OnRelease` -> `CBXMenu.OnButton`) without
+  knowing where the press was. A drag captures the mouse through global input hooks, but the release still reaches
+  the control under the pointer; when the global hook ended the drag first, that control (e.g. TUNE of the row under
+  the pointer) acted on the release as if clicked.
+- **Fix.** The menu remembers the control the press was on (`m_pressSlot` / `m_pressAction`, set in
+  `OnButtonPress`, which every control calls). `OnButton` uses `CBXMenuLogic.ReleaseIsClick`: a running drag takes the
+  release and ends (never a click), and a release counts as a click only on the control pressed (same row slot and
+  action). Applies to the weight boxes, the volume slider and the track bar, and to every button. Confirm via
+  `select` after a drag was already blocked (0.3.20); the radio key's hold / release path is not part of the menu's
+  mouse handling and is unchanged.
+- Session start line says `loaded v0.3.22`; bridge script 0.3.22 (protocol unchanged).
+
 ## 0.3.21 (unreleased)
 
 ### Summary

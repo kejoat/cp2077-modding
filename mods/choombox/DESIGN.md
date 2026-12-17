@@ -340,6 +340,46 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.22, issue #120): a drag's release clicks nothing
+
+Owner test of 0.3.21: releasing a weight drag over TUNE tuned that station. Every control's `OnRelease` called
+`CBXMenu.OnButton(slot, action)` with no link to the press; the drag's global release hook (`OnDragRelease`) can run
+before the control's own release, so `m_drag` was already 0 and the control acted. Fix: `OnButtonPress` (called by
+every control's press) stores the pressed slot and action; `OnButton` pairs them (`CBXMenuLogic.ReleaseIsClick(press
+slot, press action, slot, action, dragging)`): a running drag ends and nothing else happens; otherwise only a release
+on the pressed control acts; the stored press is cleared on every release. Covers weight boxes, volume, track bar,
+scrollbar and all buttons. The `select` confirm after a drag stays blocked (`m_drag` / `m_lastClick`, 0.3.20).
+
+**Volume knob jump (#121).** Owner log (21:9): `drag: volume press, screen x 2783, local raw 976, shifted 336 (side
+bar 640), bar width 430, shifted mapping true, offset 0`, with the knob at 0 %. The raw reading of every slider press
+was `screen x - 1807` (the body's left edge), for the track bar at x 52 and the volume slider at x 962 alike:
+`WidgetUtils.GlobalToLocal` answered in the parent's space. 0.3.3's 640 px "side bar" shift was a lucky near match
+for the volume slider (962), wrong by 322 px; 336 lay on the bar but not on the knob, so the knob jumped to about 88 %
+and kept the offset. Fix: `CBXRadioLogic.PickLocal(mapped, offset, size)`: mapped minus the widget's own x in its
+parent when that is on the widget (the hit test says the press is), else the plain value; used by both sliders
+(`CBXSlider.marginX`) and the scrollbar (y, `ListTop`). The weight box needs no absolute mapping (zones, 0.3.21).
+
+**Arrow edges (#114, from the owner's screenshots).** The stepper's sides overshoot its base line at both base
+corners; `arrow_rect_fg` itself is drawn that way (its sides end about 4 of 38 rows below the base). Both the steppers
+and the expand arrow are now `CBXArrow`: three 2 px rectangles (base x 3, y 2-26; sides 25.06 long at +-28.61 deg to
+the tip at (25, 14)), pointing right; `root.SetRotation` 180 (left) / 90 (open station). Hover ActiveBlue + 115 %,
+press 85 %, disabled Grey 35 %.
+
+**Owner test** (0.3.22):
+
+1. Drag a weight and release over TUNE (same row and another row): nothing tunes, the weight stays.
+2. Drag the volume and the track bar, release over a row title, TUNE or a state button: nothing else happens.
+3. Plain clicks still work: TUNE, a track title (plays), a state button, PLAY / STOP, NEXT TRACK, mode arrows,
+   volume arrows, a click on the volume slider and on the track bar, the scrollbar.
+4. Press on TUNE, move off it and release elsewhere: no tune.
+5. Radio key: tap, double tap and hold (menu opens) behave as before.
+6. Volume: drag the knob to 0, release, press the knob again: it stays at 0 under the pointer and follows the mouse.
+   Same at 100 and in the middle; a click beside the knob jumps the knob there. Same on the track bar. Debug log:
+   `drag: volume press, ... local ..., knob at ..., offset ...`.
+7. Scrollbar: a click above the handle pages up, below it pages down.
+8. Arrows (mode, volume, station expand): clean triangle outlines, no lines sticking out at the base corners; hover /
+   press looks as before; an open station's arrow points down.
+
 ## Implementation notes (v0.3.21, issue #119): weight drag on wide screens, header, counts, tag
 
 Owner test of 0.3.20 (21:9, screenshots and `choombox.log`). Offline only; not seen in the game.

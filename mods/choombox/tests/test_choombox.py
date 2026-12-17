@@ -10,6 +10,7 @@ Run from the repository root:
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import re
@@ -543,7 +544,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
 
     def test_arrows_are_rotated_not_mirrored(self):
         menu = read_script("Menu.reds")
-        self.assertIn("img.SetRotation(left ? -90.0 : 90.0);", menu)
+        self.assertIn("arrow.root.SetRotation(left ? 180.0 : 0.0);", menu)
         self.assertNotIn("SetBrushMirrorType", menu)
 
     def test_codec_constants(self):
@@ -602,7 +603,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.21", service)
+        self.assertIn("loaded v0.3.22", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -841,22 +842,43 @@ if __name__ == "__main__":
 
 
 class SliderMapping(unittest.TestCase):
-    """0.3.3: the volume drag area was shifted on a 21:9 screen (owner report)."""
+    """Slider press mapping: 0.3.3 (21:9 report), 0.3.20 (#118), 0.3.22 (#121: parent-space mapping)."""
 
-    def test_side_bar(self):
-        self.assertEqual(R.side_bar(5120, 2160), 640.0)
-        self.assertEqual(R.side_bar(3840, 2160), 0.0)
-        self.assertEqual(R.side_bar(1920, 1200), 0.0)
-        self.assertEqual(R.side_bar(0, 0), 0.0)
+    VOL_X, VOL_W, VOL_KNOB = 962.0, 430.0, 110.0
+    TRACK_X, TRACK_W, TRACK_KNOB = 52.0, 1100.0, 140.0
 
-    def test_mapping_choice(self):
-        self.assertFalse(R.use_shifted(200.0, 900.0, 430.0, 0.0))     # 16:9: never shifted
-        self.assertFalse(R.use_shifted(200.0, -440.0, 430.0, 640.0))  # only raw lands on the bar
-        self.assertTrue(R.use_shifted(900.0, 260.0, 430.0, 640.0))    # only shifted lands on it
-        self.assertTrue(R.use_shifted(1500.0, 860.0, 430.0, 640.0))   # neither: shifted + offset
-        # 0.3.20 (#118, owner log, 21:9): both land on the 1100 px track bar; the game's mapping is right.
-        self.assertFalse(R.use_shifted(747.0, 107.0, 1100.0, 640.0))
-        self.assertFalse(R.use_shifted(971.0, 331.0, 1100.0, 640.0))
+    def test_pick_local(self):
+        # Owner log 2026-12-17 (21:9): mapped = screen x - 1807 for both sliders (parent space).
+        self.assertEqual(R.pick_local(976.0, self.VOL_X, self.VOL_W), 14.0)
+        self.assertEqual(R.pick_local(1343.0, self.VOL_X, self.VOL_W), 381.0)
+        self.assertEqual(R.pick_local(747.0, self.TRACK_X, self.TRACK_W), 695.0)
+        # A widget-local mapping (other game version / screen) still works.
+        self.assertEqual(R.pick_local(200.0, self.VOL_X, self.VOL_W), 200.0)
+        # Off the widget either way: the parent-space reading (the drag offset keeps the knob).
+        self.assertEqual(R.pick_local(2000.0, self.VOL_X, self.VOL_W), 1038.0)
+
+    def test_volume_second_press_on_the_knob_at_zero(self):
+        # Issue #121: volume dragged to 0, knob pressed again (owner log: screen 2783, mapped 976).
+        # 0.3.21 used the "side bar" shift: 976 - 640 = 336 -> jump to about 88 %.
+        local = R.pick_local(976.0, self.VOL_X, self.VOL_W)
+        off = R.drag_offset(local, self.VOL_W, 0.0, self.VOL_KNOB)
+        self.assertAlmostEqual(R.bar_fraction(local - off - self.VOL_KNOB * 0.5, self.VOL_W - self.VOL_KNOB), 0.0)
+        # The drag then follows the mouse 1:1: 32 px right = 10 % of the 320 px track.
+        self.assertAlmostEqual(R.bar_fraction(local + 32.0 - off - self.VOL_KNOB * 0.5, self.VOL_W - self.VOL_KNOB), 0.1)
+        old = 976.0 - 640.0
+        old_off = R.drag_offset(old, self.VOL_W, 0.0, self.VOL_KNOB)
+        self.assertGreater(R.bar_fraction(old - old_off - self.VOL_KNOB * 0.5, self.VOL_W - self.VOL_KNOB), 0.8)
+
+    def test_volume_knob_at_full(self):
+        # Owner log: knob at 100 % (320-430), press at mapped 1343 -> local 381, on the knob.
+        local = R.pick_local(1343.0, self.VOL_X, self.VOL_W)
+        off = R.drag_offset(local, self.VOL_W, 1.0, self.VOL_KNOB)
+        self.assertAlmostEqual(R.bar_fraction(local - off - self.VOL_KNOB * 0.5, self.VOL_W - self.VOL_KNOB), 1.0)
+
+    def test_click_beside_the_knob_jumps_there(self):
+        local = R.pick_local(self.VOL_X + 300.0, self.VOL_X, self.VOL_W)  # knob at 0 (0-110)
+        self.assertEqual(R.drag_offset(local, self.VOL_W, 0.0, self.VOL_KNOB), 0.0)
+        self.assertAlmostEqual(R.bar_fraction(local - self.VOL_KNOB * 0.5, self.VOL_W - self.VOL_KNOB), 245.0 / 320.0)
 
     def test_offset_keeps_the_knob(self):
         # On the bar beside the knob: jump there.
@@ -870,28 +892,31 @@ class SliderMapping(unittest.TestCase):
         self.assertAlmostEqual(R.bar_fraction(900.0 - off - 55.0, 430.0 - 110.0), 0.5)
 
     def test_second_seek_keeps_the_knob_under_the_cursor(self):
-        # Issue #118: owner log, track bar 1100 px, knob 140, side bar 640: a press on the knob
-        # at 60 % (local 747 by the game's mapping) must start the drag at 60 %, not near 0:00.
+        # Issue #118: track bar 1100 px at x 52, knob 140: a press on the knob at 60 % must start
+        # the drag at 60 %, not near 0:00 (mapped in parent space, as in the owner's log).
         width, knob, f = 1100.0, 140.0, 0.6
         knob_left = f * (width - knob)
-        raw = knob_left + 30.0
-        shifted = raw - 640.0
-        use = R.use_shifted(raw, shifted, width, 640.0)
-        local = shifted if use else raw
+        mapped = self.TRACK_X + knob_left + 30.0
+        local = R.pick_local(mapped, self.TRACK_X, width)
         off = R.drag_offset(local, width, f, knob)
-        self.assertFalse(use)
         self.assertAlmostEqual(R.bar_fraction(local - off - knob * 0.5, width - knob), f)
         # Moving 96 px right moves the knob 96 px (10 % of the 960 px track).
         self.assertAlmostEqual(R.bar_fraction(local + 96.0 - off - knob * 0.5, width - knob), f + 0.1)
 
     def test_script(self):
         text = read_script("Menu.reds") + read_script("RadioControl.reds")
-        for needle in ("public static func SideBar(screenW: Float, screenH: Float) -> Float {",
-                       "public static func UseShiftedMapping(", "public static func DragOffset(",
+        for needle in ("public static func PickLocal(mapped: Float, offset: Float, size: Float) -> Float {",
+                       "public static func DragOffset(",
                        "this.m_vol.BeginDrag(evt.GetScreenSpacePosition())",
                        "this.m_track.BeginDrag(evt.GetScreenSpacePosition())",
-                       'settings.GetVar(n"/video/display", n"Resolution") as ConfigVarListString'):
+                       "return CBXRadioLogic.PickLocal(local.X, this.marginX, this.width);",
+                       "s.marginX = x;",
+                       "this.m_scrollPressY = CBXRadioLogic.PickLocal(local.Y, CBXMenu.ListTop(), this.m_scroll.height);"):
             self.assertIn(needle, text)
+        # Both sliders (volume, track bar) are CBXSlider: one drag implementation.
+        self.assertEqual(text.count("this.MakeSlider(body, "), 2)
+        for gone in ("UseShiftedMapping", "SideBar(", "screenShift"):
+            self.assertNotIn(gone, text)
 
 
 
@@ -1764,8 +1789,11 @@ class MenuLayoutTests(unittest.TestCase):
                       menu)
         # #114: one clean triangle per arrow, no filled hover part, no PanelBlue binding.
         arrow = block(menu, "private func MakeArrow(")
-        self.assertIn('img.SetTexturePart(n"arrow_rect_fg");', arrow)
+        self.assertIn("let arrow: ref<CBXArrow> = CBXArrow.Create(b.root, 0.0, 0.0, true);", arrow)
+        # 0.3.22 (#114): no atlas arrow part at all (arrow_rect_fg has spurs at its base corners).
         self.assertNotIn('n"arrow_rect_bg"', menu)
+        self.assertNotIn('n"arrow_rect_fg"', menu)
+        self.assertIn("row.arrow = CBXArrow.Create(root, 14.0, h * 0.5 - 14.0, false);", menu)
         self.assertNotIn('n"MainColors.PanelBlue"', menu)
         self.assertNotIn("arrowFill", menu)
         # #115: the slider draws its line in two parts around the knob.
@@ -1866,6 +1894,74 @@ class WeightZoneTests(unittest.TestCase):
             self.assertIn(needle, logic)
         lv = block(menu, "public class CBXLevelBar extends IScriptable {")
         self.assertIn("return CBXMenuLogic.DragWeight(this.startWeight, this.LocalX(screen) - this.startX);", lv)
-        self.assertNotIn("UseShiftedMapping", lv)
+        self.assertNotIn("GlobalToLocal(this.box, screen);\n    return local.X - ", lv)
         press = block(menu, "public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {")
         self.assertIn("this.BeginLevelDrag(slot, zoneWeight, evt.GetScreenSpacePosition());", press)
+
+
+class PressReleaseTests(unittest.TestCase):
+    """0.3.22 (issue #120): a release clicks only the control it was pressed on."""
+
+    TUNE, ZONE, VOLUME, TRACK, TITLE = 4, 105, 50, 51, 1
+
+    def test_pairing(self):
+        # Plain clicks: press and release on the same control.
+        self.assertTrue(R.release_is_click(3, self.TUNE, 3, self.TUNE, False))
+        self.assertTrue(R.release_is_click(-1, 26, -1, 26, False))  # PLAY / STOP
+        # Weight drag released over TUNE of the same or another row: no click.
+        self.assertFalse(R.release_is_click(3, self.ZONE, 3, self.TUNE, False))
+        self.assertFalse(R.release_is_click(3, self.ZONE, 5, self.TUNE, True))
+        # Same control in another row (slot) is another control.
+        self.assertFalse(R.release_is_click(2, self.TUNE, 3, self.TUNE, False))
+        # Volume / track bar drag released over a row title: no click.
+        self.assertFalse(R.release_is_click(-1, self.VOLUME, 4, self.TITLE, True))
+        self.assertFalse(R.release_is_click(-1, self.TRACK, 4, self.TITLE, False))
+        # No press seen (press outside the menu's controls): no click.
+        self.assertFalse(R.release_is_click(-1, -1, 3, self.TUNE, False))
+        # A running drag takes even its own control's release.
+        self.assertFalse(R.release_is_click(-1, self.VOLUME, -1, self.VOLUME, True))
+
+    def test_script(self):
+        menu = read_script("Menu.reds")
+        logic = block(menu, "public abstract class CBXMenuLogic {")
+        self.assertIn("return !dragging && pressAction >= 0 && pressAction == action && pressSlot == slot;", logic)
+        press = block(menu, "public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {")
+        self.assertIn("this.m_pressSlot = slot;", press)
+        self.assertIn("this.m_pressAction = action;", press)
+        button = block(menu, "public func OnButton(slot: Int32, action: Int32) {")
+        head = button[:button.index("switch action {")]
+        self.assertIn("let click: Bool = CBXMenuLogic.ReleaseIsClick(this.m_pressSlot, this.m_pressAction, slot, action, this.m_drag != 0);",
+                      head)
+        # The drag ends and returns before any control acts; unpaired releases return too.
+        self.assertLess(head.index("this.EndDrag();"), head.index("if !click"))
+        self.assertIn("if !click || CBXMenuLogic.ZoneWeight(action) >= 0 {\n      return;", head)
+        # Every button reports its press (the pairing needs it) and its release.
+        self.assertIn("this.menu.OnButtonPress(this.slot, this.action, evt);", menu)
+        self.assertIn("this.menu.OnButton(this.slot, this.action);", menu)
+
+
+class ArrowShapeTests(unittest.TestCase):
+    """0.3.22 (issue #114): arrows drawn from three rectangles, no spurs."""
+
+    def test_geometry(self):
+        depth = R.ARROW_TIP_X - R.ARROW_BASE_X
+        half = (R.ARROW_SIZE - 2 * R.ARROW_TOP) / 2
+        self.assertAlmostEqual(R.ARROW_SIDE_LENGTH, math.hypot(depth, half), places=2)
+        self.assertAlmostEqual(R.ARROW_SIDE_ANGLE, math.degrees(math.atan2(half, depth)), places=2)
+        # Inside the 28 x 28 box with the stroke.
+        self.assertGreaterEqual(R.ARROW_BASE_X - R.ARROW_STROKE / 2, 0.0)
+        self.assertLessEqual(R.ARROW_TIP_X + R.ARROW_STROKE / 2, R.ARROW_SIZE)
+        # The sides end on the base line (their midpoint at the base / tip midpoint): no spurs.
+        mid_x = (R.ARROW_BASE_X + R.ARROW_TIP_X) / 2
+        start = mid_x - R.ARROW_SIDE_LENGTH / 2 * math.cos(math.radians(R.ARROW_SIDE_ANGLE))
+        self.assertAlmostEqual(start, R.ARROW_BASE_X, places=1)
+
+    def test_script(self):
+        menu = read_script("Menu.reds")
+        logic = block(menu, "public abstract class CBXMenuLogic {")
+        for name, value in (("ArrowSize", "28.0"), ("ArrowStroke", "2.0"), ("ArrowBaseX", "3.0"), ("ArrowTipX", "25.0"),
+                            ("ArrowTop", "2.0"), ("ArrowSideLength", "25.06"), ("ArrowSideAngle", "28.61")):
+            self.assertRegex(logic, name + r"\(\) -> Float \{\s*return " + re.escape(value) + ";", name)
+        draw = block(menu, "private func DrawRow(row: ref<CBXMenuRow>, entry: Int32) {")
+        self.assertIn("row.arrow.root.SetRotation(expanded == 1 ? 90.0 : 0.0);", draw)
+

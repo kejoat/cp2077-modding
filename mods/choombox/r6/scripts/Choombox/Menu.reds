@@ -6,8 +6,8 @@
 // vanilla tutorial popups do); the radio keeps playing.
 //
 // Look and feel (0.3.0): built like the game's own Settings menu. Every
-// control uses the game's atlas (atlas_shapes_sync: cell_bg / cell_fg frames,
-// arrow_rect arrows) and the Settings style sheet (settings.inkstyle,
+// control uses the game's atlas (atlas_shapes_sync: cell_bg / cell_fg frames;
+// arrows drawn from rectangles since 0.3.22) and the Settings style sheet (settings.inkstyle,
 // Button.* properties with the states Default / Hover / Press / Selected /
 // Disabled), so colours and hover states are the game's. Fixed colours come
 // from main_colors.inkstyle (CBXUI palette). Sliders copy the Settings slider
@@ -247,6 +247,48 @@ public abstract class CBXMenuLogic {
     return CBXMenuLogic.WeightAt(CBXMenuLogic.ZoneCentre(startWeight) + dx);
   }
 
+  // 0.3.22 (issue #120): a mouse release on a control is a click only when
+  // the press was on that same control (slot and action) and no drag runs.
+  // A release that ends a drag (weight box, volume, track bar) is used up by
+  // the drag, wherever the pointer is; up to 0.3.21 releasing a weight drag
+  // over TUNE also tuned that station.
+  public static func ReleaseIsClick(pressSlot: Int32, pressAction: Int32, slot: Int32, action: Int32, dragging: Bool)
+    -> Bool {
+    return !dragging && pressAction >= 0 && pressAction == action && pressSlot == slot;
+  }
+
+  // 0.3.22 (issue #114): arrow outline (CBXArrow), pointing right in a
+  // 28 x 28 box: base at x 3 from y 2 to 26, tip at (25, 14), 2 px stroke.
+  public static func ArrowSize() -> Float {
+    return 28.0;
+  }
+
+  public static func ArrowStroke() -> Float {
+    return 2.0;
+  }
+
+  public static func ArrowBaseX() -> Float {
+    return 3.0;
+  }
+
+  public static func ArrowTipX() -> Float {
+    return 25.0;
+  }
+
+  public static func ArrowTop() -> Float {
+    return 2.0;
+  }
+
+  // Side from a base corner to the tip: sqrt(22^2 + 12^2) and atan(12 / 22)
+  // in degrees (checked by the tests).
+  public static func ArrowSideLength() -> Float {
+    return 25.06;
+  }
+
+  public static func ArrowSideAngle() -> Float {
+    return 28.61;
+  }
+
   // Button actions of the zones: 100 + weight.
   public static func ZoneAction(weight: Int32) -> Int32 {
     return 100 + weight;
@@ -351,6 +393,59 @@ public abstract class CBXMenuLogic {
   }
 }
 
+// 0.3.22 (issue #114): a triangle outline drawn from three thin rectangles
+// (base and two sides meeting exactly), pointing right; rotate the root for
+// other directions (90 down, 180 left). The atlas part arrow_rect_fg used up
+// to 0.3.21 has its sides run about 10 % past the base line (spurs at both
+// base corners), the "edges" seen on the mode and volume arrows. Used for the
+// steppers and the station rows' expand arrow alike. Geometry in
+// CBXMenuLogic.Arrow*.
+public class CBXArrow extends IScriptable {
+  public let root: wref<inkCanvas>;
+  public let lines: array<wref<inkRectangle>>;
+  public let colorId: Int32;
+
+  public static func Create(parent: ref<inkCompoundWidget>, x: Float, y: Float, centred: Bool) -> ref<CBXArrow> {
+    let a: ref<CBXArrow> = new CBXArrow();
+    let size: Float = CBXMenuLogic.ArrowSize();
+    let root: ref<inkCanvas> = CBXUI.Canvas(parent, x, y, size, size);
+    if centred {
+      root.SetAnchor(inkEAnchor.Centered);
+      root.SetAnchorPoint(Vector2(0.5, 0.5));
+      root.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+    }
+    root.SetRenderTransformPivot(Vector2(0.5, 0.5));
+    a.root = root;
+    let t: Float = CBXMenuLogic.ArrowStroke();
+    let bx: Float = CBXMenuLogic.ArrowBaseX();
+    let y0: Float = CBXMenuLogic.ArrowTop();
+    let y1: Float = size - y0;
+    ArrayPush(a.lines, CBXUI.Rect(root, bx - t * 0.5, y0 - t * 0.5, t, y1 - y0 + t, CBXUI.Blue(), 1.0));
+    let len: Float = CBXMenuLogic.ArrowSideLength();
+    let mx: Float = (bx + CBXMenuLogic.ArrowTipX()) * 0.5;
+    let i: Int32 = 0;
+    while i < 2 {
+      let my: Float = ((i == 0 ? y0 : y1) + size * 0.5) * 0.5;
+      let side: ref<inkRectangle> = CBXUI.Rect(root, mx - len * 0.5, my - t * 0.5, len, t, CBXUI.Blue(), 1.0);
+      side.SetRenderTransformPivot(Vector2(0.5, 0.5));
+      side.SetRotation(i == 0 ? CBXMenuLogic.ArrowSideAngle() : -CBXMenuLogic.ArrowSideAngle());
+      ArrayPush(a.lines, side);
+      i += 1;
+    }
+    return a;
+  }
+
+  public func SetColor(color: HDRColor, id: Int32) {
+    if id == this.colorId {
+      return;
+    }
+    this.colorId = id;
+    for r in this.lines {
+      r.SetTintColor(color);
+    }
+  }
+}
+
 // The four bouncing bars the game's radio list shows next to the playing
 // station (vehicles_radio.inkwidget, "Icon" IconPart1..4), rebuilt here.
 public class CBXEqualizer extends IScriptable {
@@ -419,7 +514,7 @@ public class CBXButton extends IScriptable {
   public let bg: wref<inkImage>;
   public let frame: wref<inkImage>;
   public let label: wref<inkText>;
-  public let arrow: wref<inkImage>;
+  public let arrow: ref<CBXArrow>;
   public let hovered: Bool;
   public let pressed: Bool;
   // false for row titles: the menu sets their state from the cursor.
@@ -477,16 +572,15 @@ public class CBXButton extends IScriptable {
     }
   }
 
-  // 0.3.19 (issue #114): arrows are the clean outlined triangle of the station
-  // rows' expand arrow (arrow_rect_fg alone, fixed tint, no filled hover part);
-  // the state shows in its colour, size and opacity.
-  public static func ArrowLook(arrow: wref<inkImage>, state: CName) {
+  // 0.3.19 (issue #114): the state shows in the arrow's colour, size and
+  // opacity (0.3.22: drawn outline, CBXArrow).
+  public static func ArrowLook(arrow: ref<CBXArrow>, state: CName) {
     let hot: Bool = Equals(state, n"Hover") || Equals(state, n"Press");
     let off: Bool = Equals(state, n"Disabled");
-    arrow.SetTintColor(hot ? CBXUI.ActiveBlue() : (off ? CBXUI.Grey() : CBXUI.Blue()));
-    arrow.SetOpacity(off ? 0.35 : 1.0);
+    arrow.SetColor(hot ? CBXUI.ActiveBlue() : (off ? CBXUI.Grey() : CBXUI.Blue()), hot ? 2 : (off ? 3 : 1));
+    arrow.root.SetOpacity(off ? 0.35 : 1.0);
     let scale: Float = Equals(state, n"Press") ? 0.85 : (Equals(state, n"Hover") ? 1.15 : 1.0);
-    arrow.SetScale(Vector2(scale, scale));
+    arrow.root.SetScale(Vector2(scale, scale));
   }
 
   protected cb func OnRelease(evt: ref<inkPointerEvent>) -> Bool {
@@ -553,14 +647,11 @@ public class CBXSlider extends IScriptable {
   public let knobWidth: Float;
   public let fraction: Float;
   public let valueText: String;
-  // 0.3.3: correction for screen-to-local mapping errors (owner report: on a
-  // 21:9 screen the mouse had to be about a side bar's width left of the
-  // slider). Set at the press, used for the whole drag.
+  // Distance between the press and the knob centre when the knob was grabbed
+  // (0 for a click beside it); set at the press, used for the whole drag.
   public let dragOffset: Float;
-  // Side-bar width of a screen wider than 16:9 (screen pixels), from the
-  // display resolution; whether the press chose the shifted mapping.
-  public let screenShift: Float;
-  public let useShift: Bool;
+  // 0.3.22 (issue #121): the slider's x in its parent; see LocalX.
+  public let marginX: Float;
   public let lastPressLog: String;
 
   public func SetFraction(f: Float) {
@@ -590,33 +681,30 @@ public class CBXSlider extends IScriptable {
 
   // Share of the bar under a screen position (knob centre on the cursor).
   public func FractionAt(screen: Vector2) -> Float {
-    return CBXRadioLogic.BarFraction(this.LocalX(screen, this.useShift) - this.dragOffset - this.knobWidth * 0.5,
+    return CBXRadioLogic.BarFraction(this.LocalX(screen) - this.dragOffset - this.knobWidth * 0.5,
       this.width - this.knobWidth);
   }
 
-  private func LocalX(screen: Vector2, shifted: Bool) -> Float {
-    let p: Vector2 = screen;
-    if shifted {
-      p.X = p.X - this.screenShift;
-    }
-    let local: Vector2 = WidgetUtils.GlobalToLocal(this.area, p);
-    return local.X;
+  // 0.3.22 (issue #121): WidgetUtils.GlobalToLocal answers in the slider's
+  // parent space here (owner log, 21:9: screen x - 1807 for the track bar at
+  // x 52 and the volume slider at x 962 alike), so the slider's own x is taken
+  // off (CBXRadioLogic.PickLocal). The 0.3.3 / 0.3.20 "side bar" shift (640)
+  // only came close to the volume slider's x (962) by chance.
+  private func LocalX(screen: Vector2) -> Float {
+    let local: Vector2 = WidgetUtils.GlobalToLocal(this.area, screen);
+    return CBXRadioLogic.PickLocal(local.X, this.marginX, this.width);
   }
 
-  // Press on the slider (the game's hit test says the cursor is on it): if
-  // the mapped position lies on the bar it is used as is (a click jumps
-  // there); otherwise the mapping is shifted (e.g. a wide screen's side bars)
-  // and the offset is measured so the knob stays put and then follows the
-  // mouse 1:1. Returns the fraction to show at the press.
+  // Press on the slider (the game's hit test says the cursor is on it): on
+  // the knob the knob stays put and follows the mouse 1:1; beside it the knob
+  // jumps there. Returns the fraction to show at the press.
   public func BeginDrag(screen: Vector2) -> Float {
-    let rawX: Float = this.LocalX(screen, false);
-    let shiftedX: Float = this.LocalX(screen, true);
-    this.useShift = CBXRadioLogic.UseShiftedMapping(rawX, shiftedX, this.width, this.screenShift);
-    let localX: Float = this.useShift ? shiftedX : rawX;
+    let raw: Vector2 = WidgetUtils.GlobalToLocal(this.area, screen);
+    let localX: Float = CBXRadioLogic.PickLocal(raw.X, this.marginX, this.width);
     this.dragOffset = CBXRadioLogic.DragOffset(localX, this.width, this.fraction, this.knobWidth);
-    this.lastPressLog = "screen x " + FloatToString(screen.X) + ", local raw " + FloatToString(rawX) + ", shifted "
-      + FloatToString(shiftedX) + " (side bar " + FloatToString(this.screenShift) + "), bar width "
-      + FloatToString(this.width) + ", shifted mapping " + BoolToString(this.useShift) + ", offset "
+    this.lastPressLog = "screen x " + FloatToString(screen.X) + ", mapped " + FloatToString(raw.X) + ", slider x "
+      + FloatToString(this.marginX) + ", local " + FloatToString(localX) + ", bar width " + FloatToString(this.width)
+      + ", knob at " + FloatToString(CBXMenuLogic.KnobX(this.fraction, this.width, this.knobWidth)) + ", offset "
       + FloatToString(this.dragOffset);
     return this.FractionAt(screen);
   }
@@ -731,7 +819,7 @@ public class CBXMenuRow extends IScriptable {
   public let band: wref<inkRectangle>;
   public let accent: wref<inkRectangle>;
   public let indent: wref<inkRectangle>;
-  public let arrow: wref<inkImage>;
+  public let arrow: ref<CBXArrow>;
   public let eq: ref<CBXEqualizer>;
   public let title: ref<CBXButton>;
   // 0.3.20 (issue #117): title label and RADIOEXT tag side by side.
@@ -859,6 +947,10 @@ public class CBXMenu extends InGamePopup {
   // row; action -1 = nothing), for Left / Right.
   private let m_hoverSlot: Int32;
   private let m_hoverAction: Int32;
+  // 0.3.22 (issue #120): the control the mouse button went down on (action
+  // -1 = none), paired with the release (CBXMenuLogic.ReleaseIsClick).
+  private let m_pressSlot: Int32;
+  private let m_pressAction: Int32;
 
   public static func Create(system: ref<CBXSystem>) -> ref<CBXMenu> {
     let menu: ref<CBXMenu> = new CBXMenu();
@@ -976,6 +1068,8 @@ public class CBXMenu extends InGamePopup {
     this.m_hoverSlot = -1;
     this.m_hoverAction = -1;
     this.m_dragEntry = -1;
+    this.m_pressSlot = -1;
+    this.m_pressAction = -1;
     this.InitEntries();
   }
 
@@ -1106,53 +1200,25 @@ public class CBXMenu extends InGamePopup {
     return b;
   }
 
-  // Selector arrow, 56 x 60 hit area. 0.3.19 (issue #114): the same clean
-  // outlined triangle as the station rows' expand arrow (arrow_rect_fg alone,
-  // 28 x 28, fixed tint, no style binding); up to 0.3.18 a filled
-  // arrow_rect_bg lay under it on hover and the tint followed
-  // MainColors.PanelBlue, which drew extra edges around the triangle.
-  // CBXButton.ArrowLook shows hover, press and disabled.
+  // Selector arrow, 56 x 60 hit area, the same outline as the station rows'
+  // expand arrow (CBXArrow; 0.3.22, issue #114: drawn, no atlas part, so no
+  // spurs at the base corners). CBXButton.ArrowLook shows hover, press and
+  // disabled.
   private func MakeArrow(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, left: Bool) -> ref<CBXButton> {
     let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, 56.0, 60.0);
-    let img: ref<inkImage> = new inkImage();
-    img.SetAtlasResource(CBXUI.Atlas());
-    img.SetTexturePart(n"arrow_rect_fg");
-    img.SetAnchor(inkEAnchor.Centered);
-    img.SetAnchorPoint(Vector2(0.5, 0.5));
-    img.SetSize(Vector2(28.0, 28.0));
-    img.SetTintColor(CBXUI.Blue());
-    // 0.3.2: arrow_rect_* points up; turn it left or right (a mirror does
-    // nothing to an up arrow, which made both arrows point up).
-    img.SetRenderTransformPivot(Vector2(0.5, 0.5));
-    img.SetRotation(left ? -90.0 : 90.0);
-    img.Reparent(b.root);
-    b.arrow = img;
+    let arrow: ref<CBXArrow> = CBXArrow.Create(b.root, 0.0, 0.0, true);
+    // Drawn pointing right: turn it for left (a mirror would do too, but the
+    // rotation keeps one code path with the expand arrow).
+    arrow.root.SetRotation(left ? 180.0 : 0.0);
+    b.arrow = arrow;
     return b;
   }
 
   // Settings slider: frame, thin line, filled part, knob with value text.
-  // Side-bar width (screen pixels) of a display wider than 16:9, from the
-  // game's resolution setting ("5120x2160"); 0 if unknown (0.3.3).
-  private func ScreenSideBar() -> Float {
-    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGame());
-    if !IsDefined(settings) || !settings.HasVar(n"/video/display", n"Resolution") {
-      return 0.0;
-    }
-    let v: ref<ConfigVarListString> = settings.GetVar(n"/video/display", n"Resolution") as ConfigVarListString;
-    if !IsDefined(v) {
-      return 0.0;
-    }
-    let parts: array<String> = StrSplit(v.GetValue(), "x");
-    if ArraySize(parts) != 2 {
-      return 0.0;
-    }
-    return CBXRadioLogic.SideBar(StringToFloat(parts[0]), StringToFloat(parts[1]));
-  }
-
   private func MakeSlider(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, w: Float, h: Float,
     knobW: Float) -> ref<CBXSlider> {
     let s: ref<CBXSlider> = new CBXSlider();
-    s.screenShift = this.ScreenSideBar();
+    s.marginX = x;
     let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, w, h);
     s.lineY = h * 0.5 - 2.0;
     s.lineLeft = CBXUI.Rect(b.root, 0.0, s.lineY, 0.0, 4.0, CBXUI.Red(), 0.15);
@@ -1202,17 +1268,9 @@ public class CBXMenu extends InGamePopup {
     hover.SetState(n"Hover");
     hover.SetOpacity(0.0);
     row.hover = hover;
-    // Expand arrow of station rows.
-    let arrow: ref<inkImage> = new inkImage();
-    arrow.SetAtlasResource(CBXUI.Atlas());
-    arrow.SetTexturePart(n"arrow_rect_fg");
-    arrow.SetAnchor(inkEAnchor.TopLeft);
-    arrow.SetMargin(inkMargin(14.0, h * 0.5 - 14.0, 0.0, 0.0));
-    arrow.SetSize(Vector2(28.0, 28.0));
-    arrow.SetRenderTransformPivot(Vector2(0.5, 0.5));
-    arrow.SetTintColor(CBXUI.Blue());
-    arrow.Reparent(root);
-    row.arrow = arrow;
+    // Expand arrow of station rows (0.3.22: drawn outline, CBXArrow; right =
+    // closed, down = open).
+    row.arrow = CBXArrow.Create(root, 14.0, h * 0.5 - 14.0, false);
     row.eq = CBXEqualizer.Create(root, 46.0, h * 0.5 - 17.0);
     // Title: a transparent hit area with the label; its state follows the
     // cursor (Hover) or marks the playing entry (Selected).
@@ -1791,6 +1849,8 @@ public class CBXMenu extends InGamePopup {
   // Press on a slider: the drag starts at the press position and captures the
   // mouse until the button is released, wherever the cursor goes (0.2.1).
   public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {
+    this.m_pressSlot = slot;
+    this.m_pressAction = action;
     let zoneWeight: Int32 = CBXMenuLogic.ZoneWeight(action);
     if zoneWeight >= 0 {
       this.BeginLevelDrag(slot, zoneWeight, evt.GetScreenSpacePosition());
@@ -1801,8 +1861,10 @@ public class CBXMenu extends InGamePopup {
         this.m_volMin, this.m_volMax), false);
       CBXDebug(this.m_service.GetSettings(), "drag: volume press, " + this.m_vol.lastPressLog);
     } else if action == 60 {
+      // 0.3.22 (issue #121): the mapping answers in the parent's space (see
+      // CBXSlider.LocalX): take the scrollbar's own y off.
       let local: Vector2 = WidgetUtils.GlobalToLocal(this.m_scroll.button.root, evt.GetScreenSpacePosition());
-      this.m_scrollPressY = local.Y;
+      this.m_scrollPressY = CBXRadioLogic.PickLocal(local.Y, CBXMenu.ListTop(), this.m_scroll.height);
     } else if action == 51 && this.m_trackShown == 2 {
       this.m_drag = 2;
       this.HookDrag();
@@ -2132,7 +2194,7 @@ public class CBXMenu extends InGamePopup {
       row.band.SetVisible(isStation);
       row.accent.SetVisible(isStation);
       row.indent.SetVisible(!isStation);
-      row.arrow.SetVisible(isGame);
+      row.arrow.root.SetVisible(isGame);
       row.summary.SetVisible(isStation);
       // Kind 2 rows (no weight) may run to TUNE. 0.3.20 (issue #117): the
       // RADIOEXT tag after the name, the counts at the same height on every row.
@@ -2167,7 +2229,7 @@ public class CBXMenu extends InGamePopup {
       let extExpanded: Int32 = this.m_extExpanded[ox.index] ? 1 : 0;
       if extExpanded != row.expandedShown {
         row.expandedShown = extExpanded;
-        row.arrow.SetRotation(extExpanded == 1 ? 180.0 : 90.0);
+        row.arrow.root.SetRotation(extExpanded == 1 ? 90.0 : 0.0);
       }
       let xOn: Int32;
       let xVip: Int32;
@@ -2202,7 +2264,7 @@ public class CBXMenu extends InGamePopup {
       let expanded: Int32 = this.m_expanded[st.index] ? 1 : 0;
       if expanded != row.expandedShown {
         row.expandedShown = expanded;
-        row.arrow.SetRotation(expanded == 1 ? 180.0 : 90.0);
+        row.arrow.root.SetRotation(expanded == 1 ? 90.0 : 0.0);
       }
       let on: Int32;
       let vip: Int32;
@@ -2359,20 +2421,24 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     this.m_lastClick = this.Now();
-    if CBXMenuLogic.ZoneWeight(action) >= 0 {
-      // Release on a weight box zone: end of its drag.
-      if this.m_drag != 0 {
-        this.EndDrag();
-      }
+    // 0.3.22 (issue #120): pair the release with the press. A running drag
+    // takes the release (it ends there, also over another control); a release
+    // on another control than the one pressed clicks nothing. The global
+    // release hook may end the drag first: then the press check rejects it.
+    let click: Bool = CBXMenuLogic.ReleaseIsClick(this.m_pressSlot, this.m_pressAction, slot, action, this.m_drag != 0);
+    this.m_pressSlot = -1;
+    this.m_pressAction = -1;
+    if this.m_drag != 0 {
+      this.EndDrag();
+      return;
+    }
+    if !click || CBXMenuLogic.ZoneWeight(action) >= 0 {
       return;
     }
     switch action {
       case 50:
       case 51:
-        // Release on the slider itself (or a plain click): end of the drag.
-        if this.m_drag != 0 {
-          this.EndDrag();
-        }
+        // A plain click on a slider ended its drag above.
         return;
       case 60:
         this.ScrollbarClick();

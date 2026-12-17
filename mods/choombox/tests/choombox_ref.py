@@ -293,18 +293,14 @@ def _idiv(a: int, b: int) -> int:
     return q if (a >= 0) == (b >= 0) else -q
 
 
-def side_bar(w: float, h: float) -> float:
-    if w <= 0.0 or h <= 0.0:
-        return 0.0
-    w169 = h * 16.0 / 9.0
-    return 0.0 if w <= w169 + 1.0 else (w - w169) * 0.5
-
-
-def use_shifted(raw_x: float, shifted_x: float, width: float, shift: float) -> bool:
-    """0.3.20 (#118): the game's mapping wins whenever it lands on the bar."""
-    if shift <= 0.0:
-        return False
-    return not (0.0 <= raw_x <= width)
+def pick_local(mapped: float, offset: float, size: float) -> float:
+    """0.3.22 (#121): GlobalToLocal answers in the parent's space; take the widget's offset off."""
+    in_parent = mapped - offset
+    if 0.0 <= in_parent <= size:
+        return in_parent
+    if 0.0 <= mapped <= size:
+        return mapped
+    return in_parent
 
 
 def drag_offset(local_x: float, width: float, fraction: float, knob: float) -> float:
@@ -852,6 +848,16 @@ def zone_centre(weight: int) -> float:
 
 def drag_weight(start_weight: int, dx: float) -> int:
     return weight_at(zone_centre(start_weight) + dx)
+
+
+def release_is_click(press_slot: int, press_action: int, slot: int, action: int, dragging: bool) -> bool:
+    """0.3.22 (#120): a release clicks only the control it was pressed on, never while a drag runs."""
+    return not dragging and press_action >= 0 and press_action == action and press_slot == slot
+
+
+# 0.3.22 (#114): drawn arrow outline, pointing right in a 28 x 28 box.
+ARROW_SIZE, ARROW_STROKE, ARROW_BASE_X, ARROW_TIP_X, ARROW_TOP = 28.0, 2.0, 3.0, 25.0, 2.0
+ARROW_SIDE_LENGTH, ARROW_SIDE_ANGLE = 25.06, 28.61
 
 
 def zone_action(weight: int) -> int:

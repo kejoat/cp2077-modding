@@ -44,32 +44,24 @@ public abstract class CBXRadioLogic {
     return localX - knobCentre;
   }
 
-  // Which mapping to trust at a press on the bar (the game's hit test says
-  // the cursor is on it). 0.3.3 preferred the shifted one whenever both
-  // landed on the bar. 0.3.20 (issue #118, owner log 2026-12-17 on a 21:9
-  // screen): the game's own mapping is right there, and on the 1100 px track
-  // bar both land on it for every press right of the side-bar width (640),
-  // so the knob jumped that far left (to 0:00) and kept the offset. Now the
-  // game's mapping wins whenever it lands on the bar; the shifted one only
-  // when it does not.
-  public static func UseShiftedMapping(rawX: Float, shiftedX: Float, width: Float, shift: Float) -> Bool {
-    if shift <= 0.0 {
-      return false;
+  // 0.3.22 (issue #121): position on a widget from WidgetUtils.GlobalToLocal.
+  // In the owner's logs (21:9) it answered in the widget's parent space (the
+  // same origin for the track bar at x 52 and the volume slider at x 962), so
+  // the widget's own offset in its parent has to come off. The press is on
+  // the widget (the game's hit test), so: the parent-space reading when it
+  // lands on the widget, else the plain one when that does (a game version or
+  // screen where the mapping is widget-local), else the parent-space one.
+  // Replaces the 0.3.3 / 0.3.20 "side bar" shift, which matched the volume
+  // slider's offset only roughly and by chance.
+  public static func PickLocal(mapped: Float, offset: Float, size: Float) -> Float {
+    let inParent: Float = mapped - offset;
+    if inParent >= 0.0 && inParent <= size {
+      return inParent;
     }
-    let rawOn: Bool = rawX >= 0.0 && rawX <= width;
-    return !rawOn;
-  }
-
-  // Side-bar width in screen pixels of a resolution wider than 16:9.
-  public static func SideBar(screenW: Float, screenH: Float) -> Float {
-    if screenW <= 0.0 || screenH <= 0.0 {
-      return 0.0;
+    if mapped >= 0.0 && mapped <= size {
+      return mapped;
     }
-    let w169: Float = screenH * 16.0 / 9.0;
-    if screenW <= w169 + 1.0 {
-      return 0.0;
-    }
-    return (screenW - w169) * 0.5;
+    return inParent;
   }
 
   public static func BarFraction(localX: Float, width: Float) -> Float {
