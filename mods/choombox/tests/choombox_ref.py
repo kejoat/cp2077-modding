@@ -357,6 +357,32 @@ def resume_station(remembered: int, receiver: int, station_count: int) -> int:
     return -1
 
 
+# 0.3.17 (issue #109): stations of other mods (RadioExt numbers its stations
+# from the game's station count up). CBXRadioLogic.IsGameStation / VehicleSource /
+# PocketSource.
+SOURCE_NONE, SOURCE_GAME, SOURCE_OTHER = 0, 1, 2
+
+
+def is_game_station(index: int, count: int) -> bool:
+    return 0 <= index < count
+
+
+def vehicle_source(receiver_active: bool, radio_state: bool, current_index: int, count: int) -> int:
+    if current_index >= count and (receiver_active or radio_state):
+        return SOURCE_OTHER
+    if receiver_active:
+        return SOURCE_GAME
+    return SOURCE_NONE
+
+
+def pocket_source(active: bool, station: int, count: int) -> int:
+    if not active or station < 0:
+        return SOURCE_NONE
+    if station >= count:
+        return SOURCE_OTHER
+    return SOURCE_GAME
+
+
 HOLD_VANILLA, HOLD_SWALLOW, HOLD_OPEN = 0, 1, 2
 
 

@@ -13,6 +13,12 @@
 //   - Jingles (0.3.10, issue #56): the station's blips, added after its songs
 //     by AddJingles (their key is the event name's hash). Names in `skip` (the
 //     jingles Choombox itself put into the game's lists) are not songs.
+//   - Other mods' stations (0.3.17, issue #109): dial entries whose index is
+//     not one of the game's (RadioExt adds its stations to the dial list with
+//     indices from RadioStationDataProvider.GetStationsCount() up). Up to
+//     0.3.16 they were mapped to the first game station (the game's UI index
+//     lookup falls back to Downtempo) and listed it twice. Now they go to
+//     `others`: no tracks, states or weight.
 // The receivers report the playing track as a CName. It is matched against
 // several forms (primaryLocKey as hash, "LocKey#<key>", localizationKey, event
 // name); the debug log names the form that matched [unverified which one].
@@ -22,6 +28,8 @@ module Choombox
 public class CBXCatalog {
   public let stations: array<ref<CBXStation>>;
   public let tracks: array<ref<CBXTrack>>;
+  // 0.3.17: stations of other mods on the dial (menu rows, TUNE only).
+  public let others: array<ref<CBXOtherStation>>;
   private let m_byHash: ref<inkHashMap>;
   private let m_formLogged: Bool;
   public let ready: Bool;
@@ -34,6 +42,7 @@ public class CBXCatalog {
     skip: array<CName>) -> Bool {
     ArrayClear(this.stations);
     ArrayClear(this.tracks);
+    ArrayClear(this.others);
     this.m_byHash = new inkHashMap();
     this.ready = false;
     if !IsDefined(meta) {
@@ -58,13 +67,16 @@ public class CBXCatalog {
     }
     // Dial stations.
     let dial: array<ref<IScriptable>> = VehiclesManagerDataHelper.GetRadioStations(player);
+    let gameCount: Int32 = RadioStationDataProvider.GetStationsCount();
     for item in dial {
       let data: ref<RadioListItemData> = item as RadioListItemData;
       let uiIndex: Int32 = -1;
       if IsDefined(data) && IsDefined(data.m_record) {
         uiIndex = data.m_record.Index();
       }
-      if uiIndex >= 0 {
+      if uiIndex >= gameCount {
+        this.AddOther(uiIndex, GetLocalizedText(data.m_record.DisplayName()));
+      } else if uiIndex >= 0 {
         let st: ref<CBXStation> = new CBXStation();
         st.index = ArraySize(this.stations);
         st.uiIndex = uiIndex;
@@ -110,6 +122,7 @@ public class CBXCatalog {
     }
     CBXLog("catalog: " + IntToString(ArraySize(this.stations)) + " stations, " + IntToString(ArraySize(this.tracks))
       + " tracks (" + IntToString(gated) + " gated, " + IntToString(unfriendly) + " not streaming-friendly)");
+    CBXLog("catalog: " + this.OthersText() + "; " + CBXOtherRadioInfo());
     if CBXIsDebug(s) {
       for st in this.stations {
         CBXDebug(s, "  station ui " + IntToString(st.uiIndex) + " enum " + IntToString(st.enumIndex) + " "
@@ -122,6 +135,55 @@ public class CBXCatalog {
       CBXLog("catalog: nothing found, Choombox stays passive (data format changed?)");
     }
     return this.ready;
+  }
+
+  // 0.3.17 (issue #109): a dial entry of another mod.
+  private func AddOther(dialIndex: Int32, name: String) {
+    for known in this.others {
+      if known.dialIndex == dialIndex {
+        return;
+      }
+    }
+    let other: ref<CBXOtherStation> = new CBXOtherStation();
+    other.index = ArraySize(this.others);
+    other.dialIndex = dialIndex;
+    other.displayName = StrLen(name) > 0 ? name : "Station " + IntToString(dialIndex);
+    ArrayPush(this.others, other);
+  }
+
+  public func OthersText() -> String {
+    let n: Int32 = ArraySize(this.others);
+    if n == 0 {
+      return "no stations of other mods on the dial";
+    }
+    let names: String = "";
+    for o in this.others {
+      names = names + (StrLen(names) > 0 ? ", " : "") + "\"" + o.displayName + "\" (" + IntToString(o.dialIndex) + ")";
+    }
+    return IntToString(n) + " stations of other mods on the dial, left to them: " + names;
+  }
+
+  public func GetOther(dialIndex: Int32) -> ref<CBXOtherStation> {
+    for o in this.others {
+      if o.dialIndex == dialIndex {
+        return o;
+      }
+    }
+    return null;
+  }
+
+  // Name of another mod's station that plays (menu, toasts, log).
+  public func OtherName(st: ref<CBXReceiverState>) -> String {
+    let o: ref<CBXOtherStation> = this.GetOther(st.stationEnum);
+    if IsDefined(o) {
+      return o.displayName;
+    }
+    let name: String = NameToString(st.audioName);
+    if StrLen(name) > 0 && NotEquals(name, "None") {
+      let localized: String = GetLocalizedTextByKey(st.audioName);
+      return StrLen(localized) > 0 ? localized : name;
+    }
+    return "Station " + IntToString(st.stationEnum);
   }
 
   private func AddTrack(st: ref<CBXStation>, eventName: CName, radioTracks: array<audioRadioTrack>, gated: Bool) {

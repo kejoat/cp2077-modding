@@ -96,6 +96,18 @@ public class CBXGestureCallback extends DelayCallback {
   }
 }
 
+// 0.3.17 (issue #109): asks for the game's station list once the Choombox
+// menu has closed (the HUD shows no second exclusive popup).
+public class CBXGameListCallback extends DelayCallback {
+  public let system: wref<CBXSystem>;
+
+  public func Call() {
+    if IsDefined(this.system) {
+      this.system.GameListFromDelay();
+    }
+  }
+}
+
 public class CBXSystem extends ScriptableSystem {
   private let m_service: wref<CBXService>;
   private let m_player: wref<PlayerPuppet>;
@@ -133,6 +145,14 @@ public class CBXSystem extends ScriptableSystem {
   private let m_opening: Bool;
   // Last station (ERadioStationList value) seen playing: PLAY resumes it.
   private let m_lastOnEnum: Int32;
+  // 0.3.17 (issue #109): that station belonged to another mod (RadioExt);
+  // m_lastOnEnum is then its dial index.
+  private let m_lastOnOther: Bool;
+  // 0.3.17: the game's station list was asked for by Choombox (menu row of
+  // another mod's station in a vehicle); the PopupsManager hook lets that one
+  // request through.
+  private let m_gameListPass: Bool;
+  private let m_gameListTime: Float;
   // Volume requested by the menu, applied by CBXVolumeCallback.
   private let m_volumeName: CName;
   private let m_volumeValue: Int32;
@@ -353,11 +373,16 @@ public class CBXSystem extends ScriptableSystem {
       }
       return false;
     }
+    if st.other {
+      this.ObserveOther(st, now);
+      return this.m_pendingTrack >= 0;
+    }
     if !this.m_lastOn {
       CBXDebug(s, "radio on: " + st.Describe());
     }
     this.m_lastOn = true;
     this.m_lastOnEnum = st.stationEnum;
+    this.m_lastOnOther = false;
     this.SampleLengths();
     // A station hop waits for the receiver to arrive, then requests the track.
     if this.m_pendingTrack >= 0 {
@@ -463,6 +488,32 @@ public class CBXSystem extends ScriptableSystem {
       this.CountPlayed(track);
     }
     return true;
+  }
+
+  // 0.3.17 (issue #109): a station of another mod (RadioExt) plays. Its songs
+  // are not the game's: nothing is forced, counted or measured there, and the
+  // game's own stations keep their state for when the player tunes back.
+  private func ObserveOther(st: ref<CBXReceiverState>, now: Float) {
+    let s: ref<CBXSettings> = this.Settings();
+    if !this.m_lastOn || !this.m_lastOnOther || st.stationEnum != this.m_lastStation {
+      CBXDebug(s, "other mod's station: " + this.m_service.GetCatalog().OtherName(st) + " (" + st.Describe()
+        + "): Choombox leaves its songs alone");
+    }
+    this.m_lastOn = true;
+    this.m_lastOnEnum = st.stationEnum;
+    this.m_lastOnOther = true;
+    this.m_lastStation = st.stationEnum;
+    this.m_lastHash = 0ul;
+    this.m_lastTrack = -1;
+    this.m_segmentActive = false;
+    this.m_phaseActive = false;
+    this.m_blipLive = false;
+    this.m_seekState = 0;
+    this.m_talkCut = -1;
+    if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
+      CBXDebug(s, "hop: still on the other mod's station after 3 s, request dropped");
+      this.m_pendingTrack = -1;
+    }
   }
 
   // ------------------------------------------------------------ news and DJ talk on NEXT (0.3.13, issue #70)
@@ -1037,6 +1088,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_pendingReason = reason;
       CBXDebug(s, "hop (" + reason + "): to " + station.displayName + " (ui " + IntToString(station.uiIndex) + ") for "
         + t.title);
+      this.LeaveOther(st);
       CBXReceiver.Tune(this.m_player, station.uiIndex);
       return;
     }
@@ -1115,6 +1167,12 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: radio is off");
       return;
     }
+    if st.other {
+      // 0.3.17 (issue #109): another mod picks that station's songs.
+      CBXDebug(s, "next (" + source + "): " + st.Describe() + " belongs to another mod, not skipped");
+      this.Toast("Choombox: " + catalog.OtherName(st) + " is another mod's station; NEXT works on the game's stations");
+      return;
+    }
     let current: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
     CBXDebug(s, "next (" + source + "): " + (IsDefined(current) ? current.title : "\"" + NameToString(st.trackName)
@@ -1166,7 +1224,83 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     CBXDebug(this.Settings(), "menu: tune to " + station.displayName);
+    this.LeaveOther(CBXReceiver.Read(this.m_player));
     CBXReceiver.Tune(this.m_player, station.uiIndex);
+  }
+
+  // 0.3.17 (issue #109): before a game station is tuned in a vehicle while
+  // another mod's station plays there, that station is switched off with the
+  // vehicle's own on/off event (RadioExt stops its playback on it). On foot
+  // the Radioport's station change stops it already.
+  private func LeaveOther(st: ref<CBXReceiverState>) {
+    if IsDefined(st) && st.other && Equals(st.kind, CBXReceiverKind.Vehicle) {
+      CBXDebug(this.Settings(), "leaving the other mod's station " + IntToString(st.stationEnum) + " (vehicle on/off event)");
+      CBXRadioControl.ToggleVehicleRadio(this.m_player);
+    }
+  }
+
+  // 0.3.17 (issue #109): a station of another mod picked in the menu. On foot
+  // it is tuned like a game station (QuickSlotsManager.SendRadioEvent with its
+  // dial index, the call the game's station list makes; RadioExt takes it
+  // over). In a vehicle RadioExt starts its stations only from the game's
+  // station list, so that list opens instead. True when the menu should close.
+  public func TuneOther(other: ref<CBXOtherStation>) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(other) || !IsDefined(this.m_player) {
+      return false;
+    }
+    if !CBXRadioControl.CanSwitch(this.m_player) {
+      this.Toast("Choombox: the radio is blocked here");
+      return false;
+    }
+    if Equals(CBXRadioControl.RadioSlot(this.m_player), EDPadSlot.VehicleInsideWheel) {
+      CBXDebug(s, "menu: other mod's station " + other.displayName + " in a vehicle: opening the game's station list");
+      this.Toast("Choombox: pick " + other.displayName + " in the game's station list");
+      this.m_gameListPass = false;
+      this.m_gameListTime = this.Now();
+      let cb: ref<CBXGameListCallback> = new CBXGameListCallback();
+      cb.system = this;
+      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.3, false);
+      return true;
+    }
+    CBXDebug(s, "menu: tune to the other mod's station " + other.displayName + " (dial " + IntToString(other.dialIndex) + ")");
+    CBXRadioControl.TurnOn(this.m_player, other.dialIndex);
+    this.RequestMenuRefresh();
+    return false;
+  }
+
+  public func GameListFromDelay() {
+    if !IsDefined(this.m_player) {
+      return;
+    }
+    if this.m_menuOpen {
+      if this.Now() - this.m_gameListTime > 2.0 {
+        CBXDebug(this.Settings(), "game's station list not opened: the Choombox menu did not close");
+        return;
+      }
+      // Not closed yet: try again shortly.
+      let cb: ref<CBXGameListCallback> = new CBXGameListCallback();
+      cb.system = this;
+      GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.2, false);
+      return;
+    }
+    this.m_gameListPass = true;
+    this.m_gameListTime = this.Now();
+    CBXRadioControl.RequestGameStationList(this.m_player);
+  }
+
+  // The PopupsManager hook: the game's station list Choombox asked for (once,
+  // within 2 s) is shown as in vanilla.
+  public func TakeGameListPass() -> Bool {
+    if !this.m_gameListPass {
+      return false;
+    }
+    this.m_gameListPass = false;
+    if this.Now() - this.m_gameListTime > 2.0 {
+      return false;
+    }
+    CBXDebug(this.Settings(), "game's station list opened for another mod's station");
+    return true;
   }
 
   public func CurrentState() -> ref<CBXReceiverState> {
@@ -1365,8 +1499,20 @@ public class CBXSystem extends ScriptableSystem {
     let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
     if st.IsOn() {
       this.m_lastOnEnum = st.stationEnum;
+      this.m_lastOnOther = st.other;
       CBXDebug(s, "menu: stop (" + st.Describe() + ")");
-      CBXRadioControl.TurnOff(this.m_player);
+      // 0.3.17 (issue #109): in a vehicle another mod's station stops only on
+      // the vehicle's on/off event; on foot the Radioport's "off" stops it.
+      if !(st.other && Equals(st.kind, CBXReceiverKind.Vehicle) && CBXRadioControl.ToggleVehicleRadio(this.m_player)) {
+        CBXRadioControl.TurnOff(this.m_player);
+      }
+    } else if this.m_lastOnOther && this.m_lastOnEnum >= 0 {
+      // 0.3.17: resume another mod's station: in a vehicle its on/off event
+      // (RadioExt resumes the vehicle's last station), on foot its dial index.
+      CBXDebug(s, "menu: play (other mod's station " + IntToString(this.m_lastOnEnum) + ")");
+      if !CBXRadioControl.ToggleVehicleRadio(this.m_player) {
+        CBXRadioControl.TurnOn(this.m_player, this.m_lastOnEnum);
+      }
     } else {
       let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
       let resume: Int32 = CBXRadioLogic.ResumeStation(this.m_lastOnEnum, CBXRadioControl.ReceiverStation(this.m_player),

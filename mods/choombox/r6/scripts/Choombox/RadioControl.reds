@@ -146,6 +146,51 @@ public abstract class CBXRadioLogic {
     return IntToString(minutes) + ":" + (seconds < 10 ? "0" : "") + IntToString(seconds);
   }
 
+  // 0.3.17 (issue #109): stations of other mods. The game's own stations are
+  // dial / receiver indices 0 .. RadioStationDataProvider.GetStationsCount()
+  // - 1; RadioExt numbers its stations from that count up.
+  public static func IsGameStation(index: Int32, count: Int32) -> Bool {
+    return index >= 0 && index < count;
+  }
+
+  public static func SourceNone() -> Int32 {
+    return 0;
+  }
+
+  public static func SourceGame() -> Int32 {
+    return 1;
+  }
+
+  public static func SourceOther() -> Int32 {
+    return 2;
+  }
+
+  // What a mounted vehicle plays. RadioExt turns the game's receiver off while
+  // one of its stations plays, keeps the vehicle's radio state (blackboard
+  // Vehicle.VehRadioState) on and reports its station's index as the
+  // vehicle's current one. SourceNone: the game's receiver is off (the
+  // Radioport is read next, as before).
+  public static func VehicleSource(receiverActive: Bool, radioState: Bool, currentIndex: Int32, count: Int32) -> Int32 {
+    if currentIndex >= count && (receiverActive || radioState) {
+      return CBXRadioLogic.SourceOther();
+    }
+    if receiverActive {
+      return CBXRadioLogic.SourceGame();
+    }
+    return CBXRadioLogic.SourceNone();
+  }
+
+  // What the Radioport plays (PocketRadio.IsActive / GetStation).
+  public static func PocketSource(active: Bool, station: Int32, count: Int32) -> Int32 {
+    if !active || station < 0 {
+      return CBXRadioLogic.SourceNone();
+    }
+    if station >= count {
+      return CBXRadioLogic.SourceOther();
+    }
+    return CBXRadioLogic.SourceGame();
+  }
+
   // Station to resume with PLAY (ERadioStationList value): the last one
   // Choombox saw playing, else what the receiver reports, else -1 (the caller
   // then uses the first dial station, as a vanilla toggle does).
@@ -451,6 +496,46 @@ public abstract class CBXRadioControl {
     } else {
       CBXReceiver.Tune(player, Max(uiIndex, 0));
     }
+  }
+
+  // 0.3.17 (issue #109): the vehicle's own on/off event, what the vanilla tap
+  // of the radio key sends without station cycling (VehicleComponent.
+  // OnRadioToggleEvent). RadioExt handles it for its stations: off while one
+  // plays (the popup's "No station" leaves it playing in a vehicle), on again
+  // when the vehicle's last station was one of them. False without a vehicle.
+  public static func ToggleVehicleRadio(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let vehicle: ref<VehicleObject> = player.GetMountedVehicle();
+    if !IsDefined(vehicle) {
+      return false;
+    }
+    vehicle.QueueEvent(new RadioToggleEvent());
+    return true;
+  }
+
+  // 0.3.17: the radio direction of the radio key here (the vanilla station
+  // list for the vehicle or the Radioport).
+  public static func RadioSlot(player: ref<PlayerPuppet>) -> EDPadSlot {
+    if IsDefined(player) && IsDefined(player.GetMountedVehicle())
+      && !StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"MetroRide") {
+      return EDPadSlot.VehicleInsideWheel;
+    }
+    return EDPadSlot.PocketRadio;
+  }
+
+  // 0.3.17: asks the HUD for the game's own radio station list, the way the
+  // player state machine does after a hold of the radio key
+  // (QuickSlotButtonHoldStartEvent on the player; PopupsManager spawns the
+  // list). Choombox's hook lets this one through (CBXSystem.TakeGameListPass).
+  public static func RequestGameStationList(player: ref<PlayerPuppet>) {
+    if !IsDefined(player) {
+      return;
+    }
+    let evt: ref<QuickSlotButtonHoldStartEvent> = new QuickSlotButtonHoldStartEvent();
+    evt.dPadItemDirection = CBXRadioControl.RadioSlot(player);
+    player.QueueEvent(evt);
   }
 
   // Whether the radio can be switched here: the vehicle radio unless vanilla

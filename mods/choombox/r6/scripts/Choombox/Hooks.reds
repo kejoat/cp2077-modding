@@ -48,6 +48,8 @@ public class CBXPokeCallback extends DelayCallback {
 // - otherwise (setting off, blocked vehicle radio, Choombox off) the wrapped
 //   method runs unchanged.
 // Swallowed or opened, the hold state is left at once (RadialWheelCloseRequest).
+// 0.3.17 (issue #109): a request Choombox queued itself for the game's station
+// list (CBXRadioControl.RequestGameStationList) runs the wrapped method.
 @wrapMethod(PopupsManager)
 protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldStartEvent>) -> Bool {
   let vehicleSlot: Bool = Equals(evt.dPadItemDirection, EDPadSlot.VehicleInsideWheel);
@@ -56,6 +58,11 @@ protected cb func OnQuickSlotButtonHoldStartEvent(evt: ref<QuickSlotButtonHoldSt
     let player: ref<PlayerPuppet> = this.GetPlayerControlledObject() as PlayerPuppet;
     if IsDefined(player) {
       let sys: ref<CBXSystem> = CBXSystem.Get(player.GetGame());
+      // 0.3.17 (issue #109): the game's station list Choombox asked for
+      // itself (another mod's station picked in the menu in a vehicle).
+      if IsDefined(sys) && sys.TakeGameListPass() {
+        return wrappedMethod(evt);
+      }
       let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(player.GetGame()).Get(GetAllBlackboardDefs().UIGameData);
       if IsDefined(sys) && IsDefined(bb) {
         let action: Int32 = sys.RadioHoldAction(vehicleSlot,

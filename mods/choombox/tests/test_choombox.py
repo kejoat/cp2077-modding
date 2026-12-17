@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.16", service)
+        self.assertIn("loaded v0.3.17", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1314,3 +1314,101 @@ class TalkOnNextTests(unittest.TestCase):
         self.assertIn("public let talkOnNext: Bool = true;", settings)
         self.assertIn('"News and DJ talk on NEXT"', settings)
         self.assertIn('CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());', read_script("Service.reds"))
+
+
+class OtherModStationTests(unittest.TestCase):
+    """0.3.17 (issue #109): RadioExt's stations are listed and left alone."""
+
+    GAME = 15  # RadioStationDataProvider.GetStationsCount() on 2.51
+
+    def test_is_game_station(self):
+        self.assertTrue(R.is_game_station(0, self.GAME))
+        self.assertTrue(R.is_game_station(14, self.GAME))
+        self.assertFalse(R.is_game_station(15, self.GAME))  # RadioExt's first station
+        self.assertFalse(R.is_game_station(-1, self.GAME))  # NoStation
+
+    def test_vehicle_source(self):
+        f = R.vehicle_source
+        # Vanilla: the game's receiver decides, as before 0.3.17.
+        self.assertEqual(f(True, True, 4, self.GAME), R.SOURCE_GAME)
+        self.assertEqual(f(False, False, 4, self.GAME), R.SOURCE_NONE)
+        self.assertEqual(f(False, True, 4, self.GAME), R.SOURCE_NONE)
+        self.assertEqual(f(False, False, -1, self.GAME), R.SOURCE_NONE)
+        # RadioExt: receiver off, radio state on, its index reported.
+        self.assertEqual(f(False, True, 15, self.GAME), R.SOURCE_OTHER)
+        self.assertEqual(f(False, True, 20, self.GAME), R.SOURCE_OTHER)
+        # Both on (its station and the game's receiver): still left alone.
+        self.assertEqual(f(True, True, 16, self.GAME), R.SOURCE_OTHER)
+        # A stale high index with the radio off is not a station.
+        self.assertEqual(f(False, False, 16, self.GAME), R.SOURCE_NONE)
+
+    def test_pocket_source(self):
+        f = R.pocket_source
+        self.assertEqual(f(True, 3, self.GAME), R.SOURCE_GAME)
+        self.assertEqual(f(True, 15, self.GAME), R.SOURCE_OTHER)
+        self.assertEqual(f(False, 15, self.GAME), R.SOURCE_NONE)
+        self.assertEqual(f(True, -1, self.GAME), R.SOURCE_NONE)
+
+    def test_logic_matches_reference(self):
+        rc = read_script("RadioControl.reds")
+        for needle in ("return index >= 0 && index < count;",
+                       "if currentIndex >= count && (receiverActive || radioState) {",
+                       "if !active || station < 0 {",
+                       "if station >= count {"):
+            self.assertIn(needle, rc)
+        self.assertIn("vehicle.QueueEvent(new RadioToggleEvent());", rc)
+        self.assertIn("evt.dPadItemDirection = CBXRadioControl.RadioSlot(player);", rc)
+
+    def test_receiver_reports_other(self):
+        rec = read_script("Receiver.reds")
+        self.assertIn("let count: Int32 = RadioStationDataProvider.GetStationsCount();", rec)
+        self.assertIn("CBXRadioLogic.VehicleSource(vehicle.IsRadioReceiverActive(), radioState, current, count)", rec)
+        self.assertIn("CBXRadioLogic.PocketSource(radio.IsActive(), radio.GetStation(), count)", rec)
+        self.assertIn("return this.IsOn() && !this.other;", rec)
+
+    def test_catalog_keeps_others_apart(self):
+        cat = read_script("Catalog.reds")
+        build = cat[cat.index("public func Build("):cat.index("private func AddOther(")]
+        # Other mods' dial entries never become game stations (no Downtempo twin).
+        self.assertLess(build.index("if uiIndex >= gameCount {"), build.index("} else if uiIndex >= 0 {"))
+        self.assertIn("this.AddOther(uiIndex, ", build)
+        self.assertIn("ArrayClear(this.others);", build)
+
+    def test_director_leaves_other_alone(self):
+        director = read_script("Director.reds")
+        observe = director[director.index("private func ObserveOnce()"):director.index("private func ObserveOther(")]
+        # Checked right after "radio off", before any track logic.
+        self.assertLess(observe.index("if st.other {"), observe.index("this.SampleLengths();"))
+        self.assertLess(observe.index("if st.other {"), observe.index("catalog.FindTrack("))
+        other = director[director.index("private func ObserveOther("):]
+        other = other[:other.index("\n  }\n")]
+        for needle in ("RequestSong", "Play(", "DecideReplacement", "CountPlayed"):
+            self.assertNotIn(needle, other)
+        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = skip[:skip.index("\n  }\n")]
+        self.assertLess(skip.index("if st.other {"), skip.index("this.ReleaseTalk("))
+        toggle = director[director.index("public func ToggleRadio() {"):]
+        toggle = toggle[:toggle.index("\n  }\n")]
+        self.assertIn("CBXRadioControl.ToggleVehicleRadio(this.m_player)", toggle)
+        self.assertIn("this.m_lastOnOther = st.other;", toggle)
+        # Tuning a game station from another mod's station in a vehicle stops it first.
+        play = director[director.index("public func Play(idx: Int32, reason: String) {"):]
+        play = play[:play.index("\n  }\n")]
+        self.assertLess(play.index("this.LeaveOther(st);"), play.index("CBXReceiver.Tune("))
+
+    def test_game_list_pass(self):
+        hooks = read_script("Hooks.reds")
+        hold = hooks[hooks.index("protected cb func OnQuickSlotButtonHoldStartEvent("):]
+        self.assertLess(hold.index("sys.TakeGameListPass()"), hold.index("sys.RadioHoldAction("))
+        director = read_script("Director.reds")
+        take = director[director.index("public func TakeGameListPass() -> Bool {"):]
+        take = take[:take.index("\n  }\n")]
+        self.assertIn("this.m_gameListPass = false;", take)  # one request only
+        self.assertIn("> 2.0", take)
+
+    def test_menu_rows(self):
+        menu = read_script("Menu.reds")
+        self.assertIn("for o in catalog.others {\n      ArrayPush(this.m_kind, 2);", menu)
+        self.assertIn('this.m_skip.SetBaseState(this.m_playOn && !this.m_playOther ? n"Default" : n"Disabled");', menu)
+        self.assertIn("if this.m_system.TuneOther(catalog.others[this.m_ref[entry]]) {", menu)
+        self.assertIn("if kind == 2 && (action == 1 || action == 4) {", menu)

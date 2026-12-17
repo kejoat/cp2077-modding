@@ -4,21 +4,40 @@
 // What the player hears (DESIGN.md §4): a mounted vehicle with its radio on
 // (also the metro train), else an active, unrestricted Radioport (PocketRadio),
 // else nothing. Reading uses vanilla public natives only.
+//
+// 0.3.17 (issue #109): a station another mod plays (RadioExt) is reported as
+// `other`. RadioExt plays its stations with its own sound engine: in a vehicle
+// it turns the game's receiver off, keeps the vehicle's radio state on and
+// reports its station's index (game count and up) as the vehicle's current
+// one; on foot the Radioport holds that index. Choombox never forces, skips or
+// counts songs there (CBXRadioLogic.VehicleSource / PocketSource).
 
 module Choombox
 
 public class CBXReceiverState {
   public let kind: CBXReceiverKind;
-  // ERadioStationList value, -1 when off.
+  // ERadioStationList value, -1 when off. For another mod's station its dial
+  // index (RadioStationDataProvider.GetStationsCount() and up).
   public let stationEnum: Int32;
   public let audioName: CName;
   public let trackName: CName;
+  // 0.3.17: a station of another mod plays (not the game's radio).
+  public let other: Bool;
 
   public func IsOn() -> Bool {
     return NotEquals(this.kind, CBXReceiverKind.None) && this.stationEnum >= 0;
   }
 
+  // On, and one of the game's own stations (the ones Choombox controls).
+  public func IsGame() -> Bool {
+    return this.IsOn() && !this.other;
+  }
+
   public func Describe() -> String {
+    if this.other {
+      return ToString(this.kind) + " other mod's station " + IntToString(this.stationEnum) + " (\""
+        + NameToString(this.audioName) + "\")";
+    }
     return ToString(this.kind) + " station " + IntToString(this.stationEnum) + " (" + NameToString(this.audioName)
       + ") track \"" + NameToString(this.trackName) + "\"";
   }
@@ -32,20 +51,43 @@ public abstract class CBXReceiver {
     if !IsDefined(player) {
       return st;
     }
+    let count: Int32 = RadioStationDataProvider.GetStationsCount();
     let vehicle: ref<VehicleObject> = player.GetMountedVehicle();
-    if IsDefined(vehicle) && vehicle.IsRadioReceiverActive() {
-      st.kind = CBXReceiverKind.Vehicle;
-      st.stationEnum = Cast<Int32>(vehicle.GetCurrentRadioIndex());
-      st.audioName = RadioStationDataProvider.GetStationNameByIndex(st.stationEnum);
-      st.trackName = vehicle.GetRadioReceiverTrackName();
-      return st;
+    if IsDefined(vehicle) {
+      let current: Int32 = Cast<Int32>(vehicle.GetCurrentRadioIndex());
+      let bb: ref<IBlackboard> = vehicle.GetBlackboard();
+      let radioState: Bool = IsDefined(bb) && bb.GetBool(GetAllBlackboardDefs().Vehicle.VehRadioState);
+      let source: Int32 = CBXRadioLogic.VehicleSource(vehicle.IsRadioReceiverActive(), radioState, current, count);
+      if source == CBXRadioLogic.SourceOther() {
+        st.kind = CBXReceiverKind.Vehicle;
+        st.other = true;
+        st.stationEnum = current;
+        if IsDefined(bb) {
+          st.audioName = bb.GetName(GetAllBlackboardDefs().Vehicle.VehRadioStationName);
+        }
+        return st;
+      }
+      if source == CBXRadioLogic.SourceGame() {
+        st.kind = CBXReceiverKind.Vehicle;
+        st.stationEnum = current;
+        st.audioName = RadioStationDataProvider.GetStationNameByIndex(st.stationEnum);
+        st.trackName = vehicle.GetRadioReceiverTrackName();
+        return st;
+      }
     }
     let radio: ref<PocketRadio> = player.GetPocketRadio();
-    if IsDefined(radio) && radio.IsActive() && radio.GetStation() >= 0 {
-      st.kind = CBXReceiverKind.Radioport;
-      st.stationEnum = radio.GetStation();
-      st.audioName = RadioStationDataProvider.GetStationNameByIndex(st.stationEnum);
-      st.trackName = radio.GetTrackName();
+    if IsDefined(radio) {
+      let source: Int32 = CBXRadioLogic.PocketSource(radio.IsActive(), radio.GetStation(), count);
+      if source != CBXRadioLogic.SourceNone() {
+        st.kind = CBXReceiverKind.Radioport;
+        st.stationEnum = radio.GetStation();
+        if source == CBXRadioLogic.SourceOther() {
+          st.other = true;
+          return st;
+        }
+        st.audioName = RadioStationDataProvider.GetStationNameByIndex(st.stationEnum);
+        st.trackName = radio.GetTrackName();
+      }
     }
     return st;
   }

@@ -13,6 +13,7 @@ update), and has a native-looking in-game menu plus a settings page in **Mod Set
 
 > [!CAUTION]
 > Not compatible with other radio-song mods (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)). Use only one.
+> **RadioExt** and its custom stations work alongside (0.3.17, see Compatibility).
 
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.
@@ -74,6 +75,8 @@ update), and has a native-looking in-game menu plus a settings page in **Mod Set
   songs that a quest unlocks (Kerry's songs on Body Heat Radio) are only used after the game has played them itself.
 - Respects **streamer mode** (tracks the game marks as not streaming-friendly are never picked) and, optionally,
   **scenes** (no automatic song changes during scenes and quest locks).
+- **RadioExt stations** (0.3.17): custom stations of RadioExt are listed after the game's stations in the menu and
+  can be tuned from there; Choombox leaves their songs alone (see Compatibility).
 
 ## Requirements
 
@@ -88,6 +91,24 @@ update), and has a native-looking in-game menu plus a settings page in **Mod Set
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and menu changes last only
 until the game is closed.
+
+## Compatibility
+
+- **RadioExt** (custom radio stations, [Nexus 4591](https://www.nexusmods.com/cyberpunk2077/mods/4591), needs Cyber
+  Engine Tweaks and RED4ext) and the stations made for it work alongside Choombox (0.3.17, built from RadioExt's
+  public behaviour, not yet in the game). Choombox does not need it.
+  - Its stations appear at the end of the menu's station list, marked "OTHER MOD", with TUNE. On foot TUNE switches
+    the Radioport to the station; in a vehicle the menu closes and the game's own station list opens, where you pick
+    it (RadioExt starts its stations in a vehicle only from there).
+  - While one of them plays, Choombox changes nothing: RadioExt picks the songs. NEXT (double tap, NEXT TRACK) shows
+    a message instead of skipping, the track bar is hidden, and the modes, ON / VIP / OFF, weights, jingles and the
+    news / DJ talk switches apply only to the game's stations. Cross-station shuffle never switches to them.
+  - Tap (radio on / off) and PLAY / STOP work for them; PLAY resumes the last one. TUNE on a game station or a track
+    switches away from them.
+- **Other radio-song mods** (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)) conflict: use
+  only one.
+- Archive mods that replace the radio news (`radio_content.questphase`) still work; the news switches then act on
+  their version.
 
 ## Install
 
@@ -225,6 +246,11 @@ confirmation in the settings menu.
   was started.
 - **Other radio mods** that force songs (RadioXL, Skip Radio Song, Improved Radio, Better Vehicle Radio) conflict.
   Only RadioXL can be detected (a line in the log).
+- **RadioExt (0.3.17) is untested in the game.** Built from RadioExt's public behaviour. Choombox recognises its
+  stations by their dial numbers (from the game's station count up) and, in a vehicle, by the station number RadioExt
+  reports while the game's own receiver is off. A RadioExt station plays with RadioExt's own sound engine: the menu's
+  volume bar changes the game's setting, which RadioExt may pick up only at its next song [unverified]. The debug log
+  names every RadioExt station at session start and says when one plays ("other mod's station: ...").
 
 ## Troubleshooting
 
@@ -236,7 +262,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.16 (unreleased).
+Version 0.3.17 (unreleased).
+
+- **Not seen in game** (0.3.17): RadioExt stations in the menu, TUNE (on foot and through the game's station list in
+  a vehicle), NEXT / tap / PLAY / STOP while one plays (issue #109).
 
 - **Not seen in game** (0.3.16): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.1.x, 2.51 + Phantom Liberty): menu, track switching, skip.
@@ -254,6 +283,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 
 - Prior art (approach only, no code or assets used; see DESIGN.md): Skip Radio Song, Better Vehicle Radio, Improved
   Radio (Continued), RadioXL (MIT; read for mechanics only), Radio Hosts (DJs) Fix.
+- RadioExt by keanuWheeze: read for its mechanics only, to work alongside it (no code or assets used).
 - redscript by jac3km4; RED4ext by WopsS; Codeware and ArchiveXL by psiberx; Mod Settings by jackhumbert.
 
 ## For developers

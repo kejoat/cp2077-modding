@@ -440,7 +440,7 @@ public class CBXMenuRow extends IScriptable {
   // What is applied now (see CBXMenu.DrawRow).
   public let shown: Bool;
   public let cursorOn: Bool;
-  // -1 nothing yet, 0 station row, 1 track row.
+  // -1 nothing yet, 0 station row, 1 track row, 2 other mod's station (0.3.17).
   public let kind: Int32;
   public let expandedShown: Int32;
   public let summaryText: String;
@@ -511,6 +511,9 @@ public class CBXMenu extends InGamePopup {
   private let m_positionText: String;
   // What is playing, read once per redraw (not once per row).
   private let m_playOn: Bool;
+  // 0.3.17 (issue #109): another mod's station plays (m_playEnum = its dial
+  // index); Choombox shows it but has no tracks for it.
+  private let m_playOther: Bool;
   private let m_playEnum: Int32;
   private let m_playTrack: Int32;
   // 0.3.6 (issue #50): the title shown. During the short gap after a song
@@ -519,7 +522,8 @@ public class CBXMenu extends InGamePopup {
   private let m_titleTrack: Int32;
   private let m_gapStart: Float;
   private let m_rows: array<ref<CBXMenuRow>>;
-  // Flat list: kind 0 = station (ref = station index), 1 = track (track index).
+  // Flat list: kind 0 = station (ref = station index), 1 = track (track index),
+  // 2 = another mod's station (0.3.17; ref = index in CBXCatalog.others).
   private let m_kind: array<Int32>;
   private let m_ref: array<Int32>;
   private let m_expanded: array<Bool>;
@@ -960,7 +964,7 @@ public class CBXMenu extends InGamePopup {
     }
     // Open the station that is playing and put the cursor on it.
     let state: ref<CBXReceiverState> = this.m_system.CurrentState();
-    let current: ref<CBXStation> = state.IsOn() ? catalog.GetStationByEnum(state.stationEnum) : null;
+    let current: ref<CBXStation> = state.IsGame() ? catalog.GetStationByEnum(state.stationEnum) : null;
     if IsDefined(current) {
       this.m_expanded[current.index] = true;
     }
@@ -973,6 +977,18 @@ public class CBXMenu extends InGamePopup {
           this.m_offset = i;
         }
         i += 1;
+      }
+    }
+    // 0.3.17: the cursor on another mod's station that plays.
+    let other: ref<CBXOtherStation> = state.IsOn() && state.other ? catalog.GetOther(state.stationEnum) : null;
+    if IsDefined(other) {
+      let j: Int32 = 0;
+      while j < ArraySize(this.m_kind) {
+        if this.m_kind[j] == 2 && this.m_ref[j] == other.index {
+          this.m_cursor = j;
+          this.m_offset = j;
+        }
+        j += 1;
       }
     }
     this.ClampOffset();
@@ -991,6 +1007,11 @@ public class CBXMenu extends InGamePopup {
           ArrayPush(this.m_ref, idx);
         }
       }
+    }
+    // 0.3.17 (issue #109): other mods' stations after the game's.
+    for o in catalog.others {
+      ArrayPush(this.m_kind, 2);
+      ArrayPush(this.m_ref, o.index);
     }
     this.m_cursor = Min(Max(this.m_cursor, 0), ArraySize(this.m_kind) - 1);
   }
@@ -1083,7 +1104,7 @@ public class CBXMenu extends InGamePopup {
       this.m_power.SetText("PLAY");
       this.m_power.SetAccent(CBXUI.Green(), 42);
     }
-    this.m_skip.SetBaseState(this.m_playOn ? n"Default" : n"Disabled");
+    this.m_skip.SetBaseState(this.m_playOn && !this.m_playOther ? n"Default" : n"Disabled");
   }
 
   // ON = green, OFF = grey (cached look and text).
@@ -1396,18 +1417,20 @@ public class CBXMenu extends InGamePopup {
   private func ReadPlaying() -> Bool {
     let state: ref<CBXReceiverState> = this.m_system.CurrentState();
     let on: Bool = state.IsOn();
+    let other: Bool = on && state.other;
     let stationEnum: Int32 = on ? state.stationEnum : -1;
     let track: Int32 = -1;
-    if on {
+    if on && !other {
       let t: ref<CBXTrack> = this.Catalog().FindTrack(state.trackName, this.m_service.GetSettings());
       if IsDefined(t) {
         track = t.index;
       }
     }
-    let titleTrack: Int32 = this.TitleTrack(on, stationEnum, track);
-    let changed: Bool = NotEquals(on, this.m_playOn) || stationEnum != this.m_playEnum || track != this.m_playTrack
-      || titleTrack != this.m_titleTrack;
+    let titleTrack: Int32 = other ? -1 : this.TitleTrack(on, stationEnum, track);
+    let changed: Bool = NotEquals(on, this.m_playOn) || NotEquals(other, this.m_playOther) || stationEnum != this.m_playEnum
+      || track != this.m_playTrack || titleTrack != this.m_titleTrack;
     this.m_playOn = on;
+    this.m_playOther = other;
     this.m_playEnum = stationEnum;
     this.m_playTrack = track;
     this.m_titleTrack = titleTrack;
@@ -1453,13 +1476,19 @@ public class CBXMenu extends InGamePopup {
       title = "Pick a station with TUNE or click a track";
     } else {
       let catalog: ref<CBXCatalog> = this.Catalog();
-      let st: ref<CBXStation> = catalog.GetStationByEnum(this.m_playEnum);
       let state: ref<CBXReceiverState> = this.m_system.CurrentState();
-      station = IsDefined(st) ? st.displayName : NameToString(state.audioName);
       receiver = "Now playing  /  " + (Equals(state.kind, CBXReceiverKind.Vehicle) ? "Car radio" : "Radioport");
-      title = "Between songs";
-      if this.m_titleTrack >= 0 && this.m_titleTrack < ArraySize(catalog.tracks) {
-        title = catalog.tracks[this.m_titleTrack].title;
+      if this.m_playOther {
+        // 0.3.17 (issue #109): another mod (RadioExt) picks the songs.
+        station = catalog.OtherName(state);
+        title = "Station of another mod: its songs are not Choombox's";
+      } else {
+        let st: ref<CBXStation> = catalog.GetStationByEnum(this.m_playEnum);
+        station = IsDefined(st) ? st.displayName : NameToString(state.audioName);
+        title = "Between songs";
+        if this.m_titleTrack >= 0 && this.m_titleTrack < ArraySize(catalog.tracks) {
+          title = catalog.tracks[this.m_titleTrack].title;
+        }
       }
     }
     if NotEquals(receiver, this.m_receiverText) {
@@ -1475,7 +1504,7 @@ public class CBXMenu extends InGamePopup {
       this.m_titleText = title;
       this.m_title.SetText(title);
     }
-    this.m_eq.Show(this.m_playOn && this.m_playTrack >= 0);
+    this.m_eq.Show(this.m_playOn && (this.m_playTrack >= 0 || this.m_playOther));
   }
 
   public static func ModeLabel(mode: CBXMode) -> String {
@@ -1519,19 +1548,22 @@ public class CBXMenu extends InGamePopup {
       row.hover.SetOpacity(cursor ? 1.0 : 0.0);
     }
     let catalog: ref<CBXCatalog> = this.Catalog();
-    let isStation: Bool = this.m_kind[entry] == 0;
-    let kind: Int32 = isStation ? 0 : 1;
+    // 0.3.17: kind 2 (another mod's station) looks like a station row without
+    // the expand arrow and the weight.
+    let kind: Int32 = this.m_kind[entry];
+    let isStation: Bool = kind != 1;
+    let isGame: Bool = kind == 0;
     if kind != row.kind {
       row.kind = kind;
       row.band.SetVisible(isStation);
       row.accent.SetVisible(isStation);
       row.indent.SetVisible(!isStation);
-      row.arrow.SetVisible(isStation);
+      row.arrow.SetVisible(isGame);
       row.summary.SetVisible(isStation);
-      row.weightLabel.SetVisible(isStation);
-      row.minus.root.SetVisible(isStation);
-      row.weight.SetVisible(isStation);
-      row.plus.root.SetVisible(isStation);
+      row.weightLabel.SetVisible(isGame);
+      row.minus.root.SetVisible(isGame);
+      row.weight.SetVisible(isGame);
+      row.plus.root.SetVisible(isGame);
       row.tune.root.SetVisible(isStation);
       row.cycle.root.SetVisible(!isStation);
       row.title.root.SetSize(Vector2(isStation ? 640.0 : 1230.0, CBXMenu.RowHeight() - 6.0));
@@ -1542,9 +1574,19 @@ public class CBXMenu extends InGamePopup {
       row.expandedShown = -1;
     }
     let playing: Bool;
-    if isStation {
+    if kind == 2 {
+      let o: ref<CBXOtherStation> = catalog.others[this.m_ref[entry]];
+      playing = this.m_playOn && this.m_playOther && this.m_playEnum == o.dialIndex;
+      row.title.SetText(StrUpper(o.displayName));
+      let otherSummary: String = "OTHER MOD  /  songs not in Choombox";
+      if NotEquals(otherSummary, row.summaryText) {
+        row.summaryText = otherSummary;
+        row.summary.SetText(otherSummary);
+      }
+      row.tune.SetBaseState(playing ? n"Selected" : n"Default");
+    } else if isStation {
       let st: ref<CBXStation> = catalog.stations[this.m_ref[entry]];
-      playing = this.m_playOn && this.m_playEnum == st.enumIndex;
+      playing = this.m_playOn && !this.m_playOther && this.m_playEnum == st.enumIndex;
       row.title.SetText(StrUpper(st.displayName));
       let expanded: Int32 = this.m_expanded[st.index] ? 1 : 0;
       if expanded != row.expandedShown {
@@ -1600,11 +1642,15 @@ public class CBXMenu extends InGamePopup {
       this.Describe("");
       return;
     }
-    this.Describe(CBXMenu.Description(this.m_kind[this.m_cursor] == 0 ? 0 : 1, 1));
+    this.Describe(CBXMenu.Description(this.m_kind[this.m_cursor], 1));
   }
 
-  // Text for a control: kind 0 station row, 1 track row, -1 other.
+  // Text for a control: kind 0 station row, 1 track row, 2 another mod's
+  // station row (0.3.17), -1 other.
   public static func Description(kind: Int32, action: Int32) -> String {
+    if kind == 2 && (action == 1 || action == 4) {
+      return "A station of another mod (RadioExt): Choombox switches to it but leaves its songs alone. In a vehicle the game's station list opens: pick it there.";
+    }
     switch action {
       case 1:
         return kind == 0 ? "Open or close the station's track list.  Left / Right: station weight."
@@ -1657,7 +1703,7 @@ public class CBXMenu extends InGamePopup {
           this.RedrawEntry(old);
           this.RedrawEntry(entry);
         }
-        this.Describe(CBXMenu.Description(this.m_kind[entry] == 0 ? 0 : 1, action));
+        this.Describe(CBXMenu.Description(this.m_kind[entry], action));
       }
       return;
     }
@@ -1770,6 +1816,14 @@ public class CBXMenu extends InGamePopup {
           break;
         default:
           break;
+      }
+    } else if this.m_kind[entry] == 2 {
+      // 0.3.17 (issue #109): tune; in a vehicle the game's station list opens.
+      if action == 1 || action == 4 {
+        if this.m_system.TuneOther(catalog.others[this.m_ref[entry]]) {
+          this.Close();
+          return;
+        }
       }
     } else {
       let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];

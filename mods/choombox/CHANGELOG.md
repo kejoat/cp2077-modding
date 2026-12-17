@@ -2,6 +2,51 @@
 
 # Changelog
 
+## 0.3.17 (unreleased)
+
+### Summary
+
+- Works alongside RadioExt: its custom stations are listed at the end of the station list in the menu and can be
+  tuned from there (in a vehicle the game's station list opens to pick them).
+- While a RadioExt station plays, Choombox leaves it alone: no song changes, NEXT says the station belongs to another
+  mod, and STOP / PLAY and tap turn it off and on.
+- Fixed: with RadioExt installed, its stations showed up in the menu as copies of Downtempo.
+- Not yet tested in the game.
+
+### Details
+
+Issue #109. Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in Choombox, only the known Codeware and Mod
+Settings ones) and unit-tested (145 tests); not seen in the game with RadioExt yet. RadioExt (Nexus 4591,
+github justarandomguyintheinternet/CP77_radioExt, CET + RED4ext, plays its stations with its own FMOD engine) was read
+for mechanics only: its source header asks for credit or permission before its code is used elsewhere and forbids
+competing forks; no AI-tool restriction was found in the repository or the Nexus description (the Nexus permissions
+tab is not readable to automated fetches). No code of it is used.
+
+- **What collided.** RadioExt adds its stations to `VehiclesManagerDataHelper.GetRadioStations` (CET `Override`) as
+  cloned `RadioStation` records with indices from `RadioStationDataProvider.GetStationsCount()` (15) up. Choombox's
+  catalog mapped every dial entry through `GetRadioStationByUIIndex`, which falls back to Downtempo for unknown
+  indices: each RadioExt station became a second Downtempo with Downtempo's songs, and cross-station shuffle or TUNE
+  on it tuned Downtempo. While a RadioExt station played, Choombox read the Radioport (RadioExt reports
+  `PocketRadio.IsActive` true then) and could force or skip songs on a game station nobody heard.
+- **Catalog.** Dial entries with an index at or above the game's count go to `CBXCatalog.others`
+  (`CBXOtherStation`: dial index, name): no tracks, states or weight. The log lists them, plus whether RadioExt's
+  native class is registered (Codeware reflection, nothing called).
+- **Receiver.** `CBXReceiverState.other`: in a vehicle a current radio index at or above the count while the game's
+  receiver or the vehicle's radio state (`Vehicle.VehRadioState`) is on (RadioExt turns the receiver off and reports
+  its index there); on foot a Radioport station at or above the count. Pure logic `CBXRadioLogic.VehicleSource` /
+  `PocketSource` / `IsGameStation`, mirrored in the tests. Game stations read exactly as before.
+- **Director.** Another mod's station is observed without forcing, counting jingles or segments, measuring lengths
+  or seeking. NEXT (radio key, menu) shows a toast instead of skipping. STOP and the tap's "off" use the vehicle's own
+  on/off event (`RadioToggleEvent`, which RadioExt handles; the popup's "No station" path left RadioExt playing in a
+  vehicle) and the Radioport's off on foot; PLAY resumes it the same way. Tuning a game station from a RadioExt
+  station in a vehicle first sends that on/off event.
+- **Menu.** RadioExt stations are rows after the game's stations ("OTHER MOD", TUNE, no weight or tracks). On foot TUNE
+  tunes them like the game's station list does (`SendRadioEvent` with the dial index, which RadioExt takes over); in
+  a vehicle RadioExt starts its stations only from the game's station list, so the menu closes and that list opens
+  (Choombox queues the hold event the player state machine sends; the PopupsManager hook lets that one request
+  through). The now-playing line names the station; NEXT TRACK and the track bar are off for it.
+- Session start line says `loaded v0.3.17`.
+
 ## 0.3.16 (unreleased)
 
 ### Summary

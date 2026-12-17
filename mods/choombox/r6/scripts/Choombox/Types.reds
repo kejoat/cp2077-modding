@@ -75,3 +75,16 @@ public class CBXStation {
   public let blips: array<CName>;
   public let speaker: Int32 = 5;
 }
+
+// 0.3.17 (issue #109): a dial entry another mod added (RadioExt numbers its
+// stations from RadioStationDataProvider.GetStationsCount() up). Listed in the
+// menu so it can be tuned; its songs are not the game's, so it has no tracks,
+// states or weight.
+public class CBXOtherStation {
+  // Index in CBXCatalog.others.
+  public let index: Int32;
+  // RadioStation_Record.Index(): what the dial, the Radioport and (with
+  // RadioExt) the vehicle report while it plays.
+  public let dialIndex: Int32;
+  public let displayName: String;
+}

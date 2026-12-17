@@ -339,6 +339,62 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.17, issue #109): RadioExt
+
+Goal: work alongside RadioExt (Nexus 4591, keanuWheeze, github justarandomguyintheinternet/CP77_radioExt; CET + RED4ext
+with FMOD) and its custom stations. Permissions: the source header asks for credit or permission before its code is
+used and forbids competing forks; no AI-tool restriction in the repository or the Nexus description (Nexus permissions
+tab unreadable). Read for mechanics only, nothing copied. Offline only; not seen in the game.
+
+**How RadioExt works** (2.93, its Lua and C++ read 2026-12-17):
+
+- Stations are folders under its CET mod (`radios/<folder>/metadata.json` + audio files or a web stream). Each gets a
+  TweakDB record `RadioStation.<folder>_custom` cloned from `RadioStation.Pop`, `index` = `RadioStationDataProvider.
+  GetStationsCount()` (15) + n, `displayName` = the plain name (no LocKey).
+- CET `Override` of `VehiclesManagerDataHelper.GetRadioStations` adds them to the dial list and sorts everything by
+  the FM number in the name. Overrides of `QuickSlotsManager.SendRadioEvent` (index >= 15: vehicle radio off, the
+  Radioport gets the index), `VehicleRadioPopupGameController.Activate` (its own stations start here), `VehicleComponent.
+  OnRadioToggleEvent` (off while one plays, resume when the vehicle blackboard's station name is one of them),
+  `PocketRadio.IsActive` (true while one plays), `VehicleObject.GetCurrentRadioIndex` / `WasRadioReceiverPlaying`
+  (its index / true while one plays), `PocketRadio.HandleRadioToggleEvent` (cycling). Observers on `PocketRadio.
+  TurnOn` / `TurnOff` start / stop playback on foot; an observer on `VehicleObject.NextRadioReceiverStation` stops it.
+- Playback: its RED4ext plugin plays files with FMOD on channel -1 (vehicle and Radioport) at the game's car radio /
+  Radioport volume; songs advance on a Lua timer (shuffle bag plus an optional fixed order). Nothing of this is in
+  Wwise or the game's radio, and there is no script API: the natives (`RadioExt` class: Play, Stop, SetVolume,
+  GetVersion and others) are low-level and the station state lives in Lua. Skip, song states and weights for its
+  stations would need CET-side interop, so they are out of scope (CET is not used by Choombox).
+
+**What collided up to 0.3.16:** the catalog mapped every dial entry with `GetRadioStationByUIIndex`, which returns
+Downtempo for an unknown index: each RadioExt station became a second Downtempo with Downtempo's tracks, and TUNE or
+cross-station shuffle on it tuned Downtempo. While one played, the receiver read fell through to the Radioport
+(`IsActive` overridden true) with the Radioport's last game station, so Choombox could force or skip songs on a
+station nobody heard. STOP sent the popup's "No station" (`SendRadioEvent(false, false, -1)`), which RadioExt does not
+watch in a vehicle: its station kept playing. And with the radio key gestures on, the game's station list (the only
+place RadioExt stations can be picked in a vehicle) could not be opened at all.
+
+**Design** (best level reachable without CET):
+
+- `CBXCatalog.others`: dial entries with an index at or above the game's count (`CBXOtherStation`), never game stations.
+- `CBXReceiverState.other`: vehicle: current radio index >= count while the receiver or `Vehicle.VehRadioState` is on
+  (`CBXRadioLogic.VehicleSource`); on foot: Radioport station >= count (`PocketSource`). Vanilla reads are unchanged
+  (the game's indices are always below the count).
+- Director: `ObserveOther` only remembers the station (for PLAY) and resets the song tracking; nothing is forced,
+  counted or measured. NEXT shows a toast. STOP / tap-off: the vehicle's `RadioToggleEvent` in a vehicle, the
+  Radioport off on foot; PLAY resumes the same way (vehicle on/off event; on foot `SendRadioEvent(true, true, index)`).
+  Before a game station is tuned from a RadioExt station in a vehicle, the same on/off event stops it (RadioExt's own
+  popup also calls its stop first; its `NextRadioReceiverStation` observer is a second safety net).
+- Menu: kind-2 rows after the game's stations. TUNE on foot = `SendRadioEvent` with the dial index (what the game's
+  list sends; RadioExt takes it over). In a vehicle the menu closes and `CBXRadioControl.RequestGameStationList`
+  queues `QuickSlotButtonHoldStartEvent` (the event the player state machine sends after a hold) on the player 0.3 s
+  later; `CBXSystem.TakeGameListPass` (one request, 2 s) lets the PopupsManager hook run the wrapped method, so the
+  game's list opens with RadioExt's stations in it.
+- No new setting: nothing changes without RadioExt (no dial entry above the count, no index above it reported).
+
+**Open** (in-game test with RadioExt): the vehicle detection (RadioExt's `GetCurrentRadioIndex` override is on a
+native; inferred to work because RadioExt's own Radioport handover relies on it), the game list request from the
+menu (`CanShowExclusivePopUp` right after the Choombox popup closed), and whether tuning a game station from a
+RadioExt station in a vehicle ends with the game's receiver on.
+
 ## Implementation notes (v0.3.13, issue #70)
 
 Goal: news and DJ talk should also come when NEXT is pressed, as jingles do since 0.3.10. Research offline: 2.51 exe
