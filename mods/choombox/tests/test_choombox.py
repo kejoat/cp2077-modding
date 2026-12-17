@@ -464,6 +464,9 @@ class RadioLogicTests(unittest.TestCase):
         toggle = toggle[:toggle.index("\n  }\n")]
         self.assertLess(toggle.index("this.CrossStartPick() >= 0"), toggle.index("this.m_lastOnOther && this.m_lastOnEnum"))
         self.assertIn("CBXMode.CrossStation", director[director.index("private func CrossStartPick()"):])
+        # 0.3.24 (issue #116): a draw without result leaves the radio off
+        self.assertLess(toggle.index("this.m_crossNothing"), toggle.index("this.Play(this.m_crossStart"))
+        self.assertIn("this.m_crossNothing = this.m_crossStart < 0;", director)
 
     def test_resume_station(self):
         self.assertEqual(R.resume_station(7, 3, 15), 7)
@@ -615,7 +618,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.23", service)
+        self.assertIn("loaded v0.3.24", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.

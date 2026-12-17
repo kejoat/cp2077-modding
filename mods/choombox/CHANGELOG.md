@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.3.24 (unreleased)
+
+### Summary
+
+- Fixed: in Cross-station shuffle, when nothing can be played (all station weights 0, or no song switched on), turning
+  the radio on (radio key or PLAY) now does nothing; the radio stays off.
+
+### Details
+
+Issue #116. `ToggleRadio`: when `CrossStartPick` ran the draw and `DrawCross` found nothing (`m_crossNothing`), it
+returns before the old resume path. Session start line says `loaded v0.3.24`; bridge script 0.3.24. Song end and NEXT
+with all weights 0: not changed (see DESIGN). Not seen in the game yet.
+
 ## 0.3.23 (unreleased)
 
 ### Summary

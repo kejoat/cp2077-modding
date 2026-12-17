@@ -310,7 +310,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.23 (unreleased).
+Version 0.3.24 (unreleased).
+
+- **Not seen in game** (0.3.24): Cross-station shuffle, nothing playable (all weights 0): radio on does nothing
+  (issue #116).
 
 - **Not seen in game** (0.3.23): in Cross-station shuffle, radio on (tap, PLAY) with no remembered station or one of
   weight 0 starts with a weighted draw (issue #122).

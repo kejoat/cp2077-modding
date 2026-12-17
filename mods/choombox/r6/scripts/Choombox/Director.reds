@@ -146,6 +146,7 @@ public class CBXSystem extends ScriptableSystem {
   // Last station (ERadioStationList value) seen playing: PLAY resumes it.
   private let m_lastOnEnum: Int32;
   private let m_crossStart: Int32;
+  private let m_crossNothing: Bool;
   // 0.3.17 (issue #109): that station belonged to another mod (RadioExt);
   // m_lastOnEnum is then its dial index.
   private let m_lastOnOther: Bool;
@@ -1839,7 +1840,12 @@ public class CBXSystem extends ScriptableSystem {
       if !(st.other && Equals(st.kind, CBXReceiverKind.Vehicle) && CBXRadioControl.ToggleVehicleRadio(this.m_player)) {
         CBXRadioControl.TurnOff(this.m_player);
       }
-    } else if this.CrossStartPick() >= 0 {
+    } else if this.CrossStartPick() >= 0 || this.m_crossNothing {
+      if this.m_crossNothing {
+        // 0.3.24 (issue #116): nothing can be drawn (all weights 0 or no ON song): the radio stays off.
+        CBXDebug(s, "menu: play ignored (cross-station draw has nothing to pick)");
+        return;
+      }
       // 0.3.23 (issue #122): nothing remembered, or the remembered station has
       // weight 0: a cross-station draw starts the radio (Play tunes it).
       CBXDebug(s, "menu: play (cross-station draw)");
@@ -1865,9 +1871,11 @@ public class CBXSystem extends ScriptableSystem {
 
   // 0.3.23 (issue #122): in Cross-station shuffle the radio does not start on a
   // station of weight 0 (or the dial's first one): the draw picks the song.
-  // The result is also kept in m_crossStart; -1 = resume as before.
+  // The result is also kept in m_crossStart; -1 = resume as before, unless
+  // m_crossNothing (0.3.24, issue #116: the draw found nothing: do nothing).
   private func CrossStartPick() -> Int32 {
     this.m_crossStart = -1;
+    this.m_crossNothing = false;
     if NotEquals(this.Settings().mode, CBXMode.CrossStation) || !IsDefined(this.m_service) {
       return -1;
     }
@@ -1890,6 +1898,7 @@ public class CBXSystem extends ScriptableSystem {
       return -1;
     }
     this.m_crossStart = this.DrawCross(-1);
+    this.m_crossNothing = this.m_crossStart < 0;
     return this.m_crossStart;
   }
 

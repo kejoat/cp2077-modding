@@ -340,6 +340,17 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.24, issue #116): radio on with nothing to draw does nothing
+
+`ToggleRadio` returns without tuning when the cross-station draw for radio on finds nothing (log `menu: play ignored
+(cross-station draw has nothing to pick)`). Only while the radio is off and the resume station is missing or weight 0;
+a remembered station with weight > 0 resumes as before, even if all its songs are OFF. Song end and NEXT: unchanged.
+A song end with nothing drawable: `DecideReplacement` returns -1, so the game's own pick plays on. NEXT: toast
+"nothing to skip to on this station".
+
+**Owner test** (0.3.24): Cross-station shuffle, all station weights 0, radio off: tap the radio key and PLAY: nothing
+starts, no toast. Raise one weight above 0: the radio starts on that station's songs.
+
 ## Implementation notes (v0.3.23, issue #122): radio on respects weights in Cross-station shuffle
 
 `Director.ToggleRadio` (radio key tap and menu PLAY) asks `CrossStartPick` first: mode CrossStation and
