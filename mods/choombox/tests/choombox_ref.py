@@ -818,7 +818,7 @@ def lua_seek_tick(target_sec: int, length_sec: float) -> int:
 # ------------------------------------------- menu layout (0.3.19, issues #111, #113, #115)
 # Mirrors CBXMenuLogic in Menu.reds.
 
-SUMMARY_X, SUMMARY_W, SUMMARY_WIDE_W = 726.0, 354.0, 502.0
+SUMMARY_X, SUMMARY_W, SUMMARY_WIDE_W = 718.0, 354.0, 510.0
 STATION_EQ_X, LEVEL_X, LEVEL_W, TUNE_X = 680.0, 1092.0, 136.0, 1236.0
 BARS, BAR_W, BAR_PITCH = 10, 7.0, 11.0
 
@@ -832,6 +832,34 @@ BARS_LEFT = 12.0
 
 def bars_right() -> float:
     return BARS_LEFT + BAR_PITCH * (BARS - 1) + BAR_W
+
+
+def zone_left(weight: int) -> float:
+    """0.3.21 (#119): press zones of the weight box, one per weight."""
+    if weight <= 0:
+        return 0.0
+    gap = BAR_PITCH - BAR_W
+    return BARS_LEFT + BAR_PITCH * (min(weight, BARS) - 1) - gap * 0.5
+
+
+def zone_right(weight: int) -> float:
+    return LEVEL_W if weight >= BARS else zone_left(weight + 1)
+
+
+def zone_centre(weight: int) -> float:
+    return (zone_left(weight) + zone_right(weight)) * 0.5
+
+
+def drag_weight(start_weight: int, dx: float) -> int:
+    return weight_at(zone_centre(start_weight) + dx)
+
+
+def zone_action(weight: int) -> int:
+    return 100 + weight
+
+
+def zone_weight(action: int) -> int:
+    return action - 100 if 100 <= action <= 100 + BARS else -1
 
 
 def weight_at(x: float) -> int:

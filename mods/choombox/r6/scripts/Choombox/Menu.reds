@@ -144,8 +144,11 @@ public abstract class CBXMenuLogic {
   // name, 0.3.20) from x 56, playing equaliser, counts column, weight box,
   // TUNE. The counts column ends before the weight box, so no summary can run
   // into it (#111); kind 2 rows (no weight) may use the space up to TUNE.
+  // 0.3.21 (issue #119): the counts are right-aligned in their column and end
+  // 20 px before the weight box (the column starts where the worst case needs
+  // it; short counts sit further right).
   public static func SummaryX() -> Float {
-    return 726.0;
+    return 718.0;
   }
 
   public static func SummaryWidth() -> Float {
@@ -153,7 +156,7 @@ public abstract class CBXMenuLogic {
   }
 
   public static func SummaryWideWidth() -> Float {
-    return 502.0;
+    return 510.0;
   }
 
   // Playing equaliser of station rows, just left of the counts.
@@ -213,6 +216,47 @@ public abstract class CBXMenuLogic {
   // Weight under a box position x (from the box's left edge), the bars being
   // the track (#117): a bar and the half gap before it light that bar and all
   // left of it; left of the first bar = 0; beyond the last = Bars().
+  // 0.3.21 (issue #119): the box is cut into eleven touching press zones, one
+  // per weight (0 = the strip left of the first bar, w = bar w and the half
+  // gaps around it, 10 runs to the box's right edge). The game's own hit test
+  // decides which zone a press is in, so the press needs no screen-to-local
+  // mapping; the drag then moves by the mouse's distance from the press.
+  public static func ZoneLeft(weight: Int32) -> Float {
+    if weight <= 0 {
+      return 0.0;
+    }
+    let gap: Float = CBXMenuLogic.BarPitch() - CBXMenuLogic.BarWidth();
+    return CBXMenuLogic.BarsLeft() + CBXMenuLogic.BarPitch() * Cast<Float>(Min(weight, CBXMenuLogic.Bars()) - 1) - gap * 0.5;
+  }
+
+  public static func ZoneRight(weight: Int32) -> Float {
+    if weight >= CBXMenuLogic.Bars() {
+      return CBXMenuLogic.LevelWidth();
+    }
+    return CBXMenuLogic.ZoneLeft(weight + 1);
+  }
+
+  public static func ZoneCentre(weight: Int32) -> Float {
+    return (CBXMenuLogic.ZoneLeft(weight) + CBXMenuLogic.ZoneRight(weight)) * 0.5;
+  }
+
+  // Weight during a drag that started in the zone of startWeight, the mouse
+  // now dx box units right of the press (only the difference of two mapped
+  // positions is used, so a constant mapping error cancels out).
+  public static func DragWeight(startWeight: Int32, dx: Float) -> Int32 {
+    return CBXMenuLogic.WeightAt(CBXMenuLogic.ZoneCentre(startWeight) + dx);
+  }
+
+  // Button actions of the zones: 100 + weight.
+  public static func ZoneAction(weight: Int32) -> Int32 {
+    return 100 + weight;
+  }
+
+  // The weight of a zone action, -1 = not a zone.
+  public static func ZoneWeight(action: Int32) -> Int32 {
+    return action >= 100 && action <= 100 + CBXMenuLogic.Bars() ? action - 100 : -1;
+  }
+
   public static func WeightAt(x: Float) -> Int32 {
     let pitch: Float = CBXMenuLogic.BarPitch();
     let gap: Float = pitch - CBXMenuLogic.BarWidth();
@@ -610,14 +654,18 @@ public class CBXScrollbar extends IScriptable {
 // 0.3.20 (issue #117): in a box with the TUNE box's frame and hover look, the
 // weight number centred on a dark plate over the bars.
 public class CBXLevelBar extends IScriptable {
-  public let button: ref<CBXButton>;
+  // The box (visuals, Settings button style; its state shows hover). 0.3.21:
+  // not interactive itself; the press zones on top are (CBXMenuLogic.Zone*).
+  public let box: wref<inkCanvas>;
+  public let zones: array<ref<CBXButton>>;
   public let bars: array<wref<inkRectangle>>;
   public let number: wref<inkText>;
   public let width: Float;
   public let shown: Int32;
-  // Wide-screen mapping as in CBXSlider (0.3.3), decided at the press.
-  public let screenShift: Float;
-  public let useShift: Bool;
+  public let hot: Int32;
+  // Drag: zone pressed and the mapped x of the press.
+  public let startWeight: Int32;
+  public let startX: Float;
 
   public func SetWeight(weight: Int32) {
     if weight == this.shown {
@@ -632,23 +680,33 @@ public class CBXLevelBar extends IScriptable {
     this.number.SetText(IntToString(weight));
   }
 
-  private func LocalX(screen: Vector2, shifted: Bool) -> Float {
-    let p: Vector2 = screen;
-    if shifted {
-      p.X = p.X - this.screenShift;
+  // Hover look of the box (like TUNE) while the mouse is on one of its zones
+  // or a drag runs.
+  public func SetHot(on: Bool) {
+    let v: Int32 = on ? 1 : 0;
+    if v != this.hot {
+      this.hot = v;
+      this.box.SetState(on ? n"Hover" : n"Default");
     }
-    let local: Vector2 = WidgetUtils.GlobalToLocal(this.button.root, p);
+  }
+
+  private func LocalX(screen: Vector2) -> Float {
+    let local: Vector2 = WidgetUtils.GlobalToLocal(this.box, screen);
     return local.X;
   }
 
-  public func BeginDrag(screen: Vector2) -> Int32 {
-    this.useShift = CBXRadioLogic.UseShiftedMapping(this.LocalX(screen, false), this.LocalX(screen, true), this.width,
-      this.screenShift);
-    return this.WeightAt(screen);
+  // 0.3.21 (issue #119): the press's weight comes from the zone the game's hit
+  // test found; the drag uses only the mapped distance from the press. 0.3.20
+  // mapped the absolute position, which on the owner's 21:9 screen lay about
+  // five bars right of the cursor.
+  public func BeginDrag(weight: Int32, screen: Vector2) -> Int32 {
+    this.startWeight = weight;
+    this.startX = this.LocalX(screen);
+    return weight;
   }
 
   public func WeightAt(screen: Vector2) -> Int32 {
-    return CBXMenuLogic.WeightAt(this.LocalX(screen, this.useShift));
+    return CBXMenuLogic.DragWeight(this.startWeight, this.LocalX(screen) - this.startX);
   }
 }
 
@@ -969,9 +1027,21 @@ public class CBXMenu extends InGamePopup {
     let label: ref<inkText> = CBXUI.Text(body, "STATIONS AND TRACKS", 34, n"Medium", 16.0, y + 8.0, CBXUI.White(),
       CBXUI.ColorStyle(), n"MainColors.White");
     label.SetOpacity(0.6);
-    this.m_position = CBXUI.Text(body, "", 28, n"Medium", 1290.0, y + 12.0, CBXUI.White(), CBXUI.ColorStyle(),
+    // 0.3.21 (issue #119): WEIGHT over the weight boxes and the page range over
+    // the TUNE boxes, centred, in the header's size.
+    this.HeaderColumn(body, "WEIGHT", CBXMenuLogic.LevelX(), CBXMenuLogic.LevelWidth(), y);
+    this.m_position = this.HeaderColumn(body, "", CBXMenuLogic.TuneX(), 240.0, y);
+  }
+
+  private func HeaderColumn(body: ref<inkCanvas>, text: String, x: Float, w: Float, y: Float) -> ref<inkText> {
+    let t: ref<inkText> = CBXUI.Text(body, text, 34, n"Medium", x, y + 8.0, CBXUI.White(), CBXUI.ColorStyle(),
       n"MainColors.White");
-    this.m_position.SetOpacity(0.6);
+    t.SetOpacity(0.6);
+    t.SetFitToContent(false);
+    t.SetSize(Vector2(w, 40.0));
+    t.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    t.SetContentHAlign(inkEHorizontalAlign.Center);
+    return t;
   }
 
   private func MakeScrollbar(body: ref<inkCanvas>) {
@@ -1160,8 +1230,11 @@ public class CBXMenu extends InGamePopup {
       CBXUI.ButtonStyle(), n"Button.textColorB");
     label.SetVAlign(inkEVerticalAlign.Center);
     row.title.label = label;
-    row.tag = CBXUI.Text(line, "RADIOEXT", 26, n"Semi-Bold", 16.0, 0.0, CBXUI.Blue(), CBXUI.ColorStyle(), n"");
-    row.tag.SetVAlign(inkEVerticalAlign.Center);
+    // 0.3.21 (issue #119): smaller, standing on the name's baseline (bottom
+    // aligned; the 4 px lift makes up for the larger name's deeper descent).
+    row.tag = CBXUI.Text(line, "RADIOEXT", 22, n"Semi-Bold", 0.0, 0.0, CBXUI.Blue(), CBXUI.ColorStyle(), n"");
+    row.tag.SetMargin(inkMargin(12.0, 0.0, 0.0, 4.0));
+    row.tag.SetVAlign(inkEVerticalAlign.Bottom);
     row.tag.SetOpacity(0.85);
     row.tag.SetVisible(false);
     // 0.3.19 (issue #111): the summary has a fixed column that ends before the
@@ -1173,6 +1246,10 @@ public class CBXMenu extends InGamePopup {
     row.summary.SetFitToContent(false);
     row.summary.SetSize(Vector2(CBXMenuLogic.SummaryWidth(), 34.0));
     row.summary.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
+    // 0.3.21 (issue #119): right-aligned, so the counts end just before the
+    // weight box (OFF under OFF) and leave the room left of them to the name.
+    row.summary.SetHorizontalAlignment(textHorizontalAlignment.Right);
+    row.summary.SetContentHAlign(inkEHorizontalAlign.Right);
     row.level = this.MakeLevel(root, slot, CBXMenuLogic.LevelX(), h);
     row.tune = this.MakeButton(root, slot, 4, "TUNE", CBXMenuLogic.TuneX(), 0.0, 240.0, h, false);
     row.cycle = this.MakeButton(root, slot, 10, "ON", CBXMenuLogic.TuneX(), 0.0, 240.0, h, true);
@@ -1190,16 +1267,18 @@ public class CBXMenu extends InGamePopup {
     let lv: ref<CBXLevelBar> = new CBXLevelBar();
     let w: Float = CBXMenuLogic.LevelWidth();
     lv.width = w;
-    lv.screenShift = this.ScreenSideBar();
     lv.shown = -1;
-    let b: ref<CBXButton> = this.MakeBare(parent, slot, 5, x, 0.0, w, h);
-    b.bg = CBXUI.Cell(b.root, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);
-    b.frame = CBXUI.Cell(b.root, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);
+    lv.hot = -1;
+    let box: ref<inkCanvas> = CBXUI.Canvas(parent, x, 0.0, w, h);
+    box.SetStyle(CBXUI.ButtonStyle());
+    lv.box = box;
+    CBXUI.Cell(box, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);
+    CBXUI.Cell(box, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);
     let base: Float = h - 10.0;
     let i: Int32 = 0;
     while i < CBXMenuLogic.Bars() {
       let bh: Float = CBXMenuLogic.BarHeight(i, 10.0, 28.0);
-      ArrayPush(lv.bars, CBXUI.Rect(b.root, CBXMenuLogic.BarsLeft() + CBXMenuLogic.BarPitch() * Cast<Float>(i),
+      ArrayPush(lv.bars, CBXUI.Rect(box, CBXMenuLogic.BarsLeft() + CBXMenuLogic.BarPitch() * Cast<Float>(i),
         base - bh, CBXMenuLogic.BarWidth(), bh, CBXMenuLogic.BarColor(i), 0.16));
       i += 1;
     }
@@ -1209,7 +1288,7 @@ public class CBXMenu extends InGamePopup {
     plate.SetSize(Vector2(44.0, 34.0));
     plate.SetTintColor(CBXUI.BgDarkest());
     plate.SetOpacity(0.7);
-    plate.Reparent(b.root);
+    plate.Reparent(box);
     let t: ref<inkText> = new inkText();
     t.SetFontFamily(CBXUI.Font());
     t.SetFontStyle(n"Medium");
@@ -1220,10 +1299,20 @@ public class CBXMenu extends InGamePopup {
     t.SetAnchor(inkEAnchor.Centered);
     t.SetAnchorPoint(Vector2(0.5, 0.5));
     t.SetFitToContent(true);
-    t.Reparent(b.root);
-    b.label = t;
+    t.Reparent(box);
     lv.number = t;
-    lv.button = b;
+    // Press zones on top (actions 100-110 = weight 0-10), each with an almost
+    // invisible full-size fill so the whole zone is hit, not only its bar.
+    let z: Int32 = 0;
+    while z <= CBXMenuLogic.Bars() {
+      let zl: Float = CBXMenuLogic.ZoneLeft(z);
+      let zone: ref<CBXButton> = this.MakeBare(box, slot, CBXMenuLogic.ZoneAction(z), zl, 0.0,
+        CBXMenuLogic.ZoneRight(z) - zl, h);
+      CBXUI.Rect(zone.root, 0.0, 0.0, CBXMenuLogic.ZoneRight(z) - zl, h, CBXUI.BgDarkest(), 0.01);
+      ArrayPush(lv.zones, zone);
+      z += 1;
+    }
+    lv.SetHot(false);
     lv.SetWeight(0);
     return lv;
   }
@@ -1702,8 +1791,9 @@ public class CBXMenu extends InGamePopup {
   // Press on a slider: the drag starts at the press position and captures the
   // mouse until the button is released, wherever the cursor goes (0.2.1).
   public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {
-    if action == 5 {
-      this.BeginLevelDrag(slot, evt.GetScreenSpacePosition());
+    let zoneWeight: Int32 = CBXMenuLogic.ZoneWeight(action);
+    if zoneWeight >= 0 {
+      this.BeginLevelDrag(slot, zoneWeight, evt.GetScreenSpacePosition());
     } else if action == 50 && this.m_volAvailable {
       this.m_drag = 1;
       this.HookDrag();
@@ -1733,6 +1823,7 @@ public class CBXMenu extends InGamePopup {
     } else if drag == 3 {
       this.m_dragLevel = null;
       this.m_dragEntry = -1;
+      this.UpdateLevelHover();
     }
     // 0.3.20 (issue #117): the mouse release of a drag is no confirm.
     this.m_lastClick = this.Now();
@@ -1741,7 +1832,7 @@ public class CBXMenu extends InGamePopup {
 
   // 0.3.19 (issue #113): press on a station's level meter: the weight under
   // the cursor applies at once, a drag keeps setting it until the release.
-  private func BeginLevelDrag(slot: Int32, screen: Vector2) {
+  private func BeginLevelDrag(slot: Int32, weight: Int32, screen: Vector2) {
     let entry: Int32 = this.m_offset + slot;
     if slot < 0 || slot >= ArraySize(this.m_rows) || entry < 0 || entry >= ArraySize(this.m_kind) {
       return;
@@ -1754,7 +1845,21 @@ public class CBXMenu extends InGamePopup {
     this.m_dragEntry = entry;
     this.m_drag = 3;
     this.HookDrag();
-    this.SetEntryWeight(entry, this.m_dragLevel.BeginDrag(screen));
+    this.SetEntryWeight(entry, this.m_dragLevel.BeginDrag(weight, screen));
+    CBXDebug(this.m_service.GetSettings(), "drag: weight press on bar " + IntToString(weight) + ", box x "
+      + FloatToString(this.m_dragLevel.startX));
+    this.UpdateLevelHover();
+  }
+
+  // Hover look of the weight boxes: the one under the mouse or being dragged.
+  private func UpdateLevelHover() {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_rows) {
+      let hot: Bool = (i == this.m_hoverSlot && CBXMenuLogic.ZoneWeight(this.m_hoverAction) >= 0)
+        || (this.m_drag == 3 && this.m_dragEntry == this.m_offset + i);
+      this.m_rows[i].level.SetHot(hot);
+      i += 1;
+    }
   }
 
   // Sets a station row's weight (game or RadioExt station) and redraws it.
@@ -2033,7 +2138,7 @@ public class CBXMenu extends InGamePopup {
       // RADIOEXT tag after the name, the counts at the same height on every row.
       row.summary.SetSize(Vector2(kind == 2 ? CBXMenuLogic.SummaryWideWidth() : CBXMenuLogic.SummaryWidth(), 34.0));
       row.tag.SetVisible(kind == 4);
-      row.level.button.root.SetVisible(isGame);
+      row.level.box.SetVisible(isGame);
       row.tune.root.SetVisible(isStation);
       row.cycle.root.SetVisible(!isStation);
       row.title.root.SetSize(Vector2(isStation ? CBXMenuLogic.StationTitleWidth() : 1230.0, CBXMenu.RowHeight() - 6.0));
@@ -2215,8 +2320,9 @@ public class CBXMenu extends InGamePopup {
           this.RedrawEntry(old);
           this.RedrawEntry(entry);
         }
-        this.Describe(CBXMenu.Description(this.m_kind[entry], action));
+        this.Describe(CBXMenu.Description(this.m_kind[entry], CBXMenuLogic.ZoneWeight(action) >= 0 ? 5 : action));
       }
+      this.UpdateLevelHover();
       return;
     }
     if action == 51 && this.m_trackShown == 1 {
@@ -2233,6 +2339,7 @@ public class CBXMenu extends InGamePopup {
     if slot == this.m_hoverSlot && action == this.m_hoverAction {
       this.m_hoverSlot = -1;
       this.m_hoverAction = -1;
+      this.UpdateLevelHover();
     }
   }
 
@@ -2252,8 +2359,14 @@ public class CBXMenu extends InGamePopup {
       return;
     }
     this.m_lastClick = this.Now();
+    if CBXMenuLogic.ZoneWeight(action) >= 0 {
+      // Release on a weight box zone: end of its drag.
+      if this.m_drag != 0 {
+        this.EndDrag();
+      }
+      return;
+    }
     switch action {
-      case 5:
       case 50:
       case 51:
         // Release on the slider itself (or a plain click): end of the drag.

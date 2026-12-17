@@ -340,6 +340,40 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.21, issue #119): weight drag on wide screens, header, counts, tag
+
+Owner test of 0.3.20 (21:9, screenshots and `choombox.log`). Offline only; not seen in the game.
+
+**Weight drag offset.** 0.3.20 mapped absolute screen positions into the box (`WidgetUtils.GlobalToLocal`, the
+#118 rule). The log shows every press setting weight 10 although the pointer was on the box, so the mapped x was
+well right of the real one (a constant error for this widget; the track bar's knob drag hides such an error because
+it only uses differences). Fix without trusting absolute mapping: the box is now a plain canvas (cell_bg + cell_fg,
+Settings button style, state set by the menu for hover / drag) with eleven touching interactive zones on top, one
+per weight: zone 0 = x 0 to the first bar minus half a gap, zone w = bar w-1 with the half gaps around it, zone 10
+runs to the right edge (`CBXMenuLogic.ZoneLeft/Right`). Each zone has an almost invisible full-size fill (opacity
+0.01) so it is hit everywhere. A press sets that zone's weight (game hit test); the drag uses `DragWeight(start,
+mapped x now - mapped x at press)` from the zone's centre. Release on a zone or anywhere ends the drag as before.
+
+**Header and columns.** Header line: "STATIONS AND TRACKS" (x 16), `WEIGHT` centred over 1092-1228, page range
+centred over 1236-1476, all 34 px Medium White 0.6. Counts right-aligned in 718-1072 (20 px before the weight box);
+the equaliser stays at 680, the title from 56. RADIOEXT 22 px Semi-Bold Blue, bottom-aligned, 4 px lift, 12 px after
+the name.
+
+**Resolutions.** All positions are ink units inside the 1700 x 1460 popup; the game scales the popup uniformly
+(height-based at 16:9 and wider, width-based below 16:9), so 16:9, 16:10, 21:9 and 32:9 give the same relative
+layout. Only absolute screen-to-local mapping differs between them, which the weight box no longer needs.
+
+**Owner test** (0.3.21):
+
+1. Header: WEIGHT centred over the weight boxes, page range centred over TUNE, both as large as "STATIONS AND
+   TRACKS".
+2. Counts end just before the weight boxes ("OFF" under "OFF"); long station names have room; nothing overlaps.
+3. RADIOEXT after the name is smaller and stands on the name's baseline.
+4. Press on any bar of a weight box: that bar's value (left strip = 0); drag left / right: the value follows the
+   pointer bar by bar; release keeps it. Debug log: `drag: weight press on bar N, box x ...`.
+5. Volume slider and track bar on the 21:9 screen: grab the knob and drag (stays under the pointer); click beside the
+   knob (jumps to the pointer? if not, send the `drag: ... press` log lines).
+
 ## Implementation notes (v0.3.20, issues #117, #118): weight box, key routing, track bar drag
 
 Owner test of 0.3.19 (screenshots and `choombox.log`). Offline only; not seen in the game.

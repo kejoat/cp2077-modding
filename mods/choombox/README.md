@@ -228,7 +228,7 @@ confirmation in the settings menu.
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
 | Left / Right | menu | The control under the mouse pointer: track state (back / forward), station weight - / +, mode; on nothing else: volume (0.3.20) |
-| Press and drag a station's weight bars | menu | Station weight 0-10, like a slider (0.3.20) |
+| Press and drag a station's weight bars | menu | Station weight 0-10, like a slider (0.3.20; 0.3.21: follows the mouse pointer on wide screens) |
 | Enter / A, click | menu | Station: expand or collapse. Track: play now |
 
 ## Known limits
@@ -310,7 +310,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.20 (unreleased).
+Version 0.3.21 (unreleased).
+
+- **Not seen in game** (0.3.21): weight drag on a 21:9 screen, WEIGHT header, page range over TUNE, right-aligned
+  counts, RADIOEXT on the name's baseline (issue #119).
 
 - **Not seen in game** (0.3.20): weight box like TUNE, dragging the weight bars, Left / Right on the control under the
   mouse pointer with one step, RADIOEXT after the station name (issue #117); the track bar knob on a second seek

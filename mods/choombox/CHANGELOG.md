@@ -2,6 +2,45 @@
 
 # Changelog
 
+## 0.3.21 (unreleased)
+
+### Summary
+
+- Fixed: dragging a station's weight bars now follows the mouse pointer (on wide screens it followed a point next to
+  it).
+- The station list header now has a WEIGHT column above the weight boxes, and the page numbers sit centred above
+  TUNE in the same size as the other header text.
+- The ON / VIP / OFF counts now end right before the weight box, which leaves more room for station names.
+- "RADIOEXT" after a RadioExt station's name is a little smaller and sits on the name's baseline.
+
+### Details
+
+Issue #119 (owner test of 0.3.20 on a 21:9 screen). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in
+Choombox, only the known Codeware and Mod Settings ones), unit-tested (175 tests); not seen in the game yet.
+
+- **Weight drag.** 0.3.20 mapped the absolute press and drag positions into the box with `WidgetUtils.GlobalToLocal`
+  (game mapping when it lands on the box, as for the track bar since #118). On the owner's screen the press already
+  read as weight 10 (log: every press set 10), so the mapped position lay several bars right of the pointer. Now the
+  box (visuals, Settings button style) carries eleven touching interactive press zones, one per weight
+  (`CBXMenuLogic.ZoneLeft` / `ZoneRight`, actions 100-110): the game's own hit test tells which weight was pressed,
+  and the drag moves by the mapped distance from the press (`DragWeight`), so a constant mapping error cancels out.
+  The box shows TUNE's hover look while the pointer is on a zone or a drag runs. Debug log: `drag: weight press on
+  bar N, box x ...`.
+- **Other mouse controls.** Volume slider and track bar: a press on the knob moves it by the mapped distance (since
+  0.3.20, unaffected by a constant error); a click beside the knob still uses the game's mapping (`drag: ... press`
+  lines show it). Buttons, rows and the scrollbar use the game's hit test only.
+- **Header.** `WEIGHT` centred over the weight boxes (x 1092, 136 wide) and the page range centred over TUNE (x 1236,
+  240 wide), both 34 px Medium White 0.6 like "STATIONS AND TRACKS" (the page range was 28 px, left-aligned at 1290).
+- **Counts.** Right-aligned in a 354 px column ending 20 px before the weight box (718-1072; worst case `120 ON  /
+  15 VIP  /  300 OFF` fits by the tests' conservative estimate, longer text ends in "..."); kind 2 rows run to
+  TUNE - 8. Short counts now start around x 820.
+- **RADIOEXT tag.** 22 px (was 26), bottom-aligned in the title line with a 4 px lift so it stands on the name's
+  baseline [baseline match inferred from the font sizes].
+- Layout is in the menu's ink units (1700 x 1460 popup, centred); the game scales the whole popup with the screen
+  (by height at 16:9 and wider, by width when narrower than 16:9, e.g. 16:10), so the column math is the same on
+  16:9, 16:10, 21:9 and 32:9; wider screens only add empty space beside the popup.
+- Session start line says `loaded v0.3.21`; bridge script 0.3.21 (protocol unchanged).
+
 ## 0.3.20 (unreleased)
 
 ### Summary

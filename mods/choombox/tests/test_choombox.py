@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.20", service)
+        self.assertIn("loaded v0.3.21", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1645,7 +1645,10 @@ class MenuLayoutTests(unittest.TestCase):
     """0.3.19: row layout (#111), level meter (#113), slider line (#115), arrows (#114); 0.3.20: #117."""
 
     def test_columns_do_not_overlap(self):
-        # 0.3.20 (#117): counts further right (726, was 650), then the weight box 8 px left of TUNE.
+        # 0.3.20 (#117): counts further right (was 650), then the weight box 8 px left of TUNE.
+        # 0.3.21 (#119): the counts are right-aligned and end 20 px before the weight box.
+        self.assertEqual(R.LEVEL_X - (R.SUMMARY_X + R.SUMMARY_W), 20.0)
+        self.assertEqual(R.SUMMARY_X + R.SUMMARY_WIDE_W, R.TUNE_X - 8.0)
         self.assertGreater(R.SUMMARY_X, 650.0)
         self.assertLessEqual(R.STATION_EQ_X + 36.0, R.SUMMARY_X)
         self.assertLess(R.SUMMARY_X + R.SUMMARY_W, R.LEVEL_X)
@@ -1712,7 +1715,7 @@ class MenuLayoutTests(unittest.TestCase):
     def test_redscript_mirrors(self):
         menu = read_script("Menu.reds")
         logic = block(menu, "public abstract class CBXMenuLogic {")
-        for name, value in (("SummaryX", "726.0"), ("SummaryWidth", "354.0"), ("SummaryWideWidth", "502.0"),
+        for name, value in (("SummaryX", "718.0"), ("SummaryWidth", "354.0"), ("SummaryWideWidth", "510.0"),
                             ("StationEqX", "680.0"), ("LevelX", "1092.0"), ("LevelWidth", "136.0"),
                             ("TuneX", "1236.0"), ("Bars", "10"), ("BarWidth", "7.0"), ("BarPitch", "11.0"),
                             ("BarsLeft", "12.0")):
@@ -1736,21 +1739,26 @@ class MenuLayoutTests(unittest.TestCase):
         # 0.3.20 (#117) after the name (same horizontal panel as the title label).
         self.assertNotIn('RADIOEXT"', draw)
         self.assertIn("row.tag.SetVisible(kind == 4);", draw)
-        self.assertIn('row.tag = CBXUI.Text(line, "RADIOEXT", 26, n"Semi-Bold"', menu)
+        self.assertIn('row.tag = CBXUI.Text(line, "RADIOEXT", 22, n"Semi-Bold"', menu)
+        # 0.3.21 (#119): on the name's baseline; counts right-aligned; header columns.
+        self.assertIn("row.tag.SetVAlign(inkEVerticalAlign.Bottom);", menu)
+        self.assertIn("row.summary.SetHorizontalAlignment(textHorizontalAlignment.Right);", menu)
+        self.assertIn('this.HeaderColumn(body, "WEIGHT", CBXMenuLogic.LevelX(), CBXMenuLogic.LevelWidth(), y);', menu)
+        self.assertIn('this.m_position = this.HeaderColumn(body, "", CBXMenuLogic.TuneX(), 240.0, y);', menu)
         self.assertNotIn("kind == 4 ? 1.0 : 12.0", draw)  # counts at the same height on every row
         self.assertIn("row.summary.SetOverflowPolicy(textOverflowPolicy.DotsEnd);", menu)
         # #113: the meter replaces WEIGHT < n >; keyboard steps stay (actions 2 / 3).
         self.assertNotIn("row.minus", menu)
-        self.assertNotIn('"WEIGHT"', menu)
+        self.assertNotIn('"WEIGHT"', block(menu, "private func MakeRow("))  # 0.3.21: only the header says WEIGHT
         self.assertIn("row.level.SetWeight(st.weight);", draw)
         self.assertIn("row.level.SetWeight(ox.weight);", draw)
         self.assertIn("this.Activate(entry, delta < 0 ? 2 : 3);", menu)
         # 0.3.20 (#117): the weight box is a TUNE-like box (full hit area), the number on it.
         level = block(menu, "private func MakeLevel(")
-        self.assertIn('b.bg = CBXUI.Cell(b.root, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);',
-                      level)
-        self.assertIn('b.frame = CBXUI.Cell(b.root, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);',
-                      level)
+        self.assertIn('CBXUI.Cell(box, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);', level)
+        self.assertIn('CBXUI.Cell(box, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);', level)
+        # 0.3.21 (#119): one press zone per weight on top.
+        self.assertIn("let zone: ref<CBXButton> = this.MakeBare(box, slot, CBXMenuLogic.ZoneAction(z), zl, 0.0,", level)
         self.assertIn("t.SetFontSize(34);", level)
         self.assertIn("this.SetEntryWeight(this.m_dragEntry, this.m_dragLevel.WeightAt(evt.GetScreenSpacePosition()));",
                       menu)
@@ -1810,3 +1818,54 @@ class KeyRoutingTests(unittest.TestCase):
         self.assertIn("this.menu.OnControlHoverOut(this.slot, this.action);", menu)
         end = block(menu, "private func EndDrag() {")
         self.assertIn("this.m_lastClick = this.Now();", end)
+
+
+class WeightZoneTests(unittest.TestCase):
+    """0.3.21 (issue #119): weight box press zones and the drag by mouse distance."""
+
+    def test_zones_cover_the_box(self):
+        self.assertEqual(R.zone_left(0), 0.0)
+        self.assertEqual(R.zone_right(R.BARS), R.LEVEL_W)
+        for w in range(R.BARS):
+            self.assertEqual(R.zone_right(w), R.zone_left(w + 1))  # touching, no gaps
+            self.assertLess(R.zone_left(w), R.zone_right(w))
+        # Each zone means its weight everywhere inside it.
+        for w in range(R.BARS + 1):
+            for f in (0.01, 0.5, 0.99):
+                x = R.zone_left(w) + f * (R.zone_right(w) - R.zone_left(w))
+                self.assertEqual(R.weight_at(x), w, (w, f))
+        for w in range(R.BARS + 1):
+            self.assertEqual(R.zone_weight(R.zone_action(w)), w)
+        self.assertEqual(R.zone_weight(5), -1)
+        self.assertEqual(R.zone_weight(111), -1)
+        self.assertEqual(R.zone_weight(99), -1)
+
+    def test_drag_follows_the_mouse_distance(self):
+        # Pressed on bar 3: no move = 3; one bar pitch right = 4; far out = clamped.
+        self.assertEqual(R.drag_weight(3, 0.0), 3)
+        self.assertEqual(R.drag_weight(3, R.BAR_PITCH), 4)
+        self.assertEqual(R.drag_weight(3, -R.BAR_PITCH), 2)
+        self.assertEqual(R.drag_weight(3, -500.0), 0)
+        self.assertEqual(R.drag_weight(3, 500.0), 10)
+        self.assertEqual(R.drag_weight(0, 0.0), 0)
+        self.assertEqual(R.drag_weight(10, 0.0), 10)
+
+    def test_constant_mapping_error_cancels(self):
+        # Owner's 21:9 screen (#119): the mapped position was off by a constant; only the
+        # difference of two mapped positions is used, so the result is the same for any offset.
+        for offset in (0.0, 51.0, 640.0, -300.0):
+            press, now = 40.0 + offset, 73.0 + offset
+            self.assertEqual(R.drag_weight(3, now - press), R.drag_weight(3, 33.0))
+
+    def test_script(self):
+        menu = read_script("Menu.reds")
+        logic = block(menu, "public abstract class CBXMenuLogic {")
+        for needle in ("return CBXMenuLogic.WeightAt(CBXMenuLogic.ZoneCentre(startWeight) + dx);",
+                       "return action >= 100 && action <= 100 + CBXMenuLogic.Bars() ? action - 100 : -1;",
+                       "return 100 + weight;"):
+            self.assertIn(needle, logic)
+        lv = block(menu, "public class CBXLevelBar extends IScriptable {")
+        self.assertIn("return CBXMenuLogic.DragWeight(this.startWeight, this.LocalX(screen) - this.startX);", lv)
+        self.assertNotIn("UseShiftedMapping", lv)
+        press = block(menu, "public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {")
+        self.assertIn("this.BeginLevelDrag(slot, zoneWeight, evt.GetScreenSpacePosition());", press)
