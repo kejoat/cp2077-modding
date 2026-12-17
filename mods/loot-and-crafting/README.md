@@ -170,12 +170,12 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   - the prologue Dying Night and the Nomad start's DR5 Nova lose their quest tag after the prologue.
 - **License to Chrome** (skeleton cyberware; the "2" items are the perk's boosted versions, see DUPLICATES.md C5), four
   switches, all on by default:
-  - *Clean up stray boosted copies*: loose (not installed) boosted copies become the normal item again. Installed
+  - *Stray copies*: loose (not installed) boosted copies become the normal item again. Installed
     cyberware and the perk are never touched.
-  - *Fix missing boosts*: Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk boost
+  - *Missing boosts*: Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk boost
     the other items have (Feen-X: one step more RAM threshold; Kinetic Rare 12 to 14 %; Booster Uncommon +15 Armor).
-  - *Kinetic Frame Legendary*: the boosted Legendary loses its extra +40 Armor.
-  - *Rara Avis Uncommon tooltip*: shows the real +19 % instead of 12 %.
+  - *Kinetic Legendary*: the boosted Legendary loses its extra +40 Armor.
+  - *Rara Avis tooltip*: shows the real +19 % instead of 12 %.
   The three data fixes are written to the game's data at the start of a session and again when you leave the settings,
   in both directions (off restores vanilla). A boosted item that is already installed keeps its old stats until it is
   installed again (take it out, or toggle the perk).
