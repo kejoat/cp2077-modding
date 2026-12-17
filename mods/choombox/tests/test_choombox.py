@@ -623,10 +623,14 @@ class RedscriptConsistencyTests(unittest.TestCase):
 
     def test_encode_call_matches_settings_fields(self):
         service = read_script("Service.reds")
-        self.assertIn("CBXCodec.Encode(this.m_playlist, 1000, 3, dropped)", service)
+        # 0.3.27 (issue #127): five fields (the song order needs room).
+        self.assertIn("CBXCodec.Encode(this.m_playlist, 1000, 5, dropped)", service)
+        self.assertIn("return [s.states1, s.states2, s.states3, s.states4, s.states5];", service)
         settings = read_script("Settings.reds")
-        self.assertEqual(settings.count('@runtimeProperty("ModSettings.maxLength", "1000")'), 3)
-        for f in ("states1", "states2", "states3"):
+        self.assertEqual(settings.count('@runtimeProperty("ModSettings.maxLength", "1000")'), 5)
+        self.assertIn('" of 5 playlist fields found, changed "', settings)
+        self.assertIn("return found == 5;", settings)
+        for f in ("states1", "states2", "states3", "states4", "states5"):
             self.assertIn(f"public let {f}: String", settings)
             self.assertIn(f'n"{f}"', settings)
 
@@ -651,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.26", service)
+        self.assertIn("loaded v0.3.27", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -799,6 +803,9 @@ class ExtBridgeTests(unittest.TestCase):
         self.assertEqual(R.plan_action(R.MODE_VANILLA, -1), R.PLAN_DRAW)  # empty queue
         self.assertEqual(R.plan_action(R.MODE_VANILLA, 0), R.PLAN_VIP)
         self.assertEqual(R.plan_action(R.MODE_VANILLA, 1), R.PLAN_KEEP)
+        # 0.3.27 (issue #127): ORDER plans the next song in the player's order, whatever is queued.
+        for state in (-1, 0, 1, 2):
+            self.assertEqual(R.plan_action(R.MODE_ORDER, state), R.PLAN_ORDER)
 
     def test_request_and_title(self):
         self.assertEqual(R.encode_request(16, "my station\\song.mp3"), "16|my station\\song.mp3")
@@ -833,6 +840,7 @@ class ExtBridgeTests(unittest.TestCase):
         self.assertIn('return IntToString(dial) + "|" + path;', b)
         self.assertIn("if mode == 1 {\n      return 1;", b)
         self.assertIn("if mode == 2 {\n      return 3;", b)
+        self.assertIn("if mode == 3 {\n      return 4;", b)
         lua = read_bridge()
         self.assertIn("local API = 2", lua)
         codec = read_script("Codec.reds")
@@ -1520,7 +1528,7 @@ class TalkOnNextTests(unittest.TestCase):
         self.assertLess(request.index("CBXTalkLogic.RequestLost(state)"), request.index("RequestSongOnRadioStation("))
         observe = director[director.index("private func ObserveOnce()"):director.index("private func EnsureJingleState()")]
         self.assertLess(observe.index("this.ReplaceCutSong(track, station, now)"),
-                        observe.index("let replacement: Int32 = this.DecideReplacement(track, st);"))
+                        observe.index("let replacement: Int32 = this.DecideReplacement(track, st, previous);"))
         self.assertIn("this.m_talkCut = -1;", observe)  # a station change forgets the cut song
         self.assertIn("CBXTalkLogic.StatusLine(this.TalkStatus(), this.m_stats.Line(this.Now()))", director)
         settings = read_script("Settings.reds")
@@ -2013,3 +2021,251 @@ class ArrowShapeTests(unittest.TestCase):
         draw = block(menu, "private func DrawRow(row: ref<CBXMenuRow>, entry: Int32) {")
         self.assertIn("row.arrow.root.SetRotation(expanded == 1 ? 90.0 : 0.0);", draw)
 
+
+class OrderTests(unittest.TestCase):
+    """0.3.27 (issue #127): Ctrl + drag reorder, the ORDER mode and the stored song order."""
+
+    def test_drop_index(self):
+        # Five songs 0..4, song 1 dragged.
+        self.assertEqual(R.drop_index(1, 3, False), 2)  # before song 3: lands between 2 and 3
+        self.assertEqual(R.drop_index(1, 3, True), 3)  # after song 3
+        self.assertEqual(R.drop_index(1, 0, False), 0)  # before the first
+        self.assertEqual(R.drop_index(1, 4, True), 4)  # after the last
+        self.assertEqual(R.drop_index(1, 1, False), 1)  # on itself: stays
+        self.assertEqual(R.drop_index(1, 1, True), 1)
+        self.assertEqual(R.drop_index(1, 0, True), 1)  # after the one above: stays
+        self.assertEqual(R.drop_index(1, 2, False), 1)  # before the one below: stays
+        self.assertEqual(R.drop_index(3, 0, True), 1)  # upwards
+        songs = [10, 11, 12, 13, 14]
+        self.assertEqual(R.move_item(songs, 1, R.drop_index(1, 3, False)), [10, 12, 11, 13, 14])
+        self.assertEqual(R.move_item(songs, 1, R.drop_index(1, 3, True)), [10, 12, 13, 11, 14])
+        self.assertEqual(R.move_item(songs, 4, R.drop_index(4, 0, False)), [14, 10, 11, 12, 13])
+        self.assertEqual(R.move_item(songs, 9, 0), songs)  # out of range: unchanged
+
+    def test_nearer_edge_and_slot(self):
+        rh = 58.0
+        self.assertFalse(R.drop_after(0.0, rh))
+        self.assertFalse(R.drop_after(28.9, rh))
+        self.assertTrue(R.drop_after(29.0, rh))
+        self.assertTrue(R.drop_after(57.0, rh))  # the gap below a row belongs to it
+        self.assertEqual(R.slot_at(0.0, rh), 0)
+        self.assertEqual(R.slot_at(57.9, rh), 0)
+        self.assertEqual(R.slot_at(58.0, rh), 1)
+        self.assertEqual(R.slot_at(-1.0, rh), -1)  # above the list: no row (the release cancels)
+        self.assertEqual(R.slot_at(12 * rh + 1, rh), 12)  # below the last visible row
+
+    def test_scroll_direction(self):
+        rh = 58.0
+        self.assertEqual(R.scroll_direction(-40.0, rh, 12), -1)
+        self.assertEqual(R.scroll_direction(28.0, rh, 12), -1)
+        self.assertEqual(R.scroll_direction(29.0, rh, 12), 0)
+        self.assertEqual(R.scroll_direction(11.5 * rh, rh, 12), 0)
+        self.assertEqual(R.scroll_direction(11.5 * rh + 1, rh, 12), 1)
+        self.assertEqual(R.scroll_direction(20 * rh, rh, 12), 1)
+
+    def test_order_next(self):
+        on, off = True, False
+        self.assertEqual(R.order_next([on, on, on], 0), 1)
+        self.assertEqual(R.order_next([on, on, on], 2), 0)  # wraps to the top
+        self.assertEqual(R.order_next([on, off, on], 0), 2)  # OFF skipped
+        self.assertEqual(R.order_next([off, on, off], 1), 1)  # only playable: itself (restart)
+        self.assertEqual(R.order_next([on, off, off], 1), 0)  # current OFF: the next playable
+        self.assertEqual(R.order_next([off, off, off], 1), -1)  # nothing to skip to
+        self.assertEqual(R.order_next([off, on, on], -1), 1)  # unknown: first playable from the top
+        self.assertEqual(R.order_next([], -1), -1)
+        # A full cycle visits every playable song once, in order.
+        playable = [on, off, on, on, off, on]
+        seen, cur = [], 3
+        for _ in range(4):
+            cur = R.order_next(playable, cur)
+            seen.append(cur)
+        self.assertEqual(seen, [5, 0, 2, 3])
+
+    def test_moves_round_trip(self):
+        rng = random.Random(7)
+        for n in range(0, 26):
+            defaults = [str(52000 + 7 * i) for i in range(n)]
+            for _ in range(20):
+                current = list(defaults)
+                rng.shuffle(current)
+                keys, anchors = R.moves_for(defaults, current)
+                self.assertEqual([defaults[p] for p in R.order_apply(defaults, keys, anchors)], current)
+        # The default order needs no moves; one drag needs one.
+        d = ["1", "2", "3", "4", "5"]
+        self.assertEqual(R.moves_for(d, d), ([], []))
+        for frm in range(5):
+            for to in range(5):
+                cur = [d[i] for i in R.move_item(list(range(5)), frm, to)]
+                keys, _ = R.moves_for(d, cur)
+                self.assertEqual(len(keys), 0 if frm == to else 1)
+                self.assertEqual(R.order_apply(d, *R.moves_for(d, cur)), [d.index(k) for k in cur])
+        # Last song to the top: one move with an empty anchor.
+        self.assertEqual(R.moves_for(d, ["5", "1", "2", "3", "4"]), (["5"], [""]))
+
+    def test_patch_changes_and_other_stations(self):
+        d = ["1", "2", "3", "4"]
+        keys, anchors = R.moves_for(d, ["4", "1", "2", "3"])
+        # Moves of other stations' songs are ignored; a song a patch removed drops out; one it added stays.
+        keys2 = ["99"] + keys
+        anchors2 = ["98"] + anchors
+        self.assertEqual([d[p] for p in R.order_apply(d, keys2, anchors2)], ["4", "1", "2", "3"])
+        d_removed = ["1", "2", "3"]
+        self.assertEqual([d_removed[p] for p in R.order_apply(d_removed, keys, anchors)], ["1", "2", "3"])
+        d_added = ["1", "2", "3", "4", "5"]
+        self.assertEqual([d_added[p] for p in R.order_apply(d_added, keys, anchors)], ["4", "1", "2", "3", "5"])
+        # A move whose anchor is gone goes to the end.
+        self.assertEqual([d[p] for p in R.order_apply(d, ["1"], ["77"])], ["2", "3", "4", "1"])
+
+    def test_store_round_trip_and_reset(self):
+        p = R.Playlist()
+        p.set_track_state("52818", 1)
+        p.set_station_weight(3, 8)
+        st_a = ["101", "102", "103", "104"]
+        st_b = ["201", "202", "203"]
+        p.set_station_moves(st_a, *R.moves_for(st_a, ["103", "101", "102", "104"]))
+        p.set_station_moves(st_b, *R.moves_for(st_b, ["201", "203", "202"]))
+        # Moving again on station A replaces only A's moves.
+        p.set_station_moves(st_a, *R.moves_for(st_a, ["101", "102", "104", "103"]))
+        fields, dropped = R.encode(p, 1000, 5)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(fields[0], "52818v,s3=8,m203@201,m104@102")
+        q = R.decode(fields)
+        self.assertEqual(R.entries(q), R.entries(p))
+        self.assertEqual([st_a[i] for i in R.order_apply(st_a, q.move_keys, q.move_anchors)], ["101", "102", "104", "103"])
+        self.assertEqual([st_b[i] for i in R.order_apply(st_b, q.move_keys, q.move_anchors)], ["201", "203", "202"])
+        # Defaults (all fields empty) and data from before 0.3.27 (no moves): the game's order.
+        for old in (["", "", "", "", ""], ["52818v,s3=8", "", ""]):
+            r = R.decode(old)
+            self.assertEqual(r.move_keys, [])
+            self.assertEqual(R.order_apply(st_a, r.move_keys, r.move_anchors), [0, 1, 2, 3])
+        # Malformed order entries are kept as unknown.
+        r = R.decode(["mx@1,m1@y,m12@,m5@6,m@3,m7.x@2"])
+        self.assertEqual(r.unknown, ["mx@1", "m1@y", "m@3", "m7.x@2"])
+        self.assertEqual(list(zip(r.move_keys, r.move_anchors)), [("12", ""), ("5", "6")])
+
+    def test_chained_moves_share_an_entry(self):
+        # Moves that follow each other (each after the one before) are one entry: m<k1>.<k2>@<anchor>.
+        d = ["1", "2", "3", "4", "5"]
+        p = R.Playlist()
+        p.set_station_moves(d, *R.moves_for(d, ["5", "4", "3", "2", "1"]))
+        self.assertEqual(R.entries(p), ["m5.4.3.2@"])
+        q = R.decode(R.entries(p))
+        self.assertEqual(list(zip(q.move_keys, q.move_anchors)), list(zip(p.move_keys, p.move_anchors)))
+        self.assertEqual([d[i] for i in R.order_apply(d, q.move_keys, q.move_anchors)], ["5", "4", "3", "2", "1"])
+        # Long chains are split (each entry at most MOVE_ENTRY_MAX characters) and still round-trip.
+        ext = [str(18446744073709000000 + 997 * i) for i in range(60)]
+        p = R.Playlist()
+        p.set_station_moves(ext, *R.moves_for(ext, list(reversed(ext))))
+        out = R.entries(p)
+        self.assertGreater(len(out), 1)
+        self.assertTrue(all(len(e) <= R.MOVE_ENTRY_MAX for e in out))
+        q = R.decode(R.encode(p, 1000, 5)[0])
+        self.assertEqual(q.move_keys, p.move_keys)
+        self.assertEqual(q.move_anchors, p.move_anchors)
+        self.assertEqual([ext[i] for i in R.order_apply(ext, q.move_keys, q.move_anchors)], list(reversed(ext)))
+
+    def test_capacity(self):
+        # Every track VIP/OFF (197, 5-digit keys), 15 weights, each of 15 stations of 13 songs fully reversed
+        # (12 moves each, the worst case) plus a RadioExt station of 40 songs with 20-digit keys reversed: fits.
+        p = R.Playlist()
+        for k in range(197):
+            p.set_track_state(str(52700 + k), 2)
+        for s in range(15):
+            p.set_station_weight(s, 10)
+        for s in range(15):
+            d = [str(60000 + 100 * s + i) for i in range(13)]
+            p.set_station_moves(d, *R.moves_for(d, list(reversed(d))))
+        ext = [str(18446744073709000000 + 997 * i) for i in range(40)]
+        p.set_station_moves(ext, *R.moves_for(ext, list(reversed(ext))))
+        _, dropped = R.encode(p, 1000, 5)
+        self.assertEqual(dropped, 0)
+
+    def test_redscript_matches_reference(self):
+        order = read_script("Order.reds")
+        for needle in ("if order[j] < order[i] && runLen[j] + 1 > runLen[i] {",
+                       "if best < 0 || runLen[i] >= runLen[best] {",
+                       "ArrayInsert(order, 0, movePos[m]);",
+                       "ArrayInsert(order, at + 1, movePos[m]);",
+                       "let p: Int32 = (current + step) % n;",
+                       "return playable[current] ? current : -1;",
+                       "let p: Int32 = over + (after ? 1 : 0);",
+                       "return yInRow >= rowHeight * 0.5;",
+                       "return FloorF(y / rowHeight);",
+                       "if y > rowHeight * (Cast<Float>(visibleRows) - 0.5) {"):
+            self.assertIn(needle, order)
+        catalog = read_script("Catalog.reds")
+        self.assertIn('ArrayPush(anchors, k > 0 ? currentKeys[k - 1] : "");', catalog)
+        codec = read_script("Codec.reds")
+        self.assertRegex(codec, r"MoveEntryMax\(\) -> Int32 \{\s*return 200;")
+        self.assertIn('ArrayPush(out, e + "@" + p.moveAnchors[i]);', codec)
+        self.assertIn("Equals(p.moveAnchors[j], p.moveKeys[j - 1])", codec)
+        self.assertIn('if StrBeginsWith(e, "m") && StrContains(e, "@") {', codec)
+        self.assertIn("anchor = moveKey;", codec)
+        # Entries: tracks, stations, RadioExt weights, order, unknown.
+        ent = codec[codec.index("public static func Entries("):]
+        self.assertLess(ent.index('"r" + p.extKeys[i]'), ent.index('"m" + p.moveKeys[i]'))
+        self.assertLess(ent.index('"m" + p.moveKeys[i]'), ent.index("for u in p.unknown"))
+
+    def test_mode_wiring(self):
+        self.assertIn("Order = 3,", read_script("Types.reds"))
+        settings = read_script("Settings.reds")
+        self.assertIn('@runtimeProperty("ModSettings.displayValues.Order", "Order")', settings)
+        menu = read_script("Menu.reds")
+        self.assertIn("let next: Int32 = (EnumInt(s.mode) + 4 + delta) % 4;", menu)
+        self.assertIn('return "ORDER";', menu)
+        director = read_script("Director.reds")
+        decide = block(director, "private func DecideReplacement(")
+        self.assertIn("case CBXMode.Order:\n        return this.OrderNext(station, previous);", decide)
+        skip = block(director, "public func Skip(source: String) {")
+        self.assertIn("extPick = this.ExtOrderNext(other, extBase);", skip)
+        self.assertIn("let orderBase: Int32 = currentIdx >= 0 ? currentIdx : this.m_lastSong;", skip)
+        self.assertIn("pick = this.OrderNext(orderStation, orderBase);", skip)
+        # #123: the result still goes through NextOutcome (restart / nothing to skip to).
+        self.assertEqual(skip.count("CBXRadioLogic.NextOutcome("), 2)
+        plan = block(director, "public func PlanExtNext(")
+        self.assertIn("pick = this.ExtOrderNext(other, curId);", plan)
+        # #116 analogue: radio on with nothing playable in ORDER stays off.
+        toggle = block(director, "public func ToggleRadio() {")
+        self.assertIn("} else if this.OrderNothing() {", toggle)
+        self.assertIn("return;", toggle[toggle.index("} else if this.OrderNothing() {"):])
+        # ORDER continues after the song that ended (kept before the natural song is noted).
+        observe = block(director, "private func ObserveOnce() -> Bool {")
+        self.assertLess(observe.index("let previous: Int32 = this.m_lastSong;"),
+                        observe.index("this.m_lastSong = track.index;\n    if this.ReplaceCutSong("))
+
+    def test_menu_drag_wiring(self):
+        menu = read_script("Menu.reds")
+        press = block(menu, "public func OnButtonPress(")
+        # Ctrl + press on a title only; without Ctrl the title works as before.
+        self.assertIn("} else if action == 1 && evt.IsControlDown() {\n      // 0.3.27", press)
+        self.assertIn("this.BeginMove(slot, evt.GetScreenSpacePosition());", press)
+        begin = block(menu, "private func BeginMove(")
+        self.assertIn("if t.jingle {\n        return;", begin)
+        self.assertIn("this.m_drag = 4;", begin)
+        self.assertIn("this.SetGrabCursor(true);", begin)
+        self.assertIn("WidgetUtils.GlobalToLocal(this.m_rows[slot].root, screen)", begin)
+        move = block(menu, "private func MoveTo(")
+        # Only the mapped distance from the press counts (constant mapping errors cancel).
+        self.assertIn("this.m_moveStartY + mapped.Y - this.m_movePressMapped", move)
+        target = block(menu, "private func MoveTargetAt(")
+        self.assertIn("t.station != this.m_moveStation", target)
+        self.assertIn("song.station != this.m_moveStation", target)
+        cursor = block(menu, "private func SetGrabCursor(")
+        self.assertIn('controller.SetCursorContext(on ? n"Pan" : n"Default");', cursor)
+        end = block(menu, "private func EndDrag() {")
+        self.assertIn("this.FinishMove();", end)
+        self.assertIn("this.m_pressAction = -1;", end)
+        finish = block(menu, "private func FinishMove() {")
+        self.assertIn("if over < 0 {", finish)
+        self.assertIn("this.m_service.MoveSong(", finish)
+        self.assertIn("this.m_service.MoveExtSong(", finish)
+        self.assertIn("this.MoveTo(pos);", block(menu, "protected cb func OnDragMove("))
+        self.assertIn("DelayCallback(cb, 0.12, false)", block(menu, "private func ScheduleAutoScroll() {"))
+        # Moves are stored with the playlist (saved after the menu closed, never from the menu).
+        service = read_script("Service.reds")
+        for name in ("public func MoveSong(", "public func MoveExtSong("):
+            body = block(service, name)
+            self.assertIn("this.m_playlist.SetStationMoves(defaultKeys, keys, anchors);", body)
+            self.assertIn("this.m_dirty = true;", body)
+            self.assertIn("this.BumpPlan();", body)
+        self.assertIn("this.m_catalog.ApplyOrder(this.m_playlist);", block(service, "public func ApplyPlaylistToCatalog() {"))

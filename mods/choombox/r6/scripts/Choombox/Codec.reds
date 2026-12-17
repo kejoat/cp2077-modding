@@ -8,6 +8,13 @@
 //   s<enum>=<weight>   station weight  e.g. s3=8 (ERadioStationList value, 0..10)
 //   r<key>=<weight>    weight of a RadioExt station (0.3.18, issue #110; key =
 //                      decimal hash of its folder, CBXExtLogic.StationKey)
+//   m<key>@<anchor>    song order (0.3.27, issue #127): the song <key> comes
+//                      right after the song <anchor> of its station ("" = at
+//                      the top); only songs that left the default order
+//                      (CBXOrderLogic), in the player's order. Moves that
+//                      follow each other share one entry:
+//                      m<k1>.<k2>.<k3>@<anchor> = k1 after anchor, k2 after
+//                      k1, k3 after k2 (at most MoveEntryMax characters)
 // RadioExt songs (0.3.18) use the track form with the decimal hash of their
 // path as the key (CBXExtLogic.SongKey).
 // Unknown entries (a track a patch removed, a future format) are kept as they
@@ -24,6 +31,9 @@ public class CBXPlaylist {
   // 0.3.18 (issue #110): RadioExt station weights by key.
   public let extKeys: array<String>;
   public let extWeights: array<Int32>;
+  // 0.3.27 (issue #127): song order moves (CBXOrderLogic), stored order kept.
+  public let moveKeys: array<String>;
+  public let moveAnchors: array<String>;
   public let unknown: array<String>;
 
   public func GetTrackState(key: String) -> Int32 {
@@ -91,6 +101,29 @@ public class CBXPlaylist {
     }
   }
 
+  // 0.3.27 (issue #127): replaces the moves of one station's songs
+  // (`stationKeys` = all its song keys) by `keys` / `anchors`.
+  public func SetStationMoves(stationKeys: array<String>, keys: array<String>, anchors: array<String>) {
+    let i: Int32 = ArraySize(this.moveKeys) - 1;
+    while i >= 0 {
+      if ArrayContains(stationKeys, this.moveKeys[i]) {
+        ArrayErase(this.moveKeys, i);
+        ArrayErase(this.moveAnchors, i);
+      }
+      i -= 1;
+    }
+    let m: Int32 = 0;
+    while m < ArraySize(keys) && m < ArraySize(anchors) {
+      ArrayPush(this.moveKeys, keys[m]);
+      ArrayPush(this.moveAnchors, anchors[m]);
+      m += 1;
+    }
+  }
+
+  public func HasMove(key: String) -> Bool {
+    return ArrayContains(this.moveKeys, key);
+  }
+
   public func GetExtWeight(key: String) -> Int32 {
     let i: Int32 = 0;
     while i < ArraySize(this.extKeys) {
@@ -128,6 +161,11 @@ public class CBXPlaylist {
 public abstract class CBXCodec {
   public static func DefaultStationWeight() -> Int32 {
     return 5;
+  }
+
+  // 0.3.27 (issue #127): longest song order entry (several moves in a row).
+  public static func MoveEntryMax() -> Int32 {
+    return 200;
   }
 
   public static func ClampWeight(w: Int32) -> Int32 {
@@ -209,6 +247,28 @@ public abstract class CBXCodec {
         return;
       }
     }
+    // 0.3.27 (issue #127): song order: m<digits>[.<digits>...]@<digits or nothing>
+    if StrBeginsWith(e, "m") && StrContains(e, "@") {
+      let moveKeys: array<String> = StrSplit(StrMid(StrBeforeFirst(e, "@"), 1), ".");
+      let anchor: String = StrAfterFirst(e, "@");
+      let valid: Bool = ArraySize(moveKeys) > 0 && StrLen(anchor) <= 20
+        && (StrLen(anchor) == 0 || CBXCodec.IsDigits(anchor));
+      for k in moveKeys {
+        if !CBXCodec.IsDigits(k) || StrLen(k) > 20 {
+          valid = false;
+        }
+      }
+      if valid {
+        for moveKey in moveKeys {
+          if !p.HasMove(moveKey) {
+            ArrayPush(p.moveKeys, moveKey);
+            ArrayPush(p.moveAnchors, anchor);
+          }
+          anchor = moveKey;
+        }
+        return;
+      }
+    }
     // Track: <digits><v|o>
     if n >= 2 {
       let flag: String = StrRight(e, 1);
@@ -225,7 +285,8 @@ public abstract class CBXCodec {
     }
   }
 
-  // All entries in order: tracks, stations, RadioExt stations (0.3.18), unknown.
+  // All entries in order: tracks, stations, RadioExt stations (0.3.18), song
+  // order (0.3.27), unknown.
   public static func Entries(p: ref<CBXPlaylist>) -> array<String> {
     let out: array<String>;
     let i: Int32 = 0;
@@ -242,6 +303,19 @@ public abstract class CBXCodec {
     while i < ArraySize(p.extKeys) {
       ArrayPush(out, "r" + p.extKeys[i] + "=" + IntToString(p.extWeights[i]));
       i += 1;
+    }
+    // Song order: a move whose anchor is the move before it joins its entry.
+    i = 0;
+    while i < ArraySize(p.moveKeys) {
+      let e: String = "m" + p.moveKeys[i];
+      let j: Int32 = i + 1;
+      while j < ArraySize(p.moveKeys) && Equals(p.moveAnchors[j], p.moveKeys[j - 1])
+        && StrLen(e) + StrLen(p.moveKeys[j]) + StrLen(p.moveAnchors[i]) + 2 <= CBXCodec.MoveEntryMax() {
+        e = e + "." + p.moveKeys[j];
+        j += 1;
+      }
+      ArrayPush(out, e + "@" + p.moveAnchors[i]);
+      i = j;
     }
     for u in p.unknown {
       ArrayPush(out, u);

@@ -215,6 +215,9 @@ public class CBXSystem extends ScriptableSystem {
   private let m_extRequestTime: Float;
   private let m_extHop: Int32;
   private let m_extHopDial: Int32;
+  // 0.3.27 (issue #127): the last song (catalog index, no jingle) heard on a
+  // game station; ORDER mode continues after it (-1 = none).
+  private let m_lastSong: Int32;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -233,6 +236,7 @@ public class CBXSystem extends ScriptableSystem {
     this.m_extRequested = -1;
     this.m_extHop = -1;
     this.m_extHopDial = -1;
+    this.m_lastSong = -1;
     this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
@@ -440,12 +444,16 @@ public class CBXSystem extends ScriptableSystem {
       this.m_talkCut = -1;
       if !IsDefined(t) {
         this.BeginPhase(st.trackName, now);
+      } else if !t.jingle {
+        this.m_lastSong = t.index;
       }
-      // An OFF track found playing on a station just tuned in is replaced too.
+      // An OFF track found playing on a station just tuned in is replaced too
+      // (0.3.27, ORDER mode: by the next playable song in the player's order).
       if IsDefined(t) && Equals(t.state, CBXTrackState.Off)
         && !(s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
         let station: ref<CBXStation> = catalog.stations[t.station];
-        let pick: Int32 = this.DrawStation(station, t.index, false);
+        let pick: Int32 = Equals(s.mode, CBXMode.Order) ? this.OrderNext(station, t.index)
+          : this.DrawStation(station, t.index, false);
         if pick >= 0 && pick != t.index {
           CBXDebug(s, "  OFF track playing after tuning in: replaced");
           this.Play(pick, "auto");
@@ -480,6 +488,9 @@ public class CBXSystem extends ScriptableSystem {
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
       CBXDebug(s, "ours: " + track.title + before);
       this.m_requestedTrack = -1;
+      if !track.jingle {
+        this.m_lastSong = track.index;
+      }
       this.CountPlayed(track);
       return true;
     }
@@ -493,6 +504,9 @@ public class CBXSystem extends ScriptableSystem {
       CBXDebug(s, "gated track unlocked by the game: " + track.title);
     }
     CBXDebug(s, "natural: " + track.title + " [" + ToString(track.state) + "]" + before);
+    // 0.3.27 (issue #127): ORDER mode goes on after the song that ended.
+    let previous: Int32 = this.m_lastSong;
+    this.m_lastSong = track.index;
     if this.ReplaceCutSong(track, station, now) {
       return true;
     }
@@ -501,7 +515,7 @@ public class CBXSystem extends ScriptableSystem {
       this.PushRecent(track.index);
       return true;
     }
-    let replacement: Int32 = this.DecideReplacement(track, st);
+    let replacement: Int32 = this.DecideReplacement(track, st, previous);
     if replacement >= 0 && replacement != track.index {
       this.Play(replacement, "auto");
     } else {
@@ -644,7 +658,7 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     if Equals(song.state, CBXTrackState.Off) {
-      let pick: Int32 = this.DrawExt(other, id, false);
+      let pick: Int32 = Equals(s.mode, CBXMode.Order) ? this.ExtOrderNext(other, id) : this.DrawExt(other, id, false);
       if pick >= 0 && pick != id {
         CBXDebug(s, "  OFF song: replaced");
         this.Play(pick, "auto");
@@ -703,6 +717,11 @@ public class CBXSystem extends ScriptableSystem {
       }
       CBXDebug(s, "  RadioExt plan: VIP boost (p = " + FloatToStringPrec(p, 3) + ")");
       pick = this.DrawExt(other, curId, true);
+    } else if action == 4 {
+      // 0.3.27 (issue #127): ORDER mode, the next playable song after the
+      // current one in the player's order (the current one again when it is
+      // the only playable song; nothing playable: RadioExt's own pick).
+      pick = this.ExtOrderNext(other, curId);
     } else if action == 3 {
       let cross: Int32 = this.DrawCross(curId);
       let crossSong: ref<CBXExtSong> = catalog.ExtSong(cross);
@@ -1012,7 +1031,14 @@ public class CBXSystem extends ScriptableSystem {
       this.CountPlayed(track);
       return;
     }
-    let pick: Int32 = Equals(s.mode, CBXMode.CrossStation) ? this.DrawCross(-1) : this.DrawStation(station, -1, false);
+    let pick: Int32;
+    if Equals(s.mode, CBXMode.CrossStation) {
+      pick = this.DrawCross(-1);
+    } else if Equals(s.mode, CBXMode.Order) {
+      pick = this.OrderNext(station, this.m_lastSong);
+    } else {
+      pick = this.DrawStation(station, -1, false);
+    }
     if pick >= 0 {
       this.Play(pick, "auto");
     }
@@ -1033,7 +1059,8 @@ public class CBXSystem extends ScriptableSystem {
     return true;
   }
 
-  private func DecideReplacement(track: ref<CBXTrack>, st: ref<CBXReceiverState>) -> Int32 {
+  // `previous`: the song heard before this one (ORDER mode, 0.3.27).
+  private func DecideReplacement(track: ref<CBXTrack>, st: ref<CBXReceiverState>, previous: Int32) -> Int32 {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let station: ref<CBXStation> = catalog.stations[track.station];
@@ -1051,6 +1078,11 @@ public class CBXSystem extends ScriptableSystem {
         return this.DrawStation(station, -1, false);
       case CBXMode.CrossStation:
         return this.DrawCross(-1);
+      // 0.3.27 (issue #127): the next playable song after the one that ended;
+      // when that is the game's pick, nothing is forced. Nothing playable:
+      // the game's pick plays on (as the shuffle modes with nothing to draw).
+      case CBXMode.Order:
+        return this.OrderNext(station, previous);
       default:
         break;
     }
@@ -1099,6 +1131,62 @@ public class CBXSystem extends ScriptableSystem {
     }
     let weights: array<Int32> = CBXSelector.StationWeights(states, usable, s.vipMultiplier);
     return this.FinishDraw(ids, weights, exclude, station.displayName);
+  }
+
+  // 0.3.27 (issue #127): ORDER mode. The next playable song (ON or VIP, not
+  // OFF, usable) of the station in the player's order after `current` (a
+  // catalog index; one of another station or -1 = start at the top), wrapping
+  // to the top. The current song only when it is the only playable one; -1 =
+  // nothing playable.
+  public func OrderNext(station: ref<CBXStation>, current: Int32) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(station) {
+      return -1;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
+    let songs: array<Int32> = catalog.OrderedSongs(station);
+    let playable: array<Bool>;
+    let pos: Int32 = -1;
+    let i: Int32 = 0;
+    while i < ArraySize(songs) {
+      let t: ref<CBXTrack> = catalog.tracks[songs[i]];
+      ArrayPush(playable, this.IsUsable(t, streamer) && !Equals(t.state, CBXTrackState.Off));
+      if songs[i] == current {
+        pos = i;
+      }
+      i += 1;
+    }
+    let p: Int32 = CBXOrderLogic.Next(playable, pos);
+    CBXDebug(s, "  order on " + station.displayName + ": " + (p >= 0 ? "next " + IntToString(p + 1) + " of "
+      + IntToString(ArraySize(songs)) + " = " + catalog.tracks[songs[p]].title : "nothing playable")
+      + (pos >= 0 ? " (after " + IntToString(pos + 1) + ")" : " (from the top)"));
+    return p >= 0 ? songs[p] : -1;
+  }
+
+  // The same for a RadioExt station (ids as CBXExtLogic.Id).
+  public func ExtOrderNext(other: ref<CBXOtherStation>, currentId: Int32) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(other) {
+      return -1;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let playable: array<Bool>;
+    let pos: Int32 = -1;
+    let i: Int32 = 0;
+    while i < ArraySize(other.songs) {
+      let idx: Int32 = other.songs[i];
+      ArrayPush(playable, !Equals(catalog.extSongs[idx].state, CBXTrackState.Off));
+      if CBXExtLogic.Id(idx) == currentId {
+        pos = i;
+      }
+      i += 1;
+    }
+    let p: Int32 = CBXOrderLogic.Next(playable, pos);
+    CBXDebug(s, "  order on " + other.displayName + ": " + (p >= 0 ? "next " + IntToString(p + 1) + " of "
+      + IntToString(ArraySize(other.songs)) + " = " + catalog.extSongs[other.songs[p]].title : "nothing playable")
+      + (pos >= 0 ? " (after " + IntToString(pos + 1) + ")" : " (from the top)"));
+    return p >= 0 ? CBXExtLogic.Id(other.songs[p]) : -1;
   }
 
   public func DrawCross(exclude: Int32) -> Int32 {
@@ -1493,8 +1581,20 @@ public class CBXSystem extends ScriptableSystem {
         }
         CBXDebug(s, "next (" + source + "): RadioExt " + (IsDefined(currentSong) ? currentSong.title : "(song not known)")
           + " on " + other.displayName + ", mode " + ToString(s.mode));
-        let extPick: Int32 = Equals(s.mode, CBXMode.CrossStation) ? this.DrawCross(currentExt)
-          : this.DrawExt(other, currentExt, false);
+        let extPick: Int32;
+        if Equals(s.mode, CBXMode.CrossStation) {
+          extPick = this.DrawCross(currentExt);
+        } else if Equals(s.mode, CBXMode.Order) {
+          // 0.3.27: quick NEXT presses go on from the song just asked for.
+          let extBase: Int32 = currentExt;
+          let asked: ref<CBXExtSong> = catalog.ExtSong(this.m_extRequested);
+          if IsDefined(asked) && asked.station == other.index && this.Now() - this.m_extRequestTime < 6.0 {
+            extBase = this.m_extRequested;
+          }
+          extPick = this.ExtOrderNext(other, extBase);
+        } else {
+          extPick = this.DrawExt(other, currentExt, false);
+        }
         // 0.3.25 (issue #123): no pick = nothing playable; the current song as the only pick restarts it.
         if CBXRadioLogic.NextOutcome(extPick, currentExt) == CBXRadioLogic.NextNothing() {
           this.Toast("Choombox: nothing to skip to on this station");
@@ -1521,8 +1621,26 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     let pick: Int32;
+    let fromAsked: Bool = false;
     if Equals(s.mode, CBXMode.CrossStation) {
       pick = this.DrawCross(currentIdx);
+    } else if Equals(s.mode, CBXMode.Order) {
+      // 0.3.27 (issue #127): next in the player's order; in a gap or segment
+      // after the last song heard.
+      let orderStation: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
+      if !IsDefined(orderStation) {
+        this.Toast("Choombox: unknown station");
+        return;
+      }
+      // Quick NEXT presses go on from the song just asked for.
+      let orderBase: Int32 = currentIdx >= 0 ? currentIdx : this.m_lastSong;
+      let asked: Int32 = this.RequestedTrack();
+      if asked >= 0 && asked < ArraySize(catalog.tracks) && !catalog.tracks[asked].jingle
+        && catalog.tracks[asked].station == orderStation.index {
+        orderBase = asked;
+        fromAsked = asked != currentIdx;
+      }
+      pick = this.OrderNext(orderStation, orderBase);
     } else {
       let station: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
       if !IsDefined(station) {
@@ -1538,7 +1656,8 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: nothing to skip to on this station");
       return;
     }
-    if outcome == CBXRadioLogic.NextRestart() && IsDefined(current) && this.RestartSong(current) {
+    // (0.3.27: not when ORDER went on from a song asked for that has not started yet.)
+    if outcome == CBXRadioLogic.NextRestart() && IsDefined(current) && !fromAsked && this.RestartSong(current) {
       return;
     }
     this.Play(pick, "skip");
@@ -1884,6 +2003,11 @@ public class CBXSystem extends ScriptableSystem {
       // weight 0: a cross-station draw starts the radio (Play tunes it).
       CBXDebug(s, "menu: play (cross-station draw)");
       this.Play(this.m_crossStart, "start");
+    } else if this.OrderNothing() {
+      // 0.3.27 (issue #127): ORDER mode and the station that would start has
+      // no playable song (all OFF): the radio stays off, as in #116.
+      CBXDebug(s, "menu: play ignored (ORDER: no playable song on the station that would start)");
+      return;
     } else if this.m_lastOnOther && this.m_lastOnEnum >= 0 {
       // 0.3.17: resume another mod's station: in a vehicle its on/off event
       // (RadioExt resumes the vehicle's last station), on foot its dial index.
@@ -1934,6 +2058,33 @@ public class CBXSystem extends ScriptableSystem {
     this.m_crossStart = this.DrawCross(-1);
     this.m_crossNothing = this.m_crossStart < 0;
     return this.m_crossStart;
+  }
+
+  // 0.3.27 (issue #127): ORDER mode, radio off, and the station radio on
+  // would resume (as ToggleRadio picks it) has no playable song.
+  private func OrderNothing() -> Bool {
+    if NotEquals(this.Settings().mode, CBXMode.Order) || !IsDefined(this.m_service) {
+      return false;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if this.m_lastOnOther && this.m_lastOnEnum >= 0 {
+      let other: ref<CBXOtherStation> = catalog.GetOther(this.m_lastOnEnum);
+      if IsDefined(other) && other.Controlled() && this.BridgeAlive() {
+        return this.ExtOrderNext(other, -1) < 0;
+      }
+      return false;
+    }
+    let resume: Int32 = CBXRadioLogic.ResumeStation(this.m_lastOnEnum, CBXRadioControl.ReceiverStation(this.m_player),
+      ArraySize(catalog.stations));
+    let station: ref<CBXStation> = resume >= 0 ? catalog.GetStationByEnum(resume) : null;
+    if !IsDefined(station) {
+      for candidate in catalog.stations {
+        if candidate.uiIndex == 0 {
+          station = candidate;
+        }
+      }
+    }
+    return IsDefined(station) && this.OrderNext(station, -1) < 0;
   }
 
   private func RequestMenuRefresh() {

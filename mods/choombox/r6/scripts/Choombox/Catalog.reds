@@ -22,6 +22,10 @@
 //   - RadioExt songs (0.3.18, issue #110): only while the optional CET bridge
 //     runs (Bridge.reds). SyncExt fills `extSongs` and the RadioExt stations'
 //     songs, weight and key from what the bridge reported.
+//   - Song order (0.3.27, issue #127): a station's `tracks` (songs first, then
+//     its jingles) and a RadioExt station's `songs` are kept in the player's
+//     order (ApplyOrder, from the playlist's moves, CBXOrderLogic); the
+//     default order is the catalog order (ascending index).
 // The receivers report the playing track as a CName. It is matched against
 // several forms (primaryLocKey as hash, "LocKey#<key>", localizationKey, event
 // name); the debug log names the form that matched [unverified which one].
@@ -227,6 +231,13 @@ public class CBXCatalog {
       }
       i += 1;
     }
+    if IsDefined(playlist) {
+      for o in this.others {
+        if o.bridged {
+          this.OrderExt(o, playlist);
+        }
+      }
+    }
     return true;
   }
 
@@ -239,6 +250,136 @@ public class CBXCatalog {
     }
     for song in this.extSongs {
       song.state = IntEnum<CBXTrackState>(playlist.GetTrackState(song.key));
+    }
+  }
+
+  // ------------------------------------------------------------ song order (0.3.27, issue #127)
+
+  // Ascending copy (the default order of catalog indices).
+  public static func Sorted(items: array<Int32>) -> array<Int32> {
+    let out: array<Int32>;
+    for v in items {
+      let at: Int32 = ArraySize(out);
+      while at > 0 && out[at - 1] > v {
+        at -= 1;
+      }
+      ArrayInsert(out, at, v);
+    }
+    return out;
+  }
+
+  // A station's songs (no jingles) in the default order.
+  public func DefaultSongs(st: ref<CBXStation>) -> array<Int32> {
+    let songs: array<Int32>;
+    for idx in st.tracks {
+      if !this.tracks[idx].jingle {
+        ArrayPush(songs, idx);
+      }
+    }
+    return CBXCatalog.Sorted(songs);
+  }
+
+  // A station's songs (no jingles) in the player's order.
+  public func OrderedSongs(st: ref<CBXStation>) -> array<Int32> {
+    let songs: array<Int32>;
+    for idx in st.tracks {
+      if !this.tracks[idx].jingle {
+        ArrayPush(songs, idx);
+      }
+    }
+    return songs;
+  }
+
+  public func TrackKeys(items: array<Int32>) -> array<String> {
+    let keys: array<String>;
+    for idx in items {
+      ArrayPush(keys, this.tracks[idx].key);
+    }
+    return keys;
+  }
+
+  public func ExtKeys(items: array<Int32>) -> array<String> {
+    let keys: array<String>;
+    for idx in items {
+      ArrayPush(keys, this.extSongs[idx].key);
+    }
+    return keys;
+  }
+
+  // Puts every station's songs (and the bridged RadioExt stations' songs) in
+  // the order the playlist's moves give; no moves = the default order.
+  public func ApplyOrder(playlist: ref<CBXPlaylist>) {
+    if !IsDefined(playlist) {
+      return;
+    }
+    for st in this.stations {
+      this.OrderStation(st, playlist);
+    }
+    for o in this.others {
+      if o.bridged {
+        this.OrderExt(o, playlist);
+      }
+    }
+  }
+
+  private func OrderStation(st: ref<CBXStation>, playlist: ref<CBXPlaylist>) {
+    let songs: array<Int32> = this.DefaultSongs(st);
+    let jingles: array<Int32>;
+    for idx in st.tracks {
+      if this.tracks[idx].jingle {
+        ArrayPush(jingles, idx);
+      }
+    }
+    let order: array<Int32> = CBXOrderLogic.Apply(this.TrackKeys(songs), playlist.moveKeys, playlist.moveAnchors);
+    ArrayClear(st.tracks);
+    for p in order {
+      ArrayPush(st.tracks, songs[p]);
+    }
+    for j in CBXCatalog.Sorted(jingles) {
+      ArrayPush(st.tracks, j);
+    }
+  }
+
+  private func OrderExt(o: ref<CBXOtherStation>, playlist: ref<CBXPlaylist>) {
+    let songs: array<Int32> = CBXCatalog.Sorted(o.songs);
+    let order: array<Int32> = CBXOrderLogic.Apply(this.ExtKeys(songs), playlist.moveKeys, playlist.moveAnchors);
+    ArrayClear(o.songs);
+    for p in order {
+      ArrayPush(o.songs, songs[p]);
+    }
+  }
+
+  // The moves that describe `current` (a station's songs in the player's
+  // order) against `defaults` (the same songs in the default order), as keys
+  // and anchors for CBXPlaylist.SetStationMoves.
+  public static func MovesFor(defaultKeys: array<String>, currentKeys: array<String>, out keys: array<String>,
+    out anchors: array<String>) {
+    ArrayClear(keys);
+    ArrayClear(anchors);
+    let positions: array<Int32>;
+    let used: array<Bool>;
+    while ArraySize(used) < ArraySize(defaultKeys) {
+      ArrayPush(used, false);
+    }
+    for c in currentKeys {
+      // The first unused default position with that key (keys are unique in
+      // practice; a duplicate still maps one to one).
+      let found: Int32 = -1;
+      let i: Int32 = 0;
+      while i < ArraySize(defaultKeys) && found < 0 {
+        if !used[i] && Equals(defaultKeys[i], c) {
+          found = i;
+        }
+        i += 1;
+      }
+      if found >= 0 {
+        used[found] = true;
+      }
+      ArrayPush(positions, found);
+    }
+    for k in CBXOrderLogic.Moves(positions) {
+      ArrayPush(keys, currentKeys[k]);
+      ArrayPush(anchors, k > 0 ? currentKeys[k - 1] : "");
     }
   }
 

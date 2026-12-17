@@ -29,6 +29,11 @@
 // change the control under the mouse (row state or weight, mode, else the
 // volume; 0.3.20), confirm = open or play, back = close. Slider
 // drags capture the mouse until the button is released (0.2.1).
+// 0.3.27 (issue #127): Ctrl + press on a song title grabs the song; a drag
+// moves it within its station (a line shows where it lands, the pointer turns
+// into the game's hand, the list scrolls at its top and bottom edge), the
+// release drops it; a release outside the station's songs cancels. The order
+// is the ORDER mode's play order (CBXOrderLogic, Order.reds).
 //
 // Performance (issue #14): widgets are built once in OnCreate. Every setter
 // goes through a cache, a hover redraws two rows, the director tick (0.5 s
@@ -811,6 +816,18 @@ public class CBXDragUnhookCallback extends DelayCallback {
   }
 }
 
+// 0.3.27 (issue #127): auto-scroll while a song is dragged near the list's
+// top or bottom edge (repeats while the pointer stays there).
+public class CBXMoveScrollCallback extends DelayCallback {
+  public let menu: wref<CBXMenu>;
+
+  public func Call() {
+    if IsDefined(this.menu) {
+      this.menu.AutoScrollFromDelay();
+    }
+  }
+}
+
 public class CBXMenuRow extends IScriptable {
   public let root: wref<inkCanvas>;
   // Hover look of the whole row (Settings button fill and frame).
@@ -841,6 +858,8 @@ public class CBXMenuRow extends IScriptable {
   public let kind: Int32;
   public let expandedShown: Int32;
   public let summaryText: String;
+  // 0.3.27 (issue #127): the song being moved is drawn faded.
+  public let dimmed: Bool;
 }
 
 public class CBXMenu extends InGamePopup {
@@ -951,6 +970,25 @@ public class CBXMenu extends InGamePopup {
   // -1 = none), paired with the release (CBXMenuLogic.ReleaseIsClick).
   private let m_pressSlot: Int32;
   private let m_pressAction: Int32;
+  // 0.3.27 (issue #127): Ctrl + drag of a song (m_drag 4). The entry and
+  // station of the song (a game station, or with m_moveExt a RadioExt
+  // station), its index among the station's songs, the row slot pressed (its
+  // widget maps the pointer: only the distance from the press is used), the
+  // list position (y from the top of the first visible row) at the press and
+  // now, the song under the pointer (index, -1 = none: the release cancels)
+  // and which edge is nearer.
+  private let m_moveEntry: Int32;
+  private let m_moveExt: Bool;
+  private let m_moveStation: Int32;
+  private let m_moveFrom: Int32;
+  private let m_moveSlot: Int32;
+  private let m_movePressMapped: Float;
+  private let m_moveStartY: Float;
+  private let m_moveY: Float;
+  private let m_moveOver: Int32;
+  private let m_moveAfter: Bool;
+  private let m_moveLine: wref<inkRectangle>;
+  private let m_moveScrollPending: Bool;
 
   public static func Create(system: ref<CBXSystem>) -> ref<CBXMenu> {
     let menu: ref<CBXMenu> = new CBXMenu();
@@ -1052,6 +1090,10 @@ public class CBXMenu extends InGamePopup {
       i += 1;
     }
     this.MakeScrollbar(body);
+    // 0.3.27 (issue #127): where a dragged song lands (in the gap above or
+    // below a row), drawn over the rows.
+    this.m_moveLine = CBXUI.Rect(body, 30.0, 0.0, CBXMenu.RowWidth() - 30.0, 4.0, CBXUI.ActiveBlue(), 1.0);
+    this.m_moveLine.SetVisible(false);
     this.m_description = CBXUI.Text(body, "", 28, n"Medium", 0.0, 1084.0, CBXUI.Grey(), CBXUI.ColorStyle(),
       n"MainColors.Grey");
     // 0.3.4: what played between songs in this session.
@@ -1070,6 +1112,8 @@ public class CBXMenu extends InGamePopup {
     this.m_dragEntry = -1;
     this.m_pressSlot = -1;
     this.m_pressAction = -1;
+    this.m_moveEntry = -1;
+    this.m_moveOver = -1;
     this.InitEntries();
   }
 
@@ -1410,6 +1454,10 @@ public class CBXMenu extends InGamePopup {
         if this.m_drag == 1 {
           this.m_system.RequestVolume(this.m_volName, this.m_volValue, true);
         }
+        // 0.3.27: a song drag is dropped (nothing moves).
+        if this.m_drag == 4 {
+          this.SetGrabCursor(false);
+        }
         this.m_drag = 0;
         this.UnhookDrag();
         this.m_system.OnMenuClosed();
@@ -1527,6 +1575,10 @@ public class CBXMenu extends InGamePopup {
   public func OnExtChanged() {
     if !IsDefined(this.m_body) || !IsDefined(this.m_service) {
       return;
+    }
+    // 0.3.27: the entries change under a song drag: it is cancelled.
+    if this.m_drag == 4 {
+      this.CancelMove();
     }
     this.RebuildEntries();
     this.ClampOffset();
@@ -1870,6 +1922,9 @@ public class CBXMenu extends InGamePopup {
       this.HookDrag();
       this.TrackDragTo(this.m_track.BeginDrag(evt.GetScreenSpacePosition()));
       CBXDebug(this.m_service.GetSettings(), "drag: track press, " + this.m_track.lastPressLog);
+    } else if action == 1 && evt.IsControlDown() {
+      // 0.3.27 (issue #127): Ctrl + press on a song title grabs the song.
+      this.BeginMove(slot, evt.GetScreenSpacePosition());
     }
   }
 
@@ -1886,10 +1941,251 @@ public class CBXMenu extends InGamePopup {
       this.m_dragLevel = null;
       this.m_dragEntry = -1;
       this.UpdateLevelHover();
+    } else if drag == 4 {
+      this.FinishMove();
     }
     // 0.3.20 (issue #117): the mouse release of a drag is no confirm.
     this.m_lastClick = this.Now();
+    // 0.3.27: nor a click on the control it was pressed on (the global release
+    // hook may end the drag before that control's own release arrives; a song
+    // dropped back on its own title must not play).
+    this.m_pressSlot = -1;
+    this.m_pressAction = -1;
     this.RequestUnhookDrag();
+  }
+
+  // ------------------------------------------------------------ song order (0.3.27, issue #127)
+
+  // Ctrl + press on a song title: grab it (game station songs and RadioExt
+  // songs; jingles stay at the end of their station and are not moved).
+  private func BeginMove(slot: Int32, screen: Vector2) {
+    let entry: Int32 = this.m_offset + slot;
+    if slot < 0 || slot >= ArraySize(this.m_rows) || entry < 0 || entry >= ArraySize(this.m_kind) {
+      return;
+    }
+    let catalog: ref<CBXCatalog> = this.Catalog();
+    let kind: Int32 = this.m_kind[entry];
+    let from: Int32 = -1;
+    let title: String;
+    if kind == 1 {
+      let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
+      if t.jingle {
+        return;
+      }
+      this.m_moveExt = false;
+      this.m_moveStation = t.station;
+      let songs: array<Int32> = catalog.OrderedSongs(catalog.stations[t.station]);
+      from = ArrayFindFirst(songs, t.index);
+      title = t.title;
+    } else if kind == 3 {
+      let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
+      this.m_moveExt = true;
+      this.m_moveStation = song.station;
+      let extSongs: array<Int32> = catalog.others[song.station].songs;
+      from = ArrayFindFirst(extSongs, song.index);
+      title = song.title;
+    }
+    if from < 0 {
+      return;
+    }
+    // Only distances count (CBXMenuLogic.DragWeight's rule): the press's place
+    // in its row comes from the row's own mapping (parent space, #121), later
+    // positions are the press plus the mapped distance from it.
+    let mapped: Vector2 = WidgetUtils.GlobalToLocal(this.m_rows[slot].root, screen);
+    let rowH: Float = CBXMenu.RowHeight() - 6.0;
+    let rowTop: Float = CBXMenu.ListTop() + Cast<Float>(slot) * CBXMenu.RowHeight();
+    let inRow: Float = MinF(MaxF(CBXRadioLogic.PickLocal(mapped.Y, rowTop, rowH), 0.0), rowH);
+    this.m_moveEntry = entry;
+    this.m_moveFrom = from;
+    this.m_moveSlot = slot;
+    this.m_movePressMapped = mapped.Y;
+    this.m_moveStartY = Cast<Float>(slot) * CBXMenu.RowHeight() + inRow;
+    this.m_drag = 4;
+    this.HookDrag();
+    this.SetGrabCursor(true);
+    CBXDebug(this.m_service.GetSettings(), "drag: song \"" + title + "\" grabbed at " + IntToString(from + 1)
+      + ", row " + IntToString(slot) + ", mapped y " + FloatToString(mapped.Y) + ", in row " + FloatToString(inRow));
+    this.UpdateMove(this.m_moveStartY);
+    this.RedrawEntry(entry);
+  }
+
+  // The pointer moved: list position = the press plus the mapped distance.
+  private func MoveTo(screen: Vector2) {
+    let mapped: Vector2 = WidgetUtils.GlobalToLocal(this.m_rows[this.m_moveSlot].root, screen);
+    this.UpdateMove(this.m_moveStartY + mapped.Y - this.m_movePressMapped);
+    this.ScheduleAutoScroll();
+  }
+
+  // The song index under list position y (a song row of the same station),
+  // -1 = none.
+  private func MoveTargetAt(entry: Int32) -> Int32 {
+    if entry < 0 || entry >= ArraySize(this.m_kind) {
+      return -1;
+    }
+    let catalog: ref<CBXCatalog> = this.Catalog();
+    let kind: Int32 = this.m_kind[entry];
+    if !this.m_moveExt && kind == 1 {
+      let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
+      if t.jingle || t.station != this.m_moveStation {
+        return -1;
+      }
+      let songs: array<Int32> = catalog.OrderedSongs(catalog.stations[t.station]);
+      return ArrayFindFirst(songs, t.index);
+    }
+    if this.m_moveExt && kind == 3 {
+      let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
+      if song.station != this.m_moveStation {
+        return -1;
+      }
+      let extSongs: array<Int32> = catalog.others[song.station].songs;
+      return ArrayFindFirst(extSongs, song.index);
+    }
+    return -1;
+  }
+
+  // Drop target and line for list position y.
+  private func UpdateMove(y: Float) {
+    this.m_moveY = y;
+    let slot: Int32 = CBXOrderLogic.SlotAt(y, CBXMenu.RowHeight());
+    let over: Int32 = -1;
+    if slot >= 0 && slot < CBXMenu.VisibleRows() {
+      over = this.MoveTargetAt(this.m_offset + slot);
+    }
+    this.m_moveOver = over;
+    if over < 0 {
+      this.m_moveLine.SetVisible(false);
+      return;
+    }
+    let after: Bool = CBXOrderLogic.DropAfter(y - Cast<Float>(slot) * CBXMenu.RowHeight(), CBXMenu.RowHeight());
+    this.m_moveAfter = after;
+    // No line where the song would stay where it is.
+    if CBXOrderLogic.DropIndex(this.m_moveFrom, over, after) == this.m_moveFrom {
+      this.m_moveLine.SetVisible(false);
+      return;
+    }
+    let rowTop: Float = CBXMenu.ListTop() + Cast<Float>(slot) * CBXMenu.RowHeight();
+    let lineY: Float = after ? rowTop + CBXMenu.RowHeight() - 5.0 : rowTop - 5.0;
+    this.m_moveLine.SetMargin(inkMargin(30.0, lineY, 0.0, 0.0));
+    this.m_moveLine.SetVisible(true);
+  }
+
+  // The first and last entry of the dragged song's station's song rows.
+  private func MoveRange(out first: Int32, out last: Int32) {
+    first = -1;
+    last = -1;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_kind) {
+      if this.MoveTargetAt(i) >= 0 {
+        if first < 0 {
+          first = i;
+        }
+        last = i;
+      }
+      i += 1;
+    }
+  }
+
+  // Scroll direction while dragging: only while the station's songs reach
+  // beyond the visible rows on that side.
+  private func AutoScrollDirection() -> Int32 {
+    let dir: Int32 = CBXOrderLogic.ScrollDirection(this.m_moveY, CBXMenu.RowHeight(), CBXMenu.VisibleRows());
+    if dir == 0 {
+      return 0;
+    }
+    let first: Int32;
+    let last: Int32;
+    this.MoveRange(first, last);
+    if dir < 0 && first >= 0 && first < this.m_offset {
+      return -1;
+    }
+    if dir > 0 && last >= this.m_offset + CBXMenu.VisibleRows() {
+      return 1;
+    }
+    return 0;
+  }
+
+  private func ScheduleAutoScroll() {
+    if this.m_moveScrollPending || this.m_drag != 4 || this.AutoScrollDirection() == 0 {
+      return;
+    }
+    let game: GameInstance = this.GetGame();
+    if !GameInstance.IsValid(game) {
+      return;
+    }
+    this.m_moveScrollPending = true;
+    let cb: ref<CBXMoveScrollCallback> = new CBXMoveScrollCallback();
+    cb.menu = this;
+    // Not affected by time dilation: the menu pauses the game.
+    GameInstance.GetDelaySystem(game).DelayCallback(cb, 0.12, false);
+  }
+
+  // One row per call while the pointer stays at the edge.
+  public func AutoScrollFromDelay() {
+    this.m_moveScrollPending = false;
+    if this.m_drag != 4 {
+      return;
+    }
+    let dir: Int32 = this.AutoScrollDirection();
+    if dir == 0 {
+      return;
+    }
+    this.Scroll(dir);
+    this.UpdateMove(this.m_moveY);
+    this.ScheduleAutoScroll();
+  }
+
+  // Release: move the song (same station only), or cancel.
+  private func FinishMove() {
+    let entry: Int32 = this.m_moveEntry;
+    let over: Int32 = this.m_moveOver;
+    this.m_moveEntry = -1;
+    this.m_moveOver = -1;
+    this.m_moveLine.SetVisible(false);
+    this.SetGrabCursor(false);
+    let s: ref<CBXSettings> = this.m_service.GetSettings();
+    if over < 0 {
+      CBXDebug(s, "drag: song released outside its station's songs: not moved");
+      this.RedrawEntry(entry);
+      return;
+    }
+    let to: Int32 = CBXOrderLogic.DropIndex(this.m_moveFrom, over, this.m_moveAfter);
+    if to == this.m_moveFrom {
+      this.RedrawEntry(entry);
+      return;
+    }
+    let catalog: ref<CBXCatalog> = this.Catalog();
+    let moved: Bool;
+    if this.m_moveExt {
+      moved = this.m_service.MoveExtSong(catalog.others[this.m_moveStation], this.m_moveFrom, to);
+    } else {
+      moved = this.m_service.MoveSong(catalog.stations[this.m_moveStation], this.m_moveFrom, to);
+    }
+    if moved {
+      // The moved song keeps the cursor.
+      this.RebuildEntries();
+      this.m_cursor = Min(Max(entry + to - this.m_moveFrom, 0), ArraySize(this.m_kind) - 1);
+      this.EnsureCursorVisible();
+    }
+    this.Refresh();
+  }
+
+  // The bridge changed the entries under a drag: nothing moves.
+  private func CancelMove() {
+    this.m_drag = 0;
+    this.m_moveEntry = -1;
+    this.m_moveOver = -1;
+    this.m_moveLine.SetVisible(false);
+    this.SetGrabCursor(false);
+    this.RequestUnhookDrag();
+  }
+
+  // The game's hand cursor (the world map's "Pan" context: the mouse cursor
+  // plays pan_mouse, which shows its hand) while a song is dragged.
+  private func SetGrabCursor(on: Bool) {
+    let controller: wref<inkGameController> = this.GetGameController();
+    if IsDefined(controller) {
+      controller.SetCursorContext(on ? n"Pan" : n"Default");
+    }
   }
 
   // 0.3.19 (issue #113): press on a station's level meter: the weight under
@@ -2006,6 +2302,8 @@ public class CBXMenu extends InGamePopup {
       if IsDefined(this.m_dragLevel) {
         this.SetEntryWeight(this.m_dragEntry, this.m_dragLevel.WeightAt(evt.GetScreenSpacePosition()));
       }
+    } else if this.m_drag == 4 {
+      this.MoveTo(pos);
     } else {
       this.TrackDragTo(this.m_track.FractionAt(evt.GetScreenSpacePosition()));
     }
@@ -2148,6 +2446,8 @@ public class CBXMenu extends InGamePopup {
         return "STATION SHUFFLE";
       case CBXMode.CrossStation:
         return "CROSS-STATION SHUFFLE";
+      case CBXMode.Order:
+        return "ORDER";
       default:
         return "VANILLA";
     }
@@ -2176,6 +2476,11 @@ public class CBXMenu extends InGamePopup {
     if !row.shown {
       row.shown = true;
       row.root.SetVisible(true);
+    }
+    let dim: Bool = this.m_drag == 4 && entry == this.m_moveEntry;
+    if NotEquals(dim, row.dimmed) {
+      row.dimmed = dim;
+      row.root.SetOpacity(dim ? 0.45 : 1.0);
     }
     let cursor: Bool = entry == this.m_cursor;
     if NotEquals(cursor, row.cursorOn) {
@@ -2325,12 +2630,12 @@ public class CBXMenu extends InGamePopup {
       return "Switch the radio to this RadioExt station.";
     }
     if kind == 3 && action == 1 {
-      return "Play this RadioExt song now.  Left / Right: ON / VIP / OFF.";
+      return "Play this RadioExt song now.  Left / Right: ON / VIP / OFF.  Ctrl + drag: reorder.";
     }
     switch action {
       case 1:
         return kind == 0 || kind == 4 ? "Open or close the station's track list.  Left / Right: station weight."
-          : "Play this track now.  Left / Right: ON / VIP / OFF.";
+          : "Play this track now.  Left / Right: ON / VIP / OFF.  Ctrl + drag: reorder.";
       case 2:
       case 3:
       case 5:
@@ -2341,7 +2646,7 @@ public class CBXMenu extends InGamePopup {
         return "ON plays normally, VIP more often, OFF never. Click to cycle.";
       case 20:
       case 27:
-        return "Vanilla: the game picks songs.  Station shuffle / cross-station: Choombox picks by your choices.";
+        return "Vanilla: the game picks.  Shuffles: Choombox picks by your choices.  Order: your order, top to bottom.";
       case 30:
         return "News: Stanley, N54 and WNS broadcasts between songs. Click to switch on or off (applies at once).";
       case 31:
@@ -2580,7 +2885,8 @@ public class CBXMenu extends InGamePopup {
 
   private func CycleMode(delta: Int32) {
     let s: ref<CBXSettings> = this.m_service.GetSettings();
-    let next: Int32 = (EnumInt(s.mode) + 3 + delta) % 3;
+    // 0.3.27 (issue #127): four modes (ORDER after cross-station shuffle).
+    let next: Int32 = (EnumInt(s.mode) + 4 + delta) % 4;
     this.m_service.SetMode(IntEnum<CBXMode>(next));
     this.Refresh();
   }

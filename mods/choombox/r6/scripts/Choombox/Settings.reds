@@ -7,10 +7,11 @@
 // next song, swappable since 0.3.9, issue #65: "Swap tap and double tap"
 // since 0.3.10; hold = Choombox menu); the F7 / F8 hotkeys are gone.
 // Per-track states and station weights are edited in the in-game menu and
-// stored as a compact code in the three "Playlist" text fields (global: all
+// stored as a compact code in the "Playlist" text fields (global: all
 // saves and new games share them). Without Mod Settings these defaults apply
 // and menu edits last until the game is closed. 0.3.13 (issue #70): "News and
-// DJ talk on NEXT" (Between songs).
+// DJ talk on NEXT" (Between songs). 0.3.27 (issue #127): mode Order; the
+// song order joins the playlist code, which got two more fields (five).
 
 module Choombox
 
@@ -26,10 +27,11 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Mode")
-  @runtimeProperty("ModSettings.description", "Vanilla: the game picks songs; Choombox only replaces tracks set to OFF and plays VIP tracks more often. Station shuffle: Choombox picks every song on the current station by weight. Cross-station shuffle: Choombox picks from all stations (station weight x track weight) and switches the station when needed.")
+  @runtimeProperty("ModSettings.description", "Vanilla: the game picks songs; Choombox only replaces tracks set to OFF and plays VIP tracks more often. Station shuffle: Choombox picks every song on the current station by weight. Cross-station shuffle: Choombox picks from all stations (station weight x track weight) and switches the station when needed. Order: the current station's songs play top to bottom in your order (Ctrl + drag a song in the Choombox menu), then from the top again; OFF songs are skipped, VIP counts as ON.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.StationShuffle", "Station shuffle")
   @runtimeProperty("ModSettings.displayValues.CrossStation", "Cross-station shuffle")
+  @runtimeProperty("ModSettings.displayValues.Order", "Order")
   public let mode: CBXMode = CBXMode.Vanilla;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -148,7 +150,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "Playlist (edited in the menu)")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Track states 1")
-  @runtimeProperty("ModSettings.description", "Written by the Choombox menu: VIP and OFF tracks and station weights as a code. Copy it to back up your playlist; clear all three fields to reset.")
+  @runtimeProperty("ModSettings.description", "Written by the Choombox menu: VIP and OFF tracks, station weights and your song order as a code. Copy it to back up your playlist; clear all five fields (or use Defaults) to reset.")
   @runtimeProperty("ModSettings.maxLength", "1000")
   public let states1: String = "";
 
@@ -165,6 +167,21 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.description", "Continuation of Track states 2.")
   @runtimeProperty("ModSettings.maxLength", "1000")
   public let states3: String = "";
+
+  // 0.3.27 (issue #127): room for the song order.
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Playlist (edited in the menu)")
+  @runtimeProperty("ModSettings.displayName", "Track states 4")
+  @runtimeProperty("ModSettings.description", "Continuation of Track states 3.")
+  @runtimeProperty("ModSettings.maxLength", "1000")
+  public let states4: String = "";
+
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Playlist (edited in the menu)")
+  @runtimeProperty("ModSettings.displayName", "Track states 5")
+  @runtimeProperty("ModSettings.description", "Continuation of Track states 4.")
+  @runtimeProperty("ModSettings.maxLength", "1000")
+  public let states5: String = "";
 
   // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -285,6 +302,10 @@ public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: C
             idx = 1;
           } else if Equals(name, n"states3") {
             idx = 2;
+          } else if Equals(name, n"states4") {
+            idx = 3;
+          } else if Equals(name, n"states5") {
+            idx = 4;
           }
           if idx >= 0 {
             let sv: ref<ModConfigVarString> = v as ModConfigVarString;
@@ -323,8 +344,8 @@ public func CBXStoreSettings(s: ref<CBXSettings>, fields: array<String>, mode: C
   if changed {
     ModSettings.AcceptChanges();
   }
-  CBXDebug(s, "store: " + IntToString(found) + " of 3 playlist fields found, changed " + BoolToString(changed));
-  return found == 3;
+  CBXDebug(s, "store: " + IntToString(found) + " of 5 playlist fields found, changed " + BoolToString(changed));
+  return found == 5;
 }
 
 @if(!ModuleExists("ModSettingsModule"))

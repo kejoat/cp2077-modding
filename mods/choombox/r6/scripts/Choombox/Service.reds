@@ -96,7 +96,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.26, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.27, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -386,7 +386,7 @@ public class CBXService extends ScriptableService {
 
   private func CurrentFields() -> array<String> {
     let s: ref<CBXSettings> = this.GetSettings();
-    return [s.states1, s.states2, s.states3];
+    return [s.states1, s.states2, s.states3, s.states4, s.states5];
   }
 
   // Reads the code from the settings fields unless they are what we wrote.
@@ -400,6 +400,7 @@ public class CBXService extends ScriptableService {
     this.m_dirty = false;
     CBXDebug(this.m_settings, "playlist read: " + IntToString(ArraySize(this.m_playlist.trackKeys)) + " track states, "
       + IntToString(ArraySize(this.m_playlist.stationKeys)) + " station weights, "
+      + IntToString(ArraySize(this.m_playlist.moveKeys)) + " order moves, "
       + IntToString(ArraySize(this.m_playlist.unknown)) + " unknown entries kept");
     this.ApplyPlaylistToCatalog();
   }
@@ -429,6 +430,8 @@ public class CBXService extends ScriptableService {
       st.weight = this.m_playlist.GetStationWeight(st.enumIndex);
     }
     this.m_catalog.ApplyExtPlaylist(this.m_playlist);
+    // 0.3.27 (issue #127): the player's song order (none stored = the game's).
+    this.m_catalog.ApplyOrder(this.m_playlist);
     this.BumpPlan();
     this.ApplyHiddenTracks();
   }
@@ -457,6 +460,66 @@ public class CBXService extends ScriptableService {
     this.m_dirty = true;
     this.BumpPlan();
     CBXDebug(this.m_settings, "menu: station " + st.displayName + " weight " + IntToString(w));
+  }
+
+  // 0.3.27 (issue #127): the menu moved a song of a game station from index
+  // `from` to `to` (indices among the station's songs, jingles not counted).
+  public func MoveSong(st: ref<CBXStation>, from: Int32, to: Int32) -> Bool {
+    if !IsDefined(st) {
+      return false;
+    }
+    let songs: array<Int32> = this.m_catalog.OrderedSongs(st);
+    if from < 0 || from >= ArraySize(songs) || to < 0 || to >= ArraySize(songs) || from == to {
+      return false;
+    }
+    let moved: array<Int32> = CBXOrderLogic.MoveItem(songs, from, to);
+    let jingles: array<Int32>;
+    for idx in st.tracks {
+      if this.m_catalog.tracks[idx].jingle {
+        ArrayPush(jingles, idx);
+      }
+    }
+    ArrayClear(st.tracks);
+    for idx in moved {
+      ArrayPush(st.tracks, idx);
+    }
+    for j in jingles {
+      ArrayPush(st.tracks, j);
+    }
+    let keys: array<String>;
+    let anchors: array<String>;
+    let defaultKeys: array<String> = this.m_catalog.TrackKeys(this.m_catalog.DefaultSongs(st));
+    CBXCatalog.MovesFor(defaultKeys, this.m_catalog.TrackKeys(moved), keys, anchors);
+    this.m_playlist.SetStationMoves(defaultKeys, keys, anchors);
+    this.m_dirty = true;
+    this.BumpPlan();
+    CBXDebug(this.m_settings, "menu: \"" + this.m_catalog.tracks[moved[to]].title + "\" moved on " + st.displayName
+      + " from " + IntToString(from + 1) + " to " + IntToString(to + 1) + " (" + IntToString(ArraySize(keys))
+      + " order moves stored for the station)");
+    return true;
+  }
+
+  // The same for a RadioExt station's songs (CET bridge).
+  public func MoveExtSong(o: ref<CBXOtherStation>, from: Int32, to: Int32) -> Bool {
+    if !IsDefined(o) || !o.bridged {
+      return false;
+    }
+    if from < 0 || from >= ArraySize(o.songs) || to < 0 || to >= ArraySize(o.songs) || from == to {
+      return false;
+    }
+    let moved: array<Int32> = CBXOrderLogic.MoveItem(o.songs, from, to);
+    o.songs = moved;
+    let keys: array<String>;
+    let anchors: array<String>;
+    let defaultKeys: array<String> = this.m_catalog.ExtKeys(CBXCatalog.Sorted(moved));
+    CBXCatalog.MovesFor(defaultKeys, this.m_catalog.ExtKeys(moved), keys, anchors);
+    this.m_playlist.SetStationMoves(defaultKeys, keys, anchors);
+    this.m_dirty = true;
+    this.BumpPlan();
+    CBXDebug(this.m_settings, "menu: RadioExt \"" + this.m_catalog.extSongs[moved[to]].title + "\" moved on "
+      + o.displayName + " from " + IntToString(from + 1) + " to " + IntToString(to + 1) + " (" + IntToString(ArraySize(keys))
+      + " order moves stored for the station)");
+    return true;
   }
 
   public func SetMode(mode: CBXMode) {
@@ -497,9 +560,9 @@ public class CBXService extends ScriptableService {
     }
     this.m_saving = true;
     let dropped: Int32;
-    let fields: array<String> = CBXCodec.Encode(this.m_playlist, 1000, 3, dropped);
+    let fields: array<String> = CBXCodec.Encode(this.m_playlist, 1000, 5, dropped);
     if dropped > 0 {
-      CBXLog("playlist: " + IntToString(dropped) + " entries did not fit into the three fields and were not saved");
+      CBXLog("playlist: " + IntToString(dropped) + " entries did not fit into the five fields and were not saved");
     }
     this.m_lastFields = fields;
     this.m_dirty = false;
@@ -507,6 +570,8 @@ public class CBXService extends ScriptableService {
     s.states1 = fields[0];
     s.states2 = fields[1];
     s.states3 = fields[2];
+    s.states4 = fields[3];
+    s.states5 = fields[4];
     CBXStoreSettings(s, fields, s.mode, CBXStoreLogic.Segments(s));
     this.m_saving = false;
   }

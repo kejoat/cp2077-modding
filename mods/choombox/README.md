@@ -7,7 +7,7 @@
 Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41471) · source on GitHub (this folder)
 
 A radio manager for Cyberpunk 2077: switch tracks on, off or to VIP, shuffle within a station or across all
-stations by weight, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
+stations by weight, play a station in your own song order, skip songs with the game's radio key, and mute news, ads and DJ talk. It works with the car radio and the
 Radioport, reads every station and track from the game's own data at runtime (so new patches need no track list
 update), and has a native-looking in-game menu plus a settings page in **Mod Settings**. Cyber Engine Tweaks is not
 needed (only an optional bridge for RadioExt's custom stations uses it, see Compatibility).
@@ -26,13 +26,23 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 
 - **Pure vanilla by default.** Until you pick a shuffle mode, the game chooses every song; Choombox only acts on
   tracks you set to OFF or VIP, and on the radio key and the menu.
-- **Three modes** (Mod Settings or the menu):
+- **Four modes** (Mod Settings or the menu):
   - *Vanilla:* the game picks. An OFF track it starts is replaced at once by another track of the station. VIP tracks
     are played more often (the same share as in station shuffle, with the game's own order for the rest).
   - *Station shuffle:* Choombox picks every song of the current station by weight (ON 1, VIP = VIP weight, OFF 0).
   - *Cross-station shuffle:* Choombox picks from all stations, weight = station weight (0 to 10) x track weight, and
     switches the station when the pick is on another one. Station weight 0 keeps a station out of the shuffle.
-- **No repeats:** the last N tracks (default 5) are never picked again by Choombox.
+  - *Order* (0.3.27): the current station's songs play from top to bottom in the order you set in the menu, then
+    from the top again. OFF songs are skipped, VIP counts as ON. NEXT goes to the next song in the list; with only
+    one playable song it restarts that song, with none it says "nothing to skip to". The other modes ignore the
+    order.
+- **Your own song order** (0.3.27): in the menu, hold **Ctrl** and press on a song's title, then drag it up or down
+  within its station and let go. A line shows where it lands (above or below the song under the pointer, whichever
+  edge is nearer), the pointer turns into the game's hand while you drag, and the list scrolls when you reach its
+  top or bottom edge. Letting go outside the station's songs cancels. Without Ctrl a press works as before. The
+  order is saved with the playlist; Mod Settings' **Defaults** brings back the game's order. Mouse only (no keyboard
+  or controller equivalent). Jingles stay at the end of their station.
+- **No repeats:** the last N tracks (default 5) are never picked again by Choombox (not used by Order).
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
 - **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = radio on or off**,
   **double tap = next song** by the current mode (with the radio off: turns it on; it also cuts a running news or DJ
@@ -120,7 +130,8 @@ Settings the defaults apply and menu changes last only until the game is closed.
     - NEXT (double tap, NEXT TRACK) skips by the current mode. In Vanilla mode RadioExt picks the songs, OFF songs
       never start and VIP songs come more often; station shuffle picks every song by weight; cross-station shuffle
       picks over the game's and RadioExt's stations (station weight x song weight) and switches station at the end
-      of the song.
+      of the song; Order (0.3.27) plays the station's songs in your order (Ctrl + drag in the menu works on
+      RadioExt songs too; their default order is the one RadioExt reports).
     - TUNE switches directly, in a vehicle too. A song or station switch can take about a second (RadioExt starts
       at most one song per second).
     - Web-stream stations of RadioExt have no song list: they are tuned only, as without the bridge.
@@ -175,7 +186,7 @@ In the main or pause menu: Mods > Choombox.
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Choombox does nothing; muted segments come back |
-| General | Mode | Vanilla | Vanilla / Station shuffle / Cross-station shuffle (see Features) |
+| General | Mode | Vanilla | Vanilla / Station shuffle / Cross-station shuffle / Order (see Features) |
 | General | VIP weight (advanced) | 4 | 2 to 10: how much more often a VIP track is picked |
 | General | No-repeat window (advanced) | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
 | General | Respect scenes (advanced) | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
@@ -190,18 +201,21 @@ In the main or pause menu: Mods > Choombox.
 | Radio key | Double tap window (seconds) (advanced) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
 | Radio key | Hold time (seconds) (advanced) | 0.5 | 0.3 to 1.5: fallback only; the menu opens with the game's own hold (0.3 s) |
 | Radio key | Hold opens Choombox (gestures off) | on | Only with the gestures off: holding the key opens the Choombox menu instead of the game's station list. Both off: fully vanilla key, no way to open the Choombox menu |
-| Playlist | Track states 1 to 3 | empty | Written by the menu (see below) |
+| Playlist | Track states 1 to 5 | empty | Written by the menu (see below; 4 and 5 since 0.3.27) |
 | Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
 | Advanced | Debug log (advanced) | off | Verbose log for bug reports and the first in-game tests |
 | Advanced | Hide OFF tracks from the game (experimental) (advanced) | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Advanced | Control RadioExt stations (advanced) | on | Only with Cyber Engine Tweaks and RadioExt: Choombox's NEXT, ON / VIP / OFF, modes and weights work on RadioExt's stations (0.3.18). Off: RadioExt picks its own songs |
 
-**The playlist code.** Track states and station weights are edited in the menu and stored in the three "Track
-states" text fields, so they are global (all saves, new games). Only changes from the defaults are stored, for
-example `52818v,52817o,s3=8`: track 52818 is VIP, 52817 is OFF, station 3 has weight 8. RadioExt songs (0.3.18) use
-the same form with a long number made from the song's file path; a RadioExt station's weight is stored as
-`r<number>=<weight>`. Copy the fields to back up a
-playlist; clear all three to reset. Entries for tracks a patch removed are kept, so they come back with the track.
+**The playlist code.** Track states, station weights and the song order are edited in the menu and stored in the
+five "Track states" text fields, so they are global (all saves, new games). Only changes from the defaults are
+stored, for example `52818v,52817o,s3=8`: track 52818 is VIP, 52817 is OFF, station 3 has weight 8. RadioExt songs
+(0.3.18) use the same form with a long number made from the song's file path; a RadioExt station's weight is stored
+as `r<number>=<weight>`. The song order (0.3.27) is stored as moves: `m52818@52817` puts track 52818 right after
+52817 (`m52818@` = at the top); moves in a row share one entry (`m3.2@4`). Only songs that left the game's order are
+stored. Copy the fields to back up a playlist; clear all five (or press Defaults on the page) to reset. Entries for
+tracks a patch removed are kept, so they come back with the track. Playlists from older versions load unchanged
+(no order stored = the game's order).
 
 **Radio volume.** The menu's volume bar is not a Choombox setting: it changes the game's own setting, the same one
 as Settings > Audio and the game's radio menu. In a vehicle (also the metro) it is *Car radio volume*
@@ -224,7 +238,8 @@ confirmation in the settings menu.
 | Click or drag the volume slider, < / > | menu | Radio volume (car radio or Radioport, the game's own setting) |
 | Click or drag the track bar | menu | Jump within the playing song (game songs with the native plugin, RadioExt songs with the bridge) |
 | Click or drag a station's level meter | menu | Station weight 0-10 (number of lit bars) |
-| < / > or click on the mode | menu | Vanilla / station shuffle / cross-station shuffle |
+| < / > or click on the mode | menu | Vanilla / station shuffle / cross-station shuffle / order |
+| Ctrl + press on a song title, drag, release | menu | Move the song within its station (0.3.27); release outside its station's songs cancels |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
 | Left / Right | menu | The control under the mouse pointer: track state (back / forward), station weight - / +, mode; on nothing else: volume (0.3.20) |
@@ -282,6 +297,12 @@ confirmation in the settings menu.
   position leaves the bar at 0:00. 0.3.12: the bar is never grey; while the position or length is not known it reads
   0:00 and a press does nothing.
 - **Cross-station shuffle** visibly changes the station on the dial.
+- **Order (0.3.27) is untested in the game.** At a song's end the game starts its own pick and Choombox replaces it
+  with the next song in your order, so a moment of the game's pick can be heard (as in the shuffle modes). Tuning in
+  lands mid-song on whatever the station plays; the order goes on from that song. With no song playable on the
+  station (all OFF) radio on does nothing in Order, and at a song's end the game's own pick plays on. Whether the
+  pointer shows the game's hand while dragging (the world map's "Pan" pointer) is not seen yet; if not, the normal
+  pointer stays and dragging still works.
 - **The menu** closes with Esc / B (the radio key does not close it).
 - **Quest-unlocked songs** (Kerry's songs) are used only after the game has played one of them itself since the game
   was started.
@@ -310,7 +331,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.26 (unreleased).
+Version 0.3.27 (unreleased).
+
+- **Not seen in game** (0.3.27): Ctrl + drag to reorder songs, the ORDER mode, the hand cursor while dragging, the
+  order in the playlist code and its reset with Defaults (issue #127).
 
 - **Not seen in game** (0.3.26): STOP cancels queued RadioExt requests from the bridge (issue #124).
 

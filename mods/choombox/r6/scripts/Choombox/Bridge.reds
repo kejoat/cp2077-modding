@@ -63,13 +63,17 @@ public abstract class CBXExtLogic {
   // What the plan for RadioExt's next song does, by mode (CBXMode as Int32)
   // and the state of the song RadioExt would play (-1 = none or unknown):
   // 0 keep RadioExt's pick, 1 draw from the station, 2 VIP boost chance (as
-  // the game's stations in Vanilla mode), 3 cross-station draw.
+  // the game's stations in Vanilla mode), 3 cross-station draw, 4 next in the
+  // player's order (ORDER mode, 0.3.27, issue #127).
   public static func PlanAction(mode: Int32, candidateState: Int32) -> Int32 {
     if mode == 1 {
       return 1;
     }
     if mode == 2 {
       return 3;
+    }
+    if mode == 3 {
+      return 4;
     }
     if candidateState == 1 {
       return 0;

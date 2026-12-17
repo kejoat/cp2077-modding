@@ -9,6 +9,7 @@ Mirrors, function by function (snake_case here):
   - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic, CBXGesture)
   - r6/scripts/Choombox/Bridge.reds    (CBXExtLogic)
   - r6/scripts/Choombox/Menu.reds      (CBXMenuLogic, 0.3.19)
+  - r6/scripts/Choombox/Order.reds     (CBXOrderLogic, 0.3.27; CBXCatalog.MovesFor)
 redscript uses 32-bit floats; the tests avoid values where that matters.
 """
 
@@ -127,7 +128,19 @@ class Playlist:
     # 0.3.18 (issue #110): RadioExt station weights by key ("r<key>=<w>").
     ext_keys: list[str] = field(default_factory=list)
     ext_weights: list[int] = field(default_factory=list)
+    # 0.3.27 (issue #127): song order moves ("m<key>@<anchor>").
+    move_keys: list[str] = field(default_factory=list)
+    move_anchors: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
+
+    def set_station_moves(self, station_keys: list[str], keys: list[str], anchors: list[str]) -> None:
+        for i in range(len(self.move_keys) - 1, -1, -1):
+            if self.move_keys[i] in station_keys:
+                del self.move_keys[i]
+                del self.move_anchors[i]
+        for k, a in zip(keys, anchors):
+            self.move_keys.append(k)
+            self.move_anchors.append(a)
 
     def get_track_state(self, key: str) -> int:
         if key in self.track_keys:
@@ -186,6 +199,9 @@ class Playlist:
             self.ext_weights.append(w)
 
 
+MOVE_ENTRY_MAX = 200  # 0.3.27: CBXCodec.MoveEntryMax
+
+
 def state_flag(state: int) -> str:
     return {1: "v", 2: "o"}.get(state, "")
 
@@ -208,6 +224,18 @@ def _decode_entry(p: Playlist, e: str) -> None:
         if is_digits(left) and is_digits(right) and len(right) <= 2 and len(left) <= 20:
             if p.get_ext_weight(left) == DEFAULT_STATION_WEIGHT:
                 p.set_ext_weight(left, int(right))
+            return
+    if e.startswith("m") and "@" in e:
+        # m<k1>[.<k2>...]@<anchor>: k1 after anchor, k2 after k1, ...
+        keys = [k for k in e.split("@", 1)[0][1:].split(".") if k != ""]  # StrSplit drops empty parts
+        anchor = e.split("@", 1)[1]
+        valid = len(keys) > 0 and len(anchor) <= 20 and (anchor == "" or is_digits(anchor))
+        if valid and all(is_digits(k) and len(k) <= 20 for k in keys):
+            for key in keys:
+                if key not in p.move_keys:
+                    p.move_keys.append(key)
+                    p.move_anchors.append(anchor)
+                anchor = key
             return
     if n >= 2:
         flag, key = e[-1], e[:-1]
@@ -232,6 +260,16 @@ def entries(p: Playlist) -> list[str]:
     out = [k + state_flag(s) for k, s in zip(p.track_keys, p.track_states)]
     out += [f"s{k}={w}" for k, w in zip(p.station_keys, p.station_weights)]
     out += [f"r{k}={w}" for k, w in zip(p.ext_keys, p.ext_weights)]
+    i = 0
+    while i < len(p.move_keys):
+        e = "m" + p.move_keys[i]
+        j = i + 1
+        while (j < len(p.move_keys) and p.move_anchors[j] == p.move_keys[j - 1]
+               and len(e) + len(p.move_keys[j]) + len(p.move_anchors[i]) + 2 <= MOVE_ENTRY_MAX):
+            e = e + "." + p.move_keys[j]
+            j += 1
+        out.append(e + "@" + p.move_anchors[i])
+        i = j
     out += list(p.unknown)
     return out
 
@@ -744,7 +782,8 @@ EXT_API = 2  # 0.3.19: position reports and seek requests
 EXT_ALIVE_SECONDS = 3.0
 EXT_BASE = 1_000_000
 PLAN_KEEP, PLAN_DRAW, PLAN_VIP, PLAN_CROSS = 0, 1, 2, 3
-MODE_VANILLA, MODE_STATION, MODE_CROSS = 0, 1, 2
+PLAN_ORDER = 4  # 0.3.27 (issue #127)
+MODE_VANILLA, MODE_STATION, MODE_CROSS, MODE_ORDER = 0, 1, 2, 3
 
 
 def ext_alive(last_ping: float, now: float, enabled: bool, api: int) -> bool:
@@ -769,6 +808,8 @@ def plan_action(mode: int, candidate_state: int) -> int:
         return PLAN_DRAW
     if mode == MODE_CROSS:
         return PLAN_CROSS
+    if mode == MODE_ORDER:
+        return PLAN_ORDER
     if candidate_state == 1:
         return PLAN_KEEP
     if candidate_state == 0:
@@ -1003,3 +1044,117 @@ def text_width_estimate(text: str, size: float) -> float:
         else:
             w += _EM["other"]
     return w * size
+
+
+# --------------------------------------------------------------------- Song order (0.3.27, issue #127)
+# CBXOrderLogic (Order.reds) and CBXCatalog.MovesFor (Catalog.reds).
+
+
+def order_moves(order: list[int]) -> list[int]:
+    """Indices into `order` (positions in the default order) of the songs stored as moves:
+    all but one longest increasing run (ties: the run ending last)."""
+    n = len(order)
+    run_len = [1] * n
+    prev = [-1] * n
+    best = -1
+    for i in range(n):
+        for j in range(i):
+            if order[j] < order[i] and run_len[j] + 1 > run_len[i]:
+                run_len[i] = run_len[j] + 1
+                prev[i] = j
+        if best < 0 or run_len[i] >= run_len[best]:
+            best = i
+    kept = [False] * n
+    k = best
+    while k >= 0:
+        kept[k] = True
+        k = prev[k]
+    return [i for i in range(n) if not kept[i]]
+
+
+def order_apply(defaults: list[str], keys: list[str], anchors: list[str]) -> list[int]:
+    """Current order (positions into `defaults`) from the stored moves."""
+    n = len(defaults)
+    moved = [False] * n
+    move_pos: list[int] = []
+    move_anchor: list[str] = []
+    for k, a in zip(keys, anchors):
+        p = defaults.index(k) if k in defaults else -1
+        if p >= 0 and not moved[p]:
+            moved[p] = True
+            move_pos.append(p)
+            move_anchor.append(a)
+    order = [i for i in range(n) if not moved[i]]
+    for p, a in zip(move_pos, move_anchor):
+        if a == "":
+            order.insert(0, p)
+            continue
+        at = next((j for j, q in enumerate(order) if defaults[q] == a), -1)
+        if at < 0:
+            order.append(p)
+        else:
+            order.insert(at + 1, p)
+    return order
+
+
+def moves_for(default_keys: list[str], current_keys: list[str]) -> tuple[list[str], list[str]]:
+    used = [False] * len(default_keys)
+    positions = []
+    for c in current_keys:
+        found = -1
+        for i, d in enumerate(default_keys):
+            if not used[i] and d == c:
+                found = i
+                break
+        if found >= 0:
+            used[found] = True
+        positions.append(found)
+    keys, anchors = [], []
+    for k in order_moves(positions):
+        keys.append(current_keys[k])
+        anchors.append(current_keys[k - 1] if k > 0 else "")
+    return keys, anchors
+
+
+def order_next(playable: list[bool], current: int) -> int:
+    n = len(playable)
+    if current < 0 or current >= n:
+        return next((i for i in range(n) if playable[i]), -1)
+    for step in range(1, n):
+        p = (current + step) % n
+        if playable[p]:
+            return p
+    return current if playable[current] else -1
+
+
+def drop_index(frm: int, over: int, after: bool) -> int:
+    p = over + (1 if after else 0)
+    if p > frm:
+        p -= 1
+    return p
+
+
+def drop_after(y_in_row: float, row_height: float) -> bool:
+    return y_in_row >= row_height * 0.5
+
+
+def slot_at(y: float, row_height: float) -> int:
+    return math.floor(y / row_height)
+
+
+def scroll_direction(y: float, row_height: float, visible_rows: int) -> int:
+    if y < row_height * 0.5:
+        return -1
+    if y > row_height * (visible_rows - 0.5):
+        return 1
+    return 0
+
+
+def move_item(items: list[int], frm: int, to: int) -> list[int]:
+    out = list(items)
+    n = len(out)
+    if frm < 0 or frm >= n or to < 0 or to >= n or frm == to:
+        return out
+    item = out.pop(frm)
+    out.insert(to, item)
+    return out

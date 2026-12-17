@@ -11,6 +11,9 @@ enum CBXMode {
   Vanilla = 0,
   StationShuffle = 1,
   CrossStation = 2,
+  // 0.3.27 (issue #127): the current station's playable songs top to bottom
+  // in the player's order (Ctrl + drag in the menu), then from the top again.
+  Order = 3,
 }
 
 // Stored per track (Codec.reds). On is the default and is not stored.

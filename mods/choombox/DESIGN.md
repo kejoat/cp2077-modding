@@ -195,6 +195,7 @@ Choombox and replaced when the engine picks it). Gated, streamer-filtered and qu
 | Vanilla (default) | engine | Off picks are replaced by a draw within the station. VIP: after a natural non-VIP pick, replace it with a random VIP track with p = (T − V/(V+N))·(V+N)/N, T = V·M/(V·M+N) (V VIP, N on tracks). VIP share then matches station shuffle and the engine's bag still orders the rest. |
 | Station shuffle | Choombox | every natural transition is replaced by a draw within the station, weight = state weight |
 | Cross-station shuffle | Choombox | draw over all dial stations, weight = station weight (1-10) × state weight. A track on another station hops the receiver there, then requests the track. |
+| Order (0.3.27, #127) | Choombox | the next playable song (ON / VIP, not OFF) of the current station after the one that ended, in the player's order (Ctrl + drag in the menu), wrapping to the top. No draw, no no-repeat window. |
 
 Draws exclude the last K played (setting, default 5, capped at candidates − 1). A station with every track off counts
 as "no filter" in the first two modes (warning toast) and is skipped in cross-station mode. Skip uses the active mode.
@@ -234,7 +235,8 @@ off mechanism and reactive replacement the fallback.
   station, title), mode selector. Body: scroll list of station rows (icon, name, weight − / +, summary "12 on · 2 VIP
   · 1 off"), each expandable to its track rows (title, playing marker, 3-segment switch ON | VIP | OFF). Footer:
   button hints.
-- **Input:** mouse (hover, click title = play now and switch station if needed, click a segment = set state).
+- **Input:** mouse (hover, click title = play now and switch station if needed, click a segment = set state;
+  0.3.27: Ctrl + press on a song title and drag = move the song within its station).
   Keyboard/gamepad: up/down move, left/right change the state or weight, confirm = play, expand/collapse, back =
   close. The popup registers its own input listener. Menu edits and Mod Settings share one state object (§6).
 - **Open:** hold the game's radio key (0.3.6 gestures; 0.2.0-0.3.5 also F7), on foot and in vehicles, also when the
@@ -248,13 +250,13 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 
 | Category | Field | Type, default |
 |---|---|---|
-| General | Enabled; Mode (Vanilla / Station shuffle / Cross-station) | Bool true; enum Vanilla |
+| General | Enabled; Mode (Vanilla / Station shuffle / Cross-station / Order since 0.3.27) | Bool true; enum Vanilla |
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
 | Menu | Pause instead of slow motion | Bool false |
 | Radio key (0.3.6) | Gestures; tap turns the radio on/off (0.3.9); double tap window; hold time; hold opens Choombox (gestures off) | Bool true; true; Float 0.15-0.6 = 0.3; Float 0.3-1.5 = 0.5; Bool true |
 | Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
-| Playlist | track states (code) | String ×2, maxLength 1000 |
+| Playlist | track states (code; since 0.3.27 also the song order) | String ×5 (×3 up to 0.3.26), maxLength 1000 |
 
 - **Keys (superseded 0.3.6):** 0.1.0-0.3.5 had an Input Loader XML with the actions `ChoomboxNext` (F8) and
   `ChoomboxMenu` (F7). 0.3.6 uses the game's own radio key instead (gestures, implementation notes v0.3.6); no own
@@ -339,6 +341,81 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.27, issue #127): Ctrl + drag song order, ORDER mode
+
+**Owner's request (decided).** Ctrl held + press on a track row grabs it; drag within the same station only; drop
+before or after another track, a line above or below the track under the pointer (nearer edge); a grabbing-hand
+pointer if the game has one; without Ctrl press / hold as before. New mode ORDER: the current station's playable songs
+top to bottom in the player's order, then from the top; OFF skipped, VIP = ON; NEXT and a natural song end go to the
+next playable song. Existing modes ignore the order. The order is stored with the playlist; Mod Settings' Defaults
+brings back the game's order.
+
+**Order model.** A station's `tracks` (songs, then its jingles) and a RadioExt station's `songs` hold the player's
+order; the default order is the catalog order (ascending index: the game's list, base list before quest variants;
+RadioExt: the bridge's report order). Jingles are never moved and stay at the end.
+
+**Storage.** Moves in the playlist code: `m<key>@<anchor>` = song `key` right after `anchor` of the same station
+(`@` alone = at the top). `CBXOrderLogic.Moves` keeps one longest run of songs that are still in default relative
+order (O(n^2) DP, ties: the run ending last) and stores every other song as one move with its current predecessor as
+anchor, in the player's order, so anchors are placed before the moves that use them. One drag = one move. Moves that
+follow each other share one entry (`m5.4.3@6`, at most 200 characters). Applying (`CBXOrderLogic.Apply`): the
+non-moved songs in default order, then each move inserted after its anchor (at the top for ""; at the end when the
+anchor is gone). Robust to patches: a removed song drops out, an added one keeps its default place, moves of other
+stations' songs are skipped. Five fields of 1000 characters now (worst case tested: all 197 tracks OFF, 15 weights,
+every station reversed, a 40-song RadioExt station reversed with 20-digit keys). Reset: Mod Settings' Defaults
+(`ModSettings.RestoreDefaults`) empties the fields, `OnModSettingsChange` re-reads the playlist, `ApplyOrder` with no
+moves restores the default order (the same path as the track states and weights today).
+
+**Menu drag (drag 4).** `OnButtonPress` with action 1 (title) and `evt.IsControlDown()` (vanilla reads the flag on
+clicks too, `ArmorEquipInventoryItemController`). The press's place in its row: `GlobalToLocal(row root)` minus the
+row's top (`PickLocal`, the #121 rule); later positions = that plus the mapped distance from the press (constant
+mapping errors cancel, as the weight drag of #119). Slot = floor(y / 58); the lower half of a row (and the gap below
+it) = after. Targets: song rows of the same station only (kind 1 of that station, no jingles; kind 3 of that RadioExt
+station); elsewhere no line and the release cancels. The line is hidden where the drop changes nothing. Auto-scroll
+one row per 0.12 s (delay callback, not dilated: the menu pauses the game) while the pointer is in the outer half row
+of the list and the station's songs go on beyond it. `EndDrag` clears the stored press, so the title's own release
+after the global release hook does not play the song.
+
+**Hand pointer.** The game's cursor contexts (2.51 scripts): `Default`, `Hover`, `Hide`, `Show`, `HoldToComplete`,
+`hoverOnHoldToComplete`, `InvalidAction`, and `Pan` (only the world map, while panning with the mouse).
+`MouseCursorRootController` maps `Pan` to the animation `pan_mouse` of `default_cursor.inkwidget`, which fades in the
+widget `pan` (texture part `hand` of `cursor_inventory.inkatlas`) and hides the arrow. No drag or grab context exists
+(inventory drag and drop uses none). Choombox sets `Pan` on its game controller while dragging and `Default` after.
+Whether the popup's controller owns the visible pointer is not seen in the game.
+
+**ORDER in the director.** `OrderNext(station, current)`: playable = usable (not locked, streamer filter) and not OFF;
+`CBXOrderLogic.Next`. Natural song end: after `m_lastSong` (the song before this one: set on tune-in, ours, natural;
+not jingles). A due jingle and news / DJ talk on NEXT come first, as in the shuffle modes. NEXT: after the current
+song (in a gap: after the last song); `NextOutcome` keeps #123 (only playable = restart via seek to 0, none = "nothing
+to skip to"). Radio on: resumes as in Station shuffle, but stays off when the station that would start has no
+playable song (#116 analogue, `OrderNothing`). An OFF song found after tuning in: the next one in order. RadioExt:
+`PlanAction` 4 plans `ExtOrderNext` after RadioExt's current song (the bridge puts it first in RadioExt's queue; no
+Lua change); NEXT and OFF replacement use it too; reordering bumps the plan stamp so the queue is planned again.
+
+**Not done:** no keyboard / controller way to move songs (the owner said none is needed). Order is per station; the
+cross-station mode ignores it.
+
+**Owner test** (0.3.27):
+
+1. Menu, open a station, hold Ctrl, press on a song title and drag down two rows: the song fades, a blue line
+   appears in the gap below or above the row under the pointer (whichever edge is nearer), the pointer shows a hand
+   (if not: say so; dragging still works). Release: the song is in its new place. Debug log: `drag: song "..."
+   grabbed at N ...`, `menu: "..." moved on <station> from N to M (K order moves stored ...)`.
+2. Drag over another station's row, its header, a jingle or outside the list and release: nothing moves (log
+   `released outside its station's songs`). Press without Ctrl: plays the song as before; Ctrl + click without
+   moving: nothing happens.
+3. A station with more songs than fit: drag to the bottom edge and hold: the list scrolls one row at a time until
+   the station's last song; same at the top.
+4. Mode ORDER (menu or Mod Settings): let a song end: the next one in your list plays (OFF ones skipped, after the
+   last the first). NEXT goes to the next in the list. One playable song: NEXT restarts it (toast); all OFF: NEXT says
+   "nothing to skip to"; with the radio off, radio on does nothing.
+5. Close the menu, wait until V stands still, reload a save or restart the game: the order is still there. Mod
+   Settings > Choombox: the Track states fields contain `m...@...` entries.
+6. Mod Settings > Choombox > Defaults: the menu shows the game's order again (and all tracks ON, weights 5).
+7. RadioExt (bridge on): reorder a RadioExt station's songs and use ORDER there: RadioExt's next song is the next in
+   your list; NEXT too.
+8. Vanilla / Station shuffle / Cross-station shuffle: the order changes nothing.
 
 ## Implementation notes (v0.3.26, issue #124): STOP cancels queued bridge requests
 

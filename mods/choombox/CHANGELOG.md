@@ -2,6 +2,52 @@
 
 # Changelog
 
+## 0.3.27 (unreleased)
+
+### Summary
+
+- New: put songs in your own order. In the Choombox menu hold Ctrl, press on a song and drag it up or down within
+  its station; a line shows where it lands, and the list scrolls at its edges. Works for RadioExt songs too.
+- New mode **Order**: the station plays its songs top to bottom in your order, then starts over. OFF songs are
+  skipped, VIP counts as ON; NEXT goes to the next song in the list.
+- Your order is saved with the rest of the playlist (two more "Track states" fields); **Defaults** on the Choombox
+  settings page brings back the game's order. The other modes ignore the order.
+
+### Details
+
+Issue #127. New `Order.reds` (`CBXOrderLogic`, mirrored in `choombox_ref.py`): drop index from the song under the
+pointer and the nearer edge (`DropIndex`, `DropAfter`, row slot from the list position), auto-scroll direction,
+ORDER's next song (`Next`: next playable after the current one, wrapping; the current one when it is the only
+playable song, -1 when none, so #123's restart and "nothing to skip to" apply unchanged through `NextOutcome`).
+
+Menu: Ctrl + press on a song title (`inkPointerEvent.IsControlDown`) starts drag 4 (`BeginMove`), only on game
+station songs (not jingles) and RadioExt songs. The pointer position is the press's place in its row plus the
+mapped distance from the press (the #119 / #121 rule: only differences of `GlobalToLocal` are trusted). Drop
+targets are only song rows of the same station; the line (4 px, ActiveBlue) sits in the gap above or below that
+row and is hidden where the song would not move; the dragged row is faded. Auto-scroll one row per 0.12 s while the
+pointer is in the outer half row and the station's songs continue beyond the visible rows. The release ends the
+drag (`FinishMove` -> `CBXService.MoveSong` / `MoveExtSong`); releasing outside the station's songs cancels, and
+`EndDrag` now clears the stored press so a song dropped on its own title does not play. Cursor:
+`inkGameController.SetCursorContext(n"Pan")` while dragging (the mouse cursor's `pan_mouse` animation shows the hand
+of `cursor_inventory.inkatlas`; the world map uses it for panning), `n"Default"` after; not seen in game.
+
+Storage: the playlist code gets order moves `m<key>@<anchor>` (song after anchor; empty = top), consecutive moves
+share an entry `m<k1>.<k2>@<anchor>` (max 200 characters). Only songs outside one longest run that kept the default
+order are stored (`CBXOrderLogic.Moves`, `CBXCatalog.MovesFor`), one move per drag. Default order = catalog order;
+`CBXCatalog.ApplyOrder` runs on every playlist read (`ApplyPlaylistToCatalog`) and after the bridge's song list
+(`SyncExt`), so Mod Settings' Defaults (empty fields) restores the game's order. Old data has no `m` entries (=
+default); older versions keep `m` entries as unknown entries. Two more fields (`states4`, `states5`, 5 x 1000
+characters) so heavy reordering plus all track states fits; store log `of 5 playlist fields found`.
+
+ORDER (`CBXMode.Order = 3`, Mod Settings "Order", menu "ORDER", mode cycle of four): `Director.OrderNext` /
+`ExtOrderNext`. Natural song end: the next after the song that ended (`m_lastSong`, set on tune-in, ours and natural
+songs; jingles do not count); NEXT: after the current song (in a gap: after the last song); OFF song found after
+tuning in: the next one; natural jingle not due: the next song; radio on with no playable song on the station that
+would start: stays off (as #116). RadioExt (bridge): `PlanAction` 4 = the next in order after the current song is
+queued first in RadioExt (no Lua change; protocol 2); NEXT and an OFF song found use `ExtOrderNext`. Due jingles and
+news / DJ talk on NEXT come first as in the shuffle modes. Session line `loaded v0.3.27`; bridge 0.3.27 (version only).
+Not seen in the game yet.
+
 ## 0.3.26 (unreleased)
 
 ### Summary
