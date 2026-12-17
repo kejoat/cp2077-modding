@@ -609,7 +609,9 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.7 (unreleased).
+Version 0.3.8 (unreleased).
+
+- **Not seen in game** (0.3.8): the quickslot bar no longer flashes placeholder slots and "[INVALID INPUT]" after loading a save (issue #125).
 
 - **Not seen in game** (0.3.7): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (first 0.3.2 build, owner): V fires on its own; aiming and random shooting work and are not

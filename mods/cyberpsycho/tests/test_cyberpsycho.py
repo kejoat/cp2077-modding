@@ -3169,6 +3169,14 @@ class Fixes027(unittest.TestCase):
         self.assertEqual(flash["default"], "true")
         self.assertEqual(flash["ModSettings.category"], "Screen effects")
 
+    def test_quickslot_hud_hidden_until_first_refresh(self):
+        # Issue #125: row and cells start hidden; SetRowVisible / SetSlot show them with real data.
+        src = read_script("QuickslotHud.reds")
+        build = src[src.index("public func Build("):src.index("private func Measure(")]
+        self.assertLess(build.index("row.SetVisible(false);"), build.index("row.Reparent(parent);"))
+        cell = src[src.index("private func BuildCell("):]
+        self.assertLess(cell.index("root.SetVisible(false);"), cell.index("root.Reparent(row);"))
+
     def test_version(self):
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
@@ -3392,7 +3400,7 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.7 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.8 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)

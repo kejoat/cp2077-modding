@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 0.3.8 (unreleased)
+
+### Summary
+
+- Right after loading a save the quickslot bar no longer flashes placeholder slots with "NO ICON" pictures and
+  "[INVALID INPUT]" key labels. It now appears once, in its final state.
+- Not yet tested in the game.
+
+### Details
+
+Issue #125. `CPQuickslotHud.Build` created the row and all cells visible with the game's default `HotkeyItem` (placeholder
+icon, count 1) and key displays without a key (INVALID INPUT) when the player attached, but the first
+`RefreshHud` only runs after the quickslot data is loaded (`m_loaded`), so those defaults showed for a few frames. The
+row and every cell root now start hidden; `SetRowVisible` and `SetSlot` show them in the same refresh that sets their
+item, count and key, so there is no added delay once data is ready. Fast travel, vehicles and settings changes reuse
+the same paths (rebuild on attach, refresh as before). Unit test added; compile-checked (redscript 0.5.32; 1.0.5 shows
+no errors in QuickslotHud.reds), not seen in game.
+
 ## 0.3.7 (unreleased)
 
 ### Summary

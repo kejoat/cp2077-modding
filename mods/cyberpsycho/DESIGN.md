@@ -2386,3 +2386,8 @@ re-publishing the weapon's trigger mode with `forceFire` (vanilla's own `OnTrigg
 `ChargeDecisions.EnterCondition` also disables itself without input (vanilla relies on the enable flag alone, so a
 check left enabled would start a charge by itself). Hold time `TakeoverChargeSeconds` 0.4-1.2 s, then the normal pause.
 Unverified in game: that a forced blackboard publish reaches the listener, partial-charge shots from release before ready.
+
+### v0.3.8: no placeholder flash after loading (#125)
+
+The HUD row and its cells are built hidden and shown by the first `RefreshHud` (after `m_loaded`), in the same call that sets item, count and key.
+Owner test: load a save repeatedly (also fast travel, enter and leave a vehicle) and watch the bar: it must appear only in its final state, with no "NO ICON" slots and no "[INVALID INPUT]" labels.

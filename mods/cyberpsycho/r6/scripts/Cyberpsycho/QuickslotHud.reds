@@ -177,6 +177,9 @@ public class CPQuickslotHud {
     row.SetHAlign(inkEHorizontalAlign.Left);
     row.SetVAlign(inkEVerticalAlign.Center);
     row.SetRenderTransformPivot(Vector2(0.0, 0.0));
+    // Issue #125: hidden until the system's first refresh (SetRowVisible), so the
+    // cells never show their placeholder item or "INVALID INPUT" key labels.
+    row.SetVisible(false);
     row.Reparent(parent);
     this.m_row = row;
     let order: String = this.PlaceRow(parent, row);
@@ -371,6 +374,7 @@ public class CPQuickslotHud {
     root.SetVAlign(inkEVerticalAlign.Center);
     root.SetStyle(CPQuickslotHud.Style());
     root.SetState(n"Default");
+    root.SetVisible(false);
     root.Reparent(row);
     cell.root = root;
 
