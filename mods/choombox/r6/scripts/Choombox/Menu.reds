@@ -18,10 +18,11 @@
 //
 // Content, top to bottom:
 //   - now playing: receiver, station, track, equaliser; PLAY / STOP, NEXT
-//   - track bar with elapsed / total time and seek (only with the native
-//     plugin, CBXSeek; issue #21)
+//   - track bar with elapsed / total time and seek (game songs only with the
+//     native plugin, CBXSeek, issue #21; RadioExt songs through the CET
+//     bridge, 0.3.19, issue #112)
 //   - mode selector and volume slider (the game's car radio / Radioport volume)
-//   - list of dial stations (click = open/close, weight < >, TUNE) with their
+//   - list of dial stations (click = open/close, weight level meter, TUNE) with their
 //     tracks (click = play now, state button ON > VIP > OFF)
 //   - a description line for the control under the cursor
 // Mouse, mouse wheel, keyboard and gamepad: up/down select a row, left/right
@@ -135,6 +136,124 @@ public abstract class CBXUI {
   }
 }
 
+// 0.3.19: pure layout logic of the menu (issues #111, #113, #115), mirrored
+// in tests/choombox_ref.py.
+public abstract class CBXMenuLogic {
+  // Station rows (row coordinates, issue #111): the summary column ends where
+  // the weight number starts, so no summary can run into the weight control.
+  // Kind 2 rows (no weight) may use the space up to TUNE.
+  public static func SummaryX() -> Float {
+    return 650.0;
+  }
+
+  public static func SummaryWidth() -> Float {
+    return 354.0;
+  }
+
+  public static func SummaryWideWidth() -> Float {
+    return 576.0;
+  }
+
+  public static func WeightNumberX() -> Float {
+    return 1012.0;
+  }
+
+  public static func LevelX() -> Float {
+    return 1058.0;
+  }
+
+  public static func LevelWidth() -> Float {
+    return 168.0;
+  }
+
+  public static func TuneX() -> Float {
+    return 1236.0;
+  }
+
+  // "12 ON  /  0 VIP  /  3 OFF" (the station rows' summary since 0.1.0).
+  public static func Counts(on: Int32, vip: Int32, off: Int32) -> String {
+    return IntToString(on) + " ON  /  " + IntToString(vip) + " VIP  /  " + IntToString(off) + " OFF";
+  }
+
+  // Level meter (issue #113): bar count = the highest weight.
+  public static func Bars() -> Int32 {
+    return 10;
+  }
+
+  public static func BarWidth() -> Float {
+    return 10.0;
+  }
+
+  public static func BarPitch() -> Float {
+    return 15.0;
+  }
+
+  // Left edge of the first bar inside a meter of this width (bars centred).
+  public static func BarsLeft(width: Float) -> Float {
+    let span: Float = CBXMenuLogic.BarPitch() * Cast<Float>(CBXMenuLogic.Bars() - 1) + CBXMenuLogic.BarWidth();
+    return (width - span) * 0.5;
+  }
+
+  // Weight under a meter position x (from the meter's left edge): a bar and
+  // the half gap before it light that bar and all left of it; left of the
+  // first bar = 0; outside the meter clamps to 0 / Bars().
+  public static func WeightAt(x: Float, width: Float) -> Int32 {
+    let pitch: Float = CBXMenuLogic.BarPitch();
+    let gap: Float = pitch - CBXMenuLogic.BarWidth();
+    let rel: Float = x - CBXMenuLogic.BarsLeft(width) + gap * 0.5;
+    if rel < 0.0 {
+      return 0;
+    }
+    return Min(FloorF(rel / pitch) + 1, CBXMenuLogic.Bars());
+  }
+
+  // Bar height, rising from minH (first bar) to maxH (last bar).
+  public static func BarHeight(i: Int32, minH: Float, maxH: Float) -> Float {
+    let n: Int32 = CBXMenuLogic.Bars();
+    if n <= 1 {
+      return maxH;
+    }
+    return minH + (maxH - minH) * Cast<Float>(Min(Max(i, 0), n - 1)) / Cast<Float>(n - 1);
+  }
+
+  // Colour position of a bar: 0 = green (first), 0.5 = yellow, 1 = red (last).
+  public static func BarTone(i: Int32) -> Float {
+    let n: Int32 = CBXMenuLogic.Bars();
+    if n <= 1 {
+      return 0.0;
+    }
+    return Cast<Float>(Min(Max(i, 0), n - 1)) / Cast<Float>(n - 1);
+  }
+
+  public static func BarColor(i: Int32) -> HDRColor {
+    let t: Float = CBXMenuLogic.BarTone(i);
+    if t <= 0.5 {
+      return CBXMenuLogic.Mix(CBXUI.Green(), CBXUI.Yellow(), t * 2.0);
+    }
+    return CBXMenuLogic.Mix(CBXUI.Yellow(), CBXUI.Red(), (t - 0.5) * 2.0);
+  }
+
+  public static func Mix(a: HDRColor, b: HDRColor, t: Float) -> HDRColor {
+    let u: Float = MinF(MaxF(t, 0.0), 1.0);
+    return HDRColor(a.Red + (b.Red - a.Red) * u, a.Green + (b.Green - a.Green) * u, a.Blue + (b.Blue - a.Blue) * u, 1.0);
+  }
+
+  // Slider line around the knob (issue #115): the line is drawn left of the
+  // knob (0 .. knob left edge) and right of it (knob right edge .. end), never
+  // under it, so the knob's see-through fill and its cut corner show no line.
+  public static func KnobX(fraction: Float, width: Float, knob: Float) -> Float {
+    return MinF(MaxF(fraction, 0.0), 1.0) * MaxF(width - knob, 0.0);
+  }
+
+  public static func RightLineStart(knobX: Float, knob: Float) -> Float {
+    return knobX + knob;
+  }
+
+  public static func RightLineLength(width: Float, knobX: Float, knob: Float) -> Float {
+    return MaxF(width - knobX - knob, 0.0);
+  }
+}
+
 // The four bouncing bars the game's radio list shows next to the playing
 // station (vehicles_radio.inkwidget, "Icon" IconPart1..4), rebuilt here.
 public class CBXEqualizer extends IScriptable {
@@ -204,7 +323,6 @@ public class CBXButton extends IScriptable {
   public let frame: wref<inkImage>;
   public let label: wref<inkText>;
   public let arrow: wref<inkImage>;
-  public let arrowFill: wref<inkImage>;
   public let hovered: Bool;
   public let pressed: Bool;
   // false for row titles: the menu sets their state from the cursor.
@@ -256,10 +374,22 @@ public class CBXButton extends IScriptable {
     if NotEquals(s, this.shownState) {
       this.shownState = s;
       this.root.SetState(s);
-      if IsDefined(this.arrowFill) {
-        this.arrowFill.SetVisible(Equals(s, n"Hover") || Equals(s, n"Press"));
+      if IsDefined(this.arrow) {
+        CBXButton.ArrowLook(this.arrow, s);
       }
     }
+  }
+
+  // 0.3.19 (issue #114): arrows are the clean outlined triangle of the station
+  // rows' expand arrow (arrow_rect_fg alone, fixed tint, no filled hover part);
+  // the state shows in its colour, size and opacity.
+  public static func ArrowLook(arrow: wref<inkImage>, state: CName) {
+    let hot: Bool = Equals(state, n"Hover") || Equals(state, n"Press");
+    let off: Bool = Equals(state, n"Disabled");
+    arrow.SetTintColor(hot ? CBXUI.ActiveBlue() : (off ? CBXUI.Grey() : CBXUI.Blue()));
+    arrow.SetOpacity(off ? 0.35 : 1.0);
+    let scale: Float = Equals(state, n"Press") ? 0.85 : (Equals(state, n"Hover") ? 1.15 : 1.0);
+    arrow.SetScale(Vector2(scale, scale));
   }
 
   protected cb func OnRelease(evt: ref<inkPointerEvent>) -> Bool {
@@ -279,7 +409,7 @@ public class CBXButton extends IScriptable {
       this.pressed = true;
       this.ApplyState();
       if IsDefined(this.menu) {
-        this.menu.OnButtonPress(this.action, evt);
+        this.menu.OnButtonPress(this.slot, this.action, evt);
       }
     }
     return false;
@@ -311,6 +441,11 @@ public class CBXButton extends IScriptable {
 public class CBXSlider extends IScriptable {
   public let button: ref<CBXButton>;
   public let area: wref<inkCanvas>;
+  // 0.3.19 (issue #115): the line in two parts that end at the knob's edges
+  // (the knob's fill is see-through and its bottom right corner is cut).
+  public let lineLeft: wref<inkRectangle>;
+  public let lineRight: wref<inkRectangle>;
+  public let lineY: Float;
   public let fill: wref<inkRectangle>;
   public let knob: wref<inkCanvas>;
   public let knobText: wref<inkText>;
@@ -334,9 +469,16 @@ public class CBXSlider extends IScriptable {
       return;
     }
     this.fraction = v;
-    let x: Float = v * (this.width - this.knobWidth);
+    let x: Float = CBXMenuLogic.KnobX(v, this.width, this.knobWidth);
     this.knob.SetMargin(inkMargin(x, 0.0, 0.0, 0.0));
-    this.fill.SetSize(Vector2(x + this.knobWidth * 0.5, 4.0));
+    // Line and filled part end at the knob's left edge; the rest of the line
+    // starts at its right edge (nothing is drawn under the knob).
+    this.lineLeft.SetSize(Vector2(x, 4.0));
+    this.fill.SetSize(Vector2(x, 4.0));
+    let rightLength: Float = CBXMenuLogic.RightLineLength(this.width, x, this.knobWidth);
+    this.lineRight.SetMargin(inkMargin(CBXMenuLogic.RightLineStart(x, this.knobWidth), this.lineY, 0.0, 0.0));
+    this.lineRight.SetSize(Vector2(rightLength, 4.0));
+    this.lineRight.SetVisible(rightLength > 0.0);
   }
 
   public func SetValueText(text: String) {
@@ -405,6 +547,66 @@ public class CBXScrollbar extends IScriptable {
   }
 }
 
+// 0.3.19 (issue #113): the station weight as a level meter: ten bars that get
+// taller to the right, green through yellow to red, in a thin frame. Lit bars
+// = weight (0-10). Click sets the weight under the cursor, a drag slides it;
+// Left / Right on the row still step it.
+public class CBXLevelBar extends IScriptable {
+  public let button: ref<CBXButton>;
+  public let bars: array<wref<inkRectangle>>;
+  public let frame: array<wref<inkRectangle>>;
+  public let width: Float;
+  public let shown: Int32;
+  public let hot: Int32;
+  // Wide-screen mapping as in CBXSlider (0.3.3), decided at the press.
+  public let screenShift: Float;
+  public let useShift: Bool;
+
+  public func SetWeight(weight: Int32) {
+    if weight == this.shown {
+      return;
+    }
+    this.shown = weight;
+    let i: Int32 = 0;
+    while i < ArraySize(this.bars) {
+      this.bars[i].SetOpacity(i < weight ? 1.0 : 0.16);
+      i += 1;
+    }
+  }
+
+  // Frame brighter on the selected row.
+  public func SetHot(on: Bool) {
+    let v: Int32 = on ? 1 : 0;
+    if v == this.hot {
+      return;
+    }
+    this.hot = v;
+    for r in this.frame {
+      r.SetTintColor(on ? CBXUI.Blue() : CBXUI.MildBlue());
+      r.SetOpacity(on ? 0.8 : 0.5);
+    }
+  }
+
+  private func LocalX(screen: Vector2, shifted: Bool) -> Float {
+    let p: Vector2 = screen;
+    if shifted {
+      p.X = p.X - this.screenShift;
+    }
+    let local: Vector2 = WidgetUtils.GlobalToLocal(this.button.root, p);
+    return local.X;
+  }
+
+  public func BeginDrag(screen: Vector2) -> Int32 {
+    this.useShift = CBXRadioLogic.UseShiftedMapping(this.LocalX(screen, false), this.LocalX(screen, true), this.width,
+      this.screenShift);
+    return this.WeightAt(screen);
+  }
+
+  public func WeightAt(screen: Vector2) -> Int32 {
+    return CBXMenuLogic.WeightAt(this.LocalX(screen, this.useShift), this.width);
+  }
+}
+
 // Removes the drag hooks one frame after a drag ended, so a global input
 // callback is never unregistered while the ink system is dispatching it
 // (0.2.1). Not affected by time dilation: the menu pauses the game.
@@ -430,10 +632,11 @@ public class CBXMenuRow extends IScriptable {
   public let eq: ref<CBXEqualizer>;
   public let title: ref<CBXButton>;
   public let summary: wref<inkText>;
-  public let weightLabel: wref<inkText>;
-  public let minus: ref<CBXButton>;
+  // 0.3.19 (issue #111): "RADIOEXT" under the counts of a RadioExt station.
+  public let tag: wref<inkText>;
+  // 0.3.19 (issue #113): weight number and level meter (was WEIGHT < n >).
   public let weight: wref<inkText>;
-  public let plus: ref<CBXButton>;
+  public let level: ref<CBXLevelBar>;
   public let tune: ref<CBXButton>;
   // One button per track: its label and colour show ON, VIP or OFF.
   public let cycle: ref<CBXButton>;
@@ -491,8 +694,14 @@ public class CBXMenu extends InGamePopup {
   private let m_volMin: Int32;
   private let m_volMax: Int32;
   private let m_volStep: Int32;
-  // Drag with mouse capture (0.2.1): 0 none, 1 volume, 2 track bar.
+  // 0.3.19 (issue #112): the bar shows a RadioExt song (position from the CET
+  // bridge, seek through it).
+  private let m_trackExt: Bool;
+  // Drag with mouse capture (0.2.1): 0 none, 1 volume, 2 track bar, 3 a
+  // station's level meter (0.3.19: m_dragEntry, m_dragLevel).
   private let m_drag: Int32;
+  private let m_dragEntry: Int32;
+  private let m_dragLevel: ref<CBXLevelBar>;
   private let m_dragFraction: Float;
   private let m_dragHooked: Bool;
   private let m_dragLogged: Bool;
@@ -579,8 +788,8 @@ public class CBXMenu extends InGamePopup {
     return 1460.0;
   }
 
-  // Button actions. Rows: 1 title, 2 / 3 weight - / +, 4 tune, 10 / 13 state
-  // forward / back. Top: 20 / 27 mode next / previous, 21 next track,
+  // Button actions. Rows: 1 title, 2 / 3 weight - / + (keyboard only since
+  // 0.3.19), 4 tune, 5 level meter (0.3.19), 10 / 13 state forward / back. Top: 20 / 27 mode next / previous, 21 next track,
   // 24 / 25 volume - / +, 26 PLAY / STOP, 50 volume slider, 51 track bar,
   // 60 scrollbar.
   public func UseCursor() -> Bool {
@@ -774,32 +983,27 @@ public class CBXMenu extends InGamePopup {
     return b;
   }
 
-  // Settings selector arrow (arrow_rect_fg, filled on hover), 56 x 60.
+  // Selector arrow, 56 x 60 hit area. 0.3.19 (issue #114): the same clean
+  // outlined triangle as the station rows' expand arrow (arrow_rect_fg alone,
+  // 28 x 28, fixed tint, no style binding); up to 0.3.18 a filled
+  // arrow_rect_bg lay under it on hover and the tint followed
+  // MainColors.PanelBlue, which drew extra edges around the triangle.
+  // CBXButton.ArrowLook shows hover, press and disabled.
   private func MakeArrow(parent: ref<inkCompoundWidget>, action: Int32, x: Float, y: Float, left: Bool) -> ref<CBXButton> {
     let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, 56.0, 60.0);
-    let fill: ref<inkImage> = new inkImage();
-    let arrow: ref<inkImage> = new inkImage();
-    let i: Int32 = 0;
-    while i < 2 {
-      let img: ref<inkImage> = i == 0 ? fill : arrow;
-      img.SetAtlasResource(CBXUI.Atlas());
-      img.SetTexturePart(i == 0 ? n"arrow_rect_bg" : n"arrow_rect_fg");
-      img.SetAnchor(inkEAnchor.Centered);
-      img.SetAnchorPoint(Vector2(0.5, 0.5));
-      img.SetSize(Vector2(32.0, 32.0));
-      img.SetTintColor(CBXUI.Blue());
-      img.SetStyle(CBXUI.ColorStyle());
-      img.BindProperty(n"tintColor", n"MainColors.PanelBlue");
-      // 0.3.2: arrow_rect_* points up; turn it left or right (a mirror does
-      // nothing to an up arrow, which made both arrows point up).
-      img.SetRenderTransformPivot(Vector2(0.5, 0.5));
-      img.SetRotation(left ? -90.0 : 90.0);
-      img.Reparent(b.root);
-      i += 1;
-    }
-    fill.SetVisible(false);
-    b.arrow = arrow;
-    b.arrowFill = fill;
+    let img: ref<inkImage> = new inkImage();
+    img.SetAtlasResource(CBXUI.Atlas());
+    img.SetTexturePart(n"arrow_rect_fg");
+    img.SetAnchor(inkEAnchor.Centered);
+    img.SetAnchorPoint(Vector2(0.5, 0.5));
+    img.SetSize(Vector2(28.0, 28.0));
+    img.SetTintColor(CBXUI.Blue());
+    // 0.3.2: arrow_rect_* points up; turn it left or right (a mirror does
+    // nothing to an up arrow, which made both arrows point up).
+    img.SetRenderTransformPivot(Vector2(0.5, 0.5));
+    img.SetRotation(left ? -90.0 : 90.0);
+    img.Reparent(b.root);
+    b.arrow = img;
     return b;
   }
 
@@ -827,8 +1031,10 @@ public class CBXMenu extends InGamePopup {
     let s: ref<CBXSlider> = new CBXSlider();
     s.screenShift = this.ScreenSideBar();
     let b: ref<CBXButton> = this.MakeBare(parent, -1, action, x, y, w, h);
-    CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, w, 4.0, CBXUI.Red(), 0.15);
-    s.fill = CBXUI.Rect(b.root, 0.0, h * 0.5 - 2.0, 0.0, 4.0, CBXUI.Blue(), 0.8);
+    s.lineY = h * 0.5 - 2.0;
+    s.lineLeft = CBXUI.Rect(b.root, 0.0, s.lineY, 0.0, 4.0, CBXUI.Red(), 0.15);
+    s.lineRight = CBXUI.Rect(b.root, knobW, s.lineY, MaxF(w - knobW, 0.0), 4.0, CBXUI.Red(), 0.15);
+    s.fill = CBXUI.Rect(b.root, 0.0, s.lineY, 0.0, 4.0, CBXUI.Blue(), 0.8);
     let knob: ref<inkCanvas> = CBXUI.Canvas(b.root, 0.0, 0.0, knobW, h);
     CBXUI.Cell(knob, n"cell_bg", n"Button.knobBgColor", n"Button.knobBgOpacity", CBXUI.DarkRed(), 0.9);
     CBXUI.Cell(knob, n"cell_fg", n"Button.knobFrameColor", n"Button.knobFrameOpacity", CBXUI.Red(), 0.5);
@@ -892,17 +1098,56 @@ public class CBXMenu extends InGamePopup {
     let label: ref<inkText> = CBXUI.Text(row.title.root, "", 36, n"Medium", 96.0, 6.0, CBXUI.SupRed(),
       CBXUI.ButtonStyle(), n"Button.textColorB");
     row.title.label = label;
-    row.summary = CBXUI.Text(root, "", 26, n"Medium", 650.0, 12.0, CBXUI.Grey(), CBXUI.ColorStyle(), n"MainColors.Grey");
-    row.weightLabel = CBXUI.Text(root, "WEIGHT", 24, n"Medium", 958.0, 14.0, CBXUI.Grey(), CBXUI.ColorStyle(),
+    // 0.3.19 (issue #111): the summary has a fixed column that ends before the
+    // weight number (CBXMenuLogic); a longer text ends in "..." instead of
+    // running into the weight control.
+    row.summary = CBXUI.Text(root, "", 26, n"Medium", CBXMenuLogic.SummaryX(), 12.0, CBXUI.Grey(), CBXUI.ColorStyle(),
       n"MainColors.Grey");
-    row.minus = this.MakeArrow(root, 2, 1050.0, -4.0, true);
-    row.minus.slot = slot;
-    row.weight = CBXUI.Text(root, "", 34, n"Medium", 1116.0, 6.0, CBXUI.Blue(), CBXUI.ColorStyle(), n"MainColors.Blue");
-    row.plus = this.MakeArrow(root, 3, 1160.0, -4.0, false);
-    row.plus.slot = slot;
-    row.tune = this.MakeButton(root, slot, 4, "TUNE", 1236.0, 0.0, 240.0, h, false);
-    row.cycle = this.MakeButton(root, slot, 10, "ON", 1236.0, 0.0, 240.0, h, true);
+    row.summary.SetFitToContent(false);
+    row.summary.SetSize(Vector2(CBXMenuLogic.SummaryWidth(), 34.0));
+    row.summary.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
+    row.tag = CBXUI.Text(root, "RADIOEXT", 17, n"Medium", CBXMenuLogic.SummaryX(), 33.0, CBXUI.MildBlue(),
+      CBXUI.ColorStyle(), n"");
+    row.tag.SetVisible(false);
+    // 0.3.19 (issue #113): weight number + level meter instead of WEIGHT < n >.
+    row.weight = CBXUI.Text(root, "", 28, n"Medium", CBXMenuLogic.WeightNumberX(), 9.0, CBXUI.Blue(), CBXUI.ColorStyle(),
+      n"MainColors.Blue");
+    row.level = this.MakeLevel(root, slot, CBXMenuLogic.LevelX(), h);
+    row.tune = this.MakeButton(root, slot, 4, "TUNE", CBXMenuLogic.TuneX(), 0.0, 240.0, h, false);
+    row.cycle = this.MakeButton(root, slot, 10, "ON", CBXMenuLogic.TuneX(), 0.0, 240.0, h, true);
     return row;
+  }
+
+  // Level meter (issue #113): hit area over the row's height, thin frame
+  // (6 px from top and bottom), ten bars standing on the frame's bottom,
+  // 10 to 26 px tall.
+  private func MakeLevel(parent: ref<inkCompoundWidget>, slot: Int32, x: Float, h: Float) -> ref<CBXLevelBar> {
+    let lv: ref<CBXLevelBar> = new CBXLevelBar();
+    let w: Float = CBXMenuLogic.LevelWidth();
+    lv.width = w;
+    lv.screenShift = this.ScreenSideBar();
+    lv.shown = -1;
+    lv.hot = -1;
+    let b: ref<CBXButton> = this.MakeBare(parent, slot, 5, x, 0.0, w, h);
+    let top: Float = 6.0;
+    let bottom: Float = h - 6.0;
+    ArrayPush(lv.frame, CBXUI.Rect(b.root, 0.0, top, w, 2.0, CBXUI.MildBlue(), 0.5));
+    ArrayPush(lv.frame, CBXUI.Rect(b.root, 0.0, bottom - 2.0, w, 2.0, CBXUI.MildBlue(), 0.5));
+    ArrayPush(lv.frame, CBXUI.Rect(b.root, 0.0, top, 2.0, bottom - top, CBXUI.MildBlue(), 0.5));
+    ArrayPush(lv.frame, CBXUI.Rect(b.root, w - 2.0, top, 2.0, bottom - top, CBXUI.MildBlue(), 0.5));
+    let left: Float = CBXMenuLogic.BarsLeft(w);
+    let base: Float = bottom - 6.0;
+    let i: Int32 = 0;
+    while i < CBXMenuLogic.Bars() {
+      let bh: Float = CBXMenuLogic.BarHeight(i, 10.0, 26.0);
+      ArrayPush(lv.bars, CBXUI.Rect(b.root, left + CBXMenuLogic.BarPitch() * Cast<Float>(i), base - bh,
+        CBXMenuLogic.BarWidth(), bh, CBXMenuLogic.BarColor(i), 0.16));
+      i += 1;
+    }
+    lv.button = b;
+    lv.SetHot(false);
+    lv.SetWeight(0);
+    return lv;
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -1204,12 +1449,21 @@ public class CBXMenu extends InGamePopup {
     let pos: Int32 = -1;
     let dur: Int32 = -1;
     let live: Int32 = -1;
-    if this.m_seekAvailable && NotEquals(event, n"") {
+    // 0.3.19 (issue #112): a RadioExt song under Choombox's control: position
+    // and length come from the CET bridge (RadioExt's own clock, whole
+    // seconds); no native plugin needed. Hidden while not known.
+    let ext: Bool = this.m_playCtl && this.m_playExt >= 0;
+    if ext {
+      pos = this.m_system.ExtPosition(this.m_playExt);
+      dur = this.m_system.ExtLength(this.m_playExt);
+      show = pos >= 0 && dur > 0 ? 2 : 0;
+    } else if this.m_seekAvailable && NotEquals(event, n"") {
       pos = CBXSeek.Position(event);
       live = CBXSeek.Duration(event);
       dur = this.m_system.TrackLength(this.m_playTrack, live);
       show = pos >= 0 && dur > 0 ? 2 : 1;
     }
+    this.m_trackExt = ext;
     if show != this.m_trackShown {
       this.m_trackShown = show;
       this.m_track.button.root.SetVisible(show > 0);
@@ -1266,6 +1520,10 @@ public class CBXMenu extends InGamePopup {
 
   // Release of a track bar drag: one seek to the shown position.
   private func FinishTrackDrag() {
+    if this.m_trackExt {
+      this.FinishExtTrackDrag();
+      return;
+    }
     let event: CName = this.CurrentEvent();
     if this.m_trackShown == 2 && NotEquals(event, n"") {
       let target: Int32 = CBXRadioLogic.SeekTarget(this.m_dragFraction, this.m_trackDur);
@@ -1288,6 +1546,28 @@ public class CBXMenu extends InGamePopup {
     }
     // On success the knob stays at the target; the next tick reads the
     // engine's position again (the seek takes effect in the next audio frame).
+  }
+
+  // 0.3.19 (issue #112): seek in a RadioExt song through the CET bridge. The
+  // bridge restarts the song at the target second once RadioExt allows a new
+  // start (about a second after the last one); the bar shows the target until
+  // RadioExt reports it. A seek to the last 3 s is NEXT, as on game stations.
+  private func FinishExtTrackDrag() {
+    if this.m_trackShown != 2 || this.m_playExt < 0 {
+      return;
+    }
+    let target: Int32 = CBXRadioLogic.SeekTarget(this.m_dragFraction, this.m_trackDur);
+    if CBXRadioLogic.SeekToNext(target, this.m_trackDur) {
+      CBXDebug(this.m_service.GetSettings(), "RadioExt seek to the end: next song");
+      this.m_system.Skip("seek to end");
+      this.Refresh();
+      return;
+    }
+    if !this.m_system.SeekExt(this.m_playExt, target) {
+      this.m_system.Toast("Choombox: this song cannot be scrubbed right now");
+      this.m_trackShown = -1;
+      this.UpdateTrackBar();
+    }
   }
 
   // ------------------------------------------------------------ volume
@@ -1343,8 +1623,10 @@ public class CBXMenu extends InGamePopup {
 
   // Press on a slider: the drag starts at the press position and captures the
   // mouse until the button is released, wherever the cursor goes (0.2.1).
-  public func OnButtonPress(action: Int32, evt: ref<inkPointerEvent>) {
-    if action == 50 && this.m_volAvailable {
+  public func OnButtonPress(slot: Int32, action: Int32, evt: ref<inkPointerEvent>) {
+    if action == 5 {
+      this.BeginLevelDrag(slot, evt.GetScreenSpacePosition());
+    } else if action == 50 && this.m_volAvailable {
       this.m_drag = 1;
       this.HookDrag();
       this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.BeginDrag(evt.GetScreenSpacePosition()), this.m_volStep,
@@ -1370,8 +1652,45 @@ public class CBXMenu extends InGamePopup {
       this.SetVolume(this.m_volValue, true);
     } else if drag == 2 {
       this.FinishTrackDrag();
+    } else if drag == 3 {
+      this.m_dragLevel = null;
+      this.m_dragEntry = -1;
     }
     this.RequestUnhookDrag();
+  }
+
+  // 0.3.19 (issue #113): press on a station's level meter: the weight under
+  // the cursor applies at once, a drag keeps setting it until the release.
+  private func BeginLevelDrag(slot: Int32, screen: Vector2) {
+    let entry: Int32 = this.m_offset + slot;
+    if slot < 0 || slot >= ArraySize(this.m_rows) || entry < 0 || entry >= ArraySize(this.m_kind) {
+      return;
+    }
+    let kind: Int32 = this.m_kind[entry];
+    if kind != 0 && kind != 4 {
+      return;
+    }
+    this.m_dragLevel = this.m_rows[slot].level;
+    this.m_dragEntry = entry;
+    this.m_drag = 3;
+    this.HookDrag();
+    this.SetEntryWeight(entry, this.m_dragLevel.BeginDrag(screen));
+  }
+
+  // Sets a station row's weight (game or RadioExt station) and redraws it.
+  private func SetEntryWeight(entry: Int32, weight: Int32) {
+    if entry < 0 || entry >= ArraySize(this.m_kind) {
+      return;
+    }
+    let catalog: ref<CBXCatalog> = this.Catalog();
+    if this.m_kind[entry] == 0 {
+      this.m_service.SetStationWeight(catalog.stations[this.m_ref[entry]], weight);
+    } else if this.m_kind[entry] == 4 {
+      this.m_service.SetExtStationWeight(catalog.others[this.m_ref[entry]], weight);
+    } else {
+      return;
+    }
+    this.RedrawEntry(entry);
   }
 
   // Registered from the slider's own OnPress callback (not from a global one).
@@ -1436,6 +1755,10 @@ public class CBXMenu extends InGamePopup {
     if this.m_drag == 1 {
       this.SetVolume(CBXRadioLogic.VolumeForFraction(this.m_vol.FractionAt(evt.GetScreenSpacePosition()), this.m_volStep,
         this.m_volMin, this.m_volMax), false);
+    } else if this.m_drag == 3 {
+      if IsDefined(this.m_dragLevel) {
+        this.SetEntryWeight(this.m_dragEntry, this.m_dragLevel.WeightAt(evt.GetScreenSpacePosition()));
+      }
     } else {
       this.TrackDragTo(this.m_track.FractionAt(evt.GetScreenSpacePosition()));
     }
@@ -1626,10 +1949,13 @@ public class CBXMenu extends InGamePopup {
       row.indent.SetVisible(!isStation);
       row.arrow.SetVisible(isGame);
       row.summary.SetVisible(isStation);
-      row.weightLabel.SetVisible(isGame);
-      row.minus.root.SetVisible(isGame);
+      // 0.3.19 (issue #111): a RadioExt station's counts sit a bit higher with
+      // the RADIOEXT tag under them; kind 2 rows (no weight) may run to TUNE.
+      row.summary.SetMargin(inkMargin(CBXMenuLogic.SummaryX(), kind == 4 ? 1.0 : 12.0, 0.0, 0.0));
+      row.summary.SetSize(Vector2(kind == 2 ? CBXMenuLogic.SummaryWideWidth() : CBXMenuLogic.SummaryWidth(), 34.0));
+      row.tag.SetVisible(kind == 4);
       row.weight.SetVisible(isGame);
-      row.plus.root.SetVisible(isGame);
+      row.level.button.root.SetVisible(isGame);
       row.tune.root.SetVisible(isStation);
       row.cycle.root.SetVisible(!isStation);
       row.title.root.SetSize(Vector2(isStation ? 640.0 : 1230.0, CBXMenu.RowHeight() - 6.0));
@@ -1663,8 +1989,9 @@ public class CBXMenu extends InGamePopup {
       let xVip: Int32;
       let xOff: Int32;
       catalog.CountExtStates(ox, xOn, xVip, xOff);
-      let extSummary: String = IntToString(xOn) + " ON  /  " + IntToString(xVip) + " VIP  /  " + IntToString(xOff)
-        + " OFF  /  RADIOEXT";
+      // 0.3.19 (issue #111): RADIOEXT is the tag under the counts (row.tag), no
+      // longer part of the summary, which ran into the weight control.
+      let extSummary: String = CBXMenuLogic.Counts(xOn, xVip, xOff);
       if NotEquals(extSummary, row.summaryText) {
         row.summaryText = extSummary;
         row.summary.SetText(extSummary);
@@ -1674,6 +2001,8 @@ public class CBXMenu extends InGamePopup {
         row.weightText = extWeight;
         row.weight.SetText(extWeight);
       }
+      row.level.SetWeight(ox.weight);
+      row.level.SetHot(cursor);
       row.tune.SetBaseState(playing ? n"Selected" : n"Default");
     } else if kind == 3 {
       let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
@@ -1701,7 +2030,7 @@ public class CBXMenu extends InGamePopup {
       let vip: Int32;
       let off: Int32;
       catalog.CountStates(st, on, vip, off);
-      let summary: String = IntToString(on) + " ON  /  " + IntToString(vip) + " VIP  /  " + IntToString(off) + " OFF";
+      let summary: String = CBXMenuLogic.Counts(on, vip, off);
       if NotEquals(summary, row.summaryText) {
         row.summaryText = summary;
         row.summary.SetText(summary);
@@ -1711,6 +2040,8 @@ public class CBXMenu extends InGamePopup {
         row.weightText = weight;
         row.weight.SetText(weight);
       }
+      row.level.SetWeight(st.weight);
+      row.level.SetHot(cursor);
       row.tune.SetBaseState(playing ? n"Selected" : n"Default");
     } else {
       let t: ref<CBXTrack> = catalog.tracks[this.m_ref[entry]];
@@ -1768,7 +2099,8 @@ public class CBXMenu extends InGamePopup {
           : "Play this track now.  Left / Right: ON / VIP / OFF.";
       case 2:
       case 3:
-        return "Weight 0-10: how often cross-station shuffle picks this station (0 = never).";
+      case 5:
+        return "Weight 0-10: how often cross-station shuffle picks this station (0 = never). Click or drag the bars; Left / Right steps.";
       case 4:
         return "Switch the radio to this station.";
       case 10:
@@ -1843,6 +2175,7 @@ public class CBXMenu extends InGamePopup {
     }
     this.m_lastClick = this.Now();
     switch action {
+      case 5:
       case 50:
       case 51:
         // Release on the slider itself (or a plain click): end of the drag.

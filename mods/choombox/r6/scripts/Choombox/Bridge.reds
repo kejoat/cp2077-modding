@@ -13,7 +13,10 @@
 //     RadioExt should play next (LuaPlanNext; Lua then puts it at the front of
 //     RadioExt's queue).
 //   - redscript -> Lua: one request at a time (LuaTakeRequest): "<dial>|<path>"
-//     = switch to that station and/or play that song now.
+//     = switch to that station and/or play that song now; 0.3.19 (issue
+//     #112): "<dial>|<path>|<seconds>" = jump within that song.
+//   - 0.3.19: where RadioExt is in the song that plays (LuaPosition: its own
+//     clock in whole seconds and the song's length), for the track bar.
 // Without CET nothing calls these methods: Alive() stays false and Choombox
 // behaves as 0.3.17 (RadioExt stations listed, tuned, otherwise left alone).
 // Nothing here calls into Lua or RadioExt. Pure logic in CBXExtLogic,
@@ -24,8 +27,9 @@ module Choombox
 public abstract class CBXExtLogic {
   // Version of the Lua <-> redscript protocol. The Lua side idles when it
   // gets another number back from LuaPing.
+  // 2 since 0.3.19 (position reports and seek requests).
   public static func Api() -> Int32 {
-    return 1;
+    return 2;
   }
 
   // Seconds a ping keeps the bridge alive.
@@ -80,6 +84,40 @@ public abstract class CBXExtLogic {
     return IntToString(dial) + "|" + path;
   }
 
+  // 0.3.19 (issue #112): RadioExt keeps a song's position in whole seconds
+  // (`tick`) and starts a file at tick * 1000 ms, so a seek goes to a second.
+  public static func SeekSeconds(targetMs: Int32) -> Int32 {
+    return Max(targetMs, 0) / 1000;
+  }
+
+  public static func EncodeSeek(dial: Int32, path: String, seconds: Int32) -> String {
+    return CBXExtLogic.EncodeRequest(dial, path) + "|" + IntToString(Max(seconds, 0));
+  }
+
+  // RadioExt's song lengths are seconds (Float).
+  public static func LengthMs(seconds: Float) -> Int32 {
+    return seconds > 0.0 ? Cast<Int32>(seconds * 1000.0) : -1;
+  }
+
+  // Seconds a seek target is shown while RadioExt has not reported it yet.
+  public static func SeekHoldSeconds() -> Float {
+    return 4.0;
+  }
+
+  // RadioExt reports the sought second (within 2 s: its clock ran on).
+  public static func SeekSettled(reportedSec: Int32, targetSec: Int32) -> Bool {
+    return reportedSec >= targetSec && reportedSec - targetSec <= 2;
+  }
+
+  // The position the track bar shows: the pending seek target for a moment
+  // after a seek (so the knob does not jump back), else RadioExt's report.
+  public static func ShownMs(reportedSec: Int32, targetSec: Int32, targetAge: Float) -> Int32 {
+    if targetSec >= 0 && targetAge >= 0.0 && targetAge < CBXExtLogic.SeekHoldSeconds() {
+      return targetSec * 1000;
+    }
+    return reportedSec >= 0 ? reportedSec * 1000 : -1;
+  }
+
   // Playlist keys: decimal FNV-1a 64 hashes (the engine's name hash) of the
   // song path or the station folder, lower case.
   public static func SongKey(path: String) -> String {
@@ -132,6 +170,16 @@ public class CBXBridge extends ScriptableSystem {
   public let nowPath: String;
   public let nowNatural: Bool;
   public let nowSeq: Int32;
+  // 0.3.19 (issue #112): position report of the song that plays (dial -1 =
+  // none): RadioExt's clock in whole seconds and the song's length.
+  public let posDial: Int32;
+  public let posPath: String;
+  public let posSec: Int32;
+  public let posLengthMs: Int32;
+  // The last seek asked for (-1 = none), until RadioExt reports it.
+  private let m_seekSec: Int32;
+  private let m_seekPath: String;
+  private let m_seekAt: Float;
   // One request for the Lua side ("" = none).
   private let m_request: String;
 
@@ -145,6 +193,10 @@ public class CBXBridge extends ScriptableSystem {
 
   public func OnAttach() {
     this.nowDial = -1;
+    this.posDial = -1;
+    this.posSec = -1;
+    this.posLengthMs = -1;
+    this.m_seekSec = -1;
   }
 
   private func Now() -> Float {
@@ -188,6 +240,31 @@ public class CBXBridge extends ScriptableSystem {
 
   public func ClearRequest() {
     this.m_request = "";
+  }
+
+  // 0.3.19 (issue #112): jump within the song that plays on that station.
+  public func RequestSeek(dial: Int32, path: String, targetMs: Int32) {
+    let seconds: Int32 = CBXExtLogic.SeekSeconds(targetMs);
+    this.m_request = CBXExtLogic.EncodeSeek(dial, path, seconds);
+    this.m_seekSec = seconds;
+    this.m_seekPath = path;
+    this.m_seekAt = this.Now();
+  }
+
+  // Position (ms) of that song on that station, -1 = not known.
+  public func PositionMs(dial: Int32, path: String) -> Int32 {
+    if !this.Alive() || dial != this.posDial || !Equals(path, this.posPath) {
+      return -1;
+    }
+    let target: Int32 = Equals(path, this.m_seekPath) ? this.m_seekSec : -1;
+    return CBXExtLogic.ShownMs(this.posSec, target, this.Now() - this.m_seekAt);
+  }
+
+  public func LengthMs(dial: Int32, path: String) -> Int32 {
+    if !this.Alive() || dial != this.posDial || !Equals(path, this.posPath) {
+      return -1;
+    }
+    return this.posLengthMs;
   }
 
   // ------------------------------------------------------------ called from Lua
@@ -260,6 +337,18 @@ public class CBXBridge extends ScriptableSystem {
     this.generation = IsDefined(service) ? service.NextExtGeneration() : this.generation + 1;
     CBXLog("RadioExt bridge: " + IntToString(ArraySize(this.dials)) + " RadioExt stations, "
       + IntToString(ArraySize(this.songPaths)) + " songs reported");
+  }
+
+  // 0.3.19 (issue #112): where RadioExt is in the song that plays (sent when
+  // its clock moves on, about once a second).
+  public func LuaPosition(dial: Int32, path: String, seconds: Int32, length: Float) {
+    this.posDial = dial;
+    this.posPath = path;
+    this.posSec = seconds;
+    this.posLengthMs = CBXExtLogic.LengthMs(length);
+    if this.m_seekSec >= 0 && (!Equals(path, this.m_seekPath) || CBXExtLogic.SeekSettled(seconds, this.m_seekSec)) {
+      this.m_seekSec = -1;
+    }
   }
 
   public func LuaNowPlaying(dial: Int32, path: String, natural: Bool) {

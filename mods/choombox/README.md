@@ -20,7 +20,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar, news and DJ talk on NEXT), Cyber Engine Tweaks 1.39.0+ with RadioExt 2.93+ (Choombox controls RadioExt's stations too).
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar on the game's songs, news and DJ talk on NEXT), Cyber Engine Tweaks 1.39.0+ with RadioExt 2.93+ (Choombox controls RadioExt's stations too).
 
 ## Features
 
@@ -44,11 +44,14 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   menu (its frames, colours, hover states, sliders, scrollbar and button hints). The game pauses while it is open; the
   radio keeps playing. At the top: what plays (receiver, station, track, with the game's equaliser bars), **PLAY /
   STOP** (turns the car radio or the Radioport on and off, resuming the last station) and **NEXT TRACK**. Below: the
-  **track bar** (elapsed / total time; click or drag to jump within the song; needs the optional native plugin, see
-  Requirements), the **mode** selector and a **volume** slider for the game's own radio volume (see Settings). Then one
-  row per station (click to open its tracks, **weight** < > from 0 to 10, TUNE to switch to it) and one row per track
-  (click the title to play it now; one state button per track, click to cycle ON > VIP > OFF). The weight is a
-  station's share in cross-station shuffle only (0 = never picked). A line at the bottom explains the control under
+  **track bar** (elapsed / total time; click or drag to jump within the song; on the game's songs it needs the
+  optional native plugin, on RadioExt songs the RadioExt bridge, see Requirements and Compatibility), the **mode**
+  selector and a **volume** slider for the game's own radio volume (see Settings). Then one row per station (click to
+  open its tracks, the **weight** from 0 to 10 as a level meter, TUNE to switch to it) and one row per track (click the
+  title to play it now; one state button per track, click to cycle ON > VIP > OFF). The weight is a station's share in
+  cross-station shuffle only (0 = never picked). 0.3.19: the meter has ten bars, rising and going from green through
+  yellow to red; the number of lit bars is the weight (also shown as a number left of it). Click into it to set the
+  weight there, or click and drag to slide it; Left / Right on a selected station row still steps it. A line at the bottom explains the control under
   the cursor. Widgets are built once and updated only where something changed, so the open menu costs next to
   nothing. Mouse, mouse wheel, keyboard and controller.
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
@@ -79,7 +82,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   **scenes** (no automatic song changes during scenes and quest locks).
 - **RadioExt stations** (0.3.17): custom stations of RadioExt are listed after the game's stations in the menu and
   can be tuned from there. With Cyber Engine Tweaks (0.3.18) their songs work like the game's: NEXT, ON / VIP / OFF,
-  the modes and station weights (see Compatibility).
+  the modes, station weights and, since 0.3.19, the track bar (see Compatibility).
 
 ## Requirements
 
@@ -90,7 +93,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.22.0 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.39 | Settings page and the stored playlist (text settings need 0.2.38 or newer). Needs ArchiveXL 1.29.0+ |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek), exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51 only), and the log file. Without it the track bar is hidden and NEXT always skips |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek) for the game's songs, exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51 only), and the log file. Without it the track bar is hidden on the game's songs and NEXT always skips |
 | [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) + [RadioExt](https://www.nexusmods.com/cyberpunk2077/mods/4591) | CET 1.39.0, RadioExt 2.93 | **Optional, both together** (RadioExt needs CET anyway). Choombox's bridge script (`bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge/`) then lets Choombox control RadioExt's stations (see Compatibility). Without them the script never runs or does nothing |
 
 TweakXL is not needed, and Cyber Engine Tweaks only for the RadioExt bridge: Choombox shows no CET window. Without Mod
@@ -104,8 +107,13 @@ Settings the defaults apply and menu changes last only until the game is closed.
   - **With the bridge** (0.3.18; Cyber Engine Tweaks is installed, as RadioExt needs it, and "Control RadioExt
     stations" is on, the default): Choombox ships a small CET script, `choombox_bridge`, with no window and no keys.
     It connects Choombox to RadioExt, and RadioExt's stations then work like the game's:
-    - The menu lists each RadioExt station with its songs (marked "RADIOEXT"), with ON / VIP / OFF per song, a
-      station weight and TUNE; clicking a song plays it. The now-playing line shows the song.
+    - The menu lists each RadioExt station with its songs (marked "RADIOEXT" under the song counts), with ON / VIP
+      / OFF per song, a station weight and TUNE; clicking a song plays it. The now-playing line shows the song.
+    - **Track bar** (0.3.19): shows where the RadioExt song is and its length; click or drag to jump within it.
+      RadioExt counts a song's position in whole seconds, so the bar moves in 1 s steps and a jump lands on a full
+      second. RadioExt restarts the song at the new position (a short fade-in, as when you tune in mid-song); right
+      after a song change or another jump it waits about a second (RadioExt starts at most one song per second). A
+      jump into the last 3 s goes to the next song, as on the game's stations. No native plugin needed.
     - NEXT (double tap, NEXT TRACK) skips by the current mode. In Vanilla mode RadioExt picks the songs, OFF songs
       never start and VIP songs come more often; station shuffle picks every song by weight; cross-station shuffle
       picks over the game's and RadioExt's stations (station weight x song weight) and switches station at the end
@@ -113,7 +121,7 @@ Settings the defaults apply and menu changes last only until the game is closed.
     - TUNE switches directly, in a vehicle too. A song or station switch can take about a second (RadioExt starts
       at most one song per second).
     - Web-stream stations of RadioExt have no song list: they are tuned only, as without the bridge.
-    - The track bar, jingles and the news / DJ talk switches stay game-only. Song states and RadioExt station
+    - Jingles and the news / DJ talk switches stay game-only (RadioExt stations have none). Song states and RadioExt station
       weights are saved in the same playlist code as the rest.
     - **How it works and its limit:** RadioExt has no interface for other mods, so the bridge reads and changes
       RadioExt's internal station state (built against RadioExt 2.93). Every access is checked; if a RadioExt update
@@ -211,7 +219,8 @@ confirmation in the settings menu.
 | Click PLAY / STOP | menu | Radio on (last station) / off |
 | Click News / Ads & jingles / DJ talk | menu header | Switch that segment type on or off at once (saved to Mod Settings after the menu closes) |
 | Click or drag the volume slider, < / > | menu | Radio volume (car radio or Radioport, the game's own setting) |
-| Click or drag the track bar | menu | Jump within the playing song (with the native plugin) |
+| Click or drag the track bar | menu | Jump within the playing song (game songs with the native plugin, RadioExt songs with the bridge) |
+| Click or drag a station's level meter | menu | Station weight 0-10 (number of lit bars) |
 | < / > or click on the mode | menu | Vanilla / station shuffle / cross-station shuffle |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
@@ -274,6 +283,9 @@ confirmation in the settings menu.
   was started.
 - **Other radio mods** that force songs (RadioXL, Skip Radio Song, Improved Radio, Better Vehicle Radio) conflict.
   Only RadioXL can be detected (a line in the log).
+- **RadioExt track bar (0.3.19) is untested in the game.** It reads RadioExt's song clock (`tick`, whole seconds)
+  and restarts the song at the new second the way RadioExt itself tunes in mid-song. Whether RadioExt's clock keeps
+  running while the Choombox menu is open is not known yet; if not, the bar stands still until the menu closes.
 - **The RadioExt bridge (0.3.18) is untested in the game.** It is built from RadioExt 2.93's source and depends on
   its internals (see Compatibility). Without the bridge, RadioExt songs cannot be steered from redscript at all.
   With the debug log on, Choombox logs the bridge's state at session start and every RadioExt song it sees
@@ -294,7 +306,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.18 (unreleased).
+Version 0.3.19 (unreleased).
+
+- **Not seen in game** (0.3.19): the level meter for station weights, the RadioExt row text, the clean arrows, the
+  slider line around the knob (issues #111, #113, #114, #115) and the track bar on RadioExt songs (issue #112).
 
 - **Not seen in game** (0.3.18): the RadioExt bridge (CET): song list, NEXT, ON / VIP / OFF, modes, weights and TUNE on
   RadioExt stations (issue #110).
@@ -325,7 +340,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 ## For developers
 
 - `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`,
-  `CBXExtLogic` in `Bridge.reds`, the
+  `CBXExtLogic` in `Bridge.reds`, `CBXMenuLogic` (row layout, level meter, slider line) in `Menu.reds`, the
   segment classification and the between-songs status in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).

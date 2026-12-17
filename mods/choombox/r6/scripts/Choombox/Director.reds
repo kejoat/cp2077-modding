@@ -761,6 +761,48 @@ public class CBXSystem extends ScriptableSystem {
     }
   }
 
+  // 0.3.19 (issue #112): track bar on RadioExt songs. Position and length (ms)
+  // of a RadioExt song while it plays, -1 = not known (no bridge, another
+  // song, no report yet).
+  public func ExtPosition(id: Int32) -> Int32 {
+    if !IsDefined(this.m_service) {
+      return -1;
+    }
+    let song: ref<CBXExtSong> = this.m_service.GetCatalog().ExtSong(id);
+    if !IsDefined(song) || !this.BridgeAlive() {
+      return -1;
+    }
+    return this.Bridge().PositionMs(this.m_service.GetCatalog().others[song.station].dialIndex, song.path);
+  }
+
+  public func ExtLength(id: Int32) -> Int32 {
+    if !IsDefined(this.m_service) {
+      return -1;
+    }
+    let song: ref<CBXExtSong> = this.m_service.GetCatalog().ExtSong(id);
+    if !IsDefined(song) || !this.BridgeAlive() {
+      return -1;
+    }
+    return this.Bridge().LengthMs(this.m_service.GetCatalog().others[song.station].dialIndex, song.path);
+  }
+
+  // Asks the bridge to restart the song at that position (whole seconds;
+  // carried out once RadioExt allows a new start). False without the bridge.
+  public func SeekExt(id: Int32, targetMs: Int32) -> Bool {
+    if !IsDefined(this.m_service) {
+      return false;
+    }
+    let song: ref<CBXExtSong> = this.m_service.GetCatalog().ExtSong(id);
+    if !IsDefined(song) || !this.BridgeAlive() {
+      return false;
+    }
+    let other: ref<CBXOtherStation> = this.m_service.GetCatalog().others[song.station];
+    this.Bridge().RequestSeek(other.dialIndex, song.path, targetMs);
+    CBXDebug(this.Settings(), "RadioExt seek: " + other.displayName + " / " + song.title + " to "
+      + IntToString(CBXExtLogic.SeekSeconds(targetMs)) + " s");
+    return true;
+  }
+
   // ------------------------------------------------------------ news and DJ talk on NEXT (0.3.13, issue #70)
 
   // NEXT with a block queued on the current station: the station plays it now

@@ -2,6 +2,54 @@
 
 # Changelog
 
+## 0.3.19 (unreleased)
+
+### Summary
+
+- The station weight in the menu is now a level meter: ten bars from green to red, the lit bars show the weight.
+  Click into it or drag to set the weight; Left / Right still steps it.
+- With Cyber Engine Tweaks and RadioExt, the track bar now works on RadioExt songs too: it shows the position and
+  length, and a click or drag jumps within the song.
+- The song counts of a RadioExt station no longer run into the weight; "RADIOEXT" now sits under them.
+- The menu's arrows are clean triangles like the station arrows, and slider knobs no longer show the line behind them.
+
+### Details
+
+Issues #111, #112, #113, #114, #115. Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in Choombox, only
+the known Codeware and Mod Settings ones), unit-tested (167 tests), Lua syntax-checked; not seen in the game yet.
+RadioExt 2.93 was read again for its mechanics only; nothing of it is copied.
+
+- **#111 row text.** The station rows' summary has a fixed column (x 650, 354 wide) that ends before the weight
+  number; longer text ends in "..." (`textOverflowPolicy.DotsEnd`) instead of running on. RadioExt stations show the
+  counts like game stations, 11 px higher, with a small "RADIOEXT" tag under them; the summary no longer carries the
+  marker. Kind 2 rows ("OTHER MOD", no weight) may use the width up to TUNE. Layout constants in `CBXMenuLogic`;
+  a test checks the columns and a conservative width estimate of `120 ON  /  15 VIP  /  300 OFF`.
+- **#113 level meter.** `CBXLevelBar` replaces "WEIGHT < n >": a 168 x 40 thin frame (MildBlue, Blue on the
+  selected row) with ten bars 10 px wide, 10 to 26 px tall, coloured green > yellow > red (`CBXMenuLogic.BarColor`,
+  the menu palette's Green, Yellow and Red); lit bars full, the rest at 16 % opacity; the weight number (28 px)
+  stays left of it. A press (row action 5) sets `CBXMenuLogic.WeightAt` under the cursor at once and starts a drag
+  with mouse capture (drag 3), which keeps setting it until the release (outside the meter: 0 or 10). The same
+  wide-screen mapping fix as the sliders (0.3.3). Left / Right on a station row still steps (actions 2 / 3). Works
+  for game stations and bridged RadioExt stations.
+- **#114 arrows.** The mode and volume arrows are the bare `arrow_rect_fg` triangle like the rows' expand arrow
+  (28 x 28, fixed tint). Up to 0.3.18 a filled `arrow_rect_bg` lay under it on hover and the tint was bound to
+  `MainColors.PanelBlue`. States (`CBXButton.ArrowLook`): hover ActiveBlue and 115 %, press ActiveBlue and 85 %,
+  disabled Grey at 35 %. The weight arrows are gone (#113).
+- **#115 slider knob.** The slider line is two parts that end at the knob's left edge and start at its right edge
+  (`CBXMenuLogic.KnobX` / `RightLineLength`); the filled part ends at the knob's left edge (was its centre). Nothing
+  is drawn under the knob, so its see-through fill (unchanged colour and opacity) and its cut bottom-right corner
+  show no line, also at 0 % and 100 %. Volume and track bar.
+- **#112 RadioExt track bar.** RadioExt keeps a song's position in whole seconds (`tick`, its 1 s timer) and starts
+  a song file at `tick * 1000` ms (`startNewSong`; that is how it tunes in mid-song), so a seek is possible: the Lua
+  bridge reports `tick` and `currentSong.length` on every change (`LuaPosition`) and carries out a new request form
+  `<dial>|<path>|<seconds>`: only while the car radio or Radioport plays that song, it sets `tick` (at most length -
+  1 s), calls `currentSongDone` + `startNewSong`, and waits like every request until 1.15 s after the last song
+  change (RadioExt drops a second start on a channel within 1 s). The menu shows the bar for a bridged RadioExt song
+  (hidden while not known, no CPModCore needed), shows a seek's target until RadioExt reports it (at most 4 s), and a
+  seek into the last 3 s is NEXT. Protocol version 2 (`CBXExtLogic.Api`, Lua `API`): a mismatched pair of files
+  idles as before. Without CET or RadioExt nothing changes.
+- Session start line says `loaded v0.3.19`.
+
 ## 0.3.18 (unreleased)
 
 ### Summary

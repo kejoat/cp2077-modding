@@ -7,12 +7,15 @@ Mirrors, function by function (snake_case here):
   - r6/scripts/Choombox/Codec.reds     (CBXCodec, CBXPlaylist)
   - r6/scripts/Choombox/Segments.reds  (CBXSegments.Classify, CBXSegmentLogic)
   - r6/scripts/Choombox/RadioControl.reds (CBXRadioLogic, CBXGesture)
+  - r6/scripts/Choombox/Bridge.reds    (CBXExtLogic)
+  - r6/scripts/Choombox/Menu.reds      (CBXMenuLogic, 0.3.19)
 redscript uses 32-bit floats; the tests avoid values where that matters.
 """
 
 from __future__ import annotations
 
 import math
+import re
 
 from dataclasses import dataclass, field
 
@@ -716,7 +719,7 @@ def cut_song_back(cut: int, natural: int, secs_since: float) -> bool:
 # ------------------------------------------- RadioExt bridge (0.3.18, issue #110)
 # Mirrors CBXExtLogic in Bridge.reds.
 
-EXT_API = 1
+EXT_API = 2  # 0.3.19: position reports and seek requests
 EXT_ALIVE_SECONDS = 3.0
 EXT_BASE = 1_000_000
 PLAN_KEEP, PLAN_DRAW, PLAN_VIP, PLAN_CROSS = 0, 1, 2, 3
@@ -765,3 +768,128 @@ def ext_title(path: str) -> str:
         if dot > 0:
             name = name[:dot]
     return name
+
+
+# ------------------------------------------- RadioExt seek (0.3.19, issue #112)
+# Mirrors CBXExtLogic in Bridge.reds and the request split in the Lua bridge.
+
+EXT_SEEK_HOLD = 4.0
+
+
+def ext_seek_seconds(target_ms: int) -> int:
+    return max(target_ms, 0) // 1000
+
+
+def encode_seek(dial: int, path: str, seconds: int) -> str:
+    return f"{encode_request(dial, path)}|{max(seconds, 0)}"
+
+
+def ext_length_ms(seconds: float) -> int:
+    return int(seconds * 1000.0) if seconds > 0.0 else -1
+
+
+def seek_settled(reported_sec: int, target_sec: int) -> bool:
+    return reported_sec >= target_sec and reported_sec - target_sec <= 2
+
+
+def ext_shown_ms(reported_sec: int, target_sec: int, target_age: float) -> int:
+    if target_sec >= 0 and 0.0 <= target_age < EXT_SEEK_HOLD:
+        return target_sec * 1000
+    return reported_sec * 1000 if reported_sec >= 0 else -1
+
+
+def split_request(req: str):
+    """What the Lua side makes of a request: (dial, path, seek seconds or None)."""
+    m = re.match(r"^(-?\d+)\|(.*)$", req, re.S)
+    if not m:
+        return None
+    rest = m.group(2)
+    s = re.match(r"^(.*)\|(\d+)$", rest, re.S)
+    return int(m.group(1)), (s.group(1) if s else rest), (int(s.group(2)) if s else None)
+
+
+def lua_seek_tick(target_sec: int, length_sec: float) -> int:
+    """The tick the Lua side sets: within the song, at least 1 s before its end."""
+    return max(0, min(target_sec, math.floor(length_sec) - 1))
+
+
+# ------------------------------------------- menu layout (0.3.19, issues #111, #113, #115)
+# Mirrors CBXMenuLogic in Menu.reds.
+
+SUMMARY_X, SUMMARY_W, SUMMARY_WIDE_W = 650.0, 354.0, 576.0
+WEIGHT_NUMBER_X, LEVEL_X, LEVEL_W, TUNE_X = 1012.0, 1058.0, 168.0, 1236.0
+BARS, BAR_W, BAR_PITCH = 10, 10.0, 15.0
+
+
+def counts(on: int, vip: int, off: int) -> str:
+    return f"{on} ON  /  {vip} VIP  /  {off} OFF"
+
+
+def bars_left(width: float) -> float:
+    return (width - (BAR_PITCH * (BARS - 1) + BAR_W)) * 0.5
+
+
+def weight_at(x: float, width: float) -> int:
+    gap = BAR_PITCH - BAR_W
+    rel = x - bars_left(width) + gap * 0.5
+    if rel < 0.0:
+        return 0
+    return min(math.floor(rel / BAR_PITCH) + 1, BARS)
+
+
+def bar_height(i: int, min_h: float, max_h: float) -> float:
+    if BARS <= 1:
+        return max_h
+    return min_h + (max_h - min_h) * min(max(i, 0), BARS - 1) / (BARS - 1)
+
+
+def bar_tone(i: int) -> float:
+    return 0.0 if BARS <= 1 else min(max(i, 0), BARS - 1) / (BARS - 1)
+
+
+GREEN = (0.1137, 0.9294, 0.5137)
+YELLOW = (1.1192, 0.8441, 0.2565)
+RED = (1.1761, 0.3809, 0.3476)
+
+
+def mix(a, b, t):
+    u = min(max(t, 0.0), 1.0)
+    return tuple(x + (y - x) * u for x, y in zip(a, b))
+
+
+def bar_color(i: int):
+    t = bar_tone(i)
+    return mix(GREEN, YELLOW, t * 2.0) if t <= 0.5 else mix(YELLOW, RED, (t - 0.5) * 2.0)
+
+
+def knob_x(fraction: float, width: float, knob: float) -> float:
+    return min(max(fraction, 0.0), 1.0) * max(width - knob, 0.0)
+
+
+def right_line_start(kx: float, knob: float) -> float:
+    return kx + knob
+
+
+def right_line_length(width: float, kx: float, knob: float) -> float:
+    return max(width - kx - knob, 0.0)
+
+
+# Conservative glyph advances of the game's font (Rajdhani Medium) in em, for
+# the layout budget only: wider than the real font, so a pass here is safe.
+_EM = {"digit": 0.55, "upper": 0.62, "space": 0.30, "slash": 0.40, "other": 0.62}
+
+
+def text_width_estimate(text: str, size: float) -> float:
+    w = 0.0
+    for ch in text:
+        if ch.isdigit():
+            w += _EM["digit"]
+        elif ch.isupper():
+            w += _EM["upper"]
+        elif ch == " ":
+            w += _EM["space"]
+        elif ch == "/":
+            w += _EM["slash"]
+        else:
+            w += _EM["other"]
+    return w * size

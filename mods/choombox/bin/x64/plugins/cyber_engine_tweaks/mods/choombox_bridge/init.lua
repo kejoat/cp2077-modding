@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (C) 2026 Johannes Skalla
 --
--- Choombox bridge to RadioExt (optional; Choombox 0.3.18, issue #110).
+-- Choombox bridge to RadioExt (optional; Choombox 0.3.18, issue #110; seek and
+-- position 0.3.19, issue #112).
 --
 -- Choombox itself is redscript and needs no Cyber Engine Tweaks. RadioExt
 -- (custom radio stations, a CET + RED4ext mod by keanuWheeze) keeps its
@@ -12,7 +13,10 @@
 --   - it asks Choombox which song RadioExt should play next and puts that song
 --     at the front of RadioExt's queue (so OFF songs never start and the modes
 --     and VIP songs work);
---   - it carries out Choombox's requests: play a song now, switch to a station.
+--   - it carries out Choombox's requests: play a song now, switch to a station,
+--     jump within the song that plays (0.3.19, issue #112);
+--   - it reports where RadioExt is in that song, for Choombox's track bar
+--     (0.3.19).
 -- Without Choombox's scripts, without RadioExt, or with Choombox's setting
 -- "Control RadioExt stations" off it does nothing. It draws no window, adds no
 -- hotkeys and writes no files. On anything unexpected it stops quietly (one
@@ -22,13 +26,15 @@
 -- changes the state of its station objects, as RadioExt 2.93 keeps it: the
 -- mod table GetMod("radioExt") returns, `radioManager.radios` (index, path,
 -- name, songs, currentSong, tick, shuffelBag, channels[-1], metadata.
--- streamInfo.isStream) and the methods `currentSongDone`, `startNewSong` and
+-- streamInfo.isStream; 0.3.19: currentSong.length in seconds and tick, the
+-- song's position in whole seconds, which `startNewSong` starts the file at)
+-- and the methods `currentSongDone`, `startNewSong` and
 -- `radioManager.managerV:switchToRadio`. Every access is checked; a RadioExt
 -- version that changes them only turns the bridge off. No RadioExt code is
 -- copied here.
 
-local VERSION = "0.3.18"
-local API = 1
+local VERSION = "0.3.19"
+local API = 2
 
 local POLL = 0.2          -- seconds between polls while in a game
 local RETRY_MOD = 5.0     -- seconds between looks for RadioExt while it is missing
@@ -54,6 +60,7 @@ local s = {
     expect = nil,
     lastFront = nil,
     lastStamp = nil,
+    lastTick = nil,
     pending = nil,
 }
 
@@ -64,6 +71,7 @@ local function resetSession()
     s.expect = nil
     s.lastFront = nil
     s.lastStamp = nil
+    s.lastTick = nil
     s.pending = nil
 end
 
@@ -246,10 +254,34 @@ local function switchTo(rm, r)
     player:GetQuickSlotsManager():SendRadioEvent(true, true, r.index)
 end
 
--- Runs a request: "<dial>|<path>" (path empty = only switch the station).
+-- 0.3.19 (issue #112): jump within the song that plays. RadioExt starts a
+-- song file at `tick` seconds (that is how it tunes in mid-song), so the
+-- song is restarted there. Only while the car radio or Radioport plays that
+-- very song; a song that moved on in the meantime is left alone.
+local function seek(r, req)
+    if isStream(r) or r.channels[-1] ~= true or type(r.currentSong) ~= "table"
+        or r.currentSong.path ~= req.path or type(r.currentSong.length) ~= "number" then
+        return
+    end
+    if type(r.currentSongDone) ~= "function" or type(r.startNewSong) ~= "function" then
+        return
+    end
+    r.tick = math.max(0, math.min(req.seek, math.floor(r.currentSong.length) - 1))
+    r:currentSongDone()
+    r:startNewSong()
+    s.changeAt = s.t
+    s.lastTick = nil
+end
+
+-- Runs a request: "<dial>|<path>" (path empty = only switch the station),
+-- "<dial>|<path>|<seconds>" = seek.
 local function apply(rm, req)
     local r = stationByIndex(rm, req.dial)
     if not r then
+        return
+    end
+    if req.seek then
+        seek(r, req)
         return
     end
     if req.path ~= "" and not isStream(r) then
@@ -305,7 +337,19 @@ local function poll()
         s.lastDial, s.lastPath = dial, path
         s.changeAt = s.t
         s.lastFront = nil
+        s.lastTick = nil
         b:LuaNowPlaying(dial, path, natural)
+    end
+
+    -- 0.3.19 (issue #112): where RadioExt is in that song (its own clock,
+    -- whole seconds), on every change.
+    if dial >= 0 and not isStream(heard) and type(heard.tick) == "number"
+        and type(heard.currentSong.length) == "number" then
+        local tick = math.floor(heard.tick)
+        if tick ~= s.lastTick then
+            s.lastTick = tick
+            b:LuaPosition(dial, path, tick, heard.currentSong.length)
+        end
     end
 
     -- Choombox's pick for RadioExt's next song on that station.
@@ -327,7 +371,9 @@ local function poll()
     if type(req) == "string" and req ~= "" then
         local d, p = req:match("^(%-?%d+)|(.*)$")
         if d then
-            s.pending = { dial = tonumber(d), path = p, at = s.t }
+            -- 0.3.19: a third part is a seek target (paths never hold "|").
+            local path, sec = p:match("^(.*)|(%d+)$")
+            s.pending = { dial = tonumber(d), path = path or p, seek = tonumber(sec), at = s.t }
         end
     end
     if s.pending then

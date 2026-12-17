@@ -340,6 +340,76 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.19, issues #111-#115): menu rows, level meter, arrows, slider, RadioExt seek
+
+Offline only; not seen in the game. Owner requests after the 0.3.18 screenshots.
+
+**#111 row text overlap.** The 0.3.18 summary of a RadioExt row (`1 ON  /  0 VIP  /  10 OFF  /  RADIOEXT`, 26 px from
+x 650) ran into the WEIGHT label at x 958. Row layout now (row coordinates, `CBXMenuLogic`): title 0-640, summary
+650-1004 (fixed size, `DotsEnd`), weight number 1012, level meter 1058-1226, TUNE 1236-1476. The marker left the
+summary: RadioExt rows show the counts 11 px higher and a 17 px MildBlue "RADIOEXT" tag under them. Game rows keep
+their text and position. Budget check (test): with conservative Rajdhani advances (digit 0.55 em, capital 0.62 em,
+space 0.30 em, slash 0.40 em) `120 ON  /  15 VIP  /  300 OFF` is 342 px at 26 px; real text is narrower. Anything
+longer ends in "..." [DotsEnd on a fixed-size inkText unverified in game].
+
+**#113 level meter.** Owner mockup: a row of rising bars, green to red, in a thin frame, in place of `< 5 >`.
+`CBXLevelBar` (Menu.reds): hit area 168 x 52 (row action 5), frame of four 2 px rectangles 6 px from top and bottom,
+ten bars (10 px wide, pitch 15, centred, 10 to 26 px tall, standing 6 px above the frame's bottom). Colour per bar:
+linear mix of the palette's Green > Yellow (first half) and Yellow > Red (second half). Lit = weight bars at full
+opacity, the rest at 0.16. `WeightAt(x)`: a bar and the half gap before it give that bar's number; left of the first
+bar 0; clamped 0-10. Press = set at once + drag with mouse capture (`m_drag` 3, the entry and meter are kept for the
+drag; each change goes through `SetStationWeight` / `SetExtStationWeight`, which only mark the playlist dirty). The
+weight number stays visible (small, Blue) left of the meter; the description line explains the meter. Keyboard /
+controller: Left / Right as before (actions 2 / 3, now without buttons).
+
+**#114 arrows.** The atlas part `arrow_rect_fg` itself is a clean outlined triangle at all three resolutions (4K,
+1080p, 720p textures exported with WolvenKit and checked). The selector arrows also drew `arrow_rect_bg` (a filled
+triangle) on hover and bound the tint to `MainColors.PanelBlue`, unlike the expand arrow; that is the only difference
+found, so it is taken as the source of the extra edges [inferred; screenshot not available here]. Now one image like
+the expand arrow (28 x 28, fixed Blue); states by tint, size and opacity (`CBXButton.ArrowLook`). Remaining arrows:
+mode < >, volume < >.
+
+**#115 slider knob.** The knob (`cell_bg` DarkRed 0.9 + `cell_fg`) is see-through, and its bottom-right corner is
+cut (nine-slice corner 30 texels; the cut reaches the line's height at the right edge), so the line under it showed,
+and at 100 % a few pixels of it showed beside the cut. The line is now two rectangles: 0 to the knob's left edge and
+from the knob's right edge to the end (hidden at length 0); the blue filled part ends at the knob's left edge. The
+knob's colour and opacity are unchanged.
+
+**#112 RadioExt seek (feasible, built).** RadioExt 2.93 (`radioStation.lua`, read for mechanics only): `tick` is the
+song position in whole seconds, advanced by a 1 s Cron while not in a menu; `startNewSong()` plays `currentSong.path`
+at `tick * 1000` ms on every active channel 0.05 s later (fade 0.75 s), and `activate` tunes in the same way, so
+restarting at another `tick` is a seek. `currentSong.length` is seconds (from `RadioExt.GetSongLength` / 1000). Its
+audio wrapper drops a second start on a channel within 1 s.
+
+- Lua (`init.lua`, protocol 2): reports `LuaPosition(dial, path, tick, length)` when the heard station's `tick`
+  changes (about once a second, and at once after a song change or seek). Request `<dial>|<path>|<seconds>`: waits
+  like every request for 1.15 s after the last song change, then only if channel -1 plays that very song (not a
+  stream) sets `tick = clamp(seconds, 0, floor(length) - 1)`, `currentSongDone()` + `startNewSong()`; counts as a
+  song change for the gap.
+- redscript: `CBXBridge.RequestSeek` / `PositionMs` / `LengthMs` (only while alive and for the song asked about);
+  after a seek the target is shown until a report lands on it (`SeekSettled`: 0-2 s past it) or 4 s passed (so the
+  knob does not jump back while the request waits for RadioExt's 1 s limit). `CBXSystem.ExtPosition` / `ExtLength`
+  / `SeekExt`. Menu: bar shown for a bridged RadioExt song when position and length are known (no CPModCore
+  needed); drag release = `SeekExt`, or NEXT for the last 3 s as on game stations.
+- Resolution 1 s (RadioExt's clock). Open: whether RadioExt's Cron runs while the Choombox popup is open (it pauses
+  for `RadialWheelController.OnIsInMenuChanged` menus; the popup is not one of those as far as known) [unverified].
+
+**Owner test** (0.3.19; RadioExt steps need CET + RadioExt 2.93 + a station pack with songs):
+
+1. Open the menu: station rows show the counts, a weight number and a ten-bar meter (green to red, lit bars =
+   weight); nothing overlaps on any row, also with a RadioExt station ("RADIOEXT" under its counts).
+2. Click into a station's meter: the weight jumps there; click and drag left and right: bars follow, 0 at the far
+   left, 10 at the far right. Left / Right on the selected row still steps it. Same on a RadioExt station row.
+3. Mode and volume arrows: clean triangles like the station expand arrow; brighter and larger on hover, smaller while
+   pressed.
+4. Volume slider at 0, 50 and 100: no line visible through the knob and none beside its cut corner at 100; the knob's
+   colour is as before. Same on the track bar.
+5. A RadioExt song (bridge on): the track bar shows position and length and moves in 1 s steps. Drag to the middle
+   and release: within about a second the song continues there (short fade-in); the debug log says `RadioExt seek:
+   ...`. Drag to the very end: next song.
+6. Seek twice quickly: the second seek follows about a second later, no silence. Seek right after a song change: same.
+7. Without CET (or "Control RadioExt stations" off): RadioExt songs show no track bar; game songs as before.
+
 ## Implementation notes (v0.3.18, issue #110): RadioExt bridge (CET, optional)
 
 Goal (follow-up to #109): players with CET and RadioExt get Choombox's features on RadioExt stations as far as
@@ -393,7 +463,7 @@ within 1 s (`audio.playFile` returns false), so a switch right after a song chan
   internals switches the bridge off; RadioExt then runs as without Choombox and Choombox falls back to 0.3.17
   behaviour 3 s later.
 - **Not covered:** the track bar (RadioExt's position is its 1 s `tick`; seeking would restart the file through
-  `startNewSong` with `tick` set, possible later), jingles and the news / DJ talk switches (RadioExt stations have
+  `startNewSong` with `tick` set: built in 0.3.19, issue #112), jingles and the news / DJ talk switches (RadioExt stations have
   none), RadioExt's world radios (channels 1 and up follow the station's song changes, untouched otherwise), web
   streams (tuned only).
 - **Packaging:** `deploy-mod.ps1` and `package-mod.ps1` already deploy / pack a mod's `bin` folder; the release

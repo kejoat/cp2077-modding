@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.18", service)
+        self.assertIn("loaded v0.3.19", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -777,7 +777,7 @@ class ExtBridgeTests(unittest.TestCase):
 
     def test_reference_matches_redscript(self):
         b = read_script("Bridge.reds")
-        self.assertRegex(b, r"Api\(\) -> Int32 \{\s*return 1;")
+        self.assertRegex(b, r"Api\(\) -> Int32 \{\s*return 2;")
         self.assertRegex(b, r"AliveSeconds\(\) -> Float \{\s*return 3\.0;")
         self.assertRegex(b, r"Base\(\) -> Int32 \{\s*return 1000000;")
         self.assertIn("return enabled && api == CBXExtLogic.Api() && lastPing > 0.0 && now >= lastPing", b)
@@ -785,7 +785,7 @@ class ExtBridgeTests(unittest.TestCase):
         self.assertIn("if mode == 1 {\n      return 1;", b)
         self.assertIn("if mode == 2 {\n      return 3;", b)
         lua = read_bridge()
-        self.assertIn("local API = 1", lua)
+        self.assertIn("local API = 2", lua)
         codec = read_script("Codec.reds")
         self.assertIn("StrLen(extRight) <= 2 && StrLen(extLeft) <= 20", codec)
         self.assertIn('ArrayPush(out, "r" + p.extKeys[i] + "=" + IntToString(p.extWeights[i]));', codec)
@@ -1532,3 +1532,190 @@ class OtherModStationTests(unittest.TestCase):
         self.assertIn('this.m_skip.SetBaseState(this.m_playOn && (!this.m_playOther || this.m_playCtl) ? n"Default" : n"Disabled");', menu)
         self.assertIn("if this.m_system.TuneOther(catalog.others[this.m_ref[entry]]) {", menu)
         self.assertIn("if kind == 2 && (action == 1 || action == 4) {", menu)
+
+
+def block(text: str, start: str) -> str:
+    """The function or class body that starts with `start` (up to its closing brace at that indent)."""
+    i = text.index(start)
+    indent = text.rfind("\n", 0, i)
+    pad = text[indent + 1:i]
+    end = text.index("\n" + pad + "}\n", i)
+    return text[i:end]
+
+
+class ExtSeekTests(unittest.TestCase):
+    """0.3.19 (issue #112): track bar and seek on RadioExt songs through the CET bridge."""
+
+    def test_seek_seconds_and_request(self):
+        self.assertEqual(R.ext_seek_seconds(90_999), 90)
+        self.assertEqual(R.ext_seek_seconds(-5), 0)
+        req = R.encode_seek(16, "my station\\song.mp3", 90)
+        self.assertEqual(req, "16|my station\\song.mp3|90")
+        self.assertEqual(R.split_request(req), (16, "my station\\song.mp3", 90))
+        # Play requests stay as they were; a song name ending in digits is no seek.
+        self.assertEqual(R.split_request("16|my station\\song 2.mp3"), (16, "my station\\song 2.mp3", None))
+        self.assertEqual(R.split_request("15|"), (15, "", None))
+
+    def test_lua_tick_stays_in_the_song(self):
+        self.assertEqual(R.lua_seek_tick(90, 200.4), 90)
+        self.assertEqual(R.lua_seek_tick(500, 200.4), 199)
+        self.assertEqual(R.lua_seek_tick(-3, 200.0), 0)
+        self.assertEqual(R.lua_seek_tick(5, 0.5), 0)
+
+    def test_length_and_shown_position(self):
+        self.assertEqual(R.ext_length_ms(183.25), 183250)
+        self.assertEqual(R.ext_length_ms(0.0), -1)
+        # Right after a seek the target shows, until RadioExt reports it or 4 s passed.
+        self.assertEqual(R.ext_shown_ms(40, 120, 0.5), 120_000)
+        self.assertEqual(R.ext_shown_ms(41, 120, 4.5), 41_000)
+        self.assertEqual(R.ext_shown_ms(41, -1, 0.5), 41_000)
+        self.assertEqual(R.ext_shown_ms(-1, -1, 0.0), -1)
+        self.assertTrue(R.seek_settled(120, 120))
+        self.assertTrue(R.seek_settled(122, 120))
+        self.assertFalse(R.seek_settled(119, 120))  # old report from before the seek
+        self.assertFalse(R.seek_settled(101, 10))   # seek back not done yet
+
+    def test_redscript_mirrors(self):
+        b = read_script("Bridge.reds")
+        for needle in ("return Max(targetMs, 0) / 1000;",
+                       'return CBXExtLogic.EncodeRequest(dial, path) + "|" + IntToString(Max(seconds, 0));',
+                       "return seconds > 0.0 ? Cast<Int32>(seconds * 1000.0) : -1;",
+                       "return reportedSec >= targetSec && reportedSec - targetSec <= 2;",
+                       "if targetSec >= 0 && targetAge >= 0.0 && targetAge < CBXExtLogic.SeekHoldSeconds() {"):
+            self.assertIn(needle, b)
+        self.assertRegex(b, r"SeekHoldSeconds\(\) -> Float \{\s*return 4\.0;")
+        self.assertIn("public func LuaPosition(dial: Int32, path: String, seconds: Int32, length: Float) {", b)
+        # Position only while the bridge lives and for the song asked about.
+        pos = block(b, "public func PositionMs(dial: Int32, path: String) -> Int32 {")
+        self.assertIn("if !this.Alive() || dial != this.posDial || !Equals(path, this.posPath) {", pos)
+
+    def test_lua_side(self):
+        lua = read_bridge()
+        self.assertIn('local path, sec = p:match("^(.' + '*)|(%d+)$")', lua)
+        seek = lua[lua.index("local function seek(r, req)"):lua.index("local function apply(rm, req)")]
+        # Only the song that plays on the car radio / Radioport, never a stream.
+        self.assertIn("if isStream(r) or r.channels[-1] ~= true", seek)
+        self.assertIn("r.currentSong.path ~= req.path", seek)
+        self.assertIn("r.tick = math.max(0, math.min(req.seek, math.floor(r.currentSong.length) - 1))", seek)
+        self.assertLess(seek.index("r:currentSongDone()"), seek.index("r:startNewSong()"))
+        self.assertIn("s.changeAt = s.t", seek)  # the next start waits for RadioExt's 1 s limit again
+        # Requests (seek included) wait for that gap.
+        self.assertIn("elseif s.t - s.changeAt >= SWITCH_GAP then", lua)
+        self.assertIn("b:LuaPosition(dial, path, tick, heard.currentSong.length)", lua)
+
+    def test_menu_and_director(self):
+        menu = read_script("Menu.reds")
+        upd = block(menu, "private func UpdateTrackBar() {")
+        self.assertIn("let ext: Bool = this.m_playCtl && this.m_playExt >= 0;", upd)
+        self.assertIn("show = pos >= 0 && dur > 0 ? 2 : 0;", upd)
+        fin = block(menu, "private func FinishExtTrackDrag() {")
+        self.assertIn("if CBXRadioLogic.SeekToNext(target, this.m_trackDur) {", fin)
+        self.assertIn("this.m_system.SeekExt(this.m_playExt, target)", fin)
+        director = read_script("Director.reds")
+        seek = block(director, "public func SeekExt(id: Int32, targetMs: Int32) -> Bool {")
+        self.assertIn("if !IsDefined(song) || !this.BridgeAlive() {", seek)
+        self.assertIn("this.Bridge().RequestSeek(other.dialIndex, song.path, targetMs);", seek)
+
+
+class MenuLayoutTests(unittest.TestCase):
+    """0.3.19: row layout (#111), level meter (#113), slider line (#115), arrows (#114)."""
+
+    def test_columns_do_not_overlap(self):
+        self.assertLessEqual(R.SUMMARY_X + R.SUMMARY_W, R.WEIGHT_NUMBER_X)
+        # Weight number "10" (28 px) ends before the meter; the meter before TUNE.
+        self.assertLessEqual(R.WEIGHT_NUMBER_X + R.text_width_estimate("10", 28), R.LEVEL_X)
+        self.assertLessEqual(R.LEVEL_X + R.LEVEL_W, R.TUNE_X)
+        self.assertLessEqual(R.SUMMARY_X + R.SUMMARY_WIDE_W, R.TUNE_X)
+
+    def test_worst_case_summary_fits(self):
+        # Issue #111: "RADIOEXT" is no longer in the summary; long counts still fit.
+        # Beyond that (e.g. 999 / 999 / 999) the text ends in "..." (DotsEnd), never under the meter.
+        for text in (R.counts(120, 15, 300), R.counts(300, 99, 300), R.counts(25, 0, 0)):
+            self.assertLessEqual(R.text_width_estimate(text, 26), R.SUMMARY_W, text)
+        self.assertLessEqual(R.text_width_estimate("OTHER MOD  /  songs not in Choombox", 26), R.SUMMARY_WIDE_W)
+
+    def test_weight_at(self):
+        w = R.LEVEL_W
+        left = R.bars_left(w)
+        self.assertEqual(R.weight_at(-50.0, w), 0)      # dragged out to the left
+        self.assertEqual(R.weight_at(0.0, w), 0)        # frame / padding left of the bars
+        self.assertEqual(R.weight_at(left, w), 1)       # first bar
+        self.assertEqual(R.weight_at(left + R.BAR_W - 0.1, w), 1)
+        self.assertEqual(R.weight_at(left + R.BAR_PITCH, w), 2)
+        self.assertEqual(R.weight_at(left + 4 * R.BAR_PITCH + 5.0, w), 5)
+        self.assertEqual(R.weight_at(left + 9 * R.BAR_PITCH, w), 10)  # last bar
+        self.assertEqual(R.weight_at(w, w), 10)
+        self.assertEqual(R.weight_at(w + 300.0, w), 10)  # dragged out to the right
+        # Monotonic and every weight 0-10 reachable.
+        seen = [R.weight_at(x / 4.0, w) for x in range(-40, int(w * 4) + 40)]
+        self.assertEqual(seen, sorted(seen))
+        self.assertEqual(set(seen), set(range(11)))
+        # Bars fit inside the frame (2 px lines).
+        self.assertGreaterEqual(left, 4.0)
+        self.assertLessEqual(left + R.BAR_PITCH * (R.BARS - 1) + R.BAR_W, w - 4.0)
+
+    def test_bars_rise_and_go_green_to_red(self):
+        heights = [R.bar_height(i, 10.0, 26.0) for i in range(R.BARS)]
+        self.assertEqual(heights[0], 10.0)
+        self.assertEqual(heights[-1], 26.0)
+        self.assertEqual(heights, sorted(heights))
+        self.assertEqual(R.bar_color(0), R.GREEN)
+        self.assertEqual(R.bar_color(R.BARS - 1), R.RED)
+        mid = R.bar_color(R.BARS // 2)
+        self.assertGreater(mid[0], R.GREEN[0])  # towards yellow
+        self.assertEqual(R.bar_height(-3, 10.0, 26.0), 10.0)
+        self.assertEqual(R.bar_height(40, 10.0, 26.0), 26.0)
+
+    def test_slider_line_never_under_the_knob(self):
+        width, knob = 430.0, 110.0
+        for f in (0.0, 0.25, 0.5, 0.999, 1.0, 1.5, -0.5):
+            kx = R.knob_x(f, width, knob)
+            self.assertGreaterEqual(kx, 0.0)
+            self.assertLessEqual(kx + knob, width)
+            # Left part ends at the knob's left edge, right part starts at its right edge.
+            self.assertGreaterEqual(R.right_line_start(kx, knob), kx + knob)
+            self.assertGreaterEqual(R.right_line_length(width, kx, knob), 0.0)
+            self.assertLessEqual(R.right_line_start(kx, knob) + R.right_line_length(width, kx, knob), width + 1e-9)
+        # At 100 % nothing of the line is right of the knob (cut corner, issue #115).
+        self.assertEqual(R.right_line_length(width, R.knob_x(1.0, width, knob), knob), 0.0)
+
+    def test_redscript_mirrors(self):
+        menu = read_script("Menu.reds")
+        logic = block(menu, "public abstract class CBXMenuLogic {")
+        for name, value in (("SummaryX", "650.0"), ("SummaryWidth", "354.0"), ("SummaryWideWidth", "576.0"),
+                            ("WeightNumberX", "1012.0"), ("LevelX", "1058.0"), ("LevelWidth", "168.0"),
+                            ("TuneX", "1236.0"), ("Bars", "10"), ("BarWidth", "10.0"), ("BarPitch", "15.0")):
+            self.assertRegex(logic, name + r"\(\) -> (Float|Int32) \{\s*return " + re.escape(value) + ";", name)
+        for needle in ("let rel: Float = x - CBXMenuLogic.BarsLeft(width) + gap * 0.5;",
+                       "return Min(FloorF(rel / pitch) + 1, CBXMenuLogic.Bars());",
+                       "return MinF(MaxF(fraction, 0.0), 1.0) * MaxF(width - knob, 0.0);",
+                       "return MaxF(width - knobX - knob, 0.0);",
+                       'return IntToString(on) + " ON  /  " + IntToString(vip) + " VIP  /  " + IntToString(off) + " OFF";'):
+            self.assertIn(needle, logic)
+        self.assertIn("CBXMenuLogic.BarHeight(i, 10.0, 26.0)", menu)
+
+    def test_rows_and_controls(self):
+        menu = read_script("Menu.reds")
+        draw = block(menu, "private func DrawRow(row: ref<CBXMenuRow>, entry: Int32) {")
+        # #111: no marker in the summary; the tag row is shown for RadioExt stations only.
+        self.assertNotIn('RADIOEXT"', draw)
+        self.assertIn("row.tag.SetVisible(kind == 4);", draw)
+        self.assertIn("row.summary.SetOverflowPolicy(textOverflowPolicy.DotsEnd);", menu)
+        # #113: the meter replaces WEIGHT < n >; keyboard steps stay (actions 2 / 3).
+        self.assertNotIn("row.minus", menu)
+        self.assertNotIn('"WEIGHT"', menu)
+        self.assertIn("row.level.SetWeight(st.weight);", draw)
+        self.assertIn("row.level.SetWeight(ox.weight);", draw)
+        self.assertIn("this.Activate(entry, delta < 0 ? 2 : 3);", menu)
+        self.assertIn("this.SetEntryWeight(this.m_dragEntry, this.m_dragLevel.WeightAt(evt.GetScreenSpacePosition()));",
+                      menu)
+        # #114: one clean triangle per arrow, no filled hover part, no PanelBlue binding.
+        arrow = block(menu, "private func MakeArrow(")
+        self.assertIn('img.SetTexturePart(n"arrow_rect_fg");', arrow)
+        self.assertNotIn('n"arrow_rect_bg"', menu)
+        self.assertNotIn('n"MainColors.PanelBlue"', menu)
+        self.assertNotIn("arrowFill", menu)
+        # #115: the slider draws its line in two parts around the knob.
+        slider = block(menu, "public func SetFraction(f: Float) {")
+        self.assertIn("this.fill.SetSize(Vector2(x, 4.0));", slider)
+        self.assertIn("this.lineRight.SetVisible(rightLength > 0.0);", slider)
