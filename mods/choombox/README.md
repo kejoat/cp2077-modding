@@ -310,7 +310,9 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.25 (unreleased).
+Version 0.3.26 (unreleased).
+
+- **Not seen in game** (0.3.26): STOP cancels queued RadioExt requests from the bridge (issue #124).
 
 - **Not seen in game** (0.3.25): NEXT with one playable song restarts it (with the song toast); with none it shows
   "nothing to skip to" (issue #123).

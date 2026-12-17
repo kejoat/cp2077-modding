@@ -80,6 +80,11 @@ public abstract class CBXExtLogic {
     return 1;
   }
 
+  // 0.3.26 (issue #124): request text meaning "drop everything queued".
+  public static func CancelRequest() -> String {
+    return "cancel";
+  }
+
   public static func EncodeRequest(dial: Int32, path: String) -> String {
     return IntToString(dial) + "|" + path;
   }
@@ -236,6 +241,12 @@ public class CBXBridge extends ScriptableSystem {
   // A newer request replaces one the Lua side has not taken yet.
   public func Request(dial: Int32, path: String) {
     this.m_request = CBXExtLogic.EncodeRequest(dial, path);
+  }
+
+  // 0.3.26 (issue #124): the Lua side drops the request it holds (and any
+  // not taken yet). A request made after this one replaces it, newest wins.
+  public func CancelRequests() {
+    this.m_request = CBXExtLogic.CancelRequest();
   }
 
   public func ClearRequest() {

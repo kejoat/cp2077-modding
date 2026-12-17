@@ -388,6 +388,17 @@ def resume_station(remembered: int, receiver: int, station_count: int) -> int:
     return -1
 
 
+CANCEL_REQUEST = "cancel"  # 0.3.26 (issue #124): CBXExtLogic.CancelRequest
+
+
+def lua_take(pending, req, now):
+    # 0.3.26: the Lua side's handling of one polled request text -> new pending.
+    if req == CANCEL_REQUEST:
+        return None
+    m = re.match(r"^(-?\d+)\|([^\n]*)$", req or "")
+    return {"dial": int(m.group(1)), "path": m.group(2), "at": now} if m else pending
+
+
 def next_outcome(pick: int, current: int) -> str:
     # 0.3.25 (issue #123): CBXRadioLogic.NextOutcome
     if pick < 0:

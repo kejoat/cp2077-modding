@@ -559,6 +559,15 @@ public class CBXSystem extends ScriptableSystem {
     return CBXBridge.Get(this.GetGameInstance());
   }
 
+  // 0.3.26 (issue #124): turning the radio off, or leaving a RadioExt station for a game one, drops every
+  // request the bridge still holds (a TUNE queued behind RadioExt's restart gap would start after STOP).
+  private func CancelBridgeWork() {
+    let bridge: ref<CBXBridge> = this.Bridge();
+    if IsDefined(bridge) {
+      bridge.CancelRequests();
+    }
+  }
+
   public func BridgeAlive() -> Bool {
     let bridge: ref<CBXBridge> = this.Bridge();
     return IsDefined(bridge) && bridge.Alive();
@@ -1524,11 +1533,31 @@ public class CBXSystem extends ScriptableSystem {
     }
     // 0.3.25 (issue #123): FinishDraw leaves the current song out only when another candidate exists, so
     // pick == current means it is the only one: Play re-requests it (restart) and shows the song toast.
-    if CBXRadioLogic.NextOutcome(pick, currentIdx) == CBXRadioLogic.NextNothing() {
+    let outcome: Int32 = CBXRadioLogic.NextOutcome(pick, currentIdx);
+    if outcome == CBXRadioLogic.NextNothing() {
       this.Toast("Choombox: nothing to skip to on this station");
       return;
     }
+    if outcome == CBXRadioLogic.NextRestart() && IsDefined(current) && this.RestartSong(current) {
+      return;
+    }
     this.Play(pick, "skip");
+  }
+
+  // 0.3.26 (issue #123): the game ignores a request for the song that already plays, so the only
+  // candidate is restarted with the track bar's seek to 0 (CPModCore). False without it (plain Play).
+  private func RestartSong(t: ref<CBXTrack>) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if !CBXSeek.Available() || !CBXSeek.Seek(t.eventName, 0) {
+      CBXDebug(s, "restart: seek to 0 not available, plain request");
+      return false;
+    }
+    this.NoteSeek(t.index, 0, CBXSeek.Duration(t.eventName));
+    CBXDebug(s, "restart (skip): seek " + NameToString(t.eventName) + " to 0 = " + t.title);
+    if s.skipToast {
+      this.Toast(this.m_service.GetCatalog().stations[t.station].displayName + "  -  " + t.title);
+    }
+    return true;
   }
 
   public func Toast(text: String) {
@@ -1561,6 +1590,7 @@ public class CBXSystem extends ScriptableSystem {
   // vehicle's own on/off event (RadioExt stops its playback on it). On foot
   // the Radioport's station change stops it already.
   private func LeaveOther(st: ref<CBXReceiverState>) {
+    this.CancelBridgeWork();
     if IsDefined(st) && st.other && Equals(st.kind, CBXReceiverKind.Vehicle) {
       CBXDebug(this.Settings(), "leaving the other mod's station " + IntToString(st.stationEnum) + " (vehicle on/off event)");
       CBXRadioControl.ToggleVehicleRadio(this.m_player);
@@ -1838,6 +1868,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_lastOnEnum = st.stationEnum;
       this.m_lastOnOther = st.other;
       CBXDebug(s, "menu: stop (" + st.Describe() + ")");
+      this.CancelBridgeWork();
       // 0.3.17 (issue #109): in a vehicle another mod's station stops only on
       // the vehicle's on/off event; on foot the Radioport's "off" stops it.
       if !(st.other && Equals(st.kind, CBXReceiverKind.Vehicle) && CBXRadioControl.ToggleVehicleRadio(this.m_player)) {

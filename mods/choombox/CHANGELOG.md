@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.26 (unreleased)
+
+### Summary
+
+- Fixed: after several quick TUNE clicks on a RadioExt station, STOP now really stops: the station no longer starts
+  again by itself a moment later.
+
+- Fixed: NEXT with only one playable song now restarts it on game stations too (before, the song just kept playing).
+
+### Details
+
+Issue #123 (again): the game ignores a request for the song that already plays, so the restart is a seek to 0 (the track
+bar's seek, needs the CPModCore plugin; without it the plain request as before) plus the song toast.
+
+Issue #124. RadioExt drops a second song start within about 1 s, so the bridge holds a request (Lua `s.pending`, gap
+1.15 s, lifetime 5 s) and STOP did not touch it. New request text `cancel` (`CBXExtLogic.CancelRequest`,
+`CBXBridge.CancelRequests`): the Lua side drops `s.pending`. Sent by STOP (`ToggleRadio`) and by `LeaveOther` (a switch
+to a game station, tuning from the menu or a hop). A request made afterwards replaces it, so newest still wins and several
+TUNE clicks still queue only one. Protocol number stays 2 (an old Lua ignores the text; both parts ship together).
+Session line `loaded v0.3.26`; bridge 0.3.26.
+
 ## 0.3.25 (unreleased)
 
 ### Summary

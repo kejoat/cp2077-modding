@@ -340,6 +340,20 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.26, issue #124): STOP cancels queued bridge requests
+
+`CBXBridge.CancelRequests()` writes the request text `cancel` (replacing a request Lua has not taken); `poll` sets
+`s.pending = nil` on it. Callers: STOP in `ToggleRadio`, `LeaveOther` (every hop or tune to a game station). A request made
+after a cancel replaces it (newest wins). A request Lua already applied cannot be taken back.
+
+**Restart on game stations (#123):** `RestartSong`: `CBXSeek.Seek(event, 0)` + `NoteSeek` + song toast; the game ignores
+a request for the song that plays. Owner test: Cross-station / other mode with one playable song on a game station: NEXT
+restarts it audibly and shows the toast (needs CPModCore; without it nothing audible changes).
+
+**Owner test** (0.3.26): RadioExt station, click TUNE 3-4 times quickly, then STOP within 1-2 s: wait 6 s, nothing starts.
+Then PLAY and TUNE still work; tuning a game station right after TUNE on a RadioExt station: the RadioExt one does not
+start afterwards.
+
 ## Implementation notes (v0.3.25, issue #123): NEXT with one or no playable song
 
 `CBXRadioLogic.NextOutcome(pick, current)`: -1 -> toast "nothing to skip to"; pick == current -> `Play` again (restart +

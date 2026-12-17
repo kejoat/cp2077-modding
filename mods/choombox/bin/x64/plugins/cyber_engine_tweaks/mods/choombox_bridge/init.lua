@@ -33,7 +33,7 @@
 -- version that changes them only turns the bridge off. No RadioExt code is
 -- copied here.
 
-local VERSION = "0.3.25"
+local VERSION = "0.3.26"
 local API = 2
 
 local POLL = 0.2          -- seconds between polls while in a game
@@ -368,7 +368,10 @@ local function poll()
 
     -- Requests: play a song now, switch to a station.
     local req = b:LuaTakeRequest()
-    if type(req) == "string" and req ~= "" then
+    if req == "cancel" then
+        -- 0.3.26 (issue #124): STOP or a switch to a game station: nothing queued may run later.
+        s.pending = nil
+    elseif type(req) == "string" and req ~= "" then
         local d, p = req:match("^(%-?%d+)|(.*)$")
         if d then
             -- 0.3.19: a third part is a seek target (paths never hold "|").
