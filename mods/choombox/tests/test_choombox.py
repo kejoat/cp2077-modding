@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.19", service)
+        self.assertIn("loaded v0.3.20", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -854,11 +854,35 @@ class SliderMapping(unittest.TestCase):
         self.assertFalse(R.use_shifted(200.0, -440.0, 430.0, 640.0))  # only raw lands on the bar
         self.assertTrue(R.use_shifted(900.0, 260.0, 430.0, 640.0))    # only shifted lands on it
         self.assertTrue(R.use_shifted(1500.0, 860.0, 430.0, 640.0))   # neither: shifted + offset
+        # 0.3.20 (#118, owner log, 21:9): both land on the 1100 px track bar; the game's mapping is right.
+        self.assertFalse(R.use_shifted(747.0, 107.0, 1100.0, 640.0))
+        self.assertFalse(R.use_shifted(971.0, 331.0, 1100.0, 640.0))
 
     def test_offset_keeps_the_knob(self):
-        self.assertEqual(R.drag_offset(200.0, 430.0, 0.5, 110.0), 0.0)
+        # On the bar beside the knob: jump there.
+        self.assertEqual(R.drag_offset(50.0, 430.0, 0.5, 110.0), 0.0)
+        # 0.3.20 (#118): on the knob (160-270 at 0.5): it stays put and follows 1:1.
+        off = R.drag_offset(200.0, 430.0, 0.5, 110.0)
+        self.assertEqual(off, -15.0)
+        self.assertAlmostEqual(R.bar_fraction(200.0 - off - 55.0, 430.0 - 110.0), 0.5)
+        self.assertAlmostEqual(R.bar_fraction(232.0 - off - 55.0, 430.0 - 110.0), 0.6)
         off = R.drag_offset(900.0, 430.0, 0.5, 110.0)
         self.assertAlmostEqual(R.bar_fraction(900.0 - off - 55.0, 430.0 - 110.0), 0.5)
+
+    def test_second_seek_keeps_the_knob_under_the_cursor(self):
+        # Issue #118: owner log, track bar 1100 px, knob 140, side bar 640: a press on the knob
+        # at 60 % (local 747 by the game's mapping) must start the drag at 60 %, not near 0:00.
+        width, knob, f = 1100.0, 140.0, 0.6
+        knob_left = f * (width - knob)
+        raw = knob_left + 30.0
+        shifted = raw - 640.0
+        use = R.use_shifted(raw, shifted, width, 640.0)
+        local = shifted if use else raw
+        off = R.drag_offset(local, width, f, knob)
+        self.assertFalse(use)
+        self.assertAlmostEqual(R.bar_fraction(local - off - knob * 0.5, width - knob), f)
+        # Moving 96 px right moves the knob 96 px (10 % of the 960 px track).
+        self.assertAlmostEqual(R.bar_fraction(local + 96.0 - off - knob * 0.5, width - knob), f + 0.1)
 
     def test_script(self):
         text = read_script("Menu.reds") + read_script("RadioControl.reds")
@@ -1618,14 +1642,19 @@ class ExtSeekTests(unittest.TestCase):
 
 
 class MenuLayoutTests(unittest.TestCase):
-    """0.3.19: row layout (#111), level meter (#113), slider line (#115), arrows (#114)."""
+    """0.3.19: row layout (#111), level meter (#113), slider line (#115), arrows (#114); 0.3.20: #117."""
 
     def test_columns_do_not_overlap(self):
-        self.assertLessEqual(R.SUMMARY_X + R.SUMMARY_W, R.WEIGHT_NUMBER_X)
-        # Weight number "10" (28 px) ends before the meter; the meter before TUNE.
-        self.assertLessEqual(R.WEIGHT_NUMBER_X + R.text_width_estimate("10", 28), R.LEVEL_X)
-        self.assertLessEqual(R.LEVEL_X + R.LEVEL_W, R.TUNE_X)
+        # 0.3.20 (#117): counts further right (726, was 650), then the weight box 8 px left of TUNE.
+        self.assertGreater(R.SUMMARY_X, 650.0)
+        self.assertLessEqual(R.STATION_EQ_X + 36.0, R.SUMMARY_X)
+        self.assertLess(R.SUMMARY_X + R.SUMMARY_W, R.LEVEL_X)
+        self.assertEqual(R.TUNE_X - (R.LEVEL_X + R.LEVEL_W), 8.0)
         self.assertLessEqual(R.SUMMARY_X + R.SUMMARY_WIDE_W, R.TUNE_X)
+        # About 80 % of the 0.3.19 meter (168 px).
+        self.assertAlmostEqual(R.LEVEL_W / 168.0, 0.8, delta=0.03)
+        # The weight number ("10", TUNE's 34 px) fits in the box.
+        self.assertLess(R.text_width_estimate("10", 34), R.LEVEL_W)
 
     def test_worst_case_summary_fits(self):
         # Issue #111: "RADIOEXT" is no longer in the summary; long counts still fit.
@@ -1636,28 +1665,29 @@ class MenuLayoutTests(unittest.TestCase):
 
     def test_weight_at(self):
         w = R.LEVEL_W
-        left = R.bars_left(w)
-        self.assertEqual(R.weight_at(-50.0, w), 0)      # dragged out to the left
-        self.assertEqual(R.weight_at(0.0, w), 0)        # frame / padding left of the bars
-        self.assertEqual(R.weight_at(left, w), 1)       # first bar
-        self.assertEqual(R.weight_at(left + R.BAR_W - 0.1, w), 1)
-        self.assertEqual(R.weight_at(left + R.BAR_PITCH, w), 2)
-        self.assertEqual(R.weight_at(left + 4 * R.BAR_PITCH + 5.0, w), 5)
-        self.assertEqual(R.weight_at(left + 9 * R.BAR_PITCH, w), 10)  # last bar
-        self.assertEqual(R.weight_at(w, w), 10)
-        self.assertEqual(R.weight_at(w + 300.0, w), 10)  # dragged out to the right
-        # Monotonic and every weight 0-10 reachable.
-        seen = [R.weight_at(x / 4.0, w) for x in range(-40, int(w * 4) + 40)]
+        left = R.BARS_LEFT
+        self.assertEqual(R.weight_at(-50.0), 0)      # dragged out to the left
+        self.assertEqual(R.weight_at(0.0), 0)        # frame / padding left of the bars
+        self.assertEqual(R.weight_at(left), 1)       # first bar
+        self.assertEqual(R.weight_at(left + R.BAR_W - 0.1), 1)
+        self.assertEqual(R.weight_at(left + R.BAR_PITCH), 2)
+        self.assertEqual(R.weight_at(left + 4 * R.BAR_PITCH + 3.0), 5)
+        self.assertEqual(R.weight_at(left + 9 * R.BAR_PITCH), 10)  # last bar
+        self.assertEqual(R.weight_at(w), 10)
+        self.assertEqual(R.weight_at(w + 300.0), 10)  # dragged out to the right
+        # Monotonic and every weight 0-10 reachable within the box.
+        seen = [R.weight_at(x / 4.0) for x in range(-40, int(w * 4) + 40)]
         self.assertEqual(seen, sorted(seen))
-        self.assertEqual(set(seen), set(range(11)))
-        # Bars fit inside the frame (2 px lines).
-        self.assertGreaterEqual(left, 4.0)
-        self.assertLessEqual(left + R.BAR_PITCH * (R.BARS - 1) + R.BAR_W, w - 4.0)
+        self.assertEqual(set(R.weight_at(x / 4.0) for x in range(0, int(w * 4))), set(range(11)))
+        # Bars clear of the frame; the last one clear of the cut bottom-right corner (~25 px
+        # diagonal: at the bars' base, 10 px above the bottom, the frame is 15 px in from the right).
+        self.assertGreaterEqual(left, 8.0)
+        self.assertLessEqual(R.bars_right(), w - 15.0)
 
     def test_bars_rise_and_go_green_to_red(self):
-        heights = [R.bar_height(i, 10.0, 26.0) for i in range(R.BARS)]
+        heights = [R.bar_height(i, 10.0, 28.0) for i in range(R.BARS)]
         self.assertEqual(heights[0], 10.0)
-        self.assertEqual(heights[-1], 26.0)
+        self.assertEqual(heights[-1], 28.0)
         self.assertEqual(heights, sorted(heights))
         self.assertEqual(R.bar_color(0), R.GREEN)
         self.assertEqual(R.bar_color(R.BARS - 1), R.RED)
@@ -1682,24 +1712,32 @@ class MenuLayoutTests(unittest.TestCase):
     def test_redscript_mirrors(self):
         menu = read_script("Menu.reds")
         logic = block(menu, "public abstract class CBXMenuLogic {")
-        for name, value in (("SummaryX", "650.0"), ("SummaryWidth", "354.0"), ("SummaryWideWidth", "576.0"),
-                            ("WeightNumberX", "1012.0"), ("LevelX", "1058.0"), ("LevelWidth", "168.0"),
-                            ("TuneX", "1236.0"), ("Bars", "10"), ("BarWidth", "10.0"), ("BarPitch", "15.0")):
+        for name, value in (("SummaryX", "726.0"), ("SummaryWidth", "354.0"), ("SummaryWideWidth", "502.0"),
+                            ("StationEqX", "680.0"), ("LevelX", "1092.0"), ("LevelWidth", "136.0"),
+                            ("TuneX", "1236.0"), ("Bars", "10"), ("BarWidth", "7.0"), ("BarPitch", "11.0"),
+                            ("BarsLeft", "12.0")):
             self.assertRegex(logic, name + r"\(\) -> (Float|Int32) \{\s*return " + re.escape(value) + ";", name)
-        for needle in ("let rel: Float = x - CBXMenuLogic.BarsLeft(width) + gap * 0.5;",
+        for needle in ("let rel: Float = x - CBXMenuLogic.BarsLeft() + gap * 0.5;",
                        "return Min(FloorF(rel / pitch) + 1, CBXMenuLogic.Bars());",
                        "return MinF(MaxF(fraction, 0.0), 1.0) * MaxF(width - knob, 0.0);",
                        "return MaxF(width - knobX - knob, 0.0);",
                        'return IntToString(on) + " ON  /  " + IntToString(vip) + " VIP  /  " + IntToString(off) + " OFF";'):
             self.assertIn(needle, logic)
-        self.assertIn("CBXMenuLogic.BarHeight(i, 10.0, 26.0)", menu)
+        self.assertIn("CBXMenuLogic.BarHeight(i, 10.0, 28.0)", menu)
+        # 0.3.20 (#117): key routing and direction, as in the reference.
+        for needle in ("if hoverAction == 20 || hoverAction == 27 {",
+                       "if hoverAction < 0 || hoverAction == 24 || hoverAction == 25 || hoverAction == 50 {"):
+            self.assertIn(needle, logic)
 
     def test_rows_and_controls(self):
         menu = read_script("Menu.reds")
         draw = block(menu, "private func DrawRow(row: ref<CBXMenuRow>, entry: Int32) {")
-        # #111: no marker in the summary; the tag row is shown for RadioExt stations only.
+        # #111: no marker in the summary; the tag is shown for RadioExt stations only,
+        # 0.3.20 (#117) after the name (same horizontal panel as the title label).
         self.assertNotIn('RADIOEXT"', draw)
         self.assertIn("row.tag.SetVisible(kind == 4);", draw)
+        self.assertIn('row.tag = CBXUI.Text(line, "RADIOEXT", 26, n"Semi-Bold"', menu)
+        self.assertNotIn("kind == 4 ? 1.0 : 12.0", draw)  # counts at the same height on every row
         self.assertIn("row.summary.SetOverflowPolicy(textOverflowPolicy.DotsEnd);", menu)
         # #113: the meter replaces WEIGHT < n >; keyboard steps stay (actions 2 / 3).
         self.assertNotIn("row.minus", menu)
@@ -1707,6 +1745,13 @@ class MenuLayoutTests(unittest.TestCase):
         self.assertIn("row.level.SetWeight(st.weight);", draw)
         self.assertIn("row.level.SetWeight(ox.weight);", draw)
         self.assertIn("this.Activate(entry, delta < 0 ? 2 : 3);", menu)
+        # 0.3.20 (#117): the weight box is a TUNE-like box (full hit area), the number on it.
+        level = block(menu, "private func MakeLevel(")
+        self.assertIn('b.bg = CBXUI.Cell(b.root, n"cell_bg", n"Button.bgColor", n"Button.bgOpacity", CBXUI.BgDark(), 0.55);',
+                      level)
+        self.assertIn('b.frame = CBXUI.Cell(b.root, n"cell_fg", n"Button.frameColor", n"Button.frameOpacity", CBXUI.Red(), 0.3);',
+                      level)
+        self.assertIn("t.SetFontSize(34);", level)
         self.assertIn("this.SetEntryWeight(this.m_dragEntry, this.m_dragLevel.WeightAt(evt.GetScreenSpacePosition()));",
                       menu)
         # #114: one clean triangle per arrow, no filled hover part, no PanelBlue binding.
@@ -1719,3 +1764,49 @@ class MenuLayoutTests(unittest.TestCase):
         slider = block(menu, "public func SetFraction(f: Float) {")
         self.assertIn("this.fill.SetSize(Vector2(x, 4.0));", slider)
         self.assertIn("this.lineRight.SetVisible(rightLength > 0.0);", slider)
+
+
+class KeyRoutingTests(unittest.TestCase):
+    """0.3.20 (issue #117): arrow keys go to one control, one step per press."""
+
+    def test_one_step_per_key(self):
+        # Every arrow key raises 2-3 actions; the menu acts on exactly one of them.
+        for key in R.KEY_ACTIONS:
+            self.assertEqual(len(R.steps_for_key(key)), 1, key)
+        self.assertEqual(R.steps_for_key("IK_Left"), [2])
+        self.assertEqual(R.steps_for_key("IK_Right"), [3])
+        self.assertEqual(R.steps_for_key("IK_Up"), [0])
+        self.assertEqual(R.steps_for_key("IK_Pad_DigitLeft"), [2])
+
+    def test_target_is_the_control_under_the_mouse(self):
+        self.assertEqual(R.key_target(-1, -1), R.KEY_VOLUME)   # nothing under the mouse
+        self.assertEqual(R.key_target(3, 5), R.KEY_ROW)        # a station's weight box
+        self.assertEqual(R.key_target(3, 1), R.KEY_ROW)        # a row's title / counts
+        self.assertEqual(R.key_target(0, 10), R.KEY_ROW)       # a track's state button
+        self.assertEqual(R.key_target(-1, 50), R.KEY_VOLUME)   # volume slider
+        self.assertEqual(R.key_target(-1, 24), R.KEY_VOLUME)   # volume arrows
+        self.assertEqual(R.key_target(-1, 20), R.KEY_MODE)
+        self.assertEqual(R.key_target(-1, 27), R.KEY_MODE)
+        self.assertEqual(R.key_target(-1, 51), R.KEY_NONE)     # track bar: no left / right value
+        self.assertEqual(R.key_target(-1, 26), R.KEY_NONE)     # PLAY / STOP
+
+    def test_script(self):
+        menu = read_script("Menu.reds")
+        handler = block(menu, "protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {")
+        # Only the *_button actions count; the volume actions of the same key are left alone.
+        for gone in ("popup_navigate_left", "navigate_right", "radio_volume_down", "radio_volume_up",
+                     "popup_navigate_up"):
+            self.assertNotIn('n"' + gone + '"', handler)
+        self.assertIn('let dir: Int32 = CBXMenuLogic.KeyDirection(evt.IsAction(n"up_button"), evt.IsAction(n"down_button"),',
+                      handler)
+        self.assertIn("this.Horizontal(-1);", handler)
+        # A drag's release is no confirm (it toggled the selected station before).
+        self.assertIn("if this.m_drag != 0 || this.Now() - this.m_lastClick < 0.3 {", handler)
+        horizontal = block(menu, "private func Horizontal(delta: Int32) {")
+        self.assertIn("CBXMenuLogic.KeyTarget(this.m_hoverSlot, this.m_hoverAction)", horizontal)
+        self.assertIn("this.StepVolume(delta);", horizontal)
+        out = block(menu, "public func OnControlHoverOut(slot: Int32, action: Int32) {")
+        self.assertIn("if slot == this.m_hoverSlot && action == this.m_hoverAction {", out)
+        self.assertIn("this.menu.OnControlHoverOut(this.slot, this.action);", menu)
+        end = block(menu, "private func EndDrag() {")
+        self.assertIn("this.m_lastClick = this.Now();", end)

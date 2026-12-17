@@ -49,9 +49,12 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   selector and a **volume** slider for the game's own radio volume (see Settings). Then one row per station (click to
   open its tracks, the **weight** from 0 to 10 as a level meter, TUNE to switch to it) and one row per track (click the
   title to play it now; one state button per track, click to cycle ON > VIP > OFF). The weight is a station's share in
-  cross-station shuffle only (0 = never picked). 0.3.19: the meter has ten bars, rising and going from green through
-  yellow to red; the number of lit bars is the weight (also shown as a number left of it). Click into it to set the
-  weight there, or click and drag to slide it; Left / Right on a selected station row still steps it. A line at the bottom explains the control under
+  cross-station shuffle only (0 = never picked). The meter (0.3.19) has ten bars, rising and going from green through
+  yellow to red; the number of lit bars is the weight, also shown as a number in the middle of the box (0.3.20: a box
+  like TUNE's, right next to it). Press on the bars to set the weight there and drag left or right to slide it, like
+  the volume slider; it stays at the last value when you let go. **Left / Right** change the control under the mouse
+  pointer (0.3.20): a station's weight, a track's state, the mode, or the volume when the pointer is on nothing else;
+  one step per key press. A line at the bottom explains the control under
   the cursor. Widgets are built once and updated only where something changed, so the open menu costs next to
   nothing. Mouse, mouse wheel, keyboard and controller.
 - **Between songs**, three switches, all on by default: *News*, *Ads and jingles*, *DJ talk*. Turning one off mutes
@@ -107,7 +110,7 @@ Settings the defaults apply and menu changes last only until the game is closed.
   - **With the bridge** (0.3.18; Cyber Engine Tweaks is installed, as RadioExt needs it, and "Control RadioExt
     stations" is on, the default): Choombox ships a small CET script, `choombox_bridge`, with no window and no keys.
     It connects Choombox to RadioExt, and RadioExt's stations then work like the game's:
-    - The menu lists each RadioExt station with its songs (marked "RADIOEXT" under the song counts), with ON / VIP
+    - The menu lists each RadioExt station with its songs (marked "RADIOEXT" after the station name), with ON / VIP
       / OFF per song, a station weight and TUNE; clicking a song plays it. The now-playing line shows the song.
     - **Track bar** (0.3.19): shows where the RadioExt song is and its length; click or drag to jump within it.
       RadioExt counts a song's position in whole seconds, so the bar moves in 1 s steps and a jump lands on a full
@@ -224,7 +227,8 @@ confirmation in the settings menu.
 | < / > or click on the mode | menu | Vanilla / station shuffle / cross-station shuffle |
 | Esc / B | menu | Close (the playlist is saved on close) |
 | Up / Down, mouse wheel | menu | Move the selection / scroll |
-| Left / Right | menu | Track: cycle state (back / forward). Station: weight - / + |
+| Left / Right | menu | The control under the mouse pointer: track state (back / forward), station weight - / +, mode; on nothing else: volume (0.3.20) |
+| Press and drag a station's weight bars | menu | Station weight 0-10, like a slider (0.3.20) |
 | Enter / A, click | menu | Station: expand or collapse. Track: play now |
 
 ## Known limits
@@ -306,7 +310,11 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.19 (unreleased).
+Version 0.3.20 (unreleased).
+
+- **Not seen in game** (0.3.20): weight box like TUNE, dragging the weight bars, Left / Right on the control under the
+  mouse pointer with one step, RADIOEXT after the station name (issue #117); the track bar knob on a second seek
+  (issue #118).
 
 - **Not seen in game** (0.3.19): the level meter for station weights, the RadioExt row text, the clean arrows, the
   slider line around the knob (issues #111, #113, #114, #115) and the track bar on RadioExt songs (issue #112).

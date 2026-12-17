@@ -340,6 +340,58 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.20, issues #117, #118): weight box, key routing, track bar drag
+
+Owner test of 0.3.19 (screenshots and `choombox.log`). Offline only; not seen in the game.
+
+**Arrow keys hit two controls, weight in steps of 2 (#117).** The game raises one input event per action mapped to a
+key, and the Codeware popup's `OnGlobalReleaseInput` gets each of them. In the popup context (2.51
+`inputContexts.xml` / `inputUserMappings.xml`) `IK_Left` and `IK_Pad_DigitLeft` are `left_button`,
+`popup_navigate_left` (mapped to `left_button`) and `radio_volume_down` (also `IK_A`); up / down are `up_button` and
+`popup_navigate_up`. 0.3.19 acted on `radio_volume_*` (volume step) and on `left_button` + `popup_navigate_left` (two
+weight steps). Now `CBXMenuLogic.KeyDirection` takes only the four `*_button` actions; `KeyTarget(hoverSlot,
+hoverAction)` sends Left / Right to the control under the mouse: list row (slot >= 0: weight or track state), mode
+(20 / 27), volume (24 / 25 / 50 or nothing under the mouse), else nothing. Hover comes from the buttons'
+`OnHoverOver` / new `OnHoverOut` (an out only clears the same control, since the next control's over may come
+first). The station row's title hit area now runs to the weight box (the counts are part of it), so "the mouse is on
+the row" there.
+
+**Weight drag (#117).** The 0.3.19 meter canvas had only thin rectangles; a press between bars was not on it, and its
+release reached the popup as `select` (left mouse) with no recent button click, which opened or closed the selected
+station. Now the box is built like TUNE (`cell_bg` + `cell_fg` with the Settings button bindings), so the whole box
+takes the press and hovers like TUNE; the bars are the track (`WeightAt(x)`: bar and half gap before it; left of the
+bars 0; right of them 10), the drag keeps the mouse until the release and the last value stays. A `select` while a
+drag runs or within 0.3 s after one ends is ignored (also for the volume and track bar).
+
+**Row layout (#117).** Title from x 56 with the RADIOEXT tag (26 px Semi-Bold Blue, 16 px after the name, horizontal
+panel); equaliser 680; counts 726-1080 (worst case `120 ON  /  15 VIP  /  300 OFF` about 350 px by the test's
+conservative estimate; longer text ends in "..."); weight box 1092-1228 (80 % of 168); TUNE 1236. Bars 7 px, pitch
+11, from x 12, 10-28 px tall, base 10 px above the bottom: the last bar ends at x 118, clear of the cut corner (about
+x 121 at that height). Number: 34 px Medium like TUNE, centred on a 44 x 34 BgDarkest plate at 0.7 opacity over the
+bars.
+
+**Track bar knob jumps on the second seek (#118).** The owner's log shows the cause: `drag: track press, screen x
+2554, local raw 747, shifted 107 (side bar 640), bar width 1100, shifted mapping true`. 0.3.3 used the shifted mapping
+whenever both landed on the bar; on the 1100 px track bar that is every press right of x 640, so the knob jumped 640
+px left (about 0:00) and the drag kept the offset (seeking still worked because the offset was constant). The
+first seek worked because the knob was still left of 640. The game's mapping (`raw`) was right in every logged
+press, so `UseShiftedMapping` now uses the shifted one only when the raw one is off the bar. `DragOffset`: a press on
+the knob keeps it in place (offset = distance to its centre), a press beside it on the bar jumps there. Not caused
+by #112 or #115. The level box (136 px) cannot have both mappings on it.
+
+**Owner test** (0.3.20):
+
+1. Station rows: weight box next to TUNE with the same frame and hover look, a small gap between them, the number in
+   the middle (readable over the bars); RadioExt stations show "RADIOEXT" right after the name; counts at the same
+   height on all rows, further right; nothing overlaps.
+2. Press anywhere on a weight box (also between bars) and drag left / right: the bars follow, 0 at the far left, 10 at
+   the far right; let go: the value stays; the station row does not open or close.
+3. Mouse on a station's weight box or row, Left / Right: weight -1 / +1 per press, volume unchanged. Mouse on a track
+   row: its state cycles. Mouse on the mode: mode changes. Mouse on nothing (e.g. the header): the volume changes, one
+   step per press. Up / Down move the selection one row per press.
+4. Seek twice (and more) on the track bar, also far right: the knob stays under the pointer from its current
+   position; the debug log says `shifted mapping false`.
+
 ## Implementation notes (v0.3.19, issues #111-#115): menu rows, level meter, arrows, slider, RadioExt seek
 
 Offline only; not seen in the game. Owner requests after the 0.3.18 screenshots.

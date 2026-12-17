@@ -31,27 +31,33 @@ public abstract class CBXRadioLogic {
   // 0.3.3: offset between the mapped press position and the bar. 0 when the
   // press maps onto the bar; otherwise the distance to the knob centre, so
   // the knob does not jump and the drag follows the mouse 1:1.
+  // 0.3.20 (issue #118): a press on the knob itself keeps the knob where it
+  // is (offset = distance to its centre) and the drag follows the mouse from
+  // there; only a press on the bar beside the knob jumps there.
   public static func DragOffset(localX: Float, width: Float, fraction: Float, knobWidth: Float) -> Float {
-    if localX >= 0.0 && localX <= width {
+    let knobLeft: Float = MinF(MaxF(fraction, 0.0), 1.0) * MaxF(width - knobWidth, 0.0);
+    let knobCentre: Float = knobLeft + knobWidth * 0.5;
+    let onKnob: Bool = localX >= knobLeft && localX <= knobLeft + knobWidth;
+    if !onKnob && localX >= 0.0 && localX <= width {
       return 0.0;
     }
-    let knobCentre: Float = MinF(MaxF(fraction, 0.0), 1.0) * (width - knobWidth) + knobWidth * 0.5;
     return localX - knobCentre;
   }
 
   // Which mapping to trust at a press on the bar (the game's hit test says
-  // the cursor is on it): the one that lands on the bar; both or neither:
-  // the shifted one when the screen is wider than 16:9 (owner report 0.3.3).
+  // the cursor is on it). 0.3.3 preferred the shifted one whenever both
+  // landed on the bar. 0.3.20 (issue #118, owner log 2026-12-17 on a 21:9
+  // screen): the game's own mapping is right there, and on the 1100 px track
+  // bar both land on it for every press right of the side-bar width (640),
+  // so the knob jumped that far left (to 0:00) and kept the offset. Now the
+  // game's mapping wins whenever it lands on the bar; the shifted one only
+  // when it does not.
   public static func UseShiftedMapping(rawX: Float, shiftedX: Float, width: Float, shift: Float) -> Bool {
     if shift <= 0.0 {
       return false;
     }
     let rawOn: Bool = rawX >= 0.0 && rawX <= width;
-    let shiftedOn: Bool = shiftedX >= 0.0 && shiftedX <= width;
-    if rawOn && !shiftedOn {
-      return false;
-    }
-    return true;
+    return !rawOn;
   }
 
   // Side-bar width in screen pixels of a resolution wider than 16:9.

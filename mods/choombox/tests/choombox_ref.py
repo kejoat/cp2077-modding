@@ -301,17 +301,19 @@ def side_bar(w: float, h: float) -> float:
 
 
 def use_shifted(raw_x: float, shifted_x: float, width: float, shift: float) -> bool:
+    """0.3.20 (#118): the game's mapping wins whenever it lands on the bar."""
     if shift <= 0.0:
         return False
-    raw_on = 0.0 <= raw_x <= width
-    shifted_on = 0.0 <= shifted_x <= width
-    return not (raw_on and not shifted_on)
+    return not (0.0 <= raw_x <= width)
 
 
 def drag_offset(local_x: float, width: float, fraction: float, knob: float) -> float:
-    if 0.0 <= local_x <= width:
+    """0.3.20 (#118): a press on the knob keeps it in place (offset to its centre)."""
+    left = min(max(fraction, 0.0), 1.0) * max(width - knob, 0.0)
+    centre = left + knob * 0.5
+    on_knob = left <= local_x <= left + knob
+    if not on_knob and 0.0 <= local_x <= width:
         return 0.0
-    centre = min(max(fraction, 0.0), 1.0) * (width - knob) + knob * 0.5
     return local_x - centre
 
 
@@ -816,25 +818,76 @@ def lua_seek_tick(target_sec: int, length_sec: float) -> int:
 # ------------------------------------------- menu layout (0.3.19, issues #111, #113, #115)
 # Mirrors CBXMenuLogic in Menu.reds.
 
-SUMMARY_X, SUMMARY_W, SUMMARY_WIDE_W = 650.0, 354.0, 576.0
-WEIGHT_NUMBER_X, LEVEL_X, LEVEL_W, TUNE_X = 1012.0, 1058.0, 168.0, 1236.0
-BARS, BAR_W, BAR_PITCH = 10, 10.0, 15.0
+SUMMARY_X, SUMMARY_W, SUMMARY_WIDE_W = 726.0, 354.0, 502.0
+STATION_EQ_X, LEVEL_X, LEVEL_W, TUNE_X = 680.0, 1092.0, 136.0, 1236.0
+BARS, BAR_W, BAR_PITCH = 10, 7.0, 11.0
 
 
 def counts(on: int, vip: int, off: int) -> str:
     return f"{on} ON  /  {vip} VIP  /  {off} OFF"
 
 
-def bars_left(width: float) -> float:
-    return (width - (BAR_PITCH * (BARS - 1) + BAR_W)) * 0.5
+BARS_LEFT = 12.0
 
 
-def weight_at(x: float, width: float) -> int:
+def bars_right() -> float:
+    return BARS_LEFT + BAR_PITCH * (BARS - 1) + BAR_W
+
+
+def weight_at(x: float) -> int:
     gap = BAR_PITCH - BAR_W
-    rel = x - bars_left(width) + gap * 0.5
+    rel = x - BARS_LEFT + gap * 0.5
     if rel < 0.0:
         return 0
     return min(math.floor(rel / BAR_PITCH) + 1, BARS)
+
+
+# 0.3.20 (issue #117): Left / Right go to the control under the mouse.
+KEY_VOLUME, KEY_ROW, KEY_MODE, KEY_NONE = 0, 1, 2, 3
+
+
+def key_target(hover_slot: int, hover_action: int) -> int:
+    if hover_slot >= 0:
+        return KEY_ROW
+    if hover_action in (20, 27):
+        return KEY_MODE
+    if hover_action < 0 or hover_action in (24, 25, 50):
+        return KEY_VOLUME
+    return KEY_NONE
+
+
+def key_direction(up: bool, down: bool, left: bool, right: bool) -> int:
+    if up:
+        return 0
+    if down:
+        return 1
+    if left:
+        return 2
+    if right:
+        return 3
+    return -1
+
+
+# The input actions one key raises in the popup context (r6/config
+# inputUserMappings.xml + inputContexts.xml, 2.51).
+KEY_ACTIONS = {
+    "IK_Left": ["left_button", "popup_navigate_left", "radio_volume_down"],
+    "IK_Right": ["right_button", "popup_navigate_right", "radio_volume_up"],
+    "IK_Up": ["up_button", "popup_navigate_up"],
+    "IK_Down": ["down_button", "popup_navigate_down"],
+    "IK_Pad_DigitLeft": ["left_button", "popup_navigate_left", "radio_volume_down"],
+}
+
+
+def steps_for_key(key: str) -> list[int]:
+    """Directions the menu acts on for one key press (one per raised action event)."""
+    out = []
+    for action in KEY_ACTIONS[key]:
+        d = key_direction(action == "up_button", action == "down_button", action == "left_button",
+                          action == "right_button")
+        if d >= 0:
+            out.append(d)
+    return out
 
 
 def bar_height(i: int, min_h: float, max_h: float) -> float:

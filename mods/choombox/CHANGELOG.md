@@ -2,6 +2,48 @@
 
 # Changelog
 
+## 0.3.20 (unreleased)
+
+### Summary
+
+- The station weight now sits in a box like TUNE, with the number in the middle. Press on the bars and drag left or
+  right to change it, like the volume slider; it stays where you let go.
+- Left / Right now change only the control under the mouse pointer (a station's weight, a track's state, the mode),
+  or the volume when the pointer is on nothing else, and only by one step.
+- Fixed: on the second seek the track bar knob jumped to 0:00 and stayed away from the mouse pointer (wide screens).
+- "RADIOEXT" now follows the station name, easy to read; the song counts sit further right, leaving more room for long
+  station names.
+
+### Details
+
+Issues #117 and #118 (owner test of 0.3.19). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in
+Choombox, only the known Codeware and Mod Settings ones), unit-tested (171 tests); not seen in the game yet.
+
+- **#117 keys.** One key raises one event per input action mapped to it, and all of them reach the popup's global
+  release callback: the arrow keys and the d-pad are `left_button` + `popup_navigate_left` + `radio_volume_down` at
+  once (`r6/config` input mappings and the popup context), up / down `up_button` + `popup_navigate_up`. 0.3.19 acted
+  on `radio_volume_*` (volume) and on two of the others (weight twice: steps of 2; the list cursor moved 2 rows too).
+  Now only `up_button` / `down_button` / `left_button` / `right_button` count (`CBXMenuLogic.KeyDirection`), and Left /
+  Right go to the control under the mouse (`CBXMenuLogic.KeyTarget`, from the hover callbacks; new
+  `OnControlHoverOut`): a list row (weight or track state), the mode selector, the volume (slider, its arrows or
+  nothing under the mouse); other controls take no left / right. A station row's hit area now covers its counts.
+- **#117 drag.** 0.3.19's meter was a bare canvas with thin rectangles: a press between the bars was not on it, and
+  the mouse release then counted as a confirm (`select`) and opened or closed the selected station. The weight box is
+  now built like TUNE (`cell_bg` + `cell_fg` bound to the Settings button style: same frame, colours, cut corner and
+  hover look), so the whole box takes the press; a drag's release is never a confirm (`m_drag` checked,
+  `m_lastClick` set at the drag's end), also for the sliders.
+- **#117 look.** Box 136 px (80 % of 168), 8 px left of TUNE; ten bars 7 px wide, pitch 11, from x 12 (the tallest bar
+  clear of the cut corner), 10 to 28 px tall; the weight number in TUNE's font and size (34, Medium) centred on a
+  see-through dark plate. RADIOEXT (26 px, Semi-Bold, Blue) follows the station name in a horizontal panel with the
+  title label; counts at the same height on every row, column from x 726 (was 650), equaliser at 680.
+- **#118 knob jump.** Owner log (21:9, side bar 640): presses on the 1100 px track bar right of x 640 picked the
+  "shifted" screen mapping (0.3.3 preferred it whenever both mappings landed on the bar), so the knob jumped 640 px
+  left (to about 0:00) and kept that offset. The game's own mapping is right there: it now wins whenever it lands on
+  the bar (`CBXRadioLogic.UseShiftedMapping`), and a press on the knob keeps the knob where it is and follows the
+  mouse from there (`DragOffset`). Not caused by #112 / #115; the first seek only worked because the knob was still
+  left of x 640. Volume slider (430 px) was not affected.
+- Session start line says `loaded v0.3.20`; bridge script 0.3.20 (protocol unchanged).
+
 ## 0.3.19 (unreleased)
 
 ### Summary
