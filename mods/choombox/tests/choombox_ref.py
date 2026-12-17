@@ -388,6 +388,11 @@ def resume_station(remembered: int, receiver: int, station_count: int) -> int:
     return -1
 
 
+def needs_cross_draw(resume: int, weight: int) -> bool:
+    # 0.3.23 (issue #122): CBXRadioLogic.NeedsCrossDraw
+    return resume < 0 or weight <= 0
+
+
 # 0.3.17 (issue #109): stations of other mods (RadioExt numbers its stations
 # from the game's station count up). CBXRadioLogic.IsGameStation / VehicleSource /
 # PocketSource.

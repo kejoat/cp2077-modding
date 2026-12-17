@@ -202,6 +202,12 @@ public abstract class CBXRadioLogic {
     return -1;
   }
 
+  // 0.3.23 (issue #122): Cross-station shuffle starts the radio with a draw
+  // when no station is remembered (resume < 0) or its weight is 0.
+  public static func NeedsCrossDraw(resume: Int32, weight: Int32) -> Bool {
+    return resume < 0 || weight <= 0;
+  }
+
   // What the game's own hold of the radio key (player state machine, 0.3 s,
   // QuickSlotButtonHoldStartEvent) does (0.3.6). vehicleSlot: the hold came
   // from the vehicle radio key (EDPadSlot.VehicleInsideWheel), which vanilla

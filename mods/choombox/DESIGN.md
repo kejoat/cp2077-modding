@@ -340,6 +340,18 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.23, issue #122): radio on respects weights in Cross-station shuffle
+
+`Director.ToggleRadio` (radio key tap and menu PLAY) asks `CrossStartPick` first: mode CrossStation and
+`CBXRadioLogic.NeedsCrossDraw(resume, weight)` (no resume station, or weight <= 0; RadioExt: bridge alive and
+controlled) -> `DrawCross(-1)` and `Play(pick, "start")`. No result -> the old resume path. Other modes untouched.
+
+**Owner test** (0.3.23): mode Cross-station shuffle, first dial station weight 0, others above 0.
+1. Load a save, tap the radio key: a song of a station with weight > 0 starts (log `menu: play (cross-station draw)`).
+2. Same with PLAY in the menu; with RadioExt stations (bridge on) they can be drawn too.
+3. Stop, then tap again: a remembered station with weight > 0 resumes; set its weight to 0 and it draws instead.
+4. Vanilla and Station shuffle: radio on works as before.
+
 ## Implementation notes (v0.3.22, issue #120): a drag's release clicks nothing
 
 Owner test of 0.3.21: releasing a weight drag over TUNE tuned that station. Every control's `OnRelease` called

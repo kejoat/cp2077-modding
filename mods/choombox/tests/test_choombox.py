@@ -453,6 +453,18 @@ class RadioLogicTests(unittest.TestCase):
         self.assertEqual(seen[:21], list(range(0, 101, 5)))
         self.assertTrue(all(x == 100 for x in seen[20:]))
 
+    def test_needs_cross_draw(self):
+        # 0.3.23 (issue #122)
+        self.assertTrue(R.needs_cross_draw(-1, 0))
+        self.assertTrue(R.needs_cross_draw(-1, 5))
+        self.assertTrue(R.needs_cross_draw(3, 0))
+        self.assertFalse(R.needs_cross_draw(3, 1))
+        director = read_script("Director.reds")
+        toggle = director[director.index("public func ToggleRadio() {"):]
+        toggle = toggle[:toggle.index("\n  }\n")]
+        self.assertLess(toggle.index("this.CrossStartPick() >= 0"), toggle.index("this.m_lastOnOther && this.m_lastOnEnum"))
+        self.assertIn("CBXMode.CrossStation", director[director.index("private func CrossStartPick()"):])
+
     def test_resume_station(self):
         self.assertEqual(R.resume_station(7, 3, 15), 7)
         self.assertEqual(R.resume_station(-1, 3, 15), 3)
@@ -603,7 +615,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.22", service)
+        self.assertIn("loaded v0.3.23", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.

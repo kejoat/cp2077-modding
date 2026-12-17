@@ -310,7 +310,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.22 (unreleased).
+Version 0.3.23 (unreleased).
+
+- **Not seen in game** (0.3.23): in Cross-station shuffle, radio on (tap, PLAY) with no remembered station or one of
+  weight 0 starts with a weighted draw (issue #122).
 
 - **Not seen in game** (0.3.22): a drag's release clicks nothing; clicks need press and release on the same control
   (issue #120); slider presses mapped without the side-bar guess (issue #121); drawn arrow outlines (issue #114).

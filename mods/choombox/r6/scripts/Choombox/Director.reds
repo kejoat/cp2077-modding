@@ -145,6 +145,7 @@ public class CBXSystem extends ScriptableSystem {
   private let m_opening: Bool;
   // Last station (ERadioStationList value) seen playing: PLAY resumes it.
   private let m_lastOnEnum: Int32;
+  private let m_crossStart: Int32;
   // 0.3.17 (issue #109): that station belonged to another mod (RadioExt);
   // m_lastOnEnum is then its dial index.
   private let m_lastOnOther: Bool;
@@ -1838,6 +1839,11 @@ public class CBXSystem extends ScriptableSystem {
       if !(st.other && Equals(st.kind, CBXReceiverKind.Vehicle) && CBXRadioControl.ToggleVehicleRadio(this.m_player)) {
         CBXRadioControl.TurnOff(this.m_player);
       }
+    } else if this.CrossStartPick() >= 0 {
+      // 0.3.23 (issue #122): nothing remembered, or the remembered station has
+      // weight 0: a cross-station draw starts the radio (Play tunes it).
+      CBXDebug(s, "menu: play (cross-station draw)");
+      this.Play(this.m_crossStart, "start");
     } else if this.m_lastOnOther && this.m_lastOnEnum >= 0 {
       // 0.3.17: resume another mod's station: in a vehicle its on/off event
       // (RadioExt resumes the vehicle's last station), on foot its dial index.
@@ -1855,6 +1861,36 @@ public class CBXSystem extends ScriptableSystem {
       CBXRadioControl.TurnOn(this.m_player, ui);
     }
     this.RequestMenuRefresh();
+  }
+
+  // 0.3.23 (issue #122): in Cross-station shuffle the radio does not start on a
+  // station of weight 0 (or the dial's first one): the draw picks the song.
+  // The result is also kept in m_crossStart; -1 = resume as before.
+  private func CrossStartPick() -> Int32 {
+    this.m_crossStart = -1;
+    if NotEquals(this.Settings().mode, CBXMode.CrossStation) || !IsDefined(this.m_service) {
+      return -1;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let weight: Int32 = 1; // unknown (no bridge): resume as before
+    let resume: Int32 = -1;
+    if this.m_lastOnOther && this.m_lastOnEnum >= 0 {
+      resume = this.m_lastOnEnum;
+      let other: ref<CBXOtherStation> = catalog.GetOther(resume);
+      if IsDefined(other) && other.Controlled() && this.BridgeAlive() {
+        weight = other.weight;
+      }
+    } else {
+      resume = CBXRadioLogic.ResumeStation(this.m_lastOnEnum, CBXRadioControl.ReceiverStation(this.m_player),
+        ArraySize(catalog.stations));
+      let station: ref<CBXStation> = resume >= 0 ? catalog.GetStationByEnum(resume) : null;
+      weight = IsDefined(station) ? station.weight : 0;
+    }
+    if !CBXRadioLogic.NeedsCrossDraw(resume, weight) {
+      return -1;
+    }
+    this.m_crossStart = this.DrawCross(-1);
+    return this.m_crossStart;
   }
 
   private func RequestMenuRefresh() {

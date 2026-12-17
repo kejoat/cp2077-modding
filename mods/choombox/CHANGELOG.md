@@ -2,6 +2,22 @@
 
 # Changelog
 
+## 0.3.23 (unreleased)
+
+### Summary
+
+- Fixed: in Cross-station shuffle, turning the radio on (radio key or PLAY) no longer starts the first station of the
+  dial. With no remembered station, or one whose weight is 0, it starts with a song drawn by the station weights.
+- A remembered station with a weight above 0 still resumes as before; the other modes are unchanged.
+
+### Details
+
+Issue #122. `ToggleRadio` (tap and PLAY): in Cross-station shuffle, when the resume station (remembered, else the
+receiver's) is missing or has weight 0 (RadioExt stations: weight 0 only with the CET bridge alive), `CrossStartPick`
+runs the cross-station draw (`DrawCross`, RadioExt songs included) and `Play` tunes the song's station. A draw that
+finds nothing falls back to the old resume. Pure rule: `CBXRadioLogic.NeedsCrossDraw` (mirrored in `choombox_ref.py`).
+Session start line says `loaded v0.3.23`; bridge script 0.3.23 (protocol unchanged). Not seen in the game yet.
+
 ## 0.3.22 (unreleased)
 
 ### Summary
