@@ -90,7 +90,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "Jingle every N songs")
-  @runtimeProperty("ModSettings.description", "With Ads and jingles on: when Choombox picks the next song (NEXT, the radio key, the shuffle modes), one of the station's jingles plays first about every N songs (one more or less at random); jingles the station plays on its own count too. The jingles are listed under their station in the menu and can be played from there. 0: never; the game's station lists stay untouched.")
+  @runtimeProperty("ModSettings.description", "With Ads and jingles on: when Choombox picks the next song (NEXT, the radio key, the shuffle modes), one of the station's jingles plays first about every N songs (one more or less at random); jingles the station plays on its own count too. A random jingle of the station is picked. 0: never; the game's station lists stay untouched.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")

@@ -700,6 +700,12 @@ def jingle_due(songs: int, target: int) -> bool:
     return target > 0 and songs >= target
 
 
+def jingle_weights(ids: list[int], last: int) -> list[int]:
+    """0.3.28 (issue #128): CBXJingleLogic.Weights: 1 each (no states), the last one 0 while another exists."""
+    others = sum(1 for i in ids if i != last)
+    return [0 if (others > 0 and i == last) else 1 for i in ids]
+
+
 def jingle_title(event_name: str) -> str:
     marker = "_blips_"
     at = event_name.find(marker)

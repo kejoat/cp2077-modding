@@ -1537,8 +1537,12 @@ public class CBXMenu extends InGamePopup {
       ArrayPush(this.m_ref, st.index);
       if this.m_expanded[st.index] {
         for idx in st.tracks {
-          ArrayPush(this.m_kind, 1);
-          ArrayPush(this.m_ref, idx);
+          // 0.3.28 (issue #128): jingles are not listed (no state, played at
+          // random by "Jingle every N songs").
+          if !catalog.tracks[idx].jingle {
+            ArrayPush(this.m_kind, 1);
+            ArrayPush(this.m_ref, idx);
+          }
         }
       }
     }
@@ -1957,7 +1961,8 @@ public class CBXMenu extends InGamePopup {
   // ------------------------------------------------------------ song order (0.3.27, issue #127)
 
   // Ctrl + press on a song title: grab it (game station songs and RadioExt
-  // songs; jingles stay at the end of their station and are not moved).
+  // songs; jingles are not listed since 0.3.28 and keep their place after the
+  // songs).
   private func BeginMove(slot: Int32, screen: Vector2) {
     let entry: Int32 = this.m_offset + slot;
     if slot < 0 || slot >= ArraySize(this.m_rows) || entry < 0 || entry >= ArraySize(this.m_kind) {

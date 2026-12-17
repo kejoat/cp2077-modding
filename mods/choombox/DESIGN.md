@@ -342,6 +342,28 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.28, issue #128): jingles out of the track list, still played at random
+
+Owner: jingles were set OFF to clean up the 0.3.10 track list, and then "Jingle every N songs" found nothing (log
+`jingle due on 98.7 Body Heat Radio: 0 candidates, none usable`). Decided: jingles are no menu rows and have no state;
+the due jingle is a random one of the station's jingles; they are never songs in any mode; counts are songs only.
+
+- `CBXJingleLogic.Weights(ids, last)`: 1 per jingle, 0 for the last one while another exists. `DrawJingle` uses it;
+  no `StateWeight`. `NaturalJingle` keeps a jingle the game drew when one is due or Choombox's jingles are off.
+- Menu: `RebuildEntries` skips jingle tracks (no row, no state button, no Ctrl + drag); `SetTrackState` ignores them.
+- Old states: `ApplyPlaylistToCatalog` forces jingles to ON and removes their playlist entries (state 0 removes an
+  entry, the normal store path), marks the playlist dirty, so the next playlist save writes the cleaned code.
+- Kept internally: jingles stay in `CBXCatalog.tracks` and `CBXStation.tracks` after the songs (the station plays a
+  requested event only from its track list, Jingles.reds) and are added to the game's lists while "Jingle every N
+  songs" > 0 and "Ads and jingles" is on. `IsUsable`, `OrderedSongs` and `CountStates` already left them out of every
+  song draw, ORDER and the counts.
+
+**Owner test** (0.3.28): 1. Open a station in the menu: only songs, no "Jingle ..." rows; counts unchanged for songs.
+2. With jingles set OFF in 0.3.27 and "Jingle every N songs" 3: after about 3 songs (or NEXT presses) a jingle plays
+(log `jingle due on ...: N candidates`, N > 0; once `old jingle states dropped`). 3. "Jingle every N songs" 0 or "Ads
+and jingles" off: no jingles from Choombox. 4. Station shuffle, ORDER and cross-station shuffle never pick a jingle
+as the next song.
+
 ## Implementation notes (v0.3.27, issue #127): Ctrl + drag song order, ORDER mode
 
 **Owner's request (decided).** Ctrl held + press on a track row grabs it; drag within the same station only; drop
@@ -353,7 +375,7 @@ brings back the game's order.
 
 **Order model.** A station's `tracks` (songs, then its jingles) and a RadioExt station's `songs` hold the player's
 order; the default order is the catalog order (ascending index: the game's list, base list before quest variants;
-RadioExt: the bridge's report order). Jingles are never moved and stay at the end.
+RadioExt: the bridge's report order). Jingles are never moved and stay at the end (0.3.28, #128: no menu rows at all).
 
 **Storage.** Moves in the playlist code: `m<key>@<anchor>` = song `key` right after `anchor` of the same station
 (`@` alone = at the top). `CBXOrderLogic.Moves` keeps one longest run of songs that are still in default relative

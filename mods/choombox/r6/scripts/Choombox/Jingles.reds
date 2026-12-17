@@ -15,6 +15,12 @@
 // the list until it has ended; the station moves on by its own clock when the
 // jingle's length has passed and draws the next song itself.
 //
+// 0.3.28 (issue #128): jingles are no longer menu rows and have no ON / VIP /
+// OFF state; the due jingle is a random one of the station's jingles (old
+// saved states are ignored and dropped), never the last one again while
+// another exists. Internally they stay "tracks" (the station only plays a
+// requested event from its track list) and never count as songs.
+//
 // Cadence: "about every N songs" per station. A song that played counts one; any
 // jingle heard on the station (one Choombox requested, one the game played
 // between songs or drew from the list) starts the count again. Target = N - 1,
@@ -34,6 +40,30 @@ public abstract class CBXJingleLogic {
 
   public static func Due(songs: Int32, target: Int32) -> Bool {
     return target > 0 && songs >= target;
+  }
+
+  // 0.3.28 (issue #128): draw weights of a station's jingles (`ids`): 1 each,
+  // whatever state an old version saved for them; the last one played gets 0
+  // while another jingle exists.
+  public static func Weights(ids: array<Int32>, last: Int32) -> array<Int32> {
+    let weights: array<Int32>;
+    let others: Int32 = 0;
+    for id in ids {
+      ArrayPush(weights, 1);
+      if id != last {
+        others += 1;
+      }
+    }
+    if others > 0 {
+      let k: Int32 = 0;
+      while k < ArraySize(ids) {
+        if ids[k] == last {
+          weights[k] = 0;
+        }
+        k += 1;
+      }
+    }
+    return weights;
   }
 
   // Short label from the event name: "mus_radio_08_jazz_blips_01_F" ->

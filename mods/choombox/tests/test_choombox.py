@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.27", service)
+        self.assertIn("loaded v0.3.28", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -2269,3 +2269,51 @@ class OrderTests(unittest.TestCase):
             self.assertIn("this.m_dirty = true;", body)
             self.assertIn("this.BumpPlan();", body)
         self.assertIn("this.m_catalog.ApplyOrder(this.m_playlist);", block(service, "public func ApplyPlaylistToCatalog() {"))
+
+
+class JingleNoStateTests(unittest.TestCase):
+    """0.3.28 (issue #128): jingles out of the track list, still played at random."""
+
+    def test_pick_ignores_states(self):
+        ids = [101, 102, 103]
+        self.assertEqual(R.jingle_weights(ids, -1), [1, 1, 1])
+        self.assertEqual(R.jingle_weights(ids, 102), [1, 0, 1])  # never the last one twice
+        self.assertEqual(R.jingle_weights([101], 101), [1])  # the only jingle may repeat
+        self.assertEqual(R.jingle_weights([], -1), [])
+        counts = histogram(R.jingle_weights(ids, 102))
+        self.assertEqual(counts[1], 0)
+        self.assertAlmostEqual(counts[0] / DRAWS, 0.5, delta=0.02)
+        jl = read_script("Jingles.reds")
+        self.assertIn("ArrayPush(weights, 1);", jl)
+        director = read_script("Director.reds")
+        draw = block(director, "public func DrawJingle(")
+        self.assertIn("CBXJingleLogic.Weights(ids, this.m_lastJingle[station.index])", draw)
+        self.assertNotIn("StateWeight", draw)
+        self.assertNotIn("t.state", draw)
+        natural = block(director, "private func NaturalJingle(")
+        self.assertIn("let keep: Bool = due || !this.m_service.JinglesActive();", natural)
+        self.assertNotIn("CBXTrackState.Off", natural)
+
+    def test_jingles_are_never_songs_or_rows(self):
+        director = read_script("Director.reds")
+        usable = block(director, "private func IsUsable(")
+        self.assertIn("if t.jingle {\n      return false;", usable)
+        catalog = read_script("Catalog.reds")
+        self.assertIn("if !this.tracks[idx].jingle {", block(catalog, "public func OrderedSongs("))
+        # Counts in the station row: songs only.
+        self.assertIn("if this.tracks[idx].jingle {", block(catalog, "public func CountStates("))
+        menu = read_script("Menu.reds")
+        rebuild = block(menu, "private func RebuildEntries() {")
+        self.assertIn("if !catalog.tracks[idx].jingle {", rebuild)
+
+    def test_old_jingle_states_dropped(self):
+        service = read_script("Service.reds")
+        apply = block(service, "public func ApplyPlaylistToCatalog() {")
+        self.assertIn("t.state = CBXTrackState.On;", apply)
+        self.assertIn("this.m_playlist.SetTrackState(t.key, 0);", apply)
+        self.assertIn("this.m_dirty = true;", apply)
+        self.assertIn("|| t.jingle ||", block(service, "public func SetTrackState("))
+        # The store stays valid: dropping a state is the plain "state 0 removes the entry" path.
+        p = R.decode(["52818v,9988776655443322110o,s3=8"])
+        p.set_track_state("9988776655443322110", 0)
+        self.assertEqual(R.entries(p), ["52818v", "s3=8"])

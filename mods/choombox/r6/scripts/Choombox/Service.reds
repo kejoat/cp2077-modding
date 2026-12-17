@@ -96,7 +96,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.27, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.28, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -326,7 +326,7 @@ public class CBXService extends ScriptableService {
       CBXLog("track bar: " + CBXSeek.StatusText() + "; " + IntToString(watched) + " track events registered");
       this.m_blipsWatched = CBXSeek.WatchBlips(this.m_catalog);
       CBXLog("jingles: " + IntToString(withBlips) + " dial stations have jingles (" + IntToString(jingles)
-        + " listed as tracks); " + IntToString(this.m_blipsWatched) + " jingle events registered with the plugin");
+        + " jingles, not listed in the menu since 0.3.28); " + IntToString(this.m_blipsWatched) + " jingle events registered with the plugin");
       // 0.3.13 (#70): news and DJ talk on NEXT need the station state from the plugin.
       CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());
     } else {
@@ -423,8 +423,23 @@ public class CBXService extends ScriptableService {
     if !this.m_catalog.ready {
       return;
     }
+    let dropped: Int32 = 0;
     for t in this.m_catalog.tracks {
-      t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));
+      if t.jingle {
+        // 0.3.28 (issue #128): jingles have no state; an old one is dropped
+        // from the playlist (saved with the next playlist save).
+        t.state = CBXTrackState.On;
+        if this.m_playlist.GetTrackState(t.key) != 0 {
+          this.m_playlist.SetTrackState(t.key, 0);
+          dropped += 1;
+        }
+      } else {
+        t.state = IntEnum<CBXTrackState>(this.m_playlist.GetTrackState(t.key));
+      }
+    }
+    if dropped > 0 {
+      this.m_dirty = true;
+      CBXDebug(this.m_settings, "playlist: " + IntToString(dropped) + " old jingle states dropped (jingles have none since 0.3.28)");
     }
     for st in this.m_catalog.stations {
       st.weight = this.m_playlist.GetStationWeight(st.enumIndex);
@@ -437,7 +452,7 @@ public class CBXService extends ScriptableService {
   }
 
   public func SetTrackState(t: ref<CBXTrack>, state: CBXTrackState) {
-    if !IsDefined(t) || Equals(t.state, state) {
+    if !IsDefined(t) || t.jingle || Equals(t.state, state) {
       return;
     }
     t.state = state;

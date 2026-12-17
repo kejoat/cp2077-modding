@@ -978,8 +978,9 @@ public class CBXSystem extends ScriptableSystem {
     return this.DrawJingle(station);
   }
 
-  // Weighted like songs (OFF never, VIP more often), the last one excluded
-  // while another is usable.
+  // 0.3.28 (issue #128): a random one of the station's jingles (no states any
+  // more; up to 0.3.27 OFF jingles were never drawn), the last one excluded
+  // while another exists.
   public func DrawJingle(station: ref<CBXStation>) -> Int32 {
     if !IsDefined(station) || !this.EnsureJingleState() {
       return -1;
@@ -987,29 +988,12 @@ public class CBXSystem extends ScriptableSystem {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let ids: array<Int32>;
-    let weights: array<Int32>;
-    let last: Int32 = this.m_lastJingle[station.index];
-    let others: Int32 = 0;
     for idx in station.tracks {
-      let t: ref<CBXTrack> = catalog.tracks[idx];
-      if t.jingle {
-        let w: Int32 = CBXSelector.StateWeight(EnumInt(t.state), s.vipMultiplier);
+      if catalog.tracks[idx].jingle {
         ArrayPush(ids, idx);
-        ArrayPush(weights, w);
-        if idx != last && w > 0 {
-          others += 1;
-        }
       }
     }
-    if others > 0 {
-      let k: Int32 = 0;
-      while k < ArraySize(ids) {
-        if ids[k] == last {
-          weights[k] = 0;
-        }
-        k += 1;
-      }
-    }
+    let weights: array<Int32> = CBXJingleLogic.Weights(ids, this.m_lastJingle[station.index]);
     let pick: Int32 = CBXSelector.Pick(weights, RandF());
     CBXDebug(s, "  jingle due on " + station.displayName + ": " + IntToString(CBXSelector.CountPositive(weights))
       + " candidates" + (pick >= 0 ? "" : ", none usable"));
@@ -1017,8 +1001,8 @@ public class CBXSystem extends ScriptableSystem {
   }
 
   // A jingle the game drew from its list as if it were a song: kept when one
-  // is due (or the mode leaves the game alone and it is not OFF), else
-  // replaced by a song.
+  // is due (or Choombox's jingles are off), else replaced by a song. 0.3.28:
+  // jingles have no OFF state any more.
   private func NaturalJingle(track: ref<CBXTrack>, st: ref<CBXReceiverState>, before: String) {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
@@ -1026,7 +1010,7 @@ public class CBXSystem extends ScriptableSystem {
     let due: Bool = this.EnsureJingleState()
       && CBXJingleLogic.Due(this.m_songsSince[track.station], this.JingleTarget(track.station));
     CBXDebug(s, "natural jingle: " + track.title + " on " + station.displayName + (due ? " (due)" : " (not due)") + before);
-    let keep: Bool = (due || !this.m_service.JinglesActive()) && !Equals(track.state, CBXTrackState.Off);
+    let keep: Bool = due || !this.m_service.JinglesActive();
     if keep || (s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
       this.CountPlayed(track);
       return;

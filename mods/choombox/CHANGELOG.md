@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.3.28 (unreleased)
+
+### Summary
+
+- Jingles are no longer listed under their station in the menu, so the track list shows songs only.
+- **Jingle every N songs** now always plays a random jingle of the station (0 = never, none with "Ads and jingles"
+  off). Jingles you had set to OFF play again.
+- Jingles are never picked as songs, in any mode; the ON / VIP / OFF counts count songs only.
+
+### Details
+
+Issue #128. Owner log: `jingle due on 98.7 Body Heat Radio: 0 candidates, none usable` after the station's jingles
+were set OFF in the 0.3.10 track list. `DrawJingle` now uses `CBXJingleLogic.Weights` (1 per jingle, 0 for the last
+one while another exists; mirrored as `jingle_weights`), no state weights. `NaturalJingle` keeps a jingle the game drew
+when one is due (or Choombox's jingles are off), no OFF check. `RebuildEntries` leaves jingle rows out; `SetTrackState`
+ignores jingles. `ApplyPlaylistToCatalog` sets every jingle to ON and removes old jingle entries from the playlist
+(state 0 = entry removed; the playlist is marked dirty and saved with the next playlist save; debug line `old jingle
+states dropped`). Internally jingles stay in the stations' track lists (the game only plays a requested event that is
+in the list) and after the songs in `CBXStation.tracks`; `IsUsable` and `OrderedSongs` already kept them out of every
+song draw, ORDER and the counts. Session line `loaded v0.3.28`. Not seen in the game yet.
+
 ## 0.3.27 (unreleased)
 
 ### Summary

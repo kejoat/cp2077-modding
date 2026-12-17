@@ -41,7 +41,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   edge is nearer), the pointer turns into the game's hand while you drag, and the list scrolls when you reach its
   top or bottom edge. Letting go outside the station's songs cancels. Without Ctrl a press works as before. The
   order is saved with the playlist; Mod Settings' **Defaults** brings back the game's order. Mouse only (no keyboard
-  or controller equivalent). Jingles stay at the end of their station.
+  or controller equivalent). Jingles are not in the list (0.3.28).
 - **No repeats:** the last N tracks (default 5) are never picked again by Choombox (not used by Order).
 - **Per-track ON / VIP / OFF**, edited in the menu, valid for **all saves and new games**.
 - **The game's radio key** (0.3.6; the Radioport key on foot, the radio key in vehicles): **tap = radio on or off**,
@@ -74,9 +74,11 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   (14 min ago)  |  DJ talk 0`. With the optional native plugin, jingles are seen directly in the sound
   engine; otherwise a short pause between songs on a station with jingles counts as a jingle and a longer one as news
   or DJ talk (by the station's host). The debug log writes one line per segment with its length.
-- **Jingles as tracks** (0.3.10): each station's jingles are listed under it in the menu (after the songs) and can
-  be played from there. With **Jingle every N songs** (default 3), NEXT, the radio key and the shuffle modes play one
-  of the station's jingles about every N songs before the next song; jingles the station plays on its own count too.
+- **Jingles between songs** (0.3.10): with **Jingle every N songs** (default 3), NEXT, the radio key and the
+  Choombox modes play a random one of the station's jingles about every N songs before the next song; jingles the
+  station plays on its own count too. Since 0.3.28 jingles are no longer listed in the menu and have no ON / VIP /
+  OFF (0.3.10 to 0.3.27 listed them as tracks; an OFF set there kept them from ever playing, and such old states are
+  now dropped). They are never picked as songs in any mode.
   News and DJ talk play where the game puts them, at the end of a song that ran to its end; see the next point for
   NEXT.
 - **News and DJ talk on NEXT** (0.3.13, needs the native plugin CPModCore): the game queues a news or DJ talk block on a
@@ -194,7 +196,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
-| Between songs | Jingle every N songs (advanced) | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the shuffle modes play one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10) |
+| Between songs | Jingle every N songs (advanced) | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the Choombox modes play a random one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10; random since 0.3.28) |
 | Between songs | News and DJ talk on NEXT (advanced) | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs CPModCore (0.3.13) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Swap tap and double tap (advanced) | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
@@ -263,8 +265,9 @@ confirmation in the settings menu.
 - **Ads:** the 2.51 radio data has no separate ad segments (all 672 announcement events are news, host talk or one
   quest bit). The "Ads and jingles" switch therefore mutes the stations' short between-song spots; ad segments a
   later patch adds by name are covered too.
-- **Jingles as tracks (0.3.10) are untested in the game.** The game plays a requested song only if it is in the
-  station's track list, so Choombox adds the jingles to those lists in memory while "Jingle every N songs" is above 0.
+- **Jingles between songs (0.3.10) are untested in the game.** The game plays a requested song only if it is in the
+  station's track list, so Choombox adds the jingles to those lists in memory while "Jingle every N songs" is above 0
+  (hidden from the menu since 0.3.28).
   The game may then also pick a jingle by itself instead of a song; Choombox replaces it with a song unless a jingle
   is due. What the car radio's song pop-up shows during a jingle is not known yet. News and DJ talk cannot be
   requested (they are scenes run by the game's quest system, not sound events); 0.3.13 starts a block the game has
@@ -331,7 +334,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.27 (unreleased).
+Version 0.3.28 (unreleased).
+
+- **Not seen in game** (0.3.28): jingles no longer listed in the menu, a random jingle every N songs whatever an
+  older version saved for them (issue #128).
 
 - **Not seen in game** (0.3.27): Ctrl + drag to reorder songs, the ORDER mode, the hand cursor while dragging, the
   order in the playlist code and its reset with Defaults (issue #127).
