@@ -453,6 +453,16 @@ class RadioLogicTests(unittest.TestCase):
         self.assertEqual(seen[:21], list(range(0, 101, 5)))
         self.assertTrue(all(x == 100 for x in seen[20:]))
 
+    def test_next_outcome(self):
+        # 0.3.25 (issue #123)
+        self.assertEqual(R.next_outcome(-1, 4), "nothing")
+        self.assertEqual(R.next_outcome(4, 4), "restart")
+        self.assertEqual(R.next_outcome(5, 4), "skip")
+        director = read_script("Director.reds")
+        skip = director[director.index("public func Skip(source: String) {"):]
+        self.assertEqual(skip.count("CBXRadioLogic.NextOutcome("), 2)
+        self.assertNotIn("pick == currentIdx", skip[:skip.index("\n  public func Toast")])
+
     def test_needs_cross_draw(self):
         # 0.3.23 (issue #122)
         self.assertTrue(R.needs_cross_draw(-1, 0))
@@ -618,7 +628,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.24", service)
+        self.assertIn("loaded v0.3.25", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.

@@ -202,6 +202,28 @@ public abstract class CBXRadioLogic {
     return -1;
   }
 
+  // 0.3.25 (issue #123): what NEXT does with the draw's result. -1 = no
+  // playable song: "nothing to skip to"; the current song = it is the only
+  // candidate: restart it; else skip to the pick.
+  public static func NextNothing() -> Int32 {
+    return 0;
+  }
+
+  public static func NextRestart() -> Int32 {
+    return 1;
+  }
+
+  public static func NextSkip() -> Int32 {
+    return 2;
+  }
+
+  public static func NextOutcome(pick: Int32, current: Int32) -> Int32 {
+    if pick < 0 {
+      return CBXRadioLogic.NextNothing();
+    }
+    return pick == current ? CBXRadioLogic.NextRestart() : CBXRadioLogic.NextSkip();
+  }
+
   // 0.3.23 (issue #122): Cross-station shuffle starts the radio with a draw
   // when no station is remembered (resume < 0) or its weight is 0.
   public static func NeedsCrossDraw(resume: Int32, weight: Int32) -> Bool {

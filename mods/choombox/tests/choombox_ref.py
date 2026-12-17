@@ -388,6 +388,13 @@ def resume_station(remembered: int, receiver: int, station_count: int) -> int:
     return -1
 
 
+def next_outcome(pick: int, current: int) -> str:
+    # 0.3.25 (issue #123): CBXRadioLogic.NextOutcome
+    if pick < 0:
+        return "nothing"
+    return "restart" if pick == current else "skip"
+
+
 def needs_cross_draw(resume: int, weight: int) -> bool:
     # 0.3.23 (issue #122): CBXRadioLogic.NeedsCrossDraw
     return resume < 0 or weight <= 0

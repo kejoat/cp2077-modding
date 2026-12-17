@@ -1486,7 +1486,8 @@ public class CBXSystem extends ScriptableSystem {
           + " on " + other.displayName + ", mode " + ToString(s.mode));
         let extPick: Int32 = Equals(s.mode, CBXMode.CrossStation) ? this.DrawCross(currentExt)
           : this.DrawExt(other, currentExt, false);
-        if extPick < 0 || extPick == currentExt {
+        // 0.3.25 (issue #123): no pick = nothing playable; the current song as the only pick restarts it.
+        if CBXRadioLogic.NextOutcome(extPick, currentExt) == CBXRadioLogic.NextNothing() {
           this.Toast("Choombox: nothing to skip to on this station");
           return;
         }
@@ -1521,7 +1522,9 @@ public class CBXSystem extends ScriptableSystem {
       }
       pick = this.DrawStation(station, currentIdx, false);
     }
-    if pick < 0 || pick == currentIdx {
+    // 0.3.25 (issue #123): FinishDraw leaves the current song out only when another candidate exists, so
+    // pick == current means it is the only one: Play re-requests it (restart) and shows the song toast.
+    if CBXRadioLogic.NextOutcome(pick, currentIdx) == CBXRadioLogic.NextNothing() {
       this.Toast("Choombox: nothing to skip to on this station");
       return;
     }

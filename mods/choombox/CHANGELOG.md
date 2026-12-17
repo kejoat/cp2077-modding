@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.3.25 (unreleased)
+
+### Summary
+
+- NEXT with only one playable song in the current mode restarts that song from the beginning and shows the usual song
+  info, on game stations and RadioExt stations.
+- NEXT with no playable song (everything off or weight 0) shows "nothing to skip to" and the song keeps playing.
+
+### Details
+
+Issue #123. `Skip`: the draw's result goes through `CBXRadioLogic.NextOutcome(pick, current)`. `FinishDraw` drops the
+current song only when another candidate with weight > 0 exists, and the no-repeat window (`ExcludeRecent`,
+`EffectiveWindow` = candidates - 1) never blocks the last candidate, so pick = current means "only candidate" and
+-1 means none, in all three modes (DrawStation, DrawCross, DrawExt). Restart = `Play` of the same song: game stations
+re-request it from the station, RadioExt through the bridge's play request (its restart gap applies). Which restart
+is clean on a game station is not seen in the game yet. Session line `loaded v0.3.25`; bridge 0.3.25.
+
 ## 0.3.24 (unreleased)
 
 ### Summary

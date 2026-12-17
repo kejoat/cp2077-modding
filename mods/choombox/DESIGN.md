@@ -340,6 +340,17 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.25, issue #123): NEXT with one or no playable song
+
+`CBXRadioLogic.NextOutcome(pick, current)`: -1 -> toast "nothing to skip to"; pick == current -> `Play` again (restart +
+usual song toast); else skip. Told apart in `FinishDraw`: the current song is zeroed only if another candidate has
+weight > 0; `ExcludeRecent` keeps k <= candidates - 1 and falls back to the unchanged weights, so the single candidate
+is never blocked. Same for Vanilla/Station shuffle (`DrawStation`), Cross-station (`DrawCross`) and RadioExt (`DrawExt`).
+
+**Owner test** (0.3.25): 1. Station with one ON song (rest OFF), playing it: NEXT restarts it, song toast shows (game
+and RadioExt station, all three modes). 2. Set everything to OFF or weight 0 while a song plays (or tune a station by
+hand with all weights 0): NEXT shows "nothing to skip to", the song keeps playing. 3. Normal NEXT still skips.
+
 ## Implementation notes (v0.3.24, issue #116): radio on with nothing to draw does nothing
 
 `ToggleRadio` returns without tuning when the cross-station draw for radio on finds nothing (log `menu: play ignored

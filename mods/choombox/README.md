@@ -310,7 +310,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.24 (unreleased).
+Version 0.3.25 (unreleased).
+
+- **Not seen in game** (0.3.25): NEXT with one playable song restarts it (with the song toast); with none it shows
+  "nothing to skip to" (issue #123).
 
 - **Not seen in game** (0.3.24): Cross-station shuffle, nothing playable (all weights 0): radio on does nothing
   (issue #116).
