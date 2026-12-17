@@ -55,6 +55,11 @@ public class CBXService extends ScriptableService {
   private let m_sessionActive: Bool;
   // 0.3.4: jingle events the native plugin watches (0 without the plugin).
   private let m_blipsWatched: Int32;
+  // 0.3.18 (issue #110): RadioExt bridge. m_planGen changes whenever a plan
+  // for RadioExt's next song could come out differently (the Lua side asks
+  // again); m_extGen numbers the bridge's station reports over the whole run.
+  private let m_planGen: Int32;
+  private let m_extGen: Int32;
 
   public static func Get() -> ref<CBXService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"Choombox.CBXService") as CBXService;
@@ -91,7 +96,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.17, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.18, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
     }
     return this.m_settings;
@@ -131,6 +136,61 @@ public class CBXService extends ScriptableService {
 
   public func AttachSystem(system: ref<CBXSystem>) {
     this.m_system = system;
+  }
+
+  // ------------------------------------------------------------ RadioExt bridge (0.3.18, issue #110)
+
+  public func PlanGeneration() -> Int32 {
+    return this.m_planGen;
+  }
+
+  public func BumpPlan() {
+    this.m_planGen += 1;
+  }
+
+  public func NextExtGeneration() -> Int32 {
+    this.m_extGen += 1;
+    return this.m_extGen;
+  }
+
+  // Takes over what the bridge reported (cheap when nothing changed). True
+  // when the catalog's RadioExt part changed.
+  public func SyncExt(bridge: ref<CBXBridge>) -> Bool {
+    if !this.m_catalog.ready {
+      return false;
+    }
+    let alive: Bool = IsDefined(bridge) && bridge.Alive();
+    if !this.m_catalog.SyncExt(bridge, alive, this.m_playlist) {
+      return false;
+    }
+    this.BumpPlan();
+    CBXLog("RadioExt bridge: " + (alive ? IntToString(ArraySize(this.m_catalog.extSongs))
+      + " RadioExt songs under Choombox's control" : "not active, RadioExt picks its own songs") + " ("
+      + (IsDefined(bridge) ? bridge.Describe() : "no bridge") + ")");
+    return true;
+  }
+
+  public func SetExtSongState(song: ref<CBXExtSong>, state: CBXTrackState) {
+    if !IsDefined(song) || Equals(song.state, state) {
+      return;
+    }
+    song.state = state;
+    this.m_playlist.SetTrackState(song.key, EnumInt(state));
+    this.m_dirty = true;
+    this.BumpPlan();
+    CBXDebug(this.m_settings, "menu: RadioExt \"" + song.title + "\" -> " + ToString(state));
+  }
+
+  public func SetExtStationWeight(o: ref<CBXOtherStation>, weight: Int32) {
+    let w: Int32 = CBXCodec.ClampWeight(weight);
+    if !IsDefined(o) || !o.bridged || o.weight == w {
+      return;
+    }
+    o.weight = w;
+    this.m_playlist.SetExtWeight(o.key, w);
+    this.m_dirty = true;
+    this.BumpPlan();
+    CBXDebug(this.m_settings, "menu: RadioExt station " + o.displayName + " weight " + IntToString(w));
   }
 
   // ------------------------------------------------------------ resources
@@ -368,6 +428,8 @@ public class CBXService extends ScriptableService {
     for st in this.m_catalog.stations {
       st.weight = this.m_playlist.GetStationWeight(st.enumIndex);
     }
+    this.m_catalog.ApplyExtPlaylist(this.m_playlist);
+    this.BumpPlan();
     this.ApplyHiddenTracks();
   }
 
@@ -378,6 +440,7 @@ public class CBXService extends ScriptableService {
     t.state = state;
     this.m_playlist.SetTrackState(t.key, EnumInt(state));
     this.m_dirty = true;
+    this.BumpPlan();
     CBXDebug(this.m_settings, "menu: \"" + t.title + "\" -> " + ToString(state));
     if Equals(state, CBXTrackState.Off) || this.GetSettings().hideOffTracks {
       this.ApplyHiddenTracks();
@@ -392,6 +455,7 @@ public class CBXService extends ScriptableService {
     st.weight = w;
     this.m_playlist.SetStationWeight(st.enumIndex, w);
     this.m_dirty = true;
+    this.BumpPlan();
     CBXDebug(this.m_settings, "menu: station " + st.displayName + " weight " + IntToString(w));
   }
 
@@ -402,6 +466,7 @@ public class CBXService extends ScriptableService {
     }
     s.mode = mode;
     this.m_dirty = true;
+    this.BumpPlan();
     CBXDebug(s, "menu: mode " + ToString(mode));
   }
 
@@ -488,6 +553,7 @@ public class CBXService extends ScriptableService {
       return;
     }
     CBXDebug(this.m_settings, "settings changed");
+    this.BumpPlan();
     this.ReadPlaylist(false);
     this.ApplySegments();
     if IsDefined(this.m_system) {

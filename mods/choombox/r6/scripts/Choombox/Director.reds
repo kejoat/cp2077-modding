@@ -202,6 +202,17 @@ public class CBXSystem extends ScriptableSystem {
   // not be that song again.
   private let m_talkCut: Int32;
   private let m_talkTime: Float;
+  // 0.3.18 (issue #110): RadioExt songs through the CET bridge. The last
+  // now-playing report handled, the RadioExt song that plays (id, -1 = none or
+  // not known), the song Choombox asked for and when, and a cross-station
+  // shuffle pick to switch to when RadioExt's current song ends (planned in
+  // PlanExtNext for the station with dial index m_extHopDial).
+  private let m_extSeq: Int32;
+  private let m_extTrack: Int32;
+  private let m_extRequested: Int32;
+  private let m_extRequestTime: Float;
+  private let m_extHop: Int32;
+  private let m_extHopDial: Int32;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -216,6 +227,10 @@ public class CBXSystem extends ScriptableSystem {
     this.m_lastOnEnum = -1;
     this.m_seekTrack = -1;
     this.m_talkCut = -1;
+    this.m_extTrack = -1;
+    this.m_extRequested = -1;
+    this.m_extHop = -1;
+    this.m_extHopDial = -1;
     this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
@@ -322,6 +337,10 @@ public class CBXSystem extends ScriptableSystem {
     let delay: Float = 1.0;
     let service: ref<CBXService> = this.m_service;
     if IsDefined(service) && IsDefined(this.m_player) && service.GetSettings().enabled && service.EnsureCatalog() {
+      // 0.3.18 (issue #110): the RadioExt part of the catalog follows the bridge.
+      if this.SyncExt() && this.m_menuOpen && IsDefined(this.m_menu) {
+        this.m_menu.OnExtChanged();
+      }
       if this.Observe() {
         delay = 0.25;
       }
@@ -374,9 +393,9 @@ public class CBXSystem extends ScriptableSystem {
       return false;
     }
     if st.other {
-      this.ObserveOther(st, now);
-      return this.m_pendingTrack >= 0;
+      return this.ObserveOther(st, now) || this.m_pendingTrack >= 0;
     }
+    this.m_extTrack = -1;
     if !this.m_lastOn {
       CBXDebug(s, "radio on: " + st.Describe());
     }
@@ -493,11 +512,21 @@ public class CBXSystem extends ScriptableSystem {
   // 0.3.17 (issue #109): a station of another mod (RadioExt) plays. Its songs
   // are not the game's: nothing is forced, counted or measured there, and the
   // game's own stations keep their state for when the player tunes back.
-  private func ObserveOther(st: ref<CBXReceiverState>, now: Float) {
+  // 0.3.18 (issue #110): with the CET bridge its songs are Choombox's too
+  // (ObserveExt). True while the bridge reports (fast tick).
+  private func ObserveOther(st: ref<CBXReceiverState>, now: Float) -> Bool {
     let s: ref<CBXSettings> = this.Settings();
-    if !this.m_lastOn || !this.m_lastOnOther || st.stationEnum != this.m_lastStation {
-      CBXDebug(s, "other mod's station: " + this.m_service.GetCatalog().OtherName(st) + " (" + st.Describe()
-        + "): Choombox leaves its songs alone");
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let other: ref<CBXOtherStation> = catalog.GetOther(st.stationEnum);
+    let controlled: Bool = IsDefined(other) && other.Controlled() && this.BridgeAlive();
+    let tuned: Bool = !this.m_lastOn || !this.m_lastOnOther || st.stationEnum != this.m_lastStation;
+    if tuned {
+      CBXDebug(s, "other mod's station: " + catalog.OtherName(st) + " (" + st.Describe() + ")"
+        + (controlled ? ": RadioExt songs under Choombox's control (CET bridge)" : ": Choombox leaves its songs alone"));
+      this.m_extTrack = -1;
+      if this.m_extHopDial != st.stationEnum {
+        this.m_extHop = -1;
+      }
     }
     this.m_lastOn = true;
     this.m_lastOnEnum = st.stationEnum;
@@ -513,6 +542,222 @@ public class CBXSystem extends ScriptableSystem {
     if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
       CBXDebug(s, "hop: still on the other mod's station after 3 s, request dropped");
       this.m_pendingTrack = -1;
+    }
+    if !controlled {
+      this.m_extTrack = -1;
+      return false;
+    }
+    this.ObserveExt(st, other, tuned, now);
+    return true;
+  }
+
+  // ------------------------------------------------------------ RadioExt bridge (0.3.18, issue #110)
+
+  private func Bridge() -> ref<CBXBridge> {
+    return CBXBridge.Get(this.GetGameInstance());
+  }
+
+  public func BridgeAlive() -> Bool {
+    let bridge: ref<CBXBridge> = this.Bridge();
+    return IsDefined(bridge) && bridge.Alive();
+  }
+
+  // True when the catalog's RadioExt part changed.
+  private func SyncExt() -> Bool {
+    if !IsDefined(this.m_service) {
+      return false;
+    }
+    if !this.m_service.SyncExt(this.Bridge()) {
+      return false;
+    }
+    this.m_extTrack = -1;
+    this.m_extRequested = -1;
+    this.m_extHop = -1;
+    // Song ids of the old list mean other songs now.
+    let i: Int32 = ArraySize(this.m_recent) - 1;
+    while i >= 0 {
+      if CBXExtLogic.IsExt(this.m_recent[i]) {
+        ArrayErase(this.m_recent, i);
+      }
+      i -= 1;
+    }
+    return true;
+  }
+
+  // The RadioExt song that plays (id), -1 = none or not known.
+  public func ExtTrack() -> Int32 {
+    return this.m_extTrack;
+  }
+
+  // A new now-playing report of the bridge for the station that plays: the
+  // song of a station just tuned in, or the next song RadioExt started.
+  // RadioExt's next song is already Choombox's pick (PlanExtNext put it first
+  // in RadioExt's queue); left here: a cross-station switch planned for the
+  // song's end, and an OFF song found playing (tuned in, or the queue was
+  // refilled at the moment it moved on).
+  private func ObserveExt(st: ref<CBXReceiverState>, other: ref<CBXOtherStation>, tuned: Bool, now: Float) {
+    let bridge: ref<CBXBridge> = this.Bridge();
+    if bridge.nowSeq == this.m_extSeq || bridge.nowDial != st.stationEnum {
+      return;
+    }
+    this.m_extSeq = bridge.nowSeq;
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let song: ref<CBXExtSong> = catalog.FindExtSong(other, bridge.nowPath);
+    if !IsDefined(song) {
+      this.m_extTrack = -1;
+      CBXDebug(s, "RadioExt: \"" + bridge.nowPath + "\" on " + other.displayName + " is not in the reported song list");
+      return;
+    }
+    let id: Int32 = CBXExtLogic.Id(song.index);
+    this.m_extTrack = id;
+    if id == this.m_extRequested && now - this.m_extRequestTime < 6.0 {
+      CBXDebug(s, "RadioExt ours: " + song.title);
+      this.m_extRequested = -1;
+      return;
+    }
+    let natural: Bool = bridge.nowNatural && !tuned;
+    CBXDebug(s, "RadioExt " + (natural ? "natural" : "tuned in") + ": " + song.title + " [" + ToString(song.state) + "] on "
+      + other.displayName);
+    if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+      CBXDebug(s, "  scene or quest lock active: left alone");
+      this.m_extHop = -1;
+      this.PushRecent(id);
+      return;
+    }
+    if natural && this.m_extHop >= 0 && this.m_extHopDial == other.dialIndex {
+      let hop: Int32 = this.m_extHop;
+      this.m_extHop = -1;
+      CBXDebug(s, "  cross-station shuffle: switching as planned");
+      this.Play(hop, "auto");
+      return;
+    }
+    if Equals(song.state, CBXTrackState.Off) {
+      let pick: Int32 = this.DrawExt(other, id, false);
+      if pick >= 0 && pick != id {
+        CBXDebug(s, "  OFF song: replaced");
+        this.Play(pick, "auto");
+        return;
+      }
+    }
+    this.PushRecent(id);
+  }
+
+  // Asked by the bridge's Lua side whenever RadioExt's next song on the station
+  // that plays is (re)planned: returns the song path RadioExt should play next,
+  // "" = leave its own pick. Draws as for the game's stations (CBXExtLogic.
+  // PlanAction): Vanilla keeps RadioExt's pick unless it is OFF (VIP songs get
+  // their share), station shuffle draws every song, cross-station shuffle draws
+  // over all stations and, when the pick is on another station, plans the
+  // switch for the end of the current song (and queues a song of this station
+  // meanwhile, so RadioExt never starts an OFF song).
+  public func PlanExtNext(dial: Int32, current: String, candidate: String) -> String {
+    let s: ref<CBXSettings> = this.Settings();
+    if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
+      return "";
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let other: ref<CBXOtherStation> = catalog.GetOther(dial);
+    if !IsDefined(other) || !other.Controlled() {
+      return "";
+    }
+    if this.m_extHopDial == dial {
+      this.m_extHop = -1;
+    }
+    if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+      return "";
+    }
+    let cur: ref<CBXExtSong> = catalog.FindExtSong(other, current);
+    let curId: Int32 = IsDefined(cur) ? CBXExtLogic.Id(cur.index) : -1;
+    let cand: ref<CBXExtSong> = catalog.FindExtSong(other, candidate);
+    let action: Int32 = CBXExtLogic.PlanAction(EnumInt(s.mode), IsDefined(cand) ? EnumInt(cand.state) : -1);
+    let pick: Int32 = -1;
+    if action == 0 {
+      return "";
+    }
+    if action == 2 {
+      let vip: Int32 = 0;
+      let normal: Int32 = 0;
+      for idx in other.songs {
+        let state: CBXTrackState = catalog.extSongs[idx].state;
+        if Equals(state, CBXTrackState.Vip) {
+          vip += 1;
+        } else if Equals(state, CBXTrackState.On) {
+          normal += 1;
+        }
+      }
+      let p: Float = CBXSelector.VipReplaceChance(vip, normal, s.vipMultiplier);
+      if p <= 0.0 || RandF() >= p {
+        return "";
+      }
+      CBXDebug(s, "  RadioExt plan: VIP boost (p = " + FloatToStringPrec(p, 3) + ")");
+      pick = this.DrawExt(other, curId, true);
+    } else if action == 3 {
+      let cross: Int32 = this.DrawCross(curId);
+      let crossSong: ref<CBXExtSong> = catalog.ExtSong(cross);
+      if IsDefined(crossSong) && crossSong.station == other.index {
+        pick = cross;
+      } else {
+        if cross >= 0 {
+          this.m_extHop = cross;
+          this.m_extHopDial = dial;
+          CBXDebug(s, "  RadioExt plan: cross-station pick on another station, switching when the song ends");
+        }
+        pick = this.DrawExt(other, curId, false);
+      }
+    } else {
+      pick = this.DrawExt(other, curId, false);
+    }
+    let song: ref<CBXExtSong> = catalog.ExtSong(pick);
+    if !IsDefined(song) {
+      return "";
+    }
+    CBXDebug(s, "  RadioExt plan for " + other.displayName + ": next " + song.title);
+    return song.path;
+  }
+
+  // Draw within one RadioExt station (as DrawStation).
+  public func DrawExt(other: ref<CBXOtherStation>, exclude: Int32, vipOnly: Bool) -> Int32 {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let ids: array<Int32>;
+    let states: array<Int32>;
+    let usable: array<Bool>;
+    for idx in other.songs {
+      let song: ref<CBXExtSong> = catalog.extSongs[idx];
+      ArrayPush(ids, CBXExtLogic.Id(idx));
+      ArrayPush(states, EnumInt(song.state));
+      ArrayPush(usable, !vipOnly || Equals(song.state, CBXTrackState.Vip));
+    }
+    let weights: array<Int32> = CBXSelector.StationWeights(states, usable, s.vipMultiplier);
+    return this.FinishDraw(ids, weights, exclude, other.displayName);
+  }
+
+  // Plays a RadioExt song: the bridge's Lua side switches the station if
+  // needed and starts the song.
+  private func PlayExt(id: Int32, reason: String) {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let song: ref<CBXExtSong> = catalog.ExtSong(id);
+    if !IsDefined(song) {
+      return;
+    }
+    let other: ref<CBXOtherStation> = catalog.others[song.station];
+    if !this.BridgeAlive() {
+      this.Toast("Choombox: RadioExt songs need Cyber Engine Tweaks and Control RadioExt stations");
+      return;
+    }
+    if NotEquals(reason, "auto") && !CBXRadioControl.CanSwitch(this.m_player) {
+      this.Toast("Choombox: the radio is blocked here");
+      return;
+    }
+    this.Bridge().Request(other.dialIndex, song.path);
+    this.m_extRequested = id;
+    this.m_extRequestTime = this.Now();
+    this.PushRecent(id);
+    CBXDebug(s, "RadioExt play (" + reason + "): " + other.displayName + " / " + song.title);
+    if s.skipToast && NotEquals(reason, "auto") {
+      this.Toast(other.displayName + "  -  " + song.title);
     }
   }
 
@@ -821,6 +1066,19 @@ public class CBXSystem extends ScriptableSystem {
       ArrayPush(usable, this.IsUsable(t, streamer));
       ArrayPush(stationOf, t.station);
     }
+    // 0.3.18 (issue #110): RadioExt songs with their station's weight (bridge only).
+    if ArraySize(catalog.extSongs) > 0 && this.BridgeAlive() {
+      let first: Int32 = ArraySize(stationWeights);
+      for o in catalog.others {
+        ArrayPush(stationWeights, o.Controlled() ? o.weight : 0);
+      }
+      for song in catalog.extSongs {
+        ArrayPush(ids, CBXExtLogic.Id(song.index));
+        ArrayPush(states, EnumInt(song.state));
+        ArrayPush(usable, true);
+        ArrayPush(stationOf, first + song.station);
+      }
+    }
     let weights: array<Int32> = CBXSelector.CrossWeights(states, usable, stationOf, stationWeights, s.vipMultiplier);
     return this.FinishDraw(ids, weights, exclude, "all stations");
   }
@@ -855,7 +1113,7 @@ public class CBXSystem extends ScriptableSystem {
   }
 
   private func PushRecent(idx: Int32) {
-    if idx < 0 || this.m_service.GetCatalog().tracks[idx].jingle {
+    if idx < 0 || (!CBXExtLogic.IsExt(idx) && this.m_service.GetCatalog().tracks[idx].jingle) {
       return;
     }
     ArrayRemove(this.m_recent, idx);
@@ -1070,6 +1328,10 @@ public class CBXSystem extends ScriptableSystem {
   public func Play(idx: Int32, reason: String) {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if CBXExtLogic.IsExt(idx) && IsDefined(this.m_player) {
+      this.PlayExt(idx, reason);
+      return;
+    }
     if idx < 0 || idx >= ArraySize(catalog.tracks) || !IsDefined(this.m_player) {
       return;
     }
@@ -1168,6 +1430,25 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     if st.other {
+      // 0.3.18 (issue #110): RadioExt stations through the CET bridge.
+      let other: ref<CBXOtherStation> = catalog.GetOther(st.stationEnum);
+      if IsDefined(other) && other.Controlled() && this.BridgeAlive() {
+        let currentExt: Int32 = this.m_extTrack;
+        let currentSong: ref<CBXExtSong> = catalog.ExtSong(currentExt);
+        if !IsDefined(currentSong) || currentSong.station != other.index {
+          currentExt = -1;
+        }
+        CBXDebug(s, "next (" + source + "): RadioExt " + (IsDefined(currentSong) ? currentSong.title : "(song not known)")
+          + " on " + other.displayName + ", mode " + ToString(s.mode));
+        let extPick: Int32 = Equals(s.mode, CBXMode.CrossStation) ? this.DrawCross(currentExt)
+          : this.DrawExt(other, currentExt, false);
+        if extPick < 0 || extPick == currentExt {
+          this.Toast("Choombox: nothing to skip to on this station");
+          return;
+        }
+        this.Play(extPick, "skip");
+        return;
+      }
       // 0.3.17 (issue #109): another mod picks that station's songs.
       CBXDebug(s, "next (" + source + "): " + st.Describe() + " belongs to another mod, not skipped");
       this.Toast("Choombox: " + catalog.OtherName(st) + " is another mod's station; NEXT works on the game's stations");
@@ -1251,6 +1532,15 @@ public class CBXSystem extends ScriptableSystem {
     }
     if !CBXRadioControl.CanSwitch(this.m_player) {
       this.Toast("Choombox: the radio is blocked here");
+      return false;
+    }
+    // 0.3.18 (issue #110): the CET bridge switches to RadioExt's stations
+    // itself, in a vehicle too (the way RadioExt's own station list does).
+    if other.bridged && this.BridgeAlive() {
+      CBXDebug(s, "menu: tune to the RadioExt station " + other.displayName + " (dial " + IntToString(other.dialIndex)
+        + ", CET bridge)");
+      this.Bridge().Request(other.dialIndex, "");
+      this.RequestMenuRefresh();
       return false;
     }
     if Equals(CBXRadioControl.RadioSlot(this.m_player), EDPadSlot.VehicleInsideWheel) {

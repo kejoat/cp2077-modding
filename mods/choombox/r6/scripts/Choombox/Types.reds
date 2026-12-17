@@ -87,4 +87,34 @@ public class CBXOtherStation {
   // RadioExt) the vehicle report while it plays.
   public let dialIndex: Int32;
   public let displayName: String;
+  // 0.3.18 (issue #110): filled from the optional CET bridge (Bridge.reds)
+  // while it runs with RadioExt. `bridged` = the bridge reported this station;
+  // `songs` = indices in CBXCatalog.extSongs (empty for a web stream);
+  // `key` = playlist key of its weight (CBXExtLogic.StationKey of its folder).
+  public let bridged: Bool;
+  public let folder: String;
+  public let stream: Bool;
+  public let key: String;
+  public let weight: Int32 = 5;
+  public let songs: array<Int32>;
+
+  // Choombox can pick its songs (bridge on, not a stream, has songs).
+  public func Controlled() -> Bool {
+    return this.bridged && !this.stream && ArraySize(this.songs) > 0;
+  }
+}
+
+// 0.3.18 (issue #110): a song of a RadioExt station, reported by the CET
+// bridge. Its id in draws and the no-repeat list is CBXExtLogic.Id(index).
+public class CBXExtSong {
+  // Index in CBXCatalog.extSongs.
+  public let index: Int32;
+  // Index of the owning station in CBXCatalog.others.
+  public let station: Int32;
+  // RadioExt's song path ("<station folder>\<file>"), what the bridge passes.
+  public let path: String;
+  // Playlist key (decimal hash of the path, CBXExtLogic.SongKey).
+  public let key: String;
+  public let title: String;
+  public let state: CBXTrackState;
 }

@@ -602,7 +602,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.17", service)
+        self.assertIn("loaded v0.3.18", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -683,7 +683,27 @@ class RepoRuleTests(unittest.TestCase):
             self.assertNotIn("@replaceMethod", text, name)
             self.assertNotIn("ImGui", text, name)
             self.assertRegex(text, r"(?m)^module Choombox$", name)
-        self.assertFalse(os.path.exists(os.path.join(MOD, "bin")), "no CET part")
+        # 0.3.18 (issue #110): the only CET part is the optional RadioExt bridge.
+        cet = []
+        for root, _, names in os.walk(os.path.join(MOD, "bin")):
+            cet += [os.path.relpath(os.path.join(root, n), MOD).replace(os.sep, "/") for n in names]
+        self.assertEqual(cet, [BRIDGE_REL])
+
+    def test_cet_bridge_is_optional_and_has_no_overlay(self):
+        lua = read_bridge()
+        head = lua[:400]
+        self.assertIn("-- SPDX-License-Identifier: AGPL-3.0-or-later", head)
+        self.assertIn("-- Copyright (C) 2026 Johannes Skalla", head)
+        # No overlay window, hotkeys, inputs or files (CLAUDE.md: no CET overlay UI).
+        for needle in ("ImGui", "onDraw", "onOverlayOpen", "onOverlayClose", "registerHotkey", "registerInput",
+                       "io.open", "os.remove", "Override(", "Observe(", "ObserveAfter(", "ObserveBefore("):
+            self.assertNotIn(needle, lua)
+        self.assertEqual(lua.count("registerForEvent("), 1)
+        self.assertIn('registerForEvent("onUpdate"', lua)
+        # Every poll runs under pcall; RadioExt and Choombox are looked up, never assumed.
+        self.assertIn("pcall(poll)", lua)
+        self.assertIn('pcall(GetMod, "radioExt")', lua)
+        self.assertIn('container:Get("Choombox.CBXBridge")', lua)
 
     def test_no_machine_paths(self):
         # Built from parts so this file does not match itself.
@@ -693,10 +713,106 @@ class RepoRuleTests(unittest.TestCase):
             if "__pycache__" in root:
                 continue
             for n in names:
-                if n.endswith((".reds", ".xml", ".md", ".py")):
+                if n.endswith((".reds", ".xml", ".md", ".py", ".lua")):
                     with open(os.path.join(root, n), encoding="utf-8") as f:
                         text = f.read()
                     self.assertIsNone(pattern.search(text), os.path.join(root, n))
+
+BRIDGE_REL = "bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge/init.lua"
+
+
+def read_bridge() -> str:
+    with open(os.path.join(MOD, *BRIDGE_REL.split("/")), encoding="utf-8") as f:
+        return f.read()
+
+
+class ExtBridgeTests(unittest.TestCase):
+    """0.3.18 (issue #110): the optional CET bridge to RadioExt."""
+
+    def test_alive(self):
+        self.assertFalse(R.ext_alive(0.0, 10.0, True, R.EXT_API))  # never pinged: no CET
+        self.assertTrue(R.ext_alive(9.0, 10.0, True, R.EXT_API))
+        self.assertFalse(R.ext_alive(6.0, 10.0, True, R.EXT_API))  # silent for 4 s
+        self.assertFalse(R.ext_alive(9.0, 10.0, False, R.EXT_API))  # setting off
+        self.assertFalse(R.ext_alive(9.0, 10.0, True, R.EXT_API + 1))  # other protocol
+        self.assertFalse(R.ext_alive(11.0, 10.0, True, R.EXT_API))  # engine time went back (new run)
+
+    def test_ids_never_collide_with_tracks(self):
+        self.assertTrue(R.is_ext(R.ext_id(0)))
+        self.assertFalse(R.is_ext(250))
+        self.assertFalse(R.is_ext(-1))
+        self.assertEqual(R.ext_index(R.ext_id(37)), 37)
+
+    def test_plan_action(self):
+        self.assertEqual(R.plan_action(R.MODE_STATION, 1), R.PLAN_DRAW)
+        self.assertEqual(R.plan_action(R.MODE_CROSS, 0), R.PLAN_CROSS)
+        self.assertEqual(R.plan_action(R.MODE_VANILLA, 2), R.PLAN_DRAW)  # OFF song queued: replace it
+        self.assertEqual(R.plan_action(R.MODE_VANILLA, -1), R.PLAN_DRAW)  # empty queue
+        self.assertEqual(R.plan_action(R.MODE_VANILLA, 0), R.PLAN_VIP)
+        self.assertEqual(R.plan_action(R.MODE_VANILLA, 1), R.PLAN_KEEP)
+
+    def test_request_and_title(self):
+        self.assertEqual(R.encode_request(16, "my station\\song.mp3"), "16|my station\\song.mp3")
+        self.assertEqual(R.encode_request(15, ""), "15|")
+        self.assertEqual(R.ext_title("my station\\01 - Song.name.flac"), "01 - Song.name")
+        self.assertEqual(R.ext_title("noext"), "noext")
+        # The Lua side splits the request the same way.
+        self.assertIn('req:match("^(%-?%d+)|(.' + '*)$")', read_bridge())
+
+    def test_codec_ext_weights(self):
+        p = R.Playlist()
+        p.set_track_state("52818", 1)
+        p.set_station_weight(3, 8)
+        p.set_ext_weight("1234567890123456789", 9)
+        p.set_ext_weight("42", R.DEFAULT_STATION_WEIGHT)
+        self.assertEqual(R.entries(p), ["52818v", "s3=8", "r1234567890123456789=9"])
+        q = R.decode(R.encode(p, 1000, 3)[0])
+        self.assertEqual(q.get_ext_weight("1234567890123456789"), 9)
+        self.assertEqual(q.get_ext_weight("7"), R.DEFAULT_STATION_WEIGHT)
+        self.assertEqual(R.entries(q), R.entries(p))
+        # Malformed ones are kept as unknown; a 20-digit song key is a track state.
+        q = R.decode(["rx=3,r12=,r5=100,18446744073709551615o"])
+        self.assertEqual(q.unknown, ["rx=3", "r12=", "r5=100"])
+        self.assertEqual(q.get_track_state("18446744073709551615"), 2)
+
+    def test_reference_matches_redscript(self):
+        b = read_script("Bridge.reds")
+        self.assertRegex(b, r"Api\(\) -> Int32 \{\s*return 1;")
+        self.assertRegex(b, r"AliveSeconds\(\) -> Float \{\s*return 3\.0;")
+        self.assertRegex(b, r"Base\(\) -> Int32 \{\s*return 1000000;")
+        self.assertIn("return enabled && api == CBXExtLogic.Api() && lastPing > 0.0 && now >= lastPing", b)
+        self.assertIn('return IntToString(dial) + "|" + path;', b)
+        self.assertIn("if mode == 1 {\n      return 1;", b)
+        self.assertIn("if mode == 2 {\n      return 3;", b)
+        lua = read_bridge()
+        self.assertIn("local API = 1", lua)
+        codec = read_script("Codec.reds")
+        self.assertIn("StrLen(extRight) <= 2 && StrLen(extLeft) <= 20", codec)
+        self.assertIn('ArrayPush(out, "r" + p.extKeys[i] + "=" + IntToString(p.extWeights[i]));', codec)
+
+    def test_lua_calls_exist_in_redscript(self):
+        b = read_script("Bridge.reds")
+        lua = read_bridge()
+        calls = set(re.findall(r"b:(Lua\w+)\(", lua))
+        self.assertGreaterEqual(len(calls), 9)
+        for name in calls:
+            self.assertRegex(b, r"public func " + name + r"\(", name)
+
+    def test_without_bridge_nothing_changes(self):
+        # The bridge counts only after a ping with the right protocol and a complete station report.
+        b = read_script("Bridge.reds")
+        self.assertIn("return this.m_stationsDone && CBXExtLogic.Alive(", b)
+        director = read_script("Director.reds")
+        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = skip[: skip.index("\n  }\n")]
+        self.assertIn("other.Controlled() && this.BridgeAlive()", skip)
+        self.assertIn("is another mod's station; NEXT works on the game's stations", skip)
+        cross = director[director.index("public func DrawCross(exclude: Int32) -> Int32 {"):]
+        cross = cross[: cross.index("\n  }\n")]
+        self.assertIn("ArraySize(catalog.extSongs) > 0 && this.BridgeAlive()", cross)
+        settings = read_script("Settings.reds")
+        self.assertIn("public let radioExtBridge: Bool = true;", settings)
+
 
 class StandStillSaveTests(unittest.TestCase):
     """0.3.15 (issue #102): the save after the menu closed waits until V stands still."""
@@ -1408,7 +1524,11 @@ class OtherModStationTests(unittest.TestCase):
 
     def test_menu_rows(self):
         menu = read_script("Menu.reds")
-        self.assertIn("for o in catalog.others {\n      ArrayPush(this.m_kind, 2);", menu)
-        self.assertIn('this.m_skip.SetBaseState(this.m_playOn && !this.m_playOther ? n"Default" : n"Disabled");', menu)
+        # 0.3.18 (issue #110): without the CET bridge every RadioExt station is a kind 2 row.
+        rebuild = menu[menu.index("private func RebuildEntries() {"):]
+        rebuild = rebuild[:rebuild.index("\n  }\n")]
+        self.assertIn("if o.Controlled() {\n        ArrayPush(this.m_kind, 4);", rebuild)
+        self.assertIn("} else {\n        ArrayPush(this.m_kind, 2);", rebuild)
+        self.assertIn('this.m_skip.SetBaseState(this.m_playOn && (!this.m_playOther || this.m_playCtl) ? n"Default" : n"Disabled");', menu)
         self.assertIn("if this.m_system.TuneOther(catalog.others[this.m_ref[entry]]) {", menu)
         self.assertIn("if kind == 2 && (action == 1 || action == 4) {", menu)

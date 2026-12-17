@@ -188,6 +188,14 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hideOffTracks: Bool = false;
 
+  // 0.3.18 (issue #110): the optional CET bridge to RadioExt (Bridge.reds).
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Advanced")
+  @runtimeProperty("ModSettings.displayName", "Control RadioExt stations")
+  @runtimeProperty("ModSettings.description", "Only with Cyber Engine Tweaks and RadioExt installed: Choombox's NEXT, ON / VIP / OFF, the modes and station weights also work on RadioExt's stations, and the menu lists their songs. Off: RadioExt picks its songs itself and Choombox only lists and tunes its stations. Without CET or RadioExt this does nothing.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let radioExtBridge: Bool = true;
+
   public static func Create() -> ref<CBXSettings> {
     let s: ref<CBXSettings> = new CBXSettings();
     CBXRegisterSettings(s);

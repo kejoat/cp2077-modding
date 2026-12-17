@@ -6,6 +6,10 @@
 //   <primaryLocKey>v   VIP track       e.g. 52818v
 //   <primaryLocKey>o   OFF track       e.g. 52817o
 //   s<enum>=<weight>   station weight  e.g. s3=8 (ERadioStationList value, 0..10)
+//   r<key>=<weight>    weight of a RadioExt station (0.3.18, issue #110; key =
+//                      decimal hash of its folder, CBXExtLogic.StationKey)
+// RadioExt songs (0.3.18) use the track form with the decimal hash of their
+// path as the key (CBXExtLogic.SongKey).
 // Unknown entries (a track a patch removed, a future format) are kept as they
 // are, so a later patch that brings a track back finds its state again.
 // Pure logic, mirrored by tests/choombox_ref.py.
@@ -17,6 +21,9 @@ public class CBXPlaylist {
   public let trackStates: array<Int32>;
   public let stationKeys: array<Int32>;
   public let stationWeights: array<Int32>;
+  // 0.3.18 (issue #110): RadioExt station weights by key.
+  public let extKeys: array<String>;
+  public let extWeights: array<Int32>;
   public let unknown: array<String>;
 
   public func GetTrackState(key: String) -> Int32 {
@@ -81,6 +88,39 @@ public class CBXPlaylist {
     if w != CBXCodec.DefaultStationWeight() {
       ArrayPush(this.stationKeys, enumIndex);
       ArrayPush(this.stationWeights, w);
+    }
+  }
+
+  public func GetExtWeight(key: String) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.extKeys) {
+      if Equals(this.extKeys[i], key) {
+        return this.extWeights[i];
+      }
+      i += 1;
+    }
+    return CBXCodec.DefaultStationWeight();
+  }
+
+  // The default weight removes the entry.
+  public func SetExtWeight(key: String, weight: Int32) {
+    let w: Int32 = CBXCodec.ClampWeight(weight);
+    let i: Int32 = 0;
+    while i < ArraySize(this.extKeys) {
+      if Equals(this.extKeys[i], key) {
+        if w == CBXCodec.DefaultStationWeight() {
+          ArrayErase(this.extKeys, i);
+          ArrayErase(this.extWeights, i);
+        } else {
+          this.extWeights[i] = w;
+        }
+        return;
+      }
+      i += 1;
+    }
+    if w != CBXCodec.DefaultStationWeight() {
+      ArrayPush(this.extKeys, key);
+      ArrayPush(this.extWeights, w);
     }
   }
 }
@@ -158,6 +198,17 @@ public abstract class CBXCodec {
         return;
       }
     }
+    // 0.3.18: RadioExt station weight: r<digits>=<digits>
+    if StrBeginsWith(e, "r") && StrContains(e, "=") {
+      let extLeft: String = StrMid(StrBeforeFirst(e, "="), 1);
+      let extRight: String = StrAfterFirst(e, "=");
+      if CBXCodec.IsDigits(extLeft) && CBXCodec.IsDigits(extRight) && StrLen(extRight) <= 2 && StrLen(extLeft) <= 20 {
+        if p.GetExtWeight(extLeft) == CBXCodec.DefaultStationWeight() {
+          p.SetExtWeight(extLeft, StringToInt(extRight));
+        }
+        return;
+      }
+    }
     // Track: <digits><v|o>
     if n >= 2 {
       let flag: String = StrRight(e, 1);
@@ -174,7 +225,7 @@ public abstract class CBXCodec {
     }
   }
 
-  // All entries in order: tracks, stations, unknown.
+  // All entries in order: tracks, stations, RadioExt stations (0.3.18), unknown.
   public static func Entries(p: ref<CBXPlaylist>) -> array<String> {
     let out: array<String>;
     let i: Int32 = 0;
@@ -185,6 +236,11 @@ public abstract class CBXCodec {
     i = 0;
     while i < ArraySize(p.stationKeys) {
       ArrayPush(out, "s" + IntToString(p.stationKeys[i]) + "=" + IntToString(p.stationWeights[i]));
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(p.extKeys) {
+      ArrayPush(out, "r" + p.extKeys[i] + "=" + IntToString(p.extWeights[i]));
       i += 1;
     }
     for u in p.unknown {

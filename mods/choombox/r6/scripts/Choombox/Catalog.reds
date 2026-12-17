@@ -19,6 +19,9 @@
 //     0.3.16 they were mapped to the first game station (the game's UI index
 //     lookup falls back to Downtempo) and listed it twice. Now they go to
 //     `others`: no tracks, states or weight.
+//   - RadioExt songs (0.3.18, issue #110): only while the optional CET bridge
+//     runs (Bridge.reds). SyncExt fills `extSongs` and the RadioExt stations'
+//     songs, weight and key from what the bridge reported.
 // The receivers report the playing track as a CName. It is matched against
 // several forms (primaryLocKey as hash, "LocKey#<key>", localizationKey, event
 // name); the debug log names the form that matched [unverified which one].
@@ -30,6 +33,11 @@ public class CBXCatalog {
   public let tracks: array<ref<CBXTrack>>;
   // 0.3.17: stations of other mods on the dial (menu rows, TUNE only).
   public let others: array<ref<CBXOtherStation>>;
+  // 0.3.18 (issue #110): songs of RadioExt stations (bridge only).
+  public let extSongs: array<ref<CBXExtSong>>;
+  // Bridge generation and alive state the RadioExt part was built from.
+  private let m_extGeneration: Int32;
+  private let m_extAlive: Bool;
   private let m_byHash: ref<inkHashMap>;
   private let m_formLogged: Bool;
   public let ready: Bool;
@@ -43,6 +51,9 @@ public class CBXCatalog {
     ArrayClear(this.stations);
     ArrayClear(this.tracks);
     ArrayClear(this.others);
+    ArrayClear(this.extSongs);
+    this.m_extGeneration = -1;
+    this.m_extAlive = false;
     this.m_byHash = new inkHashMap();
     this.ready = false;
     if !IsDefined(meta) {
@@ -161,6 +172,112 @@ public class CBXCatalog {
       names = names + (StrLen(names) > 0 ? ", " : "") + "\"" + o.displayName + "\" (" + IntToString(o.dialIndex) + ")";
     }
     return IntToString(n) + " stations of other mods on the dial, left to them: " + names;
+  }
+
+  // 0.3.18 (issue #110): takes over the RadioExt stations and songs the CET
+  // bridge reported (or drops them when the bridge is gone). True when
+  // something changed. Stations the dial did not list are added.
+  public func SyncExt(bridge: ref<CBXBridge>, alive: Bool, playlist: ref<CBXPlaylist>) -> Bool {
+    let generation: Int32 = alive && IsDefined(bridge) ? bridge.generation : -1;
+    if NotEquals(alive, this.m_extAlive) || generation != this.m_extGeneration {
+      this.m_extAlive = alive;
+      this.m_extGeneration = generation;
+    } else {
+      return false;
+    }
+    ArrayClear(this.extSongs);
+    for o in this.others {
+      o.bridged = false;
+      o.stream = false;
+      ArrayClear(o.songs);
+    }
+    if !alive {
+      return true;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(bridge.dials) {
+      let dial: Int32 = bridge.dials[i];
+      let o: ref<CBXOtherStation> = this.GetOther(dial);
+      if !IsDefined(o) {
+        this.AddOther(dial, bridge.names[i]);
+        o = this.GetOther(dial);
+      }
+      o.bridged = true;
+      o.folder = bridge.folders[i];
+      o.stream = bridge.streams[i];
+      o.key = CBXExtLogic.StationKey(o.folder);
+      o.weight = IsDefined(playlist) ? playlist.GetExtWeight(o.key) : CBXCodec.DefaultStationWeight();
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(bridge.songPaths) {
+      let station: ref<CBXOtherStation> = this.GetOther(bridge.songDials[i]);
+      if IsDefined(station) && station.bridged && !station.stream {
+        let song: ref<CBXExtSong> = new CBXExtSong();
+        song.index = ArraySize(this.extSongs);
+        song.station = station.index;
+        song.path = bridge.songPaths[i];
+        song.key = CBXExtLogic.SongKey(song.path);
+        song.title = bridge.songTitles[i];
+        if IsDefined(playlist) {
+          song.state = IntEnum<CBXTrackState>(playlist.GetTrackState(song.key));
+        }
+        ArrayPush(this.extSongs, song);
+        ArrayPush(station.songs, song.index);
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  // Playlist states and weights onto the RadioExt part (after a playlist read).
+  public func ApplyExtPlaylist(playlist: ref<CBXPlaylist>) {
+    for o in this.others {
+      if o.bridged {
+        o.weight = playlist.GetExtWeight(o.key);
+      }
+    }
+    for song in this.extSongs {
+      song.state = IntEnum<CBXTrackState>(playlist.GetTrackState(song.key));
+    }
+  }
+
+  // A RadioExt song by its id (CBXExtLogic.Id), or null.
+  public func ExtSong(id: Int32) -> ref<CBXExtSong> {
+    let i: Int32 = CBXExtLogic.Index(id);
+    if !CBXExtLogic.IsExt(id) || i < 0 || i >= ArraySize(this.extSongs) {
+      return null;
+    }
+    return this.extSongs[i];
+  }
+
+  // A song of that RadioExt station by its path, or null.
+  public func FindExtSong(o: ref<CBXOtherStation>, path: String) -> ref<CBXExtSong> {
+    if !IsDefined(o) || StrLen(path) == 0 {
+      return null;
+    }
+    for idx in o.songs {
+      if Equals(this.extSongs[idx].path, path) {
+        return this.extSongs[idx];
+      }
+    }
+    return null;
+  }
+
+  public func CountExtStates(o: ref<CBXOtherStation>, out on: Int32, out vip: Int32, out off: Int32) {
+    on = 0;
+    vip = 0;
+    off = 0;
+    for idx in o.songs {
+      let state: CBXTrackState = this.extSongs[idx].state;
+      if Equals(state, CBXTrackState.Vip) {
+        vip += 1;
+      } else if Equals(state, CBXTrackState.Off) {
+        off += 1;
+      } else {
+        on += 1;
+      }
+    }
   }
 
   public func GetOther(dialIndex: Int32) -> ref<CBXOtherStation> {

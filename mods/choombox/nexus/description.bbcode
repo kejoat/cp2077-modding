@@ -5,7 +5,7 @@
 [i]Your radio, your rules. Choombox lets you switch songs on, off or to VIP, shuffle across every station, skip tracks with the game's own radio key and mute the talk between songs, all from a menu that looks like part of the game.[/i]
 [size=4][color=#ff4444][b]Conflicts: Not compatible with other radio-song mods (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)). Use only one. RadioExt and its custom stations work alongside.[/b][/color][/size]
 [size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.[/color][/size]
-[size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar, news and DJ talk on NEXT).[/size]
+[size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar, news and DJ talk on NEXT), Cyber Engine Tweaks 1.39.0+ with RadioExt 2.93+ (Choombox controls RadioExt's custom stations too).[/size]
 
 [size=4][b]Features[/b][/size]
 [list]
@@ -32,22 +32,23 @@ Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated). Te
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer (needs ArchiveXL 1.29.0+; without it the playlist is not saved)
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4198]ArchiveXL[/url] 1.29.0 or newer (only as a requirement of Mod Settings)
 [*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/41468]CPModCore[/url] 0.3.0 or newer (native plugin: seek bar, exact jingle detection, news/DJ talk on NEXT and the debug log file; game 2.51 only)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/107]Cyber Engine Tweaks[/url] 1.39.0 or newer together with [url=https://www.nexusmods.com/cyberpunk2077/mods/4591]RadioExt[/url] 2.93 or newer: only for players of RadioExt's custom stations. Choombox then controls their songs too (see Compatibility). Choombox itself does not need Cyber Engine Tweaks and shows no CET window.
 [/list]
 
 [size=4][b]Installation[/b][/size]
 [list=1]
 [*]Install the requirements above (RED4ext, redscript and the other frameworks) from their Nexus pages.
-[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the folders (r6, and where present archive, red4ext) merge with the game's.
-[*]Copy the mod's `r6` folder into the game folder. Remove other radio-song mods (Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued), RadioXL). Hold the radio key (Z on foot, R in vehicles) to open the menu. If upgrading by hand from 0.3.5 or older, delete r6/input/choombox.xml.
+[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the folders (r6 and bin) merge with the game's.
+[*]Copy the mod's `r6` and `bin` folders into the game folder (`bin` holds only the optional RadioExt bridge for Cyber Engine Tweaks; it does nothing without CET and RadioExt). Remove other radio-song mods (Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued), RadioXL). Hold the radio key (Z on foot, R in vehicles) to open the menu. If upgrading by hand from 0.3.5 or older, delete r6/input/choombox.xml.
 [*]Start the game; the settings are in the main or pause menu under Mods > Choombox (Mod Settings).
 [/list]
 
 [size=4][b]Uninstallation[/b][/size]
-Disable the mod in Vortex, or delete: r6/scripts/Choombox. Settings live in Mod Settings' own file. See the README on GitHub for what remains in a save.
+Disable the mod in Vortex, or delete: r6/scripts/Choombox and bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge. Settings live in Mod Settings' own file. See the README on GitHub for what remains in a save.
 
 [size=4][b]Compatibility[/b][/size]
 Do not combine with other mods that change radio songs: Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued), RadioXL. Archive mods that replace radio news still work, but the news switches then act on their version.
-[b]RadioExt[/b] (custom stations) works alongside: its stations are listed at the end of the menu's station list and can be tuned from there (in a vehicle the game's station list opens to pick them). While one plays, Choombox leaves its songs to RadioExt (no skip, no song states); tap and PLAY / STOP turn it off and on.
+[b]RadioExt[/b] (custom stations) works alongside: its stations are listed at the end of the menu's station list and can be tuned from there. With Cyber Engine Tweaks installed (RadioExt needs it anyway), Choombox's small bridge script also controls their songs: NEXT, ON / VIP / OFF per song, the three modes, station weights in cross-station shuffle and the song title in the menu (setting "Control RadioExt stations", Advanced, on by default). Web-stream stations are only tuned. Without the bridge Choombox leaves their songs to RadioExt (in a vehicle the game's station list opens to pick them); tap and PLAY / STOP turn them off and on. The bridge relies on RadioExt's internals (2.93): a later RadioExt version may turn it off; RadioExt then works as without Choombox.
 
 [size=4][b]Credits[/b][/size]
 [list]

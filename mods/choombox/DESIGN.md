@@ -163,7 +163,8 @@ for mechanics only. Nexus permission texts were not readable via the API. RadioX
 
 ## 4. Architecture (redscript + Codeware, no CET, no own RED4ext plugin)
 
-Module `Choombox`. Components:
+Module `Choombox`. CET is not used and never required; since 0.3.18 an optional CET Lua bridge drives RadioExt's
+stations when CET and RadioExt are installed (see "Implementation notes (v0.3.18, issue #110)"). Components:
 
 - **`Catalog`** (ScriptableService): builds stations/tracks as in §2 at `Session/Ready` and refreshes on
   `Resource/Load` of the cooked metadata. Track id = `primaryLocKey` (stable across patches; the event name is the
@@ -338,6 +339,83 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.18, issue #110): RadioExt bridge (CET, optional)
+
+Goal (follow-up to #109): players with CET and RadioExt get Choombox's features on RadioExt stations as far as
+feasible; without CET nothing changes and CET never becomes a requirement. Owner rule (CLAUDE.md, 2026-12-17): CET
+may be used as an optional bridge to CET-based mods, never as a requirement and never with an overlay window.
+RadioExt 2.93 was read again (its Lua) for its mechanics only; nothing copied. Offline only; not seen in the game.
+
+**What RadioExt offers (2.93).** No interface for other mods. `GetMod("radioExt")` returns its mod table (what its
+`init.lua` returns); after its `onInit` it holds `radioManager`, whose `radios` list has one object per station:
+`index` (dial index), `path` (folder), `name`, `songs` (`{path, length}`, path = `<folder>\<file>`, unordered),
+`metadata.streamInfo.isStream`, `channels[-1]` (true while the car radio or Radioport plays it), and its station
+simulation: `currentSong`, `tick` (seconds into it), `shuffelBag` (the queue; refilled when empty; a 1 s timer moves on
+to `shuffelBag[1]` when `tick` reaches the length). Methods used: `currentSongDone()` (stops its channels),
+`startNewSong()` (starts `currentSong` at `tick` on every active channel 0.05 s later), `radioManager.managerV:
+switchToRadio(radio)` (what its station list calls in a vehicle). Its audio wrapper drops a second start on a channel
+within 1 s (`audio.playFile` returns false), so a switch right after a song change would leave silence.
+
+**Design**
+
+- **redscript** `CBXBridge` (ScriptableSystem `Choombox.CBXBridge`, `Bridge.reds`): plain data plus one request
+  string; Lua calls `LuaPing(api, version)` (returns the protocol version 1 while Choombox and the setting are on, else
+  0), `LuaNeedsStations` / `LuaBeginStations` / `LuaAddStation` / `LuaAddSong` / `LuaEndStations`, `LuaNowPlaying(dial,
+  path, natural)`, `LuaPlanStamp()` (the service's plan generation: bumped by every state, weight, mode, settings or
+  station-list change), `LuaPlanNext(dial, current, candidate)` and `LuaTakeRequest()` ("<dial>|<path>", path empty =
+  switch station only). `Alive()` = complete station report and a ping with protocol 1 within 3 s while Choombox and
+  "Control RadioExt stations" are on. Nothing calls into Lua; without CET nothing calls these methods and every code
+  path is 0.3.17's (tests check the guards).
+- **Catalog** `SyncExt` (on the director tick, cheap when the generation and the alive state are unchanged): bridged
+  stations get folder, stream flag, key and weight; songs become `CBXExtSong`s. Ids from `CBXExtLogic.Base()` (1000000)
+  up share `FinishDraw`, `ExcludeRecent` and the no-repeat list with the game's tracks. Keys: name hash
+  (`NameToHash(StringToName(...))`, FNV-1a 64) of `radioext:<path lower case>` (track entry `<digits>v|o`) and of
+  `radioext-station:<folder lower case>` (new entry `r<digits>=<weight>`; older versions keep it as unknown).
+- **Plan instead of replace.** RadioExt's next song is decided before it starts: on every song change, queue-front
+  change or plan-stamp change Lua asks `PlanExtNext` and puts the answer first in `shuffelBag`, so the natural move-on
+  plays Choombox's pick with no audible replacement (the game's stations replace after the start, up to 0.25 s
+  audible). `CBXExtLogic.PlanAction`: Vanilla keeps RadioExt's pick unless it is OFF or the queue is empty (draw) and
+  rolls the VIP share (`CBXSelector.VipReplaceChance`) for an ON pick; station shuffle draws; cross-station shuffle
+  draws over everything and, for a pick on another station, queues a song of this station and remembers the pick
+  (`m_extHop`), switched to when the bridge reports the natural move-on.
+- **Reactive part** (`ObserveExt`, on the director tick, 0.25 s while a bridged station plays): song of a station just
+  tuned in is OFF: replaced; the planned cross-station switch; no-repeat list; "ours" for songs Choombox asked for.
+  Respect scenes applies to plan and reaction.
+- **Requests** (`PlayExt`, TUNE): Lua waits until 1.15 s after the last song change (RadioExt's 1 s limit), then sets
+  the station's `currentSong` (taken out of the queue) and `tick = 0`, calls `currentSongDone` + `startNewSong`, and,
+  when the station is not playing, switches to it: in a vehicle `managerV:switchToRadio` then
+  `QuickSlotsManager.SendRadioEvent(true, true, index)` (RadioExt's own list path), on foot only the latter (RadioExt's
+  override hands it to the Radioport, its `TurnOn` observer starts playback). Requests older than 5 s are dropped.
+- **Errors:** every poll runs in `pcall`; after an error the bridge pauses 10 s, after three in a row it stops for the game
+  run with one console line (a successful poll resets the count). All RadioExt fields are type-checked before use; the
+  mounted vehicle is read through `Game.GetMountedVehicle` or the bare global, whichever exists. A RadioExt version that renames these
+  internals switches the bridge off; RadioExt then runs as without Choombox and Choombox falls back to 0.3.17
+  behaviour 3 s later.
+- **Not covered:** the track bar (RadioExt's position is its 1 s `tick`; seeking would restart the file through
+  `startNewSong` with `tick` set, possible later), jingles and the news / DJ talk switches (RadioExt stations have
+  none), RadioExt's world radios (channels 1 and up follow the station's song changes, untouched otherwise), web
+  streams (tuned only).
+- **Packaging:** `deploy-mod.ps1` and `package-mod.ps1` already deploy / pack a mod's `bin` folder; the release
+  workflow uses `package-mod.ps1`. No build output.
+
+**Owner test** (needs CET + RadioExt 2.93 + one station pack with songs and, ideally, one web stream):
+
+1. Debug log on. Load a save. The log should show `RadioExt bridge: CET part 0.3.18 connected`, `RadioExt bridge: N
+   RadioExt stations, M songs reported` and `RadioExt bridge: M RadioExt songs under Choombox's control`.
+2. On foot, open the menu: RadioExt stations show "RADIOEXT" with song counts; expand one; TUNE it; the now-playing
+   line shows the RadioExt song. Click another song: it plays within about a second (log `RadioExt play (menu)` and
+   `RadioExt ours`).
+3. NEXT (double tap and NEXT TRACK) on the RadioExt station: a new song, no silence.
+4. Set two songs OFF and one VIP, mode Vanilla, let songs end on their own: OFF songs never start (`RadioExt plan`).
+   Station shuffle: every song picked by weight.
+5. In a vehicle: TUNE a RadioExt station from the menu (no detour through the game's list), NEXT, then TUNE a game
+   station and back.
+6. Cross-station shuffle with a RadioExt station weight above 0: at a song end it switches between game and RadioExt
+   stations both ways; weight 0 keeps it out.
+7. "Control RadioExt stations" off: rows go back to "OTHER MOD", NEXT shows the 0.3.17 message, RadioExt plays on.
+8. Without CET (rename the `choombox_bridge` folder or start without CET): Choombox as in 0.3.17, no errors.
+9. A web-stream station: listed as "OTHER MOD", tunes, no song list.
 
 ## Implementation notes (v0.3.17, issue #109): RadioExt
 

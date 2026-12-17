@@ -2,6 +2,55 @@
 
 # Changelog
 
+## 0.3.18 (unreleased)
+
+### Summary
+
+- With Cyber Engine Tweaks and RadioExt installed, Choombox now controls RadioExt's custom stations too: NEXT, ON / VIP
+  / OFF per song, the three modes, and the station weight in cross-station shuffle.
+- The menu lists the songs of RadioExt stations under each station and shows the song that plays; TUNE switches to
+  them directly, also in a vehicle.
+- New setting "Control RadioExt stations" (Advanced, on by default). Choombox still does not need Cyber Engine Tweaks:
+  without it or without RadioExt nothing changes.
+
+### Details
+
+Issue #110 (follow-up to #109). Compile-checked (redscript 0.5.32: 0 errors; 1.0.5: 0 errors in Choombox, only the known
+Codeware and Mod Settings ones), unit-tested (154 tests), Lua syntax-checked; not seen in the game with RadioExt yet.
+RadioExt 2.93 was read again for its mechanics only (its source header asks for credit or permission before its code
+is used elsewhere); nothing of it is copied.
+
+- **Optional CET bridge.** New file `bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge/init.lua`, the only Lua of
+  the mod: no window, no hotkeys, no files, no hooks. Every 0.2 s it looks for Choombox's new scriptable system
+  `Choombox.CBXBridge` (`Bridge.reds`) and RadioExt's mod table (`GetMod("radioExt")`); with both it pings the system,
+  reports RadioExt's stations and songs once per instance, the station and song the car radio or Radioport plays
+  through RadioExt (on change, with "RadioExt moved on by itself" or not), asks which song RadioExt should play next
+  and puts it first in RadioExt's queue, and runs Choombox's requests (play a song now: set the station's current
+  song and restart it; switch station: RadioExt's own vehicle switch plus `QuickSlotsManager.SendRadioEvent`). A
+  song switch waits 1.15 s after the last song change because RadioExt's audio wrapper drops a second start on a
+  channel within 1 s. Everything runs under `pcall`; after three errors in a row (a successful poll resets the count) the bridge stops for the game run with one
+  console line. It reads and changes RadioExt's internal station state (2.93: `radioManager.radios`, `currentSong`,
+  `tick`, `shuffelBag`, `channels[-1]`, `currentSongDone`, `startNewSong`, `managerV:switchToRadio`), which RadioExt
+  does not offer as an interface; a RadioExt update that changes it turns the bridge off.
+- **redscript side.** `CBXBridge` holds the report and one request; it counts as alive for 3 s after a ping with
+  protocol 1 and a complete station report, while Choombox and the new setting are on. Without CET nothing calls it
+  and every path is the 0.3.17 one. `CBXCatalog.SyncExt` turns the report into `CBXExtSong`s and fills the RadioExt
+  stations (`CBXOtherStation.Controlled()`: bridged, not a web stream, has songs). Song states use the normal track
+  entries with the decimal name hash of `radioext:<path>` as key; station weights a new entry `r<hash of the
+  folder>=<weight>` (0.3.17 and older keep it as an unknown entry). RadioExt songs have ids from 1000000 up
+  (`CBXExtLogic.Id`) so they share the draw and no-repeat code with the game's tracks.
+- **Director.** `PlanExtNext` (asked by Lua): Vanilla keeps RadioExt's pick unless it is OFF and gives VIP songs their
+  share, station shuffle draws every song, cross-station shuffle draws over all stations and, when the pick is on
+  another station, switches there when the current song ends. `ObserveExt` replaces an OFF song found playing after
+  tuning in, runs that planned switch and feeds the no-repeat list. NEXT on a RadioExt station draws like on a game
+  station; cross-station shuffle and NEXT on game stations can now land on RadioExt songs (station weight x song
+  weight). Respect scenes applies. The tick runs every 0.25 s while a bridged station plays.
+- **Menu.** Bridged RadioExt stations are rows like the game's (expand, weight, TUNE, ON / VIP / OFF counts with
+  "RADIOEXT"); their songs are rows with the state button. The now-playing line shows the RadioExt song, NEXT TRACK
+  is active on them. TUNE with the bridge switches directly, in a vehicle too (no detour through the game's list).
+- **Setting** "Control RadioExt stations" (`radioExtBridge`, Advanced, behind "Show advanced settings", default on).
+- Session start line says `loaded v0.3.18`.
+
 ## 0.3.17 (unreleased)
 
 ### Summary

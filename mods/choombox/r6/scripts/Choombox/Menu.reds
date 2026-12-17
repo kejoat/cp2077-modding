@@ -440,7 +440,8 @@ public class CBXMenuRow extends IScriptable {
   // What is applied now (see CBXMenu.DrawRow).
   public let shown: Bool;
   public let cursorOn: Bool;
-  // -1 nothing yet, 0 station row, 1 track row, 2 other mod's station (0.3.17).
+  // -1 nothing yet, 0 station row, 1 track row, 2 other mod's station (0.3.17),
+  // 3 RadioExt song, 4 RadioExt station under Choombox's control (0.3.18).
   public let kind: Int32;
   public let expandedShown: Int32;
   public let summaryText: String;
@@ -514,6 +515,10 @@ public class CBXMenu extends InGamePopup {
   // 0.3.17 (issue #109): another mod's station plays (m_playEnum = its dial
   // index); Choombox shows it but has no tracks for it.
   private let m_playOther: Bool;
+  // 0.3.18 (issue #110): that station's songs are Choombox's (CET bridge), and
+  // the RadioExt song that plays (id, -1 = not known).
+  private let m_playCtl: Bool;
+  private let m_playExt: Int32;
   private let m_playEnum: Int32;
   private let m_playTrack: Int32;
   // 0.3.6 (issue #50): the title shown. During the short gap after a song
@@ -523,10 +528,14 @@ public class CBXMenu extends InGamePopup {
   private let m_gapStart: Float;
   private let m_rows: array<ref<CBXMenuRow>>;
   // Flat list: kind 0 = station (ref = station index), 1 = track (track index),
-  // 2 = another mod's station (0.3.17; ref = index in CBXCatalog.others).
+  // 2 = another mod's station (0.3.17; ref = index in CBXCatalog.others),
+  // 3 = RadioExt song (0.3.18; ref = index in CBXCatalog.extSongs), 4 = RadioExt
+  // station under Choombox's control (ref = index in CBXCatalog.others).
   private let m_kind: array<Int32>;
   private let m_ref: array<Int32>;
   private let m_expanded: array<Bool>;
+  // 0.3.18: per entry of CBXCatalog.others.
+  private let m_extExpanded: array<Bool>;
   private let m_offset: Int32;
   private let m_cursor: Int32;
   private let m_closedNotified: Bool;
@@ -642,6 +651,7 @@ public class CBXMenu extends InGamePopup {
     this.m_segStatus.SetOpacity(0.9);
     this.m_playEnum = -1;
     this.m_playTrack = -1;
+    this.m_playExt = -1;
     this.m_titleTrack = -1;
     this.m_gapStart = -1.0;
     this.m_trackShown = -1;
@@ -968,6 +978,13 @@ public class CBXMenu extends InGamePopup {
     if IsDefined(current) {
       this.m_expanded[current.index] = true;
     }
+    // 0.3.18: the RadioExt station that plays is opened too.
+    ArrayClear(this.m_extExpanded);
+    this.SizeExtExpanded();
+    let other: ref<CBXOtherStation> = state.IsOn() && state.other ? catalog.GetOther(state.stationEnum) : null;
+    if IsDefined(other) && other.Controlled() {
+      this.m_extExpanded[other.index] = true;
+    }
     this.RebuildEntries();
     if IsDefined(current) {
       let i: Int32 = 0;
@@ -980,11 +997,10 @@ public class CBXMenu extends InGamePopup {
       }
     }
     // 0.3.17: the cursor on another mod's station that plays.
-    let other: ref<CBXOtherStation> = state.IsOn() && state.other ? catalog.GetOther(state.stationEnum) : null;
     if IsDefined(other) {
       let j: Int32 = 0;
       while j < ArraySize(this.m_kind) {
-        if this.m_kind[j] == 2 && this.m_ref[j] == other.index {
+        if (this.m_kind[j] == 2 || this.m_kind[j] == 4) && this.m_ref[j] == other.index {
           this.m_cursor = j;
           this.m_offset = j;
         }
@@ -1008,12 +1024,43 @@ public class CBXMenu extends InGamePopup {
         }
       }
     }
-    // 0.3.17 (issue #109): other mods' stations after the game's.
+    // 0.3.17 (issue #109): other mods' stations after the game's. 0.3.18
+    // (issue #110): RadioExt stations under Choombox's control (CET bridge)
+    // open like the game's, with their songs.
+    this.SizeExtExpanded();
     for o in catalog.others {
-      ArrayPush(this.m_kind, 2);
-      ArrayPush(this.m_ref, o.index);
+      if o.Controlled() {
+        ArrayPush(this.m_kind, 4);
+        ArrayPush(this.m_ref, o.index);
+        if this.m_extExpanded[o.index] {
+          for idx in o.songs {
+            ArrayPush(this.m_kind, 3);
+            ArrayPush(this.m_ref, idx);
+          }
+        }
+      } else {
+        ArrayPush(this.m_kind, 2);
+        ArrayPush(this.m_ref, o.index);
+      }
     }
     this.m_cursor = Min(Max(this.m_cursor, 0), ArraySize(this.m_kind) - 1);
+  }
+
+  private func SizeExtExpanded() {
+    let n: Int32 = ArraySize(this.Catalog().others);
+    while ArraySize(this.m_extExpanded) < n {
+      ArrayPush(this.m_extExpanded, false);
+    }
+  }
+
+  // 0.3.18 (issue #110): the CET bridge came, went or reported new stations.
+  public func OnExtChanged() {
+    if !IsDefined(this.m_body) || !IsDefined(this.m_service) {
+      return;
+    }
+    this.RebuildEntries();
+    this.ClampOffset();
+    this.Refresh();
   }
 
   private func ClampOffset() {
@@ -1104,7 +1151,7 @@ public class CBXMenu extends InGamePopup {
       this.m_power.SetText("PLAY");
       this.m_power.SetAccent(CBXUI.Green(), 42);
     }
-    this.m_skip.SetBaseState(this.m_playOn && !this.m_playOther ? n"Default" : n"Disabled");
+    this.m_skip.SetBaseState(this.m_playOn && (!this.m_playOther || this.m_playCtl) ? n"Default" : n"Disabled");
   }
 
   // ON = green, OFF = grey (cached look and text).
@@ -1427,10 +1474,21 @@ public class CBXMenu extends InGamePopup {
       }
     }
     let titleTrack: Int32 = other ? -1 : this.TitleTrack(on, stationEnum, track);
+    // 0.3.18 (issue #110): a RadioExt station under Choombox's control.
+    let ctl: Bool = false;
+    let ext: Int32 = -1;
+    if other {
+      let o: ref<CBXOtherStation> = this.Catalog().GetOther(stationEnum);
+      ctl = IsDefined(o) && o.Controlled() && this.m_system.BridgeAlive();
+      ext = ctl ? this.m_system.ExtTrack() : -1;
+    }
     let changed: Bool = NotEquals(on, this.m_playOn) || NotEquals(other, this.m_playOther) || stationEnum != this.m_playEnum
-      || track != this.m_playTrack || titleTrack != this.m_titleTrack;
+      || track != this.m_playTrack || titleTrack != this.m_titleTrack || NotEquals(ctl, this.m_playCtl)
+      || ext != this.m_playExt;
     this.m_playOn = on;
     this.m_playOther = other;
+    this.m_playCtl = ctl;
+    this.m_playExt = ext;
     this.m_playEnum = stationEnum;
     this.m_playTrack = track;
     this.m_titleTrack = titleTrack;
@@ -1482,6 +1540,13 @@ public class CBXMenu extends InGamePopup {
         // 0.3.17 (issue #109): another mod (RadioExt) picks the songs.
         station = catalog.OtherName(state);
         title = "Station of another mod: its songs are not Choombox's";
+        // 0.3.18 (issue #110): with the CET bridge its song is known.
+        let song: ref<CBXExtSong> = catalog.ExtSong(this.m_playExt);
+        if IsDefined(song) {
+          title = song.title;
+        } else if this.m_playCtl {
+          title = "RadioExt station";
+        }
       } else {
         let st: ref<CBXStation> = catalog.GetStationByEnum(this.m_playEnum);
         station = IsDefined(st) ? st.displayName : NameToString(state.audioName);
@@ -1549,10 +1614,11 @@ public class CBXMenu extends InGamePopup {
     }
     let catalog: ref<CBXCatalog> = this.Catalog();
     // 0.3.17: kind 2 (another mod's station) looks like a station row without
-    // the expand arrow and the weight.
+    // the expand arrow and the weight. 0.3.18: kind 4 (RadioExt station under
+    // Choombox's control) like a game station, kind 3 (its songs) like tracks.
     let kind: Int32 = this.m_kind[entry];
-    let isStation: Bool = kind != 1;
-    let isGame: Bool = kind == 0;
+    let isStation: Bool = kind != 1 && kind != 3;
+    let isGame: Bool = kind == 0 || kind == 4;
     if kind != row.kind {
       row.kind = kind;
       row.band.SetVisible(isStation);
@@ -1584,6 +1650,44 @@ public class CBXMenu extends InGamePopup {
         row.summary.SetText(otherSummary);
       }
       row.tune.SetBaseState(playing ? n"Selected" : n"Default");
+    } else if kind == 4 {
+      let ox: ref<CBXOtherStation> = catalog.others[this.m_ref[entry]];
+      playing = this.m_playOn && this.m_playOther && this.m_playEnum == ox.dialIndex;
+      row.title.SetText(StrUpper(ox.displayName));
+      let extExpanded: Int32 = this.m_extExpanded[ox.index] ? 1 : 0;
+      if extExpanded != row.expandedShown {
+        row.expandedShown = extExpanded;
+        row.arrow.SetRotation(extExpanded == 1 ? 180.0 : 90.0);
+      }
+      let xOn: Int32;
+      let xVip: Int32;
+      let xOff: Int32;
+      catalog.CountExtStates(ox, xOn, xVip, xOff);
+      let extSummary: String = IntToString(xOn) + " ON  /  " + IntToString(xVip) + " VIP  /  " + IntToString(xOff)
+        + " OFF  /  RADIOEXT";
+      if NotEquals(extSummary, row.summaryText) {
+        row.summaryText = extSummary;
+        row.summary.SetText(extSummary);
+      }
+      let extWeight: String = IntToString(ox.weight);
+      if NotEquals(extWeight, row.weightText) {
+        row.weightText = extWeight;
+        row.weight.SetText(extWeight);
+      }
+      row.tune.SetBaseState(playing ? n"Selected" : n"Default");
+    } else if kind == 3 {
+      let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
+      playing = this.m_playOn && this.m_playExt == CBXExtLogic.Id(song.index);
+      row.title.SetText(song.title);
+      let songState: CBXTrackState = song.state;
+      row.cycle.SetText(CBXMenu.StateLabel(songState));
+      if Equals(songState, CBXTrackState.Vip) {
+        row.cycle.SetAccent(CBXUI.Yellow(), 12);
+      } else if Equals(songState, CBXTrackState.Off) {
+        row.cycle.SetAccent(CBXUI.Grey(), 13);
+      } else {
+        row.cycle.SetAccent(CBXUI.Green(), 11);
+      }
     } else if isStation {
       let st: ref<CBXStation> = catalog.stations[this.m_ref[entry]];
       playing = this.m_playOn && !this.m_playOther && this.m_playEnum == st.enumIndex;
@@ -1651,9 +1755,16 @@ public class CBXMenu extends InGamePopup {
     if kind == 2 && (action == 1 || action == 4) {
       return "A station of another mod (RadioExt): Choombox switches to it but leaves its songs alone. In a vehicle the game's station list opens: pick it there.";
     }
+    // 0.3.18 (issue #110): RadioExt stations through the CET bridge.
+    if kind == 4 && action == 4 {
+      return "Switch the radio to this RadioExt station.";
+    }
+    if kind == 3 && action == 1 {
+      return "Play this RadioExt song now.  Left / Right: ON / VIP / OFF.";
+    }
     switch action {
       case 1:
-        return kind == 0 ? "Open or close the station's track list.  Left / Right: station weight."
+        return kind == 0 || kind == 4 ? "Open or close the station's track list.  Left / Right: station weight."
           : "Play this track now.  Left / Right: ON / VIP / OFF.";
       case 2:
       case 3:
@@ -1817,6 +1928,37 @@ public class CBXMenu extends InGamePopup {
         default:
           break;
       }
+    } else if this.m_kind[entry] == 4 {
+      // 0.3.18 (issue #110): RadioExt station under Choombox's control.
+      let ox: ref<CBXOtherStation> = catalog.others[this.m_ref[entry]];
+      switch action {
+        case 1:
+          this.m_extExpanded[ox.index] = !this.m_extExpanded[ox.index];
+          this.RebuildEntries();
+          this.ClampOffset();
+          break;
+        case 2:
+          this.m_service.SetExtStationWeight(ox, ox.weight - 1);
+          break;
+        case 3:
+          this.m_service.SetExtStationWeight(ox, ox.weight + 1);
+          break;
+        case 4:
+          if this.m_system.TuneOther(ox) {
+            this.Close();
+            return;
+          }
+          break;
+        default:
+          break;
+      }
+    } else if this.m_kind[entry] == 3 {
+      let song: ref<CBXExtSong> = catalog.extSongs[this.m_ref[entry]];
+      if action == 1 {
+        this.m_system.Play(CBXExtLogic.Id(song.index), "menu");
+      } else if action == 10 || action == 13 {
+        this.m_service.SetExtSongState(song, IntEnum<CBXTrackState>(CBXCodec.CycleState(EnumInt(song.state), action == 13 ? -1 : 1)));
+      }
     } else if this.m_kind[entry] == 2 {
       // 0.3.17 (issue #109): tune; in a vehicle the game's station list opens.
       if action == 1 || action == 4 {
@@ -1873,8 +2015,11 @@ public class CBXMenu extends InGamePopup {
     if entry < 0 || entry >= ArraySize(this.m_kind) {
       return;
     }
-    if this.m_kind[entry] == 0 {
+    if this.m_kind[entry] == 0 || this.m_kind[entry] == 4 {
       this.Activate(entry, delta < 0 ? 2 : 3);
+      return;
+    }
+    if this.m_kind[entry] == 2 {
       return;
     }
     this.Activate(entry, delta < 0 ? 13 : 10);

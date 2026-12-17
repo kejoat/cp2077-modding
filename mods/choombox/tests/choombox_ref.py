@@ -121,6 +121,9 @@ class Playlist:
     track_states: list[int] = field(default_factory=list)
     station_keys: list[int] = field(default_factory=list)
     station_weights: list[int] = field(default_factory=list)
+    # 0.3.18 (issue #110): RadioExt station weights by key ("r<key>=<w>").
+    ext_keys: list[str] = field(default_factory=list)
+    ext_weights: list[int] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
 
     def get_track_state(self, key: str) -> int:
@@ -160,6 +163,25 @@ class Playlist:
             self.station_keys.append(enum_index)
             self.station_weights.append(w)
 
+    def get_ext_weight(self, key: str) -> int:
+        if key in self.ext_keys:
+            return self.ext_weights[self.ext_keys.index(key)]
+        return DEFAULT_STATION_WEIGHT
+
+    def set_ext_weight(self, key: str, weight: int) -> None:
+        w = clamp_weight(weight)
+        if key in self.ext_keys:
+            i = self.ext_keys.index(key)
+            if w == DEFAULT_STATION_WEIGHT:
+                del self.ext_keys[i]
+                del self.ext_weights[i]
+            else:
+                self.ext_weights[i] = w
+            return
+        if w != DEFAULT_STATION_WEIGHT:
+            self.ext_keys.append(key)
+            self.ext_weights.append(w)
+
 
 def state_flag(state: int) -> str:
     return {1: "v", 2: "o"}.get(state, "")
@@ -176,6 +198,13 @@ def _decode_entry(p: Playlist, e: str) -> None:
             key = int(left)
             if p.get_station_weight(key) == DEFAULT_STATION_WEIGHT:
                 p.set_station_weight(key, int(right))
+            return
+    if e.startswith("r") and "=" in e:
+        left = e.split("=", 1)[0][1:]
+        right = e.split("=", 1)[1]
+        if is_digits(left) and is_digits(right) and len(right) <= 2 and len(left) <= 20:
+            if p.get_ext_weight(left) == DEFAULT_STATION_WEIGHT:
+                p.set_ext_weight(left, int(right))
             return
     if n >= 2:
         flag, key = e[-1], e[:-1]
@@ -199,6 +228,7 @@ def decode(fields: list[str]) -> Playlist:
 def entries(p: Playlist) -> list[str]:
     out = [k + state_flag(s) for k, s in zip(p.track_keys, p.track_states)]
     out += [f"s{k}={w}" for k, w in zip(p.station_keys, p.station_weights)]
+    out += [f"r{k}={w}" for k, w in zip(p.ext_keys, p.ext_weights)]
     out += list(p.unknown)
     return out
 
@@ -681,3 +711,57 @@ def talk_status_line(part_text: str, base: str) -> str:
 
 def cut_song_back(cut: int, natural: int, secs_since: float) -> bool:
     return cut >= 0 and natural == cut and 0.0 <= secs_since < 600.0
+
+
+# ------------------------------------------- RadioExt bridge (0.3.18, issue #110)
+# Mirrors CBXExtLogic in Bridge.reds.
+
+EXT_API = 1
+EXT_ALIVE_SECONDS = 3.0
+EXT_BASE = 1_000_000
+PLAN_KEEP, PLAN_DRAW, PLAN_VIP, PLAN_CROSS = 0, 1, 2, 3
+MODE_VANILLA, MODE_STATION, MODE_CROSS = 0, 1, 2
+
+
+def ext_alive(last_ping: float, now: float, enabled: bool, api: int) -> bool:
+    return enabled and api == EXT_API and last_ping > 0.0 and now >= last_ping and now - last_ping < EXT_ALIVE_SECONDS
+
+
+def ext_id(index: int) -> int:
+    return EXT_BASE + index
+
+
+def is_ext(i: int) -> bool:
+    return i >= EXT_BASE
+
+
+def ext_index(i: int) -> int:
+    return i - EXT_BASE
+
+
+def plan_action(mode: int, candidate_state: int) -> int:
+    """What the plan for RadioExt's next song does (candidate_state -1 = none or unknown)."""
+    if mode == MODE_STATION:
+        return PLAN_DRAW
+    if mode == MODE_CROSS:
+        return PLAN_CROSS
+    if candidate_state == 1:
+        return PLAN_KEEP
+    if candidate_state == 0:
+        return PLAN_VIP
+    return PLAN_DRAW
+
+
+def encode_request(dial: int, path: str) -> str:
+    return f"{dial}|{path}"
+
+
+def ext_title(path: str) -> str:
+    name = path
+    while "\\" in name:
+        name = name.split("\\", 1)[1]
+    if "." in name:
+        dot = name.rfind(".")
+        if dot > 0:
+            name = name[:dot]
+    return name
