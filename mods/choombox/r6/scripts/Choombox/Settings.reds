@@ -27,7 +27,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Mode")
-  @runtimeProperty("ModSettings.description", "Vanilla: the game picks songs; Choombox only replaces tracks set to OFF and plays VIP tracks more often. Station shuffle: Choombox picks every song on the current station by weight. Cross-station shuffle: Choombox picks from all stations (station weight x track weight) and switches the station when needed. Order: the current station's songs play top to bottom in your order (Ctrl + drag a song in the Choombox menu), then from the top again; OFF songs are skipped, VIP counts as ON.")
+  @runtimeProperty("ModSettings.description", "Vanilla: the game picks; Choombox replaces OFF tracks, VIP plays more. Station: Choombox picks by weight. Cross-station: from all stations. Order: your order, top to bottom (Ctrl + drag).")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.StationShuffle", "Station shuffle")
   @runtimeProperty("ModSettings.displayValues.CrossStation", "Cross-station shuffle")
@@ -90,7 +90,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "Jingle every N songs")
-  @runtimeProperty("ModSettings.description", "With Ads and jingles on: when Choombox picks the next song (NEXT, the radio key, the shuffle modes), one of the station's jingles plays first about every N songs (one more or less at random); jingles the station plays on its own count too. A random jingle of the station is picked. 0: never; the game's station lists stay untouched.")
+  @runtimeProperty("ModSettings.description", "With Ads and jingles on: about every N songs a random jingle of the station plays first (one more or less at random). The station's own jingles count too. 0: never.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "10")
   @runtimeProperty("ModSettings.step", "1")
@@ -100,7 +100,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")
   @runtimeProperty("ModSettings.displayName", "News and DJ talk on NEXT")
-  @runtimeProperty("ModSettings.description", "The game plays news and DJ talk only when a song ends by itself, so skipping never reaches them. On: when a block is waiting for the end of the song, NEXT plays it first (the song stops, the block plays, then the station picks its next song). Needs the optional CPModCore plugin; without it NEXT always skips.")
+  @runtimeProperty("ModSettings.description", "News and DJ talk normally only play when a song ends. On: NEXT plays a waiting block first, then the next song. Needs the optional CPModCore plugin; without it NEXT always skips.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let talkOnNext: Bool = true;
 
@@ -109,7 +109,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "Radio key")
   @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Radio key gestures")
-  @runtimeProperty("ModSettings.description", "The game's radio key (Radioport on foot, car radio in vehicles). Tap and double tap: radio on or off and next song (see the next option). Hold: Choombox menu. Off: the key works as in the game (tap = radio on/off or next station, hold = see below).")
+  @runtimeProperty("ModSettings.description", "The game's radio key. Tap and double tap: radio on or off, and next song. Hold: Choombox menu. Off: the key works as in the game.")
   public let radioKeyGestures: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -188,7 +188,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Choombox")
@@ -200,7 +200,7 @@ public class CBXSettings {
 
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "Hide OFF tracks from the game (experimental)")
+  @runtimeProperty("ModSettings.displayName", "Hide OFF tracks (experimental)")
   @runtimeProperty("ModSettings.description", "Also removes OFF tracks from the game's own station lists in memory, so the game should never start them (no short glitch before the replacement). Untested; turn off if stations go silent.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hideOffTracks: Bool = false;
@@ -209,7 +209,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Show jingles in the list")
-  @runtimeProperty("ModSettings.description", "Lists each station's jingles in the Choombox menu like songs: click to play, ON / VIP / OFF, Ctrl + drag to any place. In Order mode a jingle that is not OFF plays at its place (Jingle every N songs adds none there); in the other modes Jingle every N songs picks a random jingle that is not OFF. Off: jingles are hidden and play at random every N songs; their states and places are kept for when you turn this on again.")
+  @runtimeProperty("ModSettings.description", "Lists jingles in the Choombox menu like songs: play, ON / VIP / OFF, Ctrl + drag. Order mode plays them at their place. Off: they play at random every N songs; states are kept.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let showJingles: Bool = false;
 
@@ -217,7 +217,7 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Control RadioExt stations")
-  @runtimeProperty("ModSettings.description", "Only with Cyber Engine Tweaks and RadioExt installed: Choombox's NEXT, ON / VIP / OFF, the modes and station weights also work on RadioExt's stations, and the menu lists their songs. Off: RadioExt picks its songs itself and Choombox only lists and tunes its stations. Without CET or RadioExt this does nothing.")
+  @runtimeProperty("ModSettings.description", "Only with Cyber Engine Tweaks and RadioExt: NEXT, ON / VIP / OFF, the modes and weights also work on RadioExt stations. Off: RadioExt picks itself. Otherwise does nothing.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let radioExtBridge: Bool = true;
 

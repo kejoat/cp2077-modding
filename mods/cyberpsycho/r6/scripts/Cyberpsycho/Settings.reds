@@ -45,13 +45,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.description", "Default: off. On: you may install cyberware over your capacity (also without Edgerunner), and going over carries a growing risk of a psychotic episode. Without Edgerunner the risk starts right at your capacity; with it, the free over-capacity below is safe. The risk builds up while you play and strikes mostly at stress moments (combat starts, you take damage, low health, a kill); at 5 % over about one episode in three hours, at 25 % over about one in five minutes. An episode starts with warning signs, then the screen turns red, healing items, grenades, gadgets and vehicles are locked, NCPD gets one star and civilians flee. Afterwards you black out and feel drained for a while. Not during Fury. Off: nothing of this happens and capacity rules are vanilla.")
+  @runtimeProperty("ModSettings.description", "Default: off. On: install cyberware over capacity, at the risk of a psychotic episode: warning signs, red screen, items and vehicles locked, NCPD alert, then a black out. Not during Fury.")
   public let psychosisEnabled: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Free over-capacity (Edgerunner)")
-  @runtimeProperty("ModSettings.description", "Default: 50 (the Edgerunner perk's own allowance). With Edgerunner you may install this many points over capacity without any risk; the risk starts beyond it. The perk's health cost and Fury work as in the game. Without the perk there is no free part.")
+  @runtimeProperty("ModSettings.description", "Default: 50 (the Edgerunner perk's allowance). With Edgerunner you may install this many points over capacity without risk. Without the perk there is no free part.")
   @runtimeProperty("ModSettings.min", "50")
   @runtimeProperty("ModSettings.max", "500")
   @runtimeProperty("ModSettings.step", "10")
@@ -61,7 +61,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Maximum overload (% of capacity)")
-  @runtimeProperty("ModSettings.description", "Default: 25. How far beyond the free part you may install cyberware, in percent of your capacity (with Edgerunner on top of the free part, without it from your capacity on). Only this part carries the risk, and the more you install, the more often episodes come. 0: nothing beyond the free part.")
+  @runtimeProperty("ModSettings.description", "Default: 25. How far beyond the free part you may install cyberware, in percent of your capacity. Only this part carries the risk. 0: nothing beyond the free part.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
   @runtimeProperty("ModSettings.step", "5")
@@ -70,8 +70,8 @@ public class CPSettings {
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 5 % over")
-  @runtimeProperty("ModSettings.description", "Default: 180 (about one episode in three hours of play). The expected time between episodes when your risky over-capacity is 5 % of your capacity. Between 5 % and 25 % the time falls evenly on a log scale; below 5 % episodes are rarer still, inside the free part there are none.")
+  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 5 %")
+  @runtimeProperty("ModSettings.description", "Default: 180 (about one episode in three hours). Expected time between episodes at 5 % risky over-capacity; it falls evenly to the 25 % value. Below 5 % rarer, in the free part none.")
   @runtimeProperty("ModSettings.min", "15")
   @runtimeProperty("ModSettings.max", "600")
   @runtimeProperty("ModSettings.step", "15")
@@ -80,7 +80,7 @@ public class CPSettings {
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 25 % over")
+  @runtimeProperty("ModSettings.displayName", "Minutes between episodes at 25 %")
   @runtimeProperty("ModSettings.description", "Default: 5. The expected time between episodes at 25 % risky over-capacity. Above 25 % episodes come even more often. Never more than the value at 5 %.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "60")
@@ -111,7 +111,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Episode length (seconds)")
-  @runtimeProperty("ModSettings.description", "Default: 45. The red screen for the whole episode (not changed by the Berserk screen effect setting); healing items, grenades, gadgets and vehicles are locked, and V keeps a weapon drawn. Ends early if V dies or a scene starts.")
+  @runtimeProperty("ModSettings.description", "Default: 45. Length of the red screen. Healing items, grenades, gadgets and vehicles are locked and V keeps a weapon drawn. Ends early if V dies or a scene starts.")
   @runtimeProperty("ModSettings.min", "15")
   @runtimeProperty("ModSettings.max", "180")
   @runtimeProperty("ModSettings.step", "5")
@@ -133,13 +133,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Take over aim and trigger")
-  @runtimeProperty("ModSettings.description", "Default: on. During an episode your chrome takes over: V draws the fastest-firing gun from the three weapon slots (SMG, assault rifle or machine gun first, then pistol, then shotgun), sprays from the hip at people nearby (hostiles and police first, else anyone) and into empty space with a wild wobble, in short bursts whether or not anyone is in the crosshair, reloading as needed. This comes in rounds until the episode ends, with a few seconds of control in between. Without a gun V goes for the nearest victim with a melee weapon, arms cyberware or fists. Your aim and fire input is ignored meanwhile; you can still move. Afterwards you get control back.")
+  @runtimeProperty("ModSettings.description", "Default: on. During an episode V draws a gun and sprays in short bursts at people nearby or into the air, or attacks in melee without a gun. Aim and fire input is ignored; you can still move.")
   public let psychosisTakeover: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
   @runtimeProperty("ModSettings.displayName", "Takeover: bursts per round")
-  @runtimeProperty("ModSettings.description", "Default: 3. The chrome takes over in rounds until the episode ends: each round is 1 to this many bursts (default 1, 2 or 3), then you get control back for 4 to 8 seconds, then the next round. With a melee weapon a round is 3 to 6 seconds of swinging.")
+  @runtimeProperty("ModSettings.description", "Default: 3. The chrome takes over in rounds: each has 1 to this many bursts, then you get control back for 4 to 8 seconds. A melee round lasts 3 to 6 seconds.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "5")
   @runtimeProperty("ModSettings.step", "1")
@@ -212,7 +212,7 @@ public class CPSettings {
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberpsychosis")
-  @runtimeProperty("ModSettings.displayName", "Immunosuppressant lowers the risk by (%)")
+  @runtimeProperty("ModSettings.displayName", "Immunosuppressant risk cut (%)")
   @runtimeProperty("ModSettings.description", "Default: 50. While an Immunosuppressant works, the risk builds up this much slower. 100: no episodes at all.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "100")
@@ -225,7 +225,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware capacity")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Replaces the vanilla capacity formula (24 at level 1, +3 per level) with the values below. Shards, perks, the Engineer skill and the capacity booster still add on top. Applied on load and right after a change; nothing is saved in the save game.")
+  @runtimeProperty("ModSettings.description", "Replaces the vanilla capacity formula (24 at level 1, +3 per level) with the values below. Shards, perks, Engineer and the capacity booster still add on top. Nothing is saved in the save.")
   public let capacityEnabled: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -262,7 +262,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware slots (needs Cyberware-EX)")
   @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Default: off (no slot changes). Sets the number of cyberware slots per body part. Needs Cyberware-EX; without it these sliders do nothing (the slot repair below works without it). Lowering a count moves the cyberware from the removed slots to your inventory. Changes wait until you are out of combat. Buying slots at a ripperdoc is switched off while this is on. To uninstall, set every count to its minimum and load the save once.")
+  @runtimeProperty("ModSettings.description", "Default off. Sets the cyberware slots per body part; needs Cyberware-EX. Removed slots move their cyberware to the inventory. Changes wait until out of combat. Set minimums before uninstalling.")
   public let slotsEnabled: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -357,20 +357,20 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Compact layout")
-  @runtimeProperty("ModSettings.description", "Rearranges the body parts on the Cyberware screen (ripperdoc and inventory) so that many slots fit: face slots beside the head, legs at the bottom behind the body, rows of about 4 to 5 slots beside the body and wider rows at the bottom. A body part with more slots than its row holds continues in a second row with the same label. Off: the layout of the game (or of Cyberware-EX). Takes effect the next time the screen opens.")
+  @runtimeProperty("ModSettings.description", "Rearranges the body parts on the Cyberware screen so many slots fit: face beside the head, legs at the bottom, rows of 4 to 5 slots. Off: the game's layout. Applies when the screen opens.")
   public let compactLayout: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Faceplate slot")
-  @runtimeProperty("ModSettings.description", "Opens the second face slot that a Phantom Liberty quest normally unlocks, for the Behavioral Imprint-synced Faceplate. Face slot 1 then takes optics only and slot 2 the faceplate only. The quest's own progress is not changed. Off: a faceplate in slot 2 goes back to your inventory (unless the quest has unlocked the slot). Applied a few seconds after closing the menu, out of combat. Turn it off before uninstalling the mod.")
+  @runtimeProperty("ModSettings.description", "Opens the second face slot that a Phantom Liberty quest unlocks: slot 1 optics only, slot 2 the faceplate only. Off: the faceplate goes back to the inventory. Turn off before uninstalling.")
   public let faceplateSlot: Bool = false;
 
   // v0.2.1 (owner request, issue #17).
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Hide face slot without faceplate")
-  @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell (Faceplate) appears on the Cyberware screen (inventory and ripperdoc) only while you own a Behavioral Imprint-synced Faceplate (in the inventory or equipped). An equipped faceplate always keeps it visible. Only the cell is hidden; the slot itself and your save are not changed. Checked when the screen opens.")
+  @runtimeProperty("ModSettings.description", "With the faceplate slot on: the second face cell shows only while you own a Behavioral Imprint-synced Faceplate. An equipped one keeps it visible. Only the cell is hidden.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let faceplateOnlyWhenOwned: Bool = true;
 
@@ -378,7 +378,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Hide tooltips of empty slots")
-  @runtimeProperty("ModSettings.description", "On: pointing at an empty cyberware slot (inventory and ripperdoc) shows no \"No cyberware to install\" tooltip with the body part's description. Installed cyberware keeps its tooltip with the stats, a slot that needs a perk keeps its perk tooltip, and the body part's label keeps its tooltip. Off: as in the game.")
+  @runtimeProperty("ModSettings.description", "On: an empty cyberware slot shows no 'No cyberware to install' tooltip. Installed cyberware, perk-locked slots and body part labels keep theirs. Off: as in the game.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let hideEmptySlotTooltips: Bool = true;
 
@@ -386,7 +386,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Keep optics at ripperdocs")
-  @runtimeProperty("ModSettings.description", "On: installed optics cannot be removed at a ripperdoc, as in the game (Cyberware-EX allows it). Replacing them with other optics still works, and so does removing the faceplate from its own slot. Off: Cyberware-EX's removal works (needs Cyberware-EX).")
+  @runtimeProperty("ModSettings.description", "On: installed optics cannot be removed at a ripperdoc, as in the game (Cyberware-EX allows it). Replacing them still works. Off: Cyberware-EX's removal works (needs Cyberware-EX).")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let keepOpticsAtRipperdocs: Bool = true;
 
@@ -394,20 +394,20 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Ripperdocs sell all lower qualities")
-  @runtimeProperty("ModSettings.description", "Ripperdocs also sell the lower qualities of their cyberware, not only the quality of your level (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary). Items a ripperdoc offers only after a quest stay as in the game. Use SSF's filters for the longer lists. Off: as in the game.")
+  @runtimeProperty("ModSettings.description", "Ripperdocs also sell the lower qualities of their cyberware, not only the one for your level. Quest-locked items stay as in the game. Use SSF's filters for the longer lists. Off: as in the game.")
   public let ripperdocAllQualities: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Buy back sold unique cyberware")
-  @runtimeProperty("ModSettings.description", "Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks. Only pieces you sold yourself, kept per save; while you own the piece it is not offered. Off: only the game's buyback at the vendor you sold it to.")
+  @runtimeProperty("ModSettings.description", "Unique cyberware you sold (iconics, quest rewards) can be bought back at any ripperdoc, also after a restock. Kept per save; not offered while you own it. Off: the game's vendor buyback.")
   public let ripperdocBuyBackUnique: Bool = true;
 
   // v0.2.14 (issue #91): RipperdocBoosters.reds, r6/tweaks/Cyberpsycho/boosters.yaml.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Cyberware screen")
   @runtimeProperty("ModSettings.displayName", "Ripperdocs sell boosters")
-  @runtimeProperty("ModSettings.description", "Default: off. On: every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks. A ripperdoc you visited before gets them the first time you open its Trade tab. Off: they are no longer listed (takes effect when the tab opens again).")
+  @runtimeProperty("ModSettings.description", "Default off. On: every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at game prices, 3 of each, refilled on restock. Off: no longer listed.")
   public let ripperdocBoosters: Bool = false;
 
   // ---------------------------------------------------------------- Insta-swap
@@ -415,7 +415,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Insta-swap")
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Equip cyberware anywhere")
-  @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the Cyberware tab of the inventory, without a ripperdoc. Blocked while you are in combat. Capacity, level and perk requirements stay. Buying, selling and upgrading still need a ripperdoc.")
+  @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the inventory's Cyberware tab, without a ripperdoc. Blocked in combat. Capacity, level and perk requirements stay.")
   public let equipAnywhere: Bool = true;
 
   // ---------------------------------------------------------------- Quickslots (v0.1.7)
@@ -427,7 +427,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys, extra cells in the inventory's Quick Access panel and a row of cells on the HUD next to the game's own quickslots (keys need Input Loader). To fill a slot, open the inventory and click one of the extra cells after the game's healing and grenade cells in Quick Access, then pick the item like for the game's own cells: grenades, healing items, food, drinks, boosters and installed Projectile Launcher, Optical Camo or Blood Pump (the filter buttons above the list narrow it down). The unequip key on a cell empties it. Sandevistan, Berserk and Overclock are not quickslot items: use the ability key (E) or the own keys under Ability key. Assignments are saved with your save game.")
+  @runtimeProperty("ModSettings.description", "Extra quickslots with their own keys (need Input Loader), as cells in the inventory's Quick Access panel and on the HUD. Click a cell and pick an item. Saved with your save game.")
   public let quickslotsEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -444,13 +444,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Cells in the inventory")
-  @runtimeProperty("ModSettings.description", "On: the slots appear as extra cells in the inventory's Quick Access panel after the game's healing and grenade cells, with their key in the corner. Click a cell and pick the item from the game's list, which shows only what the slot can hold; the unequip key empties the cell. Off: no extra cells (use the backpack shortcut below). Takes effect the next time the inventory opens.")
+  @runtimeProperty("ModSettings.description", "On: the slots appear as extra cells in the inventory's Quick Access panel, with their key. Click a cell and pick an item; the unequip key empties it. Off: no extra cells. Applies on next open.")
   public let quickslotInventoryPanel: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Cells per row in the inventory")
-  @runtimeProperty("ModSettings.description", "How many cells of Quick Access stand side by side, the game's healing and grenade cells included, before a new row starts below (aligned with the Cyberware section above). Default 4: healing, grenade, slot 1, slot 2 in the first row, slots 3 to 6 in the second. Takes effect the next time the inventory opens.")
+  @runtimeProperty("ModSettings.description", "How many Quick Access cells stand side by side, the game's healing and grenade cells included. Default 4. Applies the next time the inventory opens.")
   @runtimeProperty("ModSettings.min", "2")
   @runtimeProperty("ModSettings.max", "9")
   @runtimeProperty("ModSettings.step", "1")
@@ -462,28 +462,28 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Backpack shortcut")
-  @runtimeProperty("ModSettings.description", "The 0.1.9 way of assigning, as an extra: in the backpack (or the Cyberware tab) point at an item and press a slot's key; pressing it again on the same item empties the slot. Off: the slot keys do nothing in menus.")
+  @runtimeProperty("ModSettings.description", "Assign in the backpack or Cyberware tab: point at an item and press a slot's key; press again on the same item to empty it. Off: the slot keys do nothing in menus.")
   public let quickslotHoverAssign: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Healing through the healing key")
-  @runtimeProperty("ModSettings.description", "Off: a MaxDoc or Bounce Back in a slot is used the way the game uses one from a loot container, and the game's healing cell keeps its item (only the heal values of the slot's item are lent for the use). On: the 0.1.9 way, the item is put into the game's healing cell for the use and the previous one goes back right after. Blood Pump always uses the second way.")
+  @runtimeProperty("ModSettings.description", "Off: a MaxDoc or Bounce Back in a slot is used like one from a loot container; the healing cell keeps its item. On: the item is swapped into the healing cell for the use. Blood Pump always swaps.")
   public let quickslotHealSwap: Bool = false;
 
   // v0.2.7 (issue #36): Quickslots.reds, CPLogic.CamoSandeAction.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Optical Camo like Sandevistan")
-  @runtimeProperty("ModSettings.description", "For Optical Camo in a quickslot. Off (as in the game): the camo starts only with a full charge; ending it early with a second press still leaves it locked (red) until it is fully recharged. On: press to turn the camo on, press again to turn it off. While it is on its charge drains, while it is off it refills, and you can turn it on again whenever charge is left. Only running completely empty locks it (red) until it is fully recharged. Drain and refill speed stay the game's (the camo's duration and recharge time). The game's own gadget key (where the game puts Optical Camo) still needs a full charge.")
+  @runtimeProperty("ModSettings.description", "Optical Camo in a quickslot. Off (game): needs a full charge. On: press to turn on, press again to turn off; it drains while on, refills while off, and locks only when empty.")
   public let quickslotCamoLikeSandevistan: Bool = false;
 
   // v0.2.8 (issue #59): Healing.reds (UseBlackLaceAnimated), BlackLace.reds,
   // r6/tweaks/Cyberpsycho/blacklace.yaml.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
-  @runtimeProperty("ModSettings.displayName", "Black Lace with the inhaler animation")
-  @runtimeProperty("ModSettings.description", "On: Black Lace from a quickslot is used like a MaxDoc: V raises the Black Lace inhaler with the MaxDoc's hand animation, and Black Lace takes effect when it is inhaled. Its effects, duration and count are the game's; the healing item, its cell and its charges are not touched. Where the game would not allow healing at that moment (Berserk, climbing, swimming, another item in use), Black Lace is used at once as before. Off: used at once, as from the backpack.")
+  @runtimeProperty("ModSettings.displayName", "Black Lace inhaler animation")
+  @runtimeProperty("ModSettings.description", "On: Black Lace from a quickslot uses the MaxDoc inhaler animation and takes effect when inhaled. Where healing is not allowed it is used at once. Off: used at once.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let quickslotBlackLaceAnimation: Bool = true;
 
@@ -503,7 +503,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Quickslots")
   @runtimeProperty("ModSettings.displayName", "Empty quickslot icon")
-  @runtimeProperty("ModSettings.description", "What an empty quickslot cell shows, in the inventory and on the HUD. Plus (default): the game's generic empty slot. Food: the game's outline-style consumable icon. Inhaler: the icon of the game's empty healing cell. Grenade: the icon of the game's empty grenade cell (the look before 0.2.4). A slot whose item is used up looks empty too. Takes effect the next time the inventory opens or a cell changes.")
+  @runtimeProperty("ModSettings.description", "What an empty quickslot cell shows. Plus (default): generic empty slot. Food, Inhaler or Grenade: that icon. A slot whose item is used up looks empty too. Applies on next open.")
   @runtimeProperty("ModSettings.displayValues.Plus", "Plus")
   @runtimeProperty("ModSettings.displayValues.Food", "Food")
   @runtimeProperty("ModSettings.displayValues.Inhaler", "Inhaler")
@@ -620,7 +620,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
   @runtimeProperty("ModSettings.displayName", "Regeneration survives swaps")
-  @runtimeProperty("ModSettings.description", "Vanilla: a running Bounce Back or Blood Pump regeneration reads its strength from the item in the healing hotkey, so swapping the item weakens or stops it. On: the strength at the moment of use is kept until the effect ends.")
+  @runtimeProperty("ModSettings.description", "Vanilla: a running Bounce Back or Blood Pump regeneration reads its strength from the item in the healing hotkey, so swapping weakens it. On: the strength at use is kept until it ends.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let healKeepRegenOnSwap: Bool = true;
 
@@ -634,7 +634,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Healing items")
   @runtimeProperty("ModSettings.displayName", "Charges")
-  @runtimeProperty("ModSettings.description", "Shared (default, vanilla): all healing items use one pool of charges. Per item: MaxDoc, Bounce Back and Blood Pump each have their own charges and recharge time (below); the charge display shows the item in the healing hotkey. In this mode perks and cyberware that change the number of charges or the recharge speed have no effect.")
+  @runtimeProperty("ModSettings.description", "Shared (default, vanilla): one pool of charges for all healing items. Per item: MaxDoc, Bounce Back and Blood Pump each have their own charges and recharge. Perks that change charges then do nothing.")
   @runtimeProperty("ModSettings.displayValues.Shared", "Shared (vanilla)")
   @runtimeProperty("ModSettings.displayValues.PerItem", "Per item")
   public let healChargeModel: CPChargeModel = CPChargeModel.Shared;
@@ -706,34 +706,34 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Allow ranged weapons")
-  @runtimeProperty("ModSettings.description", "Vanilla: Berserk is melee only: it swaps to a melee weapon (or fists) when it starts and blocks firearms. On: you keep the gun in your hands, can shoot and switch to other firearms; all other Berserk effects stay (no healing items, no grenades, its stats). The full HUD stays during Berserk (crosshair, ammo, loot and quest markers, quest list; Berserk's reduced HUD mode is lifted), its screen effect stays as set under Screen effects. Takes effect at once, also during a running Berserk.")
+  @runtimeProperty("ModSettings.description", "Vanilla: melee only. On: you keep your gun and can shoot and switch firearms. The full HUD stays (crosshair, ammo, loot and quest markers). Other Berserk effects stay. Applies at once.")
   public let berserkAllowRanged: Bool = false;
 
   // v0.2.7 (issue #40): Berserk.reds, CPBerserkItems.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Allow healing items")
-  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk blocks healing items (MaxDoc, Bounce Back, Blood Pump). On: they work during Berserk with the healing key and from the quickslots, with the game's charges and recharge times. Everything else of Berserk stays.")
+  @runtimeProperty("ModSettings.description", "Off (game): Berserk blocks healing items. On: MaxDoc, Bounce Back and Blood Pump work during Berserk with the healing key and quickslots, with the game's charges and recharge times.")
   public let berserkAllowHealing: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Allow grenades")
-  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk blocks grenades. On: grenades can be thrown during Berserk with the grenade key and from the quickslots, with the game's charges and recharge times. Only grenades: Optical Camo and the Projectile Launcher stay blocked. Everything else of Berserk stays.")
+  @runtimeProperty("ModSettings.description", "Off (game): Berserk blocks grenades. On: grenades can be thrown during Berserk with the grenade key and quickslots. Only grenades: Optical Camo and the Projectile Launcher stay blocked.")
   public let berserkAllowGrenades: Bool = false;
 
   // v0.2.8 (issue #60): Berserk.reds, CPBerserkCells.
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Keep the HUD cells")
-  @runtimeProperty("ModSettings.description", "Off (as in the game): Berserk hides the healing, grenade, car and radio cells of the HUD. On: they stay. A cell whose item Berserk blocks is shown red, the way the game shows any item you cannot use right now; with the two options above on, healing items and grenades look and work as usual. Applies from the next Berserk.")
+  @runtimeProperty("ModSettings.description", "Off (game): Berserk hides the healing, grenade, car and radio cells of the HUD. On: they stay; a cell whose item Berserk blocks is shown red. Applies from the next Berserk.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let berserkKeepHudCells: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Berserk")
   @runtimeProperty("ModSettings.displayName", "Automatic Berserk at low health")
-  @runtimeProperty("ModSettings.description", "Starts an installed Berserk in combat when your health drops to the threshold and the Berserk is charged. Fires once, then waits until health is back above the re-arm value (or the fight ends). Not in vehicles or scenes.")
+  @runtimeProperty("ModSettings.description", "Starts an installed, charged Berserk in combat when health drops to the threshold. Fires once, then waits until health is above the re-arm value or the fight ends. Not in vehicles or scenes.")
   public let autoBerserk: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -859,20 +859,20 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.category.order", "11")
-  @runtimeProperty("ModSettings.displayName", "Remove Overclock from the ability key")
-  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Overclock alone or on hold). On: the ability key (E) no longer starts Overclock; use the Overclock key below. Its HUD cell shows only while that key is set (right after the Sandevistan cell, with that key). Sandevistan stays on the ability key.")
+  @runtimeProperty("ModSettings.displayName", "Overclock off the ability key")
+  @runtimeProperty("ModSettings.description", "Off: as in the game. On: the ability key (E) no longer starts Overclock; use the Overclock key below. Its HUD cell shows only while that key is set. Sandevistan stays on the ability key.")
   public let osKeyRemoveOverclock: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Remove Berserk from the ability key")
-  @runtimeProperty("ModSettings.description", "Off: as in the game (with Cyberware-EX the ability key uses Berserk while blocking). On: the ability key (E) no longer starts Berserk; use the Berserk key below. Its HUD cell shows only while that key is set (after the Sandevistan and Overclock cells, with that key). Sandevistan stays on the ability key.")
+  @runtimeProperty("ModSettings.description", "Off: as in the game. On: the ability key (E) no longer starts Berserk; use the Berserk key below. Its HUD cell shows only while that key is set. Sandevistan stays on the ability key.")
   public let osKeyRemoveBerserk: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Overclock key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock (cyberdeck with the Overclock perk), whatever the options above say. Pick a key the game does not use: with the game's default keys, T (phone), Z (pocket radio) or Y (vehicle paint) would do both; the log file names such a key. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts or ends Overclock. Pick a key the game does not use (the log names one). To clear it, point at this row and press the reset key (R or middle mouse button).")
   // v0.2.4 (owner): unassigned by default (was Num 3; a stored Num 3 is
   // cleared once per save by CPMigrateKeys).
   public let cyberpsychoOverclockKey: EInputKey = EInputKey.IK_F24;
@@ -880,7 +880,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Ability key")
   @runtimeProperty("ModSettings.displayName", "Berserk key")
-  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when it is charged, whatever the options above say. Pick a key the game does not use: with the game's default keys, T (phone), Z (pocket radio) or Y (vehicle paint) would do both; the log file names such a key. To clear a key, point at this row and press the reset key (R or the middle mouse button): the default is none (shown as F24, a key no normal keyboard has).")
+  @runtimeProperty("ModSettings.description", "Default: none. Starts Berserk when charged. Pick a key the game does not use (the log names one). To clear it, point at this row and press the reset key (R or middle mouse button).")
   // v0.2.4 (owner): unassigned by default (was Num 4, migrated like above).
   // v0.2.5: the "none" default is F24, a key no normal keyboard has: IK_None
   // in the input mapping crashed the game at startup.
@@ -891,13 +891,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Arm switching")
   @runtimeProperty("ModSettings.category.order", "12")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "For two or more arm slots (Cyberware-EX) with several melee arms installed (Mantis Blades, Gorilla Arms, Monowire): the arm key (4) draws the arm you used last instead of always the first one, and the options below switch between them. A switch is the game's own weapon draw (same animation and rules). The Projectile Launcher is not a melee arm and stays on the grenade key. Off: the game's behaviour (the arm key always draws the first melee arm). Nothing is saved by the mod.")
+  @runtimeProperty("ModSettings.description", "With two or more arm slots (Cyberware-EX) and several melee arms: the arm key (4) draws the arm you used last, and the options below switch between them. Off: the game's behaviour.")
   public let armSwitching: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Arm switching")
   @runtimeProperty("ModSettings.displayName", "Cycle arms with the arm key")
-  @runtimeProperty("ModSettings.description", "While a melee arm is drawn and two or more are installed, pressing the arm key (4) again draws the next one instead of putting it away. Put arms away with the holster key (B). With one melee arm the key works as in the game. Off: the arm key draws or holsters as in the game.")
+  @runtimeProperty("ModSettings.description", "While a melee arm is drawn and two or more are installed, pressing the arm key (4) again draws the next one. Holster with B. Off: the arm key draws or holsters as in the game.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let armCycleOnKey: Bool = true;
 
@@ -911,7 +911,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Arm switching")
   @runtimeProperty("ModSettings.displayName", "Next arm key")
-  @runtimeProperty("ModSettings.description", "Default Num 5. Draws the next installed melee arm: with an arm drawn the one after it, otherwise the one after the arm you used last. While you attack, block, reload, switch, throw or heal, the switch waits up to 2 seconds for a free moment. Needs Input Loader.")
+  @runtimeProperty("ModSettings.description", "Default Num 5. Draws the next installed melee arm. While you attack, block, reload or heal, the switch waits up to 2 seconds for a free moment. Needs Input Loader.")
   public let cyberpsychoNextArmKey: EInputKey = EInputKey.IK_NumPad5;
 
   // ---------------------------------------------------------------- Screen effects (v0.1.8, issue #25)
@@ -922,7 +922,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Screen effects")
   @runtimeProperty("ModSettings.category.order", "13")
   @runtimeProperty("ModSettings.displayName", "Overclock screen effect")
-  @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs (vignette, colour shift, brighter image). Vanilla: as in the game. Short flash: plays once when Overclock starts (about a second), then fades. Off: not shown. Overclock itself works as always. There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
+  @runtimeProperty("ModSettings.description", "The purple full-screen effect while Overclock runs. Vanilla: as in the game. Short flash: once at the start. Off: not shown. No percentage exists. Applies from the next start.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.Short", "Short flash")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
@@ -931,7 +931,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
   @runtimeProperty("ModSettings.displayName", "Berserk screen effect")
-  @runtimeProperty("ModSettings.description", "The full-screen overlay while Berserk runs. Vanilla: as in the game. Short flash: plays once when Berserk starts (one to two seconds), then fades. Off: not shown. Berserk itself works as always (also its short slow-down at the start). There is no percentage: the game's effect has no strength value to scale. Applies from the next start; leaving Vanilla also ends an effect that is running.")
+  @runtimeProperty("ModSettings.description", "The full-screen overlay while Berserk runs. Vanilla: as in the game. Short flash: once at the start. Off: not shown. No percentage exists. Applies from the next start.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.Short", "Short flash")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
@@ -940,7 +940,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
   @runtimeProperty("ModSettings.displayName", "Sandevistan screen effect")
-  @runtimeProperty("ModSettings.description", "The game draws the Sandevistan look itself while its slow motion runs. Off switches that look off; slow motion and every other Sandevistan effect stay. Only Vanilla or Off: the game offers no strength value and no short version for it. Applied a moment after closing the menu, when no slow motion runs. Not yet tested in the game: if nothing changes at once, load a save or restart the game. Other slow-motion moments that use the Sandevistan look lose it too.")
+  @runtimeProperty("ModSettings.description", "Off hides the game's Sandevistan look; slow motion stays. Only Vanilla or Off. Applied after closing the menu, when no slow motion runs. Untested: if nothing changes, load a save.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
   public let screenFxSandevistan: CPScreenFxSandevistan = CPScreenFxSandevistan.Vanilla;
@@ -949,7 +949,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Screen effects")
   @runtimeProperty("ModSettings.displayName", "Black Lace flash")
-  @runtimeProperty("ModSettings.description", "On: using Black Lace shows the game's short screen flash of a MaxDoc, so the use is visible (the game shows none for Black Lace). Works for every use: quickslot, backpack or radial menu. Black Lace itself is not changed. Off: as in the game.")
+  @runtimeProperty("ModSettings.description", "On: using Black Lace shows the short screen flash of a MaxDoc, so the use is visible. Works for quickslot, backpack and radial menu. Off: as in the game.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let screenFxBlackLaceFlash: Bool = true;
 
@@ -958,7 +958,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "14")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
@@ -974,7 +974,7 @@ public class CPSettings {
   @runtimeProperty("ModSettings.mod", "Cyberpsycho")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Repair cyberware slots (old saves)")
-  @runtimeProperty("ModSettings.description", "For saves that still carry extra slots from a slot mod that is no longer installed (for example Cyberware-EX): those slots show in the Cyberware screen but do not work. Vanilla counts: every body part goes back to its vanilla number of slots; cyberware in the removed slots moves to your inventory. Current settings: with Cyberware-EX the slot counts set under Cyberware slots, without it the same as Vanilla counts. Works without Cyberware-EX. Runs a few seconds after loading or after you close the menu, never in combat or in a menu. Locked quest cyberware keeps its slot and is reported. A clean save is left alone, so this can stay on. Before uninstalling a slot mod, choose Vanilla counts and load the save once.")
+  @runtimeProperty("ModSettings.description", "For saves with extra slots from a slot mod that is gone: they show but do not work. Vanilla counts: back to vanilla slots, cyberware to the inventory. Never in combat. Choose before uninstalling.")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla counts")
   @runtimeProperty("ModSettings.displayValues.CurrentSettings", "Current settings")

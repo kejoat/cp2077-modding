@@ -232,8 +232,8 @@ The first category of the page.
 | Cyberpsychosis | off | The master switch. Off: none of the below happens and over-capacity is vanilla (Edgerunner's 50) |
 | Free over-capacity (Edgerunner) (advanced) | 50 | 50 to 500, step 10. Risk-free points over capacity with Edgerunner |
 | Maximum overload (% of capacity) (advanced) | 25 | 0 to 100, step 5. How far beyond the free part you may go, with or without Edgerunner |
-| Minutes between episodes at 5 % over (advanced) | 180 | 15 to 600, step 15 |
-| Minutes between episodes at 25 % over (advanced) | 5 | 1 to 60; never more than the value at 5 % |
+| Minutes between episodes at 5 % (advanced) | 180 | 15 to 600, step 15 |
+| Minutes between episodes at 25 % (advanced) | 5 | 1 to 60; never more than the value at 5 % |
 | Cooldown after an episode (minutes) (advanced) | 10 | 1 to 60, minutes of play |
 | Warning signs (seconds) (advanced) | 5 | 0 to 15 |
 | Episode length (seconds) | 45 | 15 to 180 |
@@ -249,7 +249,7 @@ The first category of the page.
 | Drained afterwards (seconds) (advanced) | 60 | 0 to 300: slower, blurred view |
 | Black Lace raises the risk (advanced) | 2.0 | 1 to 5 times |
 | Sell immunosuppressants | on | 3 per restock at every ripperdoc, only while Cyberpsychosis is on |
-| Immunosuppressant lowers the risk by (%) (advanced) | 50 | 0 to 100 |
+| Immunosuppressant risk cut (%) (advanced) | 50 | 0 to 100 |
 
 ### Cyberware capacity
 
@@ -401,7 +401,7 @@ back right after the throw or heal; the game's cell shows the borrowed item for 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Remove Overclock from the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold). Its HUD cell shows only while the Overclock key is set, with that key under it |
+| Overclock off the ability key | off | On: the ability key (E) no longer starts Overclock (with Cyberware-EX it does so alone or on hold). Its HUD cell shows only while the Overclock key is set, with that key under it |
 | Remove Berserk from the ability key | off | On: E no longer starts Berserk (with Cyberware-EX: while blocking). Its HUD cell shows only while the Berserk key is set |
 | Overclock key | **none** (shown as F24) | Starts or ends Overclock, whatever the options above say |
 | Berserk key | **none** (shown as F24) | Starts Berserk when it is charged |

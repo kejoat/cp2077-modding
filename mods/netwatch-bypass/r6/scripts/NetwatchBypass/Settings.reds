@@ -91,7 +91,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Perk and attribute points")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Enabled")
-  @runtimeProperty("ModSettings.description", "Extra (or fewer) perk and attribute points. Existing saves are synced automatically on load and on every change: points for the current level are recalculated. Points you already spent are never taken away; a shortfall is collected from unspent points later, for example after a respec. Off: the mod's points are removed again (unspent ones only).")
+  @runtimeProperty("ModSettings.description", "Extra (or fewer) perk and attribute points. Saves sync on load and on every change. Points you spent are never taken away. Off: the mod's unspent points are removed.")
   public let pointsEnabled: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -135,7 +135,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Experience")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Skill XP")
-  @runtimeProperty("ModSettings.description", "Multiplier for skill XP (Solo, Shinobi, Engineer, Netrunner, Headhunter). 1/100 is a hundred times slower, 100 a hundred times faster. Forced level-ups (quests, builds) are never scaled. Applies to future XP only.")
+  @runtimeProperty("ModSettings.description", "Multiplier for skill XP (Solo, Shinobi, Engineer, Netrunner, Headhunter). 1/100 is a hundred times slower, 100 a hundred times faster. Forced level-ups are never scaled.")
   @runtimeProperty("ModSettings.displayValues.Div100", "1/100")
   @runtimeProperty("ModSettings.displayValues.Div50", "1/50")
   @runtimeProperty("ModSettings.displayValues.Div25", "1/25")
@@ -237,7 +237,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Perks")
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Ticking Time Bomb")
-  @runtimeProperty("ModSettings.description", "No side effect: the EMP no longer hurts you or non-hostile people (they can still be knocked down or panic); enemies and the damage reduction stay. Disable perk: the perk does nothing (it stays bought).")
+  @runtimeProperty("ModSettings.description", "No side effect: the EMP no longer hurts you or non-hostile people; enemies and the damage reduction stay. Disable perk: the perk does nothing (stays bought).")
   @runtimeProperty("ModSettings.displayValues.Keep", "Keep")
   @runtimeProperty("ModSettings.displayValues.Fix", "No side effect")
   @runtimeProperty("ModSettings.displayValues.Disable", "Disable perk")
@@ -326,7 +326,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Perks")
   @runtimeProperty("ModSettings.displayName", "Focus hotkey")
-  @runtimeProperty("ModSettings.description", "Starts Focus while aiming a pistol, revolver, sniper or precision rifle, with the same rules as the automatic start (Focus perk level 2, stamina above 90 %). Works only when Focus auto-start is off and Input Loader is installed.")
+  @runtimeProperty("ModSettings.description", "Starts Focus while aiming a pistol, revolver, sniper or precision rifle, with the same rules as auto-start (Focus perk level 2, stamina above 90 %). Needs Focus auto-start off and Input Loader.")
   public let nwbFocusKey: EInputKey = EInputKey.IK_Mouse4;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -419,7 +419,7 @@ public class NWBSettings {
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Damage")
-  @runtimeProperty("ModSettings.displayName", "Damage you deal to bosses and elites")
+  @runtimeProperty("ModSettings.displayName", "Damage you deal to bosses")
   @runtimeProperty("ModSettings.description", "Bosses, MaxTac and elite enemies. Same as normal: use the value above.")
   @runtimeProperty("ModSettings.displayValues.SameAsNormal", "Same as normal")
   @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
@@ -437,7 +437,7 @@ public class NWBSettings {
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Damage")
-  @runtimeProperty("ModSettings.displayName", "Damage you take from bosses and elites")
+  @runtimeProperty("ModSettings.displayName", "Damage you take from bosses")
   @runtimeProperty("ModSettings.description", "Bosses, MaxTac and elite enemies. Same as normal: use the value above.")
   @runtimeProperty("ModSettings.displayValues.SameAsNormal", "Same as normal")
   @runtimeProperty("ModSettings.displayValues.X0_1", "0.1x")
@@ -485,7 +485,7 @@ public class NWBSettings {
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Arcade")
-  @runtimeProperty("ModSettings.displayName", "Trauma Drama invincibility after a hit")
+  @runtimeProperty("ModSettings.displayName", "Trauma Drama invincibility time")
   @runtimeProperty("ModSettings.description", "Seconds. Vanilla: 3.")
   @runtimeProperty("ModSettings.min", "3.0")
   @runtimeProperty("ModSettings.max", "10.0")
@@ -518,7 +518,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Survival and carrying")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Infinite health")
-  @runtimeProperty("ModSettings.description", "Uses the game's own god mode with a tag of this mod, so story scenes that set god mode themselves are not affected. Immortal: you take damage but health never drops below 1. Invulnerable: no damage at all.")
+  @runtimeProperty("ModSettings.description", "Uses the game's god mode with a tag of this mod, so story scenes are not affected. Immortal: health never drops below 1. Invulnerable: no damage at all.")
   @runtimeProperty("ModSettings.displayValues.Off", "Off (vanilla)")
   @runtimeProperty("ModSettings.displayValues.Immortal", "Immortal (never dies)")
   @runtimeProperty("ModSettings.displayValues.Invulnerable", "Invulnerable (no damage)")
@@ -554,7 +554,7 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")

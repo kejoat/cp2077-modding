@@ -31,7 +31,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Search descriptions too")
-  @runtimeProperty("ModSettings.description", "Also match what the item tooltip shows besides the name: description, yellow and white effect text, effect lines with their values (e.g. -50% accuracy, 30 sec duration), installed mods and stat lines; quests: all objectives; database, shards, messages: the texts. Built once per item when a menu opens.")
+  @runtimeProperty("ModSettings.description", "Also matches what the item tooltip shows besides the name: descriptions, effect lines, installed mods and stats; quests: all objectives; database, shards, messages: the texts.")
   public let searchDescriptions: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -63,7 +63,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Keep vanilla sort entries")
-  @runtimeProperty("ModSettings.description", "Off: SSF's entries replace the vanilla name, quality, weight, price, type and DPS entries (same keys, stable order, + / ++ counted), so the list stays short. On: both are listed; SSF entries are marked with *.")
+  @runtimeProperty("ModSettings.description", "Off: SSF's entries replace the vanilla name, quality, weight, price, type and DPS sort entries, so the list stays short. On: both are listed; SSF entries are marked with *.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let keepVanillaSorts: Bool = false;
 
@@ -135,7 +135,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Ripperdoc: hide owned cyberware")
-  @runtimeProperty("ModSettings.description", "A ripperdoc's list leaves out cyberware you already own (installed or in the backpack) at the same or a higher quality. Higher qualities than yours stay on sale and disappear as soon as you buy them. Off: the game's list, which hides only the exact item you own, so upgraded pieces show up again for sale.")
+  @runtimeProperty("ModSettings.description", "A ripperdoc's list leaves out cyberware you own at the same or a higher quality. Higher qualities stay on sale. Off: the game's list, which hides only the exact item you own.")
   public let cyberwareHideOwned: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -147,7 +147,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Item chooser: weapon type buttons")
-  @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable tabs among the category tabs when you pick a weapon slot (Ranged, Power, Tech, Smart, Melee, Throwable, Attachments). Like the game's tabs: a type tab lists every weapon of that type; another tab replaces it.")
+  @runtimeProperty("ModSettings.description", "Power, Tech, Smart and Throwable tabs among the category tabs when you pick a weapon slot. A type tab lists every weapon of that type; another tab replaces it.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let itemChooserWeaponTypes: Bool = true;
 
@@ -182,7 +182,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Hotkeys")
   @runtimeProperty("ModSettings.displayName", "Vendor: sell whole stack")
-  @runtimeProperty("ModSettings.description", "At a vendor, the sell key below on an item of your inventory sells the whole stack at once, without the quantity popup. The game's own warnings (equipped, iconic, legendary stack) stay. Needs Input Loader. Keyboard and mouse only.")
+  @runtimeProperty("ModSettings.description", "At a vendor, the sell key below sells the whole stack at once, without the quantity popup. The game's warnings (equipped, iconic, legendary stack) stay. Needs Input Loader.")
   public let sellStackEnabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
@@ -203,7 +203,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
-  @runtimeProperty("ModSettings.description", "Step aside: if a mod that changes the same screens is detected (Clean Inventory: backpack, vendor, stash, item chooser; Find-EX: crafting, journal, database, shards), SSF stays off on those screens. Run anyway: SSF runs there too (expect doubled controls).")
+  @runtimeProperty("ModSettings.description", "Step aside: if a mod changing the same screens is detected (Clean Inventory, Find-EX), SSF stays off on those screens. Run anyway: SSF runs there too (doubled controls).")
   @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
   @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
   public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
@@ -222,7 +222,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")

@@ -50,7 +50,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
-  - *Crafted Legendary weapons can be upgraded to 5++* (0.4.3, 5++ since 0.4.6): the base game's Upgrade tab upgrades only iconic
+  - *Crafted Legendary upgrade to 5++* (0.4.3, 5++ since 0.4.6): the base game's Upgrade tab upgrades only iconic
     weapons. This adds the weapons you crafted at Legendary (Tier 5; the game marks crafted items with a saved stat,
     also those crafted before this mod) and upgrades them in two steps, to Tier 5+ and Tier 5++, their highest tier. Lower tiers, looted
     and bought weapons are not upgradable; iconic weapons are unchanged.
@@ -64,11 +64,11 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   - *Grenades and health items are only craftable*: their loot drops the recipe instead; the Plus qualities have
     recipes now. The vendor switches below keep the items off sale.
   - *No crafting components in loot*: item and quickhack components come from scrapping, breach protocol rewards and
-    (*Netrunners drop quickhack components*) about one enemy netrunner in four.
+    (*Netrunners drop quickhack parts*) about one enemy netrunner in four.
   - *Scrap yield*: components from disassembly in percent of vanilla.
   - *Crafting and upgrading cost eddies*, shown with the components.
   - *Mod upgrade chain*: every weapon mod family and attachment model is one chain over the qualities it exists in.
-  - *Mod and attachment recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
+  - *Mod recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
     the Epic one, as looting it did in vanilla).
 - **Crafting-first economy** (0.3.0, all switches on by default):
   - *No consumables in loot*: grenades, health items and quickhack components leave the generic loot pools
@@ -116,13 +116,13 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   fixed quality. Display only: no recipe is forgotten, and turning the option off shows the full list again.
   - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
     ingredients, e.g. from a proficiency reward) is listed once.
-  - **Toggle button in the crafting screen** (default on): one more button after the category filters (All, weapons,
+  - **Toggle button in crafting screen** (default on): one more button after the category filters (All, weapons,
     blades, ...) of the Crafting tab switches the option on and off; the list updates at once. It looks like the
     category buttons (lit = on), and its tooltip says "Hide lower-quality recipes: ON/OFF". The new value is saved to
     Mod Settings shortly after you leave the crafting screen. Crafting tab only: the Upgrade tab lists your own items,
     which the option does not touch. Works with and without Sort, Search and Filter (SSF), whose search bar sits
     under the list.
-- **Neutral item icons in the crafting list** (default on, owner request): recipe tiles show the item icon and the
+- **Neutral icons in the crafting list** (default on, owner request): recipe tiles show the item icon and the
   blueprint background untinted instead of fully in the quality colour; the quality bar on the left of each tile keeps
   its colour. Only the crafting list's recipe tiles (the Upgrade tab, backpack, stash and vendors are not touched;
   their icons are untinted in vanilla already).
@@ -243,12 +243,12 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | No health items for sale | on | Vendors stop selling MaxDoc and Bounce Back; their recipes stay on sale |
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
-| Vendors | Mod and attachment recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
-| Weapons | Crafted Legendary weapons can be upgraded to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
+| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
+| Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
 | Quickhacks | Recipes instead of quickhacks | on | Loot (at most Rare), vendors and breach bonuses hand out recipes |
 | Quickhacks | Craft from the tier below | on | Tier N+1 also uses one tier-N copy of the same quickhack |
-| Quickhacks | Netrunners drop quickhack components | on | While components are out of loot: a quarter of vanilla's chance |
+| Quickhacks | Netrunners drop quickhack parts | on | While components are out of loot: a quarter of vanilla's chance |
 | Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
 | Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |
 | Components and eddies | Crafting fee at Tier 1 / Upgrade fee at Tier 1 (advanced) | 100 / 100 | Eddies at Tier 1 |
@@ -269,24 +269,24 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
 | Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
-| Recipes | Toggle button in the crafting screen (advanced) | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
+| Recipes | Toggle button in crafting screen (advanced) | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates (advanced) | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
 | Recipes | Fill tier gaps by scrapping (advanced) | on | Also qualities the game has no recipe for, incl. every weapon mod and attachment quality (list above); needs the option above |
 | Recipes | Learn installed mods by scrapping (advanced) | on | Scrapping a weapon also teaches its installed mods and attachments at their quality |
 | Recipes | Recipes only by scrapping | off | Vendors stop selling the weapon and quickhack recipes scrapping teaches; needs Learn recipes by scrapping |
 | Recipes | Fix the cost of old iconic recipes (advanced) | on | White iconic recipes cost components by your crafting quality, cumulative |
-| Recipes | Neutral item icons in the crafting list (advanced) | on | Untinted icon and blueprint background; quality bar stays coloured |
+| Recipes | Neutral icons in the crafting list (advanced) | on | Untinted icon and blueprint background; quality bar stays coloured |
 | Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
 | Advanced | Debug log (advanced) | off | Verbose log for bug reports |
-| Advanced | Duplicates: replace the tutorial Ping (advanced) | on | After the prologue |
-| Advanced | Duplicates: replace the quest Coronation (advanced) | on | After its quest |
-| Advanced | Duplicates: Dying Night drops its quest tag (advanced) | on | After the prologue |
-| Advanced | Duplicates: Nomad Nova drops its quest tag (advanced) | on | After the prologue |
-| Advanced | License to Chrome: clean up stray boosted copies (advanced) | on | Loose copies only |
-| Advanced | License to Chrome: fix missing boosts (advanced) | on | Feen-X, Kinetic Frame Rare, Universal Booster Uncommon |
-| Advanced | License to Chrome: Kinetic Frame Legendary (advanced) | on | Removes the extra +40 Armor |
-| Advanced | License to Chrome: Rara Avis Uncommon tooltip (advanced) | on | Shows 19 % instead of 12 % |
+| Advanced | Duplicates: swap tutorial Ping (advanced) | on | After the prologue |
+| Advanced | Duplicates: swap quest Coronation (advanced) | on | After its quest |
+| Advanced | Duplicates: untag Dying Night (advanced) | on | After the prologue |
+| Advanced | Duplicates: untag Nomad Nova (advanced) | on | After the prologue |
+| Advanced | License to Chrome: stray copies (advanced) | on | Loose copies only |
+| Advanced | License to Chrome: missing boosts (advanced) | on | Feen-X, Kinetic Frame Rare, Universal Booster Uncommon |
+| Advanced | License to Chrome: Kinetic Legendary (advanced) | on | Removes the extra +40 Armor |
+| Advanced | License to Chrome: Rara Avis tooltip (advanced) | on | Shows 19 % instead of 12 % |
 
 ## Balance (0.4.0 defaults)
 

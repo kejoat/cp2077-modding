@@ -37,7 +37,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Rewards")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Jackie's Tuned ARCH")
-  @runtimeProperty("ModSettings.description", "Nomad reward. In The Pickup, at Jackie's bike, the Nomad Tech check is made for you. If it passes, Jackie's ARCH arrives tuned in Heroes. A save past Heroes gets the tuned bike in place of the normal one.")
+  @runtimeProperty("ModSettings.description", "Nomad reward. In The Pickup, at Jackie's bike, the Nomad Tech check is made for you. If it passes, the ARCH arrives tuned in Heroes. A save past Heroes gets the tuned bike.")
   public let tunedArch: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Lifepath Rewards")
@@ -76,7 +76,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Lifepath Rewards")

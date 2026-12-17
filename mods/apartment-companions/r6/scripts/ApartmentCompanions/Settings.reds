@@ -25,7 +25,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Iguana")
   @runtimeProperty("ModSettings.displayName", "Hatch duration (days)")
-  @runtimeProperty("ModSettings.description", "In-game days from placing the egg until the iguana hatches. 0 = instant (a few in-game minutes). Vanilla and maximum: 90; the game's own timer still ends at 90 days. Changes apply to an egg that is already incubating. For an egg placed before this mod was installed, the days count from the first load with the mod.")
+  @runtimeProperty("ModSettings.description", "In-game days until the iguana hatches. 0 = a few minutes. Vanilla and maximum: 90. Applies to an egg already incubating; for older eggs, days count from the first load with the mod.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "90")
   @runtimeProperty("ModSettings.step", "1")
@@ -145,7 +145,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")

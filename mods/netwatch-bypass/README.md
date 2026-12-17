@@ -150,8 +150,8 @@ rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
 | Enabled | off | Master switch |
 | Damage you deal | 1x | To NPCs. 0.1x, 0.25x, 0.5x, 0.75x, 1x, 1.5x, 2x, 3x, 5x, 10x |
 | Damage you take | 1x | Includes damage from your own explosions. Fall and wall-impact damage stay vanilla |
-| Damage you deal to bosses and elites (advanced) | Same as normal | Bosses, MaxTac and elite NPCs, or one of the steps |
-| Damage you take from bosses and elites (advanced) | Same as normal | Same |
+| Damage you deal to bosses (advanced) | Same as normal | Bosses, MaxTac and elite NPCs, or one of the steps |
+| Damage you take from bosses (advanced) | Same as normal | Same |
 
 ### Arcade
 
@@ -160,7 +160,7 @@ rifle, stamina above 90 %. Focus ends as in vanilla when you stop aiming.
 | Roach Race score targets | 100 % | 10 to 100 % of the vanilla leaderboard scores. The game speed is native and stays |
 | Trauma Drama score targets | 100 % | 10 to 100 % |
 | Trauma Drama player health (advanced) | 4 | 4 to 16 hits |
-| Trauma Drama invincibility after a hit (advanced) | 3 s | 3 to 10 s |
+| Trauma Drama invincibility time (advanced) | 3 s | 3 to 10 s |
 | Trauma Drama enemy health (advanced) | 100 % | 25 to 100 %, bosses included |
 | Trauma Drama enemy bullet speed (advanced) | 100 % | 50 to 100 % |
 

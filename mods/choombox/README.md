@@ -211,7 +211,7 @@ In the main or pause menu: Mods > Choombox.
 | Playlist | Track states 1 to 5 | empty | Written by the menu (see below; 4 and 5 since 0.3.27) |
 | Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
 | Advanced | Debug log (advanced) | off | Verbose log for bug reports and the first in-game tests |
-| Advanced | Hide OFF tracks from the game (experimental) (advanced) | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
+| Advanced | Hide OFF tracks (experimental) (advanced) | off | Also removes OFF tracks from the game's own station lists, so the game should never start them. Untested |
 | Advanced | Show jingles in the list (advanced) | off | Lists the jingles in the menu with ON / VIP / OFF and a place in the order (Ctrl + drag); in Order mode they play at their place. Off: hidden, played at random every N songs; their states and places stay saved (0.3.29) |
 | Advanced | Control RadioExt stations (advanced) | on | Only with Cyber Engine Tweaks and RadioExt: Choombox's NEXT, ON / VIP / OFF, modes and weights work on RadioExt's stations (0.3.18). Off: RadioExt picks its own songs |
 

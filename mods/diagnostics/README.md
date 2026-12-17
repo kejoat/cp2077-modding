@@ -81,7 +81,7 @@ action writes one line to the log (`cheat: N recipes learned`, `cheat: faceplate
 
 | Setting | Effect |
 | --- | --- |
-| Know all healing and grenade recipes | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe obtainable in the Loot & Crafting 0.4 economy (moved here from that mod in issue #66). Recipes without crafting data (e.g. a Plus quality without TweakXL) are skipped. |
+| Know all healing/grenade recipes | Teaches every MaxDoc, Bounce Back, health booster and grenade recipe obtainable in the Loot & Crafting 0.4 economy (moved here from that mod in issue #66). Recipes without crafting data (e.g. a Plus quality without TweakXL) are skipped. |
 | Own a faceplate | Gives V the Behavioral Imprint-synced Faceplate (`Items.MaskCW`, face cyberware type `CWMask`) when V owns or wears none. For testing the Cyberpsycho faceplate slot without the quest. Needs Phantom Liberty; without it nothing happens. |
 
 ## Cyberpsychosis test

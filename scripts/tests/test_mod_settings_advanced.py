@@ -160,5 +160,20 @@ class AdvancedToggleRule(unittest.TestCase):
             self.assertGreaterEqual(len(advanced), 2, mod)
 
 
+class TextLengthRule(unittest.TestCase):
+    """Issue #130. The info text at the top of the page shows about two lines (about 235 characters at 21:9, then
+    "(Confirmation Required)" is appended and the rest is cut, inferred in game, no hard limit in the Mod Settings
+    source); a label in the right-hand column wraps from about 40 characters. Keep a safe margin."""
+    MAX_DESCRIPTION = 200
+    MAX_LABEL = 36
+
+    def test_descriptions_and_labels_fit(self):
+        for mod, cls, field, _, a in settings_fields():
+            d, n = a.get("description", ""), a.get("displayName", "")
+            self.assertLessEqual(len(d), self.MAX_DESCRIPTION, f"{mod}.{field}: description has {len(d)} characters")
+            self.assertLessEqual(len(n), self.MAX_LABEL, f"{mod}.{field}: label '{n}' has {len(n)} characters")
+            self.assertTrue(d.isascii() and n.isascii(), f"{mod}.{field}: use plain ASCII")
+
+
 if __name__ == "__main__":
     unittest.main()

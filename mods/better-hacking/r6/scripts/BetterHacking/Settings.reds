@@ -26,7 +26,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "Safe mode")
-  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag (into free budget slots); death or defeat and the tag key's hold stages still untag. Off in safe mode: device Pings and network reveals, optics, re-tag after EMP, replacing old auto-tags, and the lifetime and distance cleanup (auto-tags then stay until death, defeat or the tag key). Trace: only the time multiplier works; suspicion mode is off. Vending machines: no standalone breach and no witness reactions.")
+  @runtimeProperty("ModSettings.description", "For crash hunting. On: only Pings on NPCs tag; death, defeat and the tag key still untag. Optics, re-tag, replacing old tags, cleanup, trace suspicion and vending extras are off.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let safeMode: Bool = false;
 
@@ -88,7 +88,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Tag budget")
-  @runtimeProperty("ModSettings.description", "Most tags in total, manual tags included. The game draws about 16 tag markers at 4K and above, about 32 at 1440p and below; the mod never tags beyond this number. With the tag marker fix of the CPModCore plugin active and 'Use the full marker pool' on, the budget is 32 instead.")
+  @runtimeProperty("ModSettings.description", "Most tags in total, manual ones included. The game shows about 16 markers at 4K and above, 32 at 1440p and below. With the CPModCore fix and the full marker pool on, the budget is 32.")
   @runtimeProperty("ModSettings.min", "4")
   @runtimeProperty("ModSettings.max", "32")
   @runtimeProperty("ModSettings.step", "1")
@@ -98,14 +98,14 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.displayName", "Use the full marker pool")
-  @runtimeProperty("ModSettings.description", "Needs the optional CPModCore plugin (a separate mod), which enlarges the game's tag marker atlas so all 32 markers show up to 5K. On and the fix active: the budget is 32 and the slider above is ignored. Off, or without the fix: the slider applies. The debug log names the fix's status at session start.")
+  @runtimeProperty("ModSettings.description", "Needs the optional CPModCore plugin, which enlarges the marker atlas to 32 markers. On and fix active: the budget is 32 and the slider above is ignored. Otherwise the slider applies.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let budgetFromPool: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Limits")
   @runtimeProperty("ModSettings.displayName", "Replace oldest auto-tags")
-  @runtimeProperty("ModSettings.description", "When the budget is full, a new Ping removes the oldest auto-tags to make room. Off: new auto-tags only go into free slots; old ones leave by lifetime, distance, death or the tag key. Manual tags are never removed.")
+  @runtimeProperty("ModSettings.description", "When the budget is full, a new Ping removes the oldest auto-tag. Off: new auto-tags only use free slots; old ones leave by lifetime, distance, death or the tag key. Manual tags stay.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let replaceOldest: Bool = false;
 
@@ -219,7 +219,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Suspicion")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Suspicion mode")
-  @runtimeProperty("ModSettings.description", "Capped, decaying trace. Each subtle hack raises the highest level the trace bar can fill to; it stops there and, while nobody of the tracing squad sees you, goes down again until the trace fails. Loud hacks and kills seen by a squadmate remove the cap. Off: the vanilla trace (with the multiplier). Not active in Safe mode.")
+  @runtimeProperty("ModSettings.description", "Capped, decaying trace: each subtle hack raises the cap of the trace bar, which falls again while the squad does not see you. Loud hacks and seen kills lift the cap. Off: vanilla trace.")
   public let suspicionMode: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -318,7 +318,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Vending machines")
   @runtimeProperty("ModSettings.displayName", "Drops")
-  @runtimeProperty("ModSettings.description", "What a hacked machine drops. Vanilla: random junk. Real stock: items the machine sells (ice machines: ice). Mix: weighted by the four weights below. Money shards: a shard of the tier below each. Eddies: cash drops.")
+  @runtimeProperty("ModSettings.description", "What a hacked machine drops. Vanilla: random junk. Real stock: what it sells. Mix: by the four weights below. Money shards: a shard per tier below. Eddies: cash.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla junk")
   @runtimeProperty("ModSettings.displayValues.Stock", "Real stock")
   @runtimeProperty("ModSettings.displayValues.Mix", "Weighted mix")
@@ -441,7 +441,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Vending machines")
   @runtimeProperty("ModSettings.displayName", "Breach jackpot")
-  @runtimeProperty("ModSettings.description", "A successful breach protocol on a vending machine empties it: it drops the jackpot items below at once and is sold out. Machines on a network use the vanilla Remote Breach; see the next option for the others.")
+  @runtimeProperty("ModSettings.description", "A successful breach on a vending machine empties it: it drops the jackpot items below and is sold out. Machines on a network use the vanilla Remote Breach.")
   public let vendJackpot: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")
@@ -464,7 +464,7 @@ public class Settings {
   @runtimeProperty("ModSettings.mod", "Better Hacking")
   @runtimeProperty("ModSettings.category", "Vending machines")
   @runtimeProperty("ModSettings.displayName", "Witnesses")
-  @runtimeProperty("ModSettings.description", "Reaction when someone sees you hack a machine. Trace: a gang member, guard or officer who sees it starts a trace (Suspicion mode applies). Trace and police: police officers who see it also report a crime. Not active in Safe mode.")
+  @runtimeProperty("ModSettings.description", "Reaction when someone sees you hack a machine. Trace: gang members, guards and officers start a trace. Trace and police: police also report a crime. Not active in Safe mode.")
   @runtimeProperty("ModSettings.displayValues.Off", "Off")
   @runtimeProperty("ModSettings.displayValues.Trace", "Trace")
   @runtimeProperty("ModSettings.displayValues.TraceAndPolice", "Trace and police")
@@ -493,7 +493,7 @@ public class Settings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Better Hacking")

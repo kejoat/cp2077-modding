@@ -30,19 +30,19 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Loot")
   @runtimeProperty("ModSettings.displayName", "No consumables in loot")
-  @runtimeProperty("ModSettings.description", "Grenades and health items (MaxDoc, Bounce Back) no longer drop from containers, enemies or world loot: that loot drops the item's recipe instead (never one you already know), so you craft them. The Plus qualities get recipes of their own. Starting items, quest loot and quest rewards that name a grenade or health item stay. Applies to loot created from now on.")
+  @runtimeProperty("ModSettings.description", "Grenades and health items no longer drop from loot; the item's recipe drops instead (never one you know). Starting items and quest loot stay. Applies to loot created from now on.")
   public let noConsumableLoot: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Loot")
   @runtimeProperty("ModSettings.displayName", "No weapon mods in loot")
-  @runtimeProperty("ModSettings.description", "Loose weapon mods, scopes, muzzles and silencers no longer drop from containers, enemies or world loot. Weapons still drop with what is installed on them; scrap them to learn those recipes. Quest loot stays, and so do the few attachments that only loot hands out. Applies to loot created from now on.")
+  @runtimeProperty("ModSettings.description", "Loose weapon mods, scopes, muzzles and silencers no longer drop. Weapons still drop with their installed parts; scrap them to learn the recipes. Quest loot stays. Applies to new loot.")
   public let noModLoot: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Loot")
   @runtimeProperty("ModSettings.displayName", "No crafting components in loot")
-  @runtimeProperty("ModSettings.description", "Item components and quickhack components no longer drop from containers, enemies or world loot. They come from disassembling, breach protocol rewards and (see Quickhacks) a rare drop from enemy netrunners. Applies to loot created from now on.")
+  @runtimeProperty("ModSettings.description", "Item and quickhack components no longer drop from loot. They come from disassembling, breach rewards and a rare netrunner drop (see Quickhacks). Applies to new loot.")
   public let noComponentLoot: Bool = true;
 
   // Vendors
@@ -74,8 +74,8 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Vendors")
-  @runtimeProperty("ModSettings.displayName", "Mod and attachment recipes instead of pieces")
-  @runtimeProperty("ModSettings.description", "Vendors sell weapon mod and attachment recipes (Common to Epic) where they used to sell the pieces. Legendary recipes come from the upgrade chain: crafting an Epic mod teaches its Legendary recipe, as looting it did in vanilla. Pieces that have no recipe at all stay on sale. Applies when a vendor restocks or is loaded again.")
+  @runtimeProperty("ModSettings.displayName", "Mod recipes instead of pieces")
+  @runtimeProperty("ModSettings.description", "Vendors sell weapon mod and attachment recipes (Common to Epic) instead of the pieces. Crafting an Epic mod teaches its Legendary recipe. Applies when a vendor restocks.")
   public let vendorModRecipes: Bool = true;
 
   // Weapons (0.4.0)
@@ -83,14 +83,14 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
   @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Crafted Legendary weapons can be upgraded to 5++")
-  @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary (Tier 5, the game marks crafted items) and upgrades them in two steps, to Tier 5+ and Tier 5++ (as iconic weapons). Lower tiers, looted and bought weapons cannot be upgraded (as in the base game, which upgrades only iconic weapons). Iconic weapons are not changed.")
+  @runtimeProperty("ModSettings.displayName", "Crafted Legendary upgrade to 5++")
+  @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary and upgrades them to Tier 5+ and 5++, like iconics. Looted and bought weapons cannot be upgraded. Iconics are unchanged.")
   public let upgradeCraftedLegendary: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
   @runtimeProperty("ModSettings.displayName", "Looted weapons at most Epic")
-  @runtimeProperty("ModSettings.description", "A weapon that would drop as Legendary drops as Epic+ instead; Legendary comes from crafting. Iconic and quest weapons, and weapons whose Legendary recipe the game never hands out, are not changed. Applies to loot created from now on.")
+  @runtimeProperty("ModSettings.description", "A weapon that would drop as Legendary drops as Epic+ instead; Legendary comes from crafting. Iconic and quest weapons are not changed. Applies to loot created from now on.")
   public let lootTierCap: Bool = true;
 
   // Quickhacks (0.4.0)
@@ -99,19 +99,19 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Quickhacks")
   @runtimeProperty("ModSettings.category.order", "3")
   @runtimeProperty("ModSettings.displayName", "Recipes instead of quickhacks")
-  @runtimeProperty("ModSettings.description", "Loot, breach bonuses and vendors hand out quickhack recipes, never the quickhacks themselves. Recipes from loot are at most Rare; Epic and Legendary recipes come from netrunner vendors and access-point breaches. A recipe you already know is not handed out again (a breach gives quickhack components instead).")
+  @runtimeProperty("ModSettings.description", "Loot, breach bonuses and vendors hand out quickhack recipes, never the quickhacks. Loot recipes are at most Rare; Epic and Legendary come from netrunner vendors and breaches.")
   public let quickhackRecipes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Quickhacks")
   @runtimeProperty("ModSettings.displayName", "Craft from the tier below")
-  @runtimeProperty("ModSettings.description", "Crafting a quickhack of the next tier also uses up one copy of the same quickhack one tier lower (it must be in your backpack, not installed in the cyberdeck). The lowest tier you can always get a recipe for needs only components.")
+  @runtimeProperty("ModSettings.description", "Crafting a quickhack also uses up one copy of the same quickhack one tier lower (in your backpack, not installed). The lowest tier needs only components.")
   public let quickhackChain: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Quickhacks")
-  @runtimeProperty("ModSettings.displayName", "Netrunners drop quickhack components")
-  @runtimeProperty("ModSettings.description", "While No crafting components in loot is on, enemy netrunners still drop quickhack components, at a quarter of the vanilla chance (about one netrunner in four). Breach protocol rewards and disassembling quickhacks give them as before.")
+  @runtimeProperty("ModSettings.displayName", "Netrunners drop quickhack parts")
+  @runtimeProperty("ModSettings.description", "While No crafting components in loot is on, enemy netrunners still drop quickhack components, at a quarter of the vanilla chance. Breach rewards and disassembling work as before.")
   public let netrunnerComponents: Bool = true;
 
   // Components and eddies (0.4.0)
@@ -129,7 +129,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Components and eddies")
   @runtimeProperty("ModSettings.displayName", "Crafting and upgrading cost eddies")
-  @runtimeProperty("ModSettings.description", "Crafting and weapon upgrades also cost eddies, shown with the components. Fee = base x multiplier ^ (tier - 1): Tier 1 pays the base, each tier more the multiplier. Weapons and quickhacks pay the full fee, weapon mods, attachments, grenades and health items half; components and ammo nothing.")
+  @runtimeProperty("ModSettings.description", "Crafting and weapon upgrades also cost eddies. Fee = base x multiplier ^ (tier - 1). Weapons and quickhacks pay full, mods, attachments, grenades and health items half; components, ammo nothing.")
   public let eddyCosts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -339,7 +339,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Spare installed mods")
-  @runtimeProperty("ModSettings.description", "Before a weapon is disassembled (by hand or automatically), its installed mods, scopes and muzzles go back to the inventory instead of being destroyed. With Mods are fixed once installed on, nothing comes back from regular weapons: the parts are destroyed and teach their recipes.")
+  @runtimeProperty("ModSettings.description", "Before a weapon is disassembled, its installed mods, scopes and muzzles go back to the inventory. With Mods are fixed once installed on, regular weapons give nothing back.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let spareMods: Bool = false;
 
@@ -349,13 +349,13 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Mods are fixed once installed")
-  @runtimeProperty("ModSettings.description", "Default: off (vanilla removal). On: on regular weapons, installed weapon mods, scopes, muzzles and silencers stay where they are: they cannot be removed or swapped out, whoever made them (this also blocks the game's own scope and muzzle removal). Scrap the weapon to learn their recipes. Iconic and quest weapons keep every part removable, because they can often not be crafted again. Overrides Unequip weapon mods below.")
+  @runtimeProperty("ModSettings.description", "Default off. On: on regular weapons, installed mods, scopes, muzzles and silencers cannot be removed or swapped. Scrap the weapon to learn them. Iconic and quest weapons stay removable.")
   public let modRemovalRules: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.displayName", "Mod upgrade chain")
-  @runtimeProperty("ModSettings.description", "Every weapon mod and every attachment that exists at several qualities is one chain: the lowest quality is crafted from components, each higher one from pieces of the same mod one quality lower plus components of its own tier (the two sliders below). Off: the game's recipes (2 lower pieces, attachments 10 components).")
+  @runtimeProperty("ModSettings.description", "Each mod or attachment at several qualities forms a chain: the lowest is crafted from components, each higher one from pieces one quality lower plus components. Off: the game's recipes.")
   public let modChainCost: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -381,7 +381,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
   @runtimeProperty("ModSettings.displayName", "Unequip weapon mods")
-  @runtimeProperty("ModSettings.description", "Only when Mods are fixed once installed is off: in a weapon's mod view, the key below removes any installed weapon mod and puts it back in the inventory. Vanilla only lets you remove scopes and muzzles.")
+  @runtimeProperty("ModSettings.description", "Only when Mods are fixed once installed is off: in a weapon's mod view, the key below removes any installed mod into the inventory. Vanilla only removes scopes and muzzles.")
   public let unequipMods: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -396,13 +396,13 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Hide lower-quality recipes")
-  @runtimeProperty("ModSettings.description", "A recipe is hidden only when you know a recipe of the same item at a higher quality. Component upgrades, iconics without a fixed quality, ammo, consumables and grenades are never hidden. Display only: nothing is forgotten, and turning this off shows all again. Can also be switched with the extra button in the crafting screen's filter row.")
+  @runtimeProperty("ModSettings.description", "Hides a recipe only when you know the same item at a higher quality. Display only: nothing is forgotten. Can also be switched with the button in the crafting screen.")
   public let hideLowerRecipes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
-  @runtimeProperty("ModSettings.displayName", "Toggle button in the crafting screen")
-  @runtimeProperty("ModSettings.description", "Adds a button after the category filters of the crafting screen that switches Hide lower-quality recipes on and off; the list updates at once. The choice is saved here shortly after you leave the crafting screen. Applies the next time the crafting screen opens.")
+  @runtimeProperty("ModSettings.displayName", "Toggle button in crafting screen")
+  @runtimeProperty("ModSettings.description", "Adds a button to the crafting screen's filter row that switches Hide lower-quality recipes on and off. The choice is saved after you leave the screen. Applies on next open.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let showHideButton: Bool = true;
 
@@ -416,40 +416,40 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Learn recipes by scrapping")
-  @runtimeProperty("ModSettings.description", "Disassembling an item whose recipe you do not know yet teaches it: weapons at the quality of the scrapped weapon, weapon mods, scopes, muzzles and quickhacks at their own quality, only recipes the game itself hands out. A known recipe the game has hidden is shown again (not if Hide lower-quality recipes would hide it anyway). Never quest items, iconics, components, consumables or grenades. One short message per batch.")
+  @runtimeProperty("ModSettings.description", "Disassembling an item with an unknown recipe teaches it: weapons, mods, scopes, muzzles and quickhacks, only recipes the game hands out. Never quest items, iconics, components or consumables.")
   public let learnRecipesByScrapping: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fill tier gaps by scrapping")
-  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game teaches its own quality too. Every quality of every weapon mod and attachment that exists in the game becomes craftable this way (Common mods, the Epic and Legendary scopes, muzzles and silencers, the tiered sniper scopes), plus Tier 1 quickhacks and Common Metel and Warden. Only the scrapped quality, never the next one.")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: an item whose quality has no recipe in the game teaches its own quality too, so every mod, attachment and quickhack quality becomes craftable.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fillTierGaps: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Learn installed mods by scrapping")
-  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: scrapping a weapon also teaches the recipes of the mods, scopes, muzzles and silencers installed on it, each at its own quality. Parts that Spare installed mods returns teach nothing (scrap them later).")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: scrapping a weapon also teaches the mods, scopes, muzzles and silencers installed on it. Parts returned by Spare installed mods teach nothing.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let learnInstalledParts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Recipes only by scrapping")
-  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: vendors no longer sell the weapon and quickhack recipes that scrapping teaches. Grenade, health item and quickhack component recipes stay on sale. Recipes you know are kept. Applies when a vendor restocks or is loaded again.")
+  @runtimeProperty("ModSettings.description", "With Learn recipes by scrapping: vendors no longer sell the weapon and quickhack recipes that scrapping teaches. Grenade and health recipes stay on sale. Applies on restock.")
   public let recipesOnlyByScrapping: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.displayName", "Fix the cost of old iconic recipes")
-  @runtimeProperty("ModSettings.description", "Iconic recipes without a fixed quality (white in the list, e.g. Butcher's Cleaver, Black Unicorn) cost components by the quality you will craft at your level: Uncommon 75 Tier 2 components, Rare also 55 Tier 3, Epic also 35 Tier 4, Legendary also 15 Tier 5. The game mixes up the qualities there (free at low level, odd sums later).")
+  @runtimeProperty("ModSettings.description", "Old iconic recipes without a fixed quality (Butcher's Cleaver, Black Unicorn) cost components by the quality you craft at your level. The game mixes these up (free at low level).")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixRandomRecipeCost: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
-  @runtimeProperty("ModSettings.displayName", "Neutral item icons in the crafting list")
-  @runtimeProperty("ModSettings.description", "Recipe tiles in the crafting list show the item icon and the blueprint background untinted instead of in the quality colour. The quality bar on the left of each tile keeps its colour. Applies the next time the list is drawn.")
+  @runtimeProperty("ModSettings.displayName", "Neutral icons in the crafting list")
+  @runtimeProperty("ModSettings.description", "Recipe tiles in the crafting list show the item icon and blueprint background untinted. The quality bar keeps its colour. Applies the next time the list is drawn.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let neutralRecipeIcons: Bool = true;
 
@@ -460,7 +460,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
-  @runtimeProperty("ModSettings.description", "Lists the fine-tuning options too: timings, thresholds, sizes, rarely needed fixes and the debug log. They appear in their categories on this page. Off: only the main options are listed; the hidden ones keep their values and keep working.")
+  @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -472,56 +472,56 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "Duplicates: replace the tutorial Ping")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: swap tutorial Ping")
   @runtimeProperty("ModSettings.description", "After the prologue, a loose copy of the tutorial Ping (a quest item) becomes the normal Ping, or is removed if you already own a Ping. An installed copy is left alone until you remove it.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let swapQuestPing: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "Duplicates: replace the quest Coronation")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: swap quest Coronation")
   @runtimeProperty("ModSettings.description", "If the quest copy of Coronation ever stays in your inventory after its quest, it becomes the real iconic revolver.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let swapCoronation: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "Duplicates: Dying Night drops its quest tag")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: untag Dying Night")
   @runtimeProperty("ModSettings.description", "After the prologue, the prologue copy of Dying Night loses its quest tag, so it can be sold like other iconics.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let untagDyingNight: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "Duplicates: Nomad Nova drops its quest tag")
+  @runtimeProperty("ModSettings.displayName", "Duplicates: untag Nomad Nova")
   @runtimeProperty("ModSettings.description", "After the prologue, the Nomad start's DR5 Nova loses its quest tag, so it can be sold or disassembled.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let untagNomadNova: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "License to Chrome: clean up stray boosted copies")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: stray copies")
   @runtimeProperty("ModSettings.description", "Loose (not installed) boosted copies of skeleton cyberware, left over from the License to Chrome perk, are turned back into the normal item. Installed cyberware and the perk itself are never touched.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let cleanStrayBoosted: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "License to Chrome: fix missing boosts")
-  @runtimeProperty("ModSettings.description", "Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk's stat boost like the other skeleton cyberware. Applies as soon as you leave the menu; an installed item picks it up when it is installed again.")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: missing boosts")
+  @runtimeProperty("ModSettings.description", "Feen-X (all qualities), Kinetic Frame Rare and Universal Booster Uncommon get the perk's stat boost like other skeleton cyberware. Items pick it up when installed again.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixMissingBoosts: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "License to Chrome: Kinetic Frame Legendary")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: Kinetic Legendary")
   @runtimeProperty("ModSettings.description", "Removes the extra +40 Armor that only the boosted Legendary Kinetic Frame has (vanilla data slip), so it matches the other qualities.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixKineticLegendary: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.displayName", "License to Chrome: Rara Avis Uncommon tooltip")
+  @runtimeProperty("ModSettings.displayName", "License to Chrome: Rara Avis tooltip")
   @runtimeProperty("ModSettings.description", "The boosted Uncommon Rara Avis shows +19 % Armor in its tooltip, the value it really gives, instead of 12 %.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let fixRaraAvisTooltip: Bool = true;

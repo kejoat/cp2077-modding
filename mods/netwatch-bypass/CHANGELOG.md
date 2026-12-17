@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.2.9 (unreleased)
+
+### Summary
+
+- Shorter setting descriptions and names, so they fit on the Mod Settings page and are not cut off.
+
+### Details
+
+Issue #130. Mod Settings shows about two lines of a setting's description in the page header (about 235 characters at 21:9, then "(Confirmation Required)" is added; inferred in game) and wraps labels from about 40 characters. Every description is now 200 characters or less and every label 36 or less (checked by `scripts/tests/test_mod_settings_advanced.py`); longer detail lives in the README. Some setting names are shorter too (see the README settings table).
+
 ## 0.2.8 (unreleased)
 
 ### Summary
