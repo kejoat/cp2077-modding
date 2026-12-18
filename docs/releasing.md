@@ -21,7 +21,10 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
 5. updates the page description from `mods/<mod>/nexus/description.bbcode` (see "Page description" below). This step
    is `continue-on-error` and only warns when it fails: the description is cosmetic, so it never fails the job.
 
-Images, tags, summary and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
+Images, tags and the AI disclosure of the Nexus page stay manual (Nexus has no API for mod tags; the intended tag set,
+summary and search-friendly page name per mod are kept in `.github/nexus-mods.json` as `tags`, `summary`, `nexus_name`;
+set tags by hand under Manage > Tags). The summary is sent with `scripts/nexus-mod-meta.py` (see "Page summary and name").
+The first upload of a mod is manual too
 (the API only updates existing files).
 
 ## Builds for game version 2.50
@@ -99,6 +102,19 @@ Tool `manual` (cpmodcore's native DLL): never built automatically, the release f
 
 ## Limits
 
-- `cpmodcore` has a native DLL that CI does not build; its package step fails (build-outputs `manual`). Release it by hand until a build job exists.
+- `cpmodcore` has a native DLL that CI does not build; its package step fails (build-outputs `manual`). Pack it locally (`scripts/package-mod.ps1 cpmodcore`, with the built DLL), attach the zip to the GitHub release, and upload it
+  to Nexus with `python scripts/nexus-upload.py --tag cpmodcore-v<x.y.z> --file <zip>` (dry run; add `--apply` to send, needs
+  `NEXUS_API_KEY` in the environment). It does what the workflow's upload action does (upload session, new version in the file
+  group, main category, archive the old file, update the page version, changelog) and then updates the page description. If the CI
+  release failed only at the package step, download the zip from the GitHub release (`gh release download`) and upload it.
 - `diagnostics` is GitHub-only (no Nexus entry in `nexus-mods.json`).
 - Tags with a pre-release suffix are not matched (only the `-game2.50` suffix is).
+
+## Page summary and name
+
+`python scripts/nexus-mod-meta.py [<mod> ...]` compares the live page name and summary (public reads, no key) with
+`nexus_name` and `summary` from `.github/nexus-mods.json` (dry run). `--apply` (needs `NEXUS_API_KEY` in the
+environment) sends `PATCH /v3/mods/{uid}` with the summary and reads it back to verify. The v3 `editMod` schema has no
+`name` field: `--with-name` tries to send it anyway (unverified); otherwise rename on the page (Manage > Edit) using
+`nexus_name`. `display_name` stays the short name for release file names.
+
