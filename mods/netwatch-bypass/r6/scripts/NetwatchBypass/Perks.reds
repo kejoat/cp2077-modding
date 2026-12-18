@@ -4,7 +4,8 @@
 // Perk switches (feature F4, decision list in PERKS.md). Mechanisms:
 //
 // - "Disable perk" (Ticking Time Bomb, Vanishing Act): the perk's gameplay
-//   packages are removed from the player right after the game applies them.
+//   packages are removed from the player right after the game applies them
+//   (hooks on the callers of ActivateNewPerk, see NWBRemoveDisabledPackages).
 //   Packages are not saved; the game re-applies them on every load, and the
 //   wrap removes them again. The perk stays bought, points are not refunded.
 // - Script gates (wraps that adjust a vanilla decision): Quake, Chain
@@ -32,9 +33,13 @@ public func NWBDisableablePerks() -> array<gamedataNewPerkType> {
   return [gamedataNewPerkType.Tech_Master_Perk_2, gamedataNewPerkType.Cool_Inbetween_Left_3];
 }
 
-@wrapMethod(PlayerDevelopmentData)
-private const final func ActivateNewPerk(perkType: gamedataNewPerkType, perkLevel: Int32, isJustBought: Bool) {
-  wrappedMethod(perkType, perkLevel, isJustBought);
+// Hooked on the two callers of the private ActivateNewPerk (OnRestored on load,
+// BuyNewPerk on purchase), not on ActivateNewPerk itself: its signature differs
+// between game 2.50 (2 parameters) and 2.51 (3 parameters), the callers do not.
+// Removing a package that is not applied does nothing, so every bought level of
+// a disabled perk is removed again after each call.
+@addMethod(PlayerDevelopmentData)
+private final func NWBRemoveDisabledPackages() {
   let owner: wref<GameObject> = this.m_owner;
   if !IsDefined(owner) || !owner.IsPlayer() {
     return;
@@ -44,12 +49,34 @@ private const final func ActivateNewPerk(perkType: gamedataNewPerkType, perkLeve
     return;
   }
   let s: ref<NWBSettings> = sys.GetSettings();
-  if NWBIsPerkDisabled(s, perkType) {
-    let glps: ref<GameplayLogicPackageSystem> = GameInstance.GetGameplayLogicPackageSystem(owner.GetGame());
-    glps.RemovePackage(owner, this.GetNewPerkGLPackageTDBID(perkType, perkLevel));
-    sys.SetPerkRemoved(perkType, true);
-    NWBDebug(s, "perk disabled: " + ToString(perkType));
+  let glps: ref<GameplayLogicPackageSystem> = GameInstance.GetGameplayLogicPackageSystem(owner.GetGame());
+  for perkType in NWBDisableablePerks() {
+    let level: Int32 = this.IsNewPerkBought(perkType);
+    if level > 0 && NWBIsPerkDisabled(s, perkType) {
+      let i: Int32 = 0;
+      while i < level {
+        glps.RemovePackage(owner, this.GetNewPerkGLPackageTDBID(perkType, i));
+        i += 1;
+      }
+      sys.SetPerkRemoved(perkType, true);
+      NWBDebug(s, "perk disabled: " + ToString(perkType));
+    }
   }
+}
+
+@wrapMethod(PlayerDevelopmentData)
+public final func OnRestored(gameInstance: GameInstance) {
+  wrappedMethod(gameInstance);
+  this.NWBRemoveDisabledPackages();
+}
+
+@wrapMethod(PlayerDevelopmentData)
+public final func BuyNewPerk(perkType: gamedataNewPerkType, opt forceBuy: Bool) -> Bool {
+  let result: Bool = wrappedMethod(perkType, forceBuy);
+  if result {
+    this.NWBRemoveDisabledPackages();
+  }
+  return result;
 }
 
 // Live switch from the settings page: remove or re-apply the packages of

@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.2.10 (unreleased)
+
+### Summary
+
+- Works on game version 2.50 as well as 2.51: the perk switches "Ticking Time Bomb" and "Vanishing Act" (Disable) no longer break script compilation on 2.50.
+
+### Details
+
+Issue #134. The wrap of `PlayerDevelopmentData.ActivateNewPerk` did not match on 2.50 (2 parameters there, 3 on 2.51: `isJustBought`), so the whole script set failed with UNRESOLVED_METHOD. The two callers have the same signature in both versions, so the hook moved to `OnRestored` (load) and `BuyNewPerk` (purchase): after them, every bought level of a disabled perk has its package removed (new `NWBRemoveDisabledPackages`; removing a package that is not applied does nothing). Checked in both decompiled bundles: `ActivateNewPerk` has exactly two call sites, `OnRestored(GameInstance)` (load: levels 1..currLevel, passes level-1) and `BuyNewPerk` (passes the level before the purchase, 0-based); every other perk path (respec, Relic perks, cheats) goes through `BuyNewPerk` or only calls `DeactivateNewPerk`. `IsNewPerkBought` returns `currLevel`, so the applied packages are levels 0 to currLevel-1, which is what the removal loop covers. The game applies the packages directly inside both functions, so removing them afterwards works. Compiles with 0 errors on redscript 0.5.32 and 1.0.5 against the 2.50 and 2.51 bundles. Not tested in the game.
+
 ## 0.2.9 (unreleased)
 
 ### Summary
