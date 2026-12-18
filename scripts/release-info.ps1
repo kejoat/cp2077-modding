@@ -15,7 +15,7 @@
     as step outputs (the multi-line changelog via a random heredoc delimiter). Uploads nothing.
 
 .PARAMETER Tag
-    Release tag, e.g. ssf-v0.4.18.
+    Release tag, e.g. ssf-v0.4.18, or ssf-v0.4.18-game2.50 for a build for game version 2.50.
 
 .PARAMETER OutDir
     Where the notes file goes. Default: <repo>\dist.
@@ -29,8 +29,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $repo 'dist' }
 
-if ($Tag -notmatch '^([a-z0-9]+(?:-[a-z0-9]+)*)-v(\d+\.\d+\.\d+)$') { throw "Tag '$Tag' is not <mod>-v<x.y.z>." }
+if ($Tag -notmatch '^([a-z0-9]+(?:-[a-z0-9]+)*)-v(\d+\.\d+\.\d+)(-game2\.50)?$') { throw "Tag '$Tag' is not <mod>-v<x.y.z> or <mod>-v<x.y.z>-game2.50." }
 $mod = $Matches[1]; $ver = $Matches[2]
+# "-game2.50" tag: a build for game version 2.50, filed on Nexus as an Optional file next to the current one
+$game250 = [bool]$Matches[3]
 $modDir = Join-Path $repo "mods/$mod"
 if (-not (Test-Path $modDir)) { throw "No mod folder mods/$mod for tag '$Tag'." }
 
@@ -43,7 +45,10 @@ if ($cfg) {
         # Nexus API v3 /mods/{id}/changelogs wants the composite mod UID (game_id << 32 | game-scoped mod id)
         $modUid = "$(([int64]$nexusCfg.game_id -shl 32) + [int64]$cfg.mod_id)"
     }
-    if ($cfg.file_id) { $fileId = "$($cfg.file_id)" }
+    # a -game2.50 tag uses its own file group (file_id_game250), never the main file's: a newer file in the main group
+    # would be offered to current-game users as an update
+    $fidKey = if ($game250) { 'file_id_game250' } else { 'file_id' }
+    if ($cfg.$fidKey) { $fileId = "$($cfg.$fidKey)" }
     if ($cfg.display_name) { $display = $cfg.display_name }
 }
 
@@ -154,8 +159,16 @@ $boFile = Join-Path $modDir 'build-outputs.json'
 if (Test-Path $boFile) { $bo = Get-Content $boFile -Raw | ConvertFrom-Json }
 $needsWk = if ($bo -and $bo.tool -eq 'wolvenkit') { 'true' } else { 'false' }
 $out = [ordered]@{
-    mod = $mod; version = $ver; notes_file = $notesFile; zip = "$mod-$ver.zip"
-    nexus_mod_id = $modId; nexus_mod_uid = $modUid; nexus_file_id = $fileId; display_name = $display; needs_wolvenkit = $needsWk
+    mod = $mod; version = $ver; notes_file = $notesFile; zip = if ($game250) { "$mod-$ver-game2.50.zip" } else { "$mod-$ver.zip" }
+    nexus_mod_id = $modId; nexus_mod_uid = $modUid; nexus_file_id = $fileId
+    display_name = if ($game250) { "$display $ver (game 2.50)" } else { "$display $ver" }
+    release_title = if ($game250) { "$mod $ver (game 2.50)" } else { "$mod $ver" }
+    nexus_category = if ($game250) { 'optional' } else { 'main' }
+    nexus_archive_existing = if ($game250) { 'false' } else { 'true' }
+    nexus_update_mod_version = if ($game250) { 'false' } else { 'true' }
+    release_latest = if ($game250) { 'false' } else { 'true' }
+    zip_suffix = if ($game250) { '-game2.50' } else { '' }
+    needs_wolvenkit = $needsWk
 }
 foreach ($k in $out.Keys) {
     $line = "$k=$($out[$k])"

@@ -31,6 +31,9 @@
 .PARAMETER WolvenKitCli
     WolvenKit.CLI.exe for building missing build outputs (default: environment variable CP2077_WOLVENKIT_CLI).
 
+.PARAMETER ZipSuffix
+    Appended to the zip name, e.g. -game2.50 (game-version builds).
+
 .PARAMETER Version
     Overrides the version from CHANGELOG.md.
 
@@ -42,6 +45,7 @@ param(
     [Parameter(Mandatory)][string]$Name,
     [string]$OutDir = '',
     [string]$Version = '',
+    [string]$ZipSuffix = '',
     [string]$WolvenKitCli = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -112,7 +116,7 @@ try {
         if (Test-Path $d) { Copy-Item $d $docs }
     }
     New-Item -ItemType Directory -Force $OutDir | Out-Null
-    $zip = Join-Path $OutDir "$Name-$Version.zip"
+    $zip = Join-Path $OutDir "$Name-$Version$ZipSuffix.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
     Write-Host "packed $Name $Version ($($files.Count) game files) -> $zip"

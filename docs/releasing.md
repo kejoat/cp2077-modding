@@ -24,6 +24,25 @@ A release is a git tag `<mod>-v<x.y.z>` (`<mod>` = folder under `mods/`, e.g. `s
 Images, tags, summary and the AI disclosure of the Nexus page stay manual. The first upload of a mod is manual too
 (the API only updates existing files).
 
+## Builds for game version 2.50
+
+A build of a mod for the older game version 2.50 is released with the tag `<mod>-v<x.y.z>-game2.50` (version = the
+CHANGELOG version as usual, e.g. `ssf-v0.4.26-game2.50`). The same workflow runs with these differences:
+
+- zip `<mod>-<x.y.z>-game2.50.zip`; Nexus file name `<Display> <x.y.z> (game 2.50)`;
+- its own Nexus file group: the id goes in `file_id_game250` of `.github/nexus-mods.json` (never the main `file_id`: a
+  newer file in the main group would be offered to current-game users as an update). Without it the Nexus step is
+  skipped and only the GitHub release is made. One-time manual step per mod: upload the first 2.50 build on the Nexus
+  site as a new **Optional** file (no update of the existing file), then copy its group id (Manage Files > edit >
+  "Advanced") into `file_id_game250`. Later 2.50 tags add versions to that group. The upload-action only adds versions
+  to an existing group; the v3 API has `POST /mod-files` (create a file group) but the action does not use it;
+- Nexus category **Optional**, `archive_existing_version: false`, `update_mod_version: false`: the current main file
+  and the page's version stay as they are. The upload API cannot file a new upload under "Old versions" (only Main,
+  Optional, Miscellaneous), so Optional is used; move the file by hand on Nexus if wanted;
+- GitHub release titled `<mod> <x.y.z> (game 2.50)` and not marked as latest.
+
+Normal tags behave as before. The CHANGELOG summary check applies too. Push each tag in its own `git push`.
+
 ## Page description
 
 The description of each Nexus page is kept as BBCode in `mods/<mod>/nexus/description.bbcode` (public text, it is on
@@ -78,4 +97,4 @@ Tool `manual` (cpmodcore's native DLL): never built automatically, the release f
 
 - `cpmodcore` has a native DLL that CI does not build; its package step fails (build-outputs `manual`). Release it by hand until a build job exists.
 - `diagnostics` is GitHub-only (no Nexus entry in `nexus-mods.json`).
-- Tags with a pre-release suffix are not matched.
+- Tags with a pre-release suffix are not matched (only the `-game2.50` suffix is).
