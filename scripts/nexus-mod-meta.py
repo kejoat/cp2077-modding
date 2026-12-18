@@ -105,6 +105,9 @@ def main() -> int:
     for k in keys:
         m = mods[k]
         mid = m["mod_id"]
+        if not mid:
+            print(f"== {k}: no Nexus page yet (mod_id null), skipped")
+            continue
         new_name, new_sum = m.get("nexus_name"), m.get("summary")
         cur_name, cur_sum = read_name(mid), read_summary(mid)
         if new_name and not NAME_RE.match(new_name):

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Johannes Skalla
+//
+// Holds the settings and tells the stamina bar controller to re-evaluate when
+// a setting changes (Mod Settings calls OnModSettingsChange by name).
+
+module BetterKiroshiHud
+
+public class BKHSystem extends ScriptableSystem {
+  private let m_settings: ref<BKHSettings>;
+  private let m_staminaBar: wref<StaminabarWidgetGameController>;
+
+  public func OnAttach() {
+    this.m_settings = BKHSettings.Create();
+    BKHRegisterChangeListener(this);
+  }
+
+  public func OnDetach() {
+    BKHUnregisterChangeListener(this);
+    if IsDefined(this.m_settings) {
+      this.m_settings.Release();
+    }
+    this.m_settings = null;
+    this.m_staminaBar = null;
+  }
+
+  public static func Get(game: GameInstance) -> ref<BKHSystem> {
+    return GameInstance.GetScriptableSystemsContainer(game).Get(n"BetterKiroshiHud.BKHSystem") as BKHSystem;
+  }
+
+  public func GetSettings() -> ref<BKHSettings> {
+    if !IsDefined(this.m_settings) {
+      this.m_settings = BKHSettings.Create();
+    }
+    return this.m_settings;
+  }
+
+  public func SetStaminaBar(bar: wref<StaminabarWidgetGameController>) {
+    this.m_staminaBar = bar;
+  }
+
+  public cb func OnModSettingsChange() -> Void {
+    if IsDefined(this.m_staminaBar) {
+      this.m_staminaBar.EvaluateStaminaBarVisibility();
+    }
+  }
+}

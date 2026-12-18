@@ -27,8 +27,12 @@ TOGGLE_CLASS = {
     "lifepath-rewards": "LifepathRewards.Settings",
     "loot-and-crafting": "LootAndCrafting.LACSettings",
     "netwatch-bypass": "NetwatchBypass.NWBSettings",
+    "better-kiroshi-hud": "BetterKiroshiHud.BKHSettings",
     "ssf": "SortSearchFilter.SSFSettings",
 }
+
+# Small single-feature mods may have fewer main options than the usual 8.
+MIN_VISIBLE = {"better-kiroshi-hud": 1}
 
 # Rows a mod rewrites through ModSettings.GetVars (status rows, remembered state, menu-side changes, key migration):
 # they must never be hidden, or the write finds nothing.
@@ -156,7 +160,7 @@ class AdvancedToggleRule(unittest.TestCase):
             fields = self.by_mod(mod)
             visible = [f for f in fields if "dependency" not in f[4] and f[2] != "showAdvanced"]
             advanced = [f for f in fields if "dependency" in f[4]]
-            self.assertGreaterEqual(len(visible), 8, mod)
+            self.assertGreaterEqual(len(visible), MIN_VISIBLE.get(mod, 8), mod)
             self.assertGreaterEqual(len(advanced), 2, mod)
 
 

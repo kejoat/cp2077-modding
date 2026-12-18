@@ -112,7 +112,7 @@ foreach ($m in $Mod) {
         continue
     }
     $cfg = $cfgAll.mods.$m
-    if (-not $cfg) { Write-Host "${m}: not in .github/nexus-mods.json (GitHub-only), skipped"; continue }
+    if (-not $cfg -or -not $cfg.mod_id) { Write-Host "${m}: not in .github/nexus-mods.json (GitHub-only or no Nexus page yet), skipped"; continue }
     $uid = ([int64]$cfgAll.game_id -shl 32) -bor [int64]$cfg.mod_id
     try {
         $live = (Invoke-RestMethod "https://api.nexusmods.com/v3/games/$Domain/mods/$($cfg.mod_id)").data.description
