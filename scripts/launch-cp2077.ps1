@@ -51,6 +51,19 @@
     dual-CCD CPU). Only for a single processor group; if several L3 caches tie for largest (or the topology can't be
     read), no affinity is set and the reason is logged. Ignored when -Affinity is given.
 
+.PARAMETER MainGameDir
+    Side-by-side installs: game folder of the main install. With -SettingsDir, the per-install UserSettings swap of
+    start-game.ps1 (next to this script) is done BEFORE the game-HDR change, so -Hdr changes the copy of -GameDir, not
+    the main install's settings. After the game ends the settings are saved/restored (this script then waits for the
+    game). Default: environment variable CP2077_MAIN_GAME_DIR. Empty = no swap.
+
+.PARAMETER SettingsDir
+    Folder with the per-install settings copies (see start-game.ps1). Default: environment variable CP2077_SETTINGS_DIR.
+
+.PARAMETER NoLaunch
+    Test mode: do the settings swap and the game-HDR change, log what would happen to Windows HDR (not changed), do not
+    start the game; the settings are restored at the end like after a game session.
+
 .PARAMETER LogFile
     Log path. Default: %LOCALAPPDATA%\cp2077-modding\launcher.log
 #>
@@ -65,6 +78,9 @@ param(
     [string[]]$GameArgs = @('--launcher-skip', '-skipStartScreen'),
     [string]$Affinity = '',
     [switch]$PreferLargestL3,
+    [string]$MainGameDir = $env:CP2077_MAIN_GAME_DIR,
+    [string]$SettingsDir = $env:CP2077_SETTINGS_DIR,
+    [switch]$NoLaunch,
     [string]$LogFile = (Join-Path $env:LOCALAPPDATA 'cp2077-modding\launcher.log')
 )
 $ErrorActionPreference = 'Stop'
@@ -162,7 +178,16 @@ try {
     if (-not $GameDir) { throw 'Game folder unknown: pass -GameDir or set CP2077_GAME_DIR.' }
     $exe = Join-Path $GameDir 'bin\x64\Cyberpunk2077.exe'
     if (-not (Test-Path $exe)) { throw "Game exe not found: $exe" }
-    if (Get-Process -Name Cyberpunk2077 -ErrorAction SilentlyContinue) { Write-Log 'game already running, nothing to do'; return }
+    if (-not $NoLaunch -and (Get-Process -Name Cyberpunk2077 -ErrorAction SilentlyContinue)) { Write-Log 'game already running, nothing to do'; return }
+
+    # Side-by-side install: put this install's own UserSettings.json in place first (restored after the game ends).
+    $swap = [bool]($MainGameDir -and $SettingsDir)
+    $startGame = Join-Path $PSScriptRoot 'start-game.ps1'
+    if ($swap) {
+        if (-not (Test-Path $startGame)) { throw "start-game.ps1 not found next to this script ($startGame)" }
+        $sw = & $startGame -GameDir $GameDir -MainGameDir $MainGameDir -SettingsDir $SettingsDir -NoLaunch -NoWait 6>&1 | Out-String
+        Write-Log ("settings swap: " + ($sw -replace '\s+', ' ').Trim())
+    }
 
     if ($HdrMatch) {
         $hdrScript = Join-Path $PSScriptRoot 'set-windows-hdr.ps1'
@@ -170,6 +195,7 @@ try {
         $line = & $hdrScript | Where-Object { $_ -match [regex]::Escape($HdrMatch) } | Select-Object -First 1
         if (-not $line) { Write-Log "HDR: no monitor matching '$HdrMatch' found, starting anyway" }
         elseif ($line -match 'supported=False') { Write-Log "HDR not supported: $line" }
+        elseif ($NoLaunch) { Write-Log "test mode: Windows HDR would be set $(if ($Hdr) { $Hdr } else { 'On' }) (now: $line)" }
         elseif ($Hdr -eq 'Off') {
             if ($line -notmatch 'enabled=True') { Write-Log "Windows HDR already off: $line" }
             else {
@@ -212,6 +238,11 @@ try {
         catch { Write-Log "affinity: L3 detection failed ($($_.Exception.Message)), not applying" }
     }
 
+    if ($NoLaunch) {
+        Write-Log 'test mode: game not started'
+        if ($swap) { $r = & $startGame -GameDir $GameDir -MainGameDir $MainGameDir -SettingsDir $SettingsDir -NoLaunch 6>&1 | Out-String; Write-Log ("settings restore: " + ($r -replace '\s+', ' ').Trim()) }
+        return
+    }
     $proc = Start-Process -FilePath $exe -ArgumentList $GameArgs -WorkingDirectory (Split-Path -Parent $exe) -PassThru
     Write-Log ("started: $exe " + ($GameArgs -join ' '))
 
@@ -235,6 +266,13 @@ try {
             if (-not $applied) { Start-Sleep -Milliseconds 200 }
         }
         if (-not $applied) { Write-Log 'affinity: game process not found/settable within 60 s, not applied' }
+    }
+
+    if ($swap) {
+        # Wait for the game, then save this install's settings and put the main ones back.
+        $proc.WaitForExit()
+        $r = & $startGame -GameDir $GameDir -MainGameDir $MainGameDir -SettingsDir $SettingsDir -NoLaunch 6>&1 | Out-String
+        Write-Log ("game ended, settings restore: " + ($r -replace '\s+', ' ').Trim())
     }
 }
 catch {

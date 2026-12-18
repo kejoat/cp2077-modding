@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Johannes Skalla
 <#
 .SYNOPSIS
-    Installs the Cyberpunk 2077 launcher (launch-cp2077.ps1 + set-windows-hdr.ps1) and creates a desktop shortcut.
+    Installs the Cyberpunk 2077 launcher (launch-cp2077.ps1 + set-windows-hdr.ps1 + start-game.ps1) and creates a desktop shortcut.
 
 .DESCRIPTION
     Copies both scripts to %LOCALAPPDATA%\Programs\cp2077-modding\ (scripts never run from inside the repo) and creates
@@ -30,6 +30,13 @@
 .PARAMETER BothHdrShortcuts
     Creates two shortcuts: "<ShortcutName>" (-Hdr On) and "<ShortcutName> (SDR)" (-Hdr Off). Needs -HdrMatch.
 
+.PARAMETER MainGameDir
+    Side-by-side install: main game folder. With -SettingsDir the shortcuts use the per-install settings swap of
+    start-game.ps1 (see launch-cp2077.ps1 -MainGameDir). Empty = no swap.
+
+.PARAMETER SettingsDir
+    Folder with the per-install settings copies (start-game.ps1).
+
 .PARAMETER ShortcutName
     Desktop shortcut name. Default: Cyberpunk 2077
 
@@ -44,6 +51,8 @@ param(
     [switch]$PreferLargestL3,
     [ValidateSet('', 'On', 'Off')][string]$Hdr = '',
     [string]$ExtrasDir = '',
+    [string]$MainGameDir = '',
+    [string]$SettingsDir = '',
     [switch]$BothHdrShortcuts,
     [string]$ShortcutName = 'Cyberpunk 2077'
 )
@@ -54,7 +63,7 @@ if (-not (Test-Path $exe)) { throw "Game exe not found: $exe" }
 
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\cp2077-modding'
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
-foreach ($f in 'launch-cp2077.ps1', 'set-windows-hdr.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) (Join-Path $dest $f) -Force }
+foreach ($f in 'launch-cp2077.ps1', 'set-windows-hdr.ps1', 'start-game.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) (Join-Path $dest $f) -Force }
 
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
@@ -64,6 +73,7 @@ if ($HdrMatch) { $baseArgs += " -HdrMatch `"$HdrMatch`"" }
 if ($Affinity) { $baseArgs += " -Affinity `"$Affinity`"" }
 elseif ($PreferLargestL3) { $baseArgs += ' -PreferLargestL3' }
 if ($ExtrasDir) { $baseArgs += " -ExtrasDir `"$ExtrasDir`"" }
+if ($MainGameDir -and $SettingsDir) { $baseArgs += " -MainGameDir `"$MainGameDir`" -SettingsDir `"$SettingsDir`"" }
 if ($BothHdrShortcuts -and -not $HdrMatch) { throw '-BothHdrShortcuts needs -HdrMatch.' }
 $variants = if ($BothHdrShortcuts) { @(@{ Name = $ShortcutName; Hdr = 'On' }, @{ Name = "$ShortcutName (SDR)"; Hdr = 'Off' }) }
             else { @(@{ Name = $ShortcutName; Hdr = $Hdr }) }
