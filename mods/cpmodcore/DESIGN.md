@@ -335,3 +335,61 @@ thread touches a station. Offline check: the signatures match exactly once and l
 
 **To verify in game (0.2.7):** RED4ext log line `radio stations: ready; ...`; after NEXT with a block queued, the plugin
 log `stations: queued announcement released on request` and the block audible; no refusal lines in normal use.
+
+## Game 2.50 (plugin 0.3.1, 2026-12-18, issue #137)
+
+**Goal.** The three exe-signature parts (CPBreach click path, CPTagMarkers atlas, CPRadioStations hook) also on game
+2.50 (exe 3.0.88.46235), with one code base; 2.51 unchanged; any other build off as before.
+
+**Runtime selection.** `Signatures.hpp` holds one set per build (`sig::v251` = the 2.51 constants as they were,
+`sig::v250`) and a table `sig::kBuilds`; each part calls `sig::FindBuild(fileVersion)` and uses only that set's
+patterns and offsets. Unknown build: no set, status "not a supported build (2.51 = 3.0.88.65183, 2.50 =
+3.0.88.46235)". Every other check (exactly one hit, the layout checks inside the station update, the release
+function byte for byte, slot count 32, atlas value, RTTI class sizes) is the same code for both builds.
+
+**Why new patterns.** The 2.50 exe is a different build (`.text` 50 MB vs 70 MB in 2.51, more and smaller functions):
+CName constants are not inlined as `mov r64, imm64` at the use but come from small getter functions
+(`cmp byte [guard]; mov rdi, <hash>; ...; mov [rbx], rdi; ret`), helpers such as the tutorial whitelist check are
+calls, and the station update has a cold part far away. None of the eight 2.51 patterns matches, not even the 11-byte
+state check (other register).
+
+**How the 2.50 functions were found** (same anchors as for 2.51; offline, Python with pefile + capstone over
+`.pdata`):
+
+| Part | Anchor in 2.50 | 2.50 RVA | 2.51 RVA |
+| --- | --- | --- | --- |
+| Select | only caller of the `OnGridCellPressed` CName getter (`0x2D738F0`) | `0x2D756DC` | `0x30921B0` |
+| Click handler | caller of Select and of the `ui_hacking_press` getter (`0x2D73938`): Validate, sound, Select, Hover(-1) in the 2.51 order | `0x2232080` (chunk) | `0x309075A` (chunk) |
+| Validate | called by the handler before the sound; 4 callers (2.51: 4) | `0x2D7581C` | `0x3096280` |
+| Hover | called by the handler with `edx = -1`; 3 callers (2.51: 3) | `0x2D75214` | `0x3090DC0` |
+| Tag atlas | the only `mov [rbp+x], 1024.0` pair followed by 256.0 tiles; its pool constructor `0x4804DC` has exactly the two callers in this function (2.51: `0xD60F30`, two callers) | `0x2213510` | `0x2FF2DC0` |
+| Station update | vtable of the same shape as the 2.51 station vtable (31 slots, 18-20 equal, 21/25/30 equal; next to the `vo_context` string): `0x306DF70`, slot 23 | `0x3212F0` | `0x9E6800` |
+| Release | called from the update's release block (`+0x160`) with `[+0x1A0]`, `[+0x1A8]`, then both cleared | `0xA8A53C` | `0x9E6EC0` |
+
+**Same field offsets (checked in the 2.50 code):** logic controller +0x438/+0x440 (weak handle), +0x469, +0x46C,
++0x448; game controller +0x1C4 (grid n: `div [rsi+0x1C4]` for index to row, cursor update), +0x1B8,
++0x200/+0x208/+0x214 (whitelist), cell +0x18; HUD +0x3B8, +0x3D0/+0x3D8; station +0xE0 (slot 14 = name accessor
+`mov rax,[rcx+0xE0]`, as 2.51), +0x148, +0x14C, +0x1B4, +0x1A0/+0x1A8, +0x1C0, +0x1E0/+0x1F0/+0x200, +0x209, +0x20A,
++0x21B. The release function is the same logic as 2.51 (in states 1-4 only when 2, else write the announcement
+request), other register use. The station update starts with a 5-byte `mov [rsp+8], rbx`, so the detour has room.
+
+**Offline verification.** A scratch harness parses `Signatures.hpp` and scans both exes: each 2.50 pattern (Validate
+210, Select 318, Hover 77, tag atlas 150, station update 131 bytes; state check, release block and release as
+sub-checks) matches exactly once in the 2.50 exe and 0 times in the 2.51 exe; the 2.51 set still matches exactly once
+in 2.51 and 0 times in 2.50; the atlas immediates read 1024.0 / 1024.0, slots 32; the release call target matches the
+release pattern. `check-addresses.py` passes against both RED4ext address databases (2.51 and 2.50).
+
+**Owner test list (in game).** Logs: RED4ext's log (`red4ext/logs/`, file name starts with `CPModCore`) and
+`red4ext/logs/CPModCore/CPModCore.log`.
+
+| # | Version | Check | Expected |
+| --- | --- | --- | --- |
+| 1 | 2.51 | Start the game, load a save, open a breach once, then open the logs | `radio stations: ready` and `tag markers: active` at startup, `auto-solve backend: ready (game 3.0.88.65183)` after the first breach (as before 0.3.1) |
+| 2 | 2.50 | Same on the 2.50 install | the same lines, the auto-solve one with `game 3.0.88.46235` (the first two were seen in the startup test) |
+| 3 | 2.51 | Breach Solver: open a breach, auto-solve (H) | the route is entered cell by cell; buffer and daemons update as with mouse clicks |
+| 4 | 2.50 | Same as 3 | same as 3; no crash, no wrong cell |
+| 5 | 2.51 | Better Hacking at 4K: Ping a group of more than 16 targets (budget 32) | up to 32 tag markers with arrows, no ghost tags |
+| 6 | 2.50 | Same as 5 | same as 5 |
+| 7 | 2.51 | Choombox: on a station with news or DJ talk, wait until a block is queued, press NEXT | the song stops and the block plays; plugin log `stations: queued announcement released on request` |
+| 8 | 2.50 | Same as 7 | same as 7 |
+| 9 | 2.50 | Play about 15 minutes with the radio on, then quit to desktop | no crash; at quit the line `releases on request: n, refused: m` |

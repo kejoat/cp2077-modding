@@ -4,7 +4,7 @@
 [size=6][b]CPModCore[/b][/size]
 [i]Some things a mod simply cannot do from game scripts: press a cell in the breach grid, jump to the middle of a radio song, or show more than 16 tag markers at 4K. CPModCore is a small shared helper that gives my mods those abilities. Install it once, and every mod that knows it gets its extra features. It does nothing on its own.[/i]
 [size=3][color=#ff4444][b]Conflicts: Do not run it together with the old BreachSolverNative plugin (Breach Solver up to 0.2.11): delete red4ext/plugins/BreachSolverNative/.[/b][/color][/size]
-[size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). Works only on game build 2.51 (exe 3.0.88.65183); on any other build the features switch themselves off.[/color][/size]
+[size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51, also runs on 2.50. RED4ext 1.32.0+ (1.31.1 on 2.50), redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). The breach, radio station and tag marker parts work only on game builds 2.51 (exe 3.0.88.65183) and 2.50 (exe 3.0.88.46235); on any other build they switch themselves off.[/color][/size]
 
 [size=4][b]What it enables[/b][/size]
 [list]
@@ -16,13 +16,13 @@
 Every one of those mods also works without CPModCore, just without these extras.
 
 [size=4][b]Safe on game updates[/b][/size]
-CPModCore is built for game version 2.51 and checks the game before it does anything. On another game version the affected parts switch themselves off and say so in the log, and if RED4ext cannot find what the plugin needs, it unloads itself and the game starts normally. After a game patch, wait for an update.
+CPModCore is built for game version 2.51 (since 0.3.1 also 2.50) and checks the game before it does anything. On another game version the affected parts switch themselves off and say so in the log, and if RED4ext cannot find what the plugin needs, it unloads itself and the game starts normally. After a game patch, wait for an update.
 
 [size=4][b]Status[/b][/size]
 The features were tested in the game (2.51) under the plugin's earlier name; this renamed release is not yet seen in the game.
 
 [size=4][b]Requirements[/b][/size]
-Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional). Tested on 2.51 only.
+Cyberpunk 2077 game version 2.51 or 2.50 (+ Phantom Liberty, optional). Tested in the game on 2.51; on 2.50 startup-tested.
 [list]
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/2380]RED4ext[/url] 1.32.0 or newer
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there)
@@ -40,7 +40,7 @@ Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional). Tested on 2.51 o
 Disable the mod in Vortex, or delete red4ext/plugins/CPModCore (and red4ext/logs/CPModCore if you like). Nothing is stored in saves, and no game file is changed on disk. The mods that use it fall back to their behaviour without it.
 
 [size=4][b]Compatibility[/b][/size]
-Game 2.51 only (exe 3.0.88.65183); other versions: the plugin switches its parts off. Another mod that already enlarges the tag marker atlas is detected and left alone. Do not keep the old BreachSolverNative folder next to it.
+Game 2.51 (exe 3.0.88.65183) and 2.50 (exe 3.0.88.46235) only; other versions: the plugin switches its parts off. Another mod that already enlarges the tag marker atlas is detected and left alone. Do not keep the old BreachSolverNative folder next to it.
 
 [size=4][b]Credits[/b][/size]
 [list]

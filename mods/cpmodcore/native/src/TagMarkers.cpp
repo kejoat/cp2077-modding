@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Clean-room implementation from the game binary (2.51, exe file version
-// 3.0.88.65183). The mechanism (atlas size of the Stealth marker pool) was
+// 3.0.88.65183; 2.50, exe 3.0.88.46235). The mechanism (atlas size of the Stealth marker pool) was
 // first described by TagMarkerAtlasFix (Shaydera, MIT, for 2.50); no code was
 // taken from it. Details: DESIGN.md, "CPTagMarkers".
 
@@ -83,15 +83,15 @@ void Install() noexcept
             Set(Status::UnsupportedGame, "off: game file version unreadable");
             return;
         }
-        if (ver[0] != sig::kGameVersion[0] || ver[1] != sig::kGameVersion[1] || ver[2] != sig::kGameVersion[2] ||
-            ver[3] != sig::kGameVersion[3])
+        const sig::Build* build = sig::FindBuild(ver);
+        if (!build)
         {
-            Set(Status::UnsupportedGame, "off: game " + VersionString(ver) + " is not the supported build " +
-                                             VersionString(sig::kGameVersion));
+            Set(Status::UnsupportedGame, "off: game " + VersionString(ver) + " is not a supported build (" +
+                                             sig::kSupportedBuilds + ")");
             return;
         }
 
-        const auto hits = FindPattern(GetGameTextSection(), sig::kTagAtlasPattern, 2);
+        const auto hits = FindPattern(GetGameTextSection(), build->tagAtlas, 2);
         if (hits.size() != 1)
         {
             Set(Status::NotFound,
@@ -99,9 +99,9 @@ void Install() noexcept
             return;
         }
         auto base = reinterpret_cast<std::uint8_t*>(hits.front());
-        auto width = base + sig::kTagAtlasWidthOffset;
-        auto height = base + sig::kTagAtlasHeightOffset;
-        const auto slots = ReadU32(base + sig::kTagAtlasSlotsOffset);
+        auto width = base + build->tagAtlasWidthOffset;
+        auto height = base + build->tagAtlasHeightOffset;
+        const auto slots = ReadU32(base + build->tagAtlasSlotsOffset);
         const float w = ReadFloat(width);
         const float h = ReadFloat(height);
         if (slots != kExpectedSlots)

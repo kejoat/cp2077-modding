@@ -5,6 +5,31 @@
 Up to 0.2.7 the plugin was called **BreachSolverNative** and was part of the breach-solver mod (its versions were
 listed in breach-solver's CHANGELOG). 0.3.0 continues that version history under the new name.
 
+## 0.3.1 (unreleased)
+
+### Summary
+
+- Also works on game version 2.50: Breach Solver's auto-solve, Choombox's news and DJ talk on NEXT and Better
+  Hacking's 32 tag markers now run there too (they switched themselves off on 2.50 before).
+- Nothing changes on 2.51.
+
+### Details
+
+Issue #137. The three parts that find game code by byte signatures (CPBreach click path, CPTagMarkers atlas,
+CPRadioStations hook) now carry one signature set per game build in `Signatures.hpp` (`sig::v251`, `sig::v250`) and
+pick it at startup by the exact exe file version (`sig::FindBuild`): 2.51 = 3.0.88.65183 (set unchanged), 2.50 =
+3.0.88.46235 (new). Any other build gets no set and the parts stay off as before; the log line now reads "game ... is
+not a supported build (2.51 = 3.0.88.65183, 2.50 = 3.0.88.46235)".
+
+The 2.50 functions were found through the same anchors as on 2.51: the getters of the CNames `OnGridCellPressed` and
+`ui_hacking_press` (2.50 keeps CName constants in small getter functions instead of inlining the hash) lead to Select
+and the click handler, which calls Validate, the sound, Select and Hover(-1) in the same order; the 1024.0 / 256.0
+atlas immediates lead to the HUD pool function (its pool constructor has the same two callers); the radio station
+vtable (same shape, slot 23 = update, slot 14 = name accessor reading +0xE0) leads to the update, whose release block
+leads to the release function. Every field offset the plugin uses is the same on both builds. Each 2.50 signature
+matches exactly once in the 2.50 exe and not in the 2.51 exe (and the reverse). Address check passes against both
+RED4ext address databases. Startup-tested on both builds; the in-game checks on 2.50 are open (DESIGN.md, "Game 2.50").
+
 ## 0.3.0 (unreleased)
 
 Issue #78: the plugin is its own mod, **CPModCore**. Built and address-checked (2.51), not yet seen in the game.

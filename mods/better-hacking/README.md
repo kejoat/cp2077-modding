@@ -35,7 +35,7 @@ redscript, plus one optional TweakXL record for the vending machine breach; all 
   enemies never tag anything.
 - **Tag budget** (default 16). The game draws only about 16 tag markers at 4K (about 32 at 1440p and below); more
   tags turn into "ghost tags" without an arrow. With the optional native plugin
-  [CPModCore](../cpmodcore/) (game 2.51) the game draws all 32 up to 5K, and the budget is 32 (see **Use the full
+  [CPModCore](../cpmodcore/) (game 2.51; 2.50 with CPModCore 0.3.1+) the game draws all 32 up to 5K, and the budget is 32 (see **Use the full
   marker pool**). The mod never tags beyond the budget; the tag count is checked again
   right before each tag. With **Replace oldest auto-tags** on (off by default), a new Ping removes the oldest
   auto-tags to make room. **Manual tags are never removed** by the budget.
@@ -97,7 +97,7 @@ redscript, plus one optional TweakXL record for the vending machine breach; all 
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
 | TweakXL | 1.13.0 | **Optional.** Only for the Remote Breach on vending machines without a network ("Breach: standalone machines"). Needs RED4ext |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (this project's RED4ext plugin, a separate mod; was BreachSolverNative) | 0.3.0 | **Optional.** Enlarges the game's tag marker atlas (32 markers up to 5K instead of 16 at 4K; game 2.51 only, off on other builds) and writes the debug log file. Needs RED4ext |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (this project's RED4ext plugin, a separate mod; was BreachSolverNative) | 0.3.0 | **Optional.** Enlarges the game's tag marker atlas (32 markers up to 5K instead of 16 at 4K; game 2.51, and 2.50 with CPModCore 0.3.1+, off on other builds) and writes the debug log file. Needs RED4ext |
 
 Codeware, Input Loader and Cyber Engine Tweaks are not needed (Codeware and Red File System are optional, for the
 debug log file only). Tagging needs the Kiroshi optics (any), as in
@@ -275,7 +275,7 @@ Tagging:
   that happens (distance cleanup); with the distance cap at 0 this cleanup is off.
 - Turning a camera or turret off (also by a quickhack) counts as "defeat" for the death setting.
 - The marker limit itself (16 at 4K) is in the game engine and cannot be raised by script. The optional
-  CPModCore plugin raises it to the pool's 32 slots up to 5K, on game 2.51 only. More than 32 tag
+  CPModCore plugin raises it to the pool's 32 slots up to 5K, on game 2.51 (and 2.50 with CPModCore 0.3.1+). More than 32 tag
   markers are not possible (the game's pool has 32 slots).
 
 ## Troubleshooting

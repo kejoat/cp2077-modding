@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Clean-room implementation, written from the game binary itself (2.51, exe
-// file version 3.0.88.65183) and the public RED4ext.SDK. How the click path
+// file version 3.0.88.65183; the same functions were then found in 2.50, exe
+// 3.0.88.46235) and the public RED4ext.SDK. How the click path
 // was found is documented in DESIGN.md ("CPBreach: the auto-solve backend").
 //
 // The hacking minigame's grid logic (gameuiHackingMinigameLogicController) has
@@ -17,10 +18,11 @@
 //      row/column cursor are updated (script callback OnGridCellPressed)
 //   4. Hover(logic, -1): refreshes the hover/highlight states
 // This file calls 1, 3 and 4 (not the sound). The three functions are found by
-// byte signatures that must match exactly once, and only on the exact game
-// build the signatures were made for; any mismatch fails closed (no call).
-// The signatures also contain every field offset used below (0x438/0x440,
-// 0x469, 0x46C on the logic controller; 0x1C4 on the game controller).
+// byte signatures that must match exactly once, and only on a game build a
+// signature set was made for (Signatures.hpp); any mismatch fails closed (no
+// call). The field offsets used below (0x438/0x440, 0x469, 0x46C on the logic
+// controller; 0x1C4 on the game controller) are the same on 2.51 and 2.50 and
+// are part of the signatures or checked next to them (DESIGN.md).
 
 #include "BreachInput.hpp"
 #include "Pattern.hpp"
@@ -39,7 +41,7 @@ namespace cpmc
 {
 namespace
 {
-// Field offsets (2.51), all covered by the signatures above.
+// Field offsets (2.51 and 2.50).
 constexpr std::size_t kLogicGameControllerWeak = 0x438; // WeakHandle<gameuiHackingMinigameGameController>
 constexpr std::size_t kGameGridDimension = 0x1C4;      // uint32 grid size n (n x n)
 
@@ -92,11 +94,11 @@ void Initialize() noexcept
             Fail(Status::UnsupportedGameVersion, "game file version unreadable");
             return;
         }
-        if (ver[0] != sig::kGameVersion[0] || ver[1] != sig::kGameVersion[1] || ver[2] != sig::kGameVersion[2] ||
-            ver[3] != sig::kGameVersion[3])
+        const sig::Build* build = sig::FindBuild(ver);
+        if (!build)
         {
-            Fail(Status::UnsupportedGameVersion,
-                 "game " + VersionString(ver) + " is not the supported build " + VersionString(sig::kGameVersion));
+            Fail(Status::UnsupportedGameVersion, "game " + VersionString(ver) + " is not a supported build (" +
+                                                     sig::kSupportedBuilds + ")");
             return;
         }
 
@@ -115,9 +117,9 @@ void Initialize() noexcept
         }
 
         const auto text = GetGameTextSection();
-        const auto validate = FindPattern(text, sig::kValidatePattern);
-        const auto select = FindPattern(text, sig::kSelectPattern);
-        const auto hover = FindPattern(text, sig::kHoverPattern);
+        const auto validate = FindPattern(text, build->validate);
+        const auto select = FindPattern(text, build->select);
+        const auto hover = FindPattern(text, build->hover);
         if (validate.size() != 1 || select.size() != 1 || hover.size() != 1)
         {
             Fail(Status::SignatureNotFound, "signature hits: validate " + std::to_string(validate.size()) +

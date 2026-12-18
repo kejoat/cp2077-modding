@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // CPRadioStations backend (see Stations.hpp). Clean-room from the game binary
-// (2.51, exe file version 3.0.88.65183). Station fields used (all checked by
-// the signatures in Signatures.hpp, which contain these offsets):
+// (2.51, exe file version 3.0.88.65183; 2.50, exe 3.0.88.46235, same layout).
+// Station fields used (all checked by the signatures in Signatures.hpp, which
+// contain these offsets; the name accessor reads +0xE0 on both builds):
 //   +0x0E0 CName   station name (what the station's name accessor returns)
 //   +0x148 uint32  state (see Stations.hpp)
 //   +0x1A0 / +0x1A8  queued announcement (handle pair; +0x1A8 != 0 = queued)
@@ -251,15 +252,15 @@ void Install(RED4ext::v1::PluginHandle aHandle, const RED4ext::v1::Sdk* aSdk) no
             Log(gStatusText);
             return;
         }
-        if (ver[0] != sig::kGameVersion[0] || ver[1] != sig::kGameVersion[1] || ver[2] != sig::kGameVersion[2] ||
-            ver[3] != sig::kGameVersion[3])
+        const sig::Build* build = sig::FindBuild(ver);
+        if (!build)
         {
-            SetStatus(Status::UnsupportedGame,
-                      "off: game " + VersionString(ver) + " is not the supported build " + VersionString(sig::kGameVersion));
+            SetStatus(Status::UnsupportedGame, "off: game " + VersionString(ver) + " is not a supported build (" +
+                                                   sig::kSupportedBuilds + ")");
             Log(gStatusText);
             return;
         }
-        const auto hits = FindPattern(GetGameTextSection(), sig::kStationUpdatePattern, 2);
+        const auto hits = FindPattern(GetGameTextSection(), build->stationUpdate, 2);
         if (hits.size() != 1)
         {
             SetStatus(Status::NotFound,
@@ -268,18 +269,18 @@ void Install(RED4ext::v1::PluginHandle aHandle, const RED4ext::v1::Sdk* aSdk) no
             return;
         }
         const auto update = reinterpret_cast<std::uint8_t*>(hits.front());
-        if (!MatchAt(update + sig::kStationStateCheckOffset, sig::kStationStateCheck) ||
-            !MatchAt(update + sig::kStationReleaseBlockOffset, sig::kStationReleaseBlock))
+        if (!MatchAt(update + build->stationStateCheckOffset, build->stationStateCheck) ||
+            !MatchAt(update + build->stationReleaseBlockOffset, build->stationReleaseBlock))
         {
             SetStatus(Status::NotFound, "off: station layout check failed");
             Log(gStatusText);
             return;
         }
-        const auto call = update + sig::kStationReleaseBlockOffset + sig::kStationReleaseCallOffset;
+        const auto call = update + build->stationReleaseBlockOffset + build->stationReleaseCallOffset;
         std::int32_t rel = 0;
         std::memcpy(&rel, call + 1, sizeof(rel));
         const auto release = call + 5 + rel;
-        if (!MatchAt(release, sig::kStationReleasePattern))
+        if (!MatchAt(release, build->stationRelease))
         {
             SetStatus(Status::NotFound, "off: announcement release function check failed");
             Log(gStatusText);

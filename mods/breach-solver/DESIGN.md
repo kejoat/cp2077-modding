@@ -782,3 +782,14 @@ ran), although `breach-solver-ui.archive` was in `archive/pc/mod`. Checked offli
 ## Implementation notes of the plugin modules CPRadio, CPTagMarkers, CPRadioStations
 
 Moved to [CPModCore's DESIGN.md](../cpmodcore/DESIGN.md) (issue #78).
+
+## Game 2.50: Auto-solve through CPModCore 0.3.1 (issue #137)
+
+CPModCore 0.3.1 carries a second set of exe signatures for game 2.50 (exe 3.0.88.46235) and picks the set by the exe
+version at startup; this mod is unchanged. Details and the full list: CPModCore DESIGN.md, "Game 2.50".
+
+| # | Version | Check | Expected |
+| --- | --- | --- | --- |
+| 1 | 2.51 | Open a breach, auto-solve (H); then the RED4ext log shows `auto-solve backend: ready (game 3.0.88.65183)` | the route is entered cell by cell, as before |
+| 2 | 2.50 | Open a breach, auto-solve (H); then the RED4ext log shows `auto-solve backend: ready (game 3.0.88.46235)` | the route is entered cell by cell; buffer and daemons update as with mouse clicks; no crash, no wrong cell |
+| 3 | 2.50 | Auto-solve on a breach with a tutorial whitelist or a long buffer (e.g. an access point) | only valid cells are picked; the game rejects nothing it would reject for a click |

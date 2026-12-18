@@ -11,7 +11,7 @@ mods abilities that game scripts do not have. Each of those mods also works with
 > Do not run it together with the old `BreachSolverNative` plugin (Breach Solver up to 0.2.11): delete `red4ext/plugins/BreachSolverNative/`.
 
 > [!IMPORTANT]
-> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). Works only on game build 2.51 (exe 3.0.88.65183); on any other build the features switch themselves off.
+> **Requires:** Made for Cyberpunk 2077 2.51, also runs on 2.50. RED4ext 1.32.0+ (1.31.1 on 2.50), redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). The breach, radio station and tag marker parts work only on game builds 2.51 (exe 3.0.88.65183) and 2.50 (exe 3.0.88.46235); on any other build they switch themselves off.
 
 Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · source on GitHub (this folder)
 
@@ -29,8 +29,9 @@ Without CPModCore: Breach Solver only highlights the route (no auto-solve), Choo
 always skips, Better Hacking keeps the game's tag marker limit, and the mods write no log files (they fall back to
 other routes, see their READMEs).
 
-**Game patches.** The breach, radio station and tag marker parts work only on the exact game build they were made for
-(2.51) and check the game code before they act; on any other build they switch themselves off and say so in the log.
+**Game patches.** The breach, radio station and tag marker parts work only on the exact game builds they were made for
+(2.51 and 2.50, one code set for each, chosen at startup) and check the game code before they act; on any other build
+they switch themselves off and say so in the log.
 At startup the plugin also checks that RED4ext knows every game address it needs; if not (typically right after a
 game patch), it unloads itself and the game starts normally without it. Each game patch needs an updated plugin.
 
@@ -38,8 +39,8 @@ game patch), it unloads itself and the game starts normally without it. Each gam
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Tested on 2.51 (exe 3.0.88.65183) only |
-| RED4ext | 1.32.0 | Loads the plugin (github.com/wopss/RED4ext, Nexus 2380). Its address list `bin/x64/cyberpunk2077_addresses.json` must match the game |
+| Cyberpunk 2077 | 2.51 or 2.50 | Made on 2.51 (exe 3.0.88.65183); 2.50 (exe 3.0.88.46235) supported since 0.3.1, startup-tested only |
+| RED4ext | 1.32.0 (2.50: 1.31.1) | Loads the plugin (github.com/wopss/RED4ext, Nexus 2380). Its address list `bin/x64/cyberpunk2077_addresses.json` must match the game |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | The plugin's declaration files are compiled with the other scripts. Codeware and Mod Settings still need 0.5.32 in the game |
 
 No other framework is needed. Which version of CPModCore a mod needs is in that mod's README.
@@ -96,8 +97,8 @@ document every function.
   survive; `<mod>.old.log` above about 1 MB; `mod` may contain only letters, digits, `_`, `-` and `.`). Example in
   `CPModLog.reds`.
 - **CPBreach** (`CPBreachNative.SelectCell(logic, row, col) -> Bool`): one pick in the open breach grid through the
-  game's own click path (the same checks and effects as a mouse click, without the click sound). Game 2.51 only:
-  exact exe version plus three code signatures; anything else fails closed (`Status()` 1-4).
+  game's own click path (the same checks and effects as a mouse click, without the click sound). Game 2.51 and 2.50
+  only: exact exe version plus three code signatures; anything else fails closed (`Status()` 1-4).
 - **CPRadio** (`CPRadioNative`: `Watch`, `Position`, `Duration`, `Seek`): playback position, length and seek of a
   Wwise event the game plays, in ms (-1 = unknown). Only events registered with `Watch` before they start are tracked;
   an event's copies (one per receiver tuned to a station) are treated as one. On a game version whose Wwise addresses
@@ -105,10 +106,10 @@ document every function.
 - **CPRadioStations** (`CPRadioStationsNative`: `State`, `Queued`, `PlayQueued`; station = audio name, e.g.
   `radio_station_09_downtempo`): what a station is doing (-1 unknown, 0 song, 1 announcement playing, 2 song change,
   3 / 4 announcement starting, 5 the station's own jingle), whether a news or host-talk block waits for the end of the
-  song, and starting that block now. Game 2.51 only: one hook on the stations' update, found by a code signature and
-  checked; elsewhere `Status()` is 1 and nothing happens.
+  song, and starting that block now. Game 2.51 and 2.50 only: one hook on the stations' update, found by a code
+  signature and checked; elsewhere `Status()` is 1 and nothing happens.
 - **CPTagMarkers** (`CPTagMarkerNative.Capacity()`): the game draws tag markers from a pool of 32 slots whose atlas
-  (1024 x 1024 px) holds only 16 of them at 4K. On 2.51 the plugin enlarges that atlas to 2048 x 2048 px at load (about
+  (1024 x 1024 px) holds only 16 of them at 4K. On 2.51 and 2.50 the plugin enlarges that atlas to 2048 x 2048 px at load (about
   12 MB more video memory), so all 32 fit up to 5K; `Capacity()` is 32 with the fix active, else 0. `Status()`: 0
   active, 1 already enlarged by another mod, 2 other game build, 3 code not found, 4 patch failed.
 
@@ -147,14 +148,16 @@ address check's parsers. Design and research notes: [DESIGN.md](DESIGN.md).
 
 ## Test status
 
-Version 0.3.0 (unreleased).
+Version 0.3.1 (unreleased).
 
 - **Tested in game:** Breach Solver auto-solve (input injection, `CPBreach`).
 - **Tested in game:** log files for all mods (`CPModLog`).
 - **Tested in game:** Choombox track position and seek (`CPRadio`, plugin 0.2.6).
 - **In testing:** Choombox news and DJ talk on NEXT (`CPRadioStations`, plugin 0.2.7; issue #70).
 - **In testing:** Better Hacking tag-marker limit 17 to 32 with arrows (`CPTagMarkers`; issue #13).
-- Built for and only runs on game 2.51; it switches itself off on other versions.
+- Built for game 2.51; since 0.3.1 also game 2.50 (signatures checked offline against both exes, startup test on
+  both; the in-game checks on 2.50 are listed in DESIGN.md, "Game 2.50"). It switches its exe-signature parts off on
+  other versions.
 - Up to 0.2.7 this plugin was `BreachSolverNative` and came with the Breach Solver mod; 0.3.0 is the same code under its own name (see "Upgrading from BreachSolverNative").
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

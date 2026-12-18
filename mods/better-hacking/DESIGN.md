@@ -1066,3 +1066,13 @@ the same script list at the same time free and reuse the same block, and the gam
    is lost the same way and must move to the timed callback too.
 4. Ping a group of enemies: the scan line's `tag pump intake` goes back to 0 and `auto-tags` counts the new tags.
 5. No `pump: the last step did not run` line in normal play (one now and then after a pause menu is harmless).
+
+## Game 2.50: Tag markers (32 up to 5K) through CPModCore 0.3.1 (issue #137)
+
+CPModCore 0.3.1 carries a second set of exe signatures for game 2.50 (exe 3.0.88.46235) and picks the set by the exe
+version at startup; this mod is unchanged. Details and the full list: CPModCore DESIGN.md, "Game 2.50".
+
+| # | Version | Check | Expected |
+| --- | --- | --- | --- |
+| 1 | 2.51 | RED4ext log `tag markers: active: Stealth marker atlas 1024 -> 2048 px, 32 slots`; at 4K Ping a group of more than 16 targets (budget 32) | up to 32 tag markers with arrows, no ghost tags, as before |
+| 2 | 2.50 | Same log line on the 2.50 install; same Ping test | same as 2.51 (before 0.3.1 the budget stayed at the 4K limit on 2.50) |

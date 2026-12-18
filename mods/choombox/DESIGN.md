@@ -1665,3 +1665,13 @@ time dilation 0; the delivery of `PlayerAttachRequest` to the system (a `Session
   Hardening: any relative event with a non-zero screen position moves the knob (the axis name was the only
   filter that could silently reject events), and `drag: first move event` is logged (Debug log) once per drag.
   **Unverified in the game.**
+
+## Game 2.50: News and DJ talk on NEXT through CPModCore 0.3.1 (issue #137)
+
+CPModCore 0.3.1 carries a second set of exe signatures for game 2.50 (exe 3.0.88.46235) and picks the set by the exe
+version at startup; this mod is unchanged. Details and the full list: CPModCore DESIGN.md, "Game 2.50".
+
+| # | Version | Check | Expected |
+| --- | --- | --- | --- |
+| 1 | 2.51 | RED4ext log `radio stations: ready`; on a station with news or DJ talk wait until a block is queued, press NEXT | the song stops and the block plays; plugin log `stations: queued announcement released on request`, as before |
+| 2 | 2.50 | Same on the 2.50 install | same as 2.51; no refusal lines in normal use; no crash after about 15 minutes of radio and at quit |

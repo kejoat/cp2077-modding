@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Game build and code signatures for the auto-solve backend (see BreachInput.cpp).
-// Made from the 2.51 executable (file version 3.0.88.65183). "??" bytes are
-// call/jump/RIP-relative displacements, which differ between builds.
+// Game builds and code signatures for the parts that find game code by bytes:
+// the auto-solve backend (BreachInput.cpp), the tag marker atlas
+// (TagMarkers.cpp) and the radio station hook (Stations.cpp).
+// One set per supported build, chosen at runtime by the exact file version of
+// bin/x64/Cyberpunk2077.exe (FindBuild); any other build gets no set and every
+// one of these parts stays off. "??" bytes are call/jump/RIP-relative
+// displacements (they differ between builds) and the values a part checks
+// itself; field offsets are literal.
 
 #pragma once
 
@@ -13,7 +18,9 @@
 
 namespace cpmc::sig
 {
-// Exact game build (2.51): file version of bin/x64/Cyberpunk2077.exe.
+// ==== Game 2.51 (exe 3.0.88.65183) ====
+namespace v251
+{
 constexpr std::uint16_t kGameVersion[4] = {3, 0, 88, 65183};
 
 // 293 bytes: Validate(logic, const Vector2*) -> bool
@@ -106,4 +113,134 @@ constexpr std::string_view kStationReleasePattern =
     "FF A9 FC FF FF FF 75 06 41 83 F9 02 75 4B C6 04 24 01 48 C7 44 24 08 00 00 00 00 0F 10 04 24 C6 "
     "44 24 10 00 48 89 54 24 18 0F 10 4C 24 10 4C 89 44 24 20 0F 11 81 E0 01 00 00 66 C7 44 24 28 00 "
     "00 C6 44 24 2A 00 0F 10 44 24 20 0F 11 89 F0 01 00 00 0F 11 81 00 02 00 00 48 83 C4 38 C3";
+} // namespace v251
+
+// ==== Game 2.50 (exe 3.0.88.46235) ====
+// Same functions as for 2.51, found through the same anchors (DESIGN.md,
+// "Game 2.50"). The code is laid out differently (less inlining: the CName
+// constants sit in small getter functions, the station update has a cold
+// part elsewhere), so the patterns differ; every field offset is the same.
+namespace v250
+{
+constexpr std::uint16_t kGameVersion[4] = {3, 0, 88, 46235};
+
+// 210 bytes: Validate(logic, const Vector2*) -> bool. The tutorial whitelist
+// check is a call here (inlined in 2.51).
+constexpr std::string_view kValidatePattern =
+    "40 53 48 83 EC 30 48 8B 81 40 04 00 00 33 DB 0F 57 C0 4C 8B C2 4C 8B C9 F3 0F 7F 44 24 20 48 85 "
+    "C0 0F 84 ?? ?? ?? ?? EB 17 49 8B 91 40 04 00 00 8D 48 01 F0 0F B1 0A 49 8B 81 40 04 00 00 74 08 "
+    "8B 00 85 C0 75 E3 EB 78 49 8B 89 38 04 00 00 48 89 44 24 28 48 89 4C 24 20 48 85 C9 74 62 F3 41 "
+    "0F 10 08 48 8D 54 24 40 F3 41 0F 10 50 04 F3 0F 11 4C 24 40 F3 0F 11 54 24 44 E8 ?? ?? ?? ?? 84 "
+    "C0 74 3D 41 38 99 69 04 00 00 F3 48 0F 2C C2 F3 48 0F 2C C9 0F 44 C8 41 3B 89 6C 04 00 00 75 20 "
+    "48 8D 54 24 50 F3 0F 11 4C 24 50 49 8B C9 F3 0F 11 54 24 54 E8 ?? ?? ?? ?? 38 58 18 74 02 B3 01 "
+    "48 8D 4C 24 20 E8 ?? ?? ?? ?? 8A C3 48 83 C4 30 5B C3";
+
+// 318 bytes: Select(logic, const Vector2*), the only caller of the getter for
+// the CName "OnGridCellPressed".
+constexpr std::string_view kSelectPattern =
+    "48 89 5C 24 10 55 56 57 48 83 EC 30 48 8B 81 40 04 00 00 0F 57 C0 48 8B F2 48 8B F9 F3 0F 7F 44 "
+    "24 20 48 85 C0 0F 84 ?? ?? ?? ?? EB 17 48 8B 97 40 04 00 00 8D 48 01 F0 0F B1 0A 48 8B 87 40 04 "
+    "00 00 74 0B 8B 00 85 C0 75 E3 E9 ?? ?? ?? ?? 48 8B AF 38 04 00 00 48 89 44 24 28 48 89 6C 24 20 "
+    "48 85 ED 0F 84 ?? ?? ?? ?? F3 0F 10 06 48 8D 54 24 50 F3 0F 10 4E 04 48 8B CD F3 0F 11 44 24 50 "
+    "F3 0F 11 4C 24 54 E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? F3 0F 10 06 48 "
+    "8D 54 24 60 F3 0F 10 4E 04 48 8B CF F3 0F 11 44 24 60 F3 0F 11 4C 24 64 E8 ?? ?? ?? ?? 80 BF 69 "
+    "04 00 00 00 48 8D 4C 24 68 0F 94 C3 88 9F 69 04 00 00 E8 ?? ?? ?? ?? 44 8A C3 48 8B CD 48 8B 10 "
+    "E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 80 BF 69 04 00 00 00 4C 8D 87 48 04 00 00 48 8B CF 74 14 "
+    "F3 48 0F 2C 06 8B D0 89 87 6C 04 00 00 E8 ?? ?? ?? ?? EB 13 F3 48 0F 2C 46 04 8B D0 89 87 6C 04 "
+    "00 00 E8 ?? ?? ?? ?? 48 8D 4C 24 20 E8 ?? ?? ?? ?? 48 8B 5C 24 58 48 83 C4 30 5F 5E 5D C3";
+
+// 77 bytes: Hover(logic, int32 index); the click handler calls it with -1.
+constexpr std::string_view kHoverPattern =
+    "48 89 5C 24 20 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 20 FF FF FF 48 81 EC E0 "
+    "01 00 00 48 8B F1 48 8D 55 E8 45 33 E4 48 81 C1 38 04 00 00 44 89 A5 20 01 00 00 E8 ?? ?? ?? ?? "
+    "4C 8B 75 E8 4D 85 F6 0F 84 ?? ?? ?? ??";
+
+// 150 bytes: the HUD function that creates the two world-mappin pools, up to
+// the first pool's create call (Stealth tag markers: atlas 1024 x 1024, tiles
+// 256 x 256, 32 slots). Atlas and slot immediates are "??" (checked in code).
+constexpr std::string_view kTagAtlasPattern =
+    "40 55 53 57 48 8D 6C 24 B9 48 81 EC C0 00 00 00 48 8B B9 B8 03 00 00 48 8D 55 07 48 8B D9 C7 45 "
+    "67 ?? ?? ?? ?? C7 45 6B ?? ?? ?? ?? C7 45 6F 00 00 80 43 C7 45 73 00 00 80 43 E8 ?? ?? ?? ?? 48 "
+    "8B D0 48 8D 4D F7 E8 ?? ?? ?? ?? 48 8B 93 D8 03 00 00 48 8B 8B D0 03 00 00 48 89 4D C7 48 89 55 "
+    "CF 48 85 D2 74 03 F0 FF 02 48 8D 4D 67 4C 8B C8 48 89 4C 24 30 4C 8D 45 C7 48 8D 4D 6F 48 89 4C "
+    "24 28 48 8D 55 E7 48 8B CF C7 44 24 20 ?? ?? ?? ?? E8 ?? ?? ?? ??";
+constexpr std::size_t kTagAtlasWidthOffset = 0x21;  // f32 immediate, 1024.0 in vanilla
+constexpr std::size_t kTagAtlasHeightOffset = 0x28; // f32 immediate, 1024.0 in vanilla
+constexpr std::size_t kTagAtlasSlotsOffset = 0x8D;  // u32 immediate, 32 in vanilla
+
+// 131 bytes: start of the station update, void Update(station, float dt)
+// (slot 23 of the station vtable, as in 2.51): pending-request flag (+0x209),
+// clock (+0x14C) and announcement timer (+0x1B4), then the state (+0x148).
+constexpr std::string_view kStationUpdatePattern =
+    "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 33 DB 48 8B F9 38 98 E0 01 00 "
+    "00 0F 85 ?? ?? ?? ?? 0F 28 C1 F3 0F 58 81 4C 01 00 00 F3 0F 58 89 B4 01 00 00 F3 0F 11 81 4C 01 "
+    "00 00 F3 0F 11 89 B4 01 00 00 38 99 09 02 00 00 0F 84 ?? ?? ?? ?? 38 9F 0A 02 00 00 0F 84 ?? ?? "
+    "?? ?? 8B 87 48 01 00 00 83 F8 01 0F 84 ?? ?? ?? ?? 85 C0 75 0E 48 8B CF E8 ?? ?? ?? ?? 8B 87 48 "
+    "01 00 00";
+constexpr std::size_t kStationStateCheckOffset = 0x62;
+constexpr std::string_view kStationStateCheck =
+    "8B 87 48 01 00 00 83 F8 01 0F 84";
+// The release block (queued announcement +0x1A0 / +0x1A8 handed to the release
+// function, then both cleared), reached when no sound of the station plays.
+constexpr std::size_t kStationReleaseBlockOffset = 0x160;
+constexpr std::string_view kStationReleaseBlock =
+    "4C 8B 87 A8 01 00 00 48 8B CF 48 8B 97 A0 01 00 00 E8 ?? ?? ?? ?? 48 89 9F A8 01 00 00 48 89 9F "
+    "A0 01 00 00";
+constexpr std::size_t kStationReleaseCallOffset = 0x11; // the E8 within the block
+// 126 bytes, the whole release function (same logic as 2.51, other register use).
+constexpr std::string_view kStationReleasePattern =
+    "48 83 EC 38 48 8B 81 C0 01 00 00 45 33 D2 48 85 C0 74 5E 8B 00 85 C0 74 58 44 8B 89 48 01 00 00 "
+    "41 8D 41 FF A9 FC FF FF FF 74 4B C6 04 24 01 4C 89 54 24 08 0F 10 04 24 44 88 54 24 10 48 89 54 "
+    "24 18 0F 10 4C 24 10 4C 89 44 24 20 0F 11 81 E0 01 00 00 66 44 89 54 24 28 44 88 54 24 2A 0F 10 "
+    "44 24 20 0F 11 89 F0 01 00 00 0F 11 81 00 02 00 00 48 83 C4 38 C3 41 83 F9 02 74 AF EB F3";
+} // namespace v250
+
+// One supported build: its file version and its signatures.
+struct Build
+{
+    const char* label; // game version, e.g. "2.51"
+    const std::uint16_t* version; // 4 parts
+    std::string_view validate;
+    std::string_view select;
+    std::string_view hover;
+    std::string_view tagAtlas;
+    std::size_t tagAtlasWidthOffset;
+    std::size_t tagAtlasHeightOffset;
+    std::size_t tagAtlasSlotsOffset;
+    std::string_view stationUpdate;
+    std::size_t stationStateCheckOffset;
+    std::string_view stationStateCheck;
+    std::size_t stationReleaseBlockOffset;
+    std::string_view stationReleaseBlock;
+    std::size_t stationReleaseCallOffset;
+    std::string_view stationRelease;
+};
+
+#define CPMC_SIG_BUILD(ns, label)                                                                                    \
+    Build                                                                                                            \
+    {                                                                                                                \
+        label, ns::kGameVersion, ns::kValidatePattern, ns::kSelectPattern, ns::kHoverPattern, ns::kTagAtlasPattern,  \
+            ns::kTagAtlasWidthOffset, ns::kTagAtlasHeightOffset, ns::kTagAtlasSlotsOffset, ns::kStationUpdatePattern, \
+            ns::kStationStateCheckOffset, ns::kStationStateCheck, ns::kStationReleaseBlockOffset,                    \
+            ns::kStationReleaseBlock, ns::kStationReleaseCallOffset, ns::kStationReleasePattern                      \
+    }
+
+constexpr Build kBuilds[] = {CPMC_SIG_BUILD(v251, "2.51"), CPMC_SIG_BUILD(v250, "2.50")};
+
+#undef CPMC_SIG_BUILD
+
+// For log lines: the builds this plugin knows.
+constexpr const char* kSupportedBuilds = "2.51 = 3.0.88.65183, 2.50 = 3.0.88.46235";
+
+// The signature set for this exact file version, or nullptr (unknown build: features off).
+inline const Build* FindBuild(const std::uint16_t (&aVer)[4]) noexcept
+{
+    for (const auto& build : kBuilds)
+    {
+        if (build.version[0] == aVer[0] && build.version[1] == aVer[1] && build.version[2] == aVer[2] &&
+            build.version[3] == aVer[3])
+            return &build;
+    }
+    return nullptr;
+}
 } // namespace cpmc::sig

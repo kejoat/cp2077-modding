@@ -45,7 +45,7 @@ straight from the game, so there is no screen capture, no OCR and no external pr
 | Cyberpunk 2077 | 2.51 | Made for 2.51 |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.32.0+. Auto-solve works only on game **2.51** (exe file version 3.0.88.65183). Without it the mod highlights only |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.32.0+. Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) and, with CPModCore 0.3.1+, **2.50** (exe 3.0.88.46235). Without it the mod highlights only |
 | Input Loader | 0.2.7 | **Optional.** Needed for the auto-solve hotkey (not for "start on open") |
 | Codeware | 1.22 | **Optional.** Only lets the overlay check at once whether its image archive is installed (and tell "not installed" from "not loaded" in the log) |
 
@@ -133,9 +133,10 @@ Auto-solve (category "Auto-solve", shown only when CPModCore is installed):
   last pick's pulse and sound play first, and the pick itself follows one step later (the step delay, at least
   0.45 s), so you see and hear it before the breach ends. With "Auto-solve effects" and "Pick sound" both off there
   is no such pause.
-- **Game patches:** the plugin works only on the exact game build it was made for (2.51, exe file version
-  3.0.88.65183) and checks the game code before it acts. On any other build it does nothing (the log says "not the
-  supported build"), and highlight mode keeps working. Each patch needs an updated plugin.
+- **Game patches:** the plugin works only on the exact game builds it was made for (2.51, exe file version
+  3.0.88.65183; since CPModCore 0.3.1 also 2.50, exe 3.0.88.46235) and checks the game code before it acts. On any
+  other build it does nothing (the log says "not a supported build"), and highlight mode keeps working. Each patch
+  needs an updated plugin.
 
 ## Known limits
 

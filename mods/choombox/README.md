@@ -114,7 +114,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.22.0 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.39 | Settings page and the stored playlist (text settings need 0.2.38 or newer). Needs ArchiveXL 1.29.0+ |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek) for the game's songs, exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51 only), and the log file. Without it the track bar is hidden on the game's songs and NEXT always skips |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek) for the game's songs, exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51, and 2.50 with CPModCore 0.3.1+), and the log file. Without it the track bar is hidden on the game's songs and NEXT always skips |
 | [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) + [RadioExt](https://www.nexusmods.com/cyberpunk2077/mods/4591) | CET 1.39.0, RadioExt 2.93 | **Optional, both together** (RadioExt needs CET anyway). Choombox's bridge script (`bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge/`) then lets Choombox control RadioExt's stations (see Compatibility). Without them the script never runs or does nothing |
 
 TweakXL is not needed, and Cyber Engine Tweaks only for the RadioExt bridge: Choombox shows no CET window. Without Mod
@@ -281,8 +281,8 @@ confirmation in the settings menu.
   already queued instead.
 - **News and DJ talk on NEXT (0.3.13) is untested in the game.** It works only when the game has queued a block on
   the station (about every 10 to 12 minutes per host while a station with that host plays); otherwise NEXT skips as
-  before. It needs the native plugin CPModCore, whose station hook runs on game 2.51 only (exe 3.0.88.65183) and turns
-  itself off on any other build.
+  before. It needs the native plugin CPModCore, whose station hook runs on game 2.51 (exe 3.0.88.65183) and, since
+  CPModCore 0.3.1, 2.50 (exe 3.0.88.46235), and turns itself off on any other build.
 - **Radio key gestures (0.3.6) are untested in the game.** A single tap waits for the double tap window (0.3 s by
   default) before it acts. While the Choombox menu is open the key may not reach the game (the menu has its own
   NEXT TRACK and PLAY / STOP).
