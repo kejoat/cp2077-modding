@@ -196,19 +196,18 @@ try {
         if (-not $line) { Write-Log "HDR: no monitor matching '$HdrMatch' found, starting anyway" }
         elseif ($line -match 'supported=False') { Write-Log "HDR not supported: $line" }
         elseif ($NoLaunch) { Write-Log "test mode: Windows HDR would be set $(if ($Hdr) { $Hdr } else { 'On' }) (now: $line)" }
-        elseif ($Hdr -eq 'Off') {
-            if ($line -notmatch 'enabled=True') { Write-Log "Windows HDR already off: $line" }
-            else {
-                $out = & $hdrScript -Match $HdrMatch -Disable
-                Write-Log ("Windows HDR switched off: " + (($out | Where-Object { $_ -match 'HDR' }) -join ' '))
-                Start-Sleep -Seconds 2
-            }
-        }
-        elseif ($line -match 'enabled=True') { Write-Log "HDR already on: $line" }
         else {
-            $out = & $hdrScript -Match $HdrMatch -Enable
-            Write-Log ("HDR switched on: " + (($out | Where-Object { $_ -match 'HDR on' }) -join ' '))
-            Start-Sleep -Seconds 2   # let the display settle before the game reads the colour mode
+            $want = ($Hdr -ne 'Off')
+            $isOn = $line -match 'enabled=True'
+            if ($isOn -eq $want) { Write-Log "Windows HDR already $(if ($want) { 'on' } else { 'off' }): $line" }
+            else {
+                $out = if ($want) { & $hdrScript -Match $HdrMatch -Enable } else { & $hdrScript -Match $HdrMatch -Disable }
+                Write-Log ("Windows HDR switched $(if ($want) { 'on' } else { 'off' }): " + (($out | Where-Object { $_ -match '-> HDR' }) -join ' '))
+                Start-Sleep -Seconds 2   # let the display settle before the game reads the colour mode
+                $after = & $hdrScript | Where-Object { $_ -match [regex]::Escape($HdrMatch) } | Select-Object -First 1
+                $ok = ($after -match 'enabled=True') -eq $want
+                Write-Log "Windows HDR read back ($(if ($ok) { 'ok' } else { 'NOT as requested' })): $after"
+            }
         }
     }
     elseif ($Hdr) { Write-Log "HDR: -Hdr $Hdr given without -HdrMatch, Windows HDR untouched" }
