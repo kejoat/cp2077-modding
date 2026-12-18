@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Records of Patch 2.51 Backport (game 2.50). Everything here is new and has its
+# own name (PB251.* or Items.PB251_*), so on 2.51 nothing of the game is
+# replaced; the scripts also stay passive there. Two kinds of records:
+#   1. Snapshots ("Vanilla_*"): read-only clones, so the scripts can put the
+#      vanilla values back when a switch is turned off. They change nothing.
+#   2. New gameplay records, unused until a script switch wires them in.
+# The values are written for this mod from the published patch notes and the
+# behaviour of the 2.50 Kurtz knife; they are not copies of game files.
+
+# ---------------------------------------------------------------- snapshots
+PB251.Vanilla_Stat_Flags:
+  $base: BaseStats.BonusRicochetDamage
+
+PB251.Vanilla_Boar_Carver:
+  $base: Items.Preset_Knife_Boar_Carver
+
+PB251.Vanilla_Sihil:
+  $base: Items.SihilSwordWeaponModAbility
+
+PB251.Vanilla_Exo_Boss:
+  $base: Character.mq062_Yard_Combat2_Exosqueleton
+
+PB251.Vanilla_Valentinos:
+  $base: BaseStatusEffect.ValentinosFrenzySE
+
+# ---------------------------------------------------------------- Valentinos cooldown
+PB251.ValentinosFrenzyCooldown:
+  $type: StatusEffect
+  gameplayTags:
+    - ValentinosFrenzy
+  duration:
+    $type: StatModifierGroup
+    statModifiers:
+      - $type: ConstantStatModifier
+        statType: BaseStats.MaxDuration
+        modifierType: Additive
+        value: 0.6
+
+# ---------------------------------------------------------------- Boar Carver
+# Leg wounds: same behaviour as the 2.50 Kurtz knife wounds.
+BaseStatusEffect.PB251_BoarCarverCrippledLegLeft:
+  $base: BaseStatusEffect.Kurtz_Knife_CrippledLegLeft
+
+BaseStatusEffect.PB251_BoarCarverCrippledLegRight:
+  $base: BaseStatusEffect.Kurtz_Knife_CrippledLegRight
+
+# Bleeding on wounded targets.
+BaseStatusEffect.PB251_BoarCarverHemorrhage:
+  $base: BaseStatusEffect.Saburo_Hemorrhage
+
+# Health regeneration for the player for 5 s.
+PB251.BoarCarverHealing:
+  $base: BaseStatusEffect.Berserk
+  duration:
+    $type: StatModifierGroup
+    statModifiers:
+      - $type: ConstantStatModifier
+        statType: BaseStats.MaxDuration
+        modifierType: Additive
+        value: 5.0
+  packages:
+    - $type: GameplayLogicPackage
+      effectors:
+        - $type: ModifyStatPoolModifierEffector
+          statPoolType: Health
+          modificationType: Regeneration
+          prereqRecord:
+            $type: StatPoolPrereq
+            statPoolType: Health
+            comparisonType: Greater
+            valueToCheck:
+              - $type: ConstantStatModifier
+                statType: BaseStats.Health
+                modifierType: Additive
+                value: 0.0
+          poolModifier:
+            $type: PoolValueModifier
+            enabled: true
+            rangeBegin: 0
+            rangeEnd: 100
+            startDelay: 0
+            valuePerSec: 10
+            delayOnChange: false
+
+PB251.BoarCarverSlot:
+  $type: SlotItemPartPreset
+  slot: AttachmentSlots.IconicMeleeWeaponMod1
+  itemPartPreset: Items.PB251_BoarCarverWeaponMod
+
+PB251.BoarCarverDamageStats:
+  $type: StatModifierGroup
+  statModifiers:
+    - $type: ConstantStatModifier
+      statType: BaseStats.DPS
+      modifierType: Additive
+      value: 76
+
+PB251.BoarCarverStatModifiers:
+  $type: StatModifierGroup
+  statModifiers:
+    - $type: ConstantStatModifier
+      statType: BaseStats.ThrowRecovery
+      modifierType: Additive
+      value: 3
+    - $type: ConstantStatModifier
+      statType: BaseStats.HitReactionFactor
+      modifierType: Additive
+      value: 1.5
+    - $type: ConstantStatModifier
+      statType: BaseStats.HitWoundsFactor
+      modifierType: Multiplier
+      value: 1.5
+    - $type: ConstantStatModifier
+      statType: BaseStats.ShortDistanceDamageIncrease
+      modifierType: Additive
+      value: 10
+    - $type: ConstantStatModifier
+      statType: BaseStats.EffectiveDPS
+      modifierType: Multiplier
+      value: 1.1
+
+# The iconic mod and its ability. The ability: a hit on a leg wounds that leg,
+# a hit elsewhere wounds one at random (50%), a hit on a wounded target (not a
+# throw) causes bleeding, and a bleeding target heals the player.
+Items.PB251_BoarCarverWeaponMod:
+  $base: Items.IconicMeleeWeaponModBase
+  OnAttach:
+    - Items.PB251_BoarCarverWeaponModAbility
+  statModifiers: !append
+    - $type: ConstantStatModifier
+      statType: BaseStats.ThrowRecovery
+      modifierType: Additive
+      value: 10
+    - $type: ConstantStatModifier
+      statType: BaseStats.DamagePerHit
+      modifierType: Multiplier
+      value: 0.8
+
+Items.PB251_BoarCarverWeaponModAbility:
+  $base: Items.IconicWeaponModAbilityBase
+  effectors:
+    - $type: ApplyStatusEffectEffector
+      statusEffect: BaseStatusEffect.PB251_BoarCarverCrippledLegLeft
+      applicationTarget: Target
+      removeWithEffector: false
+      prereqRecord:
+        $base: Prereqs.KurtKnifeThrowPrereq
+        conditions: !append
+          - $base: Prereqs.BodyPartHitPrereqCondition
+            bodyPart: LeftLeg
+            invert: false
+    - $type: ApplyStatusEffectEffector
+      statusEffect: BaseStatusEffect.PB251_BoarCarverCrippledLegRight
+      applicationTarget: Target
+      removeWithEffector: false
+      prereqRecord:
+        $base: Prereqs.KurtKnifeThrowPrereq
+        conditions: !append
+          - $base: Prereqs.BodyPartHitPrereqCondition
+            bodyPart: RightLeg
+            invert: false
+    - $type: ApplyStatusEffectByChanceEffector
+      statusEffect: BaseStatusEffect.PB251_BoarCarverCrippledLegLeft
+      applicationTarget: Target
+      removeWithEffector: false
+      effectorChance:
+        - $base: BaseStats.ApplicationChanceModifier
+          value: 0.5
+      prereqRecord:
+        $base: Prereqs.KurtKnifeThrowPrereq
+        conditions: !append
+          - $base: Prereqs.BodyPartHitPrereqCondition
+            bodyPart: Leg
+            invert: true
+    - $type: AddStatusEffectToAttackEffector
+      statusEffect: BaseStatusEffect.PB251_BoarCarverHemorrhage
+      isRandom: false
+      prereqRecord:
+        $base: Prereqs.ORPrereq
+        nestedPrereqs:
+          - $base: Perks.IsHitTargetAlive
+            conditions: !append
+              - $base: Prereqs.AttackTypeHitPrereqCondition
+                attackType: Thrown
+                invert: true
+              - $base: Prereqs.WeaponTypeHitPrereqCondition
+                weaponType: Melee
+              - $base: Prereqs.StatusEffectPresentHitPrereqCondition
+                statusEffect: PB251_BoarCarverCrippledLegLeft
+                checkType: CheckType.Record
+          - $base: Perks.IsHitTargetAlive
+            conditions: !append
+              - $base: Prereqs.AttackTypeHitPrereqCondition
+                attackType: Thrown
+                invert: true
+              - $base: Prereqs.WeaponTypeHitPrereqCondition
+                weaponType: Melee
+              - $base: Prereqs.StatusEffectPresentHitPrereqCondition
+                statusEffect: PB251_BoarCarverCrippledLegRight
+                checkType: CheckType.Record
+    - $base: Perks.ApplyStatusEffectOnPlayer
+      statusEffect: PB251.BoarCarverHealing
+      prereqRecord:
+        $base: Perks.IsHitTargetAlive
+        conditions: !append
+          - $base: Prereqs.StatusEffectPresentHitPrereqCondition
+            statusEffect: PB251_BoarCarverHemorrhage
+            checkType: CheckType.Record
+            invert: false
+
+# Sihil: +33% damage against enemies crippled by the Boar Carver (the patch
+# changed the old "hacked enemy" bonus of +25% into this one).
+PB251.SihilBonus:
+  $base: Perks.MultiplyDamage
+  value: 1.33
+  prereqRecord:
+    $base: Prereqs.ORPrereq
+    nestedPrereqs:
+      - $base: Perks.IsHitTargetAlive
+        conditions: !append
+          - $base: Prereqs.AttackTypeHitPrereqCondition
+            attackType: Melee
+          - $base: Prereqs.WeaponTypeHitPrereqCondition
+            weaponType: Melee
+          - $base: Prereqs.StatusEffectPresentHitPrereqCondition
+            statusEffect: PB251_BoarCarverCrippledLegLeft
+            checkType: CheckType.Record
+      - $base: Perks.IsHitTargetAlive
+        conditions: !append
+          - $base: Prereqs.AttackTypeHitPrereqCondition
+            attackType: Melee
+          - $base: Prereqs.WeaponTypeHitPrereqCondition
+            weaponType: Melee
+          - $base: Prereqs.StatusEffectPresentHitPrereqCondition
+            statusEffect: PB251_BoarCarverCrippledLegRight
+            checkType: CheckType.Record
