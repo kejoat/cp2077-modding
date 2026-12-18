@@ -12,12 +12,12 @@ on:
     tags:
       - '*-v[0-9]+.[0-9]+.[0-9]+'
       - '*-v[0-9]+.[0-9]+.[0-9]+-game2.50'
-  # Manual run = dry run only: builds and packages the given tag's mod (check out and package that tag), but skips the Nexus upload,
+  # Manual run = dry run only: builds and packages the given tag's mod (mod and version come from the tag input, the sources from the dispatched ref), but skips the Nexus upload,
   # the page description and the GitHub release. Start it with `gh workflow run Release -f tag=<tag>`.
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to package, e.g. cpmodcore-v0.3.1 (must exist)'
+        description: 'Tag to package, e.g. cpmodcore-v0.3.1 (its version must match the CHANGELOG on the run ref)'
         required: true
 
 permissions:
@@ -37,14 +37,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Resolve tag, validate version, extract notes
         id: info
         shell: pwsh
         env:
           NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
-        run: ./scripts/release-info.ps1 -Tag '${{ inputs.tag || github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: ./scripts/release-info.ps1 -Tag $env:RELEASE_TAG -OutDir "$env:RUNNER_TEMP/out"
 
       # Mods whose build-outputs.json uses the wolvenkit tool (e.g. breach-solver's UI archive) get their git-ignored
       # build output built here. WolvenKit.CLI comes from the official release, pinned version + SHA-256.
