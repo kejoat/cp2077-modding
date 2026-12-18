@@ -84,7 +84,7 @@ each other, Berserk with firearms (optional), automatic Berserk and Overclock tr
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | RED4ext | 1.32.0 | Needed by TweakXL, Mod Settings and Input Loader |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler; the scripts compile with both |
 | TweakXL | 1.13.0 | **Required.** Raises the capacity cap, adds two icon records, gives Black Lace the inhaler model and timings and adds the ripperdocs' booster stock (`r6/tweaks`, 0.2.14) |
@@ -110,6 +110,16 @@ customization module (`CyberwareEx.Customization.reds`: Cyberware-EX's own defau
 cortex 9, skeleton 8, nervous system, integumentary and circulatory 7, hands 5). **Do not install any Cyberware-EX
 customization file or preset together with this mod**: two of them do not compile, and then no script mod loads. Do not
 install Cyberware-AE (a fork) alongside.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Mod Settings 0.2.38.
+- Optional: Input Loader 0.2.6, Codeware 1.21.6, Cyberware-EX 1.7.2.
+- No feature differences.
 
 ## Install
 

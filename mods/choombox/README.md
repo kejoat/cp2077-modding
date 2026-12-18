@@ -109,7 +109,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | RED4ext | 1.32.0 | Needed by Codeware and Mod Settings |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.22.0 | **Required.** Resource access, game callbacks, the menu popup |
@@ -161,6 +161,16 @@ Settings the defaults apply and menu changes last only until the game is closed.
   only one.
 - Archive mods that replace the radio news (`radio_content.questphase`) still work; the news switches then act on
   their version.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, Codeware 1.21.6, Mod Settings 0.2.38.
+- Optional: CPModCore 0.3.1, Cyber Engine Tweaks 1.38.1 + RadioExt 2.92.
+- No feature differences, provided CPModCore 0.3.1 or newer is used for the track bar and NEXT news/DJ talk.
 
 ## Install
 

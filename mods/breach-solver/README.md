@@ -42,7 +42,7 @@ straight from the game, so there is no screen capture, no OCR and no external pr
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
 | [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) (separate mod, this project's RED4ext plugin) | 0.3.0 | **Optional.** Needed for auto-solve; also writes the debug log file. Needs RED4ext 1.32.0+. Auto-solve works only on game **2.51** (exe file version 3.0.88.65183) and, with CPModCore 0.3.1+, **2.50** (exe 3.0.88.46235). Without it the mod highlights only |
@@ -62,6 +62,16 @@ same game functions; this version no longer uses it).
 
 Disable other breach solvers and breach overlays while using this mod (for example Daemon - Skip Breach Protocol,
 Hack Helper, PreemChoomer Breach). Mods that replace or skip the minigame make this mod pointless.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: redscript 0.5.32.
+- Optional: Mod Settings 0.2.38, CPModCore 0.3.1, Input Loader 0.2.6, Codeware 1.21.6.
+- No feature differences, provided CPModCore 0.3.1 or newer is used for auto-solve.
 
 ## Install
 

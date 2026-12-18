@@ -126,7 +126,7 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | RED4ext | 1.32.0 | Needed by Codeware, Mod Settings and Input Loader |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler. Codeware and Mod Settings still need 0.5.32 in the game |
 | Codeware | 1.22.0 | **Required.** Text input, UI building blocks, the global service |
@@ -135,6 +135,16 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 
 Cyber Engine Tweaks and TweakXL are not needed. Without Mod Settings the defaults apply and remembered choices last
 until the game is closed. Without Input Loader click the search box and the Filters button.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, Codeware 1.21.6, Mod Settings 0.2.38.
+- Optional: Input Loader 0.2.6.
+- No feature differences.
 
 ## Install
 

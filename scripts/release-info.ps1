@@ -38,7 +38,7 @@ if (-not (Test-Path $modDir)) { throw "No mod folder mods/$mod for tag '$Tag'." 
 
 $nexusCfg = Get-Content (Join-Path $repo '.github/nexus-mods.json') -Raw | ConvertFrom-Json
 $cfg = $nexusCfg.mods.$mod
-$modId = ''; $modUid = ''; $fileId = ''; $display = $mod
+$modId = ''; $modUid = ''; $fileId = ''; $display = $mod; $fileDesc = ''
 if ($cfg) {
     if ($cfg.mod_id) {
         $modId = "$($cfg.mod_id)"
@@ -50,6 +50,15 @@ if ($cfg) {
     $fidKey = if ($game250) { 'file_id_game250' } else { 'file_id' }
     if ($cfg.$fidKey) { $fileId = "$($cfg.$fidKey)" }
     if ($cfg.display_name) { $display = $cfg.display_name }
+    # -game2.50 tags: Nexus file description = short requirements line from the mod's game250_requires
+    # ({required: [...], optional: [...]} in nexus-mods.json); the upload action allows 255 characters at most
+    if ($game250 -and $cfg.game250_requires) {
+        $rq = @($cfg.game250_requires.required); $op = @($cfg.game250_requires.optional)
+        $fileDesc = 'For game 2.50.'
+        if ($rq.Count) { $fileDesc += " Needs $($rq -join ', ')." }
+        if ($op.Count) { $fileDesc += " Optional: $($op -join ', ')." }
+        if ($fileDesc.Length -gt 255) { throw "Nexus file description for $mod is $($fileDesc.Length) chars (max 255): $fileDesc" }
+    }
 }
 
 $cl = Join-Path $modDir 'CHANGELOG.md'
@@ -163,6 +172,10 @@ $out = [ordered]@{
     nexus_mod_id = $modId; nexus_mod_uid = $modUid; nexus_file_id = $fileId
     display_name = if ($game250) { "$display $ver (game 2.50)" } else { "$display $ver" }
     release_title = if ($game250) { "$mod $ver (game 2.50)" } else { "$mod $ver" }
+    nexus_file_description = $fileDesc
+    # a -game2.50 build posts no changelog (the main release already did; the changelog endpoint is per mod version):
+    # the upload action skips the changelog call when `changelog` is empty
+    nexus_changelog_mod_uid = if ($game250) { '' } else { $modUid }
     nexus_category = if ($game250) { 'optional' } else { 'main' }
     nexus_archive_existing = if ($game250) { 'false' } else { 'true' }
     nexus_update_mod_version = if ($game250) { 'false' } else { 'true' }
@@ -177,6 +190,7 @@ foreach ($k in $out.Keys) {
 }
 if ($env:GITHUB_OUTPUT) {
     $delim = 'EOF_' + [guid]::NewGuid().ToString('N')
-    Add-Content -Path $env:GITHUB_OUTPUT -Value "changelog<<$delim`n$clText`n$delim"
+    $clOut = if ($game250) { '' } else { $clText }
+    Add-Content -Path $env:GITHUB_OUTPUT -Value "changelog<<$delim`n$clOut`n$delim"
 }
 Write-Host "changelog_file=$clFile"

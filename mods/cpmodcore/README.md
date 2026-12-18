@@ -45,6 +45,15 @@ game patch), it unloads itself and the game starts normally without it. Each gam
 
 No other framework is needed. Which version of CPModCore a mod needs is in that mod's README.
 
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32.
+- Needs CPModCore 0.3.1 or newer for 2.50 (0.3.1 added the 2.50 exe signatures). No feature differences.
+
 ## Install
 
 1. Install RED4ext and redscript.

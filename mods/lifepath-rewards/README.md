@@ -43,11 +43,21 @@ entries. The Galena and the jacket arrive as gifts at the moment their side job 
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | Mod Settings | 0.2.39 | **Optional.** Settings page. Without it the defaults below apply. Needs RED4ext 1.32.0+ and ArchiveXL 1.29.0+ |
 
 Codeware, TweakXL, ArchiveXL (directly), Input Loader and Cyber Engine Tweaks are not needed.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: redscript 0.5.32.
+- Optional: Mod Settings 0.2.38.
+- No feature differences.
 
 ## Install
 

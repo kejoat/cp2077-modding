@@ -40,7 +40,7 @@ the game through **Mod Settings**. Most options start at vanilla; the few that d
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | RED4ext | 1.32.0 | Needed by TweakXL, Mod Settings and Input Loader |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | TweakXL | 1.13.0 | **Required.** Runtime TweakDB changes (shards, perks, arcade) |
@@ -48,6 +48,16 @@ the game through **Mod Settings**. Most options start at vanilla; the few that d
 | Input Loader | 0.2.7 | **Optional.** Only for the Focus hotkey |
 
 Codeware and Cyber Engine Tweaks are not needed.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Mod Settings 0.2.38.
+- Optional: Input Loader 0.2.6.
+- Needs Netwatch Bypass 0.2.10 or newer for 2.50 (older versions fail to compile there). No other feature differences.
 
 ## Install
 

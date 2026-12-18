@@ -81,10 +81,11 @@ jobs:
           filename: ${{ runner.temp }}/out/${{ steps.info.outputs.zip }}
           version: ${{ steps.info.outputs.version }}
           display_name: ${{ steps.info.outputs.display_name }}
+          description: ${{ steps.info.outputs.nexus_file_description }}
           category: ${{ steps.info.outputs.nexus_category }}
           archive_existing_version: ${{ steps.info.outputs.nexus_archive_existing }}
           update_mod_version: ${{ steps.info.outputs.nexus_update_mod_version }}
-          mod_id: ${{ steps.info.outputs.nexus_mod_uid }}
+          mod_id: ${{ steps.info.outputs.nexus_changelog_mod_uid }}
           changelog: ${{ steps.info.outputs.changelog }}
 
       # The page description (BBCode in mods/<mod>/nexus/description.bbcode) is sent only when it differs from the live

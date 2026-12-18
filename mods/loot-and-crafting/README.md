@@ -185,7 +185,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511). Codeware and Mod Settings still need 0.5.32 in the game |
 | RED4ext | 1.32.0 | Needed by TweakXL and Mod Settings |
 | TweakXL | 1.13.0 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
@@ -198,6 +198,16 @@ Codeware and Cyber Engine Tweaks are not needed.
 NOT broken is not needed alongside this mod), or with another auto-disassembly mod. If Smarter Scrapper is installed, this mod's
 auto-disassembly should switch itself off; that detection is not yet confirmed, so leave every auto-disassemble type
 Off when using it.
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Mod Settings 0.2.38.
+- Optional: Input Loader 0.2.6.
+- No feature differences.
 
 ## Install
 

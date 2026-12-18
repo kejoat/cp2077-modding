@@ -45,7 +45,7 @@ through **Mod Settings**.
 
 | What | Minimum | Notes |
 | --- | --- | --- |
-| Cyberpunk 2077 | 2.51 | Made for 2.51 |
+| Cyberpunk 2077 | 2.51 and 2.50 | Tested on 2.51 and 2.50 (see Game versions) |
 | RED4ext | 1.32.0 | Needed by redscript 1.x and Mod Settings |
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Mod Settings | 0.2.39 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.29.0+ |
@@ -53,6 +53,16 @@ through **Mod Settings**.
 | [CPModCore](../cpmodcore/) | 0.3.0 | **Optional.** This project's native plugin (a separate mod); only writes the debug log file |
 
 Cyber Engine Tweaks and Codeware are not needed. Game version: made for 2.51 (with or without Phantom Liberty).
+
+## Game versions
+
+Works on game **2.51** and **2.50** from the same file (tested on both).
+
+For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
+
+- Required: RED4ext 1.31.1, redscript 0.5.32, Mod Settings 0.2.38.
+- Optional: TweakXL 1.12.2, CPModCore 0.3.1.
+- No feature differences.
 
 ## Install
 

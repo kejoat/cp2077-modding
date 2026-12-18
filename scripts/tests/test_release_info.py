@@ -37,21 +37,23 @@ Issue #1. Developer text.
 
 @unittest.skipUnless(PWSH, "PowerShell not available")
 class NexusTextTests(unittest.TestCase):
-    def run_script(self, changelog):
+    def run_script(self, changelog, tag="fake-mod-v1.2.3", cfg='{"mods": {}}', github_output=None):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, "scripts"))
             os.makedirs(os.path.join(root, ".github"))
             os.makedirs(os.path.join(root, "mods", "fake-mod"))
             shutil.copy(SCRIPT, os.path.join(root, "scripts", "release-info.ps1"))
             with open(os.path.join(root, ".github", "nexus-mods.json"), "w", encoding="utf-8") as f:
-                f.write('{"mods": {}}')
+                f.write(cfg)
             with open(os.path.join(root, "mods", "fake-mod", "CHANGELOG.md"), "w", encoding="utf-8", newline="\n") as f:
                 f.write(changelog)
             out = os.path.join(root, "out")
             env = os.environ.copy()
             env.pop("GITHUB_OUTPUT", None)
+            if github_output:
+                env["GITHUB_OUTPUT"] = github_output
             r = subprocess.run([PWSH, "-NoProfile", "-File", os.path.join(root, "scripts", "release-info.ps1"),
-                                "-Tag", "fake-mod-v1.2.3", "-OutDir", out],
+                                "-Tag", tag, "-OutDir", out],
                                capture_output=True, text=True, env=env)
             text = notes = None
             p = os.path.join(out, "changelog-fake-mod.txt")
@@ -82,6 +84,26 @@ class NexusTextTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("no '### Summary'", r.stdout + r.stderr)
         self.assertIsNone(text)
+
+    def test_game250_tag_description_and_no_changelog(self):
+        cfg = ('{"game_id": 3333, "mods": {"fake-mod": {"mod_id": 5, "file_id": 1, "file_id_game250": 2, "display_name": "Fake", '
+               '"game250_requires": {"required": ["RED4ext 1.31.1", "redscript 0.5.32"], "optional": ["Mod Settings 0.2.38"]}}}}')
+        with tempfile.TemporaryDirectory() as d:
+            for tag, want_desc, want_cl in (("fake-mod-v1.2.3-game2.50", True, False), ("fake-mod-v1.2.3", False, True)):
+                gh = os.path.join(d, "gh-" + tag)
+                open(gh, "w").close()
+                r, text, _ = self.run_script(CHANGELOG, tag=tag, cfg=cfg, github_output=gh)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                out = open(gh, encoding="utf-8").read()
+                if want_desc:
+                    self.assertIn("nexus_file_description=For game 2.50. Needs RED4ext 1.31.1, redscript 0.5.32. "
+                                  "Optional: Mod Settings 0.2.38.", out)
+                    self.assertIn("nexus_changelog_mod_uid=\n", out)
+                    self.assertRegex(out, r"changelog<<(EOF_\w+)\n\n\1")
+                else:
+                    self.assertIn("nexus_file_description=\n", out)
+                    self.assertIn("nexus_changelog_mod_uid=14315125997573\n", out)
+                    self.assertIn("Version 1.2.3", out)
 
 
 if __name__ == "__main__":
