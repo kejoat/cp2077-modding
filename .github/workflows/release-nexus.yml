@@ -12,6 +12,13 @@ on:
     tags:
       - '*-v[0-9]+.[0-9]+.[0-9]+'
       - '*-v[0-9]+.[0-9]+.[0-9]+-game2.50'
+  # Manual run = dry run only: builds and packages the given tag's mod (check out and package that tag), but skips the Nexus upload,
+  # the page description and the GitHub release. Start it with `gh workflow run Release -f tag=<tag>`.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to package, e.g. cpmodcore-v0.3.1 (must exist)'
+        required: true
 
 permissions:
   contents: write
@@ -30,13 +37,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Resolve tag, validate version, extract notes
         id: info
         shell: pwsh
         env:
           NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
-        run: ./scripts/release-info.ps1 -Tag '${{ github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
+        run: ./scripts/release-info.ps1 -Tag '${{ inputs.tag || github.ref_name }}' -OutDir "$env:RUNNER_TEMP/out"
 
       # Mods whose build-outputs.json uses the wolvenkit tool (e.g. breach-solver's UI archive) get their git-ignored
       # build output built here. WolvenKit.CLI comes from the official release, pinned version + SHA-256.
@@ -63,16 +71,21 @@ jobs:
           "CP2077_WOLVENKIT_CLI=$($exe.FullName)" | Add-Content $env:GITHUB_ENV
 
       # package-mod.ps1 builds declared outputs when possible and refuses an incomplete mod (build-outputs.json)
+      # Tool native (cpmodcore): MSVC and CMake come from the runner's Visual Studio (build.ps1 finds them with
+      # vswhere); RED4ext.SDK is downloaded at the commit and SHA-256 pinned in native/CMakeLists.txt. CI has no game,
+      # so the address check (check-addresses.py) is skipped here: run native/build.ps1 locally before tagging.
       - name: Build package
         id: pkg
         shell: pwsh
+        env:
+          CP2077_NATIVE_SKIP_ADDRESS_CHECK: '1'
         run: ./scripts/package-mod.ps1 '${{ steps.info.outputs.mod }}' -OutDir "$env:RUNNER_TEMP/out" -Version '${{ steps.info.outputs.version }}' -ZipSuffix '${{ steps.info.outputs.zip_suffix }}'
 
       # continue-on-error so the GitHub release below is still created when only the changelog call fails; the
       # last step fails the job again if this step failed (upload or changelog).
       - name: Upload to Nexus Mods
         id: nexus
-        if: steps.info.outputs.nexus_file_id != ''
+        if: ${{ github.event_name != 'workflow_dispatch' && steps.info.outputs.nexus_file_id != '' }}
         continue-on-error: true
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
@@ -93,7 +106,7 @@ jobs:
       # file upload failed. The script validates the BBCode first (see scripts/nexus-description.ps1).
       - name: Update Nexus page description
         id: description
-        if: ${{ !cancelled() && steps.info.outputs.nexus_mod_uid != '' }}
+        if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' && steps.info.outputs.nexus_mod_uid != '' }}
         continue-on-error: true
         shell: pwsh
         env:
@@ -107,13 +120,13 @@ jobs:
           Write-Host '::warning::The Nexus page description was not updated (see the Update Nexus page description step). Upload and release are unaffected; paste it with scripts/nexus-description.ps1 -Copy <mod>.'
 
       - name: Note skipped Nexus upload
-        if: steps.info.outputs.nexus_file_id == ''
+        if: ${{ github.event_name != 'workflow_dispatch' && steps.info.outputs.nexus_file_id == '' }}
         shell: pwsh
         run: |
           Write-Host "::warning::No Nexus file id (file_id, or file_id_game250 for a -game2.50 tag) for '${{ steps.info.outputs.mod }}' in .github/nexus-mods.json: Nexus upload skipped, GitHub release only."
 
       - name: Create GitHub release
-        if: ${{ !cancelled() && steps.pkg.conclusion == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' && steps.pkg.conclusion == 'success' }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,6 +136,14 @@ jobs:
             --title '${{ steps.info.outputs.release_title }}' `
             --latest=${{ steps.info.outputs.release_latest }} `
             --notes-file '${{ steps.info.outputs.notes_file }}' --verify-tag
+
+      - name: Keep the dry-run package
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && steps.pkg.conclusion == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dry-run-package
+          path: ${{ runner.temp }}/out/*.zip
+          retention-days: 3
 
       - name: Fail if the Nexus step failed
         if: ${{ !cancelled() && steps.nexus.outcome == 'failure' }}

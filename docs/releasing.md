@@ -98,15 +98,22 @@ deploy an incomplete mod. Tool `wolvenkit` (breach-solver's UI archive): built w
 (`-WolvenKitCli` or `CP2077_WOLVENKIT_CLI`). The release workflow does that on `windows-latest`: it installs .NET 10,
 downloads `WolvenKit.Console-9.1.1.zip` from the official release, checks the pinned SHA-256 and sets
 `CP2077_WOLVENKIT_CLI` (update version and checksum together in the workflow). Python comes from the runner image.
-Tool `manual` (cpmodcore's native DLL): never built automatically, the release fails.
+Tool `native` (cpmodcore's RED4ext DLL): `native/build.ps1` is run (MSVC and CMake from the runner's Visual Studio; RED4ext.SDK
+downloaded at the commit and SHA-256 pinned in `native/CMakeLists.txt`, Release, same flags as a local build). CI has no game,
+so the workflow sets `CP2077_NATIVE_SKIP_ADDRESS_CHECK=1` and the post-build address check (`check-addresses.py`) does not run
+there: run `native/build.ps1` locally with `CP2077_GAME_DIR` before tagging. A clean CI-style build matches the 0.3.1 release DLL
+in size and differs only in the link timestamp. Tool `manual` (never built automatically, the release refuses) is still
+supported for other mods.
+
+Dry run: `gh workflow run Release -f tag=<existing tag>` builds and packages that tag on the runner and keeps the zip as the
+`dry-run-package` artifact; a manual run never uploads to Nexus or creates a release.
 
 ## Limits
 
-- `cpmodcore` has a native DLL that CI does not build; its package step fails (build-outputs `manual`). Pack it locally (`scripts/package-mod.ps1 cpmodcore`, with the built DLL), attach the zip to the GitHub release, and upload it
-  to Nexus with `python scripts/nexus-upload.py --tag cpmodcore-v<x.y.z> --file <zip>` (dry run; add `--apply` to send, needs
-  `NEXUS_API_KEY` in the environment). It does what the workflow's upload action does (upload session, new version in the file
-  group, main category, archive the old file, update the page version, changelog) and then updates the page description. If the CI
-  release failed only at the package step, download the zip from the GitHub release (`gh release download`) and upload it.
+- Fallback if the CI Nexus step fails: `python scripts/nexus-upload.py --tag <mod>-v<x.y.z> --file <zip>` (dry run; add `--apply`
+  to send, needs `NEXUS_API_KEY` in the environment). It does what the workflow's upload action does (upload session, new version
+  in the file group, main category, archive the old file, update the page version, changelog) and then updates the page
+  description. Get the zip with `gh release download`.
 - `diagnostics` is GitHub-only (no Nexus entry in `nexus-mods.json`).
 - Tags with a pre-release suffix are not matched (only the `-game2.50` suffix is).
 

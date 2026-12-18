@@ -16,6 +16,9 @@
     BEFORE the caller changes anything:
       tool "wolvenkit"  the build script is run with -WolvenKit <CLI>; the CLI path comes from -WolvenKitCli, the
                         environment variable CP2077_WOLVENKIT_CLI (or WOLVENKIT_CLI). Without it: refuse.
+      tool "native"     the build script (MSVC + CMake, mods\cpmodcore\native\build.ps1) is run. It needs the game's
+                        address database for its post-build address check unless the environment variable
+                        CP2077_NATIVE_SKIP_ADDRESS_CHECK=1 is set (the release workflow sets it: CI has no game).
       tool "manual"     never built here (e.g. native MSVC build that needs the game's address database): refuse
                         and name the build script.
     A built output is verified to exist afterwards. An existing output is never rebuilt (delete it to force that).
@@ -48,6 +51,11 @@ function Ensure-BuildOutputs {
             if ($DryRun) { Write-Host "would build $list with $($m.build)"; return }
             Write-Host "building $list ($($m.build)) ..."
             & $script -WolvenKit $cli
+        }
+        'native' {
+            if ($DryRun) { Write-Host "would build $list with $($m.build)"; return }
+            Write-Host "building $list ($($m.build)) ..."
+            if ($env:CP2077_NATIVE_SKIP_ADDRESS_CHECK -eq '1') { & $script -SkipAddressCheck } else { & $script }
         }
         'manual' {
             throw "$name needs build output not in the source tree ($list). Build it first with $($m.build); it is not built automatically. Nothing was changed."
