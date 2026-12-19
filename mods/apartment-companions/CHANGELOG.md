@@ -2,6 +2,131 @@
 
 # Changelog
 
+## 0.2.7 (unreleased)
+
+### Summary
+
+- Fix (not yet confirmed in the game): the Pet prompt could stay away for good once you had looked at any
+  other interactive object (TV, bed, stash, door) in the apartment.
+- Fix (from the first in-game test): in the apartment after adopting Nibbles the prompt was always held back, and
+  looking at the cat often did not count. It now shows within about 3 m when you look at Nibbles, also when the cat
+  lies on the bed or sits higher up, and keeps itself on screen when the game redraws its prompts.
+- The Pet prompt now looks like the iguana's: "NIBBLES" with a yellow "Pet" and the hand icon. Next to another
+  prompt (for example "Sleep" at the bed where Nibbles sleeps) both are listed: scroll down (mouse wheel or arrow
+  keys) to "Pet" and press F; scroll back for the other one.
+- "The iguana has hatched." now shows only once per playthrough, not again on every save load.
+- With "Debug log" on (Show advanced settings), the log names each petting step and which prompt on screen belongs
+  to this mod and which to the game or another mod. Please attach it if the prompt still misbehaves.
+
+### Details
+
+Issue #144 (user report on 0.2.6: the prompt never appeared, whatever the position or settings). Petting had never
+been seen working in the game; the cause was found offline from the 2.51 scripts and game files and is **not yet
+confirmed in the game**.
+
+- Checked and correct: Nibbles in the flat is community `q003_nibbles`, its single entry spawns record
+  `Character.q003_cat` (entity `q003_nibbles.ent`, class `NPCPuppet`); the adoption fact is `nibbles_unlocked`
+  (`q003_stout.questphase`, also in `mq000_quest_bugfixes`). Phantom Liberty's `q303_paradise_cat` uses the same
+  entity under another record (not V's flat).
+- Likely cause: the "other prompt on screen" guard treated an `InteractionChoiceHub` that is `active` but has **no
+  choices** as a native prompt. The game leaves the hub like that (`PlayerPuppet.RemoveInteractionChoices` clears only
+  the list), and its own tutorial-replay check treats it as "no prompt". After looking at any device the guard could
+  therefore block the Pet prompt for the rest of the visit. New `ApcoLogic.OtherPromptActive` counts only an active hub
+  with choices; dialog hubs count only with choices too.
+- Second risk: the prompt was written once per approach. Other mods that write this blackboard re-write their hub
+  every frame because the game's own writes replace it, and the widget shows the key only when `VisualizersInfo`
+  arrives after the hub. While shown, the loop now runs every frame and writes hub and `VisualizersInfo` again when
+  either is not ours (`PromptIntact`).
+- Reach: `PetPromptGate` (3 m to appear, 3.5 m to stay, height up to 2 m; facing cos 0.5 to appear / 0.35 to stay,
+  from the camera direction; aiming at the cat counts as facing up to 3.5 m). `PetPromptNext` now wraps it.
+- **First in-game test (owner, game 2.50, Nibbles adopted in that session; debug log):** the key does reach the mod
+  (`key Choice1 released`), the attach came before the adoption (fine: the reference is kept, adoption is read every
+  tick), but no "prompt written" line. Three blockers:
+  1. `blocked: scene or swimming (player state 2)` again and again in the flat whenever reach and facing passed: V
+     stands in **scene tier 2** there after the pick-up scene (tier 4 during the scene). The game treats tier 2 as
+     gameplay (crosshair shown for Default/tier 1/tier 2; weapons blocked only above tier 2), so now only tiers above 2
+     block (`SceneBlocksPrompt`). Why V is in tier 2 there is not known.
+  2. `not facing the cat (cos 0.59 / 0.62)` while the owner looked at it, `not in reach (3.10 / 3.00 m)`: the cat's
+     root stays at its workspot (bed, sofa) while the animation puts the body elsewhere, so root-based angle and
+     distance are off by up to about half a metre. Wider cone and reach (above).
+  3. The look-at shortcut never fired (`TargetingSystem.GetLookAtObject` does not return the cat). New
+     `LooksAtCat` also asks `GetObjectClosestToCrosshair` (all targets within 3.5 m); the cat counts as aimed at
+     within 25 degrees yaw / 35 degrees pitch (`AimOnCat`). Its targeting component follows the body
+     **[in-game behaviour unverified]**.
+  Log lines now carry distance, cos and what the crosshair check saw; the attach line shows the localized name.
+- Cat search fallback: besides the look-at check, a `TargetingSystem.GetTargetParts` search (15 m around V, only while
+  adopted, V near the flat and the cat unknown).
+- Debug log (throttled: a line only when a step's state changes, at most one per second per step): off / not adopted,
+  attach with record and name, cat not found (with the NPCs the search saw), in range, not in reach / height / not
+  facing / cooldown, blocked (scene, combat, dialog or other prompt with its title and id), prompt written, prompt
+  replaced by the game, key events received.
+- **Second in-game test (round 3):** the log showed the prompt written (1.89 m, cos 0.996, crosshair on Nibbles),
+  "key Choice1 released, prompt shown: true", but the owner saw only the bed's "Sleep" prompt, and pressing the key
+  did nothing. After that write the log has no further prompt lines and "prompt shown: false" 27 s later, so the fast
+  loop had stopped: it re-armed itself with `DelaySystem.DelayCallbackNextFrame` from inside a delay callback, which
+  evidently never ran (the hand-over callbacks that work post it from hooks, outside the delay system). Our hub was
+  then replaced by the bed's hub (the cat sleeps on the bed, so the bed has V's focus) and never put back; the key
+  press found the hub no longer ours. Fixes:
+  - The loop always re-arms with `DelayCallback` (0.05 s while shown, 0.2 s otherwise), and `OnSlowTick` restarts a
+    loop that has not run for 3 s (logged).
+  - The game's interaction widget (`interactionWidgetGameController`) draws exactly one `InteractionChoiceHub`, and
+    the game rewrites it whenever V's focus changes. So when the game shows a hub with choices, the Pet choice
+    ("Pet Nibbles") is appended to a copy of that hub on its free key (`PetChoiceKey`: Choice1, else Choice2; both
+    taken = no Pet choice), keeping the game's id, title and choices (their `data` stays as is). With no hub on
+    screen, the mod's own hub ("Nibbles: Pet", Choice1) is written as before. Only dialog hubs with choices, scenes
+    above tier 2 and combat still block (`PetPromptPlan`). Hiding removes only our choice (or switches our own hub
+    off). The input listener now also takes `Choice2`/`Choice2_Release` and acts only on the Pet choice's key.
+  - The guard question from the test (why "Sleep" did not block): the loop was not running any more, so nothing
+    was checked after the first write.
+  - Debug: a wrap of `interactionWidgetGameController.OnUpdateInteraction` logs what the widget received (hub id,
+    active, title, choices with keys) and whether its root and key are visible. **[unverified: whether the widget
+    draws an appended choice; whether Choice2 reaches the listener; the bed hub's key layout]**
+- **Hatched message once per playthrough (owner feedback):** the room hint repeat memory lived only in the session,
+  so "The iguana has hatched." came back on every load. The final iguana hint is now kept in the quest fact
+  `apco_hatched_hint_done` (saved with the game; set by the room hint and by the mod's own hatch message;
+  `ApcoLogic.IguanaRoomHintDue`). In-progress hints keep the repeat time. Checked alike: the cat hints stop with the
+  adoption (no final hint), the egg rescue and the Heist hints already use facts.
+- **Round 4 (third in-game test): dialog choice like the iguana.** The owner saw the round-3 prompt as a plain
+  "[F] Pet" (our own `InteractionChoiceHub`, drawn by the device-style interaction widget) that vanished up close in
+  favour of "Sleep". The log explains it: up close the bed's "Sleep" is a **dialog choice hub**
+  (`UIInteractions.DialogChoiceHubs`, title `LocKey#46418`), not an `InteractionChoiceHub`, so the round-3 merge
+  into the interaction hub never applied and the dialog-choice block hid the Pet prompt
+  ("blocked: dialog choice on screen", look-at target Nibbles).
+  - The iguana's Pet is a scene choice in vanilla `mws_wat_02.scene` (choice node with `displayNameOverride`
+    `LocKey#39016` = the caption tag, option type `QuestImportant`, caption icon `ChoiceCaptionParts.GiveTakeIcon`,
+    shown at the world position). Scene choices reach the HUD as `ListChoiceHubData` in `DialogChoiceHubs`, drawn by
+    `dialogWidgetGameController` / `DialogHubLogicController`: title (upper case) = caption tag, `QuestImportant` =
+    the "Quest" (yellow) colour state, caption icon part = the hand.
+  - The Pet prompt is now such a hub (`ApcoPetting.PetHub`: title "Nibbles", choice "Pet", `QuestImportant`, icon
+    part from `TweakDBInterface.GetChoiceCaptionPartRecord(t"ChoiceCaptionParts.GiveTakeIcon")`), appended after the
+    game's dialog hubs, so "Sleep" and "Pet" are both listed. The loop writes the list again when the game replaced it.
+    The interaction-hub route and the dialog-choice block are gone.
+  - Selection (`PetSelected`, `PetSelectAfterScroll`, `OtherAtLast`): alone, Pet is the active hub
+    (`ActiveChoiceHubID`, `SelectedIndex` 0) and F pets (`ChoiceApply` on press, `Choice1` on release). Next to a
+    game prompt (dialog hub, or a device prompt on F) the game's prompt keeps the selection; `ChoiceScrollDown` from
+    the game's last choice selects Pet, any scroll from Pet goes back, scroll keys are ignored while V walks (W/S
+    are scroll keys too; `IsMoving`), walking 0.5 m off deselects. The game handles its own choice input natively,
+    so while Pet is selected next to a game prompt the mod pauses the game's interactions with
+    `InteractionManager.SetBlockAllInteractions(true)` (the switch behind the quests' `ToggleBlockSceneInteractions`;
+    never when the game already paused them) and lists the game's hubs from a copy. The pause ends when the
+    selection leaves Pet, the prompt goes, the loop stops, or 1 s after petting once F is released (3 s at most;
+    `BlockMayEnd`). Quest fact `apco_pet_block` marks the pause so a save made in that moment is cleaned up on load.
+  - Other cat prompts (`OtherCatPrompt`): a dialog hub titled with the cat's name, or a "Fuss"/"Greet"/"Pet" choice
+    that is not the iguana's, switches ours off, so another mod's petting scene (e.g. Pet Your Cat) never gets a
+    second Pet next to it. The log tags each listed hub "Apartment Companions" or "game or other mod, id N".
+  - Debug: the interaction-widget wrap is replaced by a wrap of `dialogWidgetGameController.UpdateDialogsData`
+    (hubs received, active hub, selected index); new lines for selection changes and the pause.
+    **[unverified in game: the drawn look, scrolling onto our hub, whether `SetBlockAllInteractions` stops the
+    bed's "Sleep" from taking F, whether W/S fire the scroll actions]**
+- Round 4 hotfix: the first round-4 build did not compile in the game (`sel != this.m_petSelected`: the game's
+  redscript has no `==`/`!=` for Bool), so the game dropped every script mod. Now `NotEquals`; a new test rejects
+  `==`/`!=` on Bool fields and locals. The earlier "0 errors" check had read the CLI log with the wrong error pattern
+  (redscript-cli 0.5.32 prints `ERROR [...]` and exits 0 even when the build fails).
+- Compile-checked with the game's own compiler (`engine/tools/scc.exe` on a scratch copy of each install's
+  `r6/scripts` plus its RED4ext plugin scripts, 2.50 and 2.51 bundles: 0 errors), with redscript 1.0.5 (only the
+  known 96 third-party errors, none in this mod), 70 unit tests pass, and a startup test on 2.50 compiled and ran
+  120 s with 0 script errors.
+
 ## 0.2.6 (unreleased)
 
 ### Summary

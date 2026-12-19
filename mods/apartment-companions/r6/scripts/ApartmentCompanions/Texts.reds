@@ -84,7 +84,9 @@ public abstract class ApcoTexts {
     return "Hatch now: there is no egg in the bowl.";
   }
 
-  // Petting (v0.2.0): the prompt and the message after petting.
+  // Petting (v0.2.0): the prompt and the message after petting. Since 0.2.7
+  // the title is the caption tag of a dialog hub (shown in capitals, like the
+  // iguana's "IGUANA") and the action its yellow choice.
   public static func PetPromptTitle() -> String {
     return "Nibbles";
   }

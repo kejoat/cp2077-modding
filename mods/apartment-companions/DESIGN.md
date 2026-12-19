@@ -2,7 +2,7 @@
 
 # apartment-companions: design
 
-Status: v0.2.0 implemented: v0.1.0 (see "Implementation notes (v0.1.0)") plus petting without an animation (see
+Status: v0.2.7 (petting fix, see "Petting fix (v0.2.7, issue #144)" at the end); v0.2.0 implemented: v0.1.0 (see "Implementation notes (v0.1.0)") plus petting without an animation (see
 "Cat petting: feasibility" and "Implementation notes (v0.2.0)" at the end); not yet tested in the game. Research date: 2026-12, game 2.51 + Phantom Liberty.
 Items marked **[unverified]** must be checked in the game or in the game files before they are built on.
 
@@ -468,3 +468,70 @@ when the text changed (compare before write). The rows are therefore at most ~2 
 10. With "Pet Your Cat" installed: our prompt stays hidden while its scene choices show.
 11. Debug log on: "petting: near Nibbles, prompt check on/off" and "Nibbles petted" lines; no repeated lines while
     idle.
+
+## Petting fix (v0.2.7, issue #144)
+
+A user of 0.2.6 never saw the prompt. Checked offline against 2.51 (WolvenKit.CLI 9.1.1 extraction, decompiled
+scripts); **not yet confirmed in the game**.
+
+| Link in the chain | Finding |
+|---|---|
+| Cat entity | Community `q003_nibbles` has one entry, record `Character.q003_cat`, entity `q003_nibbles.ent` (class `NPCPuppet`): matches the hook. PL's `q303_paradise_cat` reuses the entity under another record (not V's flat) |
+| Adoption | `nibbles_unlocked` in `q003_stout.questphase` (+ `mq000_quest_bugfixes`): matches |
+| Attach | `NPCPuppet.OnGameAttached` is a script callback calling `super`; the wrap fires per stream-in. Fallbacks now also search around V (`TargetingSystem.GetTargetParts`, `TargetingSet.Complete`, 15 m) **[in-game result unverified]** |
+| Widget | `interactions_root.inkwidget` (HUD entry of `prototype_hud.inkhud`, controller `gameuiInteractionsHubGameController`) spawns both `interaction.inkwidget` (`interactionWidgetGameController`, reads `InteractionChoiceHub` + `VisualizersInfo`) and `dialog.inkwidget`. The root is visible while the hub is `active`; the key shows only if `VisualizersInfo.activeVisId` equals the hub id **when it arrives** (delayed listeners) |
+| Other-prompt guard | **Likely cause.** 0.2.6 blocked on `hub.active && hub.id != ours`. The game leaves the hub `active` with an empty list (`PlayerPuppet.RemoveInteractionChoices`), and its own tutorial-replay check counts that as "no hub shown". Now `OtherPromptActive` = active AND choices > 0 AND not ours; dialog hubs count only with choices |
+| Write once | Other mods writing this blackboard re-write it every frame ("so it does not get interrupted"). While shown, the loop now runs every frame and re-writes hub and `VisualizersInfo` when either is not ours (`PromptIntact`); the debug log counts these rewrites |
+| Reach | 3 m / 3.5 m (was 2 / 2.6), height 2 m (was 1.5), facing cos 0.5 / 0.35 (was 0.75 / 0.6) from the camera forward; aiming at the cat counts as facing up to 3.5 m (`PetPromptGate`). The cat's root stays at its workspot while the animation moves the body, so root-based angle and distance are off by up to about half a metre |
+| Scene tier | First in-game test: V is in **scene tier 2** in the flat after adopting (unknown why). The game treats tier 2 as gameplay (crosshair for Default/1/2, weapons blocked only above 2), so only tiers above 2 block (`SceneBlocksPrompt`); 0.2.6 blocked everything above 1 |
+| Aim | `GetLookAtObject` never returned the cat in the test. `LooksAtCat` also uses `GetObjectClosestToCrosshair` (`TSQ_ALL`, Complete, 3.5 m) and accepts the cat within 25 degrees yaw / 35 degrees pitch (`AimOnCat`) **[unverified in game]** |
+
+Debug log (setting "Debug log"): one line when a step's state changes, at most one per second per step: off / not
+adopted; attach (record, display name); cat not found (with up to six NPCs the search saw); in range; not in reach /
+height / not facing / cooldown; blocked (scene tier, combat, dialog or other prompt with title and id); prompt written;
+prompt replaced by the game; key events (`Choice1`, `Choice1_Release`, pressed/released, prompt shown).
+
+What the owner checks in game (adopted Nibbles, debug log on): the prompt appears next to the cat after looking at the
+TV or stash first; the key pets; the log shows "prompt written" and, if the game fights it, the rewrite count (a
+flickering prompt would show up there); with a prompt but no reaction, whether "key Choice1 ..." lines appear.
+
+### Round 3 (second in-game test)
+
+- Prompt written once (1.89 m, cos 0.996, crosshair on Nibbles), then no further loop lines: the fast loop had
+  stopped. It re-armed with `DelayCallbackNextFrame` from inside a delay callback (inferred: never ran). Now always
+  `DelayCallback` (0.05 s shown / 0.2 s) plus a 3 s watchdog in `OnSlowTick`.
+- The owner saw only the bed's "Sleep": the cat sleeps on the bed, the bed has V's focus and the game rewrote the
+  one `InteractionChoiceHub` the widget draws. `PetPromptPlan` / `PetChoiceKey`: with a game hub on screen, "Pet
+  Nibbles" is appended to a copy of it on the free key (Choice1, else Choice2); otherwise our own hub. Hiding
+  removes only our choice. Input listens to Choice1/2 (+ `_Release`) and acts on the Pet choice's key.
+- Debug wrap of `interactionWidgetGameController.OnUpdateInteraction` logs what the widget received and whether
+  root and key are visible. **[unverified in game: appended choice drawn, Choice2 delivered]**
+- Iguana hatched hint once per playthrough: quest fact `apco_hatched_hint_done` (`IguanaRoomHintDue`).
+
+### Round 4 (third in-game test): a dialog choice like the iguana's
+
+- Seen: a plain "[F] Pet" that vanished up close for the bed's "Sleep". Log: "blocked: dialog choice on screen
+  (\"LocKey#46418\")" with Nibbles as the look-at target, and the interaction widget receiving our own hub. So the bed's
+  "Sleep" is a **dialog choice hub** (`DialogChoiceHubs`), the round-3 merge into `InteractionChoiceHub` never
+  applied, and our own hub was drawn by the device-style widget (hence the plain look).
+- The iguana's Pet (vanilla `mws_wat_02.scene`): choice node, `displayNameOverride` `LocKey#39016` (caption tag),
+  `attachToWorld`, mappin `SceneDialogObjectSettings`; option type properties 1 (`QuestImportant`), `iconTagIds`
+  `ChoiceCaptionParts.GiveTakeIcon`. The egg's "place" choice uses the same type and icon.
+- Rendering (`DialogHubLogicController.UpdateDialogHubData`, `DialogChoiceLogicController`): title in upper case,
+  tag from caption parts or a "[Tag]" prefix, `QuestImportant` gives the "Quest" colour state (yellow), icon caption
+  parts via `CaptionImageIconsLogicController.SetGenericIcon`; `inputActionName` other than None shows a dedicated
+  button instead. The widget marks choice `SelectedIndex` of the hub whose id is `ActiveChoiceHubID`.
+- Now: `PetHub` (title "Nibbles", choice "Pet", `QuestImportant`, GiveTake icon part) appended after the game's
+  dialog hubs. Input: `ChoiceApply` (F, press) / `Choice1` (F, release) pet while Pet is selected;
+  `ChoiceScrollUp/Down` (wheel, arrow keys, also W/S, ignored while walking) move between the game's prompt and Pet.
+- Conflict: the game handles its own choice input natively (not via the blackboard), so with "Sleep" listed F
+  would also start "Sleep". While Pet is selected next to a game prompt the mod calls
+  `InteractionManager.SetBlockAllInteractions(true)` (what the quests' `ToggleBlockSceneInteractions` uses; skipped
+  if `AreSceneInteractionsBlocked()` already) and shows the game's hubs from a copy; any end of the selection, the
+  loop or the prompt releases it (after petting: 1 s and F released, at most 3 s). Quest fact `apco_pet_block`
+  marks the pause for a save made meanwhile. **[unverified: whether the block keeps "Sleep" from taking F]**
+- Another cat prompt (hub titled like the cat, "Fuss"/"Greet", or a non-iguana "Pet") switches ours off: Pet Your
+  Cat is installed in one test setup and was treated as a black box (only its described choice names are used).
+- Owner checks (debug log on): "NIBBLES" / yellow "Pet" / hand; near the bed both listed; wheel down selects Pet
+  ("selected Pet", "prompts are paused"), F pets without sleeping; wheel up gives "Sleep" back; the
+  "dialog widget got ... hubs" lines name each hub's owner.

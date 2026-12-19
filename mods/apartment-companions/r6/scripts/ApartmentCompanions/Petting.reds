@@ -9,17 +9,26 @@
 // by scenes; a real animation needs new assets (DESIGN.md, "Cat petting:
 // feasibility", route B). This file implements route C:
 //
-// 1. NPCPuppet.OnGameAttached reports Nibbles (by record) to ApcoSystem;
-//    fallback: the object under the crosshair, checked every 2 s.
-// 2. Near the cat (8 m) a short loop runs 5 times per second. When V stands
-//    within 2 m, faces the cat, is in free gameplay and no other prompt or
-//    dialog choice is on screen, it writes a one-choice hub ("Nibbles: Pet")
-//    to the UIInteractions blackboard, which the interaction widget draws like
-//    any other prompt. It only ever clears the hub when the hub is still its own.
-// 3. The interaction key (input action Choice1) while the prompt shows pets
-//    the cat: purr sound on the cat, an on-screen message and an optional
-//    TweakXL buff (r6/tweaks/ApartmentCompanions/petting.yaml). Then the
-//    prompt stays away for the cooldown.
+// 1. NPCPuppet.OnGameAttached reports Nibbles (by record) to ApcoSystem.
+//    Fallbacks while adopted and near the flat, every 2 s: the object under
+//    the crosshair, then a targeting-system search around V (0.2.7).
+// 2. Near the cat (8 m) a short loop runs 5 times per second (20 times
+//    while the prompt is up). When V stands within 3 m and faces or aims at
+//    the cat, is in gameplay (scene tier 2 or lower) and not in combat, it
+//    adds a dialog hub "NIBBLES" with a yellow "Pet" choice and the hand icon
+//    to the UIInteractions blackboard (DialogChoiceHubs), drawn by the game's
+//    dialog widget like the iguana's scene choice (0.2.7, round 4). The
+//    game's own dialog hubs (the bed's "Sleep") stay listed above it. The
+//    game rewrites the list whenever V's focus changes, so the loop puts the
+//    hub back when it is gone. It only ever removes its own data.
+// 3. F (ChoiceApply / Choice1) while Pet is selected pets the cat: purr sound
+//    on the cat, an on-screen message and an optional TweakXL buff
+//    (r6/tweaks/ApartmentCompanions/petting.yaml). Next to a game prompt,
+//    the mouse wheel or arrow keys select Pet (see Place). Then the prompt
+//    stays away for the cooldown.
+//
+// Debug log (0.2.7, issue #144): every step logs its state when it changes
+// (at most one line per second and step), so a log shows where it stops.
 //
 // Safety (lessons from issue #20): nothing runs before a player exists, no
 // settings are written, the loop stops as soon as V is out of range, and every
@@ -48,6 +57,39 @@ public class ApcoPetting extends IScriptable {
   private let m_busy: Bool;
   private let m_lastPetMinute: Int32;
   private let m_lastPetTime: Float;
+  // Debug trace: last logged state and its engine time, per step
+  // (0 = cat / adoption / range, 1 = prompt, 2 = key).
+  private let m_traceKey0: String;
+  private let m_traceKey1: String;
+  private let m_traceKey2: String;
+  private let m_traceTime0: Float;
+  private let m_traceTime1: Float;
+  private let m_traceTime2: Float;
+  private let m_traceKey3: String;
+  private let m_traceTime3: Float;
+  private let m_rewrites: Int32;
+  // Selection (round 4): Pet selected; another prompt (game dialog hub or
+  // device prompt on F) listed; the game's selection on its last choice.
+  private let m_petSelected: Bool;
+  private let m_otherOnScreen: Bool;
+  private let m_otherAtLast: Bool;
+  // Our pause of the game's interactions while Pet is selected next to a
+  // game prompt, the copy of the game's hubs shown meanwhile, and the hold
+  // after petting (time, waiting for F's release).
+  private let m_blocked: Bool;
+  private let m_snapshot: array<ListChoiceHubData>;
+  private let m_snapDevice: Bool;
+  private let m_selectPos: Vector4;
+  private let m_holdUntil: Float;
+  private let m_waitRelease: Bool;
+  // V's position at the last pass, for the walking check.
+  private let m_lastPos: Vector4;
+  private let m_lastPosTime: Float;
+  private let m_moving: Bool;
+  // Engine time of the last fast-loop pass (watchdog in OnSlowTick).
+  private let m_lastFastTick: Float;
+  // What the aim check saw last (debug log only).
+  private let m_aimInfo: String;
 
   // Our hub id on the UIInteractions blackboard ("APC1"); the native
   // interaction system uses small ids.
@@ -72,10 +114,37 @@ public class ApcoPetting extends IScriptable {
     return n"amb_g_city_el_animals_01_cat_purr_01";
   }
 
+  // Centre of V's H10 flat (between the room trigger and the cat spots, see
+  // DESIGN.md) and the radius of the cat search around it.
+  public static func FlatCenter() -> Vector4 {
+    return Vector4(-1387.0, 1264.0, 123.1, 1.0);
+  }
+
+  public static func FlatRadius() -> Float {
+    return 20.0;
+  }
+
+  public static func SearchRadius() -> Float {
+    return 15.0;
+  }
+
   public func Init(system: ref<ApcoSystem>) {
     this.m_system = system;
     this.m_lastPetMinute = -1;
     this.m_lastPetTime = -100.0;
+    this.ResetTrace();
+  }
+
+  private func ResetTrace() {
+    this.m_traceKey0 = "";
+    this.m_traceKey1 = "";
+    this.m_traceKey2 = "";
+    this.m_traceTime0 = -100.0;
+    this.m_traceTime1 = -100.0;
+    this.m_traceTime2 = -100.0;
+    this.m_traceKey3 = "";
+    this.m_traceTime3 = -100.0;
+    this.m_rewrites = 0;
   }
 
   public func OnPlayerReady(player: ref<PlayerPuppet>) {
@@ -85,6 +154,7 @@ public class ApcoPetting extends IScriptable {
     this.m_busy = false;
     this.m_lastPetMinute = -1;
     this.m_lastPetTime = -100.0;
+    this.ResetTrace();
     this.m_player = player;
     // Re-register on every player-ready, so a listener is never left on an
     // old puppet and never added twice.
@@ -94,14 +164,22 @@ public class ApcoPetting extends IScriptable {
     }
     player.RegisterInputListener(this, n"Choice1");
     player.RegisterInputListener(this, n"Choice1_Release");
+    player.RegisterInputListener(this, n"ChoiceApply");
+    player.RegisterInputListener(this, n"ChoiceScrollUp");
+    player.RegisterInputListener(this, n"ChoiceScrollDown");
     this.m_inputPlayer = player;
+    this.m_blocked = false;
+    this.m_waitRelease = false;
+    this.m_holdUntil = -100.0;
+    this.m_lastPosTime = -100.0;
+    this.ClearStaleBlock(player);
     // A prompt of ours left on the blackboard (should not happen) is cleared.
-    this.m_shown = this.HubIsOurs(player);
     this.Hide();
   }
 
-  // Session end: stop the loop and the input listener. No blackboard writes
-  // here; the blackboards go away with the session.
+  // Session end: stop the loop and the input listener. No blackboard or
+  // interaction-manager calls here (they go away with the session); a pause
+  // of ours that a save kept is ended on the next load (ClearStaleBlock).
   public func Shutdown() {
     this.m_generation += 1;
     this.m_loopRunning = false;
@@ -114,15 +192,113 @@ public class ApcoPetting extends IScriptable {
     this.m_player = null;
   }
 
-  // From ApcoSystem's 2 s tick: starts the fast loop when V comes near the cat.
-  public func OnSlowTick() {
-    this.FindCatByLookAt();
-    if this.m_loopRunning || !this.ShouldRun() {
+  // ------------------------------------------------------------------ debug
+
+  private func Now() -> Float {
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) {
+      return 0.0;
+    }
+    return EngineTime.ToFloat(GameInstance.GetEngineTime(player.GetGame()));
+  }
+
+  // Logs `msg` when the state `key` of a step changed, at most once per
+  // second per step. A change that falls into the pause is logged by a later
+  // call, as long as the state still differs from the logged one.
+  private func Trace(step: Int32, key: String, msg: String) {
+    let s: ref<ApcoSettings> = this.Settings();
+    if !IsDefined(s) || !s.debugLog {
       return;
     }
+    let now: Float = this.Now();
+    if step == 0 {
+      if Equals(key, this.m_traceKey0) || now - this.m_traceTime0 < 1.0 {
+        return;
+      }
+      this.m_traceKey0 = key;
+      this.m_traceTime0 = now;
+    } else if step == 1 {
+      if Equals(key, this.m_traceKey1) || now - this.m_traceTime1 < 1.0 {
+        return;
+      }
+      this.m_traceKey1 = key;
+      this.m_traceTime1 = now;
+    } else if step == 2 {
+      if Equals(key, this.m_traceKey2) || now - this.m_traceTime2 < 1.0 {
+        return;
+      }
+      this.m_traceKey2 = key;
+      this.m_traceTime2 = now;
+    } else {
+      if Equals(key, this.m_traceKey3) || now - this.m_traceTime3 < 1.0 {
+        return;
+      }
+      this.m_traceKey3 = key;
+      this.m_traceTime3 = now;
+    }
+    ApcoLog("petting: " + msg);
+  }
+
+  public static func Describe(npc: ref<NPCPuppet>) -> String {
+    if !IsDefined(npc) {
+      return "none";
+    }
+    return "record " + TDBID.ToStringDEBUG(npc.GetRecordID()) + ", name \"" + GetLocalizedText(npc.GetDisplayName()) + "\"";
+  }
+
+  // ------------------------------------------------------------------ loop
+
+  // From ApcoSystem's 2 s tick: finds the cat and starts the fast loop when V
+  // comes near it.
+  public func OnSlowTick() {
+    let sys: ref<ApcoSystem> = this.m_system;
+    let s: ref<ApcoSettings> = this.Settings();
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(sys) || !IsDefined(s) || !IsDefined(player) {
+      return;
+    }
+    if !this.m_loopRunning && this.m_blocked {
+      // Safety: never leave the game's interactions paused without the loop.
+      this.Unblock(true);
+    }
+    if !s.petEnabled {
+      this.Trace(0, "off", "off (setting Petting)");
+      return;
+    }
+    if !sys.IsCatAdopted() {
+      this.Trace(0, "not adopted", "Nibbles not adopted (fact nibbles_unlocked is 0): no prompt");
+      return;
+    }
+    this.FindCat();
+    let cat: ref<NPCPuppet> = this.Cat();
+    if !IsDefined(cat) || !cat.IsAttached() {
+      if this.NearFlat(player) {
+        this.Trace(0, "no cat", "adopted, V near the flat, but Nibbles not found (no attach seen, look-at and search found nothing)");
+      } else {
+        this.Trace(0, "away", "adopted, V away from the flat");
+      }
+      return;
+    }
+    if this.m_loopRunning {
+      // Watchdog (0.2.7): the 0.2.7 test build re-armed the loop with
+      // DelayCallbackNextFrame from inside a delay callback, and the loop
+      // stopped right after the first prompt. Restart a loop that has not
+      // run for 3 s.
+      if this.Now() - this.m_lastFastTick < 3.0 {
+        return;
+      }
+      ApcoLog("petting: prompt loop stalled, restarting");
+      this.m_loopRunning = false;
+    }
+    let d: Float = Vector4.Distance2D(player.GetWorldPosition(), cat.GetWorldPosition());
+    if d > ApcoLogic.PetLoopRange() {
+      this.Trace(0, "far", "adopted, Nibbles known (" + ApcoPetting.Describe(cat) + "), V farther than 8 m (" + FloatToString(d) + " m)");
+      return;
+    }
+    this.Trace(0, "near", "near Nibbles (" + FloatToString(d) + " m), prompt check on");
     this.m_loopRunning = true;
     this.m_generation += 1;
-    ApcoDebug(this.Settings(), "petting: near Nibbles, prompt check on");
+    this.m_lastFastTick = this.Now();
     this.ScheduleFastTick();
   }
 
@@ -132,14 +308,19 @@ public class ApcoPetting extends IScriptable {
     }
     if !this.ShouldRun() {
       this.Hide();
+      this.Unblock(true);
       this.m_loopRunning = false;
-      ApcoDebug(this.Settings(), "petting: prompt check off");
+      this.Trace(1, "off", "prompt check off (out of 8 m, cat gone or petting off)");
       return;
     }
+    this.m_lastFastTick = this.Now();
     this.Update();
     this.ScheduleFastTick();
   }
 
+  // Every 0.2 s; every 0.05 s while the prompt is up, so a prompt the game
+  // overwrote is back at once. Always DelayCallback: a DelayCallbackNextFrame
+  // posted from inside a delay callback did not run in the game (0.2.7 test).
   private func ScheduleFastTick() {
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) {
@@ -149,7 +330,8 @@ public class ApcoPetting extends IScriptable {
     let cb: ref<ApcoPetTickCallback> = new ApcoPetTickCallback();
     cb.petting = this;
     cb.generation = this.m_generation;
-    GameInstance.GetDelaySystem(player.GetGame()).DelayCallback(cb, 0.2, false);
+    let delay: Float = this.m_shown ? 0.05 : 0.2;
+    GameInstance.GetDelaySystem(player.GetGame()).DelayCallback(cb, delay, false);
   }
 
   private func Cat() -> ref<NPCPuppet> {
@@ -160,20 +342,63 @@ public class ApcoPetting extends IScriptable {
     return sys.GetCat();
   }
 
-  // Fallback when the attach hook was missed (e.g. the cat streamed in before
-  // the system existed): the object under the crosshair, if it is Nibbles.
-  private func FindCatByLookAt() {
+  private func NearFlat(player: ref<PlayerPuppet>) -> Bool {
+    let pos: Vector4 = player.GetWorldPosition();
+    let c: Vector4 = ApcoPetting.FlatCenter();
+    return Vector4.Distance2D(pos, c) <= ApcoPetting.FlatRadius() && AbsF(pos.Z - c.Z) <= 4.0;
+  }
+
+  // Fallbacks when the attach hook was missed (e.g. the cat streamed in
+  // before the system existed): the object under the crosshair, then every
+  // targetable object around V (0.2.7). Only while adopted, unknown and V is
+  // near the flat.
+  private func FindCat() {
     let sys: ref<ApcoSystem> = this.m_system;
     let player: ref<PlayerPuppet> = this.m_player;
-    let s: ref<ApcoSettings> = this.Settings();
-    if !IsDefined(sys) || !IsDefined(player) || !IsDefined(s) || !s.petEnabled || !sys.IsCatAdopted() || IsDefined(sys.GetCat()) {
+    if !IsDefined(sys) || !IsDefined(player) {
       return;
     }
-    let npc: ref<NPCPuppet> = GameInstance.GetTargetingSystem(player.GetGame()).GetLookAtObject(player, false, false) as NPCPuppet;
+    let known: ref<NPCPuppet> = sys.GetCat();
+    if IsDefined(known) && known.IsAttached() {
+      return;
+    }
+    if !this.NearFlat(player) {
+      return;
+    }
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(player.GetGame());
+    let npc: ref<NPCPuppet> = ts.GetLookAtObject(player, false, false) as NPCPuppet;
     if IsDefined(npc) && npc.GetRecordID() == ApcoPetting.CatRecord() {
       sys.OnCatAttached(npc);
-      ApcoDebug(s, "petting: Nibbles found by look-at");
+      this.Trace(0, "found look-at", "Nibbles found by look-at (" + ApcoPetting.Describe(npc) + ")");
+      return;
     }
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = ApcoPetting.SearchRadius();
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = false;
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+    let seen: String = "";
+    let count: Int32 = 0;
+    for part in parts {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(part);
+      if IsDefined(comp) {
+        let other: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+        if IsDefined(other) {
+          if other.GetRecordID() == ApcoPetting.CatRecord() {
+            sys.OnCatAttached(other);
+            this.Trace(0, "found search", "Nibbles found by search (" + ApcoPetting.Describe(other) + ")");
+            return;
+          }
+          if count < 6 {
+            seen = seen + " [" + ApcoPetting.Describe(other) + "]";
+          }
+          count += 1;
+        }
+      }
+    }
+    this.Trace(0, "search " + IntToString(count), "search near the flat: no Nibbles among " + IntToString(ArraySize(parts)) + " targets, " + IntToString(count) + " NPCs:" + seen);
   }
 
   private func Settings() -> ref<ApcoSettings> {
@@ -200,6 +425,45 @@ public class ApcoPetting extends IScriptable {
 
   // ------------------------------------------------------------------ prompt
 
+  // Camera direction (where V looks); V's body direction if the camera looks
+  // straight down or up.
+  private func LookDirection(player: ref<PlayerPuppet>) -> Vector4 {
+    let fwd: Vector4 = GameInstance.GetCameraSystem(player.GetGame()).GetActiveCameraForward();
+    if fwd.X * fwd.X + fwd.Y * fwd.Y < 0.01 {
+      fwd = player.GetWorldForward();
+    }
+    return fwd;
+  }
+
+  // Aiming at the cat: the game's look-at target is the cat, or the object
+  // closest to the crosshair (targeting system, within 3.5 m) is the cat and
+  // within AimOnCat's angles. The targeting component follows the cat's
+  // body, unlike its root, which stays at the workspot (0.2.7, issue #144:
+  // the look-at target alone never matched in the first test).
+  private func LooksAtCat(player: ref<PlayerPuppet>, cat: ref<NPCPuppet>) -> Bool {
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(player.GetGame());
+    let obj: ref<GameObject> = ts.GetLookAtObject(player, false, false);
+    if IsDefined(obj) && Equals(obj.GetEntityID(), cat.GetEntityID()) {
+      this.m_aimInfo = "look-at target is Nibbles";
+      return true;
+    }
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = ApcoLogic.PetLookReach();
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = false;
+    let angle: EulerAngles;
+    let near: ref<GameObject> = ts.GetObjectClosestToCrosshair(player, angle, query);
+    if !IsDefined(near) {
+      this.m_aimInfo = "nothing near the crosshair";
+      return false;
+    }
+    let isCat: Bool = Equals(near.GetEntityID(), cat.GetEntityID());
+    let what: String = isCat ? "Nibbles" : NameToString(near.GetClassName());
+    this.m_aimInfo = "closest to crosshair: " + what + " (yaw " + FloatToString(angle.Yaw) + ", pitch " + FloatToString(angle.Pitch) + ")";
+    return isCat && ApcoLogic.AimOnCat(angle.Yaw, angle.Pitch);
+  }
+
   private func Update() {
     if this.m_busy {
       return;
@@ -207,22 +471,352 @@ public class ApcoPetting extends IScriptable {
     this.m_busy = true;
     let player: ref<PlayerPuppet> = this.m_player;
     let cat: ref<NPCPuppet> = this.Cat();
-    // Resync with the blackboard: the native interaction system may have
-    // replaced our hub.
-    this.m_shown = this.HubIsOurs(player);
+    let had: Bool = this.m_shown;
     let pos: Vector4 = player.GetWorldPosition();
     let catPos: Vector4 = cat.GetWorldPosition();
-    let fwd: Vector4 = player.GetWorldForward();
+    this.TrackMovement(pos);
+    let fwd: Vector4 = this.LookDirection(player);
     let facing: Float = ApcoLogic.FacingCos(fwd.X, fwd.Y, catPos.X - pos.X, catPos.Y - pos.Y);
-    let wanted: Bool = ApcoLogic.PetPromptNext(this.m_shown, Vector4.Distance2D(pos, catPos), catPos.Z - pos.Z, facing)
-      && this.CooledDown(player)
-      && !this.Blocked(player);
-    if wanted && !this.m_shown {
-      this.Show(player);
-    } else if !wanted && this.m_shown {
+    let dist: Float = Vector4.Distance2D(pos, catPos);
+    let lookAt: Bool = this.LooksAtCat(player, cat);
+    let gate: Int32 = ApcoLogic.PetPromptGate(had, dist, catPos.Z - pos.Z, facing, lookAt);
+    let block: String = "";
+    let cooled: Bool = true;
+    if gate == 0 {
+      cooled = this.CooledDown(player);
+      if cooled {
+        block = this.BlockReason(player);
+      }
+    }
+    let ctx: String = " [" + FloatToString(dist) + " m, cos " + FloatToString(facing) + ", " + this.m_aimInfo + "]";
+    if gate == 0 && cooled && StrLen(block) == 0 {
+      this.Place(player, ctx);
+    } else {
       this.Hide();
+      if gate == 1 {
+        this.Trace(1, "far", "not in reach (needs 3 m, or 3.5 m when aiming at the cat)" + ctx);
+      } else if gate == 2 {
+        this.Trace(1, "height", "height difference too big (" + FloatToString(catPos.Z - pos.Z) + " m)" + ctx);
+      } else if gate == 3 {
+        this.Trace(1, "facing", "not facing the cat (needs cos 0.5)" + ctx);
+      } else if !cooled {
+        this.Trace(1, "cooldown", "cooldown after petting");
+      } else {
+        this.Trace(1, "blocked " + block, "blocked: " + block + ctx);
+      }
     }
     this.m_busy = false;
+  }
+
+  // V's speed between two passes: a scroll key while V walks is ignored
+  // (W and S are scroll keys of the choice list too, inputUserMappings.xml).
+  private func TrackMovement(pos: Vector4) {
+    let now: Float = this.Now();
+    let dt: Float = now - this.m_lastPosTime;
+    let moved: Float = Vector4.Distance2D(pos, this.m_lastPos);
+    this.m_moving = ApcoLogic.IsMoving(moved, dt);
+    this.m_lastPos = pos;
+    this.m_lastPosTime = now;
+  }
+
+  // 0.2.7, round 4 (issue #144): the Pet choice is a dialog choice, drawn by
+  // the game's dialog widget exactly like the iguana's scene choice
+  // (mws_wat_02.scene: caption tag = hub title, choice type QuestImportant =
+  // yellow, caption icon ChoiceCaptionParts.GiveTakeIcon = hand). Our hub
+  // goes after the game's dialog hubs (the bed's "Sleep" is one of them), so
+  // both are listed. Selection: alone, Pet is selected and F pets. Next to a
+  // game prompt, the game's prompt keeps F; scrolling down from its last
+  // choice selects Pet, and while Pet is selected the game's interactions
+  // are paused (InteractionManager.SetBlockAllInteractions, the switch the
+  // quests use) so F does not also start the game's choice; their hubs stay
+  // listed from a copy. Scrolling again, walking off or the prompt going
+  // away hands F back.
+  private func Place(player: ref<PlayerPuppet>, ctx: String) {
+    let bb: ref<IBlackboard> = ApcoPetting.Interactions(player);
+    if !IsDefined(bb) {
+      this.m_shown = false;
+      return;
+    }
+    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+    let data: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
+    let rest: array<ListChoiceHubData>;
+    let oursOnBoard: Bool = false;
+    let oursLast: Bool = false;
+    let n: Int32 = ArraySize(data.choiceHubs);
+    let i: Int32 = 0;
+    for h in data.choiceHubs {
+      if h.id == ApcoPetting.HubId() {
+        oursOnBoard = true;
+        oursLast = i == n - 1;
+      } else {
+        ArrayPush(rest, h);
+      }
+      i += 1;
+    }
+    let device: Bool = ApcoPetting.DevicePromptOnScreen(bb);
+    if !this.m_blocked {
+      this.m_snapshot = rest;
+      this.m_snapDevice = device;
+    }
+    let others: array<ListChoiceHubData> = this.m_snapshot;
+    let otherCount: Int32 = ApcoPetting.CountWithChoices(others);
+    let other: Bool = otherCount > 0 || this.m_snapDevice;
+    let catPrompt: String = this.OtherCatPrompt(others);
+    if StrLen(catPrompt) > 0 {
+      this.Hide();
+      this.Trace(1, "other cat " + catPrompt, "another cat prompt is on screen (a quest or another mod, e.g. Pet Your Cat), ours stays off: " + catPrompt + ctx);
+      return;
+    }
+    if !this.m_blocked {
+      this.m_otherAtLast = this.OtherAtLast(bb, others);
+    }
+    let sel: Bool = ApcoLogic.PetSelected(other, this.m_otherOnScreen, this.m_petSelected);
+    if sel && this.m_blocked && Vector4.Distance2D(player.GetWorldPosition(), this.m_selectPos) > 0.5 {
+      // V walked off: the game's prompt gets F back.
+      sel = false;
+    }
+    this.m_otherOnScreen = other;
+    this.SetPetSelected(player, sel);
+    if !oursOnBoard || !oursLast || n != ArraySize(others) + 1 {
+      if this.m_shown {
+        this.m_rewrites += 1;
+        this.Trace(3, "rewrite " + IntToString(n), "the game replaced the dialog list, writing it again (" + IntToString(this.m_rewrites) + " times this session)");
+      }
+      let list: array<ListChoiceHubData> = others;
+      ArrayPush(list, ApcoPetting.PetHub());
+      let out: DialogChoiceHubs;
+      out.choiceHubs = list;
+      bb.SetVariant(defs.DialogChoiceHubs, ToVariant(out), true);
+    }
+    if this.m_petSelected {
+      if bb.GetInt(defs.ActiveChoiceHubID) != ApcoPetting.HubId() || bb.GetInt(defs.SelectedIndex) != 0 {
+        bb.SetInt(defs.ActiveChoiceHubID, ApcoPetting.HubId(), true);
+        bb.SetInt(defs.SelectedIndex, 0, true);
+      }
+    } else {
+      if bb.GetInt(defs.ActiveChoiceHubID) == ApcoPetting.HubId() {
+        ApcoPetting.SelectOther(bb, others);
+      }
+    }
+    this.m_shown = true;
+    let shown: array<ListChoiceHubData> = others;
+    ArrayPush(shown, ApcoPetting.PetHub());
+    let key: String = "shown " + BoolToString(this.m_petSelected) + " " + BoolToString(this.m_blocked) + " " + IntToString(otherCount) + " " + BoolToString(this.m_snapDevice);
+    let msg: String = "Pet prompt in the dialog list: " + ApcoPetting.DescribeHubs(shown) + (this.m_snapDevice ? " plus a device prompt on F" : "") + "; selected: " + (this.m_petSelected ? "Pet" : "the game's prompt") + ", game prompts paused: " + BoolToString(this.m_blocked) + ctx;
+    this.Trace(1, key, msg);
+  }
+
+  // Our hub, built like the iguana's scene choice: title = caption tag,
+  // QuestImportant = yellow, the hand icon from the same TweakDB record.
+  public static func PetHub() -> ListChoiceHubData {
+    let choice: ListChoiceData;
+    choice.localizedName = ApcoTexts.PetPromptAction();
+    ChoiceTypeWrapper.SetType(choice.type, gameinteractionsChoiceType.QuestImportant);
+    let icon: ref<ChoiceCaptionPart_Record> = TweakDBInterface.GetChoiceCaptionPartRecord(ApcoPetting.PetIcon());
+    if IsDefined(icon) {
+      InteractionChoiceCaption.AddPartFromRecord(choice.captionParts, icon);
+    }
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, choice);
+    let hub: ListChoiceHubData;
+    hub.id = ApcoPetting.HubId();
+    hub.activityState = EVisualizerActivityState.Active;
+    hub.flags = EVisualizerDefinitionFlags.None;
+    hub.isPhoneLockActive = false;
+    hub.title = ApcoTexts.PetPromptTitle();
+    hub.choices = choices;
+    return hub;
+  }
+
+  public static func PetIcon() -> TweakDBID {
+    return t"ChoiceCaptionParts.GiveTakeIcon";
+  }
+
+  // Caption tag of the iguana's Pet choice (mws_wat_02.scene).
+  public static func IguanaTitleKey() -> String {
+    return "LocKey#39016";
+  }
+
+  // Quest fact: 1 while the mod holds the interaction pause, so a save made
+  // in that moment is cleaned up on the next load.
+  public static func BlockFact() -> CName {
+    return n"apco_pet_block";
+  }
+
+  public static func Loc(text: String) -> String {
+    if StrBeginsWith(text, "LocKey#") {
+      return GetLocalizedText(text);
+    }
+    return text;
+  }
+
+  public static func CountWithChoices(hubs: array<ListChoiceHubData>) -> Int32 {
+    let count: Int32 = 0;
+    for h in hubs {
+      if ArraySize(h.choices) > 0 {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  // For the debug log: each hub with its owner, so a log tells the mod's
+  // prompt from the game's and from other mods' ones.
+  public static func DescribeHubs(hubs: array<ListChoiceHubData>) -> String {
+    let text: String = "";
+    for h in hubs {
+      let owner: String = h.id == ApcoPetting.HubId() ? "Apartment Companions" : "game or other mod, id " + IntToString(h.id);
+      let names: String = "";
+      for c in h.choices {
+        if StrLen(names) > 0 {
+          names += ", ";
+        }
+        names += ApcoPetting.Loc(c.localizedName);
+      }
+      text += "[" + owner + " \"" + ApcoPetting.Loc(h.title) + "\": " + names + "]";
+    }
+    return text;
+  }
+
+  // A device prompt (interaction widget) on F, e.g. a stash or a door.
+  public static func DevicePromptOnScreen(bb: ref<IBlackboard>) -> Bool {
+    let hub: InteractionChoiceHubData = FromVariant<InteractionChoiceHubData>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub));
+    if !hub.active {
+      return false;
+    }
+    for c in hub.choices {
+      if Equals(c.inputAction, n"Choice1") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Another cat prompt (a quest's, or another mod's such as Pet Your Cat):
+  // then ours stays off, so there are never two ways to pet Nibbles.
+  private func OtherCatPrompt(hubs: array<ListChoiceHubData>) -> String {
+    let catName: String = "";
+    let cat: ref<NPCPuppet> = this.Cat();
+    if IsDefined(cat) {
+      catName = GetLocalizedText(cat.GetDisplayName());
+    }
+    for h in hubs {
+      let title: String = ApcoPetting.Loc(h.title);
+      let iguana: Bool = Equals(h.title, ApcoPetting.IguanaTitleKey()) || Equals(StrLower(title), "iguana");
+      for c in h.choices {
+        if ApcoLogic.OtherCatPrompt(title, ApcoPetting.Loc(c.localizedName), catName, iguana) {
+          let one: array<ListChoiceHubData>;
+          ArrayPush(one, h);
+          return ApcoPetting.DescribeHubs(one);
+        }
+      }
+    }
+    return "";
+  }
+
+  // The game's selection sits on its last choice (or on no game hub), so the
+  // next scroll down goes to Pet.
+  private func OtherAtLast(bb: ref<IBlackboard>, hubs: array<ListChoiceHubData>) -> Bool {
+    let activeId: Int32 = bb.GetInt(GetAllBlackboardDefs().UIInteractions.ActiveChoiceHubID);
+    let selected: Int32 = bb.GetInt(GetAllBlackboardDefs().UIInteractions.SelectedIndex);
+    let activeIndex: Int32 = -1;
+    let i: Int32 = 0;
+    for h in hubs {
+      if h.id == activeId {
+        activeIndex = i;
+      }
+      i += 1;
+    }
+    let lastCount: Int32 = 0;
+    if ArraySize(hubs) > 0 {
+      lastCount = ArraySize(hubs[ArraySize(hubs) - 1].choices);
+    }
+    return ApcoLogic.OtherAtLast(ArraySize(hubs), activeIndex, selected, lastCount);
+  }
+
+  // Hands the selection back to the game's last listed choice (where the
+  // player came from); the game sets its own again once it writes.
+  public static func SelectOther(bb: ref<IBlackboard>, hubs: array<ListChoiceHubData>) {
+    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+    let n: Int32 = ArraySize(hubs);
+    if n == 0 {
+      bb.SetInt(defs.ActiveChoiceHubID, -1, true);
+      bb.SetInt(defs.SelectedIndex, 0, true);
+      return;
+    }
+    bb.SetInt(defs.ActiveChoiceHubID, hubs[n - 1].id, true);
+    bb.SetInt(defs.SelectedIndex, Max(0, ArraySize(hubs[n - 1].choices) - 1), true);
+  }
+
+  private func SetPetSelected(player: ref<PlayerPuppet>, sel: Bool) {
+    // Bool has no == / != operator in the game's compiler: NotEquals.
+    if NotEquals(sel, this.m_petSelected) {
+      this.m_petSelected = sel;
+      if sel {
+        this.m_selectPos = player.GetWorldPosition();
+      }
+      ApcoDebug(this.Settings(), "petting: selected " + (sel ? "Pet (Apartment Companions)" : "the game's prompt") + ", another prompt on screen: " + BoolToString(this.m_otherOnScreen));
+    }
+    if sel && this.m_otherOnScreen {
+      this.Block(player);
+    } else {
+      this.Unblock(false);
+    }
+  }
+
+  // Pauses the game's interactions while Pet is selected next to a game
+  // prompt. Never touches a pause the game set itself.
+  private func Block(player: ref<PlayerPuppet>) {
+    if this.m_blocked {
+      return;
+    }
+    let im: ref<InteractionManager> = GameInstance.GetInteractionManager(player.GetGame());
+    if !IsDefined(im) || im.AreSceneInteractionsBlocked() {
+      return;
+    }
+    im.SetBlockAllInteractions(true);
+    GameInstance.GetQuestsSystem(player.GetGame()).SetFact(ApcoPetting.BlockFact(), 1);
+    this.m_blocked = true;
+    ApcoDebug(this.Settings(), "petting: the game's prompts are paused as long as Pet is selected");
+  }
+
+  // Ends our pause. Right after petting it waits 1 s and for the key's
+  // release (3 s at most), so the same key press cannot reach the game's
+  // choice. `force`: at once (loop stopped).
+  private func Unblock(force: Bool) {
+    if !this.m_blocked {
+      return;
+    }
+    let now: Float = this.Now();
+    if !force && !ApcoLogic.BlockMayEnd(now, this.m_holdUntil, this.m_waitRelease) {
+      return;
+    }
+    this.m_blocked = false;
+    let player: ref<PlayerPuppet> = this.m_player;
+    if !IsDefined(player) {
+      return;
+    }
+    let im: ref<InteractionManager> = GameInstance.GetInteractionManager(player.GetGame());
+    if IsDefined(im) {
+      im.SetBlockAllInteractions(false);
+    }
+    GameInstance.GetQuestsSystem(player.GetGame()).SetFact(ApcoPetting.BlockFact(), 0);
+    ApcoDebug(this.Settings(), "petting: the game's prompts are back");
+  }
+
+  // A pause saved with the game (save made while Pet was selected) is ended
+  // on load.
+  private func ClearStaleBlock(player: ref<PlayerPuppet>) {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(player.GetGame());
+    if qs.GetFact(ApcoPetting.BlockFact()) <= 0 {
+      return;
+    }
+    let im: ref<InteractionManager> = GameInstance.GetInteractionManager(player.GetGame());
+    if IsDefined(im) {
+      im.SetBlockAllInteractions(false);
+    }
+    qs.SetFact(ApcoPetting.BlockFact(), 0);
+    ApcoLog("petting: ended an interaction pause left in the save");
   }
 
   private func CooledDown(player: ref<PlayerPuppet>) -> Bool {
@@ -238,75 +832,55 @@ public class ApcoPetting extends IScriptable {
     return GameTime.GetSeconds(GameInstance.GetTimeSystem(game).GetGameTime()) / 60;
   }
 
-  // Not in free gameplay (scene, swimming), in combat, a dialog choice on
-  // screen (e.g. the iguana's "[Pet]" or another mod's scene) or a native
-  // prompt active (bed, stash, ...): the interaction key belongs to them.
-  private func Blocked(player: ref<PlayerPuppet>) -> Bool {
+  // "" = free. Otherwise why the prompt stays off: a scene above tier 2 or
+  // swimming, or combat. Other prompts no longer block (round 4): the Pet
+  // hub is listed next to them.
+  private func BlockReason(player: ref<PlayerPuppet>) -> String {
     let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
-    if IsDefined(psm) && psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.HighLevel) > 1 {
-      return true;
+    if IsDefined(psm) {
+      let level: Int32 = psm.GetInt(GetAllBlackboardDefs().PlayerStateMachine.HighLevel);
+      if ApcoLogic.SceneBlocksPrompt(level) {
+        return "scene or swimming (player state " + IntToString(level) + ")";
+      }
     }
     if player.IsInCombat() {
-      return true;
+      return "combat";
     }
-    let bb: ref<IBlackboard> = ApcoPetting.Interactions(player);
-    if !IsDefined(bb) {
-      return true;
+    if !IsDefined(ApcoPetting.Interactions(player)) {
+      return "no UIInteractions blackboard";
     }
-    let dialogs: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs));
-    if ArraySize(dialogs.choiceHubs) > 0 {
-      return true;
-    }
-    let hub: InteractionChoiceHubData = FromVariant<InteractionChoiceHubData>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub));
-    return hub.active && hub.id != ApcoPetting.HubId();
+    return "";
   }
 
   public static func Interactions(player: ref<PlayerPuppet>) -> ref<IBlackboard> {
     return GameInstance.GetBlackboardSystem(player.GetGame()).Get(GetAllBlackboardDefs().UIInteractions);
   }
 
-  private func HubIsOurs(player: ref<PlayerPuppet>) -> Bool {
+  // Our hub is in the dialog list and selected.
+  private func ChoiceOnScreen(player: ref<PlayerPuppet>) -> Bool {
     let bb: ref<IBlackboard> = ApcoPetting.Interactions(player);
-    if !IsDefined(bb) {
+    if !IsDefined(bb) || !this.m_petSelected {
       return false;
     }
-    let hub: InteractionChoiceHubData = FromVariant<InteractionChoiceHubData>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub));
-    return hub.active && hub.id == ApcoPetting.HubId();
-  }
-
-  private func Show(player: ref<PlayerPuppet>) {
-    let bb: ref<IBlackboard> = ApcoPetting.Interactions(player);
-    if !IsDefined(bb) {
-      return;
+    if bb.GetInt(GetAllBlackboardDefs().UIInteractions.ActiveChoiceHubID) != ApcoPetting.HubId() {
+      return false;
     }
-    let choice: InteractionChoiceData;
-    choice.inputAction = n"Choice1";
-    choice.isHoldAction = false;
-    choice.localizedName = ApcoTexts.PetPromptAction();
-    let choices: array<InteractionChoiceData>;
-    ArrayPush(choices, choice);
-    let hub: InteractionChoiceHubData;
-    hub.id = ApcoPetting.HubId();
-    hub.active = true;
-    hub.flags = EVisualizerDefinitionFlags.None;
-    hub.title = ApcoTexts.PetPromptTitle();
-    hub.choices = choices;
-    bb.SetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub, ToVariant(hub), true);
-    let info: VisualizersInfo;
-    info.activeVisId = ApcoPetting.HubId();
-    let ids: array<Int32>;
-    ArrayPush(ids, ApcoPetting.HubId());
-    info.visIds = ids;
-    bb.SetVariant(GetAllBlackboardDefs().UIInteractions.VisualizersInfo, ToVariant(info), true);
-    this.m_shown = true;
+    let data: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs));
+    for h in data.choiceHubs {
+      if h.id == ApcoPetting.HubId() {
+        return true;
+      }
+    }
+    return false;
   }
 
-  // Clears the prompt, but only while the blackboard still holds our hub.
+  // Takes our hub out of the dialog list; the game's hubs stay. Ends our
+  // pause of the game's interactions (after the hold time when petting).
   private func Hide() {
-    if !this.m_shown {
-      return;
-    }
     this.m_shown = false;
+    this.m_petSelected = false;
+    this.m_otherOnScreen = false;
+    this.Unblock(false);
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) {
       return;
@@ -315,34 +889,77 @@ public class ApcoPetting extends IScriptable {
     if !IsDefined(bb) {
       return;
     }
-    let hub: InteractionChoiceHubData = FromVariant<InteractionChoiceHubData>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub));
-    if hub.id == ApcoPetting.HubId() {
-      let off: InteractionChoiceHubData;
-      off.id = ApcoPetting.HubId();
-      off.active = false;
-      bb.SetVariant(GetAllBlackboardDefs().UIInteractions.InteractionChoiceHub, ToVariant(off), true);
+    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+    let data: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
+    let rest: array<ListChoiceHubData>;
+    let had: Bool = false;
+    for h in data.choiceHubs {
+      if h.id == ApcoPetting.HubId() {
+        had = true;
+      } else {
+        ArrayPush(rest, h);
+      }
     }
-    let info: VisualizersInfo = FromVariant<VisualizersInfo>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.VisualizersInfo));
-    if info.activeVisId == ApcoPetting.HubId() {
-      let none: VisualizersInfo;
-      none.activeVisId = -1;
-      bb.SetVariant(GetAllBlackboardDefs().UIInteractions.VisualizersInfo, ToVariant(none), true);
+    if had {
+      let out: DialogChoiceHubs;
+      out.choiceHubs = rest;
+      bb.SetVariant(defs.DialogChoiceHubs, ToVariant(out), true);
     }
+    if bb.GetInt(defs.ActiveChoiceHubID) == ApcoPetting.HubId() {
+      ApcoPetting.SelectOther(bb, rest);
+    }
+  }
+
+  // ------------------------------------------------------------------ widget
+
+  // Debug only: what the game's dialog widget received.
+  public func OnDialogWidgetData(hubs: array<ListChoiceHubData>, activeId: Int32, selected: Int32) {
+    if !this.m_loopRunning {
+      return;
+    }
+    let msg: String = "dialog widget got " + IntToString(ArraySize(hubs)) + " hubs " + ApcoPetting.DescribeHubs(hubs) + ", active hub " + IntToString(activeId) + ", selected " + IntToString(selected);
+    this.Trace(3, msg, msg);
   }
 
   // ------------------------------------------------------------------ input
 
-  // Player input listener (Choice1 = the interaction key). Only acts while our
-  // prompt is the one on screen; the event is not consumed.
+  // Player input listener. ChoiceApply (F, on press) or Choice1 (F, on
+  // release) pets while Pet is selected; ChoiceScrollUp/Down (mouse wheel,
+  // arrow keys) move the selection between the game's prompt and Pet. The
+  // events are not consumed.
   protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
+    let name: CName = ListenerAction.GetName(action);
+    let kind: gameinputActionType = ListenerAction.GetType(action);
+    let release: Bool = Equals(kind, gameinputActionType.BUTTON_RELEASED);
+    let press: Bool = Equals(kind, gameinputActionType.BUTTON_PRESSED);
+    let isChoice1: Bool = Equals(name, n"Choice1") || Equals(name, n"Choice1_Release");
+    if isChoice1 && release {
+      this.m_waitRelease = false;
+    }
+    if this.m_loopRunning && (release || press) {
+      let edge: String = release ? "released" : "pressed";
+      let key: String = NameToString(name) + " " + edge + " " + BoolToString(this.m_shown) + " " + BoolToString(this.m_petSelected);
+      this.Trace(2, key, "key " + NameToString(name) + " " + edge + ", prompt shown: " + BoolToString(this.m_shown) + ", Pet selected: " + BoolToString(this.m_petSelected) + ", V moving: " + BoolToString(this.m_moving));
+    }
     if !this.m_shown || this.m_busy {
       return false;
     }
-    if NotEquals(ListenerAction.GetType(action), gameinputActionType.BUTTON_RELEASED) {
+    if press && (Equals(name, n"ChoiceScrollUp") || Equals(name, n"ChoiceScrollDown")) {
+      let player: ref<PlayerPuppet> = this.m_player;
+      if IsDefined(player) {
+        let sel: Bool = ApcoLogic.PetSelectAfterScroll(Equals(name, n"ChoiceScrollDown"), this.m_petSelected, this.m_otherOnScreen, this.m_otherAtLast, this.m_moving);
+        this.SetPetSelected(player, sel);
+        // Redraw the selection at once; the next pass keeps it.
+        this.m_busy = true;
+        this.Place(player, " [scroll]");
+        this.m_busy = false;
+      }
       return false;
     }
-    let name: CName = ListenerAction.GetName(action);
-    if Equals(name, n"Choice1") || Equals(name, n"Choice1_Release") {
+    if !this.m_petSelected {
+      return false;
+    }
+    if (Equals(name, n"ChoiceApply") && press) || (isChoice1 && release) {
       this.Pet();
     }
     return false;
@@ -355,18 +972,21 @@ public class ApcoPetting extends IScriptable {
     if !IsDefined(player) || !IsDefined(cat) || !IsDefined(s) {
       return;
     }
-    if !this.HubIsOurs(player) {
-      // A native prompt took over; the key press is theirs.
-      this.m_shown = false;
+    if !this.ChoiceOnScreen(player) {
+      // The game replaced the list; the key press is theirs.
+      ApcoDebug(s, "petting: key ignored, the Pet choice is not selected on the blackboard");
       return;
     }
     if !this.CooledDown(player) {
+      ApcoDebug(s, "petting: key ignored, cooldown");
       return;
     }
     this.m_busy = true;
     let game: GameInstance = player.GetGame();
     this.m_lastPetTime = EngineTime.ToFloat(GameInstance.GetEngineTime(game));
     this.m_lastPetMinute = ApcoPetting.NowMinutes(game);
+    this.m_holdUntil = this.m_lastPetTime + 1.0;
+    this.m_waitRelease = true;
     if s.petPurr {
       GameObject.PlaySoundEvent(cat, ApcoPetting.PurrSound());
     }
@@ -382,9 +1002,26 @@ public class ApcoPetting extends IScriptable {
     if s.petMessage {
       ApcoShowMessage(game, ApcoTexts.Petted(s.petPurr, buff), 5.0);
     }
-    ApcoDebug(s, "petting: Nibbles petted (purr " + BoolToString(s.petPurr) + ", buff " + BoolToString(buff) + ")");
+    ApcoDebug(s, "petting: Nibbles petted (purr " + BoolToString(s.petPurr) + ", buff " + BoolToString(buff) + ", game prompts paused: " + BoolToString(this.m_blocked) + ")");
     this.m_busy = false;
     this.Hide();
+  }
+}
+
+// Debug only (0.2.7, issue #144): report what the dialog widget got, so a
+// log shows whether the Pet hub reaches the screen and which hub is whose.
+@wrapMethod(dialogWidgetGameController)
+protected func UpdateDialogsData(const data: script_ref<DialogChoiceHubs>) {
+  wrappedMethod(data);
+  let owner: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(owner) {
+    let sys: ref<ApcoSystem> = ApcoSystem.Get(owner.GetGame());
+    if IsDefined(sys) && sys.DebugOn() {
+      let pet: ref<ApcoPetting> = sys.GetPetting();
+      if IsDefined(pet) {
+        pet.OnDialogWidgetData(this.m_data.choiceHubs, this.m_activeHubID, this.m_selectedIndex);
+      }
+    }
   }
 }
 

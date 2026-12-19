@@ -36,7 +36,7 @@ through **Mod Settings**.
   outside the apartment door: before "Playing for Time" that the cat can be adopted afterwards, after it how to adopt
   (cat food, leave, come back about 4 hours later, pick the cat up), including whether you carry cat food. Plus a
   status row on the settings page.
-- **Petting Nibbles:** once the cat is adopted, stand close to it and look at it: a "Nibbles: Pet" prompt appears.
+- **Petting Nibbles:** once the cat is adopted, stand close to it and look at it: a "NIBBLES" prompt with a yellow "Pet" appears (F).
   Press the interaction key to pet it. Nibbles purrs (the game's own cat sound) and a short message appears;
   optionally you get a small buff, "Purring Companion" (+5% stamina regeneration for 10 minutes, needs TweakXL).
   There is **no petting animation**: V's hands don't move and the cat keeps doing what it was doing.
@@ -130,7 +130,7 @@ In the main or pause menu: Mods > Apartment Companions.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Show advanced settings | off | Shows the options marked (advanced) on this page |
-| Debug log (advanced) | off | Logs egg tracking, hatching, hints and the egg container for bug reports |
+| Debug log (advanced) | off | Logs egg tracking, hatching, hints, the egg container and each petting step for bug reports |
 
 ## Known limits
 
@@ -154,12 +154,17 @@ In the main or pause menu: Mods > Apartment Companions.
 - **Petting has no animation.** The game plays its petting clips only inside scenes, and there is no script call to
   play them; an own scene or workspot needs new game assets (planned, see DESIGN.md). The cat doesn't react visibly
   either; the reaction is the purr sound, the message and the optional buff.
-- **The "Pet" prompt** is drawn by the mod in the game's prompt widget. It only shows when no other prompt (bed,
-  stash, ...) and no dialog choice is on screen, so near other interactive objects you may have to step around the
-  cat. It needs Nibbles to be adopted and within about 2 m.
+- **The "Pet" prompt** is drawn by the mod in the game's dialog choice list, like the iguana's: "NIBBLES" with a
+  yellow "Pet" and the hand icon, on F. When the game lists a prompt too (for example "Sleep" at the bed where
+  Nibbles sleeps), both are shown and the game's prompt keeps F: scroll down (mouse wheel or arrow keys) to "Pet",
+  then press F; scroll again to go back. While "Pet" is selected there, the game's prompts are paused for a moment
+  so F does not also trigger them.  It needs Nibbles to be adopted and within about 3 m, with V facing or looking at the cat. If it does not show,
+  turn on Debug log (Show advanced settings) and attach the log: it names the step where it stops (cat not found, not
+  adopted, out of reach, blocked, ...) and which listed prompt belongs to this mod.
 - Texts are English only.
 - Compatible by design with "Faster Iguana Hatch" (whichever hatches first wins) and "Pet Your Cat" (no shared
-  files; while its scene choices are on screen this mod's prompt stays hidden). Neither mod's files were used. With
+  files; while its cat choices are on screen this mod's prompt stays hidden, so the cat never gets two Pet
+  choices; the debug log names which prompt is whose). Neither mod's files were used. With
   both installed you get two ways to pet the cat; switch "Petting" off if you prefer the other mod's.
 
 ## Planned
@@ -175,8 +180,10 @@ In the main or pause menu: Mods > Apartment Companions.
 
 ## Test status
 
-Version 0.2.5 (unreleased).
+Version 0.2.7 (unreleased).
 
+- **Not seen in game** (0.2.7): the fix for the "Pet" prompt that never appeared (issue #144). Petting has never been
+  seen working in the game yet.
 - **Not seen in game** (0.2.5): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.2.4): status rows written only while V stands still; nothing runs in the main menu (fix for a sprint stop after the first load, issue #102).
 - **Not yet tested** (0.2.3): all features. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).

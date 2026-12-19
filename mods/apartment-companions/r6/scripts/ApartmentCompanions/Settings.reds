@@ -151,7 +151,7 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Logs state changes (egg tracking, hatching, hints, the egg container) for bug reports.")
+  @runtimeProperty("ModSettings.description", "Logs state changes (egg tracking, hatching, hints, the egg container, each petting step) for bug reports.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 

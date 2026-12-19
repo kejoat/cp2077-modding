@@ -358,18 +358,188 @@ class Petting(unittest.TestCase):
 
     def test_prompt_hysteresis(self):
         f = R.pet_prompt_next
-        ahead, c45, c50, c60 = 1.0, math.cos(math.radians(45)), math.cos(math.radians(50)), math.cos(math.radians(60))
-        self.assertTrue(f(False, 1.5, 0.0, ahead))
-        self.assertFalse(f(False, 2.3, 0.0, ahead))        # too far to appear
-        self.assertTrue(f(True, 2.3, 0.0, ahead))          # but stays
-        self.assertFalse(f(True, 2.7, 0.0, ahead))
-        self.assertFalse(f(False, 1.0, 0.0, c45))          # not facing enough to appear
-        self.assertTrue(f(True, 1.0, 0.0, c50))            # stays while turning a bit
-        self.assertFalse(f(True, 1.0, 0.0, c60))
-        self.assertFalse(f(False, 1.0, 1.6, ahead))        # other floor
-        self.assertFalse(f(True, 1.0, -1.6, ahead))
+        ahead, c50, c60, c65, c75 = 1.0, *(math.cos(math.radians(a)) for a in (50, 60, 65, 75))
+        self.assertTrue(f(False, 2.0, 0.0, ahead))
+        self.assertTrue(f(False, 2.9, 0.0, ahead))         # 0.2.7: 3 m to appear (0.2.6: 2 m)
+        self.assertFalse(f(False, 3.2, 0.0, ahead))        # too far to appear
+        self.assertTrue(f(True, 3.2, 0.0, ahead))          # but stays
+        self.assertFalse(f(True, 3.6, 0.0, ahead))
+        self.assertTrue(f(False, 1.0, 0.0, c50))           # 0.2.7: about 60 degrees to appear
+        self.assertFalse(f(False, 1.0, 0.0, c65))          # not facing enough to appear
+        self.assertTrue(f(True, 1.0, 0.0, c65))            # stays while turning a bit
+        self.assertFalse(f(True, 1.0, 0.0, c75))
+        self.assertFalse(f(False, 1.0, 2.1, ahead))        # other floor
+        self.assertFalse(f(True, 1.0, -2.1, ahead))
         self.assertTrue(f(False, 1.0, 0.8, ahead))         # cat on the bed
-        self.assertLess(2.6, R.PET_LOOP_RANGE)
+        self.assertTrue(f(False, 1.0, 1.7, ahead))         # 0.2.7: cat on a high shelf (was cut at 1.5 m)
+        self.assertLess(3.5, R.PET_LOOP_RANGE)
+
+    def test_first_in_game_test_values(self):
+        """0.2.7 (issue #144): values from the owner's first in-game log now show the prompt."""
+        f = R.pet_prompt_next
+        self.assertTrue(f(False, 1.5, 0.0, 0.590827, False))   # "not facing the cat (cos 0.59)" while looking at it
+        self.assertTrue(f(False, 1.5, 0.0, 0.619822, False))
+        self.assertTrue(f(False, 3.003429, 0.0, 1.0, True))      # "not in reach (3.00 m)" while aiming at it
+        self.assertTrue(f(False, 3.104838, 0.0, 1.0, True))
+        self.assertFalse(f(False, 1.5, 0.0, -0.154142, False))  # looking away still hides it
+        self.assertFalse(R.scene_blocks_prompt(2))               # "blocked: ... player state 2" in the flat
+        self.assertTrue(R.scene_blocks_prompt(4))                # the pick-up scene
+        self.assertTrue(R.scene_blocks_prompt(6))                # swimming
+        self.assertFalse(R.scene_blocks_prompt(1))
+        self.assertFalse(R.scene_blocks_prompt(0))
+
+    def test_aim(self):
+        a = R.aim_on_cat
+        self.assertTrue(a(0.0, 0.0))
+        self.assertTrue(a(-24.0, 34.0))                    # cat low on the floor right in front
+        self.assertFalse(a(26.0, 0.0))
+        self.assertFalse(a(0.0, -36.0))
+
+    def test_prompt_gate_reasons(self):
+        """0.2.7 (issue #144): the gate tells the debug log why the prompt is not up; aiming counts as facing."""
+        g = R.pet_prompt_gate
+        back = -1.0
+        self.assertEqual(g(False, 1.0, 0.0, 1.0, False), R.PET_GATE_SHOW)
+        self.assertEqual(g(False, 3.1, 0.0, 1.0, False), R.PET_GATE_TOO_FAR)
+        self.assertEqual(g(False, 1.0, 2.5, 1.0, False), R.PET_GATE_HEIGHT)
+        self.assertEqual(g(False, 1.0, 0.0, back, False), R.PET_GATE_NOT_FACING)
+        self.assertEqual(g(False, 1.0, 0.0, back, True), R.PET_GATE_SHOW)        # aiming at the cat
+        self.assertEqual(g(False, 3.4, 0.0, back, True), R.PET_GATE_SHOW)        # aiming reaches 3.5 m
+        self.assertEqual(g(False, 3.6, 0.0, 1.0, True), R.PET_GATE_TOO_FAR)
+        self.assertEqual(g(True, 1.0, 2.5, 1.0, True), R.PET_GATE_HEIGHT)        # aiming keeps the height limit
+        for shown, d, h, c, look in itertools.product((False, True), (0.5, 2.9, 3.2, 3.6), (0.0, 1.9, 2.1),
+                                                     (-1.0, 0.4, 0.6), (False, True)):
+            self.assertEqual(R.pet_prompt_next(shown, d, h, c, look), g(shown, d, h, c, look) == 0)
+
+    def test_selection(self):
+        """0.2.7 round 4: Pet alone is selected; next to the bed's "Sleep" the game's prompt keeps F until the
+        player scrolls down from its last choice; any scroll from Pet goes back; walking never changes it."""
+        sel, scroll = R.pet_selected, R.pet_select_after_scroll
+        self.assertTrue(sel(False, False, False))          # nothing else: Pet selected
+        self.assertTrue(sel(False, True, False))           # the other prompt went away
+        self.assertFalse(sel(True, False, True))           # "Sleep" appears: it gets the selection
+        self.assertTrue(sel(True, True, True))             # both stay: the player's choice stays
+        self.assertFalse(sel(True, True, False))
+        self.assertTrue(scroll(True, False, True, True, False))    # down from "Sleep" (last) to Pet
+        self.assertFalse(scroll(True, False, True, False, False))  # not at the game's last choice yet
+        self.assertFalse(scroll(False, False, True, True, False))  # up from the game's prompt: stays there
+        self.assertFalse(scroll(False, True, True, True, False))   # up from Pet: back
+        self.assertFalse(scroll(True, True, True, True, False))    # down from Pet: back
+        self.assertTrue(scroll(True, True, True, True, True))      # walking (W/S): unchanged
+        self.assertFalse(scroll(True, False, True, True, True))
+        self.assertTrue(scroll(False, False, False, False, False)) # alone: always Pet
+
+    def test_other_at_last(self):
+        f = R.other_at_last
+        self.assertTrue(f(0, -1, 0, 0))                    # only a device prompt
+        self.assertTrue(f(1, 0, 0, 1))                     # "Sleep", the only choice
+        self.assertTrue(f(1, -1, 0, 2))                    # no game hub focused
+        self.assertFalse(f(1, 0, 0, 2))                    # first of two choices
+        self.assertTrue(f(1, 0, 1, 2))
+        self.assertFalse(f(2, 0, 5, 1))                    # not the last hub
+
+    def test_other_cat_prompt(self):
+        """Another cat prompt (a quest's, or Pet Your Cat's "Fuss"/"Greet"/"Pet") switches ours off; the
+        iguana's "Pet" and the bed's "Sleep" do not."""
+        f = R.other_cat_prompt
+        self.assertTrue(f("Nibbles", "Pet", "Nibbles", False))
+        self.assertTrue(f("NIBBLES", "Sleep", "", False))
+        self.assertTrue(f("", "Fuss", "Nibbles", False))
+        self.assertTrue(f("Cat", "Greet", "Nibbles", False))
+        self.assertTrue(f("Cat", "Pet", "Nibbles", False))
+        self.assertFalse(f("Iguana", "Pet", "Nibbles", True))
+        self.assertFalse(f("Bed", "Sleep", "Nibbles", False))
+        self.assertFalse(f("", "Sleep", "", False))
+
+    def test_block_hold(self):
+        m, e = R.is_moving, R.block_may_end
+        self.assertTrue(m(0.1, 0.05))                      # 2 m/s
+        self.assertFalse(m(0.02, 0.05))                    # 0.4 m/s
+        self.assertFalse(m(5.0, 2.0))                      # first pass after a pause
+        self.assertFalse(m(1.0, 0.0))
+        self.assertFalse(e(10.5, 11.0, False))             # within 1 s of petting
+        self.assertTrue(e(11.0, 11.0, False))
+        self.assertFalse(e(12.0, 11.0, True))              # F still held
+        self.assertTrue(e(13.0, 11.0, True))               # 3 s at most
+
+    def test_gate_matches_reds(self):
+        text = read_script("Logic.reds")
+        body = text[text.index("static func PetPromptGate("):]
+        body = body[: body.index("\n  }\n")]
+        for snippet in ("let reach: Float = wasShown ? 3.5 : 3.0;", "let minCos: Float = wasShown ? 0.35 : 0.5;",
+                        "if lookAtCat && distance <= ApcoLogic.PetLookReach() {", "return 1;", "return 2;", "return 3;"):
+            self.assertIn(snippet, body, snippet)
+        for func, value in (("PetMaxHeight", R.PET_MAX_HEIGHT), ("PetLookReach", R.PET_LOOK_REACH)):
+            m = re.search(rf"static func {func}\(\) -> Float \{{\s*return ([\d.]+);", text)
+            self.assertEqual(float(m.group(1)), value, func)
+        self.assertIn("return AbsF(yaw) <= 25.0 && AbsF(pitch) <= 35.0;", text)
+        self.assertIn("return highLevel > 2;", text)
+        for snippet in ("return down && otherAtLast;", "return selected >= lastCount - 1;",
+                        'if Equals(c, "fuss") || Equals(c, "greet") {', 'return Equals(c, "pet") && !isIguana;',
+                        "return moved / dt > 0.8;", "return !waitRelease || now >= holdUntil + 2.0;"):
+            self.assertIn(snippet, text, snippet)
+        pet = read_script("Petting.reds")
+        for snippet in ("ApcoLogic.PetSelected(other, this.m_otherOnScreen, this.m_petSelected)",
+                        "ApcoLogic.PetSelectAfterScroll(Equals(name, n\"ChoiceScrollDown\"), this.m_petSelected, "
+                        "this.m_otherOnScreen, this.m_otherAtLast, this.m_moving)",
+                        "ApcoLogic.OtherAtLast(ArraySize(hubs), activeIndex, selected, lastCount)",
+                        "ApcoLogic.OtherCatPrompt(title, ApcoPetting.Loc(c.localizedName), catName, iguana)",
+                        "ApcoLogic.BlockMayEnd(now, this.m_holdUntil, this.m_waitRelease)"):
+            self.assertIn(snippet, pet, snippet)
+        self.assertIn("ApcoLogic.PetPromptGate(", pet)
+        self.assertIn("ApcoLogic.SceneBlocksPrompt(level)", pet)
+        self.assertIn("ApcoLogic.AimOnCat(angle.Yaw, angle.Pitch)", pet)
+        self.assertIn("GetObjectClosestToCrosshair(player, angle, query)", pet)
+
+    def test_dialog_hub_like_the_iguana(self):
+        """0.2.7 round 4: the Pet prompt is a dialog hub built like the iguana's scene choice in mws_wat_02.scene
+        (caption tag = title, QuestImportant = yellow, ChoiceCaptionParts.GiveTakeIcon = hand), listed after the
+        game's dialog hubs, and the game's interactions are paused only while Pet is selected next to them."""
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        hub = pet[pet.index("public static func PetHub()"):pet.index("public static func PetIcon()")]
+        for snippet in ("ChoiceTypeWrapper.SetType(choice.type, gameinteractionsChoiceType.QuestImportant);",
+                        "InteractionChoiceCaption.AddPartFromRecord(choice.captionParts, icon);",
+                        "hub.title = ApcoTexts.PetPromptTitle();", "choice.localizedName = ApcoTexts.PetPromptAction();",
+                        "hub.id = ApcoPetting.HubId();"):
+            self.assertIn(snippet, hub, snippet)
+        self.assertIn('return t"ChoiceCaptionParts.GiveTakeIcon";', pet)
+        self.assertIn('return "LocKey#39016";', pet)
+        place = pet[pet.index("private func Place("):pet.index("public static func PetHub()")]
+        self.assertIn("let list: array<ListChoiceHubData> = others;\n      ArrayPush(list, ApcoPetting.PetHub());", place)
+        self.assertIn("bb.SetVariant(defs.DialogChoiceHubs, ToVariant(out), true);", place)
+        self.assertNotIn("InteractionChoiceHub, ToVariant", pet)   # never writes the device widget's hub
+        self.assertIn("im.SetBlockAllInteractions(true);", pet)
+        self.assertIn("if !IsDefined(im) || im.AreSceneInteractionsBlocked() {", pet)   # never takes over a game pause
+        self.assertEqual(pet.count("SetBlockAllInteractions(true)"), 1)
+        hide = pet[pet.index("private func Hide()"):pet.index("public func OnDialogWidgetData(")]
+        self.assertIn("this.Unblock(false);", hide)
+        self.assertIn("if h.id == ApcoPetting.HubId() {", hide)   # removes only our hub
+        stop = pet[pet.index("if !this.ShouldRun() {"):]
+        self.assertIn("this.Unblock(true);", stop[:200])
+        self.assertIn("if !this.m_loopRunning && this.m_blocked {", pet)
+
+    def test_merge_and_loop_code(self):
+        """The loop never re-arms with DelayCallbackNextFrame, has a watchdog and listens to F and the scroll keys."""
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        self.assertNotIn("DelayCallbackNextFrame", pet)
+        self.assertIn("this.Now() - this.m_lastFastTick < 3.0", pet)
+        for action in ("Choice1", "Choice1_Release", "ChoiceApply", "ChoiceScrollUp", "ChoiceScrollDown"):
+            self.assertIn(f'player.RegisterInputListener(this, n"{action}");', pet)
+        self.assertIn("@wrapMethod(dialogWidgetGameController)", pet)
+        self.assertNotIn("@wrapMethod(interactionWidgetGameController)", pet)
+
+    def test_debug_trace_covers_each_step(self):
+        """0.2.7 (issue #144): every step of the chain has a debug line, and the trace is throttled."""
+        pet = read_script("Petting.reds")
+        for needle in ("not adopted", "Nibbles not found", "Nibbles found by look-at", "Nibbles found by search",
+                       "prompt check on", "not in reach", "not facing the cat", "height difference",
+                       "Pet prompt in the dialog list", "blocked: ", "another cat prompt is on screen",
+                       "the game replaced the dialog list", "key ", "dialog widget got", "selected ",
+                       "the game's prompts are paused", "the game's prompts are back",
+                       "Apartment Companions", "game or other mod, id ", "prompt loop stalled"):
+            self.assertIn(needle, pet, needle)
+        self.assertIn("now - this.m_traceTime1 < 1.0", pet)
+        self.assertIn("Nibbles attached", read_script("System.reds"))
 
     def test_texts_match_reds(self):
         lits = reds_literals("Texts.reds")
@@ -404,10 +574,16 @@ class Petting(unittest.TestCase):
                                         "# Copyright (C) 2026 Johannes Skalla\n"))
 
     def test_safety(self):
-        """Issue #20 lessons: no settings writes, no while loops, no facts from the petting code."""
+        """Issue #20 lessons: no settings writes, no while loops; the only fact is the pause marker (round 4)."""
         text = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))   # code only
-        for banned in ("SetValue(", "AcceptChanges", "while ", "SetFact(", "GetFact(", "@replaceMethod"):
+        for banned in ("SetValue(", "AcceptChanges", "while ", "@replaceMethod"):
             self.assertNotIn(banned, text, banned)
+        facts = re.findall(r"(?:Set|Get)Fact\(([^,)]+)", text)
+        self.assertTrue(facts)
+        self.assertEqual(set(facts), {"ApcoPetting.BlockFact("})
+        self.assertIn('return n"apco_pet_block";', text)
+        shutdown = text[text.index("public func Shutdown()"):text.index("private func Now()")]
+        self.assertNotIn("SetBlockAllInteractions", shutdown)
         self.assertIn("if generation != this.m_generation", text)
         self.assertIn("if this.m_busy", text)
 
@@ -420,6 +596,16 @@ class Headers(unittest.TestCase):
                                             "// Copyright (C) 2026 Johannes Skalla\n"), name)
             self.assertIn("module ApartmentCompanions", text, name)
 
+    def test_no_bool_comparison_operators(self):
+        """The game's compiler (redscript 0.5.x scc) has no == / != for Bool (round 4 broke every script mod with
+        `sel != this.m_petSelected`): Bool fields and locals are compared with Equals / NotEquals only."""
+        for name in sorted(os.listdir(SCRIPTS)):
+            code = re.sub(r"//[^\n]*", "", read_script(name))
+            bools = set(re.findall(r"let (m_\w+|\w+): Bool", code))
+            for var in bools:
+                pat = rf"(?:\b{var}\s*[!=]=[^=])|(?:[!=]=\s*(?:this\.)?{var}\b)"
+                self.assertIsNone(re.search(pat, code), f"{name}: {var}")
+
     def test_wrap_method_only(self):
         for name in sorted(os.listdir(SCRIPTS)):
             self.assertNotIn("@replaceMethod", read_script(name), name)
@@ -427,6 +613,28 @@ class Headers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HatchedHintOnce(unittest.TestCase):
+    """0.2.7 (owner feedback): "The iguana has hatched." once per playthrough, kept in a quest fact."""
+
+    def test_due(self):
+        f = R.iguana_room_hint_due
+        self.assertTrue(f(R.HATCHED, False, "", "x", -1, 0, 24))
+        self.assertFalse(f(R.HATCHED, True, "", "x", -1, 0, 24))      # new session after loading: not again
+        self.assertFalse(f(R.HATCHED, True, "a", "b", 0, 99999, 0))
+        self.assertFalse(f(R.OFF, False, "", "x", -1, 0, 24))
+        self.assertTrue(f(R.INCUBATING, True, "", "x", -1, 0, 24))     # in-progress hints keep the repeat rule
+        self.assertFalse(f(R.INCUBATING, False, "x", "x", 0, 60, 24))
+        self.assertTrue(f(R.INCUBATING, False, "x", "x", 0, 24 * 60, 24))
+
+    def test_script(self):
+        logic = read_script("Logic.reds")
+        self.assertIn("if Equals(stage, ApcoIguanaStage.Hatched) {\n      return !finalShown;", logic)
+        sys_ = read_script("System.reds")
+        self.assertEqual(sys_.count('SetFact(n"apco_hatched_hint_done", 1)'), 2)   # room hint + hatch message
+        self.assertIn('GetFact(n"apco_hatched_hint_done") > 0', sys_)
+        self.assertIn("ApcoLogic.IguanaRoomHintDue(stage, finalShown,", sys_)
 
 
 class HintRepeat(unittest.TestCase):

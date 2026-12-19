@@ -155,12 +155,103 @@ def facing_cos(fx: float, fy: float, dx: float, dy: float) -> float:
     return (fx * dx + fy * dy) / (fl * dl)
 
 
-def pet_prompt_next(was_shown: bool, distance: float, height_diff: float, facing: float) -> bool:
-    if abs(height_diff) > 1.5:
+PET_MAX_HEIGHT = 2.0
+PET_GATE_SHOW, PET_GATE_TOO_FAR, PET_GATE_HEIGHT, PET_GATE_NOT_FACING = 0, 1, 2, 3
+
+
+PET_LOOK_REACH = 3.5
+
+
+def pet_prompt_gate(was_shown: bool, distance: float, height_diff: float, facing: float, look_at_cat: bool) -> int:
+    """ApcoLogic.PetPromptGate (0.2.7, issue #144): 0 = show, else why not."""
+    if abs(height_diff) > PET_MAX_HEIGHT:
+        return PET_GATE_HEIGHT
+    if look_at_cat and distance <= PET_LOOK_REACH:
+        return PET_GATE_SHOW
+    if distance > (3.5 if was_shown else 3.0):
+        return PET_GATE_TOO_FAR
+    if facing < (0.35 if was_shown else 0.5):
+        return PET_GATE_NOT_FACING
+    return PET_GATE_SHOW
+
+
+def aim_on_cat(yaw: float, pitch: float) -> bool:
+    """ApcoLogic.AimOnCat (0.2.7): the cat closest to the crosshair, in degrees."""
+    return abs(yaw) <= 25.0 and abs(pitch) <= 35.0
+
+
+def scene_blocks_prompt(high_level: int) -> bool:
+    """ApcoLogic.SceneBlocksPrompt (0.2.7): tier 2 is gameplay (the flat after adopting Nibbles)."""
+    return high_level > 2
+
+
+def pet_prompt_next(was_shown: bool, distance: float, height_diff: float, facing: float,
+                    look_at_cat: bool = False) -> bool:
+    return pet_prompt_gate(was_shown, distance, height_diff, facing, look_at_cat) == PET_GATE_SHOW
+
+
+def iguana_room_hint_due(stage: int, final_shown: bool, last_text: str, text: str, last_minute: int,
+                         now_minutes: int, repeat_hours: int) -> bool:
+    """ApcoLogic.IguanaRoomHintDue (0.2.7): the hatched hint once per playthrough (quest fact)."""
+    if stage == OFF:
         return False
-    if was_shown:
-        return distance <= 2.6 and facing >= 0.6
-    return distance <= 2.0 and facing >= 0.75
+    if stage == HATCHED:
+        return not final_shown
+    return hint_due(last_text, text, last_minute, now_minutes, repeat_hours)
+
+
+def pet_selected(other_on_screen: bool, other_was_on_screen: bool, pet_selected_now: bool) -> bool:
+    """ApcoLogic.PetSelected (0.2.7 round 4): alone Pet is selected; a newly shown game prompt takes the selection."""
+    if not other_on_screen:
+        return True
+    if not other_was_on_screen:
+        return False
+    return pet_selected_now
+
+
+def pet_select_after_scroll(down: bool, pet_selected_now: bool, other_on_screen: bool, other_at_last: bool,
+                            moving: bool) -> bool:
+    """ApcoLogic.PetSelectAfterScroll: from the game's last choice down to Pet; from Pet back; not while walking."""
+    if not other_on_screen:
+        return True
+    if moving:
+        return pet_selected_now
+    if pet_selected_now:
+        return False
+    return down and other_at_last
+
+
+def other_at_last(hub_count: int, active_index: int, selected: int, last_count: int) -> bool:
+    """ApcoLogic.OtherAtLast: the game's selection is on its last listed choice (or on none of its hubs)."""
+    if hub_count == 0 or active_index < 0:
+        return True
+    if active_index < hub_count - 1:
+        return False
+    return selected >= last_count - 1
+
+
+def other_cat_prompt(title: str, choice: str, cat_name: str, is_iguana: bool) -> bool:
+    """ApcoLogic.OtherCatPrompt: another prompt for the cat (quest or another mod), so ours stays off."""
+    t, c = title.lower(), choice.lower()
+    if t == "nibbles" or (cat_name and t == cat_name.lower()):
+        return True
+    if c in ("fuss", "greet"):
+        return True
+    return c == "pet" and not is_iguana
+
+
+def is_moving(moved: float, dt: float) -> bool:
+    """ApcoLogic.IsMoving: faster than 0.8 m/s between two passes."""
+    if dt <= 0.0 or dt > 1.0:
+        return False
+    return moved / dt > 0.8
+
+
+def block_may_end(now: float, hold_until: float, wait_release: bool) -> bool:
+    """ApcoLogic.BlockMayEnd: 1 s after petting and after F's release (3 s at most)."""
+    if now < hold_until:
+        return False
+    return not wait_release or now >= hold_until + 2.0
 
 
 # ---------------------------------------------------------------- texts (Texts.reds)

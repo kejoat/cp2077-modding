@@ -83,7 +83,7 @@ public class ApcoSystem extends ScriptableSystem {
     ApcoRegisterChangeListener(this);
     this.m_petting = new ApcoPetting();
     this.m_petting.Init(this);
-    ApcoDebug(this.m_settings, "loaded v0.2.5 (session start)");
+    ApcoDebug(this.m_settings, "loaded v0.2.7 (session start)");
   }
 
   public func OnDetach() {
@@ -113,10 +113,19 @@ public class ApcoSystem extends ScriptableSystem {
   // before a player exists: only the reference is kept).
   public func OnCatAttached(cat: ref<NPCPuppet>) {
     this.m_cat = cat;
+    ApcoDebug(this.m_settings, "petting: Nibbles attached (" + ApcoPetting.Describe(cat) + ", adopted " + BoolToString(this.m_catAdopted) + ")");
   }
 
   public func GetCat() -> ref<NPCPuppet> {
     return this.m_cat;
+  }
+
+  public func GetPetting() -> ref<ApcoPetting> {
+    return this.m_petting;
+  }
+
+  public func DebugOn() -> Bool {
+    return IsDefined(this.m_settings) && this.m_settings.debugLog;
   }
 
   // Mod Settings callback (by name), after the user applied changes. The next
@@ -343,6 +352,8 @@ public class ApcoSystem extends ScriptableSystem {
     qs.SetFact(n"apco_hatched_by_mod", 1);
     this.m_hatched = true;
     if this.m_settings.iguanaHints {
+      // The hatch message counts as the once-per-playthrough final hint.
+      qs.SetFact(n"apco_hatched_hint_done", 1);
       this.Queue(ApcoTexts.Hatched());
     }
     ApcoLog("iguana hatched: " + reason);
@@ -425,16 +436,18 @@ public class ApcoSystem extends ScriptableSystem {
       ApcoDebug(this.m_settings, "entered V's room");
       if this.m_settings.iguanaHints {
         let stage: ApcoIguanaStage = this.IguanaStage();
-        if NotEquals(stage, ApcoIguanaStage.Off) {
-          let text: String = this.IguanaStatusText();
-          let now: Int32 = this.NowMinutes();
-          let last: Int32 = this.m_iguanaHintShown ? this.m_iguanaHintMinute : -1;
-          if ApcoLogic.HintDue(this.m_iguanaHintText, text, last, now, this.m_settings.iguanaHintRepeatHours) {
-            this.m_iguanaHintShown = true;
-            this.m_iguanaHintText = text;
-            this.m_iguanaHintMinute = now;
-            this.Queue(text);
+        let text: String = this.IguanaStatusText();
+        let now: Int32 = this.NowMinutes();
+        let last: Int32 = this.m_iguanaHintShown ? this.m_iguanaHintMinute : -1;
+        let finalShown: Bool = this.Quests().GetFact(n"apco_hatched_hint_done") > 0;
+        if ApcoLogic.IguanaRoomHintDue(stage, finalShown, this.m_iguanaHintText, text, last, now, this.m_settings.iguanaHintRepeatHours) {
+          this.m_iguanaHintShown = true;
+          this.m_iguanaHintText = text;
+          this.m_iguanaHintMinute = now;
+          if Equals(stage, ApcoIguanaStage.Hatched) {
+            this.Quests().SetFact(n"apco_hatched_hint_done", 1);
           }
+          this.Queue(text);
         }
       }
       this.QueueCatHint();

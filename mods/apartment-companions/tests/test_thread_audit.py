@@ -124,5 +124,5 @@ WORKER_HOOKS = (
 )
 FORBIDDEN_IN_HOOKS = ("sys.OnLootContainerReady", "sys.OnCatAttached", "sys.OnPlayerReady", "this.ReadState",
                       "this.TrackEgg", "SetFact(", "Settings.Create(")
-ENTRY = {r"\.OnLootContainerReady\(": {"ApcoRunHandoff"}, r"\.OnCatAttached\(": {"ApcoRunHandoff", "FindCatByLookAt"},  # the latter: 2 s tick
+ENTRY = {r"\.OnLootContainerReady\(": {"ApcoRunHandoff"}, r"\.OnCatAttached\(": {"ApcoRunHandoff", "FindCat"},  # the latter: 2 s tick
          r"\bsys\.OnPlayerReady\(": {"ApcoRunHandoff"}, r"\.OnEggPlaced\(": {"ApcoRunHandoff"}}

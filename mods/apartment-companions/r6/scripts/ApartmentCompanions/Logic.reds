@@ -192,6 +192,21 @@ public abstract class ApcoLogic {
     return elapsed >= Clamp(repeatHours, 0, 72) * 60;
   }
 
+  // 0.2.7 (owner feedback, issue #144): the final iguana hint ("The iguana
+  // has hatched.") shows once per playthrough. Whether it was shown is a
+  // quest fact (saved with the game), so loading a save never repeats it.
+  // In-progress hints keep HintDue's text-change / repeat-time rule, which
+  // lives in the session.
+  public static func IguanaRoomHintDue(stage: ApcoIguanaStage, finalShown: Bool, lastText: String, text: String, lastMinute: Int32, nowMinutes: Int32, repeatHours: Int32) -> Bool {
+    if Equals(stage, ApcoIguanaStage.Off) {
+      return false;
+    }
+    if Equals(stage, ApcoIguanaStage.Hatched) {
+      return !finalShown;
+    }
+    return ApcoLogic.HintDue(lastText, text, lastMinute, nowMinutes, repeatHours);
+  }
+
   // ---------------------------------------------------------------- player
 
   // 0.2.4 (issue #102): only the gameplay V counts. The main menu has its
@@ -245,17 +260,132 @@ public abstract class ApcoLogic {
     return (fx * dx + fy * dy) / (fl * dl);
   }
 
-  // The "Pet" prompt with hysteresis: it appears within 2 m (2D) while V
-  // faces the cat (about 40 degrees) and stays up to 2.6 m / about 53 degrees.
-  // Never across more than 1.5 m of height (another floor, the cat on a shelf).
-  public static func PetPromptNext(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float) -> Bool {
-    if AbsF(heightDiff) > 1.5 {
+  // The "Pet" prompt with hysteresis (0.2.7, issue #144; first in-game test:
+  // V stood at 3.0-3.1 m and looked at the cat at cos 0.59-0.62, because the
+  // cat's root sits at its workspot, not under its visible body). It appears
+  // within 3 m (2D) while V faces the cat (about 60 degrees, camera
+  // direction) and stays up to 3.5 m / about 70 degrees. Aiming at the cat
+  // (the game's look-at target, or the cat closest to the crosshair, see
+  // AimOnCat) counts as facing it, up to 3.5 m. Never across more than 2 m
+  // of height (another floor). Returns why the prompt is not wanted, for the
+  // debug log; 0 = show.
+  public static func PetPromptGate(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float, lookAtCat: Bool) -> Int32 {
+    if AbsF(heightDiff) > ApcoLogic.PetMaxHeight() {
+      return 2;
+    }
+    if lookAtCat && distance <= ApcoLogic.PetLookReach() {
+      return 0;
+    }
+    let reach: Float = wasShown ? 3.5 : 3.0;
+    if distance > reach {
+      return 1;
+    }
+    let minCos: Float = wasShown ? 0.35 : 0.5;
+    if facingCos < minCos {
+      return 3;
+    }
+    return 0;
+  }
+
+  // Reach of the aim shortcut, also the distance limit of the crosshair query.
+  public static func PetLookReach() -> Float {
+    return 3.5;
+  }
+
+  // The cat closest to the crosshair counts as aimed at within 25 degrees
+  // sideways and 35 degrees up or down (a cat on the floor right in front of V).
+  public static func AimOnCat(yaw: Float, pitch: Float) -> Bool {
+    return AbsF(yaw) <= 25.0 && AbsF(pitch) <= 35.0;
+  }
+
+  // 0.2.7 (issue #144): only scene tiers above 2 block the prompt. In the
+  // first in-game test V stood in tier 2 in the flat after adopting Nibbles;
+  // the game itself treats tier 2 as gameplay (crosshair shown for Default,
+  // tier 1 and tier 2; weapons are blocked only above tier 2). Swimming is 6.
+  public static func SceneBlocksPrompt(highLevel: Int32) -> Bool {
+    return highLevel > 2;
+  }
+
+  public static func PetPromptNext(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float, lookAtCat: Bool) -> Bool {
+    return ApcoLogic.PetPromptGate(wasShown, distance, heightDiff, facingCos, lookAtCat) == 0;
+  }
+
+  public static func PetMaxHeight() -> Float {
+    return 2.0;
+  }
+
+  // 0.2.7, round 4 (issue #144): the Pet choice is a dialog hub listed after
+  // the game's prompts. Alone it is selected (F pets). When another prompt
+  // appears, that one gets the selection (F keeps doing what the game
+  // offers); while both stay, the selection stays where the player put it.
+  public static func PetSelected(otherOnScreen: Bool, otherWasOnScreen: Bool, petSelected: Bool) -> Bool {
+    if !otherOnScreen {
+      return true;
+    }
+    if !otherWasOnScreen {
       return false;
     }
-    if wasShown {
-      return distance <= 2.6 && facingCos >= 0.6;
+    return petSelected;
+  }
+
+  // A scroll key (mouse wheel, arrow keys): from the game's last choice
+  // down to Pet; from Pet, either way back to the game's prompt. Ignored
+  // while V walks (W and S are scroll keys of the list too).
+  public static func PetSelectAfterScroll(down: Bool, petSelected: Bool, otherOnScreen: Bool, otherAtLast: Bool, moving: Bool) -> Bool {
+    if !otherOnScreen {
+      return true;
     }
-    return distance <= 2.0 && facingCos >= 0.75;
+    if moving {
+      return petSelected;
+    }
+    if petSelected {
+      return false;
+    }
+    return down && otherAtLast;
+  }
+
+  // The game's selection is on its last listed choice, or on none of its
+  // hubs (hubCount hubs, the active one at activeIndex, -1 = none).
+  public static func OtherAtLast(hubCount: Int32, activeIndex: Int32, selected: Int32, lastCount: Int32) -> Bool {
+    if hubCount == 0 || activeIndex < 0 {
+      return true;
+    }
+    if activeIndex < hubCount - 1 {
+      return false;
+    }
+    return selected >= lastCount - 1;
+  }
+
+  // Another prompt for the cat (a quest's, or another mod's such as Pet Your
+  // Cat, whose choices are "Fuss"/"Greet" and "Pet"): a hub titled with the
+  // cat's name, or a Fuss/Greet/Pet choice that is not the iguana's.
+  public static func OtherCatPrompt(title: String, choice: String, catName: String, isIguana: Bool) -> Bool {
+    let t: String = StrLower(title);
+    let c: String = StrLower(choice);
+    if Equals(t, "nibbles") || (StrLen(catName) > 0 && Equals(t, StrLower(catName))) {
+      return true;
+    }
+    if Equals(c, "fuss") || Equals(c, "greet") {
+      return true;
+    }
+    return Equals(c, "pet") && !isIguana;
+  }
+
+  // Walking: faster than 0.8 m/s between two passes (at most 1 s apart).
+  public static func IsMoving(moved: Float, dt: Float) -> Bool {
+    if dt <= 0.0 || dt > 1.0 {
+      return false;
+    }
+    return moved / dt > 0.8;
+  }
+
+  // Our pause of the game's interactions may end: 1 s after petting, and
+  // once F was released (at most 3 s after petting).
+  public static func BlockMayEnd(now: Float, holdUntil: Float, waitRelease: Bool) -> Bool {
+    if now < holdUntil {
+      return false;
+    }
+    return !waitRelease || now >= holdUntil + 2.0;
   }
 
   // The fast prompt check (5 times per second) only runs this close to the cat.
