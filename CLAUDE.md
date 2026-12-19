@@ -77,8 +77,11 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
   `scripts/tests/test_mod_settings_advanced.py`.
 - **redscript compatibility (hard rule, 2026-12):** the ecosystem (Codeware, Mod Settings) still requires **redscript
   0.5.32**. redscript 1.0.x rejects their scripts and the game then drops every script mod. Every mod must compile
-  with **0 errors on both 0.5.32 and 1.0.5**. Avoid 1.0-only syntax (e.g. `continue`). Check with both
-  `redscript-cli` versions before committing.
+  with **0 errors on both 0.5.32 and 1.0.5**. Avoid 1.0-only syntax (e.g. `continue`). **Run `scripts/check-scripts.ps1 -Mod <name>`
+  (or `-All`) before committing:** it compiles with the game's own `scc.exe` on a scratch copy of the install (the
+  authority; fails on any error in the log) and, with `-Redscript1Cli`/`CP2077_REDSCRIPT1_CLI`, with redscript 1.0.5
+  (fails on errors in our files). **redscript-cli 0.5.32 exits 0 on errors** and is not identical to the game's
+  compiler, so its exit code (or a hand-made log grep) proves nothing. `deploy-mod.ps1` runs the check before copying.
 - **Every CHANGELOG version has a player summary** (hard rule): directly under the `## x.y.z` heading a `### Summary`
   with 2-5 `- ` lines in player language (setting names as shown in Mod Settings; no class names, issue numbers, test notes),
   then `### Details` with the developer text. The release sends only the summaries to Nexus and fails without them.

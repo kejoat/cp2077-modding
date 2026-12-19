@@ -25,6 +25,14 @@
     variable CP2077_WOLVENKIT_CLI). A mod with a missing output that cannot be built is refused before the game folder
     is touched.
 
+.PARAMETER SkipCompileCheck
+    Deploy without the compile check. Before copying, a mod with r6\scripts is compiled with the game's own scc.exe
+    (scripts\check-scripts.ps1); a mod with errors in its own files is refused. The check is skipped with a message
+    when the game folder has no scc.exe.
+
+.PARAMETER Redscript1Cli
+    redscript 1.0.x CLI for the check's second compile (default: environment variable CP2077_REDSCRIPT1_CLI).
+
 .PARAMETER Remove
     Undeploy: delete the files from the last deploy manifest.
 
@@ -39,6 +47,8 @@ param(
     [Parameter(Mandatory)][string]$Name,
     [string]$GameDir = $env:CP2077_GAME_DIR,
     [string]$WolvenKitCli = '',
+    [string]$Redscript1Cli = $env:CP2077_REDSCRIPT1_CLI,
+    [switch]$SkipCompileCheck,
     [switch]$Remove
 )
 $ErrorActionPreference = 'Stop'
@@ -82,6 +92,21 @@ function Remove-Deployed {
 
 if ($Remove) { Remove-Deployed; return }
 if (-not (Test-Path $src)) { throw "No such mod: $src" }
+
+# compile check with the game's own compiler: never deploy scripts that do not compile (the game would drop every script mod)
+if (Test-Path (Join-Path $src 'r6\scripts')) {
+    if ($SkipCompileCheck) {
+        Write-Warning "Compile check skipped (-SkipCompileCheck): $Name was NOT compiled with the game's compiler."
+    } else {
+        $chk = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'check-scripts.ps1'), '-Mod', $Name, '-GameDir', $GameDir)
+        if ($Redscript1Cli) { $chk += @('-Redscript1Cli', $Redscript1Cli) }
+        $psExe = (Get-Process -Id $PID).Path
+        & $psExe @chk
+        if ($LASTEXITCODE -eq 1) { throw "Compile check failed for $Name; not deployed (fix the errors, or -SkipCompileCheck to override)." }
+        if ($LASTEXITCODE -eq 2) { Write-Warning "Compile check skipped: no scc.exe in $GameDir." }
+        elseif ($LASTEXITCODE -ne 0) { throw "Compile check could not run (exit $LASTEXITCODE)." }
+    }
+}
 
 # declared build outputs (git-ignored: absent in a clean checkout/worktree) must exist BEFORE anything is removed
 Ensure-BuildOutputs -ModDir $src -WolvenKitCli $WolvenKitCli -DryRun:$WhatIfPreference

@@ -79,6 +79,9 @@ the workflow "Nexus description" (Actions > Run workflow; input `mod` = a mod or
 
 ## Releasing
 
+0. Run `scripts/check-scripts.ps1 -Mod <mod>` (needs a game install: `CP2077_GAME_DIR`, optionally
+   `CP2077_REDSCRIPT1_CLI`). The release workflow cannot compile scripts (the CI runner has no game, so no `scc.exe`);
+   this local check is the gate.
 1. Set the newest heading of `mods/<mod>/CHANGELOG.md` to the release version (no "unreleased" mark needed, but harmless).
 2. Commit and push, then `git tag <mod>-v<x.y.z>` and `git push origin <mod>-v<x.y.z>`.
 3. Watch the Actions run. Check the new file on the Nexus page.
