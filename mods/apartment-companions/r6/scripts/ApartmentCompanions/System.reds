@@ -83,7 +83,7 @@ public class ApcoSystem extends ScriptableSystem {
     ApcoRegisterChangeListener(this);
     this.m_petting = new ApcoPetting();
     this.m_petting.Init(this);
-    ApcoDebug(this.m_settings, "loaded v0.2.7 (session start)");
+    ApcoDebug(this.m_settings, "loaded v0.2.8 (session start)");
   }
 
   public func OnDetach() {

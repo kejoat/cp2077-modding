@@ -4,7 +4,7 @@
 [size=6][b]Apartment Companions[/b][/size]
 [i]Your apartment pets deserve a little more attention. Apartment Companions lets you decide how fast the iguana egg hatches, tells you what to do next for both the iguana and Nibbles, and finally lets you pet the cat.[/i]
 [size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there).[/color][/size]
-[size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), TweakXL 1.13.0+ (petting buff), CPModCore 0.3.0+ (debug log file).[/size]
+[size=3][b]Optional:[/b] Mod Settings 0.2.39+ (settings page; without it the defaults apply), ArchiveXL 1.29.0+ (needed for petting Nibbles, and by Mod Settings), TweakXL 1.13.0+ (petting buff), CPModCore 0.3.0+ (debug log file).[/size]
 [size=3][b]Game versions:[/b] Works on game 2.51 and 2.50 (same file; for 2.50 use RED4ext 1.31.1, redscript 0.5.32, Mod Settings 0.2.38).[/size]
 
 [size=4][b]Features[/b][/size]
@@ -14,7 +14,7 @@
 [*]Eggs placed before you installed the mod are tracked from your first load. A one-time Hatch now switch finishes them at once.
 [*]Never miss the egg: a hint and a scanner highlight during The Heist, plus an optional rescue that gives you a missed egg once per save (off by default).
 [*]Nibbles adoption hints: what you need (cat food, leave, come back later, pick the cat up) and where to go.
-[*]Pet Nibbles: look at the adopted cat and press the interaction key. It purrs, with an optional small buff (Purring Companion, +5% stamina regeneration for 10 minutes).
+[*]Pet Nibbles: stand close to the adopted cat and look at it. A small yellow hand over it shows it can be petted from where you stand. Press the interaction key: V bends down and strokes it in first person with the game's own petting animation, wherever it sits or lies. It purrs, with an optional small buff (Purring Companion, +5% stamina regeneration for 10 minutes). Needs ArchiveXL.
 [*]Every hint, message and extra can be switched off in Mod Settings.
 [/list]
 
@@ -27,23 +27,24 @@ Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated). Te
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/2380]RED4ext[/url] 1.32.0 or newer
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there)
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer (needs ArchiveXL 1.29.0+; without it the defaults apply)
-[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4198]ArchiveXL[/url] 1.29.0 or newer (only as a requirement of Mod Settings)
+[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4198]ArchiveXL[/url] 1.29.0 or newer (for Mod Settings and for petting Nibbles: without it there is no Pet prompt)
 [*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/4197]TweakXL[/url] 1.13.0 or newer (only for the optional petting buff)
+[*]Recommended: [url=https://www.nexusmods.com/cyberpunk2077/mods/6198]Pet Your Cat[/url] for its longer petting scene. Both mods work side by side: while its choices are on screen, this mod's prompt and hand stay out of the way.
 [/list]
 
 [size=4][b]Installation[/b][/size]
 [list=1]
 [*]Install the requirements above (RED4ext, redscript and the other frameworks) from their Nexus pages.
-[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the folders (r6, and where present archive, red4ext) merge with the game's.
-[*]Copy the mod's `r6` folder into the game folder (scripts end up in r6/scripts/ApartmentCompanions, the buff record in r6/tweaks/ApartmentCompanions).
+[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the folders (r6, archive) merge with the game's.
+[*]Copy the mod's `r6` and `archive` folders into the game folder (scripts end up in r6/scripts/ApartmentCompanions, the buff record in r6/tweaks/ApartmentCompanions, the petting animation in archive/pc/mod/ApartmentCompanions.archive).
 [*]Start the game; the settings are in the main or pause menu under Mods > Apartment Companions (Mod Settings).
 [/list]
 
 [size=4][b]Uninstallation[/b][/size]
-Disable the mod in Vortex, or delete: r6/scripts/ApartmentCompanions and r6/tweaks/ApartmentCompanions. Settings live in Mod Settings' own file. See the README on GitHub for what remains in a save.
+Disable the mod in Vortex, or delete: r6/scripts/ApartmentCompanions, r6/tweaks/ApartmentCompanions and archive/pc/mod/ApartmentCompanions.archive (+ .archive.xl). Settings live in Mod Settings' own file. See the README on GitHub for what remains in a save.
 
 [size=4][b]Compatibility[/b][/size]
-No known conflicts. Mods that change the iguana egg timer or Nibbles may overlap; none tested. Petting has no animation yet (V's hands do not move).
+No known conflicts. Mods that change the iguana egg timer or Nibbles may overlap; none tested. The Pet prompt only shows where the petting animation can play: within about 1.5 m of the cat on the same floor, looking at it, with room to stand beside it. V glides to that spot and strokes the cat; the cat stays where it is. For a longer petting scene use [url=https://www.nexusmods.com/cyberpunk2077/mods/6198]Pet Your Cat[/url].
 
 [size=4][b]Credits[/b][/size]
 [list]

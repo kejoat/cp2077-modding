@@ -8,8 +8,9 @@
 // The two status rows are String settings the mod rewrites (Mod Settings has
 // no read-only row type); see Ui.reds.
 //
-// Cat petting (v0.2.0, Petting.reds) is a prompt plus reactions without an
-// animation; its settings are in the Nibbles category. See DESIGN.md.
+// Cat petting (v0.2.0, Petting.reds) is a prompt plus reactions; 0.2.8 adds
+// the hand marker over the cat and an optional, experimental animation. Its
+// settings are in the Nibbles category. See DESIGN.md.
 
 module ApartmentCompanions
 
@@ -102,8 +103,14 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")
   @runtimeProperty("ModSettings.displayName", "Petting")
-  @runtimeProperty("ModSettings.description", "Once Nibbles is adopted: a \"Pet\" prompt appears when you stand close to the cat and look at it. Press the interaction key to pet it. There is no petting animation; the reactions are set below.")
+  @runtimeProperty("ModSettings.description", "Once Nibbles is adopted: a \"Pet\" prompt appears when you look at the cat within about 1.5 m and there is room beside it. V then strokes it in first person. Needs ArchiveXL.")
   public let petEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Apartment Companions")
+  @runtimeProperty("ModSettings.category", "Nibbles")
+  @runtimeProperty("ModSettings.displayName", "Petting: hand marker")
+  @runtimeProperty("ModSettings.description", "A small yellow hand over Nibbles shows that the cat can be petted from where you stand, like the one over the iguana.")
+  public let petMarker: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")
@@ -126,12 +133,12 @@ public class ApcoSettings {
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")
   @runtimeProperty("ModSettings.displayName", "Petting: cooldown (in-game minutes)")
-  @runtimeProperty("ModSettings.description", "How long the \"Pet\" prompt stays away after petting. 10 in-game minutes are about 75 seconds of real time. At least 3 seconds in any case.")
+  @runtimeProperty("ModSettings.description", "How long the \"Pet\" prompt stays away after petting. 0 = pet again after 3 seconds, like the iguana. 10 in-game minutes are about 75 seconds of real time.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "120")
   @runtimeProperty("ModSettings.step", "5")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
-  public let petCooldown: Int32 = 10;
+  public let petCooldown: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Apartment Companions")
   @runtimeProperty("ModSettings.category", "Nibbles")

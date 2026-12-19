@@ -260,34 +260,8 @@ public abstract class ApcoLogic {
     return (fx * dx + fy * dy) / (fl * dl);
   }
 
-  // The "Pet" prompt with hysteresis (0.2.7, issue #144; first in-game test:
-  // V stood at 3.0-3.1 m and looked at the cat at cos 0.59-0.62, because the
-  // cat's root sits at its workspot, not under its visible body). It appears
-  // within 3 m (2D) while V faces the cat (about 60 degrees, camera
-  // direction) and stays up to 3.5 m / about 70 degrees. Aiming at the cat
-  // (the game's look-at target, or the cat closest to the crosshair, see
-  // AimOnCat) counts as facing it, up to 3.5 m. Never across more than 2 m
-  // of height (another floor). Returns why the prompt is not wanted, for the
-  // debug log; 0 = show.
-  public static func PetPromptGate(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float, lookAtCat: Bool) -> Int32 {
-    if AbsF(heightDiff) > ApcoLogic.PetMaxHeight() {
-      return 2;
-    }
-    if lookAtCat && distance <= ApcoLogic.PetLookReach() {
-      return 0;
-    }
-    let reach: Float = wasShown ? 3.5 : 3.0;
-    if distance > reach {
-      return 1;
-    }
-    let minCos: Float = wasShown ? 0.35 : 0.5;
-    if facingCos < minCos {
-      return 3;
-    }
-    return 0;
-  }
-
-  // Reach of the aim shortcut, also the distance limit of the crosshair query.
+  // Distance limit of the crosshair query (aiming at the cat counts as
+  // facing it, see PetAnimFit).
   public static func PetLookReach() -> Float {
     return 3.5;
   }
@@ -304,14 +278,6 @@ public abstract class ApcoLogic {
   // tier 1 and tier 2; weapons are blocked only above tier 2). Swimming is 6.
   public static func SceneBlocksPrompt(highLevel: Int32) -> Bool {
     return highLevel > 2;
-  }
-
-  public static func PetPromptNext(wasShown: Bool, distance: Float, heightDiff: Float, facingCos: Float, lookAtCat: Bool) -> Bool {
-    return ApcoLogic.PetPromptGate(wasShown, distance, heightDiff, facingCos, lookAtCat) == 0;
-  }
-
-  public static func PetMaxHeight() -> Float {
-    return 2.0;
   }
 
   // 0.2.7, round 4 (issue #144): the Pet choice is a dialog hub listed after
@@ -391,6 +357,489 @@ public abstract class ApcoLogic {
   // The fast prompt check (5 times per second) only runs this close to the cat.
   public static func PetLoopRange() -> Float {
     return 8.0;
+  }
+
+  // 0.2.8 (issue #147): petting is a scene in the mod's archive
+  // (ApartmentCompanions.archive, quest phase injected by ArchiveXL). The
+  // mod asks for it through a quest fact and the phase answers by setting
+  // the "started" fact. Since the sixth build petting IS the animation: the
+  // Pet prompt only shows once the phase has answered a ping (see
+  // PetScenePingState). A request that gets no "started" within this many
+  // seconds is withdrawn, and the prompt stays off until the phase answers a
+  // ping again. Returns 0 = still waiting, 1 = started, 2 = gave up.
+  public static func PetSceneWait() -> Float {
+    return 1.5;
+  }
+
+  // The ping: once per session, from the prompt loop (V near the adopted cat),
+  // the mod sets the request fact to PetScenePing();
+  // the phase answers by setting fact apco_pet_scene_ready to 1 (and the
+  // request back to 0). No answer (ArchiveXL or ApartmentCompanions.archive
+  // missing, or the phase not running): no Pet prompt, logged once, and the
+  // ping is repeated every PetScenePingRetry() seconds. Returns 0 = ping
+  // now, 1 = waiting for the answer, 2 = no answer yet, 3 = ready.
+  public static func PetScenePing() -> Int32 {
+    return 2;
+  }
+
+  public static func PetScenePingRetry() -> Float {
+    return 10.0;
+  }
+
+  public static func PetScenePingState(pingAt: Float, now: Float, readyFact: Int32) -> Int32 {
+    if readyFact > 0 {
+      return 3;
+    }
+    if pingAt < 0.0 || now < pingAt || now - pingAt >= ApcoLogic.PetScenePingRetry() {
+      return 0;
+    }
+    if now - pingAt < ApcoLogic.PetSceneWait() {
+      return 1;
+    }
+    return 2;
+  }
+
+  public static func PetSceneState(askedAt: Float, now: Float, startedFact: Int32) -> Int32 {
+    if startedFact > 0 {
+      return 1;
+    }
+    if now - askedAt >= ApcoLogic.PetSceneWait() || now < askedAt {
+      return 2;
+    }
+    return 0;
+  }
+
+  // While the phase reports the scene as running (fact "started" > 0) the
+  // prompt and the marker stay off, but never longer than this many seconds
+  // after the mod first saw it (the scene itself lasts 6 s; the phase cuts
+  // it after 15 s). A scene that still hangs then no longer blocks the
+  // prompt by itself: the mod pings the phase again and shows the prompt
+  // once the phase answers.
+  public static func PetSceneMaxSeconds() -> Float {
+    return 20.0;
+  }
+
+  // The scene sets fact apco_pet_scene_stage as it runs (debug log only):
+  // 1 = entered (start node passed), 2 = the petting section played to the
+  // end. The quest phase sets it to 0 before each run and adds 10 when its
+  // timer had to stop a scene that did not end by itself.
+  public static func PetSceneStageText(stage: Int32) -> String {
+    let base: Int32 = stage >= 10 ? stage - 10 : stage;
+    let text: String;
+    if base == 0 {
+      text = "the scene never started (not loaded, or V or the cat could not be taken)";
+    } else if base == 1 {
+      text = "the scene started, but the petting section did not finish";
+    } else if base == 2 {
+      text = "the petting section played to the end";
+    } else {
+      text = "unknown stage";
+    }
+    if stage >= 10 {
+      return "stopped by the quest timer: " + text;
+    }
+    return text;
+  }
+
+  public static func PetSceneBusy(startedFact: Int32, seenAt: Float, now: Float) -> Bool {
+    if startedFact <= 0 || now < seenAt {
+      return false;
+    }
+    return now - seenAt < ApcoLogic.PetSceneMaxSeconds();
+  }
+
+  // Placement of the petting animation (issue #147, sixth build). Geometry
+  // of the game's synced pet-cat clip pair in the cat's frame (metres; x =
+  // the cat's right, y = its forward, z = up from its root), own measurement
+  // of the clips; must match CAT_BACK, V_START, DIRECTIONS and POSES in
+  // assets/make_scene.py. V's right hand strokes right above the clip cat's
+  // back; V's eyes start at the start point, and V's root ends there when
+  // the clip is over.
+  public static func PetAnimBackX() -> Float {
+    return 0.0;
+  }
+
+  public static func PetAnimBackY() -> Float {
+    return -0.20;
+  }
+
+  public static func PetAnimBackZ() -> Float {
+    return 0.21;
+  }
+
+  public static func PetAnimStartX() -> Float {
+    return -0.63;
+  }
+
+  public static func PetAnimStartY() -> Float {
+    return -0.30;
+  }
+
+  // Direction k turns V's side of the clip pair by k * PetAnimStep()
+  // degrees (counter-clockwise from above) around the cat's back, so V can
+  // pet the cat from any side.
+  public static func PetAnimDirections() -> Int32 {
+    return 12;
+  }
+
+  public static func PetAnimStep() -> Float {
+    return 30.0;
+  }
+
+  // Poses: where the cat's spine (spine_03) is in its own frame in the
+  // game's cat idle clips, to recognise the pose from the cat's spine slot.
+  // 0 sitting (also a cat outside a workspot: the scene's own sit clip),
+  // 1 standing (drinking, scratching, cleaning), 2 lying, 3 sleeping curled
+  // up on its right side (the laundry basket).
+  public static func PetAnimPoses() -> Int32 {
+    return 4;
+  }
+
+  public static func PetAnimPoseX(j: Int32) -> Float {
+    if j == 1 {
+      return 0.01;
+    }
+    if j == 2 {
+      return 0.08;
+    }
+    if j == 3 {
+      return 0.18;
+    }
+    return 0.0;
+  }
+
+  public static func PetAnimPoseY(j: Int32) -> Float {
+    if j == 1 {
+      return -0.04;
+    }
+    if j == 2 {
+      return -0.05;
+    }
+    if j == 3 {
+      return -0.04;
+    }
+    return -0.20;
+  }
+
+  public static func PetAnimPoseZ(j: Int32) -> Float {
+    if j == 1 {
+      return 0.22;
+    }
+    if j == 2 {
+      return 0.12;
+    }
+    if j == 3 {
+      return 0.06;
+    }
+    return 0.21;
+  }
+
+  // Where V's hand strokes pose j (the scene moves V's origin so that the
+  // clip cat's back lands here): right above the spine, but on a cat asleep
+  // on its side on the top of its flank, 6 cm towards its belly.
+  public static func PetAnimHandX(j: Int32) -> Float {
+    if j == 3 {
+      return 0.12;
+    }
+    return ApcoLogic.PetAnimPoseX(j);
+  }
+
+  public static func PetAnimHandY(j: Int32) -> Float {
+    return ApcoLogic.PetAnimPoseY(j);
+  }
+
+  public static func PetAnimHandZ(j: Int32) -> Float {
+    if j == 3 {
+      return 0.07;
+    }
+    return ApcoLogic.PetAnimPoseZ(j);
+  }
+
+  public static func PetAnimPoseName(j: Int32) -> String {
+    if j == 1 {
+      return "standing";
+    }
+    if j == 2 {
+      return "lying";
+    }
+    if j == 3 {
+      return "sleeping curled up";
+    }
+    return "sitting";
+  }
+
+  // Distance (metres) between the cat's spine as measured (x, y, z in the
+  // cat's frame) and pose j's: how far V's hand misses the cat.
+  public static func PetAnimPoseError(x: Float, y: Float, z: Float, j: Int32) -> Float {
+    let dx: Float = x - ApcoLogic.PetAnimPoseX(j);
+    let dy: Float = y - ApcoLogic.PetAnimPoseY(j);
+    let dz: Float = z - ApcoLogic.PetAnimPoseZ(j);
+    return SqrtF(dx * dx + dy * dy + dz * dz);
+  }
+
+  // The pose nearest to the measured back.
+  public static func PetAnimPose(x: Float, y: Float, z: Float) -> Int32 {
+    let best: Int32 = 0;
+    let j: Int32 = 1;
+    while j < ApcoLogic.PetAnimPoses() {
+      if ApcoLogic.PetAnimPoseError(x, y, z, j) < ApcoLogic.PetAnimPoseError(x, y, z, best) {
+        best = j;
+      }
+      j += 1;
+    }
+    return best;
+  }
+
+  // A measured back farther than this from every pose: the cat lies in a way
+  // the animation does not know (no prompt).
+  public static func PetAnimPoseLimit() -> Float {
+    return 0.1;
+  }
+
+  // Direction (degrees, counter-clockwise from the cat's right) from the
+  // clip cat's back to V's start point in direction 0.
+  public static func PetAnimBaseAngle() -> Float {
+    return Rad2Deg(AtanF(ApcoLogic.PetAnimStartY() - ApcoLogic.PetAnimBackY(), ApcoLogic.PetAnimStartX() - ApcoLogic.PetAnimBackX()));
+  }
+
+  public static func PetAnimWrap(deg: Float) -> Float {
+    let a: Float = deg;
+    while a >= 180.0 {
+      a -= 360.0;
+    }
+    while a < -180.0 {
+      a += 360.0;
+    }
+    return a;
+  }
+
+  // Turn (degrees, -180 to 180) from direction 0 to V at (x, y), measured
+  // from where V's hand strokes, in the cat's frame.
+  public static func PetAnimTurn(x: Float, y: Float) -> Float {
+    return ApcoLogic.PetAnimWrap(Rad2Deg(AtanF(y, x)) - ApcoLogic.PetAnimBaseAngle());
+  }
+
+  // The direction whose petting spot lies towards V.
+  public static func PetAnimDirection(x: Float, y: Float) -> Int32 {
+    return ApcoLogic.PetAnimWrapDirection(FloorF(ApcoLogic.PetAnimTurn(x, y) / ApcoLogic.PetAnimStep() + 0.5));
+  }
+
+  public static func PetAnimWrapDirection(k: Int32) -> Int32 {
+    let n: Int32 = ApcoLogic.PetAnimDirections();
+    let d: Int32 = k;
+    while d < 0 {
+      d += n;
+    }
+    while d >= n {
+      d -= n;
+    }
+    return d;
+  }
+
+  // How far (degrees) V's direction is from direction k's.
+  public static func PetAnimDirectionError(x: Float, y: Float, k: Int32) -> Float {
+    return ApcoLogic.PetAnimWrap(ApcoLogic.PetAnimTurn(x, y) - Cast<Float>(k) * ApcoLogic.PetAnimStep());
+  }
+
+  // The directions tried in turn when a spot is blocked: 0 = the nearest,
+  // 1 = the next one on V's side, 2 = the next one on the other side (each
+  // at most 45 degrees from V's direction).
+  public static func PetAnimCandidate(k: Int32, i: Int32, error: Float) -> Int32 {
+    let d: Int32 = 0;
+    if i == 1 {
+      d = error >= 0.0 ? 1 : -1;
+    } else if i == 2 {
+      d = error >= 0.0 ? -1 : 1;
+    }
+    return ApcoLogic.PetAnimWrapDirection(k + d);
+  }
+
+  // Which section of the scene plays (fact apco_pet_scene_version).
+  public static func PetAnimVersion(k: Int32, j: Int32) -> Int32 {
+    return k * ApcoLogic.PetAnimPoses() + j;
+  }
+
+  // V's petting spot of direction k and pose j in the cat's frame: the
+  // clip's start point turned around the clip cat's back and moved to where
+  // V's hand strokes the pose. V glides there at the start of the scene.
+  public static func PetAnimSpotX(k: Int32, j: Int32) -> Float {
+    let t: Float = Deg2Rad(Cast<Float>(k) * ApcoLogic.PetAnimStep());
+    let dx: Float = ApcoLogic.PetAnimStartX() - ApcoLogic.PetAnimBackX();
+    let dy: Float = ApcoLogic.PetAnimStartY() - ApcoLogic.PetAnimBackY();
+    return ApcoLogic.PetAnimHandX(j) + dx * CosF(t) - dy * SinF(t);
+  }
+
+  public static func PetAnimSpotY(k: Int32, j: Int32) -> Float {
+    let t: Float = Deg2Rad(Cast<Float>(k) * ApcoLogic.PetAnimStep());
+    let dx: Float = ApcoLogic.PetAnimStartX() - ApcoLogic.PetAnimBackX();
+    let dy: Float = ApcoLogic.PetAnimStartY() - ApcoLogic.PetAnimBackY();
+    return ApcoLogic.PetAnimHandY(j) + dx * SinF(t) + dy * CosF(t);
+  }
+
+  // The clip's origin of direction k and pose j in the cat's frame (where
+  // V's root is until 3.8 s into the clip), and V's height in the scene
+  // above the cat's root (V's event has Z snapping off).
+  public static func PetAnimOriginX(k: Int32, j: Int32) -> Float {
+    let t: Float = Deg2Rad(Cast<Float>(k) * ApcoLogic.PetAnimStep());
+    return ApcoLogic.PetAnimHandX(j) - (ApcoLogic.PetAnimBackX() * CosF(t) - ApcoLogic.PetAnimBackY() * SinF(t));
+  }
+
+  public static func PetAnimOriginY(k: Int32, j: Int32) -> Float {
+    let t: Float = Deg2Rad(Cast<Float>(k) * ApcoLogic.PetAnimStep());
+    return ApcoLogic.PetAnimHandY(j) - (ApcoLogic.PetAnimBackX() * SinF(t) + ApcoLogic.PetAnimBackY() * CosF(t));
+  }
+
+  public static func PetAnimOriginZ(j: Int32) -> Float {
+    return ApcoLogic.PetAnimHandZ(j) - ApcoLogic.PetAnimBackZ();
+  }
+
+  // V must stand this far from where V's hand strokes the cat (2D, metres).
+  // V glides to the petting spot (0.64 m from there), so at most about
+  // 0.9 m. This is also the range of the Pet prompt.
+  public static func PetAnimMinDistance() -> Float {
+    return 0.3;
+  }
+
+  public static func PetAnimMaxDistance() -> Float {
+    return 1.5;
+  }
+
+  // V's height in the scene (the cat's root plus the pose's offset) must be
+  // this close to V's feet: a cat on the bed or a ledge is out of reach.
+  public static func PetAnimMaxHeight() -> Float {
+    return 0.25;
+  }
+
+  // V must roughly face the cat's back (cosine of the angle between V's
+  // view and the direction to it; 0.5 is 60 degrees), or aim at the cat.
+  // The scene turns V the rest of the way.
+  public static func PetAnimMinFacing() -> Float {
+    return 0.5;
+  }
+
+  // While the prompt is up the limits are a bit wider, so it does not
+  // flicker at the edge; pressing the key checks with the same limits.
+  public static func PetAnimShownDistance() -> Float {
+    return 0.15;
+  }
+
+  public static func PetAnimShownFacing() -> Float {
+    return 0.35;
+  }
+
+  // 0 = fits; 1 = too close, 2 = too far, 3 = the cat higher or lower than
+  // V, 4 = V does not face the cat (see PetAnimSpotFit for 5 to 7, 8 and 9
+  // for the cat's pose).
+  public static func PetAnimFit(distance: Float, heightDiff: Float, facingCos: Float, lookAtCat: Bool, wasShown: Bool) -> Int32 {
+    if AbsF(heightDiff) > ApcoLogic.PetAnimMaxHeight() {
+      return 3;
+    }
+    let extra: Float = wasShown ? ApcoLogic.PetAnimShownDistance() : 0.0;
+    if distance < ApcoLogic.PetAnimMinDistance() - extra {
+      return 1;
+    }
+    if distance > ApcoLogic.PetAnimMaxDistance() + extra {
+      return 2;
+    }
+    let minCos: Float = wasShown ? ApcoLogic.PetAnimShownFacing() : ApcoLogic.PetAnimMinFacing();
+    if facingCos < minCos && !lookAtCat {
+      return 4;
+    }
+    return 0;
+  }
+
+  // The petting spot needs floor within this height of V's root in the
+  // scene. V's feet may end this far below or above the floor; the mod
+  // lifts V back onto it after the scene (PetAnimLiftV).
+  public static func PetAnimFloorLimit() -> Float {
+    return 0.2;
+  }
+
+  public static func PetAnimFloorOk(hit: Bool, floorZ: Float, rootZ: Float) -> Bool {
+    return hit && AbsF(floorZ - rootZ) <= ApcoLogic.PetAnimFloorLimit();
+  }
+
+  // After the scene: V's feet more than this below the floor under V are
+  // lifted onto it (not more than 0.4 m: that floor is something else).
+  public static func PetAnimLiftLimit() -> Float {
+    return 0.05;
+  }
+
+  public static func PetAnimLiftV(hit: Bool, floorZ: Float, feetZ: Float) -> Bool {
+    let below: Float = floorZ - feetZ;
+    return hit && below > ApcoLogic.PetAnimLiftLimit() && below <= 0.4;
+  }
+
+  // The checks of the petting spot (PetScene.reds, against the game's static
+  // collision): 0 = fine; 5 = something between V and the spot, 6 = no floor
+  // at V's height there, 7 = the spot is not free (wall, furniture).
+  public static func PetAnimSpotFit(pathClear: Bool, floorOk: Bool, spotFree: Bool) -> Int32 {
+    if !pathClear {
+      return 5;
+    }
+    if !floorOk {
+      return 6;
+    }
+    if !spotFree {
+      return 7;
+    }
+    return 0;
+  }
+
+  public static func PetAnimFitText(fit: Int32) -> String {
+    if fit == 1 {
+      return "V is too close to the cat";
+    }
+    if fit == 2 {
+      return "V is too far from the cat";
+    }
+    if fit == 3 {
+      return "the cat is higher or lower than V (bed, ledge)";
+    }
+    if fit == 4 {
+      return "V does not face the cat";
+    }
+    if fit == 5 {
+      return "something is between V and the petting spot";
+    }
+    if fit == 6 {
+      return "no floor at V's height at the petting spot";
+    }
+    if fit == 7 {
+      return "the petting spot is not free (wall or furniture)";
+    }
+    if fit == 8 {
+      return "the cat lies in a way the animation does not know";
+    }
+    if fit == 9 {
+      return "the cat's back or facing could not be measured";
+    }
+    return "fits";
+  }
+
+  // After the scene V should stand on the petting spot. V is put back where
+  // V stood before the scene only if V is neither near the spot nor there
+  // (e.g. the timer stopped the scene while V's root was still on the cat).
+  public static func PetAnimEndLimit() -> Float {
+    return 0.5;
+  }
+
+  public static func PetAnimStartLimit() -> Float {
+    return 0.2;
+  }
+
+  public static func PetAnimPutVBack(offSpot: Float, offStart: Float) -> Bool {
+    return offSpot > ApcoLogic.PetAnimEndLimit() && offStart > ApcoLogic.PetAnimStartLimit();
+  }
+
+  // The cat plays in place; after the scene it should be this close to its
+  // own spot (debug log check only: the mod never moves the cat).
+  public static func PetAnimCatStayLimit() -> Float {
+    return 0.2;
+  }
+
+  public static func PetAnimCatStayed(offset: Float) -> Bool {
+    return offset <= ApcoLogic.PetAnimCatStayLimit();
   }
 
   // Visit detection with hysteresis: enter inside `enter`, leave beyond `leave`.

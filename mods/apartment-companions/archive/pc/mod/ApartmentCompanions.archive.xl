@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+# Apartment Companions: petting animation (optional, off by default in Mod Settings).
+# ArchiveXL adds our quest phase to the game's root quest. The phase only waits for the fact
+# apco_pet_scene_request, which the mod's scripts set when you pet Nibbles with the animation switched on.
+quest:
+  phases:
+    - path: mod\apartment_companions\quest\apco_pet.questphase
+      parent: base\quest\cyberpunk2077.quest

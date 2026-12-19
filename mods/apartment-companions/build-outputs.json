@@ -1,0 +1,5 @@
+{
+  "outputs": ["archive/pc/mod/ApartmentCompanions.archive"],
+  "build": "assets/build.ps1",
+  "tool": "wolvenkit"
+}

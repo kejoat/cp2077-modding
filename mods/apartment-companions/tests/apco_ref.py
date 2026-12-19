@@ -8,6 +8,8 @@ redscript Int32 division rounds toward zero, which equals floor division for the
 
 from __future__ import annotations
 
+import math
+
 # ApcoIguanaStage
 OFF, NO_EGG_YET, EGG_MISSED, EGG_WAIT_PFT, EGG_READY, INCUBATING, HATCHED = range(7)
 IGUANA_STAGES = {
@@ -155,24 +157,7 @@ def facing_cos(fx: float, fy: float, dx: float, dy: float) -> float:
     return (fx * dx + fy * dy) / (fl * dl)
 
 
-PET_MAX_HEIGHT = 2.0
-PET_GATE_SHOW, PET_GATE_TOO_FAR, PET_GATE_HEIGHT, PET_GATE_NOT_FACING = 0, 1, 2, 3
-
-
-PET_LOOK_REACH = 3.5
-
-
-def pet_prompt_gate(was_shown: bool, distance: float, height_diff: float, facing: float, look_at_cat: bool) -> int:
-    """ApcoLogic.PetPromptGate (0.2.7, issue #144): 0 = show, else why not."""
-    if abs(height_diff) > PET_MAX_HEIGHT:
-        return PET_GATE_HEIGHT
-    if look_at_cat and distance <= PET_LOOK_REACH:
-        return PET_GATE_SHOW
-    if distance > (3.5 if was_shown else 3.0):
-        return PET_GATE_TOO_FAR
-    if facing < (0.35 if was_shown else 0.5):
-        return PET_GATE_NOT_FACING
-    return PET_GATE_SHOW
+PET_LOOK_REACH = 3.5          # ApcoLogic.PetLookReach: distance limit of the crosshair query
 
 
 def aim_on_cat(yaw: float, pitch: float) -> bool:
@@ -183,11 +168,6 @@ def aim_on_cat(yaw: float, pitch: float) -> bool:
 def scene_blocks_prompt(high_level: int) -> bool:
     """ApcoLogic.SceneBlocksPrompt (0.2.7): tier 2 is gameplay (the flat after adopting Nibbles)."""
     return high_level > 2
-
-
-def pet_prompt_next(was_shown: bool, distance: float, height_diff: float, facing: float,
-                    look_at_cat: bool = False) -> bool:
-    return pet_prompt_gate(was_shown, distance, height_diff, facing, look_at_cat) == PET_GATE_SHOW
 
 
 def iguana_room_hint_due(stage: int, final_shown: bool, last_text: str, text: str, last_minute: int,
@@ -252,6 +232,206 @@ def block_may_end(now: float, hold_until: float, wait_release: bool) -> bool:
     if now < hold_until:
         return False
     return not wait_release or now >= hold_until + 2.0
+
+
+PET_SCENE_WAIT = 1.5
+SCENE_WAITING, SCENE_STARTED, SCENE_GAVE_UP = 0, 1, 2
+
+
+def pet_scene_state(asked_at: float, now: float, started_fact: int) -> int:
+    """ApcoLogic.PetSceneState (0.2.8, issue #147): answer of the optional petting scene."""
+    if started_fact > 0:
+        return SCENE_STARTED
+    if now - asked_at >= PET_SCENE_WAIT or now < asked_at:
+        return SCENE_GAVE_UP
+    return SCENE_WAITING
+
+
+PET_SCENE_PING = 2
+PET_SCENE_PING_RETRY = 10.0
+PING_NOW, PING_WAITING, PING_NO_ANSWER, PING_READY = 0, 1, 2, 3
+
+
+def pet_scene_ping_state(ping_at: float, now: float, ready_fact: int) -> int:
+    """ApcoLogic.PetScenePingState (0.2.8, sixth build): the Pet prompt only shows once the phase answered a ping."""
+    if ready_fact > 0:
+        return PING_READY
+    if ping_at < 0.0 or now < ping_at or now - ping_at >= PET_SCENE_PING_RETRY:
+        return PING_NOW
+    if now - ping_at < PET_SCENE_WAIT:
+        return PING_WAITING
+    return PING_NO_ANSWER
+
+
+PET_SCENE_MAX_SECONDS = 20.0
+PET_ANIM_BACK = (0.0, -0.20, 0.21)
+PET_ANIM_START = (-0.63, -0.30)
+PET_ANIM_DIRECTIONS = 12
+PET_ANIM_STEP = 30.0
+PET_ANIM_POSES = [(0.0, -0.20, 0.21), (0.01, -0.04, 0.22), (0.08, -0.05, 0.12), (0.18, -0.04, 0.06)]
+PET_ANIM_HANDS = [(0.0, -0.20, 0.21), (0.01, -0.04, 0.22), (0.08, -0.05, 0.12), (0.12, -0.04, 0.07)]
+PET_ANIM_POSE_NAMES = ["sitting", "standing", "lying", "sleeping curled up"]
+PET_ANIM_POSE_LIMIT = 0.1
+PET_ANIM_MIN_DISTANCE = 0.3
+PET_ANIM_MAX_DISTANCE = 1.5
+PET_ANIM_MAX_HEIGHT = 0.25
+PET_ANIM_MIN_FACING = 0.5
+PET_ANIM_SHOWN_DISTANCE = 0.15
+PET_ANIM_SHOWN_FACING = 0.35
+PET_ANIM_FLOOR_LIMIT = 0.2
+PET_ANIM_LIFT_LIMIT = 0.05
+PET_ANIM_END_LIMIT = 0.5
+PET_ANIM_START_LIMIT = 0.2
+PET_ANIM_CAT_STAY_LIMIT = 0.2
+
+
+def pet_anim_pose_error(x: float, y: float, z: float, j: int) -> float:
+    """ApcoLogic.PetAnimPoseError: distance between the measured back and pose j's back."""
+    px, py, pz = PET_ANIM_POSES[j]
+    return math.sqrt((x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2)
+
+
+def pet_anim_pose(x: float, y: float, z: float) -> int:
+    """ApcoLogic.PetAnimPose (sixth build): the pose nearest to the cat's measured back (first one on a tie)."""
+    best = 0
+    for j in range(1, len(PET_ANIM_POSES)):
+        if pet_anim_pose_error(x, y, z, j) < pet_anim_pose_error(x, y, z, best):
+            best = j
+    return best
+
+
+def pet_anim_base_angle() -> float:
+    """ApcoLogic.PetAnimBaseAngle: direction (degrees, counter-clockwise from the cat's right) from the clip cat's
+    back to V's start in direction 0."""
+    return math.degrees(math.atan2(PET_ANIM_START[1] - PET_ANIM_BACK[1], PET_ANIM_START[0] - PET_ANIM_BACK[0]))
+
+
+def pet_anim_wrap(deg: float) -> float:
+    """ApcoLogic.PetAnimWrap: -180 <= angle < 180."""
+    while deg >= 180.0:
+        deg -= 360.0
+    while deg < -180.0:
+        deg += 360.0
+    return deg
+
+
+def pet_anim_turn(x: float, y: float) -> float:
+    """ApcoLogic.PetAnimTurn: turn from direction 0 to V at (x, y) from the cat's back, in the cat's frame."""
+    return pet_anim_wrap(math.degrees(math.atan2(y, x)) - pet_anim_base_angle())
+
+
+def pet_anim_wrap_direction(k: int) -> int:
+    while k < 0:
+        k += PET_ANIM_DIRECTIONS
+    while k >= PET_ANIM_DIRECTIONS:
+        k -= PET_ANIM_DIRECTIONS
+    return k
+
+
+def pet_anim_direction(x: float, y: float) -> int:
+    """ApcoLogic.PetAnimDirection: the direction whose petting spot lies towards V."""
+    return pet_anim_wrap_direction(math.floor(pet_anim_turn(x, y) / PET_ANIM_STEP + 0.5))
+
+
+def pet_anim_direction_error(x: float, y: float, k: int) -> float:
+    """ApcoLogic.PetAnimDirectionError: degrees between V's direction and direction k's."""
+    return pet_anim_wrap(pet_anim_turn(x, y) - k * PET_ANIM_STEP)
+
+
+def pet_anim_candidate(k: int, i: int, error: float) -> int:
+    """ApcoLogic.PetAnimCandidate: 0 the nearest direction, 1 the next on V's side, 2 the next on the other side."""
+    d = 0
+    if i == 1:
+        d = 1 if error >= 0.0 else -1
+    elif i == 2:
+        d = -1 if error >= 0.0 else 1
+    return pet_anim_wrap_direction(k + d)
+
+
+def pet_anim_version(k: int, j: int) -> int:
+    """ApcoLogic.PetAnimVersion: the scene section of direction k and pose j."""
+    return k * len(PET_ANIM_POSES) + j
+
+
+def pet_anim_spot(k: int, j: int) -> tuple[float, float]:
+    """ApcoLogic.PetAnimSpotX/Y: V's petting spot of direction k and pose j in the cat's frame."""
+    t = math.radians(k * PET_ANIM_STEP)
+    dx, dy = PET_ANIM_START[0] - PET_ANIM_BACK[0], PET_ANIM_START[1] - PET_ANIM_BACK[1]
+    px, py, _ = PET_ANIM_HANDS[j]
+    return px + dx * math.cos(t) - dy * math.sin(t), py + dx * math.sin(t) + dy * math.cos(t)
+
+
+def pet_anim_origin(k: int, j: int) -> tuple[float, float, float]:
+    """ApcoLogic.PetAnimOriginX/Y/Z: the clip's origin of direction k and pose j in the cat's frame."""
+    t = math.radians(k * PET_ANIM_STEP)
+    bx, by, bz = PET_ANIM_BACK
+    px, py, pz = PET_ANIM_HANDS[j]
+    return px - (bx * math.cos(t) - by * math.sin(t)), py - (bx * math.sin(t) + by * math.cos(t)), pz - bz
+
+
+def pet_anim_fit(distance: float, height_diff: float, facing_cos: float, look_at: bool = False,
+                 was_shown: bool = False) -> int:
+    """ApcoLogic.PetAnimFit (0.2.8, sixth build): 0 fits, 1 too close, 2 too far, 3 the cat higher or lower than
+    V, 4 V does not face the cat (distance from the cat's back; aiming counts as facing; wider while shown)."""
+    if abs(height_diff) > PET_ANIM_MAX_HEIGHT:
+        return 3
+    extra = PET_ANIM_SHOWN_DISTANCE if was_shown else 0.0
+    if distance < PET_ANIM_MIN_DISTANCE - extra:
+        return 1
+    if distance > PET_ANIM_MAX_DISTANCE + extra:
+        return 2
+    if facing_cos < (PET_ANIM_SHOWN_FACING if was_shown else PET_ANIM_MIN_FACING) and not look_at:
+        return 4
+    return 0
+
+
+def pet_anim_floor_ok(hit: bool, floor_z: float, root_z: float) -> bool:
+    """ApcoLogic.PetAnimFloorOk: floor at the petting spot within 0.2 m of V's height in the scene."""
+    return hit and abs(floor_z - root_z) <= PET_ANIM_FLOOR_LIMIT
+
+
+def pet_anim_lift_v(hit: bool, floor_z: float, feet_z: float) -> bool:
+    """ApcoLogic.PetAnimLiftV: after the scene V's feet more than 5 cm (and at most 0.4 m) below the floor."""
+    below = floor_z - feet_z
+    return hit and PET_ANIM_LIFT_LIMIT < below <= 0.4
+
+
+def pet_anim_spot_fit(path_clear: bool, floor_ok: bool, spot_free: bool) -> int:
+    """ApcoLogic.PetAnimSpotFit: 0 fine, 5 way blocked, 6 no floor, 7 spot not free."""
+    if not path_clear:
+        return 5
+    if not floor_ok:
+        return 6
+    if not spot_free:
+        return 7
+    return 0
+
+
+def pet_anim_put_v_back(off_spot: float, off_start: float) -> bool:
+    """ApcoLogic.PetAnimPutVBack: after the scene V is put back where V stood only if V is neither on the petting
+    spot (0.5 m) nor where V stood (0.2 m)."""
+    return off_spot > PET_ANIM_END_LIMIT and off_start > PET_ANIM_START_LIMIT
+
+
+def pet_anim_cat_stayed(offset: float) -> bool:
+    """ApcoLogic.PetAnimCatStayed: the cat within 0.2 m of its spot (debug log only)."""
+    return offset <= PET_ANIM_CAT_STAY_LIMIT
+
+
+def pet_scene_stage_text(stage: int) -> str:
+    """ApcoLogic.PetSceneStageText (0.2.8, issue #147): how far the petting scene got (debug log)."""
+    base = stage - 10 if stage >= 10 else stage
+    text = {0: "the scene never started (not loaded, or V or the cat could not be taken)",
+            1: "the scene started, but the petting section did not finish",
+            2: "the petting section played to the end"}.get(base, "unknown stage")
+    return "stopped by the quest timer: " + text if stage >= 10 else text
+
+
+def pet_scene_busy(started_fact: int, seen_at: float, now: float) -> bool:
+    """ApcoLogic.PetSceneBusy (0.2.8, issue #147): a running scene blocks the prompt, a hanging one not for long."""
+    if started_fact <= 0 or now < seen_at:
+        return False
+    return now - seen_at < PET_SCENE_MAX_SECONDS
 
 
 # ---------------------------------------------------------------- texts (Texts.reds)

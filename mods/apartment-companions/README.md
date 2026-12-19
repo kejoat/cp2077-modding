@@ -14,7 +14,9 @@ through **Mod Settings**.
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there).
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), TweakXL 1.13.0+ (petting buff), CPModCore 0.3.0+ (debug log file).
+> **Optional:** Mod Settings 0.2.39+ (settings page; without it the defaults apply), ArchiveXL 1.29.0+ (**needed for petting Nibbles**, and by Mod Settings), TweakXL 1.13.0+ (petting buff), CPModCore 0.3.0+ (debug log file).
+>
+> **Recommended:** [Pet Your Cat](https://www.nexusmods.com/cyberpunk2077/mods/6198) for its full petting scene. Both mods work side by side.
 
 ## Features
 
@@ -36,10 +38,13 @@ through **Mod Settings**.
   outside the apartment door: before "Playing for Time" that the cat can be adopted afterwards, after it how to adopt
   (cat food, leave, come back about 4 hours later, pick the cat up), including whether you carry cat food. Plus a
   status row on the settings page.
-- **Petting Nibbles:** once the cat is adopted, stand close to it and look at it: a "NIBBLES" prompt with a yellow "Pet" appears (F).
-  Press the interaction key to pet it. Nibbles purrs (the game's own cat sound) and a short message appears;
-  optionally you get a small buff, "Purring Companion" (+5% stamina regeneration for 10 minutes, needs TweakXL).
-  There is **no petting animation**: V's hands don't move and the cat keeps doing what it was doing.
+- **Petting Nibbles** (needs ArchiveXL): once the cat is adopted, stand within about 1.5 m of it on the same floor
+  and look at it: a "NIBBLES" prompt with a yellow "Pet" appears (F), and a small yellow hand floats over the cat,
+  like the one over the iguana. Press the interaction key: V bends down and strokes Nibbles in first person with the
+  game's own petting clip, wherever the cat sits or lies (floor, basket, bed). Nibbles purrs (the game's own cat
+  sound) and a short message appears; optionally you get a small buff, "Purring Companion" (+5% stamina regeneration
+  for 10 minutes, needs TweakXL). The prompt and the hand only show where the animation can play: close enough,
+  facing the cat, and with room to stand beside it. For a longer petting scene, install [Pet Your Cat](https://www.nexusmods.com/cyberpunk2077/mods/6198) too.
 
 ## Requirements
 
@@ -51,6 +56,8 @@ through **Mod Settings**.
 | Mod Settings | 0.2.39 | Settings page and status rows. Without it the defaults below apply. Needs ArchiveXL 1.29.0+ |
 | TweakXL | 1.13.0 (optional) | Only for the optional petting buff (`r6/tweaks/ApartmentCompanions/petting.yaml`). Without it the buff is skipped |
 | [CPModCore](../cpmodcore/) | 0.3.0 | **Optional.** This project's native plugin (a separate mod); only writes the debug log file |
+| ArchiveXL | 1.29.0 | **Needed for petting Nibbles** (loads the petting scene, `archive/pc/mod/ApartmentCompanions.archive` + `.archive.xl`) and by Mod Settings. Without it there is no Pet prompt; everything else works |
+| [Pet Your Cat](https://www.nexusmods.com/cyberpunk2077/mods/6198) | any (optional, recommended) | Its own animated petting scene. This mod never touches its files; while its choices are on screen this mod's prompt, hand and animation stay hidden |
 
 Cyber Engine Tweaks and Codeware are not needed. Game version: made for 2.51 (with or without Phantom Liberty).
 
@@ -66,22 +73,24 @@ For 2.50 use the older framework versions that match that game version (the mini
 
 ## Install
 
-1. Install RED4ext, redscript and Mod Settings (with ArchiveXL).
-2. Copy the mod's `r6` folder into the game folder, so the scripts end up in
-   `<game folder>/r6/scripts/ApartmentCompanions/` and the buff record in
-   `<game folder>/r6/tweaks/ApartmentCompanions/petting.yaml`. With Vortex, use "install from file" on a release zip
-   instead.
+1. Install RED4ext, redscript, ArchiveXL and Mod Settings.
+2. Copy the mod's `r6` and `archive` folders into the game folder, so the scripts end up in
+   `<game folder>/r6/scripts/ApartmentCompanions/`, the buff record in
+   `<game folder>/r6/tweaks/ApartmentCompanions/petting.yaml` and the animation in
+   `<game folder>/archive/pc/mod/ApartmentCompanions.archive` (+ `.archive.xl`). With Vortex, use "install from file"
+   on a release zip instead. From source, the archive is built with `assets/build.ps1` (WolvenKit.CLI).
 3. Start the game and open Mods > Apartment Companions in the main or pause menu.
 
 ## Uninstall
 
-Delete `<game folder>/r6/scripts/ApartmentCompanions/` and `<game folder>/r6/tweaks/ApartmentCompanions/`. What
-happens to a save:
+Delete `<game folder>/r6/scripts/ApartmentCompanions/`, `<game folder>/r6/tweaks/ApartmentCompanions/` and
+`<game folder>/archive/pc/mod/ApartmentCompanions.archive` (+ `.archive.xl`). What happens to a save:
 
 - An iguana that already hatched stays. An egg that is still incubating goes back to the vanilla timer (90 days
   from the real placement).
 - A restored egg stays in the inventory or in the bowl.
-- The mod's quest facts (`apco_*`) stay in the save and do nothing.
+- The mod's quest facts (`apco_*`) stay in the save and do nothing. The petting scene's quest phase is only added
+  by ArchiveXL while the archive is installed; a save made with it loads without it (untested).
 - A running "Purring Companion" buff runs out within 10 minutes (what the game does with it once its record is gone
   is untested).
 
@@ -118,11 +127,12 @@ In the main or pause menu: Mods > Apartment Companions.
 | --- | --- | --- |
 | Adoption hints | on | How to adopt Nibbles, until the cat is adopted |
 | Repeat a hint after (in-game hours) (advanced) | 24 | The same hint again only after this time (0-72; 0 = every visit). A changed status shows at once |
-| Petting | on | The "Pet" prompt near the adopted cat |
+| Petting | on | The "Pet" prompt near the adopted cat: V strokes Nibbles in first person (needs ArchiveXL) |
+| Petting: hand marker | on | A small yellow hand over Nibbles while the cat can be petted from where V stands |
 | Petting: purr | on | Nibbles purrs when petted |
 | Petting: message | on | A short message after petting |
 | Petting: buff | off | "Purring Companion": +5% stamina regeneration for 10 minutes. Needs TweakXL |
-| Petting: cooldown (in-game minutes) (advanced) | 10 | 0 to 120; how long the prompt stays away after petting (10 in-game minutes are about 75 s). At least 3 s |
+| Petting: cooldown (in-game minutes) (advanced) | 0 | 0 to 120; how long the prompt stays away after petting (10 in-game minutes are about 75 s). At least 3 s, so with 0 you can pet again right away, like the iguana |
 | Status | (text) | Written by the mod when you open the pause menu |
 
 ### Advanced
@@ -151,16 +161,26 @@ In the main or pause menu: Mods > Apartment Companions.
   option makes sure it is on. The "near the egg" message triggers within about 12 m of it.
 - **Restore missed egg** checks your inventory only. Quest items normally cannot go into the stash, so this should
   not matter.
-- **Petting has no animation.** The game plays its petting clips only inside scenes, and there is no script call to
-  play them; an own scene or workspot needs new game assets (planned, see DESIGN.md). The cat doesn't react visibly
-  either; the reaction is the purr sound, the message and the optional buff.
+- **Petting is a small scene.** The game plays its petting clips only inside scenes, so petting is a small own scene
+  (`ApartmentCompanions.archive`, added to the game's main quest by ArchiveXL). The mod measures where the cat's back
+  is and how it lies (sitting, standing, lying, sleeping on its side), then picks the scene version that puts V's
+  hand on it (a version for every 30 degrees around the cat and each of these four poses). V glides to a spot about
+  0.6 m from the cat's back on V's side, at the height of the floor under the cat, bends down and strokes it in first
+  person; Nibbles plays its part where it lies and is never moved. The spot is checked before the prompt shows: a
+  clear way there, floor at the cat's height and room to stand (no wall, bed or window). On the bed, on a ledge,
+  farther away, looking past the cat or without room, there is no prompt (the debug log says why). If V ends neither
+  on the spot nor where V stood (for example when the scene was stopped early), V is put back where V stood. Without
+  ArchiveXL or the archive the scene does not answer, so there is no Pet prompt (logged once). A scene that does not
+  end is stopped after 15 s and the cat goes back to its spot. With "Debug log" on, the log says how far the scene
+  got and how far the hand was from the cat's back.
 - **The "Pet" prompt** is drawn by the mod in the game's dialog choice list, like the iguana's: "NIBBLES" with a
   yellow "Pet" and the hand icon, on F. When the game lists a prompt too (for example "Sleep" at the bed where
   Nibbles sleeps), both are shown and the game's prompt keeps F: scroll down (mouse wheel or arrow keys) to "Pet",
   then press F; scroll again to go back. While "Pet" is selected there, the game's prompts are paused for a moment
-  so F does not also trigger them.  It needs Nibbles to be adopted and within about 3 m, with V facing or looking at the cat. If it does not show,
-  turn on Debug log (Show advanced settings) and attach the log: it names the step where it stops (cat not found, not
-  adopted, out of reach, blocked, ...) and which listed prompt belongs to this mod.
+  so F does not also trigger them. It needs Nibbles to be adopted, within about 0.3 to 1.5 m of the cat's back on the
+  same floor, with V facing or looking at the cat and room beside it. If it does not show, turn on Debug log (Show
+  advanced settings) and attach the log: it names the step where it stops (cat not found, not adopted, too far, too
+  close, other floor, no room, ...) and which listed prompt belongs to this mod.
 - Texts are English only.
 - Compatible by design with "Faster Iguana Hatch" (whichever hatches first wins) and "Pet Your Cat" (no shared
   files; while its cat choices are on screen this mod's prompt stays hidden, so the cat never gets two Pet
@@ -169,9 +189,9 @@ In the main or pause menu: Mods > Apartment Companions.
 
 ## Planned
 
-- **Petting animation:** an own scene or workspot that plays the game's synced petting clips for V and Nibbles,
-  added through ArchiveXL (WolvenKit work and in-game tuning; see DESIGN.md, "Cat petting: feasibility", route B).
-  Until then, "Pet Your Cat" offers animated petting and can be used next to this mod.
+- **Petting animation:** check in the game that the hand lands on the cat in every pose and spot (sixth build, see
+  DESIGN.md, "Hand marker and petting animation"). "Pet Your Cat" offers a longer petting scene and can be used next
+  to this mod.
 
 ## Troubleshooting
 
@@ -180,14 +200,18 @@ In the main or pause menu: Mods > Apartment Companions.
 
 ## Test status
 
-Version 0.2.7 (unreleased).
+Version 0.2.8 (unreleased).
 
-- **Not seen in game** (0.2.7): the fix for the "Pet" prompt that never appeared (issue #144). Petting has never been
-  seen working in the game yet.
+- **Confirmed in game** (0.2.8, owner, 2.50): the hand marker over Nibbles and the Pet prompt next to "Sleep".
+- **Partly seen in game** (0.2.8): the petting animation. The fifth build showed V's arms, kept the cat in place and
+  V on its spot, but the hand stroked behind and above the cat. The sixth build (hand placed on the measured back of
+  the cat for four poses, V at the cat's floor height, prompt only where the animation can play, plain petting
+  without animation removed) is not yet tested (issue #147).
+- **Not seen in game** (0.2.8): cooldown default 0 (pet again after 3 s).
+- **Confirmed in game** (0.2.7, owner): the "Pet" prompt, drawn like the iguana's, and petting (issue #144).
 - **Not seen in game** (0.2.5): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.2.4): status rows written only while V stands still; nothing runs in the main menu (fix for a sprint stop after the first load, issue #102).
 - **Not yet tested** (0.2.3): all features. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).
-- Petting Nibbles has no animation yet (see "Known limits" and "Planned").
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

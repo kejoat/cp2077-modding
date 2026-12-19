@@ -9,6 +9,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import itertools
+import json
 import math
 import os
 import re
@@ -356,32 +357,27 @@ class Petting(unittest.TestCase):
         self.assertAlmostEqual(f(0, 0, 1, 0), -1.0)        # no forward vector
         self.assertAlmostEqual(f(2, 0, 1, 1), math.cos(math.radians(45)))
 
-    def test_prompt_hysteresis(self):
-        f = R.pet_prompt_next
-        ahead, c50, c60, c65, c75 = 1.0, *(math.cos(math.radians(a)) for a in (50, 60, 65, 75))
-        self.assertTrue(f(False, 2.0, 0.0, ahead))
-        self.assertTrue(f(False, 2.9, 0.0, ahead))         # 0.2.7: 3 m to appear (0.2.6: 2 m)
-        self.assertFalse(f(False, 3.2, 0.0, ahead))        # too far to appear
-        self.assertTrue(f(True, 3.2, 0.0, ahead))          # but stays
-        self.assertFalse(f(True, 3.6, 0.0, ahead))
-        self.assertTrue(f(False, 1.0, 0.0, c50))           # 0.2.7: about 60 degrees to appear
-        self.assertFalse(f(False, 1.0, 0.0, c65))          # not facing enough to appear
-        self.assertTrue(f(True, 1.0, 0.0, c65))            # stays while turning a bit
-        self.assertFalse(f(True, 1.0, 0.0, c75))
-        self.assertFalse(f(False, 1.0, 2.1, ahead))        # other floor
-        self.assertFalse(f(True, 1.0, -2.1, ahead))
-        self.assertTrue(f(False, 1.0, 0.8, ahead))         # cat on the bed
-        self.assertTrue(f(False, 1.0, 1.7, ahead))         # 0.2.7: cat on a high shelf (was cut at 1.5 m)
-        self.assertLess(3.5, R.PET_LOOP_RANGE)
-
-    def test_first_in_game_test_values(self):
-        """0.2.7 (issue #144): values from the owner's first in-game log now show the prompt."""
-        f = R.pet_prompt_next
-        self.assertTrue(f(False, 1.5, 0.0, 0.590827, False))   # "not facing the cat (cos 0.59)" while looking at it
-        self.assertTrue(f(False, 1.5, 0.0, 0.619822, False))
-        self.assertTrue(f(False, 3.003429, 0.0, 1.0, True))      # "not in reach (3.00 m)" while aiming at it
-        self.assertTrue(f(False, 3.104838, 0.0, 1.0, True))
-        self.assertFalse(f(False, 1.5, 0.0, -0.154142, False))  # looking away still hides it
+    def test_prompt_is_the_animation_range(self):
+        """0.2.8, sixth build (issue #147): the prompt shows exactly where the petting animation can play: within 1.5 m
+        of the cat's back, facing it (about 60 degrees) or aiming at it, the cat on V's floor; while it is up the
+        limits are a bit wider so it does not flicker. The old 3 m prompt range is gone."""
+        f = R.pet_anim_fit
+        ahead, c50, c65, c75 = 1.0, *(math.cos(math.radians(a)) for a in (50, 65, 75))
+        self.assertEqual(f(1.0, 0.0, ahead), 0)
+        self.assertEqual(f(1.5, 0.0, ahead), 0)
+        self.assertEqual(f(1.6, 0.0, ahead), 2)                 # too far to appear
+        self.assertEqual(f(1.6, 0.0, ahead, False, True), 0)    # but stays
+        self.assertEqual(f(1.7, 0.0, ahead, False, True), 2)
+        self.assertEqual(f(2.83, 0.0, ahead), 2)                # the fifth test's "too far" while the prompt showed
+        self.assertEqual(f(3.0, 0.0, ahead, True, True), 2)     # aiming no longer reaches farther
+        self.assertEqual(f(1.0, 0.0, c50), 0)
+        self.assertEqual(f(1.0, 0.0, c65), 4)                   # not facing enough to appear
+        self.assertEqual(f(1.0, 0.0, c65, False, True), 0)      # stays while turning a bit
+        self.assertEqual(f(1.0, 0.0, c75, False, True), 4)
+        self.assertEqual(f(1.0, 0.0, -1.0, True), 0)            # aiming at the cat counts as facing it
+        self.assertEqual(f(0.25, 0.0, ahead), 1)
+        self.assertEqual(f(0.25, 0.0, ahead, False, True), 0)
+        self.assertEqual(f(1.0, 0.3, ahead, True, True), 3)     # the cat on the bed: never
         self.assertFalse(R.scene_blocks_prompt(2))               # "blocked: ... player state 2" in the flat
         self.assertTrue(R.scene_blocks_prompt(4))                # the pick-up scene
         self.assertTrue(R.scene_blocks_prompt(6))                # swimming
@@ -394,22 +390,6 @@ class Petting(unittest.TestCase):
         self.assertTrue(a(-24.0, 34.0))                    # cat low on the floor right in front
         self.assertFalse(a(26.0, 0.0))
         self.assertFalse(a(0.0, -36.0))
-
-    def test_prompt_gate_reasons(self):
-        """0.2.7 (issue #144): the gate tells the debug log why the prompt is not up; aiming counts as facing."""
-        g = R.pet_prompt_gate
-        back = -1.0
-        self.assertEqual(g(False, 1.0, 0.0, 1.0, False), R.PET_GATE_SHOW)
-        self.assertEqual(g(False, 3.1, 0.0, 1.0, False), R.PET_GATE_TOO_FAR)
-        self.assertEqual(g(False, 1.0, 2.5, 1.0, False), R.PET_GATE_HEIGHT)
-        self.assertEqual(g(False, 1.0, 0.0, back, False), R.PET_GATE_NOT_FACING)
-        self.assertEqual(g(False, 1.0, 0.0, back, True), R.PET_GATE_SHOW)        # aiming at the cat
-        self.assertEqual(g(False, 3.4, 0.0, back, True), R.PET_GATE_SHOW)        # aiming reaches 3.5 m
-        self.assertEqual(g(False, 3.6, 0.0, 1.0, True), R.PET_GATE_TOO_FAR)
-        self.assertEqual(g(True, 1.0, 2.5, 1.0, True), R.PET_GATE_HEIGHT)        # aiming keeps the height limit
-        for shown, d, h, c, look in itertools.product((False, True), (0.5, 2.9, 3.2, 3.6), (0.0, 1.9, 2.1),
-                                                     (-1.0, 0.4, 0.6), (False, True)):
-            self.assertEqual(R.pet_prompt_next(shown, d, h, c, look), g(shown, d, h, c, look) == 0)
 
     def test_selection(self):
         """0.2.7 round 4: Pet alone is selected; next to the bed's "Sleep" the game's prompt keeps F until the
@@ -464,14 +444,15 @@ class Petting(unittest.TestCase):
 
     def test_gate_matches_reds(self):
         text = read_script("Logic.reds")
-        body = text[text.index("static func PetPromptGate("):]
+        body = text[text.index("static func PetAnimFit("):]
         body = body[: body.index("\n  }\n")]
-        for snippet in ("let reach: Float = wasShown ? 3.5 : 3.0;", "let minCos: Float = wasShown ? 0.35 : 0.5;",
-                        "if lookAtCat && distance <= ApcoLogic.PetLookReach() {", "return 1;", "return 2;", "return 3;"):
+        for snippet in ("let extra: Float = wasShown ? ApcoLogic.PetAnimShownDistance() : 0.0;",
+                        "let minCos: Float = wasShown ? ApcoLogic.PetAnimShownFacing() : ApcoLogic.PetAnimMinFacing();",
+                        "if facingCos < minCos && !lookAtCat {", "return 1;", "return 2;", "return 3;", "return 4;"):
             self.assertIn(snippet, body, snippet)
-        for func, value in (("PetMaxHeight", R.PET_MAX_HEIGHT), ("PetLookReach", R.PET_LOOK_REACH)):
-            m = re.search(rf"static func {func}\(\) -> Float \{{\s*return ([\d.]+);", text)
-            self.assertEqual(float(m.group(1)), value, func)
+        self.assertNotIn("PetPromptGate", text)                                  # the old 3 m prompt range is gone
+        m = re.search(r"static func PetLookReach\(\) -> Float \{\s*return ([\d.]+);", text)
+        self.assertEqual(float(m.group(1)), R.PET_LOOK_REACH)
         self.assertIn("return AbsF(yaw) <= 25.0 && AbsF(pitch) <= 35.0;", text)
         self.assertIn("return highLevel > 2;", text)
         for snippet in ("return down && otherAtLast;", "return selected >= lastCount - 1;",
@@ -486,7 +467,7 @@ class Petting(unittest.TestCase):
                         "ApcoLogic.OtherCatPrompt(title, ApcoPetting.Loc(c.localizedName), catName, iguana)",
                         "ApcoLogic.BlockMayEnd(now, this.m_holdUntil, this.m_waitRelease)"):
             self.assertIn(snippet, pet, snippet)
-        self.assertIn("ApcoLogic.PetPromptGate(", pet)
+        self.assertIn("fit = this.m_scene.Fit(player, cat, this.LookDirection(player), this.m_lookAt, had);", pet)
         self.assertIn("ApcoLogic.SceneBlocksPrompt(level)", pet)
         self.assertIn("ApcoLogic.AimOnCat(angle.Yaw, angle.Pitch)", pet)
         self.assertIn("GetObjectClosestToCrosshair(player, angle, query)", pet)
@@ -532,7 +513,7 @@ class Petting(unittest.TestCase):
         """0.2.7 (issue #144): every step of the chain has a debug line, and the trace is throttled."""
         pet = read_script("Petting.reds")
         for needle in ("not adopted", "Nibbles not found", "Nibbles found by look-at", "Nibbles found by search",
-                       "prompt check on", "not in reach", "not facing the cat", "height difference",
+                       "prompt check on", "no prompt, the animation cannot play from here",
                        "Pet prompt in the dialog list", "blocked: ", "another cat prompt is on screen",
                        "the game replaced the dialog list", "key ", "dialog widget got", "selected ",
                        "the game's prompts are paused", "the game's prompts are back",
@@ -553,7 +534,7 @@ class Petting(unittest.TestCase):
         text = read_script("Settings.reds")
         for field, value in [("petEnabled", "true"), ("petPurr", "true"), ("petMessage", "true"), ("petBuff", "false")]:
             self.assertIn(f"public let {field}: Bool = {value};", text, field)
-        self.assertIn("public let petCooldown: Int32 = 10;", text)
+        self.assertIn("public let petCooldown: Int32 = 0;", text)   # 0.2.8: like the iguana
         block = text[: text.index("public let petCooldown")]
         block = block[block.rindex('@runtimeProperty("ModSettings.mod"'):]
         self.assertIn('"ModSettings.min", "0"', block)
@@ -704,3 +685,665 @@ class FirstLoadSprint(unittest.TestCase):
         # AcceptChanges stays in the one write function, reached only from FlushStatusRows
         self.assertEqual(sum(read_script(n).count("ModSettings.AcceptChanges()") for n in os.listdir(SCRIPTS) if n.endswith(".reds")), 1)
         self.assertEqual(system.count("ApcoWriteSettingRows("), 1)
+
+
+class HandMarker(unittest.TestCase):
+    """0.2.8 (issue #147): the hand marker over Nibbles, drawn like the iguana's scene-choice mappin."""
+
+    def test_wanted(self):
+        """Sixth build: the marker shows exactly when the Pet prompt can (the animation can play from here), unless
+        another cat prompt is on screen or the marker is switched off."""
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        self.assertIn("let show: Bool = fit == 0;", pet)
+        self.assertIn("this.SetMarker(s.petMarker && show && !this.OtherCatOnBoard(player));", pet)
+        self.assertNotIn("PetMarkerWanted", read_script("Logic.reds"))
+
+    def test_drawn_like_the_iguana(self):
+        """Same widget, spawn and runtime profile as gamemappinsInteractionMappin (WorldMappinsContainerController),
+        the iguana's icon record and the "Quest" (yellow) state; every other mappin passes through."""
+        code = re.sub(r"//[^\n]*", "", read_script("Marker.reds"))
+        self.assertIn("public class ApcoPetMarkerData extends MappinScriptData {}", code)
+        self.assertIn('return t"ChoiceIcons.GiveTakeIcon";', code)
+        self.assertIn('return n"UI_Interaction";', code)
+        self.assertIn('data.mappinType = t"Mappins.InteractionMappinDefinition";', code)
+        self.assertIn("data.visibleThroughWalls = false;", code)
+        self.assertIn('default_mappin.inkwidget", t"MappinUISpawnProfile.ShortRange", '
+                      't"WorldMappinUIProfile.Interaction");', code)
+        for wrap in ("@wrapMethod(WorldMappinsContainerController)", "@wrapMethod(QuestMappinController)\n"
+                     "protected func UpdateIcon()", "@wrapMethod(QuestMappinController)\nprivate func ComputeRootState()"):
+            self.assertIn(wrap, code)
+        self.assertEqual(code.count("wrappedMethod("), 3)        # every wrap passes other mappins through
+        self.assertIn('return n"Quest";', code)
+        self.assertIn("this.m_apcoHandSet = false;\n  wrappedMethod();", code)
+
+    def test_lifecycle(self):
+        """Shown only from the fast loop, removed when the loop stops; never left behind across sessions."""
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        self.assertIn("this.SetMarker(s.petMarker && show && !this.OtherCatOnBoard(player));", pet)
+        stop = pet[pet.index("if !this.ShouldRun() {"):]
+        self.assertIn("this.SetMarker(false);", stop[:200])
+        self.assertIn("if !this.m_loopRunning && this.m_markerOn {", pet)
+        shutdown = pet[pet.index("public func Shutdown()"):pet.index("private func Now()")]
+        self.assertNotIn("ApcoPetMarker.Unregister", shutdown)   # no mappin calls at session end
+        self.assertIn("this.ForgetMarker();", shutdown)
+        ready = pet[pet.index("public func OnPlayerReady("):pet.index("public func Shutdown()")]
+        self.assertIn("ApcoPetMarker.Unregister(player.GetGame(), this.m_markerId);", ready)
+
+    def test_setting(self):
+        text = read_script("Settings.reds")
+        self.assertIn("public let petMarker: Bool = true;", text)
+        block = text[: text.index("public let petMarker")]
+        block = block[block.rindex('@runtimeProperty("ModSettings.mod"'):]
+        self.assertIn('"ModSettings.category", "Nibbles"', block)
+        self.assertNotIn("ModSettings.dependency", block)        # a main switch stays visible
+
+
+class PettingAnimation(unittest.TestCase):
+    """0.2.8 (issue #147): the optional petting scene; petting never depends on it."""
+
+    def test_state(self):
+        f = R.pet_scene_state
+        self.assertEqual(f(10.0, 10.2, 0), R.SCENE_WAITING)
+        self.assertEqual(f(10.0, 10.2, 1), R.SCENE_STARTED)
+        self.assertEqual(f(10.0, 11.5, 0), R.SCENE_GAVE_UP)
+        self.assertEqual(f(10.0, 11.5, 1), R.SCENE_STARTED)     # an answer always wins
+        self.assertEqual(f(10.0, 9.0, 0), R.SCENE_GAVE_UP)       # engine clock went back: another session
+        m = re.search(r"static func PetSceneWait\(\) -> Float \{\s*return ([\d.]+);", read_script("Logic.reds"))
+        self.assertEqual(float(m.group(1)), R.PET_SCENE_WAIT)
+
+    def test_facts_are_own(self):
+        code = re.sub(r"//[^\n]*", "", read_script("PetScene.reds"))
+        self.assertIn('return n"apco_pet_scene_request";', code)
+        self.assertIn('return n"apco_pet_scene_started";', code)
+        self.assertIn('return n"apco_pet_scene_version";', code)
+        self.assertIn('return n"apco_pet_scene_ready";', code)
+        facts = set(re.findall(r"(?:Set|Get)Fact\(([^,)]+)", code))
+        self.assertEqual(facts, {"ApcoPetScene.RequestFact(", "ApcoPetScene.StartedFact(", "ApcoPetScene.StageFact(",
+                                 "ApcoPetScene.VersionFact(", "ApcoPetScene.ReadyFact("})
+        self.assertEqual(re.findall(r"SetFact\(ApcoPetScene\.ReadyFact\(\), (\w+)\)", code), ["0", "0"])  # reset only
+        self.assertNotIn("SetFact(ApcoPetScene.StartedFact()", code)   # only the quest phase writes "started"
+        self.assertNotIn("SetFact(ApcoPetScene.StageFact()", code)     # only the phase and the scene write "stage"
+        for vanilla in ("q003", "nibbles_unlocked", "PetTheCat"):
+            self.assertNotIn(vanilla, code)
+
+    def test_petting_is_the_animation(self):
+        """Sixth build: no petting without the animation. Pet() asks for the scene first and returns without purr,
+        message or buff when it cannot play; it never waits for the scene's answer."""
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        body = pet[pet.index("private func Pet() {"):]
+        body = body[: body.index("\n  }\n")]
+        self.assertIn("if !this.m_scene.Request(player, cat, this.LookDirection(player), this.m_lookAt, s) {\n"
+                      "      this.m_busy = false;\n      return;", body)
+        self.assertLess(body.index("this.m_scene.Request("), body.index("ApcoPetting.PurrSound()"))
+        self.assertLess(body.index("this.m_scene.Request("), body.index("ApcoTexts.Petted("))
+        self.assertIn('return "petting animation asked for or playing";', pet)
+        self.assertIn("if !this.m_scene.Ready() {", pet[pet.index("private func BlockReason("):])
+
+    def test_setting_removed(self):
+        """Sixth build: the "Petting: animation (experimental)" switch is gone (the animation is how petting works)."""
+        for name in os.listdir(SCRIPTS):
+            self.assertNotIn("petAnimation", read_script(name), name)
+        text = read_script("Settings.reds")
+        block = text[: text.index("public let petEnabled")]
+        block = block[block.rindex('@runtimeProperty("ModSettings.mod"'):]
+        self.assertIn("ArchiveXL", block)
+
+    def test_ping(self):
+        """The prompt waits for the phase's answer to a ping on every load; no answer: asked again every 10 s."""
+        f = R.pet_scene_ping_state
+        self.assertEqual(f(-1.0, 5.0, 0), R.PING_NOW)
+        self.assertEqual(f(5.0, 5.5, 0), R.PING_WAITING)
+        self.assertEqual(f(5.0, 5.0 + R.PET_SCENE_WAIT, 0), R.PING_NO_ANSWER)
+        self.assertEqual(f(5.0, 5.0 + R.PET_SCENE_PING_RETRY, 0), R.PING_NOW)
+        self.assertEqual(f(5.0, 4.0, 0), R.PING_NOW)                 # engine clock went back
+        self.assertEqual(f(5.0, 5.1, 1), R.PING_READY)
+        self.assertEqual(f(-1.0, 5.0, 1), R.PING_READY)
+        logic = read_script("Logic.reds")
+        self.assertEqual(static_int("Logic.reds", "PetScenePing"), R.PET_SCENE_PING)
+        self.assertEqual(R.PET_SCENE_PING, SCENE.PING)
+        m = re.search(r"static func PetScenePingRetry\(\) -> Float \{\s*return ([\d.]+);", logic)
+        self.assertEqual(float(m.group(1)), R.PET_SCENE_PING_RETRY)
+        code = re.sub(r"//[^\n]*", "", read_script("PetScene.reds"))
+        self.assertIn("qs.SetFact(ApcoPetScene.RequestFact(), ApcoLogic.PetScenePing());", code)
+        ready = code[code.index("public func OnPlayerReady("):code.index("public func Ready()")]
+        self.assertIn("qs.SetFact(ApcoPetScene.ReadyFact(), 0);", ready)
+        req = code[code.index("public func Request("):]
+        self.assertIn("if !this.m_ready || this.m_waiting {", req[:300])
+        pet = re.sub(r"//[^\n]*", "", read_script("Petting.reds"))
+        self.assertEqual(pet.count("this.m_scene.Ping(player);"), 1)            # only from the prompt loop
+        self.assertIn("this.m_scene.Ping(player);", pet[pet.index("private func Update()"):])
+
+
+class PettingSceneBusy(unittest.TestCase):
+    """0.2.8 (issue #147): a hanging scene must not block petting forever."""
+
+    def test_busy(self):
+        f = R.pet_scene_busy
+        self.assertFalse(f(0, 10.0, 11.0))
+        self.assertTrue(f(1, 10.0, 11.0))
+        self.assertTrue(f(1, 10.0, 10.0 + R.PET_SCENE_MAX_SECONDS - 0.1))
+        self.assertFalse(f(1, 10.0, 10.0 + R.PET_SCENE_MAX_SECONDS))
+        self.assertFalse(f(1, 10.0, 9.0))                       # engine clock went back
+        logic = read_script("Logic.reds")
+        m = re.search(r"static func PetSceneMaxSeconds\(\) -> Float \{\s*return ([\d.]+);", logic)
+        self.assertEqual(float(m.group(1)), R.PET_SCENE_MAX_SECONDS)
+        self.assertGreater(R.PET_SCENE_MAX_SECONDS * 1000, SCENE.SECTION_MS * 2)
+
+    def test_stage_text(self):
+        f = R.pet_scene_stage_text
+        self.assertIn("never started", f(0))
+        self.assertIn("did not finish", f(1))
+        self.assertIn("to the end", f(2))
+        self.assertTrue(f(11).startswith("stopped by the quest timer: ") and "did not finish" in f(11))
+        self.assertTrue(f(10).endswith(f(0)))
+        logic = read_script("Logic.reds")
+        for stage in (0, 1, 2):
+            self.assertIn(f(stage).split(" (")[0], logic)
+        self.assertEqual(SCENE.TIMEOUT_STAGE, 10)
+
+    def test_used(self):
+        code = re.sub(r"//[^\n]*", "", read_script("PetScene.reds"))
+        self.assertIn("ApcoLogic.PetSceneBusy(started, this.m_startedSeenAt", code)
+        self.assertIn("this.NotReady(", code[code.index("private func TrackStarted"):])
+
+
+ASSETS = os.path.join(HERE, "..", "assets")
+if ASSETS not in sys.path:
+    sys.path.insert(0, ASSETS)
+import make_scene as SCENE  # noqa: E402
+
+
+def handles(node, table=None):
+    """HandleId -> object of a generated JSON tree (a handle is written in full once, referenced afterwards)."""
+    table = {} if table is None else table
+    if isinstance(node, dict):
+        if "HandleId" in node:
+            table[node["HandleId"]] = node["Data"]
+        for v in node.values():
+            handles(v, table)
+    elif isinstance(node, list):
+        for v in node:
+            handles(v, table)
+    return table
+
+
+def objects(node, typ=None):
+    """Every object (dict with $type) in a generated JSON tree."""
+    out = []
+    if isinstance(node, dict):
+        if "$type" in node and (typ is None or node["$type"] == typ):
+            out.append(node)
+        for v in node.values():
+            out += objects(v, typ)
+    elif isinstance(node, list):
+        for v in node:
+            out += objects(v, typ)
+    return out
+
+
+class PettingSceneAssets(unittest.TestCase):
+    """0.2.8 (issue #147): the generated quest phase and scene (assets/make_scene.py), own values only."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.phase = SCENE.build_phase()["Data"]["RootChunk"]
+        cls.scene = SCENE.build_scene()["Data"]["RootChunk"]
+
+    def test_deterministic(self):
+        self.assertEqual(SCENE.build_phase(), SCENE.build_phase())
+        self.assertEqual(SCENE.build_scene(), SCENE.build_scene())
+
+    def test_facts_match_scripts(self):
+        code = read_script("PetScene.reds")
+        for fact in (SCENE.REQUEST_FACT, SCENE.STARTED_FACT, SCENE.STAGE_FACT):
+            self.assertIn(f'return n"{fact}";', code)
+        conds = objects(self.phase, "questVarComparison_ConditionType")
+        self.assertEqual([(w["factName"], w["comparisonType"], w["value"]) for w in conds],
+                         [(SCENE.REQUEST_FACT, "GreaterOrEqual", 1), (SCENE.REQUEST_FACT, "GreaterOrEqual", SCENE.PING)])
+        sets = [(s["factName"], s["value"], s["setExactValue"]) for s in objects(self.phase, "questSetVar_NodeType")]
+        self.assertEqual(sets, [(SCENE.READY_FACT, 1, 1), (SCENE.REQUEST_FACT, 0, 1),           # the ping's answer
+                                (SCENE.STAGE_FACT, 0, 1), (SCENE.STARTED_FACT, 1, 1),
+                                (SCENE.STAGE_FACT, SCENE.TIMEOUT_STAGE, 0),            # added, not set
+                                (SCENE.REQUEST_FACT, 0, 1), (SCENE.STARTED_FACT, 0, 1)])
+        stages = [(s["factName"], s["value"]) for s in objects(self.scene, "questSetVar_NodeType")]
+        self.assertEqual(stages, [(SCENE.STAGE_FACT, 1), (SCENE.STAGE_FACT, 2)])
+        for fact in (SCENE.VERSION_FACT, SCENE.READY_FACT):
+            self.assertIn(f'return n"{fact}";', code)
+        tree = [(c["factName"], c["comparisonType"]) for c in objects(self.scene, "questVarComparison_ConditionType")]
+        self.assertEqual(tree, [(SCENE.VERSION_FACT, "GreaterOrEqual")] * (SCENE.VERSIONS - 1))
+
+    def test_ping_answer(self):
+        """A request of PING only sets READY_FACT and clears the request; any other request plays the scene."""
+        table = handles(self.phase)
+        sock = lambda x: table[x.get("HandleId", x.get("HandleRefId"))]
+        nodes = {n["Data"]["id"]: n["Data"] for n in self.phase["graph"]["Data"]["nodes"]}
+        owner = {}
+        for n in nodes.values():
+            for x in n["sockets"]:
+                owner[id(sock(x))] = n
+
+        def after(node, out):
+            (x,) = [sock(x) for x in node["sockets"] if sock(x)["name"]["$value"] == out]
+            return [owner[id(sock(table[c.get("HandleId", c.get("HandleRefId"))]["destination"]))]
+                    for c in x["connections"]]
+
+        (wait,) = [n for n in nodes.values() if n["$type"] == "questPauseConditionNodeDefinition"
+                   and n["condition"]["Data"]["$type"] == "questFactsDBCondition"]
+        (ping,) = after(wait, "Out")
+        self.assertEqual(ping["$type"], "questConditionNodeDefinition")
+        (ready,) = after(ping, "True")
+        self.assertEqual(ready["type"]["Data"]["factName"], SCENE.READY_FACT)
+        (clear,) = after(ready, "Out")
+        self.assertEqual((clear["type"]["Data"]["factName"], clear["type"]["Data"]["value"]), (SCENE.REQUEST_FACT, 0))
+        self.assertEqual(after(clear, "Out"), [wait])
+        (play,) = after(ping, "False")
+        self.assertEqual(play["type"]["Data"]["factName"], SCENE.STAGE_FACT)
+
+    def test_timeout_cuts_the_scene(self):
+        """A scene that does not end is cut by the phase's timer (the cut scene gives the cat back), and a scene that
+        ends cuts the timer, so only one path reaches the reset."""
+        table = handles(self.phase)
+        sock = lambda s: table[s.get("HandleId", s.get("HandleRefId"))]
+        nodes = [n["Data"] for n in self.phase["graph"]["Data"]["nodes"]]
+        owner = {}
+        for n in nodes:
+            for s in n["sockets"]:
+                owner[id(sock(s))] = n
+        cuts = {}
+        for n in nodes:
+            if n["$type"] != "questCutControlNodeDefinition":
+                continue
+            src = [sock(s) for s in n["sockets"] if sock(s)["name"]["$value"] == "CutSource"][0]
+            (c,) = src["connections"]
+            dest = sock(table[c.get("HandleId", c.get("HandleRefId"))]["destination"])
+            self.assertEqual(dest["type"], "CutDestination")
+            cuts[n["id"]] = owner[id(dest)]["$type"]
+        self.assertEqual(sorted(cuts.values()), ["questPauseConditionNodeDefinition", "questSceneNodeDefinition"])
+        delay = objects(self.phase, "questRealtimeDelay_ConditionType")
+        self.assertEqual([d["seconds"] for d in delay], [SCENE.TIMEOUT_S])
+        self.assertGreater(SCENE.TIMEOUT_S * 1000, SCENE.SECTION_MS * 2)
+        self.assertLess(SCENE.TIMEOUT_S, R.PET_SCENE_MAX_SECONDS)     # the phase frees the cat before the script gives up
+
+    def test_phase_graph(self):
+        nodes = [n["Data"] for n in self.phase["graph"]["Data"]["nodes"]]
+        self.assertEqual(nodes[0]["$type"], "questInputNodeDefinition")
+        self.assertEqual(nodes[0]["socketName"]["$value"], "In1")      # ArchiveXL connects the parent here
+        scene = [n for n in nodes if n["$type"] == "questSceneNodeDefinition"]
+        self.assertEqual(len(scene), 1)
+        self.assertEqual(scene[0]["sceneFile"]["DepotPath"]["$value"], SCENE.SCENE_PATH)
+        table = handles(self.phase)
+        names = {table[s.get("HandleId", s.get("HandleRefId"))]["name"]["$value"] for s in scene[0]["sockets"]}
+        self.assertTrue({SCENE.ENTRY, SCENE.EXIT, "Default INT", "Default RET"} <= names)
+        self.assertEqual(len({n["id"] for n in nodes}), len(nodes))
+
+    def walk(self, version: int) -> list[int]:
+        """The scene's path for fact VERSION_FACT = `version`: node ids from the start node to the end node."""
+        graph = {n["Data"]["nodeId"]["id"]: n["Data"] for n in self.scene["sceneGraph"]["Data"]["graph"]}
+        path, nid = [], self.scene["entryPoints"][0]["nodeId"]["id"]
+        while True:
+            path.append(nid)
+            node = graph[nid]
+            if node["$type"] == "scnEndNode":
+                return path
+            outs = node["outputSockets"]
+            if node["$type"] == "scnQuestNode" and node["questNode"]["Data"]["$type"] == "questConditionNodeDefinition":
+                value = node["questNode"]["Data"]["condition"]["Data"]["type"]["Data"]["value"]
+                ordinal = 0 if version >= value else 1                       # True, False
+                (out,) = [o for o in outs if o["stamp"]["ordinal"] == ordinal]
+            else:
+                out = [o for o in outs if o["stamp"]["name"] == 0][0]
+            (dest,) = out["destinations"]
+            nid = dest["nodeId"]["id"]
+            # a quest node's "In" is input ordinal 1 (isockMappings CutDestination, In); section and end use 0
+            want = 1 if graph[nid]["$type"] == "scnQuestNode" else 0
+            self.assertEqual(dest["isockStamp"]["ordinal"], want)
+            self.assertLess(len(path), 40)
+
+    def test_scene_graph(self):
+        s = self.scene
+        self.assertEqual([e["name"]["$value"] for e in s["entryPoints"]], [SCENE.ENTRY])
+        self.assertEqual([e["name"]["$value"] for e in s["exitPoints"]], [SCENE.EXIT])
+        graph = [n["Data"] for n in s["sceneGraph"]["Data"]["graph"]]
+        types = [n["$type"] for n in graph]
+        self.assertEqual(types.count("scnSectionNode"), SCENE.VERSIONS)
+        self.assertEqual(types.count("scnQuestNode"), 2 + SCENE.VERSIONS - 1)      # stage 1, the checks, stage 2
+        self.assertEqual(len({n["nodeId"]["id"] for n in graph}), len(graph))
+        all_sections = {SCENE.section_id(v) for v in range(SCENE.VERSIONS)}
+        for v in range(SCENE.VERSIONS):
+            path = self.walk(v)
+            self.assertEqual([n for n in path if n in all_sections], [SCENE.section_id(v)])
+            self.assertEqual((path[0], path[1], path[-2], path[-1]), (1, 4, 5, 3))  # start, stage 1, stage 2, end
+            checks = len(path) - 5                                                  # a binary search: 6 checks at most
+            self.assertLessEqual(checks, math.ceil(math.log2(SCENE.VERSIONS)))
+        self.assertEqual(objects(self.scene, "questRealtimeDelay_ConditionType"), [])   # no pauses in the scene
+        ids = [int(e["id"]["id"]) for e in objects(self.scene, "scnPlaySkAnimEvent")]
+        self.assertEqual(len(ids), 2 * SCENE.VERSIONS)
+        self.assertEqual(len(set(ids)), len(ids))
+        self.assertTrue(all(i >> 32 == 0x4150434F for i in ids))
+        for section in [n for n in graph if n["$type"] == "scnSectionNode"]:
+            self.assertEqual(section["sectionDuration"]["stu"], SCENE.CLIP_MS)
+            events = [e["Data"] for e in section["events"]]
+            self.assertEqual({e["$type"] for e in events}, {"scnPlaySkAnimEvent"})   # no camera or other events
+            self.assertEqual(sorted(e["performer"]["id"] for e in events),
+                             [SCENE.performer(SCENE.CAT_ACTOR), SCENE.performer(SCENE.PLAYER_ACTOR)])
+        self.assertEqual(SCENE.performer(1), 257)
+
+    def test_actors(self):
+        cat = self.scene["actors"][0]
+        self.assertEqual(cat["acquisitionPlan"], "community")       # the cat returns to its community afterwards
+        self.assertEqual(cat["communityParams"]["reference"]["$value"], "#q003_nibbles")
+        player = self.scene["playerActors"][0]
+        self.assertEqual(player["acquisitionPlan"], "findInContext")
+        sets = self.scene["resouresReferences"]["cinematicAnimSets"]
+        paths = [r["asyncAnimSet"]["DepotPath"]["$value"] for r in sets]
+        self.assertTrue(all(p.startswith("base\\animations\\") and p.endswith(".anims") for p in paths))
+        self.assertEqual(len(self.scene["resouresReferences"]["cinematicAnimNames"]), len(sets))
+
+    def events(self, actor: int) -> list[dict]:
+        return [e for e in objects(self.scene, "scnPlaySkAnimEvent") if e["performer"]["id"] == SCENE.performer(actor)]
+
+    def test_own_values_only(self):
+        """No data copied from a game scene: no cooked trajectories, no camera events; the camera transition values
+        are the mod's own keyframes (CAMERA_IN, CAMERA_OUT); only anim sets, the cat's community and one scene
+        marker are referenced."""
+        for e in objects(self.scene, "scnPlaySkAnimEvent"):
+            self.assertNotIn("trajectoryLOD", e["rootMotionData"])
+        text = json.dumps([self.phase, self.scene])
+        for vanilla in ("q003_08_stout.scene", "q003_stout.questphase", "PetTheCat"):
+            self.assertNotIn(vanilla, text)
+        refs = {r["$value"] for r in objects([self.phase, self.scene], "NodeRef") if r["$storage"] == "string"}
+        self.assertEqual(refs, {SCENE.CAT_COMMUNITY, SCENE.SCENE_MARKER})
+        blend_in = SCENE.camera_samples(SCENE.CAMERA_IN, SCENE.BLEND_IN_SAMPLES)
+        end = SCENE.camera_samples(SCENE.CAMERA_OUT, SCENE.END_SAMPLES)
+        self.assertEqual((blend_in[0], blend_in[-1]), (SCENE.CAMERA_IN[0][1], SCENE.CAMERA_IN[-1][1]))
+        self.assertEqual(end[-1], (0, 0, 0))                     # ends looking where V's root faces
+        for e in self.events(SCENE.PLAYER_ACTOR):
+            params = e["genderSpecificParams"]
+            self.assertEqual(sorted(p["genderMask"]["mask"] for p in params), [1, 2])
+            for p in params:
+                angles = [(a["Pitch"], a["Yaw"], a["Roll"]) for a in p["transitionBlendInTrajectorySpaceAngles"]]
+                self.assertEqual(angles, blend_in)
+                self.assertEqual([(a["Pitch"], a["Yaw"], a["Roll"]) for a in p["transitionEndInputAngles"]], end)
+                weights = p["transitionBlendInCameraSpace"]
+                self.assertEqual((len(weights), weights[0], weights[-1]), (SCENE.BLEND_IN_SAMPLES, 0, 1))
+                self.assertEqual(weights, sorted(weights))
+        for e in self.events(SCENE.CAT_ACTOR):
+            self.assertEqual(e["genderSpecificParams"], [])
+
+    def test_cat_plays_in_place(self):
+        """Fifth build (issue #147): like the game's own pet scenes, the cat's clip has root motion off and a mounted
+        Global marker, so the cat plays where it sits; build 4 moved it 0.5 m (root motion on, offset origin)."""
+        events = self.events(SCENE.CAT_ACTOR)
+        self.assertEqual(len(events), SCENE.VERSIONS)
+        for e in events:
+            rm = e["rootMotionData"]
+            self.assertEqual((rm["enabled"], rm["placementMode"]), (0, "Blend"))
+            self.assertEqual((rm["originMarker"]["type"], rm["originMarker"]["isMounted"]), ("Global", 1))
+            self.assertEqual(rm["originMarker"]["nodeRef"]["$value"], "0")
+            off = rm["originOffset"]
+            self.assertEqual((off["position"]["X"], off["position"]["Y"], off["orientation"]["r"]), (0, 0, 1))
+            self.assertEqual(e["animName"]["Data"]["unk1"][0]["$value"], SCENE.CAT_CLIP)
+            self.assertEqual(e["FPPControlActive"], 0)
+            self.assertIsNone(e["playerData"]["tierData"])
+
+    def test_v_glides_onto_its_spot(self):
+        """V's clip has root motion on, placement Blend and the cat entity as origin, moved and turned per version
+        (sixth build: also raised or lowered to the pose's back); V glides onto the clip's start and plays the whole
+        clip."""
+        events = self.events(SCENE.PLAYER_ACTOR)
+        self.assertEqual(len(events), SCENE.VERSIONS)
+        for v, e in enumerate(events):
+            rm = e["rootMotionData"]
+            self.assertEqual((rm["enabled"], rm["placementMode"]), (1, "Blend"))
+            marker = rm["originMarker"]
+            self.assertEqual((marker["type"], marker["isMounted"]), ("Entity", 0))
+            self.assertEqual(marker["entityRef"]["reference"]["$value"], SCENE.CAT_COMMUNITY)
+            self.assertEqual([n["$value"] for n in marker["entityRef"]["names"]], [SCENE.CAT_ENTRY])
+            off = rm["originOffset"]
+            self.assertEqual((off["position"]["X"], off["position"]["Y"], off["position"]["Z"]),
+                             SCENE.version_origin(v))
+            q = off["orientation"]
+            turn = math.degrees(2 * math.atan2(q["k"], q["r"])) % 360
+            self.assertAlmostEqual(turn, SCENE.direction_turn(SCENE.version_parts(v)[0]), places=3)
+            self.assertEqual((q["i"], q["j"]), (0, 0))
+            self.assertEqual(e["animName"]["Data"]["unk1"][0]["$value"], SCENE.PLAYER_CLIP)
+            # Z snapping off: V's height comes from the cat (the fifth build snapped V onto the basket's rim)
+            self.assertEqual(e["playerData"]["useZSnapping"], 0)
+
+    def test_fpp_camera_like_the_game(self):
+        """V's event drives the first-person camera like the game's own FPP clips (builds 2 to 4 had WolvenKit's
+        defaults: Centering, 0.5 s, trajectory space and no gender parameters, and no arms were seen)."""
+        for e in self.events(SCENE.PLAYER_ACTOR):
+            self.assertEqual(e["FPPControlActive"], 1)
+            self.assertEqual(e["blendOverride"], "CopyPitch_CopyYaw")
+            self.assertEqual((e["cameraBlendInDuration"], e["cameraBlendOutDuration"]), (1.0, 1.0))
+            self.assertEqual((e["cameraParallaxSpace"], e["cameraUseTrajectorySpace"]), ("Camera", 1))
+            tier = e["playerData"]["tierData"]["Data"]
+            self.assertEqual((tier["tier"], tier["emptyHands"]), ("Tier4_FPPCinematic", 1))
+            self.assertEqual(e["animData"]["basic"]["blendIn"], SCENE.V_BLEND_IN)
+            self.assertEqual(SCENE.CAMERA_BLEND, 1.0)          # the samples cover one second
+
+    def test_whole_clip(self):
+        """The clip is never cut: V's root sits on the origin next to the cat until 3.83 s and comes back under V's
+        body at the end (builds 2 to 4 cut it and left V on the cat)."""
+        for e in objects(self.scene, "scnPlaySkAnimEvent"):
+            basic = e["animData"]["basic"]
+            self.assertEqual((basic["clipFront"], basic["clipEnd"], e["startTime"]), (0, 0, 0))
+            self.assertEqual(e["duration"], SCENE.CLIP_MS)
+        self.assertEqual(SCENE.SECTION_MS, SCENE.CLIP_MS)
+
+    def test_versions_match_script(self):
+        """make_scene's versions and the script's choice (Logic.reds, mirrored in apco_ref) agree: same geometry,
+        poses, V's spot and origin per version, and the clip cat's back lands on the pose's back in every version."""
+        logic = read_script("Logic.reds")
+        for name, value in (("PetAnimBackX", SCENE.CAT_BACK[0]), ("PetAnimBackY", SCENE.CAT_BACK[1]),
+                            ("PetAnimBackZ", SCENE.CAT_BACK[2]), ("PetAnimStartX", SCENE.V_START[0]),
+                            ("PetAnimStartY", SCENE.V_START[1]), ("PetAnimStep", 360.0 / SCENE.DIRECTIONS)):
+            m = re.search(r"static func " + name + r"\(\) -> Float \{\s*return (-?[\d.]+);", logic)
+            self.assertEqual(float(m.group(1)), value, name)
+        self.assertEqual(static_int("Logic.reds", "PetAnimDirections"), SCENE.DIRECTIONS)
+        self.assertEqual(static_int("Logic.reds", "PetAnimPoses"), len(SCENE.POSES))
+        self.assertEqual((R.PET_ANIM_BACK, R.PET_ANIM_START, R.PET_ANIM_DIRECTIONS),
+                         (SCENE.CAT_BACK, SCENE.V_START, SCENE.DIRECTIONS))
+        self.assertEqual(R.PET_ANIM_POSES, [p for _, p, _ in SCENE.POSES])
+        self.assertEqual(R.PET_ANIM_HANDS, [h for _, _, h in SCENE.POSES])
+        for axis, func in enumerate(("PetAnimPoseX", "PetAnimPoseY", "PetAnimPoseZ")):
+            body = logic[logic.index(f"static func {func}(j: Int32)"):]
+            body = body[: body.index("\n  }\n")]
+            values = [float(x) for x in re.findall(r"return (-?[\d.]+);", body)]
+            self.assertEqual(values, [R.PET_ANIM_POSES[j][axis] for j in (1, 2, 3, 0)], func)
+        hands = logic[logic.index("static func PetAnimHandX("):logic.index("static func PetAnimPoseName(")]
+        self.assertIn("if j == 3 {\n      return 0.12;\n    }\n    return ApcoLogic.PetAnimPoseX(j);", hands)
+        self.assertIn("return ApcoLogic.PetAnimPoseY(j);", hands)
+        self.assertIn("if j == 3 {\n      return 0.07;\n    }\n    return ApcoLogic.PetAnimPoseZ(j);", hands)
+        for j, (_, spine, hand) in enumerate(SCENE.POSES):
+            if j != 3:
+                self.assertEqual(hand, spine)                     # right above the spine
+        self.assertEqual(SCENE.POSES[3][2], (0.12, SCENE.POSES[3][1][1], 0.07))   # asleep on its side: the flank
+        self.assertEqual(SCENE.POSES[0][1], SCENE.CAT_BACK)        # pose 0 is the scene's own sit clip
+        for v in range(SCENE.VERSIONS):
+            k, j = SCENE.version_parts(v)
+            self.assertEqual(R.pet_anim_version(k, j), v)
+            for a, b in zip(R.pet_anim_spot(k, j), SCENE.version_spot(v)):
+                self.assertAlmostEqual(a, b, places=3)
+            for a, b in zip(R.pet_anim_origin(k, j), SCENE.version_origin(v)):
+                self.assertAlmostEqual(a, b, places=3)
+            ox, oy, oz = SCENE.version_origin(v)
+            bx, by = SCENE.rotate(SCENE.CAT_BACK[0], SCENE.CAT_BACK[1], SCENE.direction_turn(k))
+            px, py, pz = SCENE.POSES[j][2]
+            self.assertAlmostEqual(ox + bx, px, places=3)            # V's hand strokes the pose's back ...
+            self.assertAlmostEqual(oy + by, py, places=3)
+            self.assertAlmostEqual(oz + SCENE.CAT_BACK[2], pz, places=3)   # ... at its height
+            sx, sy = R.pet_anim_spot(k, j)
+            x, y = sx - px, sy - py
+            self.assertEqual(R.pet_anim_direction(x, y), k)                    # V on spot k picks k
+            self.assertAlmostEqual(R.pet_anim_direction_error(x, y, k), 0.0, places=6)
+            self.assertAlmostEqual(math.hypot(x, y), 0.638, places=3)
+
+    def test_direction_choice(self):
+        """V anywhere around the cat: the chosen spot lies within half a step of V's direction, the other candidates
+        within 45 degrees, and V glides less than a metre."""
+        f = R.pet_anim_direction
+        self.assertEqual(f(-0.8, -0.13), 0)              # on the cat's left: the clip pair as it is
+        self.assertEqual(f(0.0, -0.8), 3)                # behind the cat
+        self.assertEqual(f(0.8, 0.13), 6)                # on its right
+        self.assertEqual(f(0.0, 0.8), 9)                 # in front of it
+        for deg in range(0, 360, 7):
+            for dist in (R.PET_ANIM_MIN_DISTANCE, 0.6, 1.0, R.PET_ANIM_MAX_DISTANCE):
+                x, y = dist * math.cos(math.radians(deg)), dist * math.sin(math.radians(deg))
+                k = f(x, y)
+                err = R.pet_anim_direction_error(x, y, k)
+                self.assertLessEqual(abs(err), R.PET_ANIM_STEP / 2 + 1e-9)
+                cands = [R.pet_anim_candidate(k, i, err) for i in range(3)]
+                self.assertEqual(len(set(cands)), 3)
+                self.assertEqual(cands[0], k)
+                for c in cands:
+                    self.assertLessEqual(abs(R.pet_anim_direction_error(x, y, c)), 45.0 + 1e-9)
+                for j in range(len(R.PET_ANIM_POSES)):
+                    sx, sy = R.pet_anim_spot(k, j)
+                    px, py, _ = R.PET_ANIM_HANDS[j]
+                    self.assertLess(math.hypot(px + x - sx, py + y - sy), 1.0)
+
+    def test_poses(self):
+        """The nearest pose wins; the fifth test's cat curled up in the laundry basket is "sleeping": its spine lies
+        0.18 m to the right of its root and 0.06 m high, so the fifth build's hand (aimed 0.25 m behind the root,
+        V snapped onto the rim) stroked 0.3 m beside and 0.4 m above it."""
+        f = R.pet_anim_pose
+        for j, (x, y, z) in enumerate(R.PET_ANIM_POSES):
+            self.assertEqual(f(x, y, z), j)
+            self.assertEqual(R.pet_anim_pose_error(x, y, z, j), 0.0)
+        self.assertEqual(f(0.17, -0.03, 0.07), 3)        # cat__sleeping__01 breathing
+        self.assertEqual(f(0.19, -0.05, 0.06), 3)        # cat__sleeping__02
+        self.assertEqual(f(0.02, -0.03, 0.23), 1)        # drinking
+        self.assertEqual(f(0.0, -0.04, 0.21), 1)         # scratching, cleaning
+        self.assertLessEqual(R.pet_anim_pose_error(0.19, -0.05, 0.06, 3), R.PET_ANIM_POSE_LIMIT)
+        self.assertGreater(R.pet_anim_pose_error(0.4, 0.3, 0.3, f(0.4, 0.3, 0.3)), R.PET_ANIM_POSE_LIMIT)  # unknown
+        self.assertAlmostEqual(R.pet_anim_origin(0, 3)[2], -0.14)   # V 0.14 m lower for a sleeping cat
+        logic = read_script("Logic.reds")
+        m = re.search(r"static func PetAnimPoseLimit\(\) -> Float \{\s*return ([\d.]+);", logic)
+        self.assertEqual(float(m.group(1)), R.PET_ANIM_POSE_LIMIT)
+        names = re.findall(r'return "([^"]+)";', logic[logic.index("static func PetAnimPoseName("):][:400])
+        self.assertEqual(names[:3] + names[3:4], R.PET_ANIM_POSE_NAMES[1:] + R.PET_ANIM_POSE_NAMES[:1])
+
+    def test_anim_sets(self):
+        sets = self.scene["resouresReferences"]["cinematicAnimSets"]
+        by_name = {r["asyncAnimSet"]["DepotPath"]["$value"].rsplit("\\", 1)[-1]: (r["isOverride"], r["priority"])
+                   for r in sets}
+        self.assertEqual(by_name["synced__q115_02a_ripperdoc_death__cat.anims"][0], 1)   # override on the cat
+        self.assertEqual(by_name["q115_02a_ripperdoc_death__player_female.anims"][0], 1)
+
+    def test_archive_xl_and_build(self):
+        mod = os.path.join(HERE, "..")
+        with open(os.path.join(mod, "archive", "pc", "mod", "ApartmentCompanions.archive.xl"), encoding="utf-8") as f:
+            xl = f.read()
+        self.assertIn("path: " + SCENE.PHASE_PATH, xl)
+        self.assertIn("parent: base\\quest\\cyberpunk2077.quest", xl)
+        with open(os.path.join(mod, "build-outputs.json"), encoding="utf-8") as f:
+            outs = json.load(f)
+        self.assertEqual(outs, {"outputs": ["archive/pc/mod/ApartmentCompanions.archive"],
+                                "build": "assets/build.ps1", "tool": "wolvenkit"})
+
+    def test_check_ignores_handles_only(self):
+        doc = SCENE.build_scene()["Data"]["RootChunk"]
+        self.assertEqual(SCENE.subset(SCENE.strip_handles(doc), SCENE.strip_handles(doc)), [])
+        changed = json.loads(json.dumps(doc))
+        changed["actors"][0]["actorName"] = "Other"
+        self.assertTrue(SCENE.subset(SCENE.strip_handles(doc), SCENE.strip_handles(changed)))
+
+
+class Version(unittest.TestCase):
+    """The version in the session-start log line is the newest CHANGELOG version (0.2.8: it still said 0.2.7)."""
+
+    def test_log_version_matches_changelog(self):
+        with open(os.path.join(HERE, "..", "CHANGELOG.md"), encoding="utf-8") as f:
+            newest = re.search(r"^## (\d+\.\d+\.\d+)", f.read(), re.M).group(1)
+        m = re.search(r'"loaded v(\d+\.\d+\.\d+) \(session start\)"', read_script("System.reds"))
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), newest)
+
+
+class PettingPlacement(unittest.TestCase):
+    """0.2.8 (issue #147, sixth build): the script measures the cat's back, picks the scene version and checks V's
+    petting spot; it never moves the cat and moves V only onto the floor or back to where V stood."""
+
+    def test_fit(self):
+        f = R.pet_anim_fit
+        self.assertEqual(f(0.8, 0.0, 1.0), 0)
+        self.assertEqual(f(R.PET_ANIM_MAX_DISTANCE, 0.0, 1.0), 0)     # the owner's "up to about 1.5 m"
+        self.assertEqual(f(0.25, 0.0, 1.0), 1)
+        self.assertEqual(f(1.6, 0.0, 1.0), 2)
+        self.assertEqual(f(0.8, 0.5, 1.0), 3)          # cat on the bed
+        self.assertEqual(f(0.8, -0.3, 1.0), 3)
+        self.assertEqual(f(0.8, 0.0, 0.4), 4)          # V looks past the cat
+        self.assertEqual(f(0.8, 0.0, 0.5), 0)
+        self.assertEqual(f(0.8, -0.06, 1.0), 0)        # fifth test: the cat asleep in the basket, V 0.06 m lower
+        logic = read_script("Logic.reds")
+        for name, value in (("PetAnimMinDistance", R.PET_ANIM_MIN_DISTANCE), ("PetAnimMaxDistance", R.PET_ANIM_MAX_DISTANCE),
+                            ("PetAnimMaxHeight", R.PET_ANIM_MAX_HEIGHT), ("PetAnimMinFacing", R.PET_ANIM_MIN_FACING),
+                            ("PetAnimShownDistance", R.PET_ANIM_SHOWN_DISTANCE),
+                            ("PetAnimShownFacing", R.PET_ANIM_SHOWN_FACING),
+                            ("PetAnimFloorLimit", R.PET_ANIM_FLOOR_LIMIT), ("PetAnimLiftLimit", R.PET_ANIM_LIFT_LIMIT),
+                            ("PetAnimEndLimit", R.PET_ANIM_END_LIMIT), ("PetAnimStartLimit", R.PET_ANIM_START_LIMIT),
+                            ("PetAnimCatStayLimit", R.PET_ANIM_CAT_STAY_LIMIT)):
+            m = re.search(r"static func " + name + r"\(\) -> Float \{\s*return ([\d.]+);", logic)
+            self.assertEqual(float(m.group(1)), value, name)
+
+    def test_spot_checks(self):
+        f = R.pet_anim_spot_fit
+        self.assertEqual(f(True, True, True), 0)
+        self.assertEqual(f(False, True, True), 5)
+        self.assertEqual(f(True, False, True), 6)
+        self.assertEqual(f(True, True, False), 7)
+        self.assertTrue(R.pet_anim_floor_ok(True, 10.1, 10.0))
+        self.assertTrue(R.pet_anim_floor_ok(True, 10.14, 10.0))      # a sleeping cat on the floor: V 0.14 m lower
+        self.assertFalse(R.pet_anim_floor_ok(True, 10.3, 10.0))      # the basket's rim under the spot (fifth test)
+        self.assertFalse(R.pet_anim_floor_ok(True, 10.5, 10.0))      # the bed's top
+        self.assertFalse(R.pet_anim_floor_ok(False, 10.0, 10.0))     # nothing below: outside the window
+        logic = read_script("Logic.reds")
+        texts = re.findall(r'return "([^"]+)";', logic[logic.index("static func PetAnimFitText("):])
+        self.assertEqual(len(set(texts[:10])), 10)                       # 1 to 9 and "fits"
+
+    def test_after_scene(self):
+        """V is lifted onto the floor when V's feet ended below it, or put back where V stood when V ended neither
+        on the petting spot nor there."""
+        f = R.pet_anim_put_v_back
+        self.assertFalse(f(0.1, 0.9))     # on the spot after gliding 0.9 m: fine
+        self.assertFalse(f(0.9, 0.0))     # never moved (the scene did not start)
+        self.assertTrue(f(0.6, 0.7))      # root left on the cat (timer cut the clip)
+        self.assertFalse(f(0.5, 0.7))
+        self.assertTrue(R.pet_anim_cat_stayed(0.0))
+        self.assertFalse(R.pet_anim_cat_stayed(0.5))  # build 4 moved the cat 0.5 m
+        lift = R.pet_anim_lift_v
+        self.assertTrue(lift(True, 10.14, 10.0))      # sleeping cat: V's feet 0.14 m in the floor
+        self.assertFalse(lift(True, 10.03, 10.0))     # close enough
+        self.assertFalse(lift(True, 10.5, 10.0))      # that is a bed or a table, not V's floor
+        self.assertFalse(lift(False, 10.15, 10.0))
+        self.assertGreaterEqual(R.PET_ANIM_FLOOR_LIMIT, -min(R.pet_anim_origin(0, j)[2] for j in range(4)))
+
+    def test_script_checks(self):
+        code = re.sub(r"//[^\n]*", "", read_script("PetScene.reds"))
+        fit = code[code.index("public func Fit("):code.index("public func Request(")]
+        for call in ("ApcoLogic.PetAnimFit(", "ApcoLogic.PetAnimDirection(x, y)", "ApcoLogic.PetAnimSpotFit(",
+                     "SyncRaycastByCollisionGroup(", ".Overlap(", "ApcoLogic.PetAnimFloorOk(",
+                     "IsActorInWorkspot(cat)", "ApcoLogic.PetAnimPose(", "ApcoLogic.PetAnimCandidate(k0, i, err)",
+                     "ApcoLogic.PetAnimPoseLimit()", "ApcoLogic.PetAnimOriginZ(j)"):
+            self.assertIn(call, fit)
+        for banned in ("Teleport(", "SetFact(", "ApcoDebug(", "ApcoLog("):
+            self.assertNotIn(banned, fit)                               # no side effects: the prompt loop calls it
+        self.assertLess(fit.index("ApcoLogic.PetAnimFit("), fit.index("this.SpotFit(game"))
+        self.assertIn('slots.GetSlotTransform(n"roleMappin", wt)', code)
+        req = code[code.index("public func Request("):code.index("private func FollowPlacement(")]
+        self.assertLess(req.index("this.Fit(player, cat, view, lookAt, true)"),
+                        req.index("SetFact(ApcoPetScene.VersionFact(), v)"))
+        self.assertLess(req.index("SetFact(ApcoPetScene.VersionFact()"), req.index("SetFact(ApcoPetScene.RequestFact(), 1)"))
+        self.assertIn("let v: Int32 = ApcoLogic.PetAnimVersion(this.m_dir, this.m_pose);", req)
+        self.assertNotIn("Teleport(cat", code)                     # the mod never moves the cat
+        self.assertEqual(code.count("Teleport("), 1)
+        after = code[code.index("private func AfterScene("):code.index("private func Verify(")]
+        self.assertLess(after.index("ApcoLogic.PetAnimPutVBack(offSpot, offStart)"),
+                        after.index("ApcoLogic.PetAnimLiftV(floorHit, floorZ, pv.Z)"))
+        self.assertIn("GameInstance.GetTeleportationFacility(game).Teleport(player, to, rot);", after)
+        follow = code[code.index("private func FollowPlacement("):code.index("private func AfterScene(")]
+        for call in ("ApcoLogic.PetAnimOriginX(k, j)", "ApcoLogic.PetAnimCatStayed(catOff)", "ApcoPetScene.BackOf(cat)",
+                     "this.m_reqRootZ"):
+            self.assertIn(call, follow)

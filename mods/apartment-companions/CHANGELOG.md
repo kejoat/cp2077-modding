@@ -2,11 +2,177 @@
 
 # Changelog
 
+## 0.2.8 (unreleased)
+
+### Summary
+
+- Petting Nibbles now plays the game's own petting animation: V bends down and strokes the cat in first person,
+  from any side, wherever it sits or lies (floor, basket, bed). The cat stays where it is. Petting now needs ArchiveXL.
+- The "Pet" prompt and a new small yellow hand over Nibbles (like the iguana's; "Petting: hand marker") only show
+  where the animation can play: within about 1.5 m on the same floor, looking at the cat, with room to stand beside it.
+- The advanced switch "Petting: animation (experimental)" was removed, together with petting without the animation.
+- "Petting: cooldown" now defaults to 0: you can pet Nibbles again after 3 seconds, like the iguana.
+- Recommended: the "Pet Your Cat" mod for its longer petting scene. While its choices are on screen, this mod's
+  prompt and hand stay out of the way.
+
+### Details
+
+Issue #147 (follow-up of #144). Built and compile-checked offline (game scc on 2.50 and 2.51, redscript 0.5.32 and
+1.0.5). In the game (owner, 2.50): the hand marker and the prompt next to "Sleep" work; the first animation build
+answered the request (phase merged, "started" set) but nothing played and the scene did not end, so the prompt
+stayed away. The second build played the animation but placed V wrongly; the third build moved V even farther and
+left the cat outside its basket; the fourth build moved the cat 0.5 m, showed no arms and played once in about five
+tries; the fifth build showed V's arms and kept V and the cat in place, but the hand stroked behind and above the
+cat. The sixth build (last items below) is **not yet tested in the game**.
+
+- What draws the iguana's hand (vanilla `mws_wat_02.scene`): the Pet choice node is attached to the world with
+  mappin parameters (`Interaction`, `MappinUISettings.SceneDialogObjectSettings`); the scene system registers a
+  `gamemappinsInteractionMappin`, which `WorldMappinsContainerController` draws with `default_mappin.inkwidget`,
+  `MappinUISpawnProfile.ShortRange` and `WorldMappinUIProfile.Interaction`; `QuestMappinController` shows its icon
+  record (`ChoiceIcons.GiveTakeIcon`) in the "Quest" state (yellow).
+- New `Marker.reds`: the mod registers its own mappin (`Mappins.InteractionMappinDefinition`, on the cat's
+  `UI_Interaction` head slot + 0.25 m, own `MappinScriptData` subclass) and three wraps draw only that mappin like the
+  iguana's (`CreateMappinUIProfile`, `QuestMappinController.UpdateIcon` with an `@addField` flag,
+  `QuestMappinController.ComputeRootState`). Other mappins pass through unchanged.
+- The petting loop shows the marker exactly while the Pet prompt shows (sixth build; before: within 6 m,
+  `ApcoLogic.PetMarkerWanted`, removed). It is removed when the loop stops and on a new session. New setting
+  `petMarker` (on).
+- Petting animation (`PetScene.reds`): the mod sets quest fact `apco_pet_scene_request` and waits 1.5 s for
+  `apco_pet_scene_started`. Without an answer it withdraws the request and treats the scene as not ready. A scene
+  that reports "started" for more than 20 s (`ApcoLogic.PetSceneBusy`) no longer blocks the prompt. Builds 1-5 had
+  it behind the advanced setting `petAnimation` (off) and fell back to petting without animation; the sixth build
+  removed both.
+- New `ApartmentCompanions.archive`, built from source by `assets/build.ps1` (`assets/make_scene.py` writes WolvenKit
+  JSON, WolvenKit.CLI deserializes and packs it, a round-trip check compares the result). It holds an own quest
+  phase (`mod\apartment_companions\quest\apco_pet.questphase`: wait for the request, set "started", play the
+  scene, reset both facts, loop) and an own scene (`mod\apartment_companions\scenes\apco_pet_cat.scene`: Nibbles
+  from its community `#q003_nibbles`, V, one 6 s section with the game's synced pet-cat clip pair, V placed relative
+  to the cat, first-person cinematic tier with empty hands, no camera events). Only resource paths,
+  node references and clip names of the game are referenced; all values are the mod's own.
+  `ApartmentCompanions.archive.xl` makes ArchiveXL add the phase to the root quest. Build output: listed in
+  `build-outputs.json`, not committed.
+- Second build after the first in-game test: compared structurally with the game's own pet-cat and iguana scenes
+  (read locally, nothing copied). Fixes: V's clip now sits on the cat entity with no offset (a synced pair shares
+  one origin; the first build added 0.55 m and 180 degrees on top), the cat's anim set is an override set, the
+  female body set has a lower priority than the male one, V's entity marker is not "mounted", event ids are unique
+  64-bit values, and the section has the usual second output. The phase now also runs a 15 s real-time timer next to
+  the scene: whichever ends first cuts the other (`questCutControlNodeDefinition`), so a hanging scene is stopped
+  and the cat goes back to its community. The scene sets `apco_pet_scene_stage` (1 entered, 2 section finished; the
+  timer adds 10), and the debug log names the stage, whether V and the cat are in a scene and V's player state.
+- Third build after the second in-game test (the animation played, stage 1 -> 2, but V was snapped onto the cat's
+  root in a corner and the clip's pose put V next to the wall). The synced clips share one origin: V's root starts
+  on it, the cat's body is drawn in front of it. Now both actors use root motion from the cat entity with an origin
+  offset of (0, -0.5 m), and before the request the script turns the cat away from V and moves it to 0.5 m in front
+  of V (`TeleportationFacility.Teleport`), so the origin is V's own spot: V does not move, only turns to the cat.
+  Checks first, else petting without animation and a log line: 0.35-1.3 m from V, cat within 0.25 m of V's height
+  (`ApcoLogic.PetAnimFit`), no static geometry between V and the cat's new spot (`SyncRaycastByCollisionGroup`,
+  "Static"), human navmesh there (`FindPointInSphereOnlyHumanNavmesh`). The scene waits 0.5 s before the section and
+  the script places the cat again once the scene holds it; after the scene the cat is put back facing V. The clips
+  are cut at 3.7 s, before V's own root motion (a step back from 3.83 s, measured from the clip's motion
+  extraction), so V never walks. The 0.5 m is an own estimate: a "clip check" debug line logs where the clip draws
+  the cat relative to V for tuning.
+- Fourth build after the third in-game test. The log showed the cause of all placement bugs: the scene placed both
+  actors on its own origin at the cat ("clip check": V and the cat's root 1.57 m in front of V's start), so V was
+  teleported there (once almost out of the window); the cat could not be moved beforehand (its workspot held it),
+  and afterwards the script left it 0.57 m off its spot; later pets were then out of range. Vanilla scenes keep an
+  actor in place with placement mode `PlayAtActorPosition` (in hundreds of open-world scenes) or with root motion
+  off (e.g. V's first-person payment clip at a vendor); no player-relative marker exists. Now V's event has root
+  motion off and `PlayAtActorPosition`, no marker and no offset: V plays where V stands and keeps V's facing. The
+  cat keeps root motion with the origin 0.5 m behind it in its own frame, so its body is drawn where it sits.
+  Nothing is moved before the scene (no turning, no teleport, no raycast or navmesh check). The script stores the
+  cat's position and rotation and puts it back exactly after the scene (also after the 15 s cut), puts V back if V
+  ended more than 0.2 m from the start, and checks both again a second later (cat more than 0.2 m off: put back once
+  more). The "clip check" debug line logs how far V moved (limit 0.1 m, otherwise a WARNING). Conditions: 0.35-1.1 m
+  from the cat, same floor (0.25 m), V facing the cat (cos 0.7, about 45 degrees); else petting without animation
+  and a log line with the reason. V's hand reaches about 0.5 m straight ahead, so at other distances it may pet the
+  air a little in front of or above the cat.
+- Fifth build after the fourth in-game test (V stayed put, but no arms were visible, the cat was pushed 0.5 m and
+  the restore teleport did not stick, and the animation played once in about five tries, only at 0.35-1.1 m).
+  Root causes, from the game's own pet-cat (q003, q115) and iguana scenes and the clips decoded offline (own glTF
+  reader on WolvenKit's export; nothing copied):
+  - No arms: V's event left the first-person camera fields at WolvenKit's defaults (`blendOverride` Centering,
+    camera blends 0.5 s, parallax in trajectory space) and had no `genderSpecificParams`. Every one of the game's
+    600+ first-person cinematic player events has these parameters (camera direction over the blend-in and the last
+    second, per body gender) with `CopyPitch_CopyYaw`, 1 s blends and camera-space parallax. In addition, with root
+    motion off the clip drew V's body 0.7 m to the left of the camera.
+  - Cat pushed: the cat's event had root motion on with an origin 0.5 m behind it. The game's animals use root
+    motion off with a mounted Global marker and play where they sit. The script's teleports cannot move a cat that a
+    scene or workspot holds.
+  - V moved in builds 2 and 3: the clip keeps V's root on the shared origin (next to the cat) until 3.83 s and only
+    then moves it under V's body. Cutting the clip at 3.7 s left V's root on the cat.
+  - Range and repeat: followed from the push (the cat drifted out of range) and the tight 0.35-1.1 m window.
+- The fix:
+  - The cat's event matches the game's: root motion off, mounted Global marker, blends 0.5 s.
+  - V's event matches the game's q115 pet clip: root motion on, placement Blend from the cat entity, the whole
+    5.63 s clip, FPP control, tier 4 FPP cinematic with empty hands, `CopyPitch_CopyYaw`, 1 s camera blends,
+    camera-space parallax. It also has own per-gender camera parameters: 20 + 21 samples interpolated from three
+    keyframes each, measured from the referenced clip's camera joints and rounded to whole degrees.
+  - V glides onto the clip's start within a 1 s blend-in and ends on that spot when the clip is over.
+  - The clip pair only fits a V on the cat's left. So the scene now has 12 sections, one per 30 degrees: each turns
+    V's origin around the point where the hand meets the cat's back, which stays put. A chain of fact conditions
+    (`questConditionNodeDefinition` in `scnQuestNode`s, `apco_pet_scene_dir` == k) picks the section (replaced by
+    `apco_pet_scene_version` in the sixth build). The settle pause is gone.
+- Script (`PetScene.reds`):
+  - `ApcoLogic.PetAnimVariant` picks the section whose spot lies in V's direction (at most 15 degrees off) and sets
+    `apco_pet_scene_dir` before the request.
+  - Conditions: 0.3-1.5 m from the cat's back, the same floor (0.25 m), V roughly facing the cat (cos 0.5).
+  - Checks against the game's static collision: a clear way to the spot (rays at 0.35 and 1.2 m), floor within
+    0.3 m of V's feet there (ray down), and room to stand (box from 0.5 to 1.5 m). The navmesh is logged only.
+  - Any failure means petting without the animation, plus a log line with the reason and all measurements.
+  - No teleports of the cat any more. After the scene V is put back where V stood only if V ended neither within
+    0.5 m of the spot nor within 0.2 m of the start (e.g. the timer cut the clip).
+  - Debug lines: the version and its angle error, the spot, each check, a clip check 2 s in (V's root vs. the
+    version's origin, the cat vs. its spot), and V and the cat after the scene and a second later.
+- Sixth build after the fifth in-game test (arms visible, V and the cat stayed put, but the hand stroked behind and
+  above the cat curled in its basket; a bit too far away the prompt showed but nothing played). Root causes, from the
+  debug log and the game's cat clips measured offline (own sampler on WolvenKit's glTF export; nothing copied):
+  - The hand aimed at a fixed point 0.25 m behind the cat's root: the back of a sitting cat. A cat lying or
+    sleeping in its basket has its back much lower and farther forward; the sleeping cat lies on its side, its flank
+    0.18 m to the side and only 0.06 m above its root.
+  - V's clip was snapped to the ground under V's spot, here the basket rim about 0.25 m above the cat's floor, so
+    the hand passed above the cat.
+  - The prompt reached 3 m, the animation only 1.5 m, and failed checks fell back to petting without animation.
+- The fix:
+  - 48 scene versions: 12 directions times 4 cat poses (sit, stand, lie, sleep). Each moves V's clip so that the
+    hand meets that pose's back (sleep: the top of the flank). A binary tree of fact conditions
+    (`apco_pet_scene_version` >= n, at most 6 levels deep) picks the version.
+  - V's height comes from the cat: Z snapping off, the version's origin at the cat's root height plus the pose's
+    offset. The 30-degree direction steps move only V's spot, never the hand point.
+  - The script reads the cat's back from its UI slot on the spine (`roleMappin`) and whether a workspot holds the
+    cat (`IsActorInWorkspot`), and picks the nearest pose (within 0.1 m; otherwise no prompt). A free cat counts as
+    sitting (the scene's sit clip). Directions: the nearest version and its neighbours within 45 degrees, the first
+    whose spot passes the checks.
+  - Spot checks as before, but the floor at the spot must lie within 0.2 m of the cat's root. After the scene,
+    V's feet up to 0.4 m below the floor there are lifted onto it.
+  - Debug lines: the measured back, the pose, how far V's hand misses it (sideways and in height), the version, and
+    in the clip check V's height vs. the planned one and the cat's spine vs. the pose.
+- Prompt range = animation range: `ApcoPetScene.Fit` runs every check (0.3-1.5 m from the hand point, facing, same
+  floor, known pose, way, floor and room at the spot) on each prompt-loop pass (spot checks cached while V and the
+  cat stand still), and the prompt and the hand show only when all pass (once shown: 0.15 m and cos 0.35 of
+  slack). `PetPromptGate` and the 3 m range are gone.
+- Setting `petAnimation` ("Petting: animation (experimental)") removed, and with it petting without the animation.
+  Pressing Pet sends the scene request first; the purr, message and buff follow only when it went out. Whether the
+  scene can run is asked once per session: the script sets `apco_pet_scene_request` to 2, the phase answers with
+  `apco_pet_scene_ready` = 1 without playing. Without an answer (no ArchiveXL or no archive) there is no Pet prompt,
+  one log line says why, and the script asks again every 10 s. An unanswered request or a hanging scene marks the
+  scene as not ready again.
+- "Petting: cooldown" default 10 -> 0 in-game minutes (owner: like the iguana; the 3 s minimum stays). The session
+  log line said "loaded v0.2.7"; it now says 0.2.8, and a test keeps it equal to the newest CHANGELOG version.
+- "Pet Your Cat" (Nexus 6198) is recommended as an optional companion; this mod never touches its files or the vanilla
+  cat scene it replaces.
+- Tests: the prompt range (= the animation range), the marker's widget/profile/icon/state, its lifecycle, the scene
+  handshake and the ping, the hanging-scene limit, the scene stages, the generated phase and scene (facts, sockets
+  and input ordinals, the version tree walked for every version, the ping answer, timer and cuts, performers, event
+  ids, anim set flags, the cat in place, V's Blend origin and height per version, the first-person camera fields,
+  the whole clip, own values only, ArchiveXL file), the pose and direction choice and spot geometry (script vs.
+  scene), the spot checks and the after-scene rule, the removed setting, the cooldown default, the log version and
+  the new settings.
+
 ## 0.2.7 (unreleased)
 
 ### Summary
 
-- Fix (not yet confirmed in the game): the Pet prompt could stay away for good once you had looked at any
+- Fix: the Pet prompt could stay away for good once you had looked at any
   other interactive object (TV, bed, stash, door) in the apartment.
 - Fix (from the first in-game test): in the apartment after adopting Nibbles the prompt was always held back, and
   looking at the cat often did not count. It now shows within about 3 m when you look at Nibbles, also when the cat
@@ -21,8 +187,8 @@
 ### Details
 
 Issue #144 (user report on 0.2.6: the prompt never appeared, whatever the position or settings). Petting had never
-been seen working in the game; the cause was found offline from the 2.51 scripts and game files and is **not yet
-confirmed in the game**.
+been seen working in the game; the causes were found offline and over four in-game test rounds. **Confirmed in the
+game (owner, 2026-12-19):** the prompt shows like the iguana's and petting works.
 
 - Checked and correct: Nibbles in the flat is community `q003_nibbles`, its single entry spawns record
   `Character.q003_cat` (entity `q003_nibbles.ent`, class `NPCPuppet`); the adoption fact is `nibbles_unlocked`

@@ -1,31 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// Petting Nibbles (v0.2.0): a "Pet" prompt plus reactions, no animation.
+// Petting Nibbles (v0.2.0): a "Pet" prompt, reactions and (0.2.8) V's
+// first-person petting animation.
 //
 // Vanilla offers no petting after the adoption, and the cat entity
 // (Character.q003_cat, q003_nibbles.ent) has no interaction component, so
 // there is no native choice to hook. The game's petting clips are only played
-// by scenes; a real animation needs new assets (DESIGN.md, "Cat petting:
-// feasibility", route B). This file implements route C:
+// by scenes; the animation is an own scene in ApartmentCompanions.archive
+// (DESIGN.md, "Cat petting: feasibility", route B; PetScene.reds). This file
+// does the prompt and the reactions (route C):
 //
 // 1. NPCPuppet.OnGameAttached reports Nibbles (by record) to ApcoSystem.
 //    Fallbacks while adopted and near the flat, every 2 s: the object under
 //    the crosshair, then a targeting-system search around V (0.2.7).
 // 2. Near the cat (8 m) a short loop runs 5 times per second (20 times
-//    while the prompt is up). When V stands within 3 m and faces or aims at
-//    the cat, is in gameplay (scene tier 2 or lower) and not in combat, it
+//    while the prompt is up). When the petting animation can play from where
+//    V stands (PetScene.Fit: within 1.5 m of the cat's back, facing or aiming
+//    at it, on its floor, a free spot beside it; 0.2.8 sixth build), the
+//    animation scene has answered on this load, V is in gameplay (scene tier
+//    2 or lower) and not in combat, it
 //    adds a dialog hub "NIBBLES" with a yellow "Pet" choice and the hand icon
 //    to the UIInteractions blackboard (DialogChoiceHubs), drawn by the game's
 //    dialog widget like the iguana's scene choice (0.2.7, round 4). The
 //    game's own dialog hubs (the bed's "Sleep") stay listed above it. The
 //    game rewrites the list whenever V's focus changes, so the loop puts the
 //    hub back when it is gone. It only ever removes its own data.
-// 3. F (ChoiceApply / Choice1) while Pet is selected pets the cat: purr sound
-//    on the cat, an on-screen message and an optional TweakXL buff
+// 3. F (ChoiceApply / Choice1) while Pet is selected pets the cat: the
+//    animation (PetScene.Request), purr sound on the cat, an on-screen
+//    message and an optional TweakXL buff
 //    (r6/tweaks/ApartmentCompanions/petting.yaml). Next to a game prompt,
 //    the mouse wheel or arrow keys select Pet (see Place). Then the prompt
 //    stays away for the cooldown.
+// 4. Whenever the prompt can show, a hand marker floats over the cat, drawn
+//    like the iguana's (0.2.8, issue #147; Marker.reds).
+// 5. Petting is the animation (0.2.8, sixth build): there is no petting
+//    without it. Without ArchiveXL or the archive the scene never answers
+//    and no prompt shows (logged once).
 //
 // Debug log (0.2.7, issue #144): every step logs its state when it changes
 // (at most one line per second and step), so a log shows where it stops.
@@ -90,6 +101,14 @@ public class ApcoPetting extends IScriptable {
   private let m_lastFastTick: Float;
   // What the aim check saw last (debug log only).
   private let m_aimInfo: String;
+  // The hand marker over the cat (0.2.8): its mappin, and on which cat.
+  private let m_markerId: NewMappinID;
+  private let m_markerOn: Bool;
+  private let m_markerCat: EntityID;
+  // The petting animation (0.2.8), and whether V aimed at the cat at the
+  // last pass.
+  private let m_scene: ref<ApcoPetScene>;
+  private let m_lookAt: Bool;
 
   // Our hub id on the UIInteractions blackboard ("APC1"); the native
   // interaction system uses small ids.
@@ -132,6 +151,7 @@ public class ApcoPetting extends IScriptable {
     this.m_system = system;
     this.m_lastPetMinute = -1;
     this.m_lastPetTime = -100.0;
+    this.m_scene = new ApcoPetScene();
     this.ResetTrace();
   }
 
@@ -173,6 +193,12 @@ public class ApcoPetting extends IScriptable {
     this.m_holdUntil = -100.0;
     this.m_lastPosTime = -100.0;
     this.ClearStaleBlock(player);
+    // A marker of the last session is gone with its world; drop the id.
+    if this.m_markerOn {
+      ApcoPetMarker.Unregister(player.GetGame(), this.m_markerId);
+    }
+    this.ForgetMarker();
+    this.m_scene.OnPlayerReady(player);
     // A prompt of ours left on the blackboard (should not happen) is cleared.
     this.Hide();
   }
@@ -190,6 +216,7 @@ public class ApcoPetting extends IScriptable {
     }
     this.m_inputPlayer = null;
     this.m_player = null;
+    this.ForgetMarker();
   }
 
   // ------------------------------------------------------------------ debug
@@ -261,6 +288,11 @@ public class ApcoPetting extends IScriptable {
       // Safety: never leave the game's interactions paused without the loop.
       this.Unblock(true);
     }
+    if !this.m_loopRunning && this.m_markerOn {
+      // Safety: never leave the marker up without the loop.
+      this.SetMarker(false);
+    }
+    this.m_scene.Check(player, s);
     if !s.petEnabled {
       this.Trace(0, "off", "off (setting Petting)");
       return;
@@ -308,6 +340,7 @@ public class ApcoPetting extends IScriptable {
     }
     if !this.ShouldRun() {
       this.Hide();
+      this.SetMarker(false);
       this.Unblock(true);
       this.m_loopRunning = false;
       this.Trace(1, "off", "prompt check off (out of 8 m, cat gone or petting off)");
@@ -464,6 +497,10 @@ public class ApcoPetting extends IScriptable {
     return isCat && ApcoLogic.AimOnCat(angle.Yaw, angle.Pitch);
   }
 
+  // The prompt and the hand marker show only when the petting animation can
+  // play from where V stands (0.2.8, sixth build): the prompt's range is the
+  // animation's (ApcoPetScene.Fit, with slightly wider limits while it is
+  // up, so it does not flicker).
   private func Update() {
     if this.m_busy {
       return;
@@ -472,37 +509,34 @@ public class ApcoPetting extends IScriptable {
     let player: ref<PlayerPuppet> = this.m_player;
     let cat: ref<NPCPuppet> = this.Cat();
     let had: Bool = this.m_shown;
-    let pos: Vector4 = player.GetWorldPosition();
-    let catPos: Vector4 = cat.GetWorldPosition();
-    this.TrackMovement(pos);
-    let fwd: Vector4 = this.LookDirection(player);
-    let facing: Float = ApcoLogic.FacingCos(fwd.X, fwd.Y, catPos.X - pos.X, catPos.Y - pos.Y);
-    let dist: Float = Vector4.Distance2D(pos, catPos);
-    let lookAt: Bool = this.LooksAtCat(player, cat);
-    let gate: Int32 = ApcoLogic.PetPromptGate(had, dist, catPos.Z - pos.Z, facing, lookAt);
+    this.TrackMovement(player.GetWorldPosition());
+    let s: ref<ApcoSettings> = this.Settings();
+    this.m_scene.Check(player, s);
+    this.m_scene.Ping(player);
+    let cooled: Bool = this.CooledDown(player);
     let block: String = "";
-    let cooled: Bool = true;
-    if gate == 0 {
-      cooled = this.CooledDown(player);
-      if cooled {
-        block = this.BlockReason(player);
-      }
+    if cooled {
+      block = this.BlockReason(player);
     }
-    let ctx: String = " [" + FloatToString(dist) + " m, cos " + FloatToString(facing) + ", " + this.m_aimInfo + "]";
-    if gate == 0 && cooled && StrLen(block) == 0 {
+    let fit: Int32 = -1;
+    if cooled && StrLen(block) == 0 {
+      this.m_lookAt = this.LooksAtCat(player, cat);
+      fit = this.m_scene.Fit(player, cat, this.LookDirection(player), this.m_lookAt, had);
+    }
+    let show: Bool = fit == 0;
+    this.SetMarker(s.petMarker && show && !this.OtherCatOnBoard(player));
+    let ctx: String = " [" + this.m_aimInfo + "]";
+    if show {
+      ctx = " [" + this.m_scene.FitInfo() + "; " + this.m_aimInfo + "]";
       this.Place(player, ctx);
     } else {
       this.Hide();
-      if gate == 1 {
-        this.Trace(1, "far", "not in reach (needs 3 m, or 3.5 m when aiming at the cat)" + ctx);
-      } else if gate == 2 {
-        this.Trace(1, "height", "height difference too big (" + FloatToString(catPos.Z - pos.Z) + " m)" + ctx);
-      } else if gate == 3 {
-        this.Trace(1, "facing", "not facing the cat (needs cos 0.5)" + ctx);
-      } else if !cooled {
+      if !cooled {
         this.Trace(1, "cooldown", "cooldown after petting");
+      } else if StrLen(block) > 0 {
+        this.Trace(1, "blocked " + block, "blocked: " + block);
       } else {
-        this.Trace(1, "blocked " + block, "blocked: " + block + ctx);
+        this.Trace(1, "fit " + IntToString(fit), "no prompt, the animation cannot play from here: " + this.m_scene.FitInfo() + ctx);
       }
     }
     this.m_busy = false;
@@ -833,8 +867,9 @@ public class ApcoPetting extends IScriptable {
   }
 
   // "" = free. Otherwise why the prompt stays off: a scene above tier 2 or
-  // swimming, or combat. Other prompts no longer block (round 4): the Pet
-  // hub is listed next to them.
+  // swimming, combat, our animation running, or the animation scene not
+  // there. Other prompts no longer block (round 4): the Pet hub is listed
+  // next to them.
   private func BlockReason(player: ref<PlayerPuppet>) -> String {
     let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
     if IsDefined(psm) {
@@ -845,6 +880,12 @@ public class ApcoPetting extends IScriptable {
     }
     if player.IsInCombat() {
       return "combat";
+    }
+    if this.m_scene.Busy(player) {
+      return "petting animation asked for or playing";
+    }
+    if !this.m_scene.Ready() {
+      return "the petting animation scene has not answered (ArchiveXL or ApartmentCompanions.archive missing?)";
     }
     if !IsDefined(ApcoPetting.Interactions(player)) {
       return "no UIInteractions blackboard";
@@ -908,6 +949,56 @@ public class ApcoPetting extends IScriptable {
     if bb.GetInt(defs.ActiveChoiceHubID) == ApcoPetting.HubId() {
       ApcoPetting.SelectOther(bb, rest);
     }
+  }
+
+  // ------------------------------------------------------------------ marker
+
+  // Another cat prompt (a quest's or another mod's) in the dialog list:
+  // then there is no marker of ours either.
+  private func OtherCatOnBoard(player: ref<PlayerPuppet>) -> Bool {
+    let bb: ref<IBlackboard> = ApcoPetting.Interactions(player);
+    if !IsDefined(bb) {
+      return false;
+    }
+    let data: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs));
+    let others: array<ListChoiceHubData>;
+    for h in data.choiceHubs {
+      if h.id != ApcoPetting.HubId() {
+        ArrayPush(others, h);
+      }
+    }
+    return StrLen(this.OtherCatPrompt(others)) > 0;
+  }
+
+  // Shows or removes the hand marker (Marker.reds). A marker on another cat
+  // entity (the cat streamed in again) is moved to the current one.
+  private func SetMarker(on: Bool) {
+    let player: ref<PlayerPuppet> = this.m_player;
+    let cat: ref<NPCPuppet> = this.Cat();
+    if on && IsDefined(cat) && this.m_markerOn && NotEquals(cat.GetEntityID(), this.m_markerCat) {
+      this.SetMarker(false);
+    }
+    if on && !this.m_markerOn {
+      if !IsDefined(player) || !IsDefined(cat) {
+        return;
+      }
+      this.m_markerId = ApcoPetMarker.Register(cat);
+      this.m_markerOn = true;
+      this.m_markerCat = cat.GetEntityID();
+      ApcoDebug(this.Settings(), "petting: hand marker on" + (this.m_markerId.value == 0ul ? " (the mappin system returned no id)" : ""));
+    } else if !on && this.m_markerOn {
+      if IsDefined(player) {
+        ApcoPetMarker.Unregister(player.GetGame(), this.m_markerId);
+      }
+      this.ForgetMarker();
+      ApcoDebug(this.Settings(), "petting: hand marker off");
+    }
+  }
+
+  private func ForgetMarker() {
+    let none: NewMappinID;
+    this.m_markerId = none;
+    this.m_markerOn = false;
   }
 
   // ------------------------------------------------------------------ widget
@@ -982,6 +1073,11 @@ public class ApcoPetting extends IScriptable {
       return;
     }
     this.m_busy = true;
+    // Petting is the animation: no animation, no petting (logged).
+    if !this.m_scene.Request(player, cat, this.LookDirection(player), this.m_lookAt, s) {
+      this.m_busy = false;
+      return;
+    }
     let game: GameInstance = player.GetGame();
     this.m_lastPetTime = EngineTime.ToFloat(GameInstance.GetEngineTime(game));
     this.m_lastPetMinute = ApcoPetting.NowMinutes(game);
