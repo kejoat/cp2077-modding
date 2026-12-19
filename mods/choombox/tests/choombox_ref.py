@@ -391,6 +391,28 @@ def seek_sound_over(now: float, sound_end: float) -> bool:
     return now >= sound_end - 0.25
 
 
+# 0.3.32 (issue #151): CBXRadioLogic.LiveCatchUpDue / LiveTickDelay / SoundEnd.
+LIVE_DEBT_MIN = 1.0
+LIVE_LEAD = 0.25
+
+
+def live_catch_up_due(now: float, sound_end: float, debt: float) -> bool:
+    return sound_end > 0.0 and debt >= LIVE_DEBT_MIN and now >= sound_end - LIVE_LEAD
+
+
+def live_tick_delay(delay: float, now: float, sound_end: float, debt: float) -> float:
+    if sound_end <= 0.0 or debt < LIVE_DEBT_MIN:
+        return delay
+    wait = sound_end - LIVE_LEAD - now
+    return max(wait, 0.05) if wait < delay else delay
+
+
+def sound_end(now: float, length_ms: int, position_ms: int) -> float:
+    if length_ms <= 0 or position_ms < 0 or position_ms >= length_ms:
+        return -1.0
+    return now + (length_ms - position_ms) / 1000.0
+
+
 def track_fraction(position_ms: int, duration_ms: int) -> float:
     if position_ms <= 0 or duration_ms <= 0:
         return 0.0
@@ -789,7 +811,7 @@ def cut_song_back(cut: int, natural: int, secs_since: float) -> bool:
 # ------------------------------------------- RadioExt bridge (0.3.18, issue #110)
 # Mirrors CBXExtLogic in Bridge.reds.
 
-EXT_API = 2  # 0.3.19: position reports and seek requests
+EXT_API = 3  # 0.3.19: position reports and seek requests; 3 since 0.3.32: LuaVolume (issue #150)
 EXT_ALIVE_SECONDS = 3.0
 EXT_BASE = 1_000_000
 PLAN_KEEP, PLAN_DRAW, PLAN_VIP, PLAN_CROSS = 0, 1, 2, 3
@@ -830,6 +852,21 @@ def plan_action(mode: int, candidate_state: int) -> int:
 
 def encode_request(dial: int, path: str) -> str:
     return f"{dial}|{path}"
+
+
+def volume_step(last, now, heard: bool):
+    """0.3.32 (issue #150): the CET bridge's volumeStep in init.lua. Returns (apply, value to remember).
+
+    RadioExt reads the game's radio volume only at a song start (and from the game's own radio popup, which
+    Choombox replaces), so the bridge re-applies a changed value to the song that plays. Nothing heard = forget;
+    the first value seen is only remembered; a different one is applied."""
+    if not heard:
+        return False, None
+    if now is None:
+        return False, last
+    if last is None:
+        return False, now
+    return last != now, now
 
 
 def ext_title(path: str) -> str:

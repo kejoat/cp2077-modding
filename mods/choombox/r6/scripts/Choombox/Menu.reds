@@ -1508,9 +1508,13 @@ public class CBXMenu extends InGamePopup {
     }
   }
 
-  // Pause instead of the slow motion InGamePopup uses (decision 4).
+  // Pause instead of the slow motion InGamePopup uses (decision 4); 0.3.32:
+  // only with "Pause the game in the menu" on (default), else no dilation.
   protected func SetTimeDilation() {
-    GameInstance.GetTimeSystem(this.GetGame()).SetTimeDilation(n"ChoomboxMenu", 0.0);
+    let s: ref<CBXSettings> = IsDefined(this.m_service) ? this.m_service.GetSettings() : null;
+    if !IsDefined(s) || s.menuPause {
+      GameInstance.GetTimeSystem(this.GetGame()).SetTimeDilation(n"ChoomboxMenu", 0.0);
+    }
   }
 
   protected func ResetTimeDilation() {

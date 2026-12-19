@@ -218,6 +218,18 @@ public class CBXSystem extends ScriptableSystem {
   // 0.3.27 (issue #127): the last song (catalog index, no jingle) heard on a
   // game station; ORDER mode continues after it (-1 = none).
   private let m_lastSong: Int32;
+  // 0.3.32 (issue #151): live radio while the menu pauses the game. The menu
+  // sets time dilation 0; the stations' own song clocks run on that dilated
+  // time and stand still, while the song's sound plays on in real time. The
+  // game song whose sound end is known (-1 = none), when that sound ends
+  // (engine time, which keeps running in the pause), the seconds the station's
+  // clock stood still meanwhile, whether Choombox already moved on, and the
+  // engine time of the last tick.
+  private let m_liveTrack: Int32;
+  private let m_liveEnd: Float;
+  private let m_liveDebt: Float;
+  private let m_liveDone: Bool;
+  private let m_liveTick: Float;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -237,6 +249,8 @@ public class CBXSystem extends ScriptableSystem {
     this.m_extHop = -1;
     this.m_extHopDial = -1;
     this.m_lastSong = -1;
+    this.m_liveTrack = -1;
+    this.m_liveEnd = -1.0;
     this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
@@ -347,6 +361,7 @@ public class CBXSystem extends ScriptableSystem {
       if this.SyncExt() && this.m_menuOpen && IsDefined(this.m_menu) {
         this.m_menu.OnExtChanged();
       }
+      this.CountPause();
       if this.Observe() {
         delay = 0.25;
       }
@@ -354,6 +369,10 @@ public class CBXSystem extends ScriptableSystem {
         // Cheap: redraws only when station or track changed.
         this.m_menu.RefreshPlaying();
         delay = 0.5;
+      }
+      // 0.3.32 (issue #151): wake up in time for a catch-up.
+      if this.m_liveTrack >= 0 && !this.m_liveDone {
+        delay = CBXRadioLogic.LiveTickDelay(delay, this.Now(), this.m_liveEnd, this.m_liveDebt);
       }
     }
     this.Schedule(delay);
@@ -392,6 +411,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_phaseActive = false;
       this.m_blipLive = false;
       this.m_seekState = 0;
+      this.ClearLive();
       if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
         CBXDebug(s, "hop: radio did not come on, request dropped");
         this.m_pendingTrack = -1;
@@ -399,11 +419,14 @@ public class CBXSystem extends ScriptableSystem {
       return false;
     }
     if st.other {
+      this.ClearLive();
       return this.ObserveOther(st, now) || this.m_pendingTrack >= 0;
     }
     this.m_extTrack = -1;
     if !this.m_lastOn {
       CBXDebug(s, "radio on: " + st.Describe());
+      // 0.3.32: what decides whether it is heard.
+      CBXDebug(s, "  " + CBXRadioControl.AudioState(this.m_player));
     }
     this.m_lastOn = true;
     this.m_lastOnEnum = st.stationEnum;
@@ -433,6 +456,7 @@ public class CBXSystem extends ScriptableSystem {
       // Tuning lands mid-song: not a transition.
       let t: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
       CBXDebug(s, "station: " + st.Describe() + (IsDefined(t) ? " = " + t.title : ""));
+      CBXDebug(s, "  " + CBXRadioControl.AudioState(this.m_player));
       this.m_lastStation = st.stationEnum;
       this.m_lastHash = hash;
       this.m_lastTrack = IsDefined(t) ? t.index : -1;
@@ -446,6 +470,12 @@ public class CBXSystem extends ScriptableSystem {
         this.BeginPhase(st.trackName, now);
       } else if !t.jingle || this.m_service.ShowJingles() {
         this.m_lastSong = t.index;
+      }
+      // 0.3.32: tuned in mid-song, the sound's end is known only from the
+      // plugin's position (CPModCore).
+      this.ClearLive();
+      if IsDefined(t) && CBXSeek.Available() {
+        this.StartLive(t.index, now, CBXSeek.Position(t.eventName));
       }
       // An OFF track found playing on a station just tuned in is replaced too
       // (0.3.27, ORDER mode: by the next playable song in the player's order).
@@ -465,6 +495,7 @@ public class CBXSystem extends ScriptableSystem {
     this.PollBlips(station, now);
     if hash == this.m_lastHash {
       this.CheckSeekEnd(now);
+      this.CheckLiveEnd(now);
       return true;
     }
     this.m_lastHash = hash;
@@ -473,6 +504,7 @@ public class CBXSystem extends ScriptableSystem {
     if !IsDefined(track) {
       this.m_segmentActive = true;
       this.m_lastTrack = -1;
+      this.ClearLive();
       // 0.3.6: after every song change the receivers report a non-track for
       // about 0.5 s; a segment (jingle, news, DJ talk) is a longer phase.
       CBXDebug(s, "no track: \"" + NameToString(st.trackName) + "\" on " + NameToString(st.audioName)
@@ -484,6 +516,8 @@ public class CBXSystem extends ScriptableSystem {
     }
     this.m_segmentActive = false;
     this.m_lastTrack = track.index;
+    // 0.3.32: a song seen starting: its sound ends after its length.
+    this.StartLive(track.index, now, 0);
     let before: String = this.EndPhase(station, now);
     if track.index == this.m_requestedTrack && now - this.m_requestTime < 3.0 {
       CBXDebug(s, "ours: " + track.title + before);
@@ -540,6 +574,7 @@ public class CBXSystem extends ScriptableSystem {
     if tuned {
       CBXDebug(s, "other mod's station: " + catalog.OtherName(st) + " (" + st.Describe() + ")"
         + (controlled ? ": RadioExt songs under Choombox's control (CET bridge)" : ": Choombox leaves its songs alone"));
+      CBXDebug(s, "  " + CBXRadioControl.AudioState(this.m_player));
       this.m_extTrack = -1;
       if this.m_extHopDial != st.stationEnum {
         this.m_extHop = -1;
@@ -1436,6 +1471,8 @@ public class CBXSystem extends ScriptableSystem {
     this.m_seekTrack = idx;
     this.m_seekEnd = this.Now() + Cast<Float>(Max(lengthMs - targetMs, 0)) / 1000.0;
     this.m_seekState = 1;
+    // 0.3.32: the seek's own end check (CheckSeekEnd) takes over.
+    this.ClearLive();
   }
 
   // 0.3.11 (issue #68): the station keeps its own clock; when the sought sound
@@ -1462,6 +1499,68 @@ public class CBXSystem extends ScriptableSystem {
       + " s after the sought song's sound ended");
     this.m_seekState = 0;
     this.m_seekTrack = -1;
+  }
+
+  // ------------------------------------------------------------ live radio in the menu's pause (0.3.32, issue #151)
+
+  private func ClearLive() {
+    this.m_liveTrack = -1;
+    this.m_liveEnd = -1.0;
+    this.m_liveDebt = 0.0;
+    this.m_liveDone = false;
+  }
+
+  // A game song whose sound is at positionMs now (-1 = not known: nothing to
+  // follow).
+  private func StartLive(idx: Int32, now: Float, positionMs: Int32) {
+    this.ClearLive();
+    let end: Float = CBXRadioLogic.SoundEnd(now, this.TrackLength(idx, 0), positionMs);
+    if end > 0.0 {
+      this.m_liveTrack = idx;
+      this.m_liveEnd = end;
+    }
+  }
+
+  // The menu's pause: the game time the stations' clocks run on stands still.
+  // Not with "Pause the game in the menu" off: the clocks run then.
+  private func MenuPaused() -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    return this.m_menuOpen && IsDefined(s) && s.menuPause
+      || GameInstance.GetTimeSystem(this.GetGameInstance()).IsTimeDilationActive(n"ChoomboxMenu");
+  }
+
+  // Every tick: how long the station's clock has stood still during the song.
+  private func CountPause() {
+    let now: Float = this.Now();
+    if this.m_liveTrack >= 0 && this.m_liveTick > 0.0 && this.MenuPaused() {
+      this.m_liveDebt += MaxF(now - this.m_liveTick, 0.0);
+    }
+    this.m_liveTick = now;
+  }
+
+  // The song's sound is over (or about to be) while the station's clock is
+  // behind: the station would replay the song from its clock, so the next
+  // song is asked for now, as NEXT does (by the mode, without a toast). Works
+  // during the pause (every song keeps its real length) and after it (the song
+  // that played across the close catches up at its end).
+  private func CheckLiveEnd(now: Float) {
+    if this.m_liveDone || this.m_liveTrack < 0 || this.m_liveTrack != this.m_lastTrack || this.m_seekState != 0
+      || !CBXRadioLogic.LiveCatchUpDue(now, this.m_liveEnd, this.m_liveDebt) {
+      return;
+    }
+    if this.m_requestedTrack >= 0 && now - this.m_requestTime < 3.0 {
+      return;
+    }
+    this.m_liveDone = true;
+    let s: ref<CBXSettings> = this.Settings();
+    let t: ref<CBXTrack> = this.m_service.GetCatalog().tracks[this.m_liveTrack];
+    if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+      CBXDebug(s, "live: " + t.title + " ends, scene or quest lock active: left alone");
+      return;
+    }
+    CBXDebug(s, "live: " + t.title + " ends now, the station's clock is " + FloatToStringPrec(this.m_liveDebt, 1)
+      + " s behind (paused by the menu" + (this.MenuPaused() ? ", still open" : "") + "): next song");
+    this.SkipAs("live", "auto");
   }
 
   // The song a skip or a menu pick asked for while it is starting (the menu
@@ -1570,6 +1669,12 @@ public class CBXSystem extends ScriptableSystem {
   // the station draws the next song itself when it has ended. 0.3.13 (#70): a
   // news or DJ talk block queued on the station plays first (plugin only).
   public func Skip(source: String) {
+    this.SkipAs(source, "skip");
+  }
+
+  // reason: "skip" (NEXT; song toast) or "auto" (0.3.32 live catch-up; no
+  // toast, like a song the station picked itself).
+  private func SkipAs(source: String, reason: String) {
     let s: ref<CBXSettings> = this.Settings();
     if !IsDefined(this.m_service) || !this.m_service.IsActive() || !IsDefined(this.m_player) {
       return;
@@ -1607,10 +1712,12 @@ public class CBXSystem extends ScriptableSystem {
         }
         // 0.3.25 (issue #123): no pick = nothing playable; the current song as the only pick restarts it.
         if CBXRadioLogic.NextOutcome(extPick, currentExt) == CBXRadioLogic.NextNothing() {
-          this.Toast("Choombox: nothing to skip to on this station");
+          if NotEquals(reason, "auto") {
+            this.Toast("Choombox: nothing to skip to on this station");
+          }
           return;
         }
-        this.Play(extPick, "skip");
+        this.Play(extPick, reason);
         return;
       }
       // 0.3.17 (issue #109): another mod picks that station's songs.
@@ -1627,7 +1734,7 @@ public class CBXSystem extends ScriptableSystem {
     }
     let jingle: Int32 = this.DueJingle(catalog.GetStationByEnum(st.stationEnum), currentIdx);
     if jingle >= 0 {
-      this.Play(jingle, "skip");
+      this.Play(jingle, reason);
       return;
     }
     let pick: Int32;
@@ -1666,14 +1773,16 @@ public class CBXSystem extends ScriptableSystem {
     // pick == current means it is the only one: Play re-requests it (restart) and shows the song toast.
     let outcome: Int32 = CBXRadioLogic.NextOutcome(pick, currentIdx);
     if outcome == CBXRadioLogic.NextNothing() {
-      this.Toast("Choombox: nothing to skip to on this station");
+      if NotEquals(reason, "auto") {
+        this.Toast("Choombox: nothing to skip to on this station");
+      }
       return;
     }
     // (0.3.27: not when ORDER went on from a song asked for that has not started yet.)
     if outcome == CBXRadioLogic.NextRestart() && IsDefined(current) && !fromAsked && this.RestartSong(current) {
       return;
     }
-    this.Play(pick, "skip");
+    this.Play(pick, reason);
   }
 
   // 0.3.26 (issue #123): the game ignores a request for the song that already plays, so the only
@@ -1846,7 +1955,8 @@ public class CBXSystem extends ScriptableSystem {
     this.m_menuRequestTime = this.Now();
     GameInstance.GetUISystem(this.GetGameInstance()).QueueEvent(ShowCustomPopupEvent.Create(menu));
     this.m_opening = false;
-    CBXDebug(s, "menu opened (" + source + ")");
+    CBXDebug(s, "menu opened (" + source + ")" + (s.menuPause ? "" : ", game not paused (setting)"));
+    CBXDebug(s, "  " + CBXRadioControl.AudioState(this.m_player));
     return true;
   }
 
@@ -2146,6 +2256,12 @@ public class CBXSystem extends ScriptableSystem {
     if CBXRadioControl.SetVolume(this.m_player, this.m_volumeName, this.m_volumeValue) {
       this.m_volumeChanged = true;
       CBXDebug(this.Settings(), "volume: " + NameToString(this.m_volumeName) + " = " + IntToString(this.m_volumeValue));
+      // 0.3.32 (issue #150): the game's stations take the setting at once
+      // (engine side). RadioExt reads it only at a song start; the CET bridge
+      // re-applies it to the playing song ("RadioExt bridge: volume ...").
+      if this.m_lastOn && this.m_lastOnOther && !this.BridgeAlive() {
+        CBXDebug(this.Settings(), "volume: RadioExt station without the CET bridge, RadioExt applies it from its next song");
+      }
     }
   }
 
@@ -2177,6 +2293,7 @@ public class CBXSystem extends ScriptableSystem {
     this.m_menu = null;
     this.RequestSave();
     CBXDebug(this.Settings(), "menu closed");
+    CBXDebug(this.Settings(), "  " + CBXRadioControl.AudioState(this.m_player));
   }
 
   // One-shot; re-scheduled from SaveFromDelay only when V moves, at most

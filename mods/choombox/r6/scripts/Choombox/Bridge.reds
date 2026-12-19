@@ -17,6 +17,10 @@
 //     #112): "<dial>|<path>|<seconds>" = jump within that song.
 //   - 0.3.19: where RadioExt is in the song that plays (LuaPosition: its own
 //     clock in whole seconds and the song's length), for the track bar.
+//   - 0.3.32 (issue #150): the Lua side watches the game's radio volume while a
+//     RadioExt song plays and lets RadioExt re-apply it at once (RadioExt
+//     itself reads it only at a song start or from the game's radio popup,
+//     which Choombox's menu replaces); LuaVolume only logs that.
 // Without CET nothing calls these methods: Alive() stays false and Choombox
 // behaves as 0.3.17 (RadioExt stations listed, tuned, otherwise left alone).
 // Nothing here calls into Lua or RadioExt. Pure logic in CBXExtLogic,
@@ -27,9 +31,10 @@ module Choombox
 public abstract class CBXExtLogic {
   // Version of the Lua <-> redscript protocol. The Lua side idles when it
   // gets another number back from LuaPing.
-  // 2 since 0.3.19 (position reports and seek requests).
+  // 2 since 0.3.19 (position reports and seek requests), 3 since 0.3.32
+  // (LuaVolume).
   public static func Api() -> Int32 {
-    return 2;
+    return 3;
   }
 
   // Seconds a ping keeps the bridge alive.
@@ -392,6 +397,17 @@ public class CBXBridge extends ScriptableSystem {
       return "";
     }
     return system.PlanExtNext(dial, current, candidate);
+  }
+
+  // 0.3.32 (issue #150): the Lua side had RadioExt apply a changed radio
+  // volume to the song that plays (debug log only; nothing is stored).
+  public func LuaVolume(name: String, value: Int32) {
+    let service: ref<CBXService> = CBXService.Get();
+    if !IsDefined(service) {
+      return;
+    }
+    CBXDebug(service.HookSettings(), "RadioExt bridge: volume " + name + " = " + IntToString(value)
+      + ", applied to the RadioExt song that plays");
   }
 
   public func LuaTakeRequest() -> String {

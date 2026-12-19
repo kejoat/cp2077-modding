@@ -54,7 +54,8 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   blocks (police car, driver combat, quests) keeps the vanilla key.
 - **Menu** (hold the radio key), medium-sized and centred, styled like the game's own Settings
   menu (its frames, colours, hover states, sliders, scrollbar and button hints). The game pauses while it is open; the
-  radio keeps playing. At the top: what plays (receiver, station, track, with the game's equaliser bars), **PLAY /
+  radio keeps playing live (0.3.32): when a song ends, the next one starts on time, and the station is not behind
+  after you close the menu (on a song you tuned into mid-way this needs CPModCore). At the top: what plays (receiver, station, track, with the game's equaliser bars), **PLAY /
   STOP** (turns the car radio or the Radioport on and off, resuming the last station) and **NEXT TRACK**. Below: the
   **track bar** (elapsed / total time; click or drag to jump within the song; on the game's songs it needs the
   optional native plugin, on RadioExt songs the RadioExt bridge, see Requirements and Compatibility), the **mode**
@@ -142,6 +143,9 @@ Settings the defaults apply and menu changes last only until the game is closed.
       RadioExt songs too; their default order is the one RadioExt reports).
     - TUNE switches directly, in a vehicle too. A song or station switch can take about a second (RadioExt starts
       at most one song per second).
+    - **Volume** (0.3.32): a change of the radio volume (Choombox's volume bar, Settings > Audio or anything else)
+      reaches the RadioExt song that plays at once. RadioExt alone reads it only when a song starts (or from the
+      game's own radio menu, which Choombox replaces).
     - Web-stream stations of RadioExt have no song list: they are tuned only, as without the bridge.
     - Jingles and the news / DJ talk switches stay game-only (RadioExt stations have none). Song states and RadioExt station
       weights are saved in the same playlist code as the rest.
@@ -209,6 +213,7 @@ In the main or pause menu: Mods > Choombox.
 | General | No-repeat window (advanced) | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
 | General | Respect scenes (advanced) | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
 | General | Show song on skip | on | Short message with station and title after a skip or a menu pick |
+| General | Pause the game in the menu | on | On: the game stands still while the Choombox menu is open (the game's stations still move on to the next song on time, 0.3.32). Off: the game and its radio keep running, like the game's own radio menu without slow motion (0.3.32) |
 | Between songs | News | on | Stanley's news, weather and time checks, N54, WNS and business news |
 | Between songs | Ads and jingles | on | The short spots stations play between songs (idents and jingles) |
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
@@ -240,7 +245,8 @@ tracks a patch removed are kept, so they come back with the track. Playlists fro
 as Settings > Audio and the game's radio menu. In a vehicle (also the metro) it is *Car radio volume*
 (`/audio/volume` `CarRadioVolume`), on foot *Radioport volume* (`/audio/volume` `RadioportVolume`); 0 to 100 % in
 steps of 5. The menu shows which one it changes. Press on the bar and drag: it keeps following the mouse until
-you release the button, even outside the bar (far left = 0 %, far right = 100 %). A change is applied at once; the game's settings file is saved
+you release the button, even outside the bar (far left = 0 %, far right = 100 %). A change is applied at once, also to
+the song that plays (a RadioExt song through the RadioExt bridge, 0.3.32; without it from RadioExt's next song); the game's settings file is saved
 half a second after you release the bar (not while dragging), unless another game setting is waiting for a
 confirmation in the settings menu.
 
@@ -337,8 +343,9 @@ confirmation in the settings menu.
   ("RadioExt natural: ...", "RadioExt plan ...", "RadioExt play ...").
 - **RadioExt (0.3.17) is untested in the game.** Built from RadioExt's public behaviour. Choombox recognises its
   stations by their dial numbers (from the game's station count up) and, in a vehicle, by the station number RadioExt
-  reports while the game's own receiver is off. A RadioExt station plays with RadioExt's own sound engine: the menu's
-  volume bar changes the game's setting, which RadioExt may pick up only at its next song [unverified]. The debug log
+  reports while the game's own receiver is off. A RadioExt station plays with RadioExt's own sound engine, which reads
+  the game's radio volume only when a song starts; with the bridge (0.3.32) a volume change reaches the song that
+  plays within a fraction of a second, without the bridge only from RadioExt's next song. The debug log
   names every RadioExt station at session start and says when one plays ("other mod's station: ...").
 
 ## Troubleshooting
@@ -351,7 +358,14 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.31 (unreleased).
+Version 0.3.32 (unreleased).
+
+- **Tested in game on 2.50** (0.3.32, owner, 2026-12-19): a volume change applies at once to a RadioExt song that plays
+  (bridge) (issue #150), and the volume bar works at once on a game station; live radio while the menu is open: a game
+  station's song ended during the menu and the next one started on time (issue #151; no catch-up line showed, so the
+  station moved on by itself).
+- **Not reported as tested** (0.3.32): "Pause the game in the menu" off (game keeps running in the menu); the `audio:`
+  debug line; live radio for RadioExt stations while the menu is open.
 
 - **Not seen in game** (0.3.31): live preview while dragging a song (copy under the pointer, the other songs make
   room) (issue #131).

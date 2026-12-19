@@ -67,6 +67,15 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.description", "Short on-screen message with station and title after a skip (radio key or NEXT TRACK) or a menu pick.")
   public let skipToast: Bool = true;
 
+  // 0.3.32: the menu's pause (time dilation 0, decision 4) as a switch. The
+  // game's stations run on game time, so in the pause Choombox moves them on
+  // itself (issue #151); off, the game and its radio simply keep running.
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Pause the game in the menu")
+  @runtimeProperty("ModSettings.description", "On: the game stands still while the Choombox menu is open. Off: the game and the radio keep running, like the game's own radio menu without slow motion.")
+  public let menuPause: Bool = true;
+
   // ---------------------------------------------------------------- Between songs
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Between songs")

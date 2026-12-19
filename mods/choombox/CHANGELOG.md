@@ -2,6 +2,76 @@
 
 # Changelog
 
+## 0.3.32 (unreleased)
+
+### Summary
+
+- Changing the radio volume while a RadioExt custom station plays now changes the song you hear at once, not only
+  from the next song (needs Cyber Engine Tweaks and "Control RadioExt stations" on, as before).
+- The game's own stations already followed the volume at once; that is unchanged.
+- The radio stays live while the Choombox menu is open: when a song ends, the next one starts on time instead of the
+  same song playing again, and the station is no longer behind after you close the menu.
+- New option **Pause the game in the menu** (on by default, as before): turn it off to keep the game and the radio
+  running while the menu is open.
+
+### Details
+
+Issue #150 (user report: "Volume control might take a song advancement to accept the change"). Cause: RadioExt 2.93
+reads the game's `CarRadioVolume` / `RadioportVolume` only when it starts a song (`audio.playFile` ->
+`getAdjustedVolume`) and re-applies it to the playing channel only from a CET `Observe` on
+`RadioVolumeSettingsController.ChangeValue`, the controller of the game's radio popup. Choombox replaces that popup and
+sets the value with `ConfigVarInt.SetValue` (exactly what `ChangeValue` does), so the observer never ran and a RadioExt
+song kept its volume until the next one. Same for any other way of changing the setting during a song. The game's
+stations: the value feeds global Wwise parameters (`volume_music_car_radio` / `volume_music_radioport`, beside
+`volume_music` etc.), live like the vanilla popup [inferred from the exe, not seen in game]. Fix: the CET bridge
+watches the setting RadioExt uses (car radio while mounted, else Radioport) on every poll (0.2 s) while a RadioExt
+station plays on the car radio / Radioport and, when it changed, calls RadioExt's own
+`radioManager:updateVRadioVolume()` (what its popup observer calls). Rule `volumeStep` (first value only remembered,
+nothing heard = forget; mirrored as `volume_step`). Reads are wrapped in `pcall`, so a failure never stops the bridge.
+New Lua -> redscript call `LuaVolume` (debug line `RadioExt bridge: volume <setting> = <value>, applied to the RadioExt
+song that plays`), so the bridge protocol is now 3 (an old `init.lua` with these scripts idles, and the other way
+round). Debug line `volume: RadioExt station without the CET bridge, RadioExt applies it from its next song` when no
+bridge runs. Session line `loaded v0.3.32`, bridge `init.lua` 0.3.32. Tested in game on 2.50 (owner, 2026-12-19): a change of the radio volume reaches the RadioExt
+song that plays at once (works). The volume bar on a game station also works at once.
+
+Issue #151 (user report: "Does not allow song progression (live radio) during menu selection"). Cause: the menu pauses
+the game with time dilation 0 (`ChoomboxMenu`, decision 4). A game station keeps its own song clock (station +0x14C)
+and moves on only when that clock passes the song's length; the clock is advanced by a delta the sound system gets
+separately from its other subsystems (exe 2.51 disassembly: the station update `0x1409E6800` adds `*(ctx+0x10)`,
+the rest of the sound update uses `ctx+8`; in the no-world path both are the same frame delta), which stands still in
+the pause [inferred from the disassembly plus an older owner log where a station kept a song for 3 real minutes with
+34 s unpaused]. The song's Wwise sound plays on in real time, so when it ends during the menu the station plays the
+song again from its frozen clock (the #68 "jump back"), and after closing it is behind by the time the menu was open.
+Choombox's own director was not the cause (its tick ignores the dilation). Fix, the pause stays: the director knows
+when a game song's sound ends (start seen + length from the sound data, or tuned in mid-song: CPModCore position),
+counts the seconds its station's clock stood still under the menu's pause (`CountPause`), and when the sound is over
+(0.25 s early) with the clock at least 1 s behind it asks for the next song as NEXT does (by the mode; reason `auto`,
+no toast; scene locks respected): during the pause and once more after it for the song that played across the close
+(`CheckLiveEnd`, `CBXRadioLogic.LiveCatchUpDue` / `LiveTickDelay` / `SoundEnd`, mirrored as `live_catch_up_due`,
+`live_tick_delay`, `sound_end`). The tick wakes up in time for it. `Skip` became `SkipAs(source, reason)`. Debug line
+`live: <song> ends now, the station's clock is N s behind (paused by the menu...): next song`. Limits: a song tuned
+into without CPModCore has no known end (the old behaviour for that one song); a jingle or news block that ends
+during the pause still waits for the close (the station refuses song requests then); in Vanilla mode the next song is
+Choombox's draw, so no jingle or news slots in between at that point. RadioExt stations: RadioExt advances on CET's
+frame time and pauses only for `UI_System.IsInMenu`, which the Choombox popup does not set, so they stay live
+[inferred, not seen in game]. Tested in game on 2.50 (owner, 2026-12-19): a game station's song ended while the Choombox
+menu was open, and the next song started on time (seen). The log had no `live:` line in that run, so the catch-up code
+itself did not fire; the station moved on by itself. Not reported as tested: RadioExt stations while the menu is open.
+
+Owner test of 0.3.32 on game 2.50 (2026-12-19): game stations silent, RadioExt stations audible. The log shows every
+request taken (`ours`, `verify: playing`), and CPModCore saw each song's Wwise instance start with the game's
+callback wrapped and accepted every seek, so the songs played but were not heard. No 0.3.32 change writes to the
+game's audio: the bridge's volume code reaches only RadioExt's FMOD channel (`RadioExt.SetVolume`, only while a RadioExt
+station is heard), the #151 catch-up never fired in that run (no `live:` line), and the volume bar writes the same
+`ConfigVarInt` as before. RadioExt touches no Radioport audio switch (only world radios' `radio_station`). Common to
+the whole test: the radio was switched on and every station change was made inside the paused menu (time dilation
+0; the exe has a Wwise `RTPC_Time_Dilation_Global`), on a 2.50 install. Cause not confirmed offline. Added: setting
+`menuPause` "Pause the game in the menu" (General, default on = 0.3.31; off = no time dilation, and the #151
+catch-up stays idle since the clocks run: `MenuPaused` needs the setting); debug line `audio: master, music, car
+radio, Radioport volume (in use: ...), Radioport active, time dilation N (menu pause on)` after `radio on`, every
+station change (game and other mod), `menu opened` and `menu closed` (`CBXRadioControl.AudioState`, reads only). A later run with the same build and the log lines on had no silent game
+stations. The cause is unknown; the order RadioExt station -> game station was not repeated.
+
 ## 0.3.31 (unreleased)
 
 ### Summary

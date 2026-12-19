@@ -477,7 +477,7 @@ class RadioLogicTests(unittest.TestCase):
         self.assertEqual(R.next_outcome(4, 4), "restart")
         self.assertEqual(R.next_outcome(5, 4), "skip")
         director = read_script("Director.reds")
-        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         self.assertEqual(skip.count("CBXRadioLogic.NextOutcome("), 2)
         self.assertIn("this.RestartSong(current)", skip)
         restart = director[director.index("private func RestartSong("):]
@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.31", service)
+        self.assertIn("loaded v0.3.32", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -833,7 +833,7 @@ class ExtBridgeTests(unittest.TestCase):
 
     def test_reference_matches_redscript(self):
         b = read_script("Bridge.reds")
-        self.assertRegex(b, r"Api\(\) -> Int32 \{\s*return 2;")
+        self.assertRegex(b, r"Api\(\) -> Int32 \{\s*return 3;")
         self.assertRegex(b, r"AliveSeconds\(\) -> Float \{\s*return 3\.0;")
         self.assertRegex(b, r"Base\(\) -> Int32 \{\s*return 1000000;")
         self.assertIn("return enabled && api == CBXExtLogic.Api() && lastPing > 0.0 && now >= lastPing", b)
@@ -842,7 +842,7 @@ class ExtBridgeTests(unittest.TestCase):
         self.assertIn("if mode == 2 {\n      return 3;", b)
         self.assertIn("if mode == 3 {\n      return 4;", b)
         lua = read_bridge()
-        self.assertIn("local API = 2", lua)
+        self.assertIn("local API = 3", lua)
         codec = read_script("Codec.reds")
         self.assertIn("StrLen(extRight) <= 2 && StrLen(extLeft) <= 20", codec)
         self.assertIn('ArrayPush(out, "r" + p.extKeys[i] + "=" + IntToString(p.extWeights[i]));', codec)
@@ -860,7 +860,7 @@ class ExtBridgeTests(unittest.TestCase):
         b = read_script("Bridge.reds")
         self.assertIn("return this.m_stationsDone && CBXExtLogic.Alive(", b)
         director = read_script("Director.reds")
-        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         skip = skip[: skip.index("\n  }\n")]
         self.assertIn("other.Controlled() && this.BridgeAlive()", skip)
         self.assertIn("is another mod's station; NEXT works on the game's stations", skip)
@@ -1109,9 +1109,9 @@ class PlainSkipTests(unittest.TestCase):
 
     def test_skip_is_a_plain_skip(self):
         director = read_script("Director.reds")
-        body = director[director.index("public func Skip(source: String) {"):]
+        body = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         body = body[:body.index("\n  }\n")]
-        self.assertIn('this.Play(pick, "skip");', body)
+        self.assertIn('this.Play(pick, reason);', body)
         self.assertNotIn("Seek", body)
         menu = read_script("Menu.reds")
         self.assertIn('this.m_system.Skip("menu");', menu)
@@ -1397,7 +1397,7 @@ class JingleTrackTests(unittest.TestCase):
     def test_wiring(self):
         director = read_script("Director.reds")
         self.assertIn("if t.jingle {\n      return false; // 0.3.10: drawn only by DrawJingle", director)
-        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         skip = skip[:skip.index("\n  }\n")]
         self.assertLess(skip.index("this.DueJingle("), skip.index("this.DrawStation(station, currentIdx, false)"))
         self.assertIn("this.JingleHeard(station.index, -1);", director)
@@ -1517,7 +1517,7 @@ class TalkOnNextTests(unittest.TestCase):
 
     def test_wiring(self):
         director = read_script("Director.reds")
-        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         skip = skip[:skip.index("\n  }\n")]
         # The queued block comes before a due jingle and before the draw.
         self.assertLess(skip.index("this.ReleaseTalk("), skip.index("this.DueJingle("))
@@ -1606,7 +1606,7 @@ class OtherModStationTests(unittest.TestCase):
         other = other[:other.index("\n  }\n")]
         for needle in ("RequestSong", "Play(", "DecideReplacement", "CountPlayed"):
             self.assertNotIn(needle, other)
-        skip = director[director.index("public func Skip(source: String) {"):]
+        skip = director[director.index("private func SkipAs(source: String, reason: String) {"):]
         skip = skip[:skip.index("\n  }\n")]
         self.assertLess(skip.index("if st.other {"), skip.index("this.ReleaseTalk("))
         toggle = director[director.index("public func ToggleRadio() {"):]
@@ -2217,7 +2217,7 @@ class OrderTests(unittest.TestCase):
         director = read_script("Director.reds")
         decide = block(director, "private func DecideReplacement(")
         self.assertIn("case CBXMode.Order:\n        return this.OrderNext(station, previous);", decide)
-        skip = block(director, "public func Skip(source: String) {")
+        skip = block(director, "private func SkipAs(source: String, reason: String) {")
         self.assertIn("extPick = this.ExtOrderNext(other, extBase);", skip)
         self.assertIn("let orderBase: Int32 = currentIdx >= 0 && (!current.jingle || this.m_service.ShowJingles()) ? currentIdx", skip)
         self.assertIn("pick = this.OrderNext(orderStation, orderBase);", skip)
@@ -2461,4 +2461,170 @@ class DragPreviewTests(unittest.TestCase):
         auto = block(menu, "public func AutoScrollFromDelay() {")
         self.assertLess(auto.index("this.Scroll(dir);"), auto.index("this.UpdateMove(this.m_moveY);"))
         lua = read_bridge()
-        self.assertIn('local VERSION = "0.3.31"', lua)
+        self.assertIn('local VERSION = "0.3.32"', lua)
+
+
+class RadioExtVolumeTests(unittest.TestCase):
+    """0.3.32 (issue #150): a volume change reaches the RadioExt song that plays, not only the next one."""
+
+    def test_rule(self):
+        f = R.volume_step
+        self.assertEqual(f(None, "RadioportVolume=50", True), (False, "RadioportVolume=50"))  # first look: remember
+        self.assertEqual(f("RadioportVolume=50", "RadioportVolume=50", True), (False, "RadioportVolume=50"))
+        self.assertEqual(f("RadioportVolume=50", "RadioportVolume=35", True), (True, "RadioportVolume=35"))
+        self.assertEqual(f("RadioportVolume=50", "CarRadioVolume=50", True), (True, "CarRadioVolume=50"))
+        self.assertEqual(f("RadioportVolume=50", None, True), (False, "RadioportVolume=50"))  # unreadable: keep
+        self.assertEqual(f("RadioportVolume=50", "RadioportVolume=35", False), (False, None))  # nothing heard: forget
+        # A sequence: drag 50 -> 40 -> 40 -> 30 while a song plays; radio off; on again at 30.
+        last, applied = None, []
+        for now, heard in (("v=50", True), ("v=40", True), ("v=40", True), ("v=30", True), ("v=30", False),
+                           ("v=30", True)):
+            apply, last = f(last, now, heard)
+            applied.append(apply)
+        self.assertEqual(applied, [False, True, False, True, False, False])
+
+    def test_lua_mirrors_the_rule(self):
+        lua = read_bridge()
+        step = lua[lua.index("local function volumeStep(last, now, heard)"):]
+        step = step[: step.index("\nend\n")]
+        for needle in ("if not heard then\n        return false, nil", "if now == nil then\n        return false, last",
+                       "if last == nil then\n        return false, now", "return last ~= now, now"):
+            self.assertIn(needle, step)
+
+    def test_lua_applies_with_radioext_own_method(self):
+        lua = read_bridge()
+        follow = lua[lua.index("local function followVolume(b, rm, heard)"):]
+        follow = follow[: follow.index("\nend\n")]
+        self.assertIn('type(rm.updateVRadioVolume) == "function"', follow)
+        self.assertLess(follow.index("rm:updateVRadioVolume()"), follow.index("b:LuaVolume(name, value)"))
+        # The same setting RadioExt reads: car radio while mounted, else Radioport.
+        self.assertIn('mountedVehicle(player) and "CarRadioVolume" or "RadioportVolume"', lua)
+        self.assertIn('settings:GetVar("/audio/volume", name)', lua)
+        # Read errors never stop the bridge.
+        vol = lua[lua.index("local function radioVolume(player)"):]
+        self.assertIn("pcall(function()", vol[: vol.index("\nend\n")])
+        # Every poll with a bridge, after "what plays" is known; forgotten with the session.
+        poll = lua[lua.index("local function poll()"):]
+        self.assertLess(poll.index("local heard = heardStation(rm)"), poll.index("followVolume(b, rm, heard)"))
+        reset = lua[lua.index("local function resetSession()"):]
+        self.assertIn("s.volume = nil", reset[: reset.index("\nend\n")])
+
+    def test_redscript_side(self):
+        b = read_script("Bridge.reds")
+        lv = block(b, "public func LuaVolume(")
+        self.assertIn("CBXDebug(service.HookSettings(),", lv)
+        self.assertNotIn("this.", lv)  # logs only, stores nothing
+        director = read_script("Director.reds")
+        apply = block(director, "public func ApplyVolumeFromDelay() {")
+        self.assertIn("CBXRadioControl.SetVolume(this.m_player, this.m_volumeName, this.m_volumeValue)", apply)
+        self.assertIn("this.m_lastOn && this.m_lastOnOther && !this.BridgeAlive()", apply)
+        # Still one deferred apply per change and no settings save from the menu callbacks.
+        self.assertNotIn("AcceptChanges", apply)
+        self.assertNotIn("SaveUserSettings", apply)
+
+
+class LiveInMenuTests(unittest.TestCase):
+    """0.3.32 (issue #151): the menu's pause stops the stations' song clocks; Choombox moves on at the sound's end."""
+
+    def test_catch_up_rule(self):
+        f = R.live_catch_up_due
+        self.assertFalse(f(100.0, 110.0, 30.0))  # sound still playing
+        self.assertTrue(f(109.75, 110.0, 30.0))  # 0.25 s before its end
+        self.assertTrue(f(115.0, 110.0, 30.0))  # late (the station replays the song): still moves on
+        self.assertFalse(f(115.0, 110.0, 0.5))  # clock barely behind: the station moves on itself
+        self.assertFalse(f(115.0, -1.0, 30.0))  # length unknown
+
+    def test_tick_wakes_up_in_time(self):
+        f = R.live_tick_delay
+        self.assertEqual(f(0.5, 100.0, 110.0, 30.0), 0.5)  # far away
+        self.assertAlmostEqual(f(0.5, 109.5, 110.0, 30.0), 0.25)  # due before the next tick
+        self.assertEqual(f(0.5, 109.9, 110.0, 30.0), 0.05)  # overdue: soon
+        self.assertEqual(f(0.25, 109.5, 110.0, 0.0), 0.25)  # no debt: unchanged
+
+    def test_sound_end(self):
+        self.assertEqual(R.sound_end(10.0, 200000, 0), 210.0)
+        self.assertEqual(R.sound_end(10.0, 200000, 150000), 60.0)
+        self.assertEqual(R.sound_end(10.0, 0, 0), -1.0)  # length unknown
+        self.assertEqual(R.sound_end(10.0, 200000, -1), -1.0)  # position unknown (tuned in, no plugin)
+        self.assertEqual(R.sound_end(10.0, 200000, 200000), -1.0)
+
+    def test_simulated_menu_session(self):
+        # Song A (180 s) starts at t=0; the menu opens at t=60 and stays open 400 s; the director ticks every 0.5 s.
+        lengths = [180000, 200000, 150000]
+        start, idx, debt, skips, t = 0.0, 0, 0.0, [], 0.0
+        end = R.sound_end(start, lengths[idx], 0)
+        while t < 700.0:
+            t += 0.5
+            if 60.0 <= t <= 460.0:
+                debt += 0.5
+            if R.live_catch_up_due(t, end, debt):
+                skips.append(round(t, 2))
+                idx = (idx + 1) % len(lengths)  # the next song starts (clock 0, debt 0)
+                end, debt = R.sound_end(t, lengths[idx], 0), 0.0
+        # A ends at 180 (menu open), B at ~380 (open), C (from 380) at ~530 (after the close: still behind), then no debt.
+        self.assertEqual(len(skips), 3)
+        self.assertAlmostEqual(skips[0], 180.0 - 0.0, delta=0.5)
+        self.assertAlmostEqual(skips[1], 380.0, delta=1.0)
+        self.assertAlmostEqual(skips[2], 530.0, delta=1.5)
+
+    def test_redscript(self):
+        rc = read_script("RadioControl.reds")
+        for needle in ("return 1.0;", "return 0.25;",
+                       "return soundEnd > 0.0 && debt >= CBXRadioLogic.LiveDebtMin() && now >= soundEnd - CBXRadioLogic.LiveLead();",
+                       "return wait < delay ? MaxF(wait, 0.05) : delay;",
+                       "if lengthMs <= 0 || positionMs < 0 || positionMs >= lengthMs {"):
+            self.assertIn(needle, rc)
+        menu = read_script("Menu.reds")
+        self.assertIn('SetTimeDilation(n"ChoomboxMenu", 0.0);', menu)  # the pause stays (decision 4)
+        d = read_script("Director.reds")
+        tick = block(d, "public func OnTick() {")
+        self.assertLess(tick.index("this.CountPause();"), tick.index("if this.Observe() {"))
+        self.assertIn("CBXRadioLogic.LiveTickDelay(delay, this.Now(), this.m_liveEnd, this.m_liveDebt)", tick)
+        paused = block(d, "private func MenuPaused() -> Bool {")
+        self.assertIn('IsTimeDilationActive(n"ChoomboxMenu")', paused)
+        check = block(d, "private func CheckLiveEnd(now: Float) {")
+        self.assertIn("this.m_liveTrack != this.m_lastTrack || this.m_seekState != 0", check)
+        self.assertIn("this.m_requestedTrack >= 0 && now - this.m_requestTime < 3.0", check)
+        self.assertLess(check.index("this.m_liveDone = true;"), check.index('this.SkipAs("live", "auto");'))
+        self.assertIn("s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)", check)
+        observe = block(d, "private func ObserveOnce() -> Bool {")
+        self.assertIn("this.CheckLiveEnd(now);", observe)
+        self.assertIn("this.StartLive(track.index, now, 0);", observe)
+        self.assertIn("this.StartLive(t.index, now, CBXSeek.Position(t.eventName));", observe)
+        self.assertGreaterEqual(observe.count("this.ClearLive();"), 4)  # off, other mod, tuned, segment
+        self.assertIn("this.ClearLive();", block(d, "public func NoteSeek("))
+        # The catch-up shows no toast; NEXT still does.
+        skip_as = block(d, "private func SkipAs(source: String, reason: String) {")
+        self.assertIn("this.Play(pick, reason);", skip_as)
+        self.assertNotIn('"skip"', skip_as)
+        self.assertIn('this.SkipAs(source, "skip");', block(d, "public func Skip(source: String) {"))
+        self.assertIn('if s.skipToast && NotEquals(reason, "auto") {', block(d, "private func RequestSong("))
+
+
+class MenuPauseAndAudioStateTests(unittest.TestCase):
+    """0.3.32: "Pause the game in the menu" switch and the audio-state debug line (game stations silent report)."""
+
+    def test_setting_and_menu(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let menuPause: Bool = true;", settings)  # default = the 0.3.31 behaviour
+        menu = read_script("Menu.reds")
+        dil = block(menu, "protected func SetTimeDilation() {")
+        self.assertIn("if !IsDefined(s) || s.menuPause {", dil)
+        self.assertIn('SetTimeDilation(n"ChoomboxMenu", 0.0);', dil)
+        # Unset always (harmless when not set).
+        self.assertIn('UnsetTimeDilation(n"ChoomboxMenu");', block(menu, "protected func ResetTimeDilation() {"))
+
+    def test_catch_up_only_when_paused(self):
+        d = read_script("Director.reds")
+        paused = block(d, "private func MenuPaused() -> Bool {")
+        self.assertIn("this.m_menuOpen && IsDefined(s) && s.menuPause", paused)
+
+    def test_audio_state_logged(self):
+        rc = read_script("RadioControl.reds")
+        state = block(rc, "public static func AudioState(player: ref<PlayerPuppet>) -> String {")
+        for needle in ('n"MasterVolume"', 'n"MusicVolume"', 'n"CarRadioVolume"', 'n"RadioportVolume"',
+                       "GetActiveTimeDilation()", 'IsTimeDilationActive(n"ChoomboxMenu")', "pocket.IsActive()"):
+            self.assertIn(needle, state)
+        self.assertNotIn("SetValue", state)  # reads only
+        d = read_script("Director.reds")
+        self.assertGreaterEqual(d.count("CBXRadioControl.AudioState(this.m_player)"), 5)  # on, station, other, menu open/close

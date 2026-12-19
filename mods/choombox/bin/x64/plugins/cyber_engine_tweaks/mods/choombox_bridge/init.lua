@@ -16,7 +16,9 @@
 --   - it carries out Choombox's requests: play a song now, switch to a station,
 --     jump within the song that plays (0.3.19, issue #112);
 --   - it reports where RadioExt is in that song, for Choombox's track bar
---     (0.3.19).
+--     (0.3.19);
+--   - it has RadioExt re-apply the game's radio volume to the song that plays
+--     when that volume changes (0.3.32, issue #150).
 -- Without Choombox's scripts, without RadioExt, or with Choombox's setting
 -- "Control RadioExt stations" off it does nothing. It draws no window, adds no
 -- hotkeys and writes no files. On anything unexpected it stops quietly (one
@@ -28,13 +30,14 @@
 -- name, songs, currentSong, tick, shuffelBag, channels[-1], metadata.
 -- streamInfo.isStream; 0.3.19: currentSong.length in seconds and tick, the
 -- song's position in whole seconds, which `startNewSong` starts the file at)
--- and the methods `currentSongDone`, `startNewSong` and
--- `radioManager.managerV:switchToRadio`. Every access is checked; a RadioExt
+-- and the methods `currentSongDone`, `startNewSong`,
+-- `radioManager.managerV:switchToRadio` and (0.3.32)
+-- `radioManager:updateVRadioVolume`. Every access is checked; a RadioExt
 -- version that changes them only turns the bridge off. No RadioExt code is
 -- copied here.
 
-local VERSION = "0.3.31"
-local API = 2
+local VERSION = "0.3.32"
+local API = 3
 
 local POLL = 0.2          -- seconds between polls while in a game
 local RETRY_MOD = 5.0     -- seconds between looks for RadioExt while it is missing
@@ -62,6 +65,7 @@ local s = {
     lastStamp = nil,
     lastTick = nil,
     pending = nil,
+    volume = nil,
 }
 
 local function resetSession()
@@ -73,6 +77,7 @@ local function resetSession()
     s.lastStamp = nil
     s.lastTick = nil
     s.pending = nil
+    s.volume = nil
 end
 
 -- RadioExt's mod table, or nil (looked up again every few seconds while missing).
@@ -239,6 +244,63 @@ local function mountedVehicle(player)
     return nil
 end
 
+-- 0.3.32 (issue #150): RadioExt reads the game's radio volume (car radio in a
+-- vehicle, Radioport on foot) when it starts a song, and again only when the
+-- game's own radio popup changes it. Choombox's menu replaces that popup, so a
+-- change from there (or from anywhere else) reached a RadioExt song only at the
+-- next song. The bridge watches the value and lets RadioExt apply it with its
+-- own method. The rule (mirrored in tests/choombox_ref.py as volume_step):
+-- nothing heard = forget; first value seen = remember only (RadioExt read it at
+-- the start); a different value = apply.
+local function volumeStep(last, now, heard)
+    if not heard then
+        return false, nil
+    end
+    if now == nil then
+        return false, last
+    end
+    if last == nil then
+        return false, now
+    end
+    return last ~= now, now
+end
+
+-- The setting RadioExt uses ("CarRadioVolume" while V sits in a vehicle, else
+-- "RadioportVolume") and its value; value nil when it cannot be read.
+local function radioVolume(player)
+    local name = mountedVehicle(player) and "CarRadioVolume" or "RadioportVolume"
+    local ok, value = pcall(function()
+        local settings = Game.GetSettingsSystem()
+        if not settings then
+            return nil
+        end
+        local var = settings:GetVar("/audio/volume", name)
+        if not var then
+            return nil
+        end
+        return var:GetValue()
+    end)
+    if ok and type(value) == "number" then
+        return name, math.floor(value)
+    end
+    return name, nil
+end
+
+local function followVolume(b, rm, heard)
+    local player = Game.GetPlayer()
+    local name, value = nil, nil
+    if heard and player then
+        name, value = radioVolume(player)
+    end
+    local key = value ~= nil and (name .. "=" .. tostring(value)) or nil
+    local apply, keep = volumeStep(s.volume, key, heard ~= nil)
+    s.volume = keep
+    if apply and type(rm.updateVRadioVolume) == "function" then
+        rm:updateVRadioVolume()
+        b:LuaVolume(name, value)
+    end
+end
+
 -- The way RadioExt's own station list starts one of its stations.
 local function switchTo(rm, r)
     local player = Game.GetPlayer()
@@ -340,6 +402,9 @@ local function poll()
         s.lastTick = nil
         b:LuaNowPlaying(dial, path, natural)
     end
+
+    -- 0.3.32 (issue #150): a changed radio volume reaches the song that plays.
+    followVolume(b, rm, heard)
 
     -- 0.3.19 (issue #112): where RadioExt is in that song (its own clock,
     -- whole seconds), on every change.

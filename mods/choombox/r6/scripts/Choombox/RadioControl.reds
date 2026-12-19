@@ -117,6 +117,43 @@ public abstract class CBXRadioLogic {
     return now >= soundEnd - 0.25;
   }
 
+  // 0.3.32 (issue #151): the menu pauses the game (time dilation 0) and with
+  // it each station's own song clock, while the song's sound plays on in real
+  // time. When that sound ends, the station would play the song again from its
+  // clock (heard as the song repeating), so Choombox moves on then itself.
+  // Seconds the clock must lag behind before Choombox acts, and how long
+  // before the sound's end the next song is asked for.
+  public static func LiveDebtMin() -> Float {
+    return 1.0;
+  }
+
+  public static func LiveLead() -> Float {
+    return 0.25;
+  }
+
+  // soundEnd: engine time the song's sound ends (-1 = not known); debt:
+  // seconds the station's clock stood still while that sound played.
+  public static func LiveCatchUpDue(now: Float, soundEnd: Float, debt: Float) -> Bool {
+    return soundEnd > 0.0 && debt >= CBXRadioLogic.LiveDebtMin() && now >= soundEnd - CBXRadioLogic.LiveLead();
+  }
+
+  // The next director tick: earlier when a catch-up falls before it.
+  public static func LiveTickDelay(delay: Float, now: Float, soundEnd: Float, debt: Float) -> Float {
+    if soundEnd <= 0.0 || debt < CBXRadioLogic.LiveDebtMin() {
+      return delay;
+    }
+    let wait: Float = soundEnd - CBXRadioLogic.LiveLead() - now;
+    return wait < delay ? MaxF(wait, 0.05) : delay;
+  }
+
+  // When a song's sound ends, from its position (ms) now; -1 = length unknown.
+  public static func SoundEnd(now: Float, lengthMs: Int32, positionMs: Int32) -> Float {
+    if lengthMs <= 0 || positionMs < 0 || positionMs >= lengthMs {
+      return -1.0;
+    }
+    return now + Cast<Float>(lengthMs - positionMs) / 1000.0;
+  }
+
   // Share 0..1 of the track played; 0 when unknown.
   public static func TrackFraction(positionMs: Int32, durationMs: Int32) -> Float {
     if positionMs <= 0 || durationMs <= 0 {
@@ -467,6 +504,11 @@ public abstract class CBXRadioControl {
 
   // Applies a value (cheap: the audio engine picks it up natively; no script
   // listener in 2.51 watches /audio/volume). Returns true when it changed.
+  // Same call as the game's radio popup (RadioVolumeSettingsController.
+  // ChangeValue). The engine feeds these settings to global Wwise parameters
+  // (volume_music_car_radio / volume_music_radioport, next to volume_music
+  // etc. in the exe), so the playing song follows at once [inferred, issue
+  // #150]. RadioExt songs: see the CET bridge (0.3.32).
   public static func SetVolume(player: ref<PlayerPuppet>, name: CName, value: Int32) -> Bool {
     let v: ref<ConfigVarInt> = CBXRadioControl.VolumeVar(player, name);
     if !IsDefined(v) {
@@ -478,6 +520,31 @@ public abstract class CBXRadioControl {
     }
     v.SetValue(clamped);
     return true;
+  }
+
+  // 0.3.32: one debug line about what decides whether the game's radio is
+  // heard: the volume settings (0..100), the receiver the volume belongs to,
+  // the Radioport switch, and the time dilation now (global and the menu's).
+  public static func AudioState(player: ref<PlayerPuppet>) -> String {
+    if !IsDefined(player) {
+      return "audio: no player";
+    }
+    let game: GameInstance = player.GetGame();
+    let time: ref<TimeSystem> = GameInstance.GetTimeSystem(game);
+    let pocket: ref<PocketRadio> = player.GetPocketRadio();
+    return "audio: master " + CBXRadioControl.VolumeText(player, n"MasterVolume")
+      + ", music " + CBXRadioControl.VolumeText(player, n"MusicVolume")
+      + ", car radio " + CBXRadioControl.VolumeText(player, n"CarRadioVolume")
+      + ", Radioport " + CBXRadioControl.VolumeText(player, n"RadioportVolume")
+      + " (in use: " + NameToString(CBXRadioControl.VolumeVarName(player)) + ")"
+      + ", Radioport " + (IsDefined(pocket) && pocket.IsActive() ? "active" : "inactive")
+      + ", time dilation " + FloatToStringPrec(time.GetActiveTimeDilation(), 2)
+      + (time.IsTimeDilationActive(n"ChoomboxMenu") ? " (menu pause on)" : "");
+  }
+
+  public static func VolumeText(player: ref<PlayerPuppet>, name: CName) -> String {
+    let v: ref<ConfigVarInt> = CBXRadioControl.VolumeVar(player, name);
+    return IsDefined(v) ? IntToString(v.GetValue()) : "?";
   }
 
   // Writes UserSettings.json, as the settings menu does when it closes. Skipped

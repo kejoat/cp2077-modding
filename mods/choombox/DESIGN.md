@@ -342,6 +342,72 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.32, issue #150): radio volume reaches the playing song
+
+**Cause.** The menu's volume bar sets the game's `/audio/volume` `CarRadioVolume` / `RadioportVolume` with
+`ConfigVarInt.SetValue`, exactly like the game's radio popup (`RadioVolumeSettingsController.ChangeValue`). Game stations:
+the engine feeds these settings to global Wwise parameters (`volume_music_car_radio`, `volume_music_radioport` sit next
+to `volume_master`, `volume_music`, `volume_sfx` in the exe's sound-system strings), so they follow at once [inferred,
+not seen in game]. RadioExt 2.93 multiplies the setting into the channel volume only in `audio.playFile` (song start /
+tune-in) and re-applies it to the playing channel only from its CET `Observe("RadioVolumeSettingsController",
+"ChangeValue")` and on mount / unmount. Choombox's menu replaces that popup, so a RadioExt song kept the old volume until
+RadioExt started the next song: the reported "takes a song advancement".
+
+**Fix.** The CET bridge (`followVolume` in `init.lua`) reads the setting RadioExt uses (car radio while mounted, else
+Radioport) on each 0.2 s poll while a RadioExt station plays on channel -1 and calls RadioExt's own
+`radioManager:updateVRadioVolume()` when the value (or the setting) changed. `volumeStep(last, now, heard)`: nothing
+heard = forget; first value = remember only; different = apply. Catches every source (Choombox menu, Settings > Audio,
+external tools), not only Choombox's menu. All in the Lua main-thread update; redscript only logs (`LuaVolume`), no
+shared state, no settings save. Protocol 3 (new call). Without the bridge, `ApplyVolumeFromDelay` logs that RadioExt
+applies the value from its next song.
+
+**Owner test** (0.3.32): debug log on. 1. Game station plays, open the menu, drag the volume from 100 to 20: louder /
+quieter at once (log `volume: RadioportVolume = 20`). 2. Same on a RadioExt station on foot: the level changes within
+a fraction of a second, log `RadioExt bridge: volume RadioportVolume = 20, applied to the RadioExt song that plays`.
+3. Same in a vehicle (`CarRadioVolume`). 4. "Control RadioExt stations" off: the RadioExt song changes only at its next
+song (old behaviour; log line about the missing bridge).
+
+## Implementation notes (v0.3.32, issue #151): live radio while the menu pauses the game
+
+**Cause.** Decision 4: the menu sets time dilation 0 (`ChoomboxMenu`). A game station moves on only when its own clock
+(+0x14C) passes the song's length record (#70 section of the skill). Exe 2.51: the station update (`0x1409E6800`,
+`elapsed += dt`) is called by the radio system update (`0x140A0E540`, `dt = *r8`), which the sound update job
+(`0x1409F8390`) feeds with `&ctx+0x10`, while every other sound subsystem there gets `ctx+8`. The job context is built
+by `0x1409F7F00(this, xmm1 = frame dt, r8 = time block)`: `ctx+8` = frame dt, `ctx+0x10` to `+0x1F` = the time block
+(+0 delta, +4 a value the sound system caches and pushes on change). In the world path (`0x141DE1097`) the block is a
+separate pointer of the game's update context; in the no-world path (`0x1409FC00F`) the same frame delta is passed
+twice. So the station clock runs on the dilated delta [inferred: the block's meaning is not named in the exe; an
+owner log of 0.3.0 had a station keep its song for 3 real minutes with 34 s unpaused]. The Wwise sound itself plays on
+in real time: when it ends in the pause, `PlayTrack(current)` replays the song from the frozen clock (#68), and after
+the close the station lags by the menu time. Choombox's own tick and engine time are not dilated.
+
+**Fix (pause kept).** `m_liveTrack` / `m_liveEnd` (engine time the sound ends: start seen + `TrackLength`, or
+CPModCore position on tune-in) / `m_liveDebt` (seconds of the menu's pause during that song, counted per tick by
+`CountPause` while `m_menuOpen` or `IsTimeDilationActive(n"ChoomboxMenu")`). `CheckLiveEnd` (same place as
+`CheckSeekEnd`): sound over (0.25 s early) and debt >= 1 s and no own request in flight and no seek check active ->
+`SkipAs("live", "auto")`: NEXT's pick by mode, no toast. Runs in the pause (each song keeps its real length) and after
+it (the song that played across the close catches up at its end; then debt 0 and the station runs by itself again).
+`LiveTickDelay` shortens the tick so the request is on time. Cleared on radio off, another mod's station, tune-in
+without position, segments and seeks.
+
+**Limits:** tune-in without CPModCore: end unknown, old behaviour for that song. Jingle (state 5) or news ending in
+the pause: the station drops song requests then, so it waits for the close. Vanilla mode: Choombox's draw replaces the
+station's own pick at that moment (no jingle/news slot there). RadioExt: its Lua clock runs on CET's frame time and
+pauses only on `UI_System.IsInMenu` (hub menus), not set by the Choombox popup [inferred].
+
+**Silent game stations (owner test on 2.50, 2026-12-19).** All requests were taken and the Wwise instances ran
+(CPModCore), yet nothing was heard on game stations while RadioExt was audible; everything happened inside the paused
+menu. No 0.3.32 code writes to the game's audio. Added the setting `menuPause` (default on) as a switch to test the
+pause, and the `audio:` debug line (volumes, Radioport active, time dilation) on radio on, station changes and menu
+open/close. Cause open until that test.
+
+**Owner test** (0.3.32, debug log on, CPModCore optional): 1. Game station, song with ~30 s left, open the menu and
+wait 60 s: at the song's end the next song starts (log `live: ... ends now, the station's clock is N s behind`), not
+the same song again. 2. Keep the menu open across two songs: both change on time. 3. Close the menu mid-song: at that
+song's end the next starts on time (one more `live:` line), then the station runs on its own (no more `live:` lines).
+4. NEXT in the menu still shows the song toast; the live change shows none. 5. RadioExt station with the menu open
+60 s: songs move on and the track bar advances.
+
 ## Implementation notes (v0.3.31, issue #131): live drag preview
 
 Owner: while Ctrl + dragging, draw the grabbed row (full text) under the pointer; the station's other rows move
