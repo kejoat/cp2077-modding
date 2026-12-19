@@ -1240,3 +1240,310 @@ Owner's in-game check (0.4.9; debug log on):
     ones with name and tier. Toggle button off: all tiers are back.
 50. Without Diagnostics' recipe cheat, with only Tier 3 and Tier 3+ of a grenade known: only Tier 3+ shows. A grenade known at one tier
     only still shows.
+
+## Weapon skin picker (#149): design
+
+Status: built in 0.4.17 (phase 2, 2026-12-19, after the owner's decisions below; see "Implementation (0.4.17)" at the
+end of this section). The design text is kept as written in phase 1. Sources: the 2.51 + Phantom Liberty REDmod tweak
+sources in the game folder (`tools/redmod/tweaks`, read with `tests/tweak_parser.py`), the decompiled 2.51 script
+bundle, `r6/config/inputContexts.xml`. Points marked **[unverified]** need an in-game check. Nothing in this section
+comes from another mod.
+
+### Findings
+
+**F1. A weapon skin is a separate item record that differs only in `visualTags`.** Every variant of one weapon shares
+`appearanceResourceName` (e.g. `Preset_Base_Lexington`), and the entity picks the appearance by the record's
+`visualTags`. Example, Lexington (`preset_base_lexington.tweak`): `Preset_Lexington_Default` (tag `Default`);
+`Preset_Lexington_Pimp`, `_Neon` and `_Military` each inherit `Default` and change only `visualTags` (plus a tag with
+the same word, which no script reads). Display name (`LocKey#3571`), stat groups, blueprint, part lists and the
+`Random` quality are identical. Each variant also has `_Left_Hand` (NPC dual wield, `HideInUI`) and `_Retrofix` copies.
+
+- The crafted record `Craftable_<Quality>_<Weapon>` inherits the weapon's `Preset_<Weapon>_Default` and only adds the
+  fixed `quality`, `CraftingData` and a shorter `slotPartListPreset` (receiver, barrel, magazine; no scope list, no
+  mod-slot presets). So **a crafted weapon always has the Default skin** in vanilla. The other skins come only from
+  loot, NPC drops and vendors (separate records, quality rolled at spawn).
+- Not every look is a pure skin. Some variants also change stats or the name and are left out by default (decision 2):
+  - **Krausser** (Phantom Liberty, 11 weapons: Ajax, Copperhead, Crusher, Grit, Kyubi, Lexington, Nekomata, Omaha,
+    Saratoga, Tactician, Warden): own `statModifierGroups` (`KrausserBonusStats`), tags `IllegalItem` and
+    `PowerOfThePack`, same display name. Obtainable (Kurtz's militia, airdrops, `Query.Krausser_WeaponQuery`).
+  - **Arasaka 2020 / 2077** of Masamune, Nue and Saratoga: own display name and stats (different weapons in practice).
+    The Katana's `Arasaka_2020` / `Arasaka_2077` are pure skins (same name and stats).
+  - Baton Alpha / Beta / Gamma are three weapons with their own names and recipes, not skins.
+  - Iconics (`IconicWeapon`), pre-2.0 iconic tiers (`DeprecatedIconic`), Toygun, Training, Shooting Competition,
+    Prevention, cyberpsycho and quest presets differ in name, stats, quality or tags.
+- The base game never lets the player pick a skin: loot and vendors pick a preset record, recipes always make Default.
+
+**F2. The valid list can be computed from data, no hand list.** Rule used for the counts below (a scratch script in
+the design session; becomes a generator in `tools/` in phase 2): for each recipe family `Craftable_<Q>_<Weapon>`, take
+its `Preset_*` ancestor as the base. A candidate is any `Items.Preset_*` record with the same `appearanceResourceName`
+and item type whose resolved display name, stat groups, stat modifiers, blueprint, part lists, quality, effects and
+`OnLooted` equal the base (only `visualTags` and same-word tags may differ). Drop names with `_Left_Hand`, `_Retrofix`,
+`_Training`, `_Toygun`, `_NPC`, `Psycho`, `_Prevention`, and tags `IconicWeapon`, `DeprecatedIconic`,
+`CyberpsychoWeapon`, `Quest`, `HideInUI`. Keep it only if obtainable: queryable (no `[ notQueryable ]`, and not only
+behind the tags the generic weapon queries exclude: `Courier_RareFind`, `Krausser`, `Dogtown_Weapon`), or referenced by
+a real source (NPC loadout, loot table, vendor, airdrop; debug, test and `base_values` references do not count). One
+entry per visual tag.
+
+- Result (2.51 + PL): 68 weapon recipe families (the `Katana_Military*` copies not counted), **245 skins including
+  Default, i.e. about 177 extra skins on 54 weapons**. 42 weapons have exactly Default / Military / Neon / Pimp. More:
+  Baseball Bat 9 (gang skins Aldecaldos, Mox, 6th Street, Tyger Claws, Valentinos, Wraiths, plus Neon and Pimp),
+  Katana 8 (plus Neon_03, Pimp_03, Arasaka 2020 / 2077), Achilles and SOR-22 6 (plus Nusa Black / White, PL rare
+  finds), Masamune 6 (plus Trauma, Flashlight), Dian, Yukimura and Zhuo 5 (plus Trauma), Omaha 5 (plus Maelstrom),
+  Machete 3 (Maelstrom, Valentinos), Kukri 2 (Voodoo Boys). 14 weapons have only one look (most blunt weapons, Chef's
+  Knife, Tanto, Tomahawk, Knife and Butcher's Knife (their crafted look is `Military`), the batons): no picker there.
+- Excluded by the rule as unobtainable: the debug-only `Preset_<Weapon>_Legendary` records with visual tag `Legendary`
+  (Grit, Guillotine, MA70, Metel, Senkoh, Ticon, Umbra, Warden, Baseball Bat) and `Masamune_Flashlight_Shadows`.
+- **Icons exist for every one of the 245 skins:** `UIIcon.weapon_<appearanceResourceName>_None__<visualTag>` (e.g.
+  `UIIcon.weapon_Preset_Base_Lexington_None__Pimp`; 412 weapon icon records in all), resolved per record by the game
+  (`UIInventoryItemsManager.ResolveItemIconName`, `IconsNameResolver.TranslateItemToIconName`). This also shows that an
+  appearance exists for each tag.
+- No localized skin names exist: looted skins share the weapon's name. The picker needs its own labels (decision 6).
+
+**F3. The crafting flow.** Screen: `CraftingLogicController.OnHoldFinished` (hold 0.8 s on `craft_item`) -> private
+`CraftItem(selectedRecipe, amount)` -> `CraftItemRequest {target, itemRecord, amount, bulletAmount}` queued to
+`CraftingSystem` -> `OnCraftItemRequest` -> private `CraftItem(target, itemRecord, amount, ammoBulletAmount)`: cost
+`GetItemCraftingCost(itemRecord)` (from the record's `CraftingData`), ingredient removal, XP,
+`GiveItem(ItemID.FromTDBID(record))`, `SetItemLevel` (saved `PowerLevel` / `ItemLevel` modifiers),
+`MarkItemAsCrafted` (saved `IsItemCrafted`), then `UpdateBlackboard(CraftingFinished, id)`. Loot and Crafting already
+wraps `OnCraftItemRequest`, `CraftItem` (eddy fees, extra ingredients) and `GetItemCraftingCost`.
+
+- Crafting a `Preset_*` record directly does not work: it has no `CraftingData`, so the cost would be empty (a free
+  craft), and the recipe logic would not know it.
+- `ChangeItemAppearanceByName` / `ChangeItemAppearanceByItemID` exist, but vanilla uses them only for clothing
+  transmog, re-applied by the wardrobe on every equip; nothing saves an appearance per weapon. Icon, tooltip and
+  `GetVisualTagsByItemID` would still say Default.
+- Vanilla already turns random-quality presets into fixed tiers: vendors call `GiveItem` and then
+  `RPGManager.ForceItemTier(obj, itemData, n"Rare")` (`forceQuality` in `gunshops.tweak`), which adds a saved
+  `ForceQualityHelper` plus curve modifiers for `Quality` and `IsItemPlus` and removes the rolled ones. The mod's loot
+  cap uses the same call.
+- Save/load: the item's record ID is saved with the item, and every modifier above is a saved modifier. A weapon made
+  from a vanilla `Preset_*` record therefore loads like a looted or bought one, also after the mod is removed.
+- The mod's pickup pass (auto-disassemble, loot-cap fallback) runs delayed and reads `IsItemCrafted`, which is set
+  inside `CraftItem` before that, so a crafted skin counts as crafted.
+
+**F4. UI building blocks.** The crafting screen already has a **3D weapon preview**: `ItemCraftingPreviewGameController`
+listens for `CraftingItemPreviewEvent {itemID, isGarment}` and calls native `PreviewItem(itemID, true)`.
+`UpdateRecipePreviewPanel` sends it with the ID of a dry item made by `Inventory.CreateItemData(ItemModParams, player)`
+(in no inventory). Sending the event with a skin's ID should switch the big preview to that skin **[unverified for an
+ID the player does not own; the dry item suggests it works]**. A fullscreen 3D inspect popup also exists
+(`InventoryItemPreviewData`, `item_preview.inkwidget`, queue `modal_popup_fullscreen`, opened with
+`ShowGameNotification`). A second 3D view inside an own overlay is not possible from script (it needs a preview scene
+in an `.inkwidget`).
+
+- Widgets can be built from script without Codeware (`new inkCanvas()`, `inkHorizontalPanel`, `inkImage`, `inkText`,
+  `Reparent` into the crafting screen root; nine-slice through the native fields), as the mod's crafting toggle and
+  other own mods do. Icons: `InkImageUtils.RequestSetImage(controller, image, TDBID.Create("UIIcon.<name>"))`.
+- A real modal popup (own input context, blocks the screen below, back/cancel handled) is easiest with Codeware's popup
+  classes. Without Codeware the overlay must block the screen itself: set the recipe list non-interactive, catch `back`
+  before the menu closes, read navigation through a global input callback.
+- Input: hold-to-craft is `craft_item` (left mouse, F, pad X). A modifier or "choose skin" key needs an own Input Loader
+  action in `UIMenu` with a Mod Settings keybind (the mod already ships `r6/input/LootAndCrafting.xml`). Navigation in
+  the picker can use the vanilla UI actions (left/right, select, back, mouse wheel; exact action names to confirm).
+
+**F5. Compatibility.** Own mods: SSF wraps `CraftingLogicController.CraftItem`, `UpdateItemPreview` and
+`ResetViewDelayed` and `CraftingMainLogicController.OnPressSelectedItem` / `OnHoldSelectedItem`. Wraps chain; the
+picker must put the preview back to the recipe's dry item on cancel and must not fight SSF's panel-reset fix. The mod's
+own rules keep working on a skin made from a vanilla record: cost and fees are taken on the recipe record, the
+Legendary upgrade path reads `IsItemCrafted` and the `Quality` stat, learn-by-scrap keys on the weapon family.
+Third-party crafting or transmog mods were not checked. One that changes weapon looks at equip time would draw over the
+record's look; one that replaces `CraftingSystem.CraftItem` (instead of wrapping it) would skip the swap.
+
+### Options
+
+**A. Craft as usual, then swap in the vanilla skin record (recommended).** The UI stores the chosen skin for the recipe
+in the mod's system. The existing `CraftingSystem.CraftItem` wrap runs vanilla (cost, fees, XP, level, marker) and,
+when a choice for this recipe is pending, gives `ItemID.FromTDBID(Preset_<Weapon>_<Skin>)`, calls `ForceItemTier` with
+the recipe's quality, `SetItemLevel` and `MarkItemAsCrafted`, removes and destroys any part the preset installed
+beyond the crafted Default's (receiver, barrel, magazine), removes the Default item and returns the new item (so the
+blackboard and the screen refresh point at it). Skin list: a generated `SkinTargets.reds` (recipe family -> skin
+records), checked by `tests/test_data.py` like `RecipeTargets.reds`.
+
+- Effort: medium (about 150 lines in the system, generator and tests, plus the UI).
+- Risk: low to medium. The item is a real vanilla record (same look, icon, name and stats as a looted one), survives
+  save/load and uninstall, needs no new records and no TweakXL for this feature. **[unverified]:** mod slots after
+  `ForceItemTier` match the tier (vendors rely on the same call); whether a preset rolls a scope at spawn; that only
+  one "item crafted" entry shows; the order against `PlayerPuppet.LockItemPlusOnNonIconicWeapons`.
+
+**B. TweakXL clone records per tier and skin.** A ScriptableTweak clones each `Craftable_<Q>_<Weapon>` once per skin
+(`visualTags = [<Skin>]`, about 5 x 177 = 885 records), and the `CraftItem` wrap crafts the clone instead of the
+base. Vanilla then does everything in one pass (cost inherited, fixed quality, the crafted parts).
+
+- Effort: medium. Risk: medium to high. Items made from mod records depend on the mod: after uninstalling, the game
+  cannot resolve the record (items expected to vanish or break **[unverified]**). Every record-keyed rule of the mod
+  needs a clone -> base mapping, and the TweakDB grows at every start.
+
+**C. Change the appearance after crafting.** Keep the Default record and call `ChangeItemAppearanceByName` with the
+skin's appearance, kept in an own per-item map and re-applied on every equip, draw, scene and load.
+
+- Effort: high. Risk: high. The game does not save it, icon and tooltip stay Default, it breaks without the mod;
+  vanilla does this only for clothing. Not recommended.
+
+**UI options** (combined with A):
+
+- **U1 (recommended): carousel inside the crafting screen, no Codeware.** A centred strip of skin tiles (icon, label,
+  "2 / 4"), the current tile enlarged; the big 3D preview on the right switches to the highlighted skin through
+  `CraftingItemPreviewEvent`. Mouse: hover/click a tile, the wheel scrolls, a click outside cancels. Keyboard:
+  left/right, Enter/F selects, Esc cancels. Controller: D-pad/stick, A selects, B cancels. An "Inspect" key can open the
+  vanilla fullscreen 3D popup for the highlighted skin. Effort medium; risk: input blocking without a modal context.
+- **U2: Codeware popup.** The same carousel in a real modal popup: cleaner input, but Codeware becomes a requirement
+  (the mod does not need it today), and the 3D preview behind may be dimmed or hidden.
+- **Flow F-a (recommended): choose first, then craft.** With a weapon recipe selected, a "Choose skin" key (Mod Settings
+  keybind) opens the picker; the choice shows in the recipe panel ("Skin: Neon") and the next hold crafts it. Works
+  also before the recipe can be paid, no surprise after the hold, plain crafting unchanged.
+- **Flow F-b: modifier during the craft.** Holding the modifier when the craft hold completes opens the picker, and the
+  craft is sent on confirm (cancel = nothing crafted). Closer to the original idea, but the vanilla "crafted" sound
+  plays before the choice, and the craft key and the modifier must be held together.
+- "Always ask" (the picker on every weapon craft) is possible with either flow.
+
+### Recommendation
+
+Option A with UI U1 and flow F-a: vanilla skin records crafted through the normal recipe (cost, fees, tier, level and
+crafted marker unchanged), a generated and tested skin list (pure skins only), an in-screen carousel using the vanilla
+3D preview and the per-skin icons, a "Choose skin" keybind through Mod Settings + Input Loader, no Codeware, no CET.
+Settings (category "Weapons"): `skinPicker` Bool (default off) "Choose the skin when crafting weapons" and the keybind;
+advanced: `skinPickerAlways` (ask on every weapon craft) and `skinPickerStatVariants` (decision 2). Before building, a
+small probe in `mods/diagnostics` (cheat: give `Preset_Lexington_Pimp`, `ForceItemTier` Rare) checks slots, parts and
+the preview by ID.
+
+### Decisions for the owner
+
+1. **What counts as a skin:** only pure skins (same name and stats as the crafted weapon; about 177 extra skins on 54
+   weapons), as recommended?
+2. **Stat variants:** leave out the Phantom Liberty Krausser variants (11 weapons, other stats) and the Arasaka
+   Masamune / Nue / Saratoga (own name and stats), or offer them, e.g. behind an advanced switch?
+3. **Implementation:** option A (vanilla records, survives uninstall) or B (TweakXL clones)?
+4. **Trigger:** F-a "Choose skin" key before crafting (recommended), F-b modifier while crafting, or "always ask"?
+   Which default keys (keyboard and controller)?
+5. **Preview:** icon carousel plus the screen's 3D preview switching live (recommended), with the vanilla fullscreen
+   inspect popup on a key? Or icons only?
+6. **Labels:** the game has no skin names. Show the raw tag ("Pimp", "Neon", "Military", "Tyger_Claws") or own
+   friendly names (e.g. "Chrome", "Neon", "Military", "Tyger Claws")?
+7. **Codeware:** stay without it (U1, recommended) or accept it as a new requirement for a real modal popup (U2)?
+8. **Cost:** the same cost as the Default craft (recommended), or a small extra eddy fee for a non-default skin?
+9. **Remember the choice:** per recipe until changed, or reset after every craft?
+
+### Owner decisions (2026-12-19)
+
+1. Only pure skins (same name and stats as the crafted weapon).
+2. No stat variants (Krausser, Arasaka Masamune / Nue / Saratoga): the crafted weapon is always the best version (most
+   slots, same stats). A look is offered only if its slots, stats, quality and packages equal the crafted record,
+   checked per look from the data, not by a hand list; exclusions are logged and tested.
+3. Option A: vanilla records (survive uninstall), no TweakXL clones.
+4. Without the key crafting is exactly as before; with Ctrl held while crafting the picker opens. Keys through Mod
+   Settings keybinds + Input Loader.
+5. Icons only, a vertical scrollable list.
+6. No labels; the weapon keeps the default craft's name.
+7. Codeware accepted as a requirement: a real modal popup in the middle of the screen.
+8. Normal cost.
+9. No memory: the popup always opens at the first look (the recipe's own look).
+
+### Implementation (0.4.17)
+
+Files: `tools/skins.py` (generator), `r6/scripts/LootAndCrafting/SkinTargets.reds` (generated),
+`SkinPicker.reds` (runtime), `Logic.reds` (pure helpers), `System.reds` (index and pending choice), `Settings.reds`,
+`r6/input/LootAndCrafting.xml`.
+
+- **Generator rule** (`tools/skins.py`, standard library, tested with handmade records in `tests/test_logic.py` and
+  against the game in `tests/test_data.py`): base = the `Preset_*` ancestor of each non-iconic `Craftable_*` weapon
+  recipe with `CraftingData`; candidates = `Items.Preset_*` records with the same `appearanceResourceName` and
+  `itemType`. A candidate is a pure skin when every resolved flat equals the base except `visualTags`, `tags`,
+  `hudIcon`, `iconPath`, `localizedDescription`, `npcRPGData`, `enableNpcRPGData`; added or dropped tags may only be
+  look words (a visual tag or its stem without `_NN`: Katana `Neon_03` tags `Neon`) or `Courier_RareFind`; no
+  `IconicWeapon`, `DeprecatedIconic`, `CyberpsychoWeapon`, `Quest`, `HideInUI`, `Left_Hand*`, `Krausser` tag; exactly one
+  visual tag. Obtainable = referenced by a record outside debug / test / base-values / cheat files, or not
+  `[ notQueryable ]` and either without the tags the generic weapon queries skip (`Courier_RareFind`, `Krausser`,
+  `Dogtown_Weapon`) or with a tag some `Query.*` record requires (`Query.Courier_RareFind_WeaponQuery`: the Kukri
+  Voodoo Boys, MA70 Neon, Ticon / Warden Pimp rare finds). One record per look (shortest name). Result (2.51 and
+  2.50 data identical): 54 weapons, 227 looks, 173 extra, 274 recipes (the phase-1 count of 177 included the four
+  Achilles / SOR-22 Nusa looks, which lack the laser-sight `attacks` of the base and are now left out).
+- **Runtime re-check** (`LACSkinIndex.LooksFor`, `LACSkinMismatch`): every listed look is compared with the family's
+  first record in the live TweakDB (a tweak mod may have changed records): appearance, display name, tags (not iconic,
+  quest, Krausser, hidden, cyberpsycho, deprecated iconic), one visual tag, and the foreign keys of `itemType`,
+  `quality`, `blueprint`, `equipArea`, `rangedAttacks`, `statModifierGroups`, `statModifiers`, `slotPartList`,
+  `slotPartListPreset`, `OnEquip`, `OnAttach`, `OnLooted`, `effectors`, `attacks` (flat path built with
+  `TDBID.Append(id, TDBID.Create(".field"))`, read with `TweakDBInterface.GetForeignKey(Array)`). Comparing IDs is
+  enough: in the tweak sources every accepted look overrides only `visualTags`, `tags`, `hudIcon` and
+  `localizedDescription` and inherits the rest from the base (checked over all 173). The recipe itself must craft the
+  family's first look (same appearance, name, first visual tag, item type). Every exclusion is a debug-log line.
+- **Key**: `ProgressBarButton.UpdateCraftProcess` (both craft paths, the button hold and the selected tile hold, go
+  through it; it queues `ProgressBarFinishedProccess` at progress 1) is wrapped to record `IsLeft/RightControlDown`,
+  `IsLeft/RightShiftDown`, `IsAltDown` of the last `craft_item` hold event. A Ctrl / Shift / Alt look key is read from
+  these flags (no Input Loader needed, `LACModifierKeyHeld`). Any key, and the controller button, comes through the
+  Input Loader action `LootAndCraftingSkinPicker` (UIMenu, pressed + released) seen by global `OnPostOnPress` /
+  `OnPostOnRelease` callbacks on the crafting game controller (registered in a `CraftingLogicController.Init` wrap,
+  removed in `OnUninitialize`). Codeware's raw `Input/Key` is not used: it was never seen in menus (SSF logs).
+  Controller default: left trigger (`thresholdPress` 0.5 like vanilla trigger buttons); LB/RB switch hub tabs, L3 is
+  SSF's Filters key, LT in the crafting screen only turns the 3D preview (`ItemPreviewRotateLeft`).
+- **Flow**: `OnHoldFinished` wrap -> `LACTryOpenSkinPicker`: setting on, key held, recipe in the index, at least two
+  valid looks, Codeware present (`LACSkinPickerOpens`) -> popup, return without crafting (only the button's own
+  "crafted" sound and animation already played in `UpdateCraftProcess`). Confirm (`LACSkinChosen`): the selected
+  recipe must still be the one the popup was opened for; for a look other than the first, `LACSystem.SetPendingSkin
+  (recipe, look)` (with engine time); then `OnHoldFinished` again with a bypass flag, i.e. exactly the vanilla craft
+  (sound, rumble, `CraftItemRequest`). Cancel / closed otherwise: nothing.
+- **Swap** (`CraftingSystem.CraftItem` wrap): `TakePendingSkin(itemRecord)` returns the look only for the same recipe
+  within 0.5 s engine time and always clears it (a craft refused by the fee wrap leaves nothing behind for a later
+  craft). After vanilla: `GiveItem(ItemID.FromTDBID(look))`, `ForceItemTier(rank of the crafted item: Quality * 2 +
+  IsItemPlus)`, private `SetItemLevel` (same level formula as the crafted item, including the `WasItemUpgraded`
+  combined modifier) and `MarkItemAsCrafted`, then the parts: every mod slot (`RPGManager.GetModsSlotIDs`) and
+  attachment slot (`GetAttachmentSlotIDs`: scope, scope rail, muzzle) where the new item has a part the crafted item
+  does not have in that slot (same record) is emptied with `TransactionSystem.RemovePart` and the returned part is
+  removed from the inventory; `DummyPart` parts stay (as vanilla's `ClearNonIconicSlots`). Then the default-look item
+  is removed and the new item data returned, so `UpdateBlackboard(CraftingFinished, id)` points at it. Any failure keeps
+  the default-look item (logged). Amount other than 1: no swap.
+- **Popup** (`LACSkinPopup extends InMenuPopup`, only under `@if(ModuleExists("Codeware.UI"))`; without Codeware
+  `LACOpenSkinPicker` returns false and the craft is normal): title = the recipe's label; three visible tiles 720 x 300
+  (`cell_bg` / `cell_fg` nine-slice, red frame, blue frame and fill when selected), icon by
+  `UIInventoryItemsManager.ResolveItemIconName` (`UIIcon.weapon_<appearance>_None__<look>`, atlas parts up to 640 x
+  320 at 4K) with fit-to-content and scale 0.8, a slim scrollbar when there are more than three; footer buttons Craft
+  (`UI-Crafting-CraftItem`, action `one_click_confirm`) and Cancel (`UI-ResourceExports-Cancel`, action `cancel`).
+  Input: `OnGlobalReleaseInput` replaced: cancel / cancel_popup / back cancel; `up_button` / `down_button` move
+  (only the `*_button` actions, one key raises several); `one_click_confirm` / `proceed_popup` / `proceed` / `select`
+  confirm only after a press of such a key inside the popup (the craft key is still held when the popup opens; its
+  release must not confirm); click / mouse_left are left to the tiles: press + release on the same tile selects it,
+  again on the selected tile crafts. Mouse wheel through `OnPostOnRelative`. Opens at the first look (decision 9).
+- **Unverified in game**: that the popup opens over the crafting screen and owns the input (Esc does not also close
+  the menu); fit-to-content icon size; the swapped item's tier and level in the tooltip; that a preset rolls parts and
+  that `RemovePart` returns them to the inventory first; one "item crafted" entry only; `LockItemPlusOnNonIconicWeapons`
+  (async, after the swap) keeps the forced Plus; the trigger thresholds through Input Loader; SSF's Ctrl+F search
+  focus takes Ctrl+F (the look key with F) in the crafting screen, so keyboard users hold Ctrl and the mouse button.
+
+### Owner test of the first build (2026-12-19) and fixes (still 0.4.17)
+
+The popup opened and worked. Requests: Esc did nothing while it was open; the Craft / Cancel buttons sat to the right;
+the icons were smaller than the crafting screen's own pictures; nobody would know the feature exists.
+
+- **Esc / back**: the crafting screen marks Esc as handled before the popup's `OnPostOnRelease` sees it, and the
+  first build checked `IsHandled()` first. Now `LACSkinIsCancelKey` (`cancel`, `cancel_popup`, `close_popup`, `back`,
+  `UI_Cancel`) is checked before that, in the popup and again in the crafting controller's own release callback
+  (`LACCancelSkinPicker` -> `CancelPicker`; the popup acts once). The crafting screen closes through
+  `CraftingMainGameController.OnBack` (menu event `OnBack` -> outro + `BackActionCallback` -> the hub closes); it is
+  wrapped and returns without the vanilla call while the picker is open or closed less than 0.4 s ago
+  (`LACSkinBackBlocked`, engine time), so the same key press never closes the screen. The debug log lists the
+  popup actions each key raised (`skin picker: key press/release: ...`).
+- **Buttons**: Codeware's `InMenuPopupFooter` is a fit-to-content horizontal panel with HAlign Right and margin
+  (-40, 0, -100, 0); the popup sets HAlign Center and margin (0, 24, 0, 0) on its root widget.
+- **Icons**: tiles 720 x 320, icon scale 1.8 (weapon icons are at most 320 x 160 at scale 1, so at most 576 x 288),
+  uniform scale keeps the aspect; container top margin 380 keeps the window in the middle.
+- **Hint**: `CraftingLogicController.SetItemButtonHintsHoverOver` (vanilla adds "Hold to Craft" there on selection
+  and on hovering the craft button) is wrapped: with the setting on, a craftable recipe and two or more looks
+  (`LACSkinIndex.LookCount`, cached per recipe) it adds `ButtonHints.AddButtonHint(n"LootAndCraftingSkinPicker",
+  "+ Hold to Craft: Choose look")`; the glyph is the action's key from the input mappings (keyboard key or pad
+  button as the player last used). `CraftingMainLogicController.SetItemButtonHintsHoverOut` (final, base class) is
+  wrapped to remove it with vanilla's craft hint. **[unverified in game]**: that the glyph resolves for an Input
+  Loader action (without Input Loader the action does not exist and the entry may show without a glyph).
+
+## Blocked craft button (#152, 0.4.17)
+
+Report: holding a red "BLOCKED" button drew a small cyan square beside the text and played the hold sound.
+
+- **Cause: base game** (the script class is the same in 2.50 and 2.51; our `UpdateCraftProcess` wrap only reads the
+  modifier keys and SSF's wraps only guard typing). `ProgressBarButton` refuses the fill and the craft when not
+  available, but `SetIconGlyph` hides only `inputIcon`. Its holder (`textPanel/FastTravelInputDisplayController/
+  HoldHolder`) also gets the key's hold indicator (`holdIndicatorKb`, a 70 x 70 square, or `holdIndicatorGamepad`),
+  spawned and filled by the native `inkInputDisplayController` while `craft_item` is held. `OnPressButton` /
+  `OnReleaseButton` play `OnCraftStarted` / `OnCraftFailed` without an availability check.
+- **Fix** (`CraftButton.reds`, both tabs, always on): hide the holder while blocked; no sounds for a press on a blocked
+  button; roll the fill back when the button becomes blocked during a hold. The stop sound still plays when the hold
+  started on an available button. `m_isLocked` is not checked on a press, because that press unlocks the button.
+- **Left as vanilla**: the "Insufficient Components" message on a press. **[unverified in game]**: that hiding the
+  holder hides the native indicator on keyboard, mouse and controller.

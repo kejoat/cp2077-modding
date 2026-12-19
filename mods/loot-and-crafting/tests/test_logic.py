@@ -1137,4 +1137,364 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
             self.assertIn(field, still)
-        self.assertIn('"loaded v0.4.15 (session start)"', system)
+        self.assertIn('"loaded v0.4.17 (session start)"', system)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Weapon skin picker (0.4.17, issue #149)
+# ---------------------------------------------------------------------------------------------------------------
+
+TOOLS = os.path.normpath(os.path.join(HERE, "..", "tools"))
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import skins as SK  # noqa: E402
+import tweak_parser as TP  # noqa: E402
+
+
+def base_weapon(**over):
+    """Resolved flats of a handmade weapon preset (the recipe's own look)."""
+    flats = {
+        "appearanceResourceName": "Preset_Base_Pistol",
+        "itemType": "ItemTypes.Wea_Handgun",
+        "displayName": "LocKey#1",
+        "quality": "Quality.Random",
+        "statModifierGroups": ["Items.Pistol_Stats"],
+        "statModifiers": ["Items.Pistol_Mod"],
+        "slotPartList": ["Items.Pistol_Slots"],
+        "slotPartListPreset": ["Items.Pistol_Receiver", "Items.HandgunScopes"],
+        "OnEquip": [],
+        "attacks": ["Attacks.Bullet"],
+        "blueprint": "Items.Pistol_Blueprint",
+        "tags": ["Weapon", "Default"],
+        "visualTags": ["Default"],
+    }
+    flats.update(over)
+    return flats
+
+
+class SkinRule149(unittest.TestCase):
+    """The pure-skin rule of tools/skins.py (owner decisions 1 and 2): only the look may differ."""
+
+    def test_pure_skin(self):
+        neon = base_weapon(visualTags=["Neon"], tags=["Weapon", "Neon"], hudIcon="UIIcon.Neon",
+                           localizedDescription="LocKey#9")
+        self.assertEqual(SK.skin_differences(base_weapon(), neon), [])
+
+    def test_look_word_with_number_suffix(self):
+        # Katana Neon_03 carries the tag "Neon": a look word, not a stat difference
+        neon3 = base_weapon(visualTags=["Neon_03"], tags=["Weapon", "Neon"])
+        self.assertEqual(SK.skin_differences(base_weapon(), neon3), [])
+
+    def test_loot_routing_tag_allowed(self):
+        rare = base_weapon(visualTags=["Pimp"], tags=["Weapon", "Pimp", "Courier_RareFind"])
+        self.assertEqual(SK.skin_differences(base_weapon(), rare), [])
+
+    def test_stat_variants_excluded(self):
+        # Krausser: own stat group, extra tags; Arasaka Masamune: own name and stats
+        krausser = base_weapon(visualTags=["Krausser"], tags=["Weapon", "Krausser", "IllegalItem"],
+                               statModifierGroups=["Items.Pistol_Stats", "Items.KrausserBonusStats"])
+        reasons = SK.skin_differences(base_weapon(), krausser)
+        self.assertIn("statModifierGroups", reasons)
+        self.assertTrue(any(r.startswith("tags ") and "IllegalItem" in r for r in reasons))
+        self.assertTrue(any(r.startswith("not a regular weapon") for r in reasons))
+        arasaka = base_weapon(visualTags=["Arasaka_2077"], displayName="LocKey#2",
+                              statModifiers=["Items.Pistol_Mod", "Items.Arasaka_Mod"])
+        self.assertEqual(SK.skin_differences(base_weapon(), arasaka), ["displayName", "statModifiers"])
+
+    def test_slots_and_attacks_must_match(self):
+        fewer_slots = base_weapon(visualTags=["Military"], slotPartList=[])
+        self.assertEqual(SK.skin_differences(base_weapon(), fewer_slots), ["slotPartList"])
+        no_laser = base_weapon(visualTags=["Nusa_Black"], attacks=[])
+        self.assertEqual(SK.skin_differences(base_weapon(), no_laser), ["attacks"])
+        other_quality = base_weapon(visualTags=["Legendary"], quality="Quality.Legendary")
+        self.assertEqual(SK.skin_differences(base_weapon(), other_quality), ["quality"])
+
+    def test_iconic_and_quest_and_two_looks_excluded(self):
+        iconic = base_weapon(visualTags=["Iconic"], tags=["Weapon", "IconicWeapon"])
+        self.assertTrue(any("IconicWeapon" in r for r in SK.skin_differences(base_weapon(), iconic)))
+        two = base_weapon(visualTags=["Neon", "Pimp"])
+        self.assertIn("visualTags must hold one look", SK.skin_differences(base_weapon(), two))
+
+    def test_obtainable(self):
+        flats = base_weapon(visualTags=["Neon"])
+        self.assertTrue(SK.is_obtainable("Items.Preset_Pistol_Neon", flats, set(), []))
+        self.assertFalse(SK.is_obtainable("Items.Preset_Pistol_Neon", flats, {"Items.Preset_Pistol_Neon"}, []))
+        self.assertTrue(SK.is_obtainable("Items.Preset_Pistol_Neon", flats, {"Items.Preset_Pistol_Neon"},
+                                         ["Vendors.Gunsmith"]))
+        rare = base_weapon(tags=["Weapon", "Courier_RareFind"])
+        self.assertFalse(SK.is_obtainable("x", rare, set(), []))
+        self.assertTrue(SK.is_obtainable("x", rare, set(), [], {"Courier_RareFind"}))
+
+    def test_pick_per_look_base_first_then_by_look(self):
+        entries = [("Items.Preset_P_Pimp", "Pimp"), ("Items.Preset_P_Default", "Default"),
+                   ("Items.Preset_P_Neon_Copy", "Neon"), ("Items.Preset_P_Neon", "Neon"),
+                   ("Items.Preset_P_military", "Military")]
+        got = SK.pick_per_look(entries, "Items.Preset_P_Default")
+        self.assertEqual(got, [("Items.Preset_P_Default", "Default"), ("Items.Preset_P_military", "Military"),
+                               ("Items.Preset_P_Neon", "Neon"), ("Items.Preset_P_Pimp", "Pimp")])
+
+    def test_families_from_handmade_tweaks(self):
+        text = """
+package Items
+Preset_Gun_Default : Item {
+  appearanceResourceName = "Preset_Base_Gun";
+  itemType = "ItemTypes.Wea_Handgun";
+  displayName = "LocKey#1";
+  statModifierGroups = [ "Items.Gun_Stats" ];
+  tags = [ "Weapon", "Default" ];
+  visualTags = [ "Default" ];
+}
+Preset_Gun_Neon : Preset_Gun_Default {
+  tags = [ "Weapon", "Neon" ];
+  visualTags = [ "Neon" ];
+}
+Preset_Gun_Krausser : Preset_Gun_Default {
+  statModifierGroups += [ "Items.KrausserBonusStats" ];
+  tags = [ "Weapon", "Krausser" ];
+  visualTags = [ "Krausser" ];
+}
+[ notQueryable ]
+Preset_Gun_Legendary : Preset_Gun_Default {
+  visualTags = [ "Legendary" ];
+}
+Craftable_Rare_Gun : Preset_Gun_Default {
+  quality = "Quality.Rare";
+  CraftingData = "Items.Craft_Gun";
+}
+Preset_Knife_Default : Item {
+  appearanceResourceName = "Preset_Base_Knife";
+  itemType = "ItemTypes.Wea_Knife";
+  visualTags = [ "Default" ];
+}
+Craftable_Rare_Knife : Preset_Knife_Default {
+  CraftingData = "Items.Craft_Knife";
+}
+"""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "handmade.tweak")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            db = TP.TweakDB.load(tmp)
+        nq = {"Items.Preset_Gun_Legendary"}
+        families, crafts, report = SK.skin_families(db, nq, refs={})
+        self.assertEqual(families, {"Items.Preset_Gun_Default": [("Items.Preset_Gun_Default", "Default"),
+                                                                  ("Items.Preset_Gun_Neon", "Neon")]})
+        self.assertEqual(crafts, {"Items.Craftable_Rare_Gun": "Items.Preset_Gun_Default"})  # one look: no picker
+        rejected = {cand: reasons for _b, cand, reasons in report}
+        self.assertIn("statModifierGroups", rejected["Items.Preset_Gun_Krausser"])
+        self.assertEqual(rejected["Items.Preset_Gun_Legendary"], ["not obtainable (not queryable, no real source)"])
+
+    def test_generated_script_round_trip(self):
+        import tempfile
+        families = {"Items.Preset_B_Default": [("Items.Preset_B_Default", "Default"), ("Items.Preset_B_Neon", "Neon")],
+                    "Items.Preset_A_Default": [("Items.Preset_A_Default", "Default"), ("Items.Preset_A_Pimp", "Pimp"),
+                                               ("Items.Preset_A_Military", "Military")]}
+        crafts = {"Items.Craftable_Rare_B": "Items.Preset_B_Default", "Items.Craftable_Epic_A": "Items.Preset_A_Default",
+                  "Items.Craftable_Rare_A": "Items.Preset_A_Default"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "SkinTargets.reds")
+            SK.write_skin_reds(families, crafts, path)
+            fam, cr = SK.skins_from_script(path)
+        self.assertEqual(fam, {0: ["Items.Preset_A_Default", "Items.Preset_A_Pimp", "Items.Preset_A_Military"],
+                               1: ["Items.Preset_B_Default", "Items.Preset_B_Neon"]})
+        self.assertEqual(cr, {"Items.Craftable_Epic_A": 0, "Items.Craftable_Rare_A": 0, "Items.Craftable_Rare_B": 1})
+
+    def test_runtime_check_compares_the_same_flats(self):
+        # SkinPicker.reds re-checks each look against the live TweakDB; it must cover the flats that matter
+        src = read_script("SkinPicker.reds")
+        body = src[src.index("public func LACSkinMismatch("):]
+        body = body[: body.index("\n}\n")]
+        for field in ("itemType", "quality", "blueprint", "statModifierGroups", "statModifiers", "slotPartList",
+                      "slotPartListPreset", "OnEquip", "OnAttach", "OnLooted", "effectors", "attacks"):
+            self.assertIn(f'"{field}"', body, field)
+        for tag in ("IconicWeapon", "Quest", "Krausser"):
+            self.assertIn(f'n"{tag}"', body, tag)
+        self.assertIn("DisplayName()", body)
+        self.assertIn("AppearanceResourceName()", body)
+
+
+class SkinPickerLogic149(unittest.TestCase):
+    def test_tier_names_match_script(self):
+        src = read_script("Logic.reds")
+        body = src[src.index("public func LACSkinTierName("):]
+        body = body[: body.index("\n}\n")]
+        names = re.findall(r'return n"(\w+)";', body)
+        self.assertEqual(names, R.SKIN_TIER_NAMES)
+        self.assertEqual(R.skin_tier_name(-3), "Common")
+        self.assertEqual(R.skin_tier_name(8), "Legendary")
+        self.assertEqual(R.skin_tier_name(9), "LegendaryPlus")
+        self.assertEqual(R.skin_tier_name(12), "LegendaryPlusPlus")
+        # rank = Quality * 2 + IsItemPlus, as vanilla's GetItemTierFromName
+        for quality in range(5):
+            for plus in (0, 1):
+                self.assertEqual(R.skin_tier_name(quality * 2 + plus),
+                                 ["Common", "Uncommon", "Rare", "Epic", "Legendary"][quality] + ("Plus" if plus else ""))
+
+    def test_modifier_keys(self):
+        none = (False, False, False, False, False)
+        self.assertFalse(R.modifier_key_held(R.IK_LCONTROL, *none))
+        self.assertTrue(R.modifier_key_held(R.IK_LCONTROL, True, False, False, False, False))
+        self.assertFalse(R.modifier_key_held(R.IK_LCONTROL, False, True, False, False, False))
+        self.assertTrue(R.modifier_key_held(R.IK_CTRL, False, True, False, False, False))
+        self.assertTrue(R.modifier_key_held(R.IK_RSHIFT, False, False, False, True, False))
+        self.assertTrue(R.modifier_key_held(R.IK_SHIFT, False, False, True, False, False))
+        self.assertTrue(R.modifier_key_held(R.IK_ALT, False, False, False, False, True))
+        # any other key (the pad's trigger, letters) only through the Input Loader action
+        self.assertFalse(R.modifier_key_held(R.IK_PAD_LEFT_TRIGGER, True, True, True, True, True))
+        src = read_script("Logic.reds")
+        body = src[src.index("public func LACModifierKeyHeld("):]
+        body = body[: body.index("\n}\n")]
+        for key in ("IK_LControl", "IK_RControl", "IK_Ctrl", "IK_LShift", "IK_RShift", "IK_Shift", "IK_Alt"):
+            self.assertIn("EInputKey." + key + ")", body)
+
+    def test_picker_opens_only_with_everything(self):
+        for enabled, held, looks, popup in itertools.product((False, True), (False, True), (0, 1, 2, 5), (False, True)):
+            want = enabled and held and looks >= 2 and popup
+            self.assertEqual(R.skin_picker_opens(enabled, held, looks, popup), want)
+
+    def test_cursor_and_window(self):
+        self.assertEqual(R.skin_cursor_move(0, -1, 5), 0)
+        self.assertEqual(R.skin_cursor_move(4, 1, 5), 4)
+        self.assertEqual(R.skin_cursor_move(2, 1, 5), 3)
+        self.assertEqual(R.skin_cursor_move(0, 1, 0), 0)
+        # walking down and up a list of 9 looks with 3 visible keeps the cursor in view
+        for count in (1, 2, 3, 4, 9):
+            visible = min(3, count)
+            cursor, top = 0, 0
+            for delta in [1] * 12 + [-1] * 12 + [1, 1, -1, 1, 1, 1, -1, -1]:
+                cursor = R.skin_cursor_move(cursor, delta, count)
+                top = R.skin_window_top(cursor, top, count, visible)
+                self.assertTrue(top <= cursor < top + visible, (count, cursor, top))
+                self.assertTrue(0 <= top <= max(0, count - visible))
+        # the window moves as little as possible
+        self.assertEqual(R.skin_window_top(3, 0, 9, 3), 1)
+        self.assertEqual(R.skin_window_top(2, 1, 9, 3), 1)
+        self.assertEqual(R.skin_window_top(0, 4, 9, 3), 0)
+
+    def test_pending_choice(self):
+        self.assertTrue(R.pending_skin_valid(True, True, 10.0, 10.2, 0.5))
+        self.assertFalse(R.pending_skin_valid(True, True, 10.0, 10.6, 0.5))  # too old: a refused craft left it
+        self.assertFalse(R.pending_skin_valid(True, False, 10.0, 10.1, 0.5))  # another recipe
+        self.assertFalse(R.pending_skin_valid(False, True, 10.0, 10.1, 0.5))
+        self.assertFalse(R.pending_skin_valid(True, True, 10.0, 9.0, 0.5))
+
+    def test_settings_and_input_file(self):
+        settings = read_script("Settings.reds")
+        self.assertIn("public let skinPicker: Bool = true;", settings)
+        self.assertIn("public let LootAndCraftingSkinKey: EInputKey = EInputKey.IK_LControl;", settings)
+        self.assertIn("public let LootAndCraftingSkinPadKey: EInputKey = EInputKey.IK_Pad_LeftTrigger;", settings)
+        with open(os.path.join(HERE, "..", "r6", "input", "LootAndCrafting.xml"), encoding="utf-8") as f:
+            xml = f.read()
+        self.assertIn('<button id="IK_LControl" overridableUI="LootAndCraftingSkinKey" />', xml)
+        self.assertIn('<button id="IK_Pad_LeftTrigger" overridableUI="LootAndCraftingSkinPadKey"', xml)
+        self.assertIn('<action name="LootAndCraftingSkinPicker"', xml)
+        picker = read_script("SkinPicker.reds")
+        self.assertIn('evt.IsAction(n"LootAndCraftingSkinPicker")', picker)
+
+    def test_without_key_vanilla_runs(self):
+        # owner decision 4: without the key the craft is exactly the vanilla one
+        picker = read_script("SkinPicker.reds")
+        wrap = picker[picker.index("protected cb func OnHoldFinished("):]
+        wrap = wrap[: wrap.index("\n}\n")]
+        self.assertIn("return wrappedMethod(evt);", wrap)
+        opener = picker[picker.index("private final func LACTryOpenSkinPicker("):]
+        opener = opener[: opener.index("\n}\n")]
+        first_return_true = opener.index("return true;")
+        self.assertLess(opener.index("this.LACSkinKeyHeld(s)"), first_return_true)
+        self.assertLess(opener.index("s.skinPicker"), first_return_true)
+        # cancel crafts nothing: LACSkinCancelled never reaches OnHoldFinished
+        cancel = picker[picker.index("public final func LACSkinCancelled("):]
+        cancel = cancel[: cancel.index("\n}\n")]
+        self.assertNotIn("OnHoldFinished", cancel)
+        self.assertNotIn("SetPendingSkin", cancel)
+
+    def test_back_key_blocked(self):
+        # owner test of 0.4.17: Esc cancels the picker and never closes the crafting screen
+        self.assertTrue(R.skin_back_blocked(True, -1.0, 5.0, 0.4))
+        self.assertTrue(R.skin_back_blocked(False, 5.0, 5.3, 0.4))  # the same key press, just after closing
+        self.assertFalse(R.skin_back_blocked(False, 5.0, 5.5, 0.4))
+        self.assertFalse(R.skin_back_blocked(False, -1.0, 5.0, 0.4))  # never opened
+        self.assertFalse(R.skin_back_blocked(False, 5.0, 4.0, 0.4))
+        logic = read_script("Logic.reds")
+        self.assertIn("public func LACSkinBackBlocked(open: Bool, closedAt: Float, now: Float, window: Float) -> Bool", logic)
+        picker = read_script("SkinPicker.reds")
+        back = picker[picker.index("@wrapMethod(CraftingMainGameController)\nprotected cb func OnBack("):]
+        back = back[: back.index("\n}\n")]
+        self.assertLess(back.index("LACSkinBlocksBack()"), back.index("return wrappedMethod(userData);"))
+
+    def test_cancel_keys_before_handled_check(self):
+        picker = read_script("SkinPicker.reds")
+        keys = picker[picker.index("public func LACSkinIsCancelKey("):]
+        keys = keys[: keys.index("\n}\n")]
+        for action in ("cancel", "cancel_popup", "close_popup", "back", "UI_Cancel"):
+            self.assertIn('n"%s"' % action, keys)
+        release = picker[picker.index("protected cb func OnGlobalReleaseInput("):]
+        release = release[: release.index("\n  }\n")]
+        # Esc arrives already handled by the crafting screen: cancel must not depend on it
+        self.assertLess(release.index("LACSkinIsCancelKey(evt)"), release.index("evt.IsHandled()"))
+        # closing marks the time for the back guard
+        for name in ("public final func LACSkinChosen(", "public final func LACSkinCancelled("):
+            body = picker[picker.index(name):]
+            body = body[: body.index("\n}\n")]
+            self.assertIn("this.LACSkinMarkClosed();", body)
+
+    def test_hint_label_and_layout(self):
+        self.assertEqual(R.skin_hint_label("Hold to Craft"), "+ Hold to Craft: Choose look")
+        logic = read_script("Logic.reds")
+        self.assertIn('return "+ " + holdText + ": Choose look";', logic)
+        picker = read_script("SkinPicker.reds")
+        hint = picker[picker.index("private final func LACUpdateSkinHint("):]
+        hint = hint[: hint.index("\n}\n")]
+        self.assertIn("s.skinPicker", hint)
+        self.assertIn("LACSkinPickerOpens(", hint)  # only with two or more looks
+        self.assertIn('RemoveButtonHint(n"LootAndCraftingSkinPicker")', hint)
+        self.assertIn('RemoveButtonHint(n"LootAndCraftingSkinPicker")', picker[picker.index("protected final func SetItemButtonHintsHoverOut("):])
+        # buttons centred under the list, icons scaled up uniformly and inside the tile
+        self.assertIn("row.SetHAlign(inkEHorizontalAlign.Center);", picker)
+        scale = float(re.search(r"func IconScale\(\) -> Float = ([0-9.]+);", picker).group(1))
+        width = float(re.search(r"func TileWidth\(\) -> Float = ([0-9.]+);", picker).group(1))
+        height = float(re.search(r"func TileHeight\(\) -> Float = ([0-9.]+);", picker).group(1))
+        self.assertGreaterEqual(scale, 1.5)
+        self.assertLessEqual(320.0 * scale, width - 40.0)  # widest weapon icon part: 320 x 160 at scale 1
+        self.assertLessEqual(160.0 * scale, height - 16.0)
+        self.assertIn("t.icon.SetScale(Vector2(LACSkinPopup.IconScale(), LACSkinPopup.IconScale()));", picker)
+
+
+class BlockedCraftButton152(unittest.TestCase):
+    """Issue #152: a blocked craft / upgrade button shows no fill and plays no hold sound."""
+
+    def body(self, marker: str) -> str:
+        src = read_script("CraftButton.reds")
+        part = src[src.index(marker):]
+        return part[: part.index("\n}\n")]
+
+    def test_rules(self):
+        self.assertTrue(R.craft_fill_stale(True, False, False))  # blocked during a running hold
+        self.assertFalse(R.craft_fill_stale(True, False, True))  # the finished craft cleared its fill
+        self.assertFalse(R.craft_fill_stale(False, False, False))
+        self.assertFalse(R.craft_fill_stale(True, True, False))
+        self.assertFalse(R.craft_release_sounds(False, False))  # press and release on a blocked button
+        self.assertTrue(R.craft_release_sounds(False, True))  # the craft used up the components while held
+        self.assertTrue(R.craft_release_sounds(True, False))
+        logic = read_script("Logic.reds")
+        self.assertIn("return wasAvailable && !available && !finished;", logic)
+        self.assertIn("return available || soundStarted;", logic)
+
+    def test_blocked_hides_the_hold_indicator(self):
+        holder = self.body("private final func LACShowHoldIndicator(")
+        self.assertIn('n"textPanel/FastTravelInputDisplayController/HoldHolder"', holder)
+        state = self.body("public final func SetAvaibility(")
+        self.assertLess(state.index("wrappedMethod(current);"), state.index("this.LACShowHoldIndicator(this.m_available);"))
+        self.assertIn("LACCraftFillStale(was, this.m_available, this.m_justFinished)", state)
+
+    def test_press_and_release_keep_vanilla_when_available(self):
+        press = self.body("protected cb func OnPressButton(")
+        self.assertIn("if !this.m_available {", press)
+        # a locked button must not be silenced: the press itself unlocks it
+        self.assertNotIn("m_isLocked", press)
+        self.assertIn("return wrappedMethod(evt);", press)
+        release = self.body("protected cb func OnReleaseButton(")
+        self.assertIn("LACCraftReleaseSounds(this.m_available, this.m_lacHoldSound)", release)
+        self.assertIn("return wrappedMethod(evt);", release)

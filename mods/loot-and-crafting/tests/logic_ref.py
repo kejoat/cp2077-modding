@@ -680,3 +680,79 @@ def short_number(n: int) -> str:
 
 def ingredient_count(n: int) -> str:
     return short_number(n) if n >= 10000 else str(n)
+
+
+# ---- weapon skin picker (Logic.reds, 0.4.17, issue #149) ----
+
+SKIN_TIER_NAMES = ["Common", "CommonPlus", "Uncommon", "UncommonPlus", "Rare", "RarePlus", "Epic", "EpicPlus",
+                   "Legendary", "LegendaryPlus", "LegendaryPlusPlus"]
+
+# EInputKey values (2.51) of the keys LACModifierKeyHeld knows.
+IK_SHIFT, IK_CTRL, IK_ALT = 16, 17, 18
+IK_LSHIFT, IK_RSHIFT, IK_LCONTROL, IK_RCONTROL = 160, 161, 162, 163
+IK_PAD_LEFT_TRIGGER = 150
+
+
+def skin_tier_name(rank: int) -> str:
+    """LACSkinTierName: the ForceItemTier name of rank Quality * 2 + IsItemPlus, clamped to 0..10."""
+    return SKIN_TIER_NAMES[max(0, min(10, rank))]
+
+
+def modifier_key_held(key: int, ctrl_l: bool, ctrl_r: bool, shift_l: bool, shift_r: bool, alt: bool) -> bool:
+    """LACModifierKeyHeld: a Ctrl / Shift / Alt look key read from the craft key's own event; other keys: False."""
+    return {
+        IK_LCONTROL: ctrl_l, IK_RCONTROL: ctrl_r, IK_CTRL: ctrl_l or ctrl_r,
+        IK_LSHIFT: shift_l, IK_RSHIFT: shift_r, IK_SHIFT: shift_l or shift_r,
+        IK_ALT: alt,
+    }.get(key, False)
+
+
+def skin_picker_opens(enabled: bool, held: bool, looks: int, popup_available: bool) -> bool:
+    """LACSkinPickerOpens."""
+    return enabled and held and looks >= 2 and popup_available
+
+
+def skin_cursor_move(cursor: int, delta: int, count: int) -> int:
+    """LACSkinCursorMove: clamped, no wrap."""
+    if count <= 0:
+        return 0
+    return max(0, min(count - 1, cursor + delta))
+
+
+def skin_window_top(cursor: int, top: int, count: int, visible: int) -> int:
+    """LACSkinWindowTop: first visible entry keeping the cursor in view, moving as little as possible."""
+    if count <= visible or visible <= 0:
+        return 0
+    t = top
+    if cursor < t:
+        t = cursor
+    if cursor >= t + visible:
+        t = cursor - visible + 1
+    return max(0, min(count - visible, t))
+
+
+def pending_skin_valid(pending: bool, same_recipe: bool, set_at: float, now: float, max_age: float) -> bool:
+    """LACPendingSkinValid."""
+    return pending and same_recipe and set_at <= now and now - set_at <= max_age
+
+
+def skin_back_blocked(is_open: bool, closed_at: float, now: float, window: float) -> bool:
+    """LACSkinBackBlocked: Esc / back is swallowed while the picker is open or just closed."""
+    if is_open:
+        return True
+    return closed_at >= 0.0 and closed_at <= now and now - closed_at <= window
+
+
+def skin_hint_label(hold_text: str) -> str:
+    """LACSkinHintLabel: the text after the look key's glyph in the crafting hint bar."""
+    return "+ " + hold_text + ": Choose look"
+
+
+def craft_fill_stale(was_available: bool, available: bool, finished: bool) -> bool:
+    """LACCraftFillStale: the button became blocked during a running fill."""
+    return was_available and not available and not finished
+
+
+def craft_release_sounds(available: bool, sound_started: bool) -> bool:
+    """LACCraftReleaseSounds: silent on a blocked button unless this press started the hold sound."""
+    return available or sound_started

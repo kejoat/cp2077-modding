@@ -885,3 +885,131 @@ public func LACBlocksReplace(rulesOn: Bool, occupied: Bool, weaponPart: Bool, pa
 public func LACLearnsInstalledParts(learnOn: Bool, partsOn: Bool, weapon: Bool) -> Bool {
   return learnOn && partsOn && weapon;
 }
+
+// ----- weapon skin picker (0.4.17, issue #149) -----
+
+// The tier name RPGManager.ForceItemTier takes for a rank (Quality * 2 +
+// IsItemPlus: Common 0, CommonPlus 1 ... Legendary 8, LegendaryPlus 9,
+// LegendaryPlusPlus 10). Out of range is clamped.
+public func LACSkinTierName(rank: Int32) -> CName {
+  switch Max(0, Min(10, rank)) {
+    case 0:
+      return n"Common";
+    case 1:
+      return n"CommonPlus";
+    case 2:
+      return n"Uncommon";
+    case 3:
+      return n"UncommonPlus";
+    case 4:
+      return n"Rare";
+    case 5:
+      return n"RarePlus";
+    case 6:
+      return n"Epic";
+    case 7:
+      return n"EpicPlus";
+    case 8:
+      return n"Legendary";
+    case 9:
+      return n"LegendaryPlus";
+    default:
+      return n"LegendaryPlusPlus";
+  }
+}
+
+// Is the look key a modifier that the craft key's own input event reports?
+// key: the EInputKey from Mod Settings (LControl, RControl, Ctrl, LShift,
+// RShift, Shift, Alt); the flags come from that event
+// (inkInputEvent.IsLeftControlDown and so on). Any other key is only seen
+// through the Input Loader action.
+public func LACModifierKeyHeld(key: EInputKey, ctrlL: Bool, ctrlR: Bool, shiftL: Bool, shiftR: Bool, alt: Bool) -> Bool {
+  if Equals(key, EInputKey.IK_LControl) {
+    return ctrlL;
+  }
+  if Equals(key, EInputKey.IK_RControl) {
+    return ctrlR;
+  }
+  if Equals(key, EInputKey.IK_Ctrl) {
+    return ctrlL || ctrlR;
+  }
+  if Equals(key, EInputKey.IK_LShift) {
+    return shiftL;
+  }
+  if Equals(key, EInputKey.IK_RShift) {
+    return shiftR;
+  }
+  if Equals(key, EInputKey.IK_Shift) {
+    return shiftL || shiftR;
+  }
+  if Equals(key, EInputKey.IK_Alt) {
+    return alt;
+  }
+  return false;
+}
+
+// Does a finished craft hold open the picker? enabled: "Choose the look when
+// crafting"; held: the look key (or its modifier) was held; looks: valid looks
+// of the recipe (the crafted one included); popupAvailable: Codeware is there.
+public func LACSkinPickerOpens(enabled: Bool, held: Bool, looks: Int32, popupAvailable: Bool) -> Bool {
+  return enabled && held && looks >= 2 && popupAvailable;
+}
+
+// The picker cursor moved by delta, kept in 0 .. count - 1 (no wrap).
+public func LACSkinCursorMove(cursor: Int32, delta: Int32, count: Int32) -> Int32 {
+  if count <= 0 {
+    return 0;
+  }
+  return Max(0, Min(count - 1, cursor + delta));
+}
+
+// First visible entry of a window of `visible` entries that keeps the cursor
+// in view and moves as little as possible.
+public func LACSkinWindowTop(cursor: Int32, top: Int32, count: Int32, visible: Int32) -> Int32 {
+  if count <= visible || visible <= 0 {
+    return 0;
+  }
+  let t: Int32 = top;
+  if cursor < t {
+    t = cursor;
+  }
+  if cursor >= t + visible {
+    t = cursor - visible + 1;
+  }
+  return Max(0, Min(count - visible, t));
+}
+
+// A stored look choice still belongs to the craft now running: the same
+// recipe, and set no longer than maxAge seconds (engine time) ago.
+public func LACPendingSkinValid(pending: Bool, sameRecipe: Bool, setAt: Float, now: Float, maxAge: Float) -> Bool {
+  return pending && sameRecipe && now >= setAt && now - setAt <= maxAge;
+}
+
+// Esc / back must not close the crafting screen while the look picker is
+// open, nor right after it closed (the same key press may reach the screen
+// after the popup took it): closedAt < 0 = never closed.
+public func LACSkinBackBlocked(open: Bool, closedAt: Float, now: Float, window: Float) -> Bool {
+  if open {
+    return true;
+  }
+  return closedAt >= 0.0 && now >= closedAt && now - closedAt <= window;
+}
+
+// The crafting screen's hint next to "Hold to Craft": the look key's glyph,
+// then this text (holdText = the game's "Hold to Craft").
+public func LACSkinHintLabel(holdText: String) -> String {
+  return "+ " + holdText + ": Choose look";
+}
+
+// The craft button became blocked while its fill was still running: the fill
+// must go back. finished = the hold completed, which clears the fill itself.
+public func LACCraftFillStale(wasAvailable: Bool, available: Bool, finished: Bool) -> Bool {
+  return wasAvailable && !available && !finished;
+}
+
+// Does releasing the craft button play the game's stop sound? Not on a blocked
+// button, unless this press started the hold sound (the craft used up the
+// components while the button was held).
+public func LACCraftReleaseSounds(available: Bool, soundStarted: Bool) -> Bool {
+  return available || soundStarted;
+}

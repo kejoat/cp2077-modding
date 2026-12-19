@@ -1,17 +1,31 @@
 <?xml version="1.0"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Copyright (C) 2026 Johannes Skalla -->
-<!-- Optional (needs Input Loader): a rebindable key for "Unequip weapon mods" in menus.
-     The key is set in Mod Settings (Loot & Crafting > Weapon mods > Unequip key). With the default
-     (middle mouse) the game's own unequip key is used and this file is not needed. -->
+<!-- Optional (needs Input Loader): menu keys of Loot & Crafting, appended to the UIMenu context.
+     - LootAndCraftingUnequipMod: a rebindable key for "Unequip weapon mods". The key is set in Mod Settings
+       (Loot & Crafting > Weapon mods > Unequip key). With the default (middle mouse) the game's own unequip key is
+       used and this action is not needed.
+     - LootAndCraftingSkinPicker (0.4.17): held while a weapon craft finishes, it opens the look picker. Keys in Mod
+       Settings (Loot & Crafting > Weapons > Look key (keyboard) / Look key (controller)), defaults Left Ctrl and the
+       left trigger. A Ctrl, Shift or Alt key also works without Input Loader (read from the craft key's own event);
+       the controller button and any other key need this file. -->
 <bindings>
 	<context name="UIMenu" append="true">
 		<action name="LootAndCraftingUnequipMod" map="LootAndCraftingUnequipMod_Button" priority="-1" />
+		<action name="LootAndCraftingSkinPicker" map="LootAndCraftingSkinPicker_Button" priority="-1" />
 	</context>
 	<mapping name="LootAndCraftingUnequipMod_Button" type="Button">
 		<button id="IK_MiddleMouse" overridableUI="LootAndCraftingUnequipModKey" />
 	</mapping>
+	<mapping name="LootAndCraftingSkinPicker_Button" type="Button">
+		<button id="IK_LControl" overridableUI="LootAndCraftingSkinKey" />
+		<button id="IK_Pad_LeftTrigger" overridableUI="LootAndCraftingSkinPadKey" thresholdPress="0.5" thresholdRelease="0.55" />
+	</mapping>
 	<acceptedEvents action="LootAndCraftingUnequipMod">
+		<event name="BUTTON_RELEASED" />
+	</acceptedEvents>
+	<acceptedEvents action="LootAndCraftingSkinPicker">
+		<event name="BUTTON_PRESSED" />
 		<event name="BUTTON_RELEASED" />
 	</acceptedEvents>
 </bindings>

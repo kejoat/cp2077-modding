@@ -1222,3 +1222,48 @@ class CheatRecipes(unittest.TestCase):
         with open(DIAG_CHEATS, encoding="utf-8") as f:
             diag = f.read()
         self.assertIn("CPDiagTeachCheatRecipes", diag)
+
+
+@unittest.skipUnless(GAME and os.path.isdir(os.path.join(GAME or "", "tools", "redmod", "tweaks")),
+                     "CP2077_GAME_DIR not set (game data checks skipped)")
+class SkinTargets149(unittest.TestCase):
+    """SkinTargets.reds (weapon skin picker, issue #149) equals tools/skins.py on the installed game."""
+
+    @classmethod
+    def setUpClass(cls):
+        tools = os.path.join(MOD, "tools")
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        import recipe_review as RR
+        import skins as SK
+        cls.SK = SK
+        db, nq = RR.load_db(GAME)
+        cls.families, cls.crafts, cls.report = SK.skin_families(db, nq)
+
+    def test_script_matches_game_data(self):
+        fam, crafts = self.SK.skins_from_script()
+        bases = sorted(self.families)
+        want_fam = {i: [rec for rec, _look in self.families[b]] for i, b in enumerate(bases)}
+        want_crafts = {c: bases.index(b) for c, b in self.crafts.items()}
+        # regenerate: python -I mods/loot-and-crafting/tools/skins.py --write
+        self.assertEqual(fam, want_fam)
+        self.assertEqual(crafts, want_crafts)
+
+    def test_stat_variants_are_left_out(self):
+        listed = {rec for recs in self.SK.skins_from_script()[0].values() for rec in recs}
+        for rec in listed:
+            for word in ("Krausser", "Left_Hand", "Retrofix", "Iconic"):
+                self.assertNotIn(word, rec)
+        rejected = {cand for _b, cand, _r in self.report}
+        for name in ("Items.Preset_Lexington_Krausser", "Items.Preset_Masamune_Arasaka_2077"):
+            self.assertIn(name, rejected)
+            self.assertNotIn(name, listed)
+        # pure skins with the same name as the recipe's weapon stay in
+        for name in ("Items.Preset_Lexington_Pimp", "Items.Preset_Katana_Arasaka_2077"):
+            self.assertIn(name, listed)
+
+    def test_every_family_starts_with_the_crafted_look(self):
+        fam, crafts = self.SK.skins_from_script()
+        for craft, i in crafts.items():
+            self.assertGreaterEqual(len(fam[i]), 2, craft)
+            self.assertEqual(fam[i][0], self.crafts[craft], craft)

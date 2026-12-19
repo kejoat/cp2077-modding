@@ -16,9 +16,9 @@ few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 > Not compatible with other mods that change NPC loot or item prices (for example Economy of 2077) or with another auto-disassembly mod (Smarter Scrapper). Use only one.
 
 > [!IMPORTANT]
-> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+.
+> **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+, Codeware 1.22.0+ (since 0.4.17, for the look picker; everything else works without it).
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (own key for unequipping weapon mods).
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (own key for unequipping weapon mods; the look picker on a controller or with a key other than Ctrl, Shift or Alt).
 
 ## Intended progression (0.4.0 defaults)
 
@@ -105,6 +105,23 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   mod view, the unequip key (middle mouse; R and the pad's Y work too) takes an installed weapon mod out and puts it in
   the inventory. Vanilla allows this only for scopes, muzzles and iconic mods. The key can be changed in Mod Settings
   (another key needs Input Loader).
+- **Choose the look when crafting** (0.4.17, default on): many weapons exist in several looks (for example the
+  Lexington in Default, Military, Neon and Pimp; the baseball bat in nine gang colours), but a recipe always crafts
+  the default look. Hold **Left Ctrl** (controller: **left trigger**) while the craft finishes: instead of crafting, a
+  window in the middle of the screen lists the weapon's looks as icons, the recipe's own look first. Scroll with the
+  mouse wheel, the arrow keys or the d-pad; click a look to select it and click it again (or click Craft, or press the key shown on
+  it) to craft it; Cancel (Esc, C, controller B) closes only the window: nothing is crafted or paid and the crafting
+  screen stays open. The hint bar at the bottom right shows "[Ctrl] + Hold to Craft: Choose look" next to "Hold to
+  Craft" when the selected weapon has more than one look. The weapon is the same in
+  every way (name, stats, slots, tier, level, cost); only the look differs, and it is a normal game item, so it stays
+  after uninstalling the mod. Only pure looks are offered: variants with other stats or another name (Phantom Liberty
+  Krausser weapons, the Arasaka Masamune, Nue and Saratoga, iconics) are left out. 54 weapons have more than one look
+  (173 extra looks in all). Without the key, crafting is exactly as before. Needs Codeware; a controller button or a
+  key other than Ctrl, Shift or Alt also needs Input Loader. With SSF, Ctrl+F also jumps into SSF's search box: hold
+  Ctrl with the mouse on the craft button instead, or pick another look key.
+- **Blocked craft button stays quiet** (0.4.17, always on; fixes a base-game bug): pressing a red "BLOCKED" button on
+  the crafting or upgrade tab no longer shows a blue progress square or plays the hold sounds. The "Insufficient
+  Components" message still appears.
 - **Hide lower-quality recipes** (default on): a recipe is hidden from the crafting list **only if you know a recipe of the
   same item at a higher quality**. "Same item" is read from the recipe's item record (its name entry, item type and
   iconic tag), "quality" from its quality record (Tier 1 to Tier 5, Plus tiers in between, Tier 5++ quickhacks above
@@ -190,9 +207,10 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 | RED4ext | 1.32.0 | Needed by TweakXL and Mod Settings |
 | TweakXL | 1.13.0 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
 | Mod Settings | 0.2.39 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.29.0+ |
-| Input Loader | 0.2.7 | **Optional**, only to bind the weapon-mod unequip key to a key other than middle mouse / R / pad Y |
+| Codeware | 1.22.0 | **Required** for the look picker (0.4.17, a popup in the middle of the crafting screen). Without it everything else works, and holding the look key crafts normally |
+| Input Loader | 0.2.7 | **Optional**: the weapon-mod unequip key on a key other than middle mouse / R / pad Y; the look picker's controller button (left trigger) or a look key other than Ctrl, Shift or Alt |
 
-Codeware and Cyber Engine Tweaks are not needed.
+Cyber Engine Tweaks is not needed.
 
 **Do not combine with** other mods that change NPC loot or item prices (for example Economy of 2077; The Weapons ARE
 NOT broken is not needed alongside this mod), or with another auto-disassembly mod. If Smarter Scrapper is installed, this mod's
@@ -205,17 +223,18 @@ Works on game **2.51** and **2.50** from the same file (tested on both).
 
 For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
 
-- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Mod Settings 0.2.38.
+- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Codeware 1.21.6, Mod Settings 0.2.38.
 - Optional: Input Loader 0.2.6.
 - No feature differences.
 
 ## Install
 
-1. Install RED4ext, redscript, TweakXL, ArchiveXL and Mod Settings (and Input Loader if you want another unequip key).
+1. Install RED4ext, redscript, TweakXL, Codeware, ArchiveXL and Mod Settings (and Input Loader for another unequip
+   key or the look picker on a controller).
 2. Copy the folders from this mod's `r6/` into the game's `r6/` folder:
    - `r6/scripts/LootAndCrafting/` (scripts),
    - `r6/tweaks/LootAndCrafting/` (TweakXL data),
-   - `r6/input/LootAndCrafting.xml` (only with Input Loader).
+   - `r6/input/LootAndCrafting.xml` (only with Input Loader: the unequip key and the look key).
 
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game. If redscript reports an error at startup, see Troubleshooting.
@@ -234,7 +253,7 @@ item, mod and attachment recipe items (`progression_recipes.yaml`) have their da
 this mod left in the backpack become unknown records; without the mod the game has no cost for them, so they may show as free or uncraftable
 **[unverified]**. Loot chances, prices, quest tags and the recipe list go back to
 vanilla at the next game start; crafting and upgrade costs (eddies, chains) are vanilla at once. **Permanent** are only the item changes the features made on purpose: items that were
-auto-disassembled, looted weapons lowered to Epic+, quickhacks swapped for recipes, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Settings stay in Mod
+auto-disassembled, looted weapons lowered to Epic+, quickhacks swapped for recipes, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Weapons crafted in another look (0.4.17) are normal game items of that look and stay as they are. Settings stay in Mod
 Settings' own file until you remove them there.
 
 ## Settings
@@ -256,6 +275,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
+| Weapons | Choose the look when crafting | on | Hold the look key while a weapon craft finishes: pick one of the weapon's looks (same name, stats and cost). Needs Codeware |
+| Weapons | Look key (keyboard) | Left Ctrl | Ctrl, Shift or Alt work without Input Loader; any other key needs it |
+| Weapons | Look key (controller) | left trigger | Needs Input Loader |
 | Quickhacks | Recipes instead of quickhacks | on | Loot (at most Rare), vendors and breach bonuses hand out recipes |
 | Quickhacks | Craft from the tier below | on | Tier N+1 also uses one tier-N copy of the same quickhack |
 | Quickhacks | Netrunners drop quickhack parts | on | While components are out of loot: a quarter of vanilla's chance |
@@ -341,6 +363,16 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
   an Epic mod teaches its Legendary recipe (the mod's "learn on loot" package runs on every item add, crafting
   included), is **[unverified in game]**.
 
+- 0.4.17 look picker: tested in game on 2.50 with keyboard and mouse (owner, 2026-12-19): the window opens and works
+  in the crafting screen. **[unverified in game]**: the controller side (Esc / controller B cancelling it without
+  closing the crafting screen, the look key on the left trigger), the centred buttons, the larger icons and the hint
+  bar entry (the key glyph comes from the game's input settings for the look key); that the chosen look keeps the
+  crafted tier, level and the "crafted" mark (the same calls as vanilla crafting and vendors); the vanilla "crafted"
+  sound already plays when the window opens. A
+  look's own preset may roll a scope or mods when the item is created; those are removed so the weapon matches the
+  crafted one (the debug log counts them). Holding the controller button only counts when Input Loader is installed,
+  and it must be pressed again after the window closed; the left trigger also turns the 3D preview (harmless).
+
 - The loot and vendor switches act on loot and stock created afterwards: containers already opened, items already on
   the ground and a vendor's current stock stay as they are until it restocks or is loaded again.
 - The loot gates are wired when the game starts (TweakXL). Whether the game evaluates the mod's loot prereqs exactly
@@ -384,8 +416,12 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.4.15 (unreleased).
+Version 0.4.17 (unreleased).
 
+- **Tested in game on 2.50** (0.4.17): the look picker window with keyboard and mouse opens and works (issue #149);
+  the blocked craft button stays quiet (issue #152).
+- **Not tested yet** (0.4.17): the controller side of the look picker, the later fixes (button layout, icon size,
+  hint), and game 2.51.
 - **Not seen in game** (0.4.15): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.2.1).
 - **Not yet tested** (0.2.2 to 0.3.0): the changes of these versions.
@@ -421,6 +457,11 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
   `ProgressionTargets.reds`, `progression_recipes.yaml` and the obtainability check; `--scripts <decompiled
   final.redscripts>` refreshes `data/vanilla_script_recipes.json` and `data/vanilla_script_item_grants.json`).
   The game-data tests fail when the lists, the gap YAML or the CSV drift from the game data.
+- Look picker (0.4.17): `r6/scripts/LootAndCrafting/SkinTargets.reds` (weapon recipes with more than one look and the
+  vanilla records of the looks) comes from `tools/skins.py` (standard library only):
+  `python -I mods/loot-and-crafting/tools/skins.py --game "<game folder>" --write` (`--report` prints every rejected
+  look with its reason). The rule (only pure skins) is tested with small handmade records in `tests/test_logic.py`;
+  `tests/test_data.py` fails when the list drifts from the game data.
 
 ## Images
 

@@ -2,6 +2,68 @@
 
 # Changelog
 
+## 0.4.17 (unreleased)
+
+### Summary
+
+- New: choose the look of a weapon you craft. Hold Left Ctrl (controller: left trigger) while the craft finishes, and
+  a window in the middle of the screen lists the weapon's looks as icons; pick one and craft it.
+- The weapon keeps its name, stats, slots, tier and cost; only the look changes. Variants with other stats (Krausser,
+  Arasaka Masamune and similar) are not offered. Cancel crafts and charges nothing.
+- Without the key, crafting is exactly as before. Switch and keys: Weapons > "Choose the look when crafting", "Look key
+  (keyboard)", "Look key (controller)".
+- Needs Codeware now (for the window); the controller button needs Input Loader. Esc (controller B) closes only the
+  window, and the hint bar shows the look key next to "Hold to Craft" when a weapon has more than one look.
+- Fixed a base-game bug: a blocked craft or upgrade button no longer shows a blue progress square or plays the hold
+  sounds when you press it. The "Insufficient Components" message still appears.
+
+### Details
+
+Issue #149 (owner decisions 2026-12-19: pure skins only, no stat variants, vanilla records, Ctrl while crafting,
+icons only, no labels, Codeware accepted, normal cost, no memory). `tools/skins.py` generates `SkinTargets.reds` from
+the REDmod tweak sources: for every weapon recipe `Craftable_<Q>_<Weapon>` its `Preset_*` base and every
+`Items.Preset_*` record with the same appearance and item type whose flats equal the base except the look
+(`visualTags`, icon, description, NPC data, look-word and `Courier_RareFind` tags), obtainable (queryable and reachable
+by a loot query, or referenced outside debug/test files), one record per look. Result on 2.51 and 2.50: 54 weapons, 227
+looks (173 extra), 274 recipes; rejected with reasons via `--report` (Krausser, Arasaka Masamune / Nue / Saratoga,
+Achilles / SOR-22 Nusa (no laser-sight attacks), iconics, debug `Legendary` presets).
+
+`SkinPicker.reds`: `CraftingLogicController.OnHoldFinished` is wrapped. With the look key held (Ctrl / Shift / Alt from
+the craft key's own event flags, recorded in a `ProgressBarButton.UpdateCraftProcess` wrap; any key through the new
+Input Loader action `LootAndCraftingSkinPicker`) and at least two looks that pass a runtime re-check against the live
+TweakDB (flats compared by foreign key: item type, quality, blueprint, stat groups and modifiers, part lists, packages,
+effectors, attacks; name, appearance, tags), a Codeware `InMenuPopup` opens instead of crafting. Confirm stores the
+look in `LACSystem` (recipe + engine time, used at most once within 0.5 s) and runs the vanilla `OnHoldFinished`.
+`CraftingSystem.CraftItem` is wrapped: after vanilla (and the fee wrap) it gives the look's record, applies
+`RPGManager.ForceItemTier` with the crafted item's rank (Quality * 2 + IsItemPlus), the private `SetItemLevel` and
+`MarkItemAsCrafted`, removes mod and attachment parts the look's preset rolled (not on the crafted item; `DummyPart`
+kept), removes the default-look item and returns the new item data. Without Codeware the popup class is compiled out
+(`@if(ModuleExists("Codeware.UI"))`) and a held key crafts normally (logged). New settings `skinPicker`,
+`LootAndCraftingSkinKey` (Left Ctrl) and `LootAndCraftingSkinPadKey` (left trigger: L3 is SSF's Filters key in
+menus, LB/RB switch menu tabs; in the crafting screen LT otherwise only turns the 3D preview), all in `Snapshot()`.
+Pure logic (tier name, modifier keys, cursor and window, pending choice) in `Logic.reds`, mirrored in
+`tests/logic_ref.py`; the generator rule is tested with handmade records; `tests/test_data.py` checks
+`SkinTargets.reds` against the game data. Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript
+1.0.5 (0 errors in our files), also without Codeware (0.5.32 and 1.0.5). Tested in game on 2.50 (owner, 2026-12-19)
+with keyboard and mouse: the look picker popup works. The controller was not tested yet; 2.51 not tested.
+
+After the owner's first test (popup works): Esc / back now cancel the popup even when the crafting screen already
+marked the key handled (`LACSkinIsCancelKey`, checked before `IsHandled()`, also from the crafting controller's
+release callback), and a `CraftingMainGameController.OnBack` wrap keeps the screen open while the picker is open or
+closed less than 0.4 s ago (`LACSkinBackBlocked`). Craft / Cancel are centred under the list (footer root HAlign
+Center, no Codeware offset). Tiles 720 x 320 with icon scale 1.8 instead of 0.8. A hint-bar entry (action
+`LootAndCraftingSkinPicker`, "+ Hold to Craft: Choose look", `LACSkinHintLabel`) follows vanilla's craft hint
+(`SetItemButtonHintsHoverOver` / `SetItemButtonHintsHoverOut` wraps) when the setting is on and the recipe has two or
+more looks (`LACSkinIndex.LookCount`, cached). Popup key events are listed in the debug log.
+
+Issue #152 (base-game bug in 2.50 and 2.51, not caused by the look picker): a blocked craft or upgrade button showed
+a cyan square beside "BLOCKED" and played the hold sounds. `ProgressBarButton.SetIconGlyph` hides only the key icon;
+the native key hold indicator in the same holder stayed. New `CraftButton.reds`: `SetAvaibility` wrap hides or shows
+the whole holder and rolls the fill back when the button becomes blocked during a hold (`LACCraftFillStale`);
+`OnPressButton` / `OnReleaseButton` wraps are silent on a blocked button, except the stop sound of a hold that started
+while it was available (`LACCraftReleaseSounds`); `OnHoverOutSelectedItem` wrap drops a left-over stop sound on recipe
+tiles. Always on, no setting. Compile-checked. Tested in game on 2.50 (owner, 2026-12-19): works.
+
 ## 0.4.16 (unreleased)
 
 ### Summary
@@ -55,7 +117,8 @@ installed set, 1.0.5) and unit-tested; not yet seen in the game.
   close tries again (debug line "crafting toggle not saved yet (V kept moving)").
 - New tests (`StandStillWriteTests`). Session start line says `loaded v0.4.14`.
 
-## 0.4.13 (unreleased)
+## 0.4.13 (unreleased)
+
 
 ### Summary
 

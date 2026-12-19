@@ -93,6 +93,24 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "A weapon that would drop as Legendary drops as Epic+ instead; Legendary comes from crafting. Iconic and quest weapons are not changed. Applies to loot created from now on.")
   public let lootTierCap: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapons")
+  @runtimeProperty("ModSettings.displayName", "Choose the look when crafting")
+  @runtimeProperty("ModSettings.description", "Hold the look key while crafting a weapon that has other looks: a list of its looks opens and you pick one. Same name, stats and cost. Needs Codeware.")
+  public let skinPicker: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapons")
+  @runtimeProperty("ModSettings.displayName", "Look key (keyboard)")
+  @runtimeProperty("ModSettings.description", "Hold this key while crafting to choose the look. Default: Left Ctrl. Another key needs Input Loader.")
+  public let LootAndCraftingSkinKey: EInputKey = EInputKey.IK_LControl;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapons")
+  @runtimeProperty("ModSettings.displayName", "Look key (controller)")
+  @runtimeProperty("ModSettings.description", "Hold this button while crafting to choose the look. Default: left trigger. Needs Input Loader.")
+  public let LootAndCraftingSkinPadKey: EInputKey = EInputKey.IK_Pad_LeftTrigger;
+
   // Quickhacks (0.4.0)
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -549,6 +567,9 @@ public class LACSettings {
     r += BoolToString(this.vendorModRecipes) + ",";
     r += BoolToString(this.upgradeCraftedLegendary) + ",";
     r += BoolToString(this.lootTierCap) + ",";
+    r += BoolToString(this.skinPicker) + ",";
+    r += IntToString(EnumInt(this.LootAndCraftingSkinKey)) + ",";
+    r += IntToString(EnumInt(this.LootAndCraftingSkinPadKey)) + ",";
     r += BoolToString(this.quickhackRecipes) + ",";
     r += BoolToString(this.quickhackChain) + ",";
     r += BoolToString(this.netrunnerComponents) + ",";

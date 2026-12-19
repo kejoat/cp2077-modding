@@ -117,12 +117,21 @@ public class LACSystem extends ScriptableSystem {
   // (every m_persistDelay, at most m_persistRetryMax times = 10 s).
   private let m_persistRetries: Int32;
   private let m_persistRetryMax: Int32 = 20;
+  // 0.4.17 (issue #149): weapon skin picker. The look chosen in the picker
+  // waits here for the craft request it belongs to (same recipe, at most
+  // m_skinMaxAge seconds of engine time; a refused craft leaves nothing).
+  private let m_skins: ref<LACSkinIndex>;
+  private let m_skinPending: Bool;
+  private let m_skinRecipe: TweakDBID;
+  private let m_skinRecord: TweakDBID;
+  private let m_skinSetAt: Float;
+  private let m_skinMaxAge: Float = 0.5;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.15 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.17 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -472,6 +481,7 @@ public class LACSystem extends ScriptableSystem {
   // Called from the crafting menu's OnUninitialize: only schedules the write.
   public func OnCraftingMenuClosed() {
     this.m_craftingOpen = false;
+    this.ClearPendingSkin();
     this.m_persistRetries = 0;
     if !this.m_hideDirty || this.m_persistPending {
       return;
@@ -584,6 +594,48 @@ public class LACSystem extends ScriptableSystem {
       this.m_progression = LACProgressionIndex.Build();
     }
     return this.m_progression;
+  }
+
+  // ---- weapon skin picker (0.4.17, issue #149) ----
+
+  public func Skins() -> ref<LACSkinIndex> {
+    if !IsDefined(this.m_skins) {
+      this.m_skins = LACSkinIndex.Build();
+    }
+    return this.m_skins;
+  }
+
+  public func EngineNow() -> Float {
+    return EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance()));
+  }
+
+  // The picker chose a look for the next craft of this recipe.
+  public func SetPendingSkin(recipe: TweakDBID, record: TweakDBID) {
+    this.m_skinPending = true;
+    this.m_skinRecipe = recipe;
+    this.m_skinRecord = record;
+    this.m_skinSetAt = this.EngineNow();
+  }
+
+  public func ClearPendingSkin() {
+    this.m_skinPending = false;
+    this.m_skinRecipe = TDBID.None();
+    this.m_skinRecord = TDBID.None();
+  }
+
+  // The chosen look for a craft of this recipe now, or TDBID.None(). Always
+  // clears the stored choice, so it is used at most once.
+  public func TakePendingSkin(recipe: TweakDBID) -> TweakDBID {
+    let out: TweakDBID = TDBID.None();
+    if LACPendingSkinValid(this.m_skinPending, this.m_skinRecipe == recipe, this.m_skinSetAt, this.EngineNow(), this.m_skinMaxAge) {
+      out = this.m_skinRecord;
+    } else {
+      if this.m_skinPending {
+        this.Debug("skin picker: stored look dropped (other recipe or too old)");
+      }
+    }
+    this.ClearPendingSkin();
+    return out;
   }
 
   public func Boosts() -> ref<LACBoostFixes> {
