@@ -108,6 +108,17 @@ private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, p
   if rowTop >= 0.0 {
     place.AddPush(row, rowTop);
   }
+  // Issue #155: the game's own "Filters" / "Sorting" labels sit in that gap.
+  // Hidden while the toolbar is attached (the toolbar's sort field and
+  // Filters button explain themselves; with the filter row moved up the
+  // "Filters" label is drawn behind the category icons). Not attached (SSF
+  // off, no fields, no room) = the labels stay.
+  let labels: wref<inkWidget> = SSFFindHeaderLabels(header);
+  if IsDefined(labels) {
+    place.AddHide(labels);
+  } else {
+    SSFDebug("vendor header: label row not found, labels stay");
+  }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, preferred);
   if toolbar.Attach(place) {
     toolbar.AdoptSort(button);
@@ -115,6 +126,30 @@ private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, p
   if pane.query.IsFiltering() {
     pane.ApplyFilter();
   }
+}
+
+// The pane header's static label row (named filtersorting_txt in the game's
+// layout: two texts, "Filters" left and "Sorting" right; the pane title and
+// the money display are other widgets). It sits in the header's first child
+// (the vendor pane wraps it in one more panel), found by widget name only,
+// never by its text (any game language). null = not found.
+public func SSFFindHeaderLabels(header: wref<inkCompoundWidget>) -> wref<inkWidget> {
+  if !IsDefined(header) {
+    return null;
+  }
+  let n: Int32 = Min(header.GetNumChildren(), SSFLayout.MaxChildren());
+  let i: Int32 = 0;
+  while i < n {
+    let child: wref<inkCompoundWidget> = header.GetWidgetByIndex(i) as inkCompoundWidget;
+    if IsDefined(child) {
+      let found: wref<inkWidget> = child.GetWidgetByPathName(n"filtersorting_txt");
+      if IsDefined(found) {
+        return found;
+      }
+    }
+    i += 1;
+  }
+  return null;
 }
 
 // Vanilla moves the shared sort list to one of two fixed spots; SSF then puts

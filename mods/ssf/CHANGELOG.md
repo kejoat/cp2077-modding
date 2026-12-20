@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.4.27 (unreleased)
+
+### Summary
+
+- Vendor and stash: the game's own "Filters" and "Sorting" captions above the item lists are hidden while SSF's
+  toolbar is there. The "Filters" caption was drawn behind the category icons, and "Sorting" hung at the edge with
+  nothing under it. They come back if SSF is off for that screen.
+
+### Details
+
+Issue #155. Tested in game (owner, 2026-12-20): works. In `fullscreen_vendor.inkwidget` (identical in 2.50 and 2.51) each pane header (`playerHeader`, `vendorHeader`) has a Flex whose child `filtersorting_txt` is a horizontal panel with exactly two static texts (left and right aligned, child margin top 178), the "Filters" / "Sorting" captions. The pane title (`vendorName`) and the money display are other widgets, so only that panel is hidden. It is found by widget name (one level below the header's first children), never by text. `SSFPlacement.AddHide` / `SSFToolbar.MoveVanilla` hide it and remember the old visibility. The panel's own flag "affects layout when hidden" is off in the game, so it is switched on while hidden (the header keeps its layout and nothing moves up); `RestoreVanilla` gives both values back when the toolbar detaches (also in the rebuild in `SetupDropdown`). The labels are hidden whenever the toolbar attaches, not only when the filter row moves: SSF then owns the sort button, so "Sorting" would label nothing. If the toolbar does not attach (SSF off, search box and Filters button both off for the screen, attach failed) nothing is hidden. Not found: nothing happens and a debug line is logged.
+
 ## 0.4.26 (unreleased)
 
 ### Summary

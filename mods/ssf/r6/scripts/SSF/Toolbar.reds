@@ -343,6 +343,9 @@ public class SSFPlacement {
   // (AddShrink; the list under the new row keeps its bottom edge)
   public let shrink: array<wref<inkWidget>>;
   public let shrinkBy: Float;
+  // vanilla widgets hidden while the toolbar is there (AddHide; the vendor
+  // and stash panes' own "Filters" / "Sorting" labels, 0.4.27, issue #155)
+  public let hide: array<wref<inkWidget>>;
   // > 0: the toolbar must fit this width (the search box gets narrower)
   public let maxWidth: Float;
   // Overlay mode: height of the row the toolbar is drawn over
@@ -379,6 +382,12 @@ public class SSFPlacement {
     }
   }
 
+  public func AddHide(w: wref<inkWidget>) {
+    if IsDefined(w) && ArraySize(this.hide) < SSFPlacement.MaxWidgets() {
+      ArrayPush(this.hide, w);
+    }
+  }
+
   public func AddShrink(w: wref<inkWidget>) {
     if IsDefined(w) && ArraySize(this.shrink) < SSFPlacement.MaxWidgets() {
       ArrayPush(this.shrink, w);
@@ -410,6 +419,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_pushMargin: array<inkMargin>;
   private let m_shrink: array<wref<inkWidget>>;
   private let m_shrinkHeight: array<Float>;
+  // vanilla widgets hidden for the toolbar, and whether each was visible
+  private let m_hide: array<wref<inkWidget>>;
+  private let m_hideVisible: array<Bool>;
+  private let m_hideAffects: array<Bool>;
   private let m_maxWidth: Float;
   private let m_filterButton: wref<inkCanvas>;
   private let m_filterFrame: wref<inkImage>;
@@ -996,6 +1009,21 @@ public class SSFToolbar extends inkCustomController {
       }
       i += 1;
     }
+    n = Min(ArraySize(place.hide), SSFPlacement.MaxWidgets());
+    i = 0;
+    while i < n {
+      let w: wref<inkWidget> = place.hide[i];
+      if IsDefined(w) {
+        ArrayPush(this.m_hide, w);
+        ArrayPush(this.m_hideVisible, w.IsVisible());
+        ArrayPush(this.m_hideAffects, w.GetAffectsLayoutWhenHidden());
+        // a hidden widget with the flag off leaves the layout (the header
+        // Flex would shift): keep its space
+        w.SetAffectsLayoutWhenHidden(true);
+        w.SetVisible(false);
+      }
+      i += 1;
+    }
     if place.shrinkBy <= 0.0 {
       return;
     }
@@ -1034,6 +1062,19 @@ public class SSFToolbar extends inkCustomController {
       }
       i += 1;
     }
+    n = Min(Min(ArraySize(this.m_hide), ArraySize(this.m_hideVisible)), ArraySize(this.m_hideAffects));
+    i = 0;
+    while i < n {
+      let w: wref<inkWidget> = this.m_hide[i];
+      if IsDefined(w) {
+        w.SetVisible(this.m_hideVisible[i]);
+        w.SetAffectsLayoutWhenHidden(this.m_hideAffects[i]);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_hide);
+    ArrayClear(this.m_hideVisible);
+    ArrayClear(this.m_hideAffects);
     ArrayClear(this.m_push);
     ArrayClear(this.m_pushMargin);
     ArrayClear(this.m_shrink);
