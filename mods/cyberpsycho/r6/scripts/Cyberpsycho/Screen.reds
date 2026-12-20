@@ -439,6 +439,8 @@ private final func UpdateMinigrids() {
       this.CyberpsychoBuildSegments(grid);
       i += 1;
     }
+    // v0.3.11 (issue #170): the tutorial frames follow (Tutorial.reds).
+    this.CyberpsychoPlaceFrames();
   }
   i = 0;
   while i < ArraySize(this.m_equipmentMinigrids) {

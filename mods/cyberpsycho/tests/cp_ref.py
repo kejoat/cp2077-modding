@@ -834,6 +834,33 @@ def is_hollow(seg: Seg, host_left: bool) -> bool:
     return side_is_left(seg.side) != host_left
 
 
+def frame_pad() -> int:
+    """v0.3.11 (issue #170): the game draws a tutorial frame this far outside of its area widget."""
+    return 35
+
+
+def frame_height() -> int:
+    return 200
+
+
+def frame_top(seg: Seg) -> int:
+    return seg.top + frame_pad()
+
+
+def frame_left(seg: Seg) -> int:
+    if seg.side == SIDE_LEFT:
+        return seg.edge - width(seg.count) - 10
+    return seg.edge - 10
+
+
+def frame_width(seg: Seg) -> int:
+    return width(seg.count) + 20
+
+
+def frame_inset(home: int, shift: int) -> int:
+    return max(frame_pad() + 10, home + shift)
+
+
 def block_box(seg: Seg) -> tuple[int, int, int, int]:
     """(x0, y0, x1, y1) of the slot frames."""
     w = width(seg.count)

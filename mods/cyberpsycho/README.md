@@ -332,6 +332,9 @@ read, the slots drawn, the setting, the target and the action).
 | Ripperdocs sell boosters | off | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
 | Upgrade arrow only at a ripperdoc | **on** | The pulsing upgrade arrow on cyberware shows only at a ripperdoc, never in the inventory's Cyberware tab (upgrading works only at a ripperdoc). Tooltips keep their hint |
 
+At the first ripperdoc visit the game's green tutorial frames follow the compact layout: they surround the row with the
+body part's first slot and the two bars (0.3.11). A frame that does not fit its slots is hidden. Off: as in the game.
+
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
 slots, and at the end where the legs anchor went (it swaps places with the widget right before the body, so the body's
@@ -627,7 +630,9 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.10 (unreleased).
+Version 0.3.11 (unreleased).
+
+- **Not seen in game** (0.3.11): the game's tutorial frames around the moved slots and bars at the first ripperdoc visit (issue #170).
 
 - **Tested in game** (0.3.10, first build, owner, 2.50): the capacity bar with the real capacity, the faded red Edgerunner part and the blue overload part (issue #157).
 - **Not seen in game** (0.3.10): the lock's size and place, red in front while it is hovered, the new tooltip with its icon, the bar with the Edgerunner perk taken, cyberware installed into the blue part.

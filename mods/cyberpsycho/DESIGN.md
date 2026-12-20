@@ -2476,3 +2476,21 @@ Owner test (Cyberware screen at a ripperdoc and in the inventory's Cyberware tab
    an installed item: the number fades, blue does not.
 5. Maximum overload 100 %, then 0 %; a high Extra capacity (2000): everything stays inside the bar.
 6. Install an overload, switch Cyberpsychosis off: number = capacity, the rows above it are red.
+
+### v0.3.11: tutorial frames on the Cyberware screen (#170)
+
+- **How the game draws them:** `RipperDocGameController` calls `UISystem.ShowTutorialBracket(id, WidgetArea)`. The frame is
+  native and is drawn 35 units outside of the widget whose `TutorialArea` controller has that id. The widgets are empty
+  canvases, the first six children of `wrapper` in `ripperdoc.inkwidget` (same in 2.50 and 2.51): `item_area_extended`
+  (list page), `id_armorbar_ripper_panel`, `id_capacity_ripper_panel` (while the meter is hovered),
+  `id_eyes_ripper_panel`, `id_hand_ripper_panel`, `id_armor_ripper_panel` (integumentary, after the other two).
+- **Fix (`Tutorial.reds`):** move and resize the widget, not the frame. It shares the canvas with the body part anchors, so
+  the computed layout gives its place directly; hidden groups, async spawning, resolution and interface size do not
+  matter. A body part with an overflow row: the row with its first slot. Set in `ShowMainScreenTutorials` before the
+  game's code, i.e. in `OnInitialize` before the first layout pass, when the game's own areas have no geometry yet either.
+- **Meters:** area margin + (meter margin - the game's meter margin), so Cyberware-EX's and our shift both count. Set
+  again when the bars are ready. The outer side stops 45 units from the screen edge.
+- **Check:** `CPFrameCheck` compares the arranged slots and areas 1.5 s after each show, once more 1.5 s later if
+  something is missing or off; still off = hidden for this screen opening. [timing unverified in game]
+- **SSF** moves the list page's frame (`item_area_extended`) itself; neither mod touches the other's widgets.
+- The same controller runs the tutorial for every ripperdoc that starts it, so all of them are covered.

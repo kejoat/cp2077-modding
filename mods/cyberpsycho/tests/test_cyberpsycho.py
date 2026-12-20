@@ -1462,6 +1462,70 @@ class ScreenLayout(unittest.TestCase):
             self.assertNotIn(bad, text)
 
 
+class TutorialFrames(unittest.TestCase):
+    """v0.3.11 (issue #170): the game's tutorial frames around the moved slots and meters."""
+
+    def frame(self, seg):
+        """The drawn frame: the area widget plus FRAME_PAD on every side."""
+        x, y, pad = R.frame_left(seg), R.frame_top(seg), R.frame_pad()
+        return x - pad, y - pad, x + R.frame_width(seg) + pad, y + R.frame_height() + pad
+
+    def test_every_frame_holds_its_whole_row(self):
+        rng = random.Random(170)
+        for _ in range(400):
+            counts = [rng.randint(1, CWEX_DRAWN_MAX[a]) for a in range(10)]
+            for cwex in (True, False):
+                for s in layout(counts, cwex):
+                    if s.area not in (R.A_FACE, R.A_HANDS, R.A_INTEGUMENTARY) or s.first != 0:
+                        continue
+                    f = self.frame(s)
+                    x0, y0, x1, y1 = R.block_box(s)
+                    self.assertLessEqual(f[0], x0 - 20, (counts, s))
+                    self.assertGreaterEqual(f[2], x1 + 20, (counts, s))
+                    self.assertLessEqual(f[1], s.top, (counts, s))  # the label too
+                    self.assertGreaterEqual(f[3], y1, (counts, s))
+                    self.assertGreaterEqual(f[0], 0, (counts, s))  # on the screen
+                    self.assertLessEqual(f[2], 3840, (counts, s))
+
+    def test_owner_case(self):
+        """Hands 5 and integumentary 7 slots (issue #170): the frame holds all of them, not the game's 2 and 3."""
+        segs = {s.area: s for s in layout([3, 3, 3, 7, 1, 5, 1, 3, 1, 1]) if s.first == 0}
+        for area, slots in ((R.A_FACE, 1), (R.A_HANDS, 5), (R.A_INTEGUMENTARY, 7)):
+            self.assertEqual(segs[area].count, slots)
+            self.assertEqual(R.frame_width(segs[area]), R.width(slots) + 20)
+
+    def test_close_to_the_games_own_frames(self):
+        """For the game's own hands row (label at 900, slots from 2543, 2 slots) the area matches the game's."""
+        s = R.seg(R.A_HANDS, 0, 2, R.SIDE_RIGHT, 2520 + R.RIGHT_ORIGIN, 900, 2)
+        self.assertEqual((R.frame_top(s), R.frame_height()), (935, 200))
+        self.assertLessEqual(abs(R.frame_left(s) - 2520), 15)
+        self.assertLessEqual(abs(R.frame_width(s) - 450), 15)
+
+    def test_meter_frames_stay_on_the_screen(self):
+        self.assertEqual(R.frame_inset(130, 0), 130)
+        for home, shifts in ((130, (-100, -180)), (200, (-100, -220))):
+            for shift in shifts:
+                self.assertGreaterEqual(R.frame_inset(home, shift) - R.frame_pad(), 10)
+                self.assertGreaterEqual(R.frame_inset(home, shift), home + shift)
+
+    def test_scripts(self):
+        text = read_script("Tutorial.reds")
+        hooks = re.findall(r"@wrapMethod\((\w+)\)\s*\n[^\n]*func (\w+)\(", text)
+        self.assertEqual(hooks, [("RipperDocGameController", n) for n in (
+            "ShowMainScreenTutorials", "OnCapacityBarFinalizedEvent", "OnArmorBarFinalizedEvent",
+            "OnCapacityHoverTutorial", "OnArmorHoverTutorial")])
+        self.assertEqual(text.count("wrappedMethod("), len(hooks))  # the game's step always runs
+        # nothing without the tutorial or with the compact layout off
+        self.assertIn("return this.m_isTutorial && this.cpLayoutOn;", text)
+        place = text[text.index("public func CyberpsychoPlaceFrames()"):]
+        self.assertLess(place.index("if !this.CyberpsychoFramesOn() {"), place.index("CyberpsychoAddFrame("))
+        # display only: no facts written, no input, the game's frames are only hidden, never shown on our own
+        for bad in ("SetFact(", "QueueRequest(", "SetInteractive(", "ShowTutorialBracket(", "Reparent(", "ReorderChild("):
+            self.assertNotIn(bad, re.sub(r"//[^\n]*", "", text))
+        # SSF's frame is left alone
+        self.assertNotIn("tutorial_item_highlight", re.sub(r"//[^\n]*", "", text))
+
+
 # ---------------------------------------------------------------- v0.1.6: faceplate slot
 EMPTY, OPTICS, PLATE = 0, 1, 2
 

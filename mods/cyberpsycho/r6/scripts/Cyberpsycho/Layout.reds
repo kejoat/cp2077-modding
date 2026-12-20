@@ -280,6 +280,40 @@ public abstract class CPLayoutLogic {
     return NotEquals(CPLayoutLogic.SideIsLeft(seg.side), hostLeft);
   }
 
+  // v0.3.11 (issue #170): the game's tutorial frames (Tutorial.reds). Each is
+  // drawn FramePad outside of an empty "tutorial area" widget. Vanilla's
+  // areas are 200 high and start 35 below the body part's label top, so the
+  // frame runs from the label to just below the slots; FrameLeft and
+  // FrameWidth put it around all slots of one row.
+  public static func FramePad() -> Int32 {
+    return 35;
+  }
+
+  public static func FrameHeight() -> Int32 {
+    return 200;
+  }
+
+  public static func FrameTop(seg: ref<CPLayoutSeg>) -> Int32 {
+    return seg.top + CPLayoutLogic.FramePad();
+  }
+
+  public static func FrameLeft(seg: ref<CPLayoutSeg>) -> Int32 {
+    if seg.side == 0 {
+      return seg.edge - CPLayoutLogic.Width(seg.count) - 10;
+    }
+    return seg.edge - 10;
+  }
+
+  public static func FrameWidth(seg: ref<CPLayoutSeg>) -> Int32 {
+    return CPLayoutLogic.Width(seg.count) + 20;
+  }
+
+  // A meter's area: its distance from the screen edge after the meter moved
+  // by `shift` (negative: outward), so that the frame stays on the screen.
+  public static func FrameInset(home: Int32, shift: Int32) -> Int32 {
+    return Max(CPLayoutLogic.FramePad() + 10, home + shift);
+  }
+
   public static func Seg(area: Int32, first: Int32, count: Int32, side: Int32, edge: Int32, top: Int32, row: Int32) -> ref<CPLayoutSeg> {
     let s: ref<CPLayoutSeg> = new CPLayoutSeg();
     s.area = area;

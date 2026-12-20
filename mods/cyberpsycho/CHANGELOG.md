@@ -2,6 +2,26 @@
 
 # Changelog
 
+## 0.3.11 (unreleased)
+
+### Summary
+
+- First ripperdoc visit with "Compact layout" on: the game's green tutorial frames now surround the right body part, with
+  all its slots, however many there are.
+- The tutorial frames around the capacity and armor bars follow the bars, which the compact layout moves outward.
+- With "Compact layout" off, the tutorial looks exactly as in the game.
+
+### Details
+
+Issue #170. The game shows these frames with `UISystem.ShowTutorialBracket` (type `WidgetArea`); each frame is drawn 35
+units outside of an empty canvas with a `TutorialArea` controller, at a fixed margin in `wrapper` of
+`ripperdoc.inkwidget`. New file `Tutorial.reds`: before the game shows them (`ShowMainScreenTutorials`), the areas of
+eyes, hands and the integumentary system are put around the first row of that body part, computed from the same layout
+as the slots (`CPLayoutLogic.Frame*`), so it needs no drawn slots and works at any resolution. The meter areas move as
+far as the meters did, narrowed at the screen edge. Only while the tutorial runs and the compact layout is on. 1.5 s
+after each show the drawn slots and frames are compared (once more if needed); a frame that does not hold its slots is
+hidden. The game's calls always run, quest facts are only read. Debug log: "tutorial frame ..." lines.
+
 ## 0.3.10 (unreleased)
 
 ### Summary
