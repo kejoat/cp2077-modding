@@ -2,6 +2,146 @@
 
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### Summary
+
+- **Cyberware and quickhacks cost more with this update.** Weapons stay as cheap as before. Every new price has its own
+  slider; to get the old costs back, set the sliders to 1 and "Upgrade fee" and "Mod recipe prices" to 0.
+- Cyberware (new page section): ripperdoc prices x3, upgrade components x3 (x2 from Tier 5), and an upgrade now also
+  costs eddies: half the price difference to the next quality. Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 /
+  40, as ripperdocs sell them; Plus steps 5 / 15 / 25 / 35 / 45, 5++ 50 (switch: "Upgrades need the tier's level").
+- Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
+  mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
+- Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
+  upgraded again.
+- Two new options, off by default: "Upgrade normal weapons at every tier" (the Upgrade tab takes looted, bought and
+  crafted weapons from any tier up to 5++, step by step, without a recipe) and "Unknown recipes stay on sale" (shops keep
+  offering weapon, grenade and health item recipes you have out-levelled but do not know).
+
+### Details
+
+Issue #162. Nine settings (defaults; owner's strict values): `ripperdocPrice` 3 (5), `cyberwareComponents` 3 (5),
+`cyberwareComponentsTier5` 2 (2), `cyberwareUpgradeFee` 50 % (50 %), `quickhackComponents` 1 (2),
+`quickhackComponentsPlusPlus` 1 (1), `quickhackFee` 2 (5), `quickhackRecipePrice` 2 (5), `modRecipePrice` 2 (5). All at
+1 / 0 give exactly the numbers of 0.4.18. New category "Cyberware"; the categories after it moved down by one.
+
+- `CyberwareCosts.reds`: wraps `RPGManager.GetCyberwareUpgradeCost` (components; Tier 5 steps with their own value),
+  `RPGManager.CanUpgradeCyberware` (fills `costData.moneyRequired`, which the game never sets, and is false without the
+  money, so tile arrow, key hint, tooltip and popup agree) and `RPGManager.HandleBuyShardPopupClosed` (the only place an
+  upgrade is paid: takes the amount the popup showed, once, after a confirmed popup). The fee is a share of the
+  difference of the buying prices of the two records, evaluated from their `buyPrice` modifiers, never below 0.
+  `ItemTooltipCyberwareUpgradeController.UpdateData` marks only what is missing (eddies or components).
+- `BuyPrices.reds`, `buy_prices.yaml`: `LACBuyPriceTweak` appends price modifiers to the `buyPrice` of every cyberware
+  record and of every recipe by what it crafts (quickhack; weapon mod or attachment), never from a list. Records without
+  price modifiers stay free; tutorial cyberware (price x 0) stays free. Mod and attachment recipes get the base price
+  they lack: 0.7 x the price of the crafted part at its tier, whatever quality the recipe record itself has.
+- `QuickhackCosts.reds`, `Progression.reds`: component and fee multipliers inside the shared cost function.
+- `CostLogic.reds` (pure math), mirrored by `tests/cost_ref.py`; `tests/test_costs.py` calculates every step at the
+  neutral, default and strict values and checks the price rules against all recipes of the game data.
+
+Issue #168: `cyberwareLevelGate` (default on). Ripperdocs sell Tier 2 to 5 from level 10 / 20 / 30 / 40
+(`LootPrereqs.<Quality>CWLevelAvailabilityAtVendor`), but the game asks for no level when upgrading. `CanUpgradeCyberware`
+now says no below the level of the quality reached: full tiers as in the shop, Plus steps 1+ 5, 2+ 15, 3+ 25, 4+ 35, 5+ 45
+and 5++ 50 (owner's values; skipped steps count as the quality asked for), so arrow, key hint and window agree; the cost
+still shows. `HandleBuyShardPopupClosed` refuses too and takes nothing. The
+window shows the game's own text with the level (LocKey#78455, in every language). The box in the tooltip has its own layout (`UpgradeBox.reds`): the level text on one line, its font
+(30 down to 18) fitted to the measured width in every language, the eddies below it, the component amount at the lower left
+of the icon, and the icon clear of the frame's cut corner. No script of the game upgrades cyberware outside the ripperdoc
+screen. Below level 5 there is no upgrade at all.
+
+Issue #164 (user request): `upgradeEveryTier` (default off), `WeaponTiers.reds`. Guns and melee weapons that are not
+iconic, quest or broken join the Upgrade tab at every tier; cost = the game's `Upgrading.<tier>` components of the current
+step plus this mod's upgrade fee. A step sets the Plus (saved constant) or adds a saved +1 to `Quality` and clears the
+Plus; the rolled quality underneath stays. `BaseStats.UpgradeCount` (defined but unused by the game) counts the steps:
+scrapping teaches the recipe of the tier before the upgrades, and the loot cap and auto-disassembly leave the weapon
+alone. The comparison tooltip uses temporary modifiers. With the option off only weapons upgraded by it earlier are
+treated differently (they keep their tier and the rules above). Tests: `tests/test_weapon_tiers.py`.
+
+Issue #169 (owner request): `vendorUnknownRecipes` (default off), `RecipeOffer.reds`. The game sells weapon, grenade and
+health item recipes only in the level band of their tier. With the option a shop always offers, per weapon and per kind of
+grenade or health item it has recipes for, the best unknown tier the player has the level for; once known, the next lower
+one follows on the next restock or visit. The conditions come from the vendor records at runtime, only the upper level is
+ignored (so "a better one is owned" still hides grenade and health item recipes). Weapon recipes no vendor has (T1 to T4, 128
+pairs of shop and recipe) are generated for the shops of the weapon's Tier 5 recipe (`offer_pairs`). Only the best tier,
+because all tiers at once would give the fullest gunsmith 42 instead of 11 of these recipes at level 33 (table in
+RECIPES.md). Scrapping teaches recipes exactly as before, and "Recipes only by scrapping" still takes weapon recipes off
+sale. Off: the shops are those without the option; what it had added goes with the next restock or visit. Quickhacks,
+attachments and weapon mods have no upper level at vendors or their own rule and are not touched. Tests: every shop at
+levels 1 to 60 in both setups. Compile-checked and unit-tested, **not seen in game**.
+
+Issue #166 (since 0.4.6, also in 0.4.17): the comparison tooltip of the crafted-Legendary rule wrote Plus + 1 and then
+Plus - 1 as saved values. After the step to 5++ the game previews the upgraded weapon once more (the details panel keeps the
+old selection for 0.3 s, the tooltip runs after 0.15 s). `IsItemPlus` has a maximum of 2, so + 1 read back as 2 and - 1 left
+1. Both rules now use the temporary preview of `WeaponTiers.reds`. `CraftingSystem.UpgradeItem` makes the step first, reads
+the tier back and only then takes components and eddies, at the price of the tier before. A weapon that lost its step looks
+exactly like any 5+, so the mod cannot repair it by itself; it is in the Upgrade tab again. The debug log has a line per
+upgrade (tier, Quality, Plus, counters before and after, cost); a failed one is always logged.
+
+Issue #163, after the owner's test of 0.4.18: seven weapon mods start above Tier 1, so "the lowest recipe at any level"
+sold Swiss Cheese (Tier 2), Zero-G (3), Better Half, Headhopper, Barbarian (4), `BladeMod2` and `ShotgunMod2` (5) to a
+level 1 player. `LACSellsBaseMod` now waits for the level at which the game sells weapon recipes of the crafted mod's tier
+(`LACTierSaleLevel`: 9, 17, 25, 33), then they are always on sale. Two muzzle brakes whose sold piece has no fixed quality
+were replaced by a Tier 5 recipe, one from level 1: the piece stays until level 33. `LACDropEarlyParts` corrects stocks of
+0.4.18 when a vendor is loaded; entries the game made itself (they carry a `vendorItemID`) are never removed. The Tier 5
+weapon recipes, the other attachments and the quickhack recipes keep to the game's levels
+(`test_no_part_recipe_before_its_tier`).
+
+Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript 1.0.5. Not tested in game.
+
+## 0.4.18 (unreleased)
+
+### Summary
+
+- Fixed: from level 17 on, most weapon mods could no longer be crafted if you had not bought their Common recipe early.
+  Gunsmiths and melee vendors now always sell the lowest recipe of every weapon mod, Swiss Cheese and Zero-G included.
+- New: from level 33 the Tier 5 recipe of every normal weapon is on sale, also the 22 no vendor had (Copperhead, Nue,
+  Kukri, Nekomata, Overture and more). Switch: Vendors > "Every Tier 5 weapon recipe on sale".
+- NCPD activities and hidden stashes give their crafting components again, also with "No crafting components in loot" on.
+- "Hide lower-quality recipes" keeps the lower weapon mod and quickhack recipes that a better one is crafted from.
+- Auto-disassemble spares more unique weapons (cyberpsychos' weapons, the Boar Carver knife), and vendors sell the CS-1
+  Taipan silencer itself again.
+
+### Details
+
+Issue #163 (gaps found by the static check in #161; owner decisions 2026-12-20). Static reading of the game data;
+compile-checked and unit-tested, **not yet seen in the game**.
+
+- **Lowest mod recipes** (`VendorStock.reds`, `LACStockBaseMods`). The game's vendors sell Common mods only below level
+  17, Uncommon 17-32, Rare 33+. With loose mods out of loot and pieces replaced by recipes, a player without the Common
+  recipe could never start a mod's chain again: of 165 mod recipes 150 were reachable at level 16 and none from 17 to
+  40. `LACBaseModTargets` / `LACBaseModRecipes` (generated) hold the lowest craftable quality of all 37 mod families.
+  Every vendor that sells weapon mods in the game's data also stocks the unknown ones of its kind at any level: 25 gun
+  and generic mods at gunsmiths, 12 melee and throwing mods at melee vendors. Condition: "No weapon mods in loot" and
+  "Mod recipes instead of pieces" on; with the second off only Swiss Cheese Tier 2 and Zero-G Tier 3, which no vendor
+  sells as a piece. Two new recipe items (`progression_recipes.yaml`).
+- **Tier 5 weapon recipes** (`LACStockTier5`, new setting `vendorTier5Recipes`, default on, in `Snapshot()`). 44 of the
+  66 recipes are always in stock at a vendor from level 33 (no chance, no quest fact); 22 had none, and Saratoga and
+  Tactician only one in Dogtown. `LACTier5StockVendors` / `LACTier5StockRecipes` (generated from `TIER5_STOCK` in
+  `tools/progression.py`) add those 24 with the game's own recipe items to 18 shops, at most four each (table in
+  RECIPES.md). Not added where "Recipes only by scrapping" would take them off sale (only with "Looted weapons at most
+  Epic" off).
+- Both run after the stock filters in `InitializeStock`, `RegenerateStock` and before `FillVendorInventory` hands an
+  older stock over, so old saves and stocks get them too. A recipe already in the stock is not added twice; known ones
+  are skipped (and the game itself hides them).
+- **Components in one-time rewards** (`LACLootRewardTables`, 66 `Loot_ma_*` tables: NCPD activities and hidden
+  stashes). They share their component tables with enemies and containers, so `LACLootGateTweak` points them to ungated
+  copies (`loot_rewards.yaml`). Enemies, containers, gigs, Phantom Liberty loot spots and world events stay gated, the
+  netrunner drop is unchanged, quickhacks stay recipes, loose mods stay out. The game's treasure chests hold no
+  components.
+- **Hide lower-quality recipes**: `LACNeededSteps` walks the mod / attachment chain ("Mod upgrade chain" on) and the
+  quickhack chain ("Craft from the tier below" on) down from every listed recipe; `LACFilterRecipes` keeps those steps.
+  With the chain settings off the filter works as before. Merging of exact copies and the owned grenade rule unchanged.
+- **Auto-disassemble**: the tag `CyberpsychoWeapon` is protected, and the list of exceptions has the Boar Carver (game
+  2.50; 2.51 marks it as iconic) and the white NUSA Achilles and SOR-22. Found with `single_source_weapons`: weapons
+  without the iconic mark, from one named loot table, that are not just a look of a craftable weapon.
+- **CS-1 Taipan**: its Random-quality piece was replaced by the Common recipe everybody starts with, and generic loot
+  does not drop it, so Tier 2 to 4 had no repeatable source. The piece stays on sale.
+- Tests: `test_nothing_lost_at_any_level` simulates every start level from 1 to 60 for the defaults and for "Recipes only
+  by scrapping" (vendor level windows, open loot, chains) and fails on the 0.4.17 scripts;
+  `test_level_check_finds_the_old_gaps`, `test_tier5_recipes_have_a_shop`, `test_one_time_rewards_keep_their_components`,
+  `test_unique_weapons_are_never_auto_disassembled` and the rules in `LockOut163`.
+
 ## 0.4.17 (unreleased)
 
 ### Summary

@@ -8,7 +8,7 @@ Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41474) · so
 
 Loot, selling and crafting for Cyberpunk 2077: a crafting-first progression (the good stuff is crafted, not looted;
 grenades, health items, quickhacks, weapon mods and components come from your crafting bench and scrapping, and
-crafting costs eddies), every weapon mod and attachment craftable at every quality as one upgrade chain, no broken
+crafting costs eddies), adjustable costs for cyberware and quickhacks, every weapon mod and attachment craftable at every quality as one upgrade chain, no broken
 weapons in loot, sell prices by quality, optional auto-disassembly per item type, a tidier recipe list and fixes for a
 few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 
@@ -48,12 +48,32 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 
 ## Features
 
+- **Expensive cyberware and quickhacks** (0.5.0; nine sliders, see Settings and Balance): each piece is bought once, so
+  it should be hard to get. Ripperdoc prices, cyberware upgrade components, an eddy fee for cyberware upgrades (the game
+  has none), quickhack components, crafting fee and recipe prices, and the recipes for weapon mods and attachments.
+  Weapons cost the same as before, selling prices do not change, and a buyback still costs the sell price. Cyberware the
+  game gives away (tutorial, quests) stays free. With the sliders at 1, *Upgrade fee* at 0 and *Mod recipe prices* at 0
+  everything costs what it did in 0.4.18.
+- **Cyberware upgrades need the level of the tier** (0.5.0, default on): ripperdocs sell Tier 2 from level 10, Tier 3 from
+  20, Tier 4 from 30 and Tier 5 from 40, but in the game you can upgrade past that at any level. With *Upgrades need the
+  tier's level* an upgrade needs the same level, and the Plus steps have levels in between: 1+ 5, 2+ 15, 3+ 25, 4+ 35,
+  5+ 45, 5++ 50. So there is no upgrade below level 5. The upgrade window names the missing level. Cyberware you own
+  stays usable whatever its tier.
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
   - *Crafted Legendary upgrade to 5++* (0.4.3, 5++ since 0.4.6): the base game's Upgrade tab upgrades only iconic
     weapons. This adds the weapons you crafted at Legendary (Tier 5; the game marks crafted items with a saved stat,
     also those crafted before this mod) and upgrades them in two steps, to Tier 5+ and Tier 5++, their highest tier. Lower tiers, looted
     and bought weapons are not upgradable; iconic weapons are unchanged.
+  - *Unknown recipes stay on sale* (0.5.0, **off by default**): the game stops selling weapon, grenade and health item
+    recipes once you are above the level band of their tier. With this option a shop always offers the best tier you have
+    the level for and do not know, one per weapon; learn it, and the next lower one follows on the next restock or visit.
+    Scrapping a weapon teaches its recipe either way.
+  - *Upgrade normal weapons at every tier* (0.5.0, **off by default**): every looted, bought or crafted weapon joins the
+    Upgrade tab and goes up one step at a time (1, 1+, 2 ... 5, 5+, 5++) without its recipe, for the game's upgrade
+    components (75 or 40 per step, 200 for the last) plus the upgrade fee. Look, mods and rolled stats stay; quest weapons
+    and broken ones never, iconics as before. Scrapping such a weapon teaches only the recipe of the tier it had before,
+    and never gives back as many components as the upgrade cost. Turned off again, upgraded weapons keep their tier.
   - *Looted weapons at most Epic*: a weapon that would drop as Legendary drops as Epic+; only weapons whose Legendary
     recipe the game hands out (66), never iconic or quest weapons.
   - *Recipes instead of quickhacks*: loot drops recipes (at most Rare) where it dropped quickhacks, vendors sell the
@@ -64,12 +84,17 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   - *Grenades and health items are only craftable*: their loot drops the recipe instead; the Plus qualities have
     recipes now. The vendor switches below keep the items off sale.
   - *No crafting components in loot*: item and quickhack components come from scrapping, breach protocol rewards and
-    (*Netrunners drop quickhack parts*) about one enemy netrunner in four.
+    (*Netrunners drop quickhack parts*) about one enemy netrunner in four. One-time rewards keep theirs (0.4.18): NCPD
+    activities and hidden stashes give the game's components.
   - *Scrap yield*: components from disassembly in percent of vanilla.
   - *Crafting and upgrading cost eddies*, shown with the components.
   - *Mod upgrade chain*: every weapon mod family and attachment model is one chain over the qualities it exists in.
   - *Mod recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
-    the Epic one, as looting it did in vanilla).
+    the Epic one, as looting it did in vanilla). The lowest recipe of every weapon mod is always on sale until you know
+    it (0.4.18): gun mods at gunsmiths, melee and throwing mods at melee vendors. Seven mods do not exist at Tier 1; their
+    recipe is on sale from the level of its tier (0.5.0): Tier 2 from 9, Tier 3 from 17, Tier 4 from 25, Tier 5 from 33.
+  - *Every Tier 5 weapon recipe on sale* (0.4.18): from level 33, shops also sell the Tier 5 recipes the game's vendors
+    lack (22 weapons, and two that only Dogtown has). Which shop sells which: [RECIPES.md](RECIPES.md), "Level bands".
 - **Crafting-first economy** (0.3.0, all switches on by default):
   - *No consumables in loot*: grenades, health items and quickhack components leave the generic loot pools
     (containers, enemy drops, world and gig loot). Quest loot tables, starting items and quest rewards keep them.
@@ -96,7 +121,8 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     vanilla; with this mod it gets one.
 - **Auto-disassemble on pickup**, per item type up to a chosen quality: ranged weapons, melee weapons, clothing, weapon
   mods and attachments, cyberware mods, quickhacks, food and drink, junk, loose cyberware. **Every type is Off by
-  default.** Never touched: quest items, iconics, equipped items, favourites, purchases, crafted items, and (with
+  default.** Never touched: quest items, iconics, the weapons of cyberpsychos and a few other unique weapons (0.4.18),
+  equipped items, favourites, purchases, crafted items, and (with
   "Only looted items", default on) anything you did not loot from a body, container or the floor. Food and junk are
   disassembled as a whole stack. Turns itself off when Smarter Scrapper is installed.
 - **Spare installed mods** (default off): when a weapon is disassembled, by hand or automatically, its mods, scopes and
@@ -130,7 +156,9 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   MaxDoc Mk.2 to Mk.5, also when the recipe cheat (now in the Diagnostics mod) taught every tier. Since 0.4.11 an owned grenade or healing item
   counts too (the game hides the recipe of an item you own): owning Frag Tier 5+ keeps Frag Tier 5 and below hidden. Never hidden: the component upgrade recipes
   (crafting and quickhack components), ammo, food and drink, boosters, skill shards, and old iconic recipes without a
-  fixed quality. Display only: no recipe is forgotten, and turning the option off shows the full list again.
+  fixed quality. Since 0.4.18 a lower weapon mod, attachment or quickhack recipe also stays visible while a better one
+  you know is crafted from it ("Mod upgrade chain", "Craft from the tier below"). Display only: no recipe is forgotten,
+  and turning the option off shows the full list again.
   - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
     ingredients, e.g. from a proficiency reward) is listed once.
   - **Toggle button in crafting screen** (default on): one more button after the category filters (All, weapons,
@@ -267,13 +295,16 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Loot | No broken weapons in loot | on | Off: vanilla chance (may need a game restart, see Known limits) |
 | Loot | No consumables in loot | on | Grenades and health items leave generic loot, which drops their recipe instead; quest loot, starting items, rewards stay |
 | Loot | No weapon mods in loot | on | Loose weapon mods and attachments leave generic loot; installed parts on weapons stay |
-| Loot | No crafting components in loot | on | Item and quickhack components leave generic loot (scrapping, breaching, netrunners remain) |
+| Loot | No crafting components in loot | on | Item and quickhack components leave generic loot (scrapping, breaching, netrunners, NCPD activities and hidden stashes remain) |
 | Vendors | No grenades for sale | on | Vendors stop selling grenades; grenade recipes stay on sale |
 | Vendors | No health items for sale | on | Vendors stop selling MaxDoc and Bounce Back; their recipes stay on sale |
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
-| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
+| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod (above Tier 1 from level 9 / 17 / 25 / 33) |
+| Vendors | Every Tier 5 weapon recipe on sale | on | From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack |
+| Vendors | Unknown recipes stay on sale | off | Shops keep offering weapon, grenade and health item recipes after their level band: always the best tier you have the level for and do not know |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
+| Weapons | Upgrade normal weapons at every tier | off | Looted, bought and crafted weapons of any tier join the Upgrade tab, no recipe needed; quest weapons never, iconics unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
 | Weapons | Choose the look when crafting | on | Hold the look key while a weapon craft finishes: pick one of the weapon's looks (same name, stats and cost). Needs Codeware |
 | Weapons | Look key (keyboard) | Left Ctrl | Ctrl, Shift or Alt work without Input Loader; any other key needs it |
@@ -281,6 +312,15 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Quickhacks | Recipes instead of quickhacks | on | Loot (at most Rare), vendors and breach bonuses hand out recipes |
 | Quickhacks | Craft from the tier below | on | Tier N+1 also uses one tier-N copy of the same quickhack |
 | Quickhacks | Netrunners drop quickhack parts | on | While components are out of loot: a quarter of vanilla's chance |
+| Quickhacks | Crafting fee (x) | 2 | Times the eddy fee of a quickhack craft; x1 = the same fee as weapons |
+| Quickhacks | Recipe prices (x) | 2 | Times the game's vendor price of quickhack recipes |
+| Quickhacks | Components (x) | 1 | Times the quickhack components of a craft, Tier 1 to 5 |
+| Quickhacks | Components at Tier 5++ (x) (advanced) | 1 | The same for Tier 5++ (100 components in the game) |
+| Cyberware | Ripperdoc prices (x) | 3 | Times the game's buying price of cyberware; selling and buyback unchanged |
+| Cyberware | Upgrade components (x) | 3 | Times the components of an upgrade, up to Tier 4+ |
+| Cyberware | Upgrade fee (% of price difference) | 50 | Eddies per upgrade: share of the ripperdoc price difference to the next quality; 0 = none, as in the game |
+| Cyberware | Upgrades need the tier's level | on | Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 / 40, as ripperdocs sell them; 1+ / 2+ / 3+ / 4+ / 5+ need 5 / 15 / 25 / 35 / 45, 5++ needs 50; off: no level, as in the game |
+| Cyberware | Upgrade components at Tier 5 (x) (advanced) | 2 | Instead of the value above for the steps to Tier 5, 5+ and 5++ |
 | Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
 | Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |
 | Components and eddies | Crafting fee at Tier 1 / Upgrade fee at Tier 1 (advanced) | 100 / 100 | Eddies at Tier 1 |
@@ -300,7 +340,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Weapon mods | Components per upgrade (advanced) | 10 | 0 to 30 components of the target tier |
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
-| Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
+| Weapon mods | Mod recipe prices (x) | 2 | Vendor price of mod and attachment recipes; x1 = 70 % of the part's price, 0 = the game's price (next to nothing) |
+| Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known and no known mod or quickhack is crafted from it |
 | Recipes | Toggle button in crafting screen (advanced) | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates (advanced) | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
@@ -349,8 +390,39 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 - **Netrunner drop**: per netrunner body about 25 % for one stack (6-8 Tier 2 components at low level, 3-6 Tier 3,
   1-5 Tier 4, Tier 5 rarely); see RECIPES.md for the table.
 
+- **Cyberware** (0.5.0, an average piece: price class 1, upgrade factor 1; the cheapest pieces cost half, most up to 2.5
+  times as much; operating systems and skeleton cores need more components for Plus steps). "Strict" is ripperdoc x5,
+  components x5 (Tier 5 x2), fee 50 %. Eddies before the Street Cred discount (1 to 15 %):
+
+  | Reaching | Buy: game | Buy: default | Buy: strict | Upgrade: game | Upgrade: default | Upgrade: strict |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Tier 1 | 2,800 | 8,400 | 14,000 | | | |
+  | Tier 1+ | 3,640 | 10,920 | 18,200 | 20 | 60 + 1,260 | 100 + 2,100 |
+  | Tier 2 | 5,400 | 16,200 | 27,000 | 15 | 45 + 2,640 | 75 + 4,400 |
+  | Tier 2+ | 7,020 | 21,060 | 35,100 | 20 | 60 + 2,430 | 100 + 4,050 |
+  | Tier 3 | 10,530 | 31,590 | 52,650 | 15 | 45 + 5,265 | 75 + 8,775 |
+  | Tier 3+ | 13,689 | 41,067 | 68,445 | 20 | 60 + 4,739 | 100 + 7,898 |
+  | Tier 4 | 20,520 | 61,560 | 102,600 | 15 | 45 + 10,247 | 75 + 17,078 |
+  | Tier 4+ | 26,676 | 80,028 | 133,380 | 20 | 60 + 9,234 | 100 + 15,390 |
+  | Tier 5 | 39,892 | 119,677 | 199,462 | 15 | 30 + 19,825 | 30 + 33,041 |
+  | Tier 5+ | 51,860 | 155,581 | 259,301 | 20 | 40 + 17,952 | 40 + 29,919 |
+  | Tier 5++ | 63,828 | 191,484 | 319,140 | 50 | 100 + 17,952 | 100 + 29,919 |
+
+  Upgrades read "components + eddies"; the components are those of the tier reached. Why the fee: components alone would
+  make upgrading far dearer than buying, or the other way round; with a fee that follows the price, both stay comparable.
+- **Quickhacks** (0.5.0): crafting fee 200 / 500 / 1,250 / 3,126 / 7,812 / 19,532 eddies for Tier 1 to 5 and 5++ (strict x5:
+  500 to 48,830); recipes 1,200 / 2,400 / 3,000 / 10,000 / 20,000 for Tier 2 to 5 and 5++ (strict x5: 3,000 to 50,000).
+- **Weapon mod recipes** (0.5.0, a common mod): 980 / 1,890 / 3,686 / 7,182 / 13,962 eddies for Tier 1 to 5 (strict x5:
+  2,450 to 34,906); melee, smart and tech mods 10 to 20 % more, scopes by their own price.
+
 ## Known limits
 
+- 0.5.0 cost sliders: **not tested in game.** To confirm there: that a changed price slider acts without a restart, the
+  look of the eddy line in the cyberware upgrade window, and the real recipe prices at a vendor. The upgrade fee is
+  calculated from the records' prices without a vendor's own surcharge (none at ripperdocs in the game data).
+- 0.5.0, upgrade normal weapons at every tier: **not tested in game.** To confirm there: tier, colour, damage and price
+  after an upgrade and after loading a save (also for crafted weapons, whose item has a fixed quality), and whether a
+  weapon gets the extra mod slots of its new tier (Tier 2: one, Tier 3: two).
 - 0.4.0: the loot tier cap works on the item when it enters a loot holder. If a Legendary weapon reaches you some
   other way within a second of looting, it is lowered in your backpack instead (you may briefly see Legendary in the
   loot window). Weapons bought or crafted are never changed.
@@ -410,14 +482,18 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `prices.yaml` and
-  `gap_recipes.yaml`. The redscript/TweakXL log line "loot gate: N loot tables, M gated elements" confirms the gates.
+- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `loot_rewards.yaml`,
+  `prices.yaml`, `buy_prices.yaml` and `gap_recipes.yaml`. The redscript/TweakXL log line "loot gate: N loot tables, M gated elements" confirms the gates.
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/loot-and-crafting.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `loot-and-crafting.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/LootAndCrafting/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Test status
 
-Version 0.4.17 (unreleased).
+Version 0.5.0 (unreleased).
 
+- **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the
+  level for cyberware upgrades (issue #168).
+- **Not yet tested in game** (0.4.18): the recipes vendors always have, the components in NCPD and stash rewards, the
+  lower chain recipes in the list, the new auto-disassemble exceptions.
 - **Tested in game on 2.50** (0.4.17): the look picker window with keyboard and mouse opens and works (issue #149);
   the blocked craft button stays quiet (issue #152).
 - **Not tested yet** (0.4.17): the controller side of the look picker, the later fixes (button layout, icon size,

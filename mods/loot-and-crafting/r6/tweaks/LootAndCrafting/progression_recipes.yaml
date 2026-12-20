@@ -1052,6 +1052,15 @@ LootAndCrafting.Recipe_PowerMod1_Common:
   quality: Quality.Common
   craftingResult: LootAndCrafting.RecipeResult_PowerMod1_Common
 
+LootAndCrafting.RecipeResult_PowerMod2_Uncommon:
+  $type: CraftingResult
+  item: Items.PowerMod2_Uncommon
+
+LootAndCrafting.Recipe_PowerMod2_Uncommon:
+  $base: Items.PowerMod1_Uncommon_Recipe
+  quality: Quality.Uncommon
+  craftingResult: LootAndCrafting.RecipeResult_PowerMod2_Uncommon
+
 LootAndCrafting.RecipeResult_PowerMod3_Common:
   $type: CraftingResult
   item: Items.PowerMod3_Common
@@ -1177,6 +1186,15 @@ LootAndCrafting.Recipe_ThrowMod1_Common:
   $base: Items.ThrowMod1_Uncommon_Recipe
   quality: Quality.Common
   craftingResult: LootAndCrafting.RecipeResult_ThrowMod1_Common
+
+LootAndCrafting.RecipeResult_ThrowMod2_Rare:
+  $type: CraftingResult
+  item: Items.ThrowMod2_Rare
+
+LootAndCrafting.Recipe_ThrowMod2_Rare:
+  $base: Items.ThrowMod1_Rare_Recipe
+  quality: Quality.Rare
+  craftingResult: LootAndCrafting.RecipeResult_ThrowMod2_Rare
 
 LootAndCrafting.RecipeResult_ThrowMod3_Common:
   $type: CraftingResult

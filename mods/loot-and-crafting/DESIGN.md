@@ -1547,3 +1547,107 @@ Report: holding a red "BLOCKED" button drew a small cyan square beside the text 
   started on an available button. `m_isLocked` is not checked on a press, because that press unlocks the button.
 - **Left as vanilla**: the "Insufficient Components" message on a press. **[unverified in game]**: that hiding the
   holder hides the native indicator on keyboard, mouse and controller.
+
+## Cost sliders for cyberware, quickhacks and recipes (#162, 0.5.0)
+
+Goal (owner): cyberware and quickhacks are one-time purchases and should be hard to get; weapons stay as they are.
+Settings, defaults and tables: README, "Settings" and "Balance". Files: `CostLogic.reds` (math), `CyberwareCosts.reds`,
+`QuickhackCosts.reds`, `BuyPrices.reds`, `buy_prices.yaml`; tests: `test_costs.py` with `cost_ref.py`.
+
+**Cyberware upgrade, the only path.** Grid arrows, hover hint, tooltips (old and new style) and the popup all call
+`RPGManager.CanUpgradeCyberware`, which gets the count from `GetCyberwareUpgradeCost` and fills a
+`CyberwareUpgradeCostData`. The popup returns the same struct, and `HandleBuyShardPopupClosed` takes the components and
+queues the `ReplaceEquipmentRequest`. Nothing else creates a cyberware upgrade (`PowerUpCyberwareEffector` swaps in the
+License to Chrome copy of the same quality, without a cost). Hence three wraps:
+
+- count x slider in `GetCyberwareUpgradeCost`;
+- `moneyRequired` and the money check in `CanUpgradeCyberware`. Two exits leave the caller's old struct in place (item not
+  installed; failure without `updateOutputOnFailure`): there the wrap changes nothing, or the fee of another item would be
+  written;
+- payment in `HandleBuyShardPopupClosed`: the displayed amount, only with `confirm` and a chosen item. If the money is gone
+  by then (only another mod could do that), the upgrade is refused before anything is taken. Afterwards the vendor
+  blackboard signal refreshes the shop's money display, as after a purchase.
+
+**Fee.** `share x (price(next record) - price(current record))`, at least 0: one iconic variant is dearer at Tier 4+ than
+its Tier 5. The next quality is not an item yet, so `RPGManager.CalculateBuyPrice` cannot be relied on; `LACRecordBuyPrice`
+sums the record's `buyPrice` modifiers (constant, curve, combined; item stats from the quality record, player stats live).
+So it contains the ripperdoc multiplier (the appended modifier), the class, Plus, iconic factors and the Street Cred
+discount, and it is 0 for cyberware that is free (tutorial multiplier 0, empty price list).
+
+**Prices.** Native, so modifier records again (see F2), in `buyPrice`: the list, the "enough money" state, the tooltip, the
+confirmation and the payment read the same function. Buyback uses the sell price in the game and does not change.
+
+**Mod and attachment recipes.** The game's recipe list is recipe 0.7 x tier factor x discount, without an additive value,
+and most mod recipes have no quality of their own (Tier 1 factor at every tier). `LACPartRecipeBase` calculates the
+additive value that makes the sum 0.7 x the part's price at the part's tier; recipes with the same value share a record
+(`BuyPart_<n>`, cloned at startup; `BuyPartBase_<n>` keeps the unscaled value, listed in `BuyPartBases`).
+*Does the sum start at 0 or 1 without an additive value?* The data points to 1: the weapon mods themselves have only
+multipliers and would be free at every vendor if it were 0, while lists with `Price.BasePrice` bring an explicit 1.
+Not proven for the native code, so nothing here depends on it: with an
+additive base the result is right either way (within 1 %), and at slider 0 the record becomes `Multiplier 1`, which is
+neutral in both cases. That is why 0, not 1, is "as in the game" for this slider.
+
+**Level of the tier (#168).** The shop's stock conditions are level bands (Tier 2 to 5 from 10 / 20 / 30 / 40; single pieces
+of the next tier three levels earlier); upgrading had none, so grinding and the 5:1 component recipes led past them. The
+full tiers use the shop's levels, the Plus steps the owner's (1+ 5, 2+ 15, 3+ 25, 4+ 35, 5+ 45, 5++ 50). The
+gate sits in the same three wraps as the fee and reads the same stat as the shop (`Level`). The text of the tier line in
+the tooltip is replaced by the game's "Reach Level N to upgrade this item."; a missing level wins over missing money or
+components there, but those still show their own state. The popup never opens below the level.
+
+**The box (`UpgradeBox.reds`, owner's mock-up).** Sizes from the game's widget: canvas 665 x 125, frame from x = 10 with a cut
+corner of about 25, component canvas with the amount above a 64 x 64 icon. Text on one line from x = 44 with 585 of room; the
+first font size is a guess from the number of characters, then the text is measured after the layout pass and the size set
+to what fits (at most four passes). The longest of the 19 languages is Polish with 55 characters, English has 36. The amount
+moves from above the icon to its lower left, icon and amount 10 left and 6 up, so the icon keeps 21 and 12 from the frame and
+clears the corner; up to four digits and six-digit eddies fit. The "Upgrade to Tier N" line uses the same places at the
+game's own font size, so the box does not jump. Only translations, alignment and the text's font and colour are changed, to
+fixed values, and set back when the widget shows anything else, with all cyberware cost and level settings off, and in the
+upgrade window, where the level is never missing.
+**[unverified in game]:** the measured width in languages other than English (the game's fonts for them), the smallest size
+that results (about 20 expected), and the tier line with the upgrade arrow in front.
+
+**No profit.** Cyberware sells for at most 0.2 (0.4 with the sell sliders at 200 %) of the game's buying price; the
+ripperdoc slider starts at 1. Recipes are learned when bought and cannot be sold.
+
+**Tier 1 components late in the game.** Looted weapons have no Tier 1 from about level 12, but every scrapped junk item,
+food, drink and grenade gives a Tier 1 component at any level (`Crafting.DisassemblingResult_Default`). Only the step
+1 -> 1+ needs them (60 by default, 100 strict, at most 225 / 375 for a core piece with factor 2.5), and buying Tier 2 skips
+it. Nothing becomes unpayable.
+
+**[unverified in game]:** price sliders acting without a restart; the eddy line of the upgrade widget (the widget has it,
+the game never showed it); vendor prices of mod recipes before and after.
+
+## Upgrading normal weapons at every tier (#164, 0.5.0)
+
+User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked into the Upgrade tab code of 0.4.3
+(`Progression.reds`), which handled only crafted Legendaries (Plus steps).
+
+- **How the tier is stored.** A normal weapon's `Quality` (0 to 4) is a sum of additive modifiers: rolled weapons read a
+  curve over `RandomCurveInput`, `Craftable_<Tier>_<Weapon>` records get a constant from their `Quality.<Tier>` record.
+  `IsItemPlus` becomes one saved constant when the weapon enters the inventory (`LockItemPlusOnNonIconicWeapons`).
+- **The step.** Plus step: a new saved constant. Tier step: a saved additive +1 on `Quality`, Plus to 0. The game moves the
+  quality of iconics the same way (`SetIconicWeaponsTier` adds a saved negative amount) and keeps it in saves. Nothing is
+  removed, so the rolled or fixed quality below is intact. Alternative: `RPGManager.ForceItemTier` (vendors, our loot cap)
+  replaces the roll; it adds to `ForceQualityHelper`, which must be cleared before a second use. It is the fallback if the
+  tier read back after a step is not the expected one.
+- **What follows.** DPS, range, sway, spread, recoil, reload and prices are live modifiers on the two stats. Sell
+  price, scrap amount and material, auto-scrap and this mod's fee read the item's stats, not the record; the colour comes
+  from the native `GetItemDataQuality` (see below). The record's
+  quality is read only for recipes, so a crafted weapon's own recipe stays the one that is taught.
+- **Which weapon was upgraded.** `BaseStats.UpgradeCount` exists in the game without any reader or writer. Tier before the
+  upgrades = current rank - count. Used for the taught recipe, the loot cap (a dropped or stored upgraded Tier 5 weapon is
+  not lowered) and auto-scrap. The crafted-Legendary rule raises the count only on weapons that already have one.
+- **No profit.** A step costs 40 to 200 components of the tier it needs; scrapping gives 5, 7 or 15 of the weapon's tier,
+  times the scrap yield.
+- **Preview.** Vanilla raises the stored counter, reads the tooltip and lowers it again. Here two unsaved modifiers are
+  added and the same two removed; a flag on the screen, not the (changed) tier, tells that a preview is running.
+- **The last step (#166)**: vanilla previews a weapon again right after its step. `OnCraftingComplete` refreshes the panel
+  with it (at the top tier through the old selection), the tooltip follows after 0.15 s, `DispatchSelectDelayed` moves on
+  after 0.3 s. For iconics the panel hides a maxed item by `WasItemUpgraded`, which is 0 on normal weapons. So a preview
+  must be harmless at any tier: no saved writes, no read-modify-write on a clamped stat. Step, read back, then charge.
+- **Long lists.** One entry per weapon below 5++ in the backpack and equipped; the tab has its own filters, and nothing runs
+  per frame.
+
+**[unverified in game]:** that the saved +1 survives a reload on weapons with a fixed-quality record; the native
+`GetItemDataQuality` (colour, name) following the stat on those; new mod slots after a tier step (the blueprint's
+`ItemQualityPrereq` may be read only when the item is created); the comparison tooltip.

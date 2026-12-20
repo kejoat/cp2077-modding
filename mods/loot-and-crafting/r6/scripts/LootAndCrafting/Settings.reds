@@ -42,7 +42,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Loot")
   @runtimeProperty("ModSettings.displayName", "No crafting components in loot")
-  @runtimeProperty("ModSettings.description", "Item and quickhack components no longer drop from loot. They come from disassembling, breach rewards and a rare netrunner drop (see Quickhacks). Applies to new loot.")
+  @runtimeProperty("ModSettings.description", "Enemies and containers no longer drop item and quickhack components. NCPD activities, hidden stashes, disassembling, breaches and a rare netrunner drop still give them. Applies to new loot.")
   public let noComponentLoot: Bool = true;
 
   // Vendors
@@ -75,8 +75,20 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Vendors")
   @runtimeProperty("ModSettings.displayName", "Mod recipes instead of pieces")
-  @runtimeProperty("ModSettings.description", "Vendors sell weapon mod and attachment recipes (Common to Epic) instead of the pieces. Crafting an Epic mod teaches its Legendary recipe. Applies when a vendor restocks.")
+  @runtimeProperty("ModSettings.description", "Vendors sell mod and attachment recipes (Common to Epic) instead of the pieces, and always the lowest recipe of each weapon mod. Crafting an Epic mod teaches its Legendary recipe.")
   public let vendorModRecipes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "Every Tier 5 weapon recipe on sale")
+  @runtimeProperty("ModSettings.description", "From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack (Copperhead, Nue, Kukri and more), until you know them. Applies on restock.")
+  public let vendorTier5Recipes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "Unknown recipes stay on sale")
+  @runtimeProperty("ModSettings.description", "Default off. Shops never stop selling weapon, grenade and health recipes you have the level for: always the best one you do not know; once learned, the next lower follows. Applies on restock.")
+  public let vendorUnknownRecipes: Bool = false;
 
   // Weapons (0.4.0)
 
@@ -86,6 +98,12 @@ public class LACSettings {
   @runtimeProperty("ModSettings.displayName", "Crafted Legendary upgrade to 5++")
   @runtimeProperty("ModSettings.description", "The Upgrade tab also lists weapons you crafted at Legendary and upgrades them to Tier 5+ and 5++, like iconics. Looted and bought weapons cannot be upgraded. Iconics are unchanged.")
   public let upgradeCraftedLegendary: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapons")
+  @runtimeProperty("ModSettings.displayName", "Upgrade normal weapons at every tier")
+  @runtimeProperty("ModSettings.description", "Default off. On: the Upgrade tab lists looted, bought and crafted weapons of every tier and upgrades them step by step up to 5++, without a recipe. Quest weapons never; iconics as before.")
+  public let upgradeEveryTier: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
@@ -132,11 +150,96 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "While No crafting components in loot is on, enemy netrunners still drop quickhack components, at a quarter of the vanilla chance. Breach rewards and disassembling work as before.")
   public let netrunnerComponents: Bool = true;
 
+  // Quickhack costs (0.5.0, issue #162)
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Quickhacks")
+  @runtimeProperty("ModSettings.displayName", "Crafting fee (x)")
+  @runtimeProperty("ModSettings.description", "Times the eddy fee for crafting a quickhack. Default 2, x1 = the same fee as weapons. Needs Crafting and upgrading cost eddies.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let quickhackFee: Float = 2.0;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Quickhacks")
+  @runtimeProperty("ModSettings.displayName", "Recipe prices (x)")
+  @runtimeProperty("ModSettings.description", "Times the game's price for a quickhack recipe at a vendor. Default 2, x1 = as in the game.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let quickhackRecipePrice: Float = 2.0;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Quickhacks")
+  @runtimeProperty("ModSettings.displayName", "Components (x)")
+  @runtimeProperty("ModSettings.description", "Times the quickhack components a craft costs, Tier 1 to 5. Default and x1 = as in the game.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let quickhackComponents: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Quickhacks")
+  @runtimeProperty("ModSettings.displayName", "Components at Tier 5++ (x)")
+  @runtimeProperty("ModSettings.description", "Times the quickhack components a Tier 5++ quickhack costs (100 Tier 5 components in the game). Default and x1 = as in the game.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let quickhackComponentsPlusPlus: Float = 1.0;
+
+  // Cyberware (0.5.0, issue #162)
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Ripperdoc prices (x)")
+  @runtimeProperty("ModSettings.description", "Times the game's price for buying cyberware. Default 3, x1 = as in the game. What you get for selling and the price of buying a sold piece back do not change.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let ripperdocPrice: Float = 3.0;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.displayName", "Upgrade components (x)")
+  @runtimeProperty("ModSettings.description", "Times the components a cyberware upgrade costs, up to Tier 4+. Default 3, x1 = as in the game.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let cyberwareComponents: Float = 3.0;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.displayName", "Upgrade fee (% of price difference)")
+  @runtimeProperty("ModSettings.description", "Upgrading also costs eddies: this share of the difference between the ripperdoc prices of the next and the current quality. Default 50, 0 = no fee, as in the game.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "100")
+  @runtimeProperty("ModSettings.step", "5")
+  public let cyberwareUpgradeFee: Int32 = 50;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.displayName", "Upgrades need the tier's level")
+  @runtimeProperty("ModSettings.description", "Level an upgrade needs: Tier 2 / 3 / 4 / 5 level 10 / 20 / 30 / 40 (as ripperdocs sell them), 1+ / 2+ / 3+ / 4+ / 5+ level 5 / 15 / 25 / 35 / 45, 5++ level 50. Off: none, as in the game.")
+  public let cyberwareLevelGate: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.displayName", "Upgrade components at Tier 5 (x)")
+  @runtimeProperty("ModSettings.description", "Times the components for the upgrades to Tier 5, 5+ and 5++, instead of the value above. Default 2, x1 = as in the game.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let cyberwareComponentsTier5: Float = 2.0;
+
   // Components and eddies (0.4.0)
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Components and eddies")
-  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "Scrap yield (%)")
   @runtimeProperty("ModSettings.description", "Components from disassembling, in percent of vanilla (rounded, at least 1). Item and quickhack components alike.")
   @runtimeProperty("ModSettings.min", "25")
@@ -153,7 +256,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Components and eddies")
   @runtimeProperty("ModSettings.displayName", "Crafting fee at Tier 1 (eddies)")
-  @runtimeProperty("ModSettings.description", "Eddies for crafting a Tier 1 weapon or quickhack. Default 100: Tier 2 250, Tier 3 625, Tier 4 1563, Tier 5 3906, Tier 5++ 9766.")
+  @runtimeProperty("ModSettings.description", "Eddies for crafting a Tier 1 weapon. Default 100: Tier 2 250, Tier 3 625, Tier 4 1563, Tier 5 3906, Tier 5++ 9766. Quickhacks: times their own Crafting fee.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "1000")
   @runtimeProperty("ModSettings.step", "10")
@@ -184,9 +287,9 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Sell prices")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.displayName", "Scale sell prices by quality")
-  @runtimeProperty("ModSettings.description", "What vendors pay you depends on the item's quality, in percent of the vanilla price. Buying stays vanilla.")
+  @runtimeProperty("ModSettings.description", "What vendors pay you depends on the item's quality, in percent of the vanilla price. Selling only; buying prices have their own options.")
   public let priceScaling: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -278,7 +381,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.displayName", "Ranged weapons up to")
   @runtimeProperty("ModSettings.description", "Picked-up ranged weapons up to this quality are disassembled at once. Never: quest items, iconics, equipped items, favourites. Turns itself off when Smarter Scrapper is installed.")
   @runtimeProperty("ModSettings.displayValues.None", "Off")
@@ -365,7 +468,7 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapon mods")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Mods are fixed once installed")
   @runtimeProperty("ModSettings.description", "Default off. On: on regular weapons, installed mods, scopes, muzzles and silencers cannot be removed or swapped. Scrap the weapon to learn them. Iconic and quest weapons stay removable.")
   public let modRemovalRules: Bool = false;
@@ -408,13 +511,24 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "Default: middle mouse (the game's own unequip key; R and the pad's Y work too). Another key needs Input Loader.")
   public let LootAndCraftingUnequipModKey: EInputKey = EInputKey.IK_MiddleMouse;
 
+  // Mod recipe prices (0.5.0, issue #162)
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapon mods")
+  @runtimeProperty("ModSettings.displayName", "Mod recipe prices (x)")
+  @runtimeProperty("ModSettings.description", "Price of weapon mod and attachment recipes: x1 = 70 % of the price of the part itself, as weapon recipes cost. Default 2. 0 = the game's price (next to nothing).")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "10")
+  @runtimeProperty("ModSettings.step", "0.5")
+  public let modRecipePrice: Float = 2.0;
+
   // Recipes
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Recipes")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Hide lower-quality recipes")
-  @runtimeProperty("ModSettings.description", "Hides a recipe only when you know the same item at a higher quality. Display only: nothing is forgotten. Can also be switched with the button in the crafting screen.")
+  @runtimeProperty("ModSettings.description", "Hides a recipe when you know the same item at a higher quality, unless a mod or quickhack you know is crafted from it. Display only. Also a button in the crafting screen.")
   public let hideLowerRecipes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -565,6 +679,8 @@ public class LACSettings {
     r += BoolToString(this.vendorNoQuickhackComponents) + ",";
     r += BoolToString(this.vendorNoItemComponents) + ",";
     r += BoolToString(this.vendorModRecipes) + ",";
+    r += BoolToString(this.vendorTier5Recipes) + ",";
+    r += BoolToString(this.vendorUnknownRecipes) + ",";
     r += BoolToString(this.upgradeCraftedLegendary) + ",";
     r += BoolToString(this.lootTierCap) + ",";
     r += BoolToString(this.skinPicker) + ",";
@@ -624,6 +740,17 @@ public class LACSettings {
     r += BoolToString(this.fixKineticLegendary) + ",";
     r += BoolToString(this.fixRaraAvisTooltip) + ",";
     r += BoolToString(this.debugLog) + ",";
+    r += FloatToString(this.ripperdocPrice) + ",";
+    r += FloatToString(this.cyberwareComponents) + ",";
+    r += FloatToString(this.cyberwareComponentsTier5) + ",";
+    r += IntToString(this.cyberwareUpgradeFee) + ",";
+    r += BoolToString(this.cyberwareLevelGate) + ",";
+    r += BoolToString(this.upgradeEveryTier) + ",";
+    r += FloatToString(this.quickhackComponents) + ",";
+    r += FloatToString(this.quickhackComponentsPlusPlus) + ",";
+    r += FloatToString(this.quickhackFee) + ",";
+    r += FloatToString(this.quickhackRecipePrice) + ",";
+    r += FloatToString(this.modRecipePrice) + ",";
     return r;
   }
 

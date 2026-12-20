@@ -202,10 +202,12 @@ def recipe_family_key(e: dict) -> tuple:
     return (e["name"], e.get("label", e["name"]), e.get("type"), e.get("iconic", False))
 
 
-def filter_recipes(families: list[int], ranks: list[int], twins: list[int], collapse: bool) -> list[bool]:
-    """LACFilterRecipes. families[i] / ranks[i] < 0 = never filtered; twins[i] < 0 = unique.
+def filter_recipes(families: list[int], ranks: list[int], twins: list[int], collapse: bool,
+                   needed: list[bool] | None = None) -> list[bool]:
+    """LACFilterRecipes. families[i] / ranks[i] < 0 = never filtered; twins[i] < 0 = unique; needed[i]: a better
+    listed recipe is crafted from this one (0.4.18, needed_steps).
 
-    A recipe is hidden only when the list holds a recipe of the same family with a higher rank.
+    A recipe is hidden only when the list holds a recipe of the same family with a higher rank and it is not needed.
     With collapse, only the first recipe of a twin group (identical records) stays.
     """
     best: dict[int, int] = {}
@@ -214,10 +216,10 @@ def filter_recipes(families: list[int], ranks: list[int], twins: list[int], coll
             best[f] = max(best.get(f, -1), r)
     taken: set[int] = set()
     keep = []
-    for f, r, t in zip(families, ranks, twins):
+    for f, r, t, need in zip(families, ranks, twins, needed or [False] * len(families)):
         ok = True
         if f >= 0 and r >= 0:
-            if r < best[f]:
+            if r < best[f] and not need:
                 ok = False
             elif collapse and t >= 0:
                 if t in taken:
@@ -265,6 +267,26 @@ def filter_recipe_list(entries: list[dict], collapse: bool) -> list[bool]:
         ranks.append(r)
         twins.append(t)
     return filter_recipes(families, ranks, twins, collapse)
+
+
+def keeps_chain_steps(item_type: str, mod_chain: bool, quickhack_chain: bool) -> bool:
+    """LACKeepsChainSteps (0.4.18)."""
+    if item_type == "Prt_Program":
+        return quickhack_chain
+    return mod_chain and classify(item_type) == WEAPON_MOD
+
+
+def needed_steps(listed: list[str], lower: dict[str, str]) -> list[bool]:
+    """LACNeededSteps (0.4.18): ``lower`` = {recipe: the piece one tier lower it is crafted from}, already limited to
+    the chains that are switched on. Steps between that are not listed do not break the walk."""
+    steps: list[str] = []
+    for step in listed:
+        for _ in range(5):
+            step = lower.get(step, "")
+            if not step or step in steps:
+                break
+            steps.append(step)
+    return [x in steps for x in listed]
 
 
 # Learn recipes by scrapping (LACLearnSource)
@@ -680,6 +702,53 @@ def short_number(n: int) -> str:
 
 def ingredient_count(n: int) -> str:
     return short_number(n) if n >= 10000 else str(n)
+
+
+# ---- recipes vendors always have (Logic.reds, 0.4.18, issue #163) ----
+
+MOD_VENDOR_KINDS = {"Prt_Mod": 1, "Prt_RangedMod": 1, "Prt_PowerMod": 1, "Prt_TechMod": 1, "Prt_SmartMod": 1,
+                    "Prt_AR_SMG_LMGMod": 1, "Prt_HandgunMod": 1, "Prt_Precision_Sniper_RifleMod": 1,
+                    "Prt_ShotgunMod": 1, "Prt_MeleeMod": 2, "Prt_BladeMod": 2, "Prt_BluntMod": 2,
+                    "Prt_ThrowableMod": 2}
+TIER5_LEVEL = 33
+
+
+def mod_vendor_kind(item_type: str) -> int:
+    """LACModVendorKind: 1 gunsmiths, 2 melee vendors, 0 not a weapon mod."""
+    return MOD_VENDOR_KINDS.get(item_type, 0)
+
+
+def tier_sale_level(tier: int) -> int:
+    """LACTierSaleLevel (0.5.0): first level at which the game sells weapon recipes of a tier."""
+    return {1: 9, 2: 17, 3: 25, 4: 33}.get(tier, 0)
+
+
+def sells_base_mod(no_mod_loot: bool, mod_recipes: bool, never_sold: bool, known: bool, tier: int = 0,
+                   level: int = 1) -> bool:
+    """LACSellsBaseMod."""
+    return no_mod_loot and (mod_recipes or never_sold) and not known and level >= tier_sale_level(tier)
+
+
+def sells_tier5_recipe(switch_on: bool, level: int, off_sale: bool, known: bool) -> bool:
+    """LACSellsTier5Recipe."""
+    return switch_on and level >= TIER5_LEVEL and not off_sale and not known
+
+
+# ---- "Unknown recipes stay on sale" (Logic.reds, 0.5.0, issue #169) ----
+
+def offers_type(item_type: str) -> bool:
+    """LACOffersType."""
+    return classify(item_type) in (RANGED, MELEE) or item_type in CONSUMABLE_FAMILY_TYPES
+
+
+def is_upper_level_limit(stat_type: str, comparison: str) -> bool:
+    """LACIsUpperLevelLimit."""
+    return stat_type == "Level" and comparison in ("Less", "LessOrEqual")
+
+
+def offers_recipe(switch_on: bool, off_sale: bool, known: bool, owns_better: bool) -> bool:
+    """LACOffersRecipe."""
+    return switch_on and not off_sale and not known and not owns_better
 
 
 # ---- weapon skin picker (Logic.reds, 0.4.17, issue #149) ----

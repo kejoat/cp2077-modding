@@ -131,7 +131,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.17 (session start)");
+    LACDebug(this.m_settings, "loaded v0.5.0 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -225,7 +225,7 @@ public class LACSystem extends ScriptableSystem {
       return;
     }
     let loot: Bool = LACApplyLoot(s);
-    let prices: Int32 = LACApplyPrices(s);
+    let prices: Int32 = LACApplyPrices(s) + LACApplyBuyPrices(s);
     let boosts: Int32 = this.Boosts().Apply(s);
     this.Debug("tweak values applied: loot changed " + BoolToString(loot) + ", price records changed "
       + IntToString(prices) + ", License to Chrome flats changed " + IntToString(boosts));
@@ -347,7 +347,7 @@ public class LACSystem extends ScriptableSystem {
     f.tier = LACTierFromStat(data.GetStatValueByType(gamedataStatType.Quality));
     f.silent = p.silent;
     f.purchased = data.HasStatData(gamedataStatType.ItemPurchasedAtVendor);
-    f.crafted = RPGManager.IsItemCrafted(data);
+    f.crafted = RPGManager.IsItemCrafted(data) || LACWeaponUpgrades(data) > 0;
     f.onlyLooted = s.onlyLooted;
     f.looted = LACIsLooted(p.time, this.m_lastLootTime, this.m_lootWindow);
     f.protectedItem = this.IsProtected(player, data, p.itemID);
@@ -376,7 +376,7 @@ public class LACSystem extends ScriptableSystem {
       || data.HasTag(n"DeprecatedIconic") || data.HasTag(n"Recipe") || data.HasTag(n"HideInUI")
       || data.HasTag(n"IgnoreInventory") || data.HasTag(n"TakeAndEquip") || data.HasTag(n"PermanentFood")
       || data.HasTag(n"PermanentHealthFood") || data.HasTag(n"PermanentStaminaFood")
-      || data.HasTag(n"PermanentMemoryFood") {
+      || data.HasTag(n"PermanentMemoryFood") || data.HasTag(n"CyberpsychoWeapon") {
       return true;
     }
     if RPGManager.IsItemIconic(data) || Equals(RPGManager.GetItemDataQuality(data), gamedataQuality.Iconic) {

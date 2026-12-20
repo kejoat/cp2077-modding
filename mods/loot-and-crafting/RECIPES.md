@@ -4,7 +4,8 @@
 
 0.3.0 adds the crafting-first economy (loot gates, vendor stock, all tiers of mods and attachments, item 6 check):
 section "Crafting-first economy (0.3.0)". 0.4.0 adds the progression package and the obtainability check with every
-switch on: section "Progression (0.4.0)".
+switch on: section "Progression (0.4.0)". 0.4.18 corrects that check: it ignored player levels (section "Level bands
+(0.4.18)").
 
 A review of every crafting recipe in the game data against this mod (issue #12, 2026-12-13). Game data is the source
 of truth: CDPR's REDmod TweakDB sources of the installed game (`tools/redmod/tweaks/base` and `ep1`) and the 2.51
@@ -439,12 +440,13 @@ is the regression test `test_progression_nothing_lost`.
 
 `progression.progression_check` and `part_check` / `part_item_check` (`tests/test_data.py`, `test_progression_nothing_lost`), with every 0.4.0 switch on and "Recipes only by scrapping" on as the worst case:
 
+- **Corrected in 0.4.18:** "has a source" was not enough. Vendors sell many things only in a level band, so from level 17 on most weapon mods were out of reach in 0.4.0 to 0.4.17, and Swiss Cheese and Zero-G always (section "Level bands (0.4.18)"). The numbers below count sources without looking at the level.
 - **Lost items: none. Lost recipes: none.** 665 recipe targets a new game can get (and the 42 new consumable recipes) all keep at least one source; CSV column `obtainable_040` lists them (never `lost`).
 - Quickhacks: all 78 craftable quickhack targets keep a recipe source (table below); every quickhack a new game could get as an item is craftable or keeps a non-loot source.
-- Legendary weapons: the loot cap applies only to weapons whose Legendary recipe stays obtainable: 66 recipes, every one from loot queries (weapon recipe queries are not gated), 44 also from vendors.
+- Legendary weapons: the loot cap applies only to weapons whose Legendary recipe stays obtainable: 66 recipes, every one from loot queries (weapon recipe queries are not gated), 44 also from vendors (0.4.18: all 66).
 - Weapon upgrades (0.4.3): the 2.51 Upgrade tab upgrades only iconic weapons, so no tier was ever obtainable by upgrading a normal weapon. The switch adds one path and removes none: a weapon crafted from a Legendary recipe can be raised once to Tier 5+, the tier a looted Legendary+ has. Iconic upgrades are unchanged (up to Tier 5++).
-- Weapon mods and attachments: every craftable quality is reachable and every chain step's lower piece is itself obtainable (table "Upgrade chains").
-- Components: item components from disassembly (every item gives at least 1) and the four component upgrade recipes of the starting craft book; quickhack components from breach rewards (script queries), quickhack disassembly and the netrunner drop.
+- Weapon mods and attachments: every craftable quality is reachable and every chain step's lower piece is itself obtainable (table "Upgrade chains"); at every level only since 0.4.18.
+- Components: item components from disassembly (every item gives at least 1) and the four component upgrade recipes of the starting craft book; quickhack components from breach rewards (script queries), quickhack disassembly and the netrunner drop. Since 0.4.18 also one-time rewards (NCPD activities, hidden stashes).
 
 ### Loot: what changes (0.4.0)
 
@@ -454,7 +456,7 @@ is the regression test `test_progression_nothing_lost`.
 | Health items | No consumables in loot | 18 | their recipe (18 swaps) |
 | Quickhacks | Recipes instead of quickhacks | 58 items, 10 queries | recipe of the same quickhack at most Rare (50 item swaps), or `Query.UncommonQuickhackRecipeQuery` / `Query.RareQuickhackRecipeQuery` (10 query swaps) |
 | Quickhack recipes Epic and better | Recipes instead of quickhacks | 48 | nothing (vendors, access-point breach) |
-| Item components | No crafting components in loot | 5 | nothing |
+| Item components | No crafting components in loot | 5 | nothing (0.4.18: 66 one-time reward tables keep them) |
 | Quickhack components | No crafting components in loot | 4 | netrunner drop (below) |
 | Weapon mods and attachments | No weapon mods in loot (0.3.0) | 122 items, 56 queries | nothing (vendors sell recipes) |
 
@@ -629,9 +631,119 @@ Not craftable at all (unchanged, no recipe of any quality in the game): the icon
 ### Vendors (0.4.0)
 
 - Quickhacks: a vendor's quickhack becomes the recipe of the same quickhack and tier (never twice in one stock); a quickhack without a recipe stays on sale.
-- Weapon mods and attachments: 179 of the 194 pieces vendors sell map to a recipe: their own quality up to Epic, a Legendary piece the Epic recipe of the same mod (Legendary only where the mod has no lower quality), a Random-quality attachment the lowest craftable quality of its model. 52 recipe items are new (`progression_recipes.yaml`, copies of the nearest vanilla mod or attachment recipe item of the same type for price and look). The Legendary recipe then comes from crafting the Epic piece: its "learn on loot" package runs on every add to the inventory, crafting included, as looting it did in vanilla.
+- Weapon mods and attachments: 178 of the 194 pieces vendors sell map to a recipe (179 before 0.4.18: the CS-1 Taipan piece stays on sale, its recipe is in the starting craft book): their own quality up to Epic, a Legendary piece the Epic recipe of the same mod (Legendary only where the mod has no lower quality), a Random-quality attachment the lowest craftable quality of its model. 54 recipe items are new (52 before 0.4.18; `progression_recipes.yaml`, copies of the nearest vanilla mod or attachment recipe item of the same type for price and look). The Legendary recipe then comes from crafting the Epic piece: its "learn on loot" package runs on every add to the inventory, crafting included, as looting it did in vanilla.
 - Item components: a switch for vendor mods (2.51 vendors sell none).
 - "Recipes only by scrapping" keeps the recipes whose scrap source a 0.4.0 switch removed: quickhacks, weapon mods and attachments, Legendary weapons.
+
+## Level bands (0.4.18)
+
+The check of 0.3.0 and 0.4.0 asked whether a source exists, not at which player level. `progression.level_check`
+(`test_nothing_lost_at_any_level`) now simulates a player who reaches each level from 1 to 60 with nothing but the
+starting craft book, for the defaults and with "Recipes only by scrapping" on. Only repeatable sources count: vendor
+stock with its level conditions, open generic loot, breaches, crafting, scrapping.
+
+| Sold by the game's vendors | Player level |
+| --- | --- |
+| Weapon mod pieces: Common / Uncommon / Rare | below 17 / 17-32 / 33 and up |
+| Weapon mod pieces: Epic / Legendary (random picks) | 41-49 / 50 and up |
+| Weapon recipes: Tier 1 / 2 / 3 / 4 / 5 | below 9 (some 9-16) / 9-16 / 17-24 / 25-32 / 33 and up |
+| Grenade and health item recipes: Tier 2 / 3 / 4 / 5 | 9-16 / 17-24 / 25-32 / 33 and up |
+| Quickhack recipes: Tier 2 / 3 / 4 / 5 / 5++ | from 2 / 12 / 20 / 30 / 51, no upper limit |
+
+What the simulation found in 0.4.17, and what changed:
+
+- **Weapon mods.** Reachable recipes (of 165) for a player without any mod recipe: level 16: 150, level 17 to 40: 0,
+  level 50: 8. Every higher quality is crafted from the Common piece, whose recipe was sold below level 17 only. Swiss
+  Cheese (lowest Tier 2) and Zero-G (lowest Tier 3) were never sold at all. Now every vendor that sells weapon mods also
+  has the lowest recipe of every family of its kind until it is known: **25 at gunsmiths** (all gun mods
+  and Pax), **12 at melee vendors** (blade, blunt, melee and throwing mods). These are the shops where players already
+  look for mods, and the number is what a gunsmith's stock of Common mods had at low level. Seven families start above
+  Tier 1; since 0.5.0 their recipe waits for the level at which the game sells weapon recipes of that tier:
+
+  | Family starts at | On sale from level | Mods |
+  | --- | ---: | --- |
+  | Tier 1 | 1 | 30 families |
+  | Tier 2 | 9 | Swiss Cheese (`PowerMod2`) |
+  | Tier 3 | 17 | Zero-G (`ThrowMod2`) |
+  | Tier 4 | 25 | `RangedMod1`, `SmartMod1`, `BluntMod3` |
+  | Tier 5 | 33 | `BladeMod2`, `ShotgunMod2` |
+
+  From those levels on every quality of every family can be reached (165 of 165 from level 33).
+- **Attachments.** `w_muzzle_brake_03` and `w_muzzle_brake_10` are sold as pieces without a fixed quality (from level 17 and
+  from level 1), and their only recipe is Tier 5. Since 0.5.0 the piece stays on sale below level 33. The other replaced
+  pieces keep the level conditions of the game: the recipe takes over the piece's stock entry.
+- **CS-1 Taipan** Tier 2 to 4 had no repeatable source; the piece stays on sale.
+- **Quickhacks, grenades, health items, components:** nothing missing at any level. Tier 1 Reboot Optics, Short Circuit
+  and Overheat are low-level only in the game too, and nothing is crafted from them.
+- **Tier 2 to 4 weapon recipes** are still sold only in their band, as in the game. Later a Tier 4 recipe comes from
+  scrapping a looted Tier 4 weapon of that model (they keep dropping, because "Looted weapons at most Epic" lowers
+  Tier 5 drops); Tier 2 and 3 weapons stop dropping at higher levels, so those recipes are then down to rare container
+  loot, or the option "Unknown recipes stay on sale" (below).
+
+### Tier 5 weapon recipes: which shop
+
+The game's loot has Tier 5 weapon recipes only from level 33 and mostly in one-time places (NCPD rewards, treasure
+chests, Phantom Liberty loot spots), so a place done earlier never gives one. 44 of the 66 are always in stock at a vendor
+from level 33, without a chance or quest condition. The other 22, and Saratoga and Tactician (in the game only sold in
+Dogtown, so never without Phantom Liberty), are added by "Every Tier 5 weapon recipe on sale":
+
+| Shop | Added recipes | Already there |
+| --- | --- | ---: |
+| Gunsmith, Badlands (`bls_ina_se5_gunsmith_01`) | Copperhead | 1 |
+| Gunsmith, Vista del Rey (`hey_rey_gunsmith_01`) | Unity | 2 |
+| Gunsmith, Wellsprings (`hey_spr_gunsmith_01`) | Saratoga | 2 |
+| Gunsmith, West Wind Estate (`pac_wwd_gunsmith_01`) | Igla | 2 |
+| Gunsmith, Arroyo (`std_arr_gunsmith_01`) | Pulsar | 1 |
+| Gunsmith, Rancho Coronado (`std_rcr_gunsmith_01`) | Overture | 2 |
+| Gunsmith, Kabuki (`wat_kab_gunsmith_01`) | Kyubi, Nue | 1 |
+| Gunsmith, Kabuki (`wat_kab_gunsmith_02`) | Nekomata | 2 |
+| Gunsmith, Little China (`wat_lch_gunsmith_01`) | Tactician | 2 |
+| Gunsmith, Japantown (`wbr_jpn_gunsmith_01`) | Kappa | 2 |
+| Gunsmith, Downtown (`cct_dtn_guns_01`) | Senkoh LX | 3 |
+| Melee vendor, Badlands (`bls_ina_se5_melee_01`) | Knife | 1 |
+| Melee vendors, Coastview and West Wind Estate (`pac_cvi_melee_01`, `pac_wwd_melee_01`) | Tomahawk | 2 |
+| Melee vendor, Arroyo (`std_arr_melee_01`) | Crowbar, Steel Pipe, Tire Iron | 1 |
+| Melee vendor, Little China (`wat_lch_melee_01`) | Electric Baton Alpha, Beta and Gamma, Kanabo | 1 |
+| Melee vendor, Little China (`wat_lch_melee_02`) | Kukri, Machete | 1 |
+| Melee vendor, Japantown (`wbr_jpn_melee_01`) | Chef's Knife | 2 |
+
+Each shop already sells the weapon itself, except: Senkoh LX (sold by a clothing shop in the same district), Chef's Knife
+(food stalls) and Crowbar, Steel Pipe and Tire Iron (no vendor; the blunt-weapon vendor has them). The four Phantom
+Liberty weapons (Grit, Metel, Ticon, Warden) stay with their Dogtown vendors.
+
+### Option "Unknown recipes stay on sale" (0.5.0, off by default)
+
+| Recipes | Sold by the game | With the option |
+| --- | --- | --- |
+| Weapons, Tier 1 to 4 | in the level band of their tier | from the lower level on, until known |
+| Weapons, Tier 1 to 4, that no vendor has | not at all | at the shops of the weapon's Tier 5 recipe, from level 1 / 9 / 17 / 25 |
+| Grenades, MaxDoc, Bounce Back, Tier 2 to 4 | in the level band of their tier, while no better one is owned | from the lower level on, still only while no better one is owned |
+| Tier 5 of all of these | from level 33, no upper level | unchanged |
+| Quickhacks, component upgrades, attachments | lower level only | unchanged |
+| Weapon mods | lowest recipe always, the others by crafting | unchanged |
+
+A shop offers **one tier per weapon and per kind of grenade or health item**: the best one the player has the level for and
+does not know. Once it is known, the next lower unknown one follows on the next restock or visit, so nothing is out of
+reach. Recipes of these kinds in the fullest shop, for a player who knows nothing (in brackets: all recipes there,
+including weapon mods and attachments):
+
+| Player level | Option off | All tiers at once (not built) | Best tier only (built) |
+| --- | ---: | ---: | ---: |
+| 1 | 2 (30) | 4 (31) | 4 (31) |
+| 20 | 10 (60) | 22 (73) | 10 (61) |
+| 33 | 11 (71) | 42 (101) | 11 (71) |
+| 50 | 11 (71) | 42 (101) | 11 (71) |
+
+"Recipes only by scrapping" still takes the Tier 1 to 4 weapon recipes off sale. The unused recipe items of the Common Metel
+and Common Warden stay unsold (taught by "Fill tier gaps by scrapping").
+
+### Components in one-time rewards
+
+"No crafting components in loot" gates the three shared tables `CraftingMaterialRewardTable`, `CraftingMaterialsTable` and
+`QuickhackMaterialsTable`. The 66 `Loot_ma_*` tables that include one (NCPD activities, parent `Base_ma_reward`, and hidden
+stashes, parent `Base_ms_reward`) use ungated copies (`loot_rewards.yaml`). Still gated: enemies, containers, gigs,
+Phantom Liberty loot spots, and the bosses of Phantom Liberty's repeating world events (`we_ep1_*`), which include the
+reward table too and look repeatable (their events use "looped" loot tables). The game's treasure chests (`GenericTreasureChest`) hold no components.
 
 ## Appendix: the per-recipe table
 

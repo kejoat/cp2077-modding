@@ -54,7 +54,8 @@ public func LACCapLootWeapon(holder: wref<GameObject>, data: wref<gameItemData>,
   }
   let free: Bool = RPGManager.IsItemIconic(data) || data.HasTag(n"IconicWeapon") || data.HasTag(n"Quest")
     || data.HasTag(n"UnequipBlocked");
-  let crafted: Bool = RPGManager.IsItemCrafted(data);
+  // 0.5.0 (#164): a weapon the player upgraded counts like a crafted one
+  let crafted: Bool = RPGManager.IsItemCrafted(data) || LACWeaponUpgrades(data) > 0;
   let purchased: Bool = data.HasStatData(gamedataStatType.ItemPurchasedAtVendor);
   let hasLegendary: Bool = false;
   let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(id));

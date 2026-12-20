@@ -2,31 +2,131 @@
 [center][size=2]Donations are voluntary and support development. The mods stay free.[/size][/center]
 [line]
 [size=6][b]Loot & Crafting[/b][/size]
-[i]Make crafting matter. In Loot & Crafting, loot gives you material and knowledge while the best gear comes from your bench. Scrap a weapon to learn its recipe, craft a clean copy, and push a crafted Legendary all the way to Tier 5++.[/i]
+[i]Make crafting matter. Loot gives you material and knowledge, and the best gear comes from your crafting bench. Cyberware and quickhacks cost real money now, so they are goals you save up for.[/i]
+
+[size=4][b]Status[/b][/size]
+Version 0.5.0. I play with this mod on game version 2.50; on 2.51 it compiles and starts without errors. Prices, cyberware upgrades and weapon upgrades are tested in the game. The least tested part is the new option Unknown recipes stay on sale (off by default). If something looks wrong, please report it with your settings.
+
 [size=3][color=#ff4444][b]Conflicts: Not compatible with other mods that change NPC loot or item prices (for example Economy of 2077) or with another auto-disassembly mod (Smarter Scrapper). Use only one.[/b][/color][/size]
 [size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+, Codeware 1.22.0+ (for the look picker).[/color][/size]
 [size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (own key for unequipping weapon mods; the look picker on a controller).[/size]
 [size=3][b]Game versions:[/b] Works on game 2.51 and 2.50 (same file; for 2.50 use RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Codeware 1.21.6, Mod Settings 0.2.38).[/size]
 
-[size=4][b]Features[/b][/size]
+[size=4][b]What this mod is for[/b][/size]
+In the base game you can pick up the best weapons from the floor, and crafting is an afterthought. This mod turns that around.
 [list]
-[*]Crafting-first progression: looted weapons are at most Epic; Legendary weapons are crafted and can be upgraded to Tier 5+ and 5++.
-[*]Scrapping teaches the recipes of the weapon and its installed mods.
-[*]Grenades, MaxDoc, Bounce Back and quickhacks come from recipes, not loot; each quickhack tier is crafted from the one below.
-[*]Every weapon mod and attachment can be crafted at every quality as one upgrade chain.
-[*]Crafting and upgrading cost eddies, so selling and gigs matter.
-[*]No broken weapons in loot; sell prices by quality.
-[*]Choose the look when crafting: hold Left Ctrl (controller: left trigger) while a weapon craft finishes and pick one of the weapon's looks from a list of icons (Neon, Pimp, Military, gang colours...). Same name, stats and cost; only pure looks, no stat variants.
-[*]Optional auto-disassembly per item type; a tidier recipe list.
-[*]Fixes for a few duplicate quest items.
-[*]Every part is a switch: with all of them off the game is vanilla again.
+[*]Loot gives you [b]material and knowledge[/b]: components, recipes, and weapons to scrap. It no longer gives you the best gear.
+[*]The best gear is [b]crafted[/b]. A crafted Legendary weapon can be upgraded all the way to Tier 5++.
+[*]Weapons stay [b]cheap[/b], on purpose: you need a weapon before you can craft a better one.
+[*]Cyberware and quickhacks are bought or crafted [b]once[/b] and then they are yours. That is why they are [b]expensive[/b] here. They are the goals you save up for.
+[/list]
+Everything is a switch or a slider in Mod Settings. You can make it milder or stricter, or give the game its own values back (see below).
+
+[size=4][b]A typical path[/b][/size]
+[list=1]
+[*][b]Find:[/b] enemies and containers drop weapons and clothes, but not the best gear, and no loose weapon mods, grenades, health items or components.
+[*][b]Scrap:[/b] disassembling a weapon gives components and teaches you its recipe (and the recipes of the mods on it).
+[*][b]Learn:[/b] recipes also come from vendors and from loot. A recipe you already know is not handed out again.
+[*][b]Craft:[/b] you make a clean copy at the weapon's quality. Crafting costs components and a few eddies.
+[*][b]Upgrade:[/b] a Legendary weapon you crafted can go up to Tier 5+ and 5++. Weapon mods and attachments are one upgrade chain: each quality is made from the one below.
 [/list]
 
-[size=4][b]Status[/b][/size]
-0.2.1 was tested; 0.2.2 to 0.3.0, the 0.4.0 progression package and the 0.4.x fixes are NOT yet tested in the game. Exception: the 0.4.17 look picker (keyboard and mouse) and the blocked craft button fix were tested on game 2.50 and work. The controller look key is not tested yet.
+[size=4][b]What it changes out of the box (default values)[/b][/size]
+These are the values you get after installing. Names are the ones shown in Mod Settings (Mods > Loot & Crafting). [b]On[/b] means the switch is on, [b]Off[/b] means it is off.
+
+[b]Loot[/b]
+[list]
+[*]No broken weapons in loot: [b]On[/b]
+[*]No consumables in loot (grenades, health items: their recipe drops instead): [b]On[/b]
+[*]No weapon mods in loot (weapons still drop with their installed parts): [b]On[/b]
+[*]No crafting components in loot (you get them by scrapping, from NCPD activities, hidden stashes and breaches, and sometimes from enemy netrunners): [b]On[/b]
+[/list]
+[b]Vendors[/b]
+[list]
+[*]No grenades, health items, quickhack components or item components for sale: [b]On[/b] (their recipes stay on sale)
+[*]Mod recipes instead of pieces: [b]On[/b]
+[*]Every Tier 5 weapon recipe on sale (from level 33): [b]On[/b]
+[*]Unknown recipes stay on sale: [b]Off[/b]. [b]New in 0.5.0.[/b] When you switch it on, shops keep offering weapon, grenade and health item recipes you have out-levelled but do not know, the best one first.
+[/list]
+[b]Weapons[/b]
+[list]
+[*]Crafted Legendary upgrade to 5++: [b]On[/b]
+[*]Upgrade normal weapons at every tier: [b]Off[/b]. [b]New in 0.5.0.[/b] When you switch it on, the Upgrade tab takes looted, bought and crafted weapons of any tier and upgrades them step by step up to 5++, without a recipe.
+[*]Looted weapons at most Epic: [b]On[/b]
+[*]Choose the look when crafting: [b]On[/b] (hold Left Ctrl, on a controller the left trigger, while a craft finishes)
+[/list]
+[b]Quickhacks[/b]
+[list]
+[*]Recipes instead of quickhacks: [b]On[/b]
+[*]Craft from the tier below: [b]On[/b]
+[*]Netrunners drop quickhack parts: [b]On[/b]
+[*]Crafting fee (x): [b]2[/b]
+[*]Recipe prices (x): [b]2[/b]
+[*]Components (x): [b]1[/b] (the game's own amount)
+[/list]
+[b]Cyberware[/b]
+[list]
+[*]Ripperdoc prices (x): [b]3[/b]
+[*]Upgrade components (x): [b]3[/b]
+[*]Upgrade components at Tier 5 (x): [b]2[/b] (advanced setting)
+[*]Upgrade fee (% of price difference): [b]50[/b]. An upgrade also costs eddies now: half the price difference to the next quality. The upgrade window shows it.
+[*]Upgrades need the tier's level: [b]On[/b]. Upgrading to Tier 2, 3, 4 and 5 needs level 10, 20, 30 and 40, the levels from which ripperdocs sell these tiers. The Plus steps 1+, 2+, 3+, 4+ and 5+ need level 5, 15, 25, 35 and 45, and 5++ needs level 50. In the game upgrading needs no level.
+[*]Cyberware the game gives you for free (tutorial, quests) stays free. Selling prices and buying a sold piece back do not change.
+[/list]
+[b]Components and eddies[/b]
+[list]
+[*]Scrap yield (%): [b]50[/b] (half of the game's components)
+[*]Crafting and upgrading cost eddies: [b]On[/b]
+[*]Advanced: crafting fee at Tier 1 [b]100[/b] eddies, upgrade fee at Tier 1 [b]100[/b] eddies, multiplier per tier [b]250 %[/b]. That makes about 100, 250, 625, 1,560 and 3,900 eddies from Tier 1 to Tier 5, and 9,770 for Tier 5++. Weapon mods, attachments, grenades and health items cost half.
+[/list]
+[b]Sell prices[/b]
+[list]
+[*]Scale sell prices by quality: [b]On[/b]. You get 5 % (Common), 15 % (Uncommon), 40 % (Rare), 80 % (Epic) and 100 % (Legendary and iconic) of the game's price. Weapons and clothing use a straight line between Common and Legendary. Buying prices of normal items stay as in the game.
+[/list]
+[b]Weapon mods[/b]
+[list]
+[*]Mod upgrade chain: [b]On[/b] (each quality is made from 2 pieces of the one below plus 10 components, advanced settings)
+[*]Mod recipe prices (x): [b]2[/b]. A mod or attachment recipe costs 1.4 times the price of the part. In the game it costs next to nothing.
+[*]Mods are fixed once installed: [b]Off[/b]
+[*]Unequip weapon mods: [b]Off[/b]
+[/list]
+[b]Recipes[/b]
+[list]
+[*]Hide lower-quality recipes: [b]On[/b] (only hides a recipe when you know a better one of the same item)
+[*]Learn recipes by scrapping: [b]On[/b] (only recipes the game itself hands out)
+[*]Recipes only by scrapping: [b]Off[/b]
+[/list]
+[b]Auto-disassemble[/b]
+[list]
+[*]Every item type: [b]Off[/b] (nothing is scrapped for you unless you choose a quality for a type; iconic and quest items are never touched)
+[/list]
+Other advanced settings (hidden until you switch on "Show advanced settings") cover small fixes, the debug log and the sell price details.
+
+[size=4][b]Make it milder or stricter[/b][/size]
+[b]Milder:[/b] lower these sliders. They go up to 10 in steps of 0.5.
+[list]
+[*]Cyberware: Ripperdoc prices (x) and Upgrade components (x). Keep the two about equal, then buying and upgrading stay a fair choice.
+[*]Quickhacks: Crafting fee (x), Recipe prices (x) and Components (x).
+[*]Weapon mods: Mod recipe prices (x).
+[*]Components and eddies: raise Scrap yield (%). 100 is the game's own yield.
+[/list]
+[b]The old costs of cyberware and quickhacks:[/b] set the sliders with an (x) in Cyberware and Quickhacks to 1, and Upgrade fee (% of price difference) and Mod recipe prices (x) to 0.
+
+[b]As in the game without this mod:[/b] also set Scrap yield (%) to 100 and switch off Crafting and upgrading cost eddies, Scale sell prices by quality and the switches in Loot, Vendors, Weapons, Quickhacks and Weapon mods.
+
+[b]A stricter example for slow levelling:[/b] Ripperdoc prices 5, Upgrade components 5, Quickhacks Crafting fee 5, Recipe prices 5, Components 2, and Mod recipe prices 5.
+
+[size=4][b]Updating from an older version[/b][/size]
+[list]
+[*][b]Cyberware and quickhacks cost more with 0.5.0.[/b] Weapons cost what they did before. New sliders: Cyberware (new page section) and, in Quickhacks, Crafting fee, Recipe prices and Components. Mod recipes cost more too (Mod recipe prices). Want the old costs? See "The old costs of cyberware and quickhacks" above.
+[*]New: cyberware upgrades need the level of the tier (Tier 2 level 10, Tier 3 20, Tier 4 30, Tier 5 40, Plus steps in between, 5++ 50). Cyberware you already have stays usable. Switch: Cyberware > Upgrades need the tier's level.
+[*]Fixed: from level 17 on, weapon mods could no longer be crafted if you had not bought their Common recipe early. Vendors now always sell the lowest recipe of every weapon mod; the few mods that start above Tier 1 are on sale from the level of their tier.
+[*]Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Now it stays at 5++. A weapon that was hit by this bug is in the Upgrade tab again.
+[*]Settings are saved by Mod Settings. After updating, check the new Cyberware section.
+[/list]
 
 [size=4][b]Requirements[/b][/size]
-Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated). Tested on 2.51.
+Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated) or 2.50.
 [list]
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/2380]RED4ext[/url] 1.32.0 or newer (needed by TweakXL and Mod Settings)
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there)
@@ -41,7 +141,7 @@ Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated). Te
 [list=1]
 [*]Install the requirements above (RED4ext, redscript and the other frameworks) from their Nexus pages.
 [*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the folders (r6, and where present archive, red4ext) merge with the game's.
-[*]Copy the mod's `r6` folder into the game folder (scripts and tweaks).
+[*]Manual only: copy the mod's r6 folder into the game folder (scripts and tweaks).
 [*]Start the game; the settings are in the main or pause menu under Mods > Loot & Crafting (Mod Settings).
 [/list]
 

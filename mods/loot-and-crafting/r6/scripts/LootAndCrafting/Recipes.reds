@@ -143,7 +143,13 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
       }
     }
   }
-  let keep: array<Bool> = LACFilterRecipes(families, ranks, twins, s.collapseSameTier);
+  // 0.4.18: lower steps a listed recipe of a mod or quickhack chain is crafted
+  // from stay visible (no entry for the owned items: never needed).
+  let needed: array<Bool> = LACNeededSteps(list, s);
+  while ArraySize(needed) < ArraySize(families) {
+    ArrayPush(needed, false);
+  }
+  let keep: array<Bool> = LACFilterRecipes(families, ranks, twins, needed, s.collapseSameTier);
   let out: array<ref<IScriptable>>;
   let logged: Int32 = 0;
   let i: Int32 = 0;
@@ -161,6 +167,40 @@ private final func GetRecipesList() -> array<ref<IScriptable>> {
   }
   LACDebug(s, "recipes: " + IntToString(ArraySize(list)) + " known, " + IntToString(ArraySize(out)) + " shown, "
     + IntToString(owned) + " owned grenades / healing items compared");
+  return out;
+}
+
+// One flag per listed recipe: true if another listed recipe is crafted from it,
+// directly or through the steps between (known or not: crafting a step may teach
+// the missing one). Walks each chain down once (at most 5 steps per recipe).
+public func LACNeededSteps(list: array<ref<IScriptable>>, s: ref<LACSettings>) -> array<Bool> {
+  let out: array<Bool>;
+  let steps: array<TweakDBID>;
+  let sys: ref<LACSystem> = LACSystem.Get(GetGameInstance());
+  if IsDefined(sys) && (s.modChainCost || s.quickhackChain) {
+    for entry in list {
+      let data: ref<RecipeData> = entry as RecipeData;
+      if IsDefined(data) && IsDefined(data.id) && IsDefined(data.id.ItemType())
+          && LACKeepsChainSteps(data.id.ItemType().Type(), s.modChainCost, s.quickhackChain) {
+        let hack: Bool = Equals(data.id.ItemType().Type(), gamedataItemType.Prt_Program);
+        let step: TweakDBID = data.id.GetID();
+        let n: Int32 = 0;
+        while n < 5 && TDBID.IsValid(step) {
+          step = hack ? sys.Progression().QuickhackLower(step) : sys.Progression().PartLower(step);
+          if !TDBID.IsValid(step) || ArrayContains(steps, step) {
+            n = 5; // end of the chain, or the rest was walked from another recipe
+          } else {
+            ArrayPush(steps, step);
+            n += 1;
+          }
+        }
+      }
+    }
+  }
+  for entry in list {
+    let data: ref<RecipeData> = entry as RecipeData;
+    ArrayPush(out, IsDefined(data) && IsDefined(data.id) && ArrayContains(steps, data.id.GetID()));
+  }
   return out;
 }
 
