@@ -4,6 +4,8 @@
 
 <p align="center"><img src="images/johnny-approves-thumb.jpg" alt="Johnny Approves: a blue hologram hand making the rock horns sign above a glowing chip on a bar, a guitar beside it, rainy neon street outside" width="640"></p>
 
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41796) · source on GitHub (this folder)
+
 Marks the dialogue options that count for your relationship with Johnny Silverhand or for the secret ending, right in the
 game's dialogue list and while the choice is on screen. Works in every game language. Pure redscript.
 
