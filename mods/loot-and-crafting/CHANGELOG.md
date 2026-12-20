@@ -15,8 +15,9 @@
   mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
 - Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
   upgraded again.
-- New, off by default: "Upgrade normal weapons at every tier". The Upgrade tab then takes looted, bought and crafted
-  weapons from any tier up to 5++, step by step, without a recipe.
+- Two new options, off by default: "Upgrade normal weapons at every tier" (the Upgrade tab takes looted, bought and
+  crafted weapons from any tier up to 5++, step by step, without a recipe) and "Unknown recipes stay on sale" (shops keep
+  offering weapon, grenade and health item recipes you have out-levelled but do not know).
 
 ### Details
 
@@ -54,6 +55,18 @@ Plus; the rolled quality underneath stays. `BaseStats.UpgradeCount` (defined but
 scrapping teaches the recipe of the tier before the upgrades, and the loot cap and auto-disassembly leave the weapon
 alone. The comparison tooltip uses temporary modifiers. With the option off only weapons upgraded by it earlier are
 treated differently (they keep their tier and the rules above). Tests: `tests/test_weapon_tiers.py`.
+
+Issue #169 (owner request): `vendorUnknownRecipes` (default off), `RecipeOffer.reds`. The game sells weapon, grenade and
+health item recipes only in the level band of their tier. With the option a shop always offers, per weapon and per kind of
+grenade or health item it has recipes for, the best unknown tier the player has the level for; once known, the next lower
+one follows on the next restock or visit. The conditions come from the vendor records at runtime, only the upper level is
+ignored (so "a better one is owned" still hides grenade and health item recipes). Weapon recipes no vendor has (T1 to T4, 128
+pairs of shop and recipe) are generated for the shops of the weapon's Tier 5 recipe (`offer_pairs`). Only the best tier,
+because all tiers at once would give the fullest gunsmith 42 instead of 11 of these recipes at level 33 (table in
+RECIPES.md). Scrapping teaches recipes exactly as before, and "Recipes only by scrapping" still takes weapon recipes off
+sale. Off: the shops are those without the option; what it had added goes with the next restock or visit. Quickhacks,
+attachments and weapon mods have no upper level at vendors or their own rule and are not touched. Tests: every shop at
+levels 1 to 60 in both setups. Compile-checked and unit-tested, **not seen in game**.
 
 Issue #166 (since 0.4.6, also in 0.4.17): the comparison tooltip of the crafted-Legendary rule wrote Plus + 1 and then
 Plus - 1 as saved values. After the step to 5++ the game previews the upgraded weapon once more (the details panel keeps the

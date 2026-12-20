@@ -1264,6 +1264,60 @@ class LockOut163(unittest.TestCase):
         self.assertIn('data.HasTag(n"CyberpsychoWeapon")', body)
 
 
+class UnknownRecipes169(unittest.TestCase):
+    """Option "Unknown recipes stay on sale" (0.5.0, off by default)."""
+
+    def test_rules(self):
+        for args in itertools.product([False, True], repeat=4):
+            on, off_sale, known, owns = args
+            self.assertEqual(R.offers_recipe(*args), on and not off_sale and not known and not owns)
+        self.assertTrue(R.is_upper_level_limit("Level", "Less"))
+        self.assertTrue(R.is_upper_level_limit("Level", "LessOrEqual"))
+        self.assertFalse(R.is_upper_level_limit("Level", "GreaterOrEqual"))
+        self.assertFalse(R.is_upper_level_limit("StreetCred", "Less"))
+        self.assertTrue(all(R.offers_type(t) for t in ("Wea_Handgun", "Wea_Katana", "Gad_Grenade", "Con_Inhaler")))
+        self.assertFalse(any(R.offers_type(t) for t in ("Prt_PowerMod", "Prt_Program", "Prt_Scope", "Con_Edible")))
+
+    def test_logic_matches(self):
+        src = _code("Logic.reds")
+        self.assertIn('Equals(statType, n"Level") && (Equals(comparison, n"Less") || Equals(comparison, n"LessOrEqual"))',
+                      src)
+        self.assertIn("return switchOn && !offSale && !known && !ownsBetter;", src)
+        self.assertIn("Equals(c, LACClass.Ranged) || Equals(c, LACClass.Melee) || LACRecipeConsumableType(t)", src)
+
+    def test_off_by_default_and_changes_nothing(self):
+        src = read_script("Settings.reds")
+        self.assertIn("public let vendorUnknownRecipes: Bool = false;", src)
+        self.assertIn("BoolToString(this.vendorUnknownRecipes)", src[src.index("func Snapshot"):])
+        offer = _code("RecipeOffer.reds")
+        body = offer[offer.index("private final func LACOfferRecipes()"):offer.index("private final func LACConsiderList")]
+        # off: only what the option itself put into the stock earlier is taken out
+        gate = body.index("if !s.vendorUnknownRecipes || !IsDefined(player) {")
+        self.assertLess(body.index("this.LACDropOffered(s);"), gate)
+        self.assertLess(gate, body.index("ItemStock(pool)"))
+        for frag in ("LACConsider", "LACOfferOne", "LACAddToStock"):
+            self.assertNotIn(frag, body[:gate])
+        drop = offer[offer.index("private final func LACDropOffered"):offer.index("private final func LACOfferable")]
+        self.assertLess(drop.index("if !TDBID.IsValid(this.m_stock[i].vendorItemID) {"), drop.index("ArrayErase("))
+        self.assertIn("if ArrayContains(mine, id) {", drop)
+        self.assertEqual(offer.count("ArrayErase("), 1)
+        wrap = offer[offer.index("private final const func PlayerCanBuy"):]
+        self.assertIn("if !wrappedMethod(itemStack) {\n    return false;", wrap)
+        self.assertIn("!sys.GetSettings().vendorUnknownRecipes {\n    return true;", wrap)
+
+    def test_hooks_and_guards(self):
+        src = _code("VendorRecipes.reds")
+        # last, after the filters and the guaranteed recipes, in every place the stock is built or handed over
+        self.assertEqual(len(re.findall(r"this\.LACStockExtras\(\);\s+this\.LACOfferRecipes\(\);", src)), 3)
+        offer = _code("RecipeOffer.reds")
+        for frag in ("LACRecipeKnown(this.m_gameInstance, recipe)", "LACVendorDropsRecipe(", "LACScrapSourceGone(",
+                     "LACOwnsConsumable(this.m_gameInstance, target)", "return this.LACAddToStock(recipe);",
+                     "this.PlayerCanBuy(this.m_stock[i])", "level >= LACTierSaleLevel(LACRecordTier(target))"):
+            self.assertIn(frag, offer)
+        for forbidden in ("ModSettings", "AddRecipe(", "HideRecipe", "SetFlat", "ArrayClear"):
+            self.assertNotIn(forbidden, offer)
+
+
 # ---------------------------------------------------------------------------
 # Weapon skin picker (0.4.17, issue #149)
 # ---------------------------------------------------------------------------------------------------------------

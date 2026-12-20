@@ -65,6 +65,10 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     weapons. This adds the weapons you crafted at Legendary (Tier 5; the game marks crafted items with a saved stat,
     also those crafted before this mod) and upgrades them in two steps, to Tier 5+ and Tier 5++, their highest tier. Lower tiers, looted
     and bought weapons are not upgradable; iconic weapons are unchanged.
+  - *Unknown recipes stay on sale* (0.5.0, **off by default**): the game stops selling weapon, grenade and health item
+    recipes once you are above the level band of their tier. With this option a shop always offers the best tier you have
+    the level for and do not know, one per weapon; learn it, and the next lower one follows on the next restock or visit.
+    Scrapping a weapon teaches its recipe either way.
   - *Upgrade normal weapons at every tier* (0.5.0, **off by default**): every looted, bought or crafted weapon joins the
     Upgrade tab and goes up one step at a time (1, 1+, 2 ... 5, 5+, 5++) without its recipe, for the game's upgrade
     components (75 or 40 per step, 200 for the last) plus the upgrade fee. Look, mods and rolled stats stay; quest weapons
@@ -298,6 +302,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
 | Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod (above Tier 1 from level 9 / 17 / 25 / 33) |
 | Vendors | Every Tier 5 weapon recipe on sale | on | From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack |
+| Vendors | Unknown recipes stay on sale | off | Shops keep offering weapon, grenade and health item recipes after their level band: always the best tier you have the level for and do not know |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Upgrade normal weapons at every tier | off | Looted, bought and crafted weapons of any tier join the Upgrade tab, no recipe needed; quest weapons never, iconics unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |

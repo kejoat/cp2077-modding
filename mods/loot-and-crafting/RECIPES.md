@@ -678,7 +678,7 @@ What the simulation found in 0.4.17, and what changed:
 - **Tier 2 to 4 weapon recipes** are still sold only in their band, as in the game. Later a Tier 4 recipe comes from
   scrapping a looted Tier 4 weapon of that model (they keep dropping, because "Looted weapons at most Epic" lowers
   Tier 5 drops); Tier 2 and 3 weapons stop dropping at higher levels, so those recipes are then down to rare container
-  loot.
+  loot, or the option "Unknown recipes stay on sale" (below).
 
 ### Tier 5 weapon recipes: which shop
 
@@ -710,6 +710,32 @@ Dogtown, so never without Phantom Liberty), are added by "Every Tier 5 weapon re
 Each shop already sells the weapon itself, except: Senkoh LX (sold by a clothing shop in the same district), Chef's Knife
 (food stalls) and Crowbar, Steel Pipe and Tire Iron (no vendor; the blunt-weapon vendor has them). The four Phantom
 Liberty weapons (Grit, Metel, Ticon, Warden) stay with their Dogtown vendors.
+
+### Option "Unknown recipes stay on sale" (0.5.0, off by default)
+
+| Recipes | Sold by the game | With the option |
+| --- | --- | --- |
+| Weapons, Tier 1 to 4 | in the level band of their tier | from the lower level on, until known |
+| Weapons, Tier 1 to 4, that no vendor has | not at all | at the shops of the weapon's Tier 5 recipe, from level 1 / 9 / 17 / 25 |
+| Grenades, MaxDoc, Bounce Back, Tier 2 to 4 | in the level band of their tier, while no better one is owned | from the lower level on, still only while no better one is owned |
+| Tier 5 of all of these | from level 33, no upper level | unchanged |
+| Quickhacks, component upgrades, attachments | lower level only | unchanged |
+| Weapon mods | lowest recipe always, the others by crafting | unchanged |
+
+A shop offers **one tier per weapon and per kind of grenade or health item**: the best one the player has the level for and
+does not know. Once it is known, the next lower unknown one follows on the next restock or visit, so nothing is out of
+reach. Recipes of these kinds in the fullest shop, for a player who knows nothing (in brackets: all recipes there,
+including weapon mods and attachments):
+
+| Player level | Option off | All tiers at once (not built) | Best tier only (built) |
+| --- | ---: | ---: | ---: |
+| 1 | 2 (30) | 4 (31) | 4 (31) |
+| 20 | 10 (60) | 22 (73) | 10 (61) |
+| 33 | 11 (71) | 42 (101) | 11 (71) |
+| 50 | 11 (71) | 42 (101) | 11 (71) |
+
+"Recipes only by scrapping" still takes the Tier 1 to 4 weapon recipes off sale. The unused recipe items of the Common Metel
+and Common Warden stay unsold (taught by "Fill tier gaps by scrapping").
 
 ### Components in one-time rewards
 

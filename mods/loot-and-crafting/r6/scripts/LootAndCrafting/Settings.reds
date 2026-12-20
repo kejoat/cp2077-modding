@@ -84,6 +84,12 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack (Copperhead, Nue, Kukri and more), until you know them. Applies on restock.")
   public let vendorTier5Recipes: Bool = true;
 
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "Unknown recipes stay on sale")
+  @runtimeProperty("ModSettings.description", "Default off. Shops never stop selling weapon, grenade and health recipes you have the level for: always the best one you do not know; once learned, the next lower follows. Applies on restock.")
+  public let vendorUnknownRecipes: Bool = false;
+
   // Weapons (0.4.0)
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -674,6 +680,7 @@ public class LACSettings {
     r += BoolToString(this.vendorNoItemComponents) + ",";
     r += BoolToString(this.vendorModRecipes) + ",";
     r += BoolToString(this.vendorTier5Recipes) + ",";
+    r += BoolToString(this.vendorUnknownRecipes) + ",";
     r += BoolToString(this.upgradeCraftedLegendary) + ",";
     r += BoolToString(this.lootTierCap) + ",";
     r += BoolToString(this.skinPicker) + ",";

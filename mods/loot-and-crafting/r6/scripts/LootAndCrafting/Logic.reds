@@ -961,6 +961,27 @@ public func LACSellsTier5Recipe(switchOn: Bool, level: Int32, offSale: Bool, kno
   return switchOn && level >= LACTier5Level() && !offSale && !known;
 }
 
+// ----- "Unknown recipes stay on sale" (0.5.0, issue #169) -----
+
+// Recipe targets with a level band at the game's vendors: weapons, grenades,
+// MaxDoc and Bounce Back.
+public func LACOffersType(t: gamedataItemType) -> Bool {
+  let c: LACClass = LACClassify(t);
+  return Equals(c, LACClass.Ranged) || Equals(c, LACClass.Melee) || LACRecipeConsumableType(t);
+}
+
+// A vendor condition that only takes a recipe off sale again once the player's
+// level is too high: the one condition the option ignores.
+public func LACIsUpperLevelLimit(statType: CName, comparison: CName) -> Bool {
+  return Equals(statType, n"Level") && (Equals(comparison, n"Less") || Equals(comparison, n"LessOrEqual"));
+}
+
+// offSale: "Recipes only by scrapping" takes it off sale; ownsBetter: grenades
+// and health items, owned at this quality or better.
+public func LACOffersRecipe(switchOn: Bool, offSale: Bool, known: Bool, ownsBetter: Bool) -> Bool {
+  return switchOn && !offSale && !known && !ownsBetter;
+}
+
 // ----- weapon skin picker (0.4.17, issue #149) -----
 
 // The tier name RPGManager.ForceItemTier takes for a rank (Quality * 2 +

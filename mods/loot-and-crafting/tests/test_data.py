@@ -1218,6 +1218,94 @@ class GameData(unittest.TestCase):
             self.assertEqual(d.root_type(rec), "ItemRecipe")  # schema default tag "Recipe": hidden once known
             self.assertIn("Items.BaseWeaponRecipe", d.ancestors(rec))  # price and look as the game's other recipes
 
+    def test_unknown_recipes_stay_on_sale(self):
+        # 0.5.0 option (issue #169), every shop, level 1 to 60, defaults and "Recipes only by scrapping"
+        P, *_ = self.prog()
+        RR, d, _rows, _bt, table, learnable = self.review()
+        pairs = P.offer_pairs_from_script()  # regenerate: --write-targets
+        self.assertEqual(pairs, P.offer_pairs(d, table, learnable))
+        self.assertEqual(len(set(pairs)), len(pairs))
+        _base, _never, tier5 = P.base_mods_from_script()
+        learn = frozenset(learnable)
+        start, places = {}, collections.defaultdict(set)  # (shop, target) -> first level; target -> shops
+        for v in P.shops(d):
+            for _i, t, lo, _hi in P.recipe_wares(d, v):
+                start[v, t] = min(lo, start.get((v, t), 99))
+        for v, r in [*pairs, *tier5]:
+            t = RR.recipe_target(d, r)
+            start[v, t] = P.TIER_START[d.rank(t)]
+        for v, t in start:
+            self.assertEqual(d.rank(t) % 2, 0, t)
+            self.assertGreaterEqual(start[v, t], P.TIER_START[d.rank(t)], (v, t))  # never before its tier's level
+            places[t].add(v)
+        # every weapon recipe has a shop, without Phantom Liberty too unless the weapon is from there
+        for t in learnable:
+            if d.category(t) == "weapon" and not (P.is_pl_record(d, t) and not places[t]):
+                self.assertTrue([v for v in places[t] if P.is_pl_record(d, t) or not P.is_pl_record(d, v)], t)
+        longest = 0
+        for v in sorted({v for v, _t in start}):
+            mine = {t for x, t in start if x == v}
+            for strict in (False, True):
+                def shows(level, known, on):
+                    return P.shop_recipes(d, v, level, pairs, tier5, known, on, strict, learn)
+                allowed_all = {t for t in mine if not (strict and t in learn and d.category(t) == "weapon"
+                                                       and d.rank(t) < 8)}
+                for level in (1, 8, 9, 16, 17, 20, 24, 25, 32, 33, 50, 60):
+                    allowed = {t for t in allowed_all if start[v, t] <= level}
+                    known, rounds = set(), 0
+                    off = shows(level, (), False)
+                    now = shows(level, known, True)
+                    self.assertTrue(off <= now, (v, level))  # nothing the shop has today is missing
+                    longest = max(longest, len(now))
+                    while now:
+                        self.assertTrue(now <= allowed, (v, level, now - allowed))
+                        for t in now - shows(level, known, False):  # what the option adds: only the best one
+                            better = {x for x in allowed - known if P.offer_family(d, x) == P.offer_family(d, t)
+                                      and d.rank(x) > d.rank(t)}
+                            self.assertEqual(better, set(), (v, level, t))
+                        known |= now
+                        rounds += 1
+                        now = shows(level, known, True)
+                    self.assertEqual(known, allowed, (v, level, strict))  # bought one after the other: all of them
+                    self.assertLessEqual(rounds, 5)
+        self.assertLessEqual(longest, 15)
+
+    def test_unknown_recipes_only_lift_the_upper_level(self):
+        # the conditions of the game's weapon, grenade and health item recipes: level from, level below, and for
+        # consumables "no better one owned". The script drops exactly the level-below part
+        import logic_ref as R
+        P, *_ = self.prog()
+        RR, d, *_ = self.review()
+        seen = collections.Counter()
+
+        def walk(prereqs):
+            for p in prereqs or []:
+                e = p if isinstance(p, dict) else d.r(p)
+                if "nestedPrereqs" in e:
+                    self.assertNotEqual(e.get("aggregationType"), "OR")
+                    walk(e["nestedPrereqs"])
+                elif "qualityLessThan" in e:
+                    seen["owned"] += 1
+                else:
+                    self.assertIn("valueToCheck", e)
+                    self.assertEqual(e.get("statType") or "Level", "Level")
+                    how = e.get("comparisonType")
+                    self.assertIn(how, ("Less", "GreaterOrEqual"))
+                    seen["upper" if R.is_upper_level_limit("Level", how) else "lower"] += 1
+
+        for v in P.shops(d):
+            for e in P._elements(d, v, "itemStock"):
+                i = e.get("item")
+                if i and d.root_type(i) == "ItemRecipe":
+                    t = RR.recipe_target(d, i)
+                    if d.category(t) in P.OFFER_CATEGORIES:
+                        walk(e.get("generationPrereqs"))
+                        self.assertTrue(R.offers_type(d.item_type(t)), t)
+                    else:  # quickhacks and components: no upper level, nothing to do
+                        self.assertEqual(P.level_window(d, e.get("generationPrereqs"))[1], P.MAX_LEVEL, i)
+                        self.assertFalse(R.offers_type(d.item_type(t)), t)
+        self.assertTrue(all(seen[k] for k in ("upper", "lower", "owned")))
+
     def test_unique_weapons_are_never_auto_disassembled(self):
         P, *_ = self.prog()
         _RR, d, *_ = self.review()

@@ -631,7 +631,9 @@ PROGRESSION_HEADER = """// SPDX-License-Identifier: AGPL-3.0-or-later
 //   and its recipe item, sold at every player level (VendorStock.reds); "never
 //   sold": the ones whose piece no vendor of the game sells;
 // - Tier 5 stock (0.4.18): shop and recipe item, pair by pair, for the Tier 5
-//   weapon recipes no vendor (outside Phantom Liberty) has (VendorStock.reds).
+//   weapon recipes no vendor (outside Phantom Liberty) has (VendorStock.reds);
+// - offer (0.5.0): the same for the Tier 1 to 4 weapon recipes no vendor has, at
+//   the shops of the weapon's Tier 5 recipe (option, RecipeOffer.reds).
 // See RECIPES.md, "Progression (0.4.0)" and "Level bands (0.4.18)".
 
 module LootAndCrafting
@@ -649,7 +651,7 @@ def _reds_list(f, name, typ, values):
 
 
 def write_progression_reds(swaps, chain, part_chain_map=None, vendor_parts_map=None, base_mods=None, unsold=(),
-                           tier5=(), path=None):
+                           tier5=(), offer=(), path=None):
     path = path or os.path.join(RR.MOD, "r6", "scripts", "LootAndCrafting", "ProgressionTargets.reds")
     ids = sorted(swaps)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -675,6 +677,8 @@ def write_progression_reds(swaps, chain, part_chain_map=None, vendor_parts_map=N
         _reds_list(f, "LACBaseModsNeverSold", "TweakDBID", sorted(unsold))
         _reds_list(f, "LACTier5StockVendors", "TweakDBID", [v for v, _r in tier5])
         _reds_list(f, "LACTier5StockRecipes", "TweakDBID", [r for _v, r in tier5])
+        _reds_list(f, "LACOfferVendors", "TweakDBID", [v for v, _r in offer])
+        _reds_list(f, "LACOfferRecipes", "TweakDBID", [r for _v, r in offer])
 
 
 def progression_from_script():
@@ -748,14 +752,101 @@ TIER5_STOCK = {
 def tier5_stock(d, table):
     """[(vendor, recipe item)] of TIER5_STOCK with the game's own recipe items (the one named after the weapon: the
     Chef's Knife and the Tire Iron also have an unused recipe item of another name)."""
-    byt = _row_map(table)
+    return [(v, weapon_recipe_item(d, table, "Items." + t)) for v in sorted(TIER5_STOCK) for t in TIER5_STOCK[v]]
 
-    def recipe(t):
-        word = re.sub(r"^Craftable_Legendary_", "", t).replace("_", "")
-        named = [r for r in sorted(recipe_items_by_target(d).get("Items." + t, [])) if word in r]
-        return named[0] if named else best_recipe_item(d, "Items." + t, byt)
 
-    return [(v, recipe(t)) for v in sorted(TIER5_STOCK) for t in TIER5_STOCK[v]]
+def weapon_recipe_item(d, table, target):
+    """The game's recipe item of a weapon recipe target, preferably the one named after the weapon."""
+    word = re.sub(r"^Items\.Craftable_[A-Za-z]+?_", "", target).replace("_", "")
+    named = [r for r in sorted(recipe_items_by_target(d).get(target, [])) if word in r]
+    return named[0] if named else best_recipe_item(d, target, _row_map(table))
+
+
+# ---- option "Unknown recipes stay on sale" (0.5.0, RecipeOffer.reds) ----
+
+OFFER_CATEGORIES = ("weapon", "grenade", "consumable")  # what the game's vendors sell in level bands
+
+
+def offer_family(d, t):
+    """LACSameOfferFamily: a weapon by name and type, a grenade or health item by its kind."""
+    return consumable_family(d, t) if d.category(t) in ("grenade", "consumable") else \
+        (d.r(t).get("displayName"), d.item_type(t))
+
+
+def shops(d):
+    """Vendor records of actual shops: no other vendor record is based on them."""
+    cache = d.__dict__.get("_shops")
+    if cache is None:
+        every = [v for v in d.db.raw if v.startswith("Vendors.") and d.root_type(v) == "Vendor"]
+        bases = {a for v in every for a in d.ancestors(v)}
+        cache = d._shops = sorted(v for v in every if v not in bases)
+    return cache
+
+
+def recipe_wares(d, v):
+    """[(recipe item, target, lowest level, highest level)] of the weapon, grenade and health item recipes in the
+    vendor's record."""
+    out = []
+    for e in _elements(d, v, "itemStock"):
+        i = e.get("item")
+        if i and d.root_type(i) == "ItemRecipe":
+            t, w = RR.recipe_target(d, i), level_window(d, e.get("generationPrereqs"))
+            if w and d.category(t) in OFFER_CATEGORIES and d.rank(t) >= 0:
+                out.append((i, t, *w))
+    return out
+
+
+def offer_pairs(d, table, learnable):
+    """[(shop, recipe item)]: weapon recipes below Tier 5 that no vendor has (a weapon of the base game: no vendor
+    outside Phantom Liberty), at every shop that has the Tier 5 recipe of the same weapon."""
+    sold, tier5 = collections.defaultdict(set), collections.defaultdict(set)
+    for v in shops(d):
+        for _i, t, _lo, _hi in recipe_wares(d, v):
+            sold[t].add(v)
+            if d.category(t) == "weapon" and d.rank(t) == 8:
+                tier5[offer_family(d, t)].add(v)
+    for v, rec in tier5_stock(d, table):
+        tier5[offer_family(d, RR.recipe_target(d, rec))].add(v)
+    out = []
+    for t in learnable:
+        pl = is_pl_record(d, t)
+        if d.category(t) != "weapon" or d.rank(t) >= 8 or any(pl or not is_pl_record(d, v) for v in sold[t]):
+            continue
+        out += [(v, weapon_recipe_item(d, table, t)) for v in tier5[offer_family(d, t)]
+                if v not in sold[t] and (pl or not is_pl_record(d, v))]
+    return sorted(out)
+
+
+def offer_pairs_from_script(path=None):
+    path = path or os.path.join(RR.MOD, "r6", "scripts", "LootAndCrafting", "ProgressionTargets.reds")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    lists = []
+    for fn in ("LACOfferVendors", "LACOfferRecipes"):
+        start = text.index(f"func {fn}(")
+        lists.append(re.findall(r't"([^"]+)"', text[start:text.index("\n}\n", start)]))
+    return list(zip(*lists))
+
+
+def shop_recipes(d, v, level, pairs, tier5, known=frozenset(), on=False, strict=False, learnable=frozenset()):
+    """Weapon, grenade and health item recipe targets the shop shows at a level: the game's level bands and the Tier 5
+    stock; with the option ``on`` also the best allowed unknown tier per weapon or kind (LACOfferRecipes). ``strict``:
+    "Recipes only by scrapping" (Tier 1 to 4 weapons off sale; Tier 5 stays while looted weapons are capped)."""
+    def sale(t):
+        return t not in known and not (strict and t in learnable and d.category(t) == "weapon" and d.rank(t) < 8)
+
+    wares = recipe_wares(d, v)
+    out = {t for _i, t, lo, hi in wares if lo <= level <= hi and sale(t)}
+    out |= {RR.recipe_target(d, r) for x, r in tier5 if x == v and level >= TIER_START[8]} - set(known)
+    if on:
+        best = {}
+        listed = [RR.recipe_target(d, r) for x, r in [*pairs, *tier5] if x == v]
+        for t in [t for _i, t, lo, _hi in wares if lo <= level] + [t for t in listed if TIER_START[d.rank(t)] <= level]:
+            fam = offer_family(d, t)
+            if sale(t) and (fam not in best or d.rank(t) > d.rank(best[fam])):
+                best[fam] = t
+        out |= set(best.values())
+    return out
 
 
 def is_pl_record(d, name):

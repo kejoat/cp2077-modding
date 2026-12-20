@@ -1500,7 +1500,7 @@ def main(argv=None):
         check = P.progression_check(d, rows, table, learnable, gaps, plan)
         P.write_progression_reds(P.quickhack_swaps(d, table), check["chain"], P.part_chain(d, learnable, gaps),
                                  vmap, *P.base_mod_recipes(d, table, learnable, gaps),
-                                 tier5=P.tier5_stock(d, table))
+                                 tier5=P.tier5_stock(d, table), offer=P.offer_pairs(d, table, learnable))
         print(f"{len(learnable)} learnable recipe targets, {len(gaps)} tier gaps -> RecipeTargets.reds, "
               f"gap_recipes.yaml; loot gate: {len(plan['tables'])} tables -> LootGateTargets.reds")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

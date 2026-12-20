@@ -32,6 +32,7 @@
 //
 // 0.4.18: after this pass VendorStock.reds adds the recipes a vendor always has
 // (the lowest recipe of every weapon mod family, the missing Tier 5 weapons).
+// 0.5.0: then RecipeOffer.reds, the option "Unknown recipes stay on sale".
 //
 // Cost: one pass over the stock (tens of entries, at most 1000) per build, a
 // record lookup per entry and a linear scan of the learnable index for recipe
@@ -45,6 +46,7 @@ private final func InitializeStock() {
   this.LACDropEarlyParts();
   this.LACDropScrapRecipes();
   this.LACStockExtras();
+  this.LACOfferRecipes();
 }
 
 @wrapMethod(Vendor)
@@ -53,6 +55,7 @@ private final func RegenerateStock() {
   this.LACDropEarlyParts();
   this.LACDropScrapRecipes();
   this.LACStockExtras();
+  this.LACOfferRecipes();
 }
 
 @wrapMethod(Vendor)
@@ -63,6 +66,7 @@ private final func FillVendorInventory(allowRegeneration: Bool) {
     this.LACDropEarlyParts();
     this.LACDropScrapRecipes();
     this.LACStockExtras();
+    this.LACOfferRecipes();
   }
   wrappedMethod(allowRegeneration);
 }

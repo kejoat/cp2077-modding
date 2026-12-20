@@ -734,6 +734,23 @@ def sells_tier5_recipe(switch_on: bool, level: int, off_sale: bool, known: bool)
     return switch_on and level >= TIER5_LEVEL and not off_sale and not known
 
 
+# ---- "Unknown recipes stay on sale" (Logic.reds, 0.5.0, issue #169) ----
+
+def offers_type(item_type: str) -> bool:
+    """LACOffersType."""
+    return classify(item_type) in (RANGED, MELEE) or item_type in CONSUMABLE_FAMILY_TYPES
+
+
+def is_upper_level_limit(stat_type: str, comparison: str) -> bool:
+    """LACIsUpperLevelLimit."""
+    return stat_type == "Level" and comparison in ("Less", "LessOrEqual")
+
+
+def offers_recipe(switch_on: bool, off_sale: bool, known: bool, owns_better: bool) -> bool:
+    """LACOffersRecipe."""
+    return switch_on and not off_sale and not known and not owns_better
+
+
 # ---- weapon skin picker (Logic.reds, 0.4.17, issue #149) ----
 
 SKIN_TIER_NAMES = ["Common", "CommonPlus", "Uncommon", "UncommonPlus", "Rare", "RarePlus", "Epic", "EpicPlus",
