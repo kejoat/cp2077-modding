@@ -1,0 +1,78 @@
+[center][url=https://github.com/sponsors/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-github.png[/img][/url] [url=https://ko-fi.com/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-kofi.png[/img][/url] [url=https://paypal.me/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-paypal.png[/img][/url][/center]
+[center][size=2]Donations are voluntary and support development. The mods stay free.[/size][/center]
+[line]
+[size=6][b]Johnny Affinity[/b][/size]
+[i]Marks the dialogue options that count for your relationship with Johnny Silverhand or for the secret ending, right in the game's dialogue list while the choice is on screen.[/i]
+
+[size=4][b]What the markers mean[/b][/size]
+A colour means the same in every quest. Only two markers are about the best (secret) ending:
+[list]
+[*][b][color=#b57bff]Violet shield with a tick[/color][/b]: needed for the secret ending. [b]Pick it.[/b]
+[*][b][color=#ff5555]Red shield with a no-entry sign[/color][/b]: blocks the secret ending. [b]Never pick it.[/b]
+[*][b][color=#55dd55]Green horns[/color][/b]: raises the Johnny percentage in the pause menu (or is a step towards that). No effect on the secret ending by itself.
+[*][b][color=#ffaa00]Orange crossed page[/color][/b]: gives up a raise of that percentage; nothing lowers it. No effect on the secret ending by itself.
+[*]No marker: counts for neither, no effect.
+[/list]
+[list]
+[*]An option can carry two markers (one per topic). Then the violet or red one decides about the ending.
+[*]The secret ending never checks the percentage. If you only care about the ending: follow violet, avoid red, or switch off "Good for the relationship" and "Bad for the relationship" in the settings.
+[*]Violet and red appear in only two places: one talk in a side quest and the final decision. The markers start in the middle of the story, not in the prologue.
+[*]Spoiler-light mode shows one neutral marker and does not tell these meanings apart.
+[/list]
+No quest names or plot details on this page. The full list is in a spoiler document on GitHub (docs/CHOICES.md).
+
+[size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.[/color][/size]
+[size=3][b]Optional:[/b] Mod Settings 0.2.39+ (settings page; without it the defaults apply), Phantom Liberty (its options are only marked if installed), CPModCore 0.3.1+ (debug log file).[/size]
+
+[size=4][b]Features[/b][/size]
+[list]
+[*]Four kinds of marker behind the option, each with its own symbol and colour, so colour is never the only hint.
+[*]Spoiler-light mode: one neutral marker that only says "this one matters".
+[*]Each kind can be switched off; markers as icon, colour bar or both.
+[*]Works in every game language. Covers the base game and Phantom Liberty: 56 options in 32 dialogue lists.
+[*]The game's own list is untouched: no option is added, hidden or picked.
+[*]Settings in Mod Settings (Mods > Johnny Affinity). Pure redscript, no Cyber Engine Tweaks needed.
+[/list]
+
+[size=4][b]Status[/b][/size]
+Tested in the game on 2.50 in English with one marked choice. All other choices were checked against the game files, in all 19 languages. If a marker is missing or wrong, please report it.
+
+[size=4][b]Requirements[/b][/size]
+Cyberpunk 2077 game version 2.51 or 2.50.
+[list]
+[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/2380]RED4ext[/url] 1.32.0 or newer
+[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet)
+[*]Required: Codeware 1.22.0 or newer (reads the game's own dialogue texts to recognise options)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer (settings page)
+[/list]
+
+[size=4][b]Installation[/b][/size]
+[list=1]
+[*]Install the requirements above from their Nexus pages.
+[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the r6 folder merges with the game's.
+[*]Start the game; the settings are in the main or pause menu under Mods > Johnny Affinity.
+[/list]
+
+[size=4][b]Uninstallation[/b][/size]
+Disable the mod in Vortex, or delete r6/scripts/JohnnyAffinity. The mod saves nothing in your save files.
+
+[size=4][b]Compatibility[/b][/size]
+No known conflicts. A mod that rewrites dialogue texts through its own files can hide an option from the mark if it changes the text on screen but not the text in the game's localization files. Choices that matter without being a dialogue option are not marked.
+
+[size=4][b]Credits[/b][/size]
+[list]
+[*]kejoat: author
+[*]WopsS: RED4ext
+[*]jac3km4: redscript
+[*]psiberx: Codeware
+[*]Jack Humbert: Mod Settings
+[/list]
+
+[size=4][b]Permissions and source[/b][/size]
+Open source under the AGPL-3.0-or-later. Source code, issues and full changelog: [url=https://github.com/kejoat/cp2077-modding/tree/main/mods/johnny-affinity]https://github.com/kejoat/cp2077-modding/tree/main/mods/johnny-affinity[/url]. You may use, modify and redistribute it under the terms of that license (source must stay available, changes must be shared under the same license). No assets of other authors are included.
+
+[size=4][b]AI disclosure[/b][/size]
+The code of this mod was written with AI assistance (Anthropic Claude), directed and reviewed by me, the author, with the full history in version control on GitHub.
+
+[size=4][b]Changelog[/b][/size]
+Full history on GitHub.

@@ -28,6 +28,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
 | [cpmodcore](mods/cpmodcore/) | 0.3.0 | **[CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468)**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
 | [cyberpsycho](https://www.nexusmods.com/cyberpunk2077/mods/41473) | 0.2.10 | Cyberware capacity above 450, configurable slots (with Cyberware-EX), compact cyberware screen layout, optional faceplate slot, own HUD quickslots with hotkeys, screen-effect modes for Overclock/Berserk/Sandevistan, insta-swap outside combat, deck + Sandevistan + Berserk, launcher + melee arm, healing items that no longer block each other, Berserk/Overclock auto-triggers |
+| [johnny-affinity](mods/johnny-affinity/) | 0.1.0 | Marks dialogue options that count for the relationship with Johnny or for the secret ending, by icon and/or colour; works in every language, spoiler-light mode, base game and Phantom Liberty |
 | [diagnostics](mods/diagnostics/) | 0.1.5 | **Developer and testing helper, not a gameplay mod.** Debug input trace (movement input, menu and popup states, locomotion states, status effects, time dilation, stamina) to a log with a mark key, plus test cheats |
 | [lifepath-rewards](https://www.nexusmods.com/cyberpunk2077/mods/41476) | 0.1.2 | Get the other lifepaths' exclusive rewards (Jackie's tuned ARCH, Galena "Rattler", Street Kid jacket, outfits, stickers, Apparition) at the matching story moment |
 | [loot-and-crafting](https://www.nexusmods.com/cyberpunk2077/mods/41474) | 0.4.12 | Crafting-first progression: loot drops recipes, weapon mods and quickhacks are crafted up tier by tier, crafted Legendary weapons upgrade to Tier 5++, looted weapons capped at Epic, eddy fees; plus no broken loot, sell value by quality, auto-disassemble, recipe cleanup, duplicate-item fixes |
@@ -69,6 +70,7 @@ Per mod:
 | choombox | RED4ext, redscript, Codeware, Mod Settings | CPModCore (track bar, news and DJ talk on NEXT, log file) |
 | cpmodcore | RED4ext, redscript | |
 | cyberpsycho | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, Cyberware-EX, CPModCore (log file) |
+| johnny-affinity | RED4ext, redscript, Codeware | Mod Settings, CPModCore (log file) |
 | diagnostics | RED4ext, redscript, Mod Settings | Input Loader (mark key), CPModCore (log file) |
 | lifepath-rewards | redscript | Mod Settings, CPModCore (log file) |
 | loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, CPModCore (log file) |
