@@ -343,7 +343,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.25 (unreleased).
+Version 0.4.27 (unreleased).
 
 - **Not seen in game** (0.4.25): the per-screen "Search box" and "Filters button" switches (issue #108).
 - **Not seen in game** (0.4.24): the "Show advanced settings" switch and the options behind it (issue #106).
