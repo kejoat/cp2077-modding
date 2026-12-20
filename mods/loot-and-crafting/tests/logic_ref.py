@@ -718,9 +718,15 @@ def mod_vendor_kind(item_type: str) -> int:
     return MOD_VENDOR_KINDS.get(item_type, 0)
 
 
-def sells_base_mod(no_mod_loot: bool, mod_recipes: bool, never_sold: bool, known: bool) -> bool:
+def tier_sale_level(tier: int) -> int:
+    """LACTierSaleLevel (0.5.0): first level at which the game sells weapon recipes of a tier."""
+    return {1: 9, 2: 17, 3: 25, 4: 33}.get(tier, 0)
+
+
+def sells_base_mod(no_mod_loot: bool, mod_recipes: bool, never_sold: bool, known: bool, tier: int = 0,
+                   level: int = 1) -> bool:
     """LACSellsBaseMod."""
-    return no_mod_loot and (mod_recipes or never_sold) and not known
+    return no_mod_loot and (mod_recipes or never_sold) and not known and level >= tier_sale_level(tier)
 
 
 def sells_tier5_recipe(switch_on: bool, level: int, off_sale: bool, known: bool) -> bool:

@@ -13,7 +13,7 @@
 - Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
   mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
 - Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
-  upgraded again. An upgrade that does not work no longer costs anything.
+  upgraded again. Fixed: vendors offered Tier 2 to 5 mod recipes (Kneel!, Better Half ...) from level 1.
 - New, off by default: "Upgrade normal weapons at every tier". The Upgrade tab then takes looted, bought and crafted
   weapons from any tier up to 5++, step by step, without a recipe.
 
@@ -53,6 +53,15 @@ old selection for 0.3 s, the tooltip runs after 0.15 s). `IsItemPlus` has a maxi
 the tier back and only then takes components and eddies, at the price of the tier before. A weapon that lost its step looks
 exactly like any 5+, so the mod cannot repair it by itself; it is in the Upgrade tab again. The debug log has a line per
 upgrade (tier, Quality, Plus, counters before and after, cost); a failed one is always logged.
+
+Issue #163, after the owner's test of 0.4.18: seven weapon mods start above Tier 1, so "the lowest recipe at any level"
+sold Swiss Cheese (Tier 2), Zero-G (3), Better Half, Headhopper, Barbarian (4), `BladeMod2` and `ShotgunMod2` (5) to a
+level 1 player. `LACSellsBaseMod` now waits for the level at which the game sells weapon recipes of the crafted mod's tier
+(`LACTierSaleLevel`: 9, 17, 25, 33), then they are always on sale. Two muzzle brakes whose sold piece has no fixed quality
+were replaced by a Tier 5 recipe, one from level 1: the piece stays until level 33. `LACDropEarlyParts` corrects stocks of
+0.4.18 when a vendor is loaded; entries the game made itself (they carry a `vendorItemID`) are never removed. The Tier 5
+weapon recipes, the other attachments and the quickhack recipes keep to the game's levels
+(`test_no_part_recipe_before_its_tier`).
 
 Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript 1.0.5. Not tested in game.
 

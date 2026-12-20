@@ -11,8 +11,10 @@
 //   chain later, and the lowest Swiss Cheese and Zero-G are sold nowhere. Every
 //   vendor that sells weapon mods in the game's data also has the lowest recipe
 //   of every mod family of its kind (guns: gunsmiths; melee: melee vendors) the
-//   player does not know, at any level. With the recipes switch off only the
-//   two that are never sold as pieces are added.
+//   player does not know. 30 families start at Tier 1: always on sale. Seven
+//   start higher: from the level at which the game sells weapon recipes of that
+//   tier (LACTierSaleLevel: 9, 17, 25, 33), then always (0.5.0). With the recipes
+//   switch off only the two that are never sold as pieces are added.
 // - Tier 5 weapon recipes ("Every Tier 5 weapon recipe on sale"). 22 weapons
 //   have no vendor for their Tier 5 recipe in the game, two more only a Phantom
 //   Liberty one. The shops listed in LACTier5StockVendors sell the game's own
@@ -53,16 +55,16 @@ private final func LACStockBaseMods(s: ref<LACSettings>) -> Int32 {
   let neverSold: array<TweakDBID> = LACBaseModsNeverSold();
   let wantedIDs: array<TweakDBID>;
   let wantedKinds: array<Int32>;
+  let level: Int32 = LACPlayerLevel(this.m_gameInstance);
   let i: Int32 = 0;
   while i < ArraySize(targets) && i < ArraySize(recipes) {
     let recipe: TweakDBID = TDBID.Create(recipes[i]);
-    if LACSellsBaseMod(s.noModLoot, s.vendorModRecipes, ArrayContains(neverSold, targets[i]),
-        LACRecipeKnown(this.m_gameInstance, recipe)) {
-      let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(targets[i]);
-      if IsDefined(rec) && IsDefined(rec.ItemType()) {
-        ArrayPush(wantedIDs, recipe);
-        ArrayPush(wantedKinds, LACModVendorKind(rec.ItemType().Type()));
-      }
+    let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(targets[i]);
+    if IsDefined(rec) && IsDefined(rec.ItemType())
+        && LACSellsBaseMod(s.noModLoot, s.vendorModRecipes, ArrayContains(neverSold, targets[i]),
+          LACRecipeKnown(this.m_gameInstance, recipe), LACRecordTier(rec), level) {
+      ArrayPush(wantedIDs, recipe);
+      ArrayPush(wantedKinds, LACModVendorKind(rec.ItemType().Type()));
     }
     i += 1;
   }

@@ -925,16 +925,35 @@ public func LACModVendorKind(t: gamedataItemType) -> Int32 {
   return 0;
 }
 
+// First player level at which the game sells weapon recipes of a tier (0..4);
+// 0 = always.
+public func LACTierSaleLevel(tier: Int32) -> Int32 {
+  switch tier {
+    case 1:
+      return 9;
+    case 2:
+      return 17;
+    case 3:
+      return 25;
+    case 4:
+      return 33;
+    default:
+      break;
+  }
+  return 0;
+}
+
 // Is the lowest recipe of a mod family added to a fitting stock? Only while
 // loose mods are out of loot, and either vendors sell recipes instead of pieces
-// or no vendor ever sells this piece.
-public func LACSellsBaseMod(noModLoot: Bool, modRecipes: Bool, neverSold: Bool, known: Bool) -> Bool {
-  return noModLoot && (modRecipes || neverSold) && !known;
+// or no vendor ever sells this piece. tier: of the crafted mod; some families
+// start at Tier 2 to 5, they wait for that tier's level (0.5.0).
+public func LACSellsBaseMod(noModLoot: Bool, modRecipes: Bool, neverSold: Bool, known: Bool, tier: Int32, level: Int32) -> Bool {
+  return noModLoot && (modRecipes || neverSold) && !known && level >= LACTierSaleLevel(tier);
 }
 
 // First player level at which the game sells Tier 5 weapon recipes.
 public func LACTier5Level() -> Int32 {
-  return 33;
+  return LACTierSaleLevel(4);
 }
 
 // offSale: "Recipes only by scrapping" would take this recipe off sale.

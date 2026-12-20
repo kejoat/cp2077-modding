@@ -42,6 +42,7 @@ module LootAndCrafting
 @wrapMethod(Vendor)
 private final func InitializeStock() {
   wrappedMethod();
+  this.LACDropEarlyParts();
   this.LACDropScrapRecipes();
   this.LACStockExtras();
 }
@@ -49,6 +50,7 @@ private final func InitializeStock() {
 @wrapMethod(Vendor)
 private final func RegenerateStock() {
   wrappedMethod();
+  this.LACDropEarlyParts();
   this.LACDropScrapRecipes();
   this.LACStockExtras();
 }
@@ -58,10 +60,65 @@ private final func FillVendorInventory(allowRegeneration: Bool) {
   // The stock may be from before the option was turned on: clean it before
   // vanilla hands it to the vendor (only when vanilla is going to do that).
   if !this.m_inventoryInit {
+    this.LACDropEarlyParts();
     this.LACDropScrapRecipes();
     this.LACStockExtras();
   }
   wrappedMethod(allowRegeneration);
+}
+
+// 0.5.0 (issue #163): weapon mod and attachment recipes an older version put
+// into this stock although their tier is above the player's level.
+// - Added lowest recipes are taken out. The game notes a vendor record in every
+//   entry it makes (vendorItemID); entries without one are ours, so a recipe the
+//   game stocked itself is never touched.
+// - A piece of unset quality that was replaced by a Tier 5 recipe (two muzzle
+//   brakes) becomes the piece again.
+@addMethod(Vendor)
+private final func LACDropEarlyParts() {
+  let sys: ref<LACSystem> = LACSystem.Get(this.m_gameInstance);
+  let level: Int32 = LACPlayerLevel(this.m_gameInstance);
+  if !IsDefined(sys) || level <= 0 {
+    return;
+  }
+  let ours: array<TweakDBID> = LACBaseModTargets();
+  let dropped: Int32 = 0;
+  let restored: Int32 = 0;
+  let i: Int32 = ArraySize(this.m_stock) - 1;
+  while i >= 0 {
+    let id: TweakDBID = ItemID.GetTDBID(this.m_stock[i].itemID);
+    let target: TweakDBID = LACRecipeItemTarget(id);
+    if TDBID.IsValid(target) && LACPartTooEarly(target, level) {
+      if !TDBID.IsValid(this.m_stock[i].vendorItemID) {
+        if ArrayContains(ours, target) {
+          ArrayErase(this.m_stock, i);
+          dropped += 1;
+        }
+      } else {
+        let ware: ref<VendorItem_Record> = TweakDBInterface.GetVendorItemRecord(this.m_stock[i].vendorItemID);
+        if IsDefined(ware) && IsDefined(ware.Item()) && sys.Progression().VendorPartRecipe(ware.Item().GetID()) == id {
+          this.m_stock[i].itemID = ItemID.FromTDBID(ware.Item().GetID());
+          this.m_stock[i].quantity = 1;
+          restored += 1;
+        }
+      }
+    }
+    i -= 1;
+  }
+  if dropped > 0 || restored > 0 {
+    LACDebug(sys.GetSettings(), "vendor " + LACTdbName(this.m_tweakID) + ": level " + IntToString(level) + ", "
+      + IntToString(dropped) + " mod recipes of a higher tier taken out, " + IntToString(restored) + " attachments put back");
+  }
+}
+
+// Is this weapon mod or attachment of a tier whose recipes the game does not
+// sell at this level yet? False while the level is not known.
+public func LACPartTooEarly(target: TweakDBID, level: Int32) -> Bool {
+  let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(target);
+  if level <= 0 || !IsDefined(rec) || !IsDefined(rec.ItemType()) || !Equals(LACClassify(rec.ItemType().Type()), LACClass.WeaponMod) {
+    return false;
+  }
+  return level < LACTierSaleLevel(LACRecordTier(rec));
 }
 
 @addMethod(Vendor)
@@ -109,6 +166,11 @@ private final func LACDropScrapRecipes() {
           } else {
             if cls == LACLootClassMod() && s.vendorModRecipes {
               recipe = sys.Progression().VendorPartRecipe(id);
+              // 0.5.0: two muzzle brakes of unset quality map to a Tier 5 recipe;
+              // the piece stays until the game sells that tier
+              if TDBID.IsValid(recipe) && LACPartTooEarly(LACRecipeItemTarget(recipe), LACPlayerLevel(this.m_gameInstance)) {
+                recipe = TDBID.None();
+              }
             }
           }
           if TDBID.IsValid(recipe) && IsDefined(TweakDBInterface.GetItemRecord(recipe)) {

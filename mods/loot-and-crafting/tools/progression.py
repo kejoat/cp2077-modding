@@ -1194,11 +1194,30 @@ def parts_at(d, rows, learnable, gaps, level, vendor_map, chain, base_mods):
     return have
 
 
+def base_mods_at(d, base_mods, level):
+    """The lowest mod recipes the mod adds to the stock at this level (0.5.0: not before the tier's level)."""
+    return {t for t in base_mods if TIER_START[d.rank(t)] <= level}
+
+
+def vendor_map_at(d, vendor_map, level):
+    """{sold piece: recipe target} at this level: a piece stays one while its recipe's tier is above the level."""
+    return {p: t for p, t in vendor_map.items() if not t or TIER_START[d.rank(t)] <= level}
+
+
+def part_start(d, targets):
+    """{target: first level} of the family's lowest craftable quality."""
+    lowest = {}
+    for t in targets:
+        lowest[part_family(d, t)] = min(d.rank(t), lowest.get(part_family(d, t), 99))
+    return {t: TIER_START[lowest[part_family(d, t)]] for t in targets}
+
+
 def level_check(d, rows, learnable, gaps, vendor_map, chain, qh_chain, base_mods, tier5, strict):
     """For every start level: what a player who reaches it with nothing but the starting craft book can never get again
     although the game's vendors or repeatable loot had it. {level: [missing records]}.
 
-    - weapon mods: every quality of every family, at that very level;
+    - weapon mods: every quality of every family, at that very level, from the level of the family's lowest tier on
+      (0.5.0: 30 families start at Tier 1, seven higher);
     - attachments: every piece vendors sell, from that level on (Random pieces, Tier 1 to 4: the piece itself, or the
       Tier 5 of the same attachment);
     - quickhacks: every recipe and the lower steps of its chain, from that level on (not LOW_LEVEL_HACKS);
@@ -1212,8 +1231,9 @@ def level_check(d, rows, learnable, gaps, vendor_map, chain, qh_chain, base_mods
     obtainable = {r["target"] for r in d._table if r.get("obtainable") == "new-game"}
     mods = {t for t in learn | gap_targets if d.category(t) == "weapon mod"}
     sold_parts = {p for p in vendor_parts(d) if d.category(p) == "attachment"}
-    parts = {lv: parts_at(d, rows, learnable, gaps, lv, vendor_map, chain, base_mods)
+    parts = {lv: parts_at(d, rows, learnable, gaps, lv, vendor_map_at(d, vendor_map, lv), chain, base_mods_at(d, base_mods, lv))
              for lv in range(1, MAX_LEVEL + 1)}
+    start = part_start(d, mods)
     windows = {t: recipe_windows(d, r, strict, learn) for t, r in by.items()}
     # a vendor's quickhack is sold as its recipe ("Recipes instead of quickhacks")
     hacks = {t: windows.get(t, set()) | vendor_windows(d).get(t, set())
@@ -1234,7 +1254,7 @@ def level_check(d, rows, learnable, gaps, vendor_map, chain, qh_chain, base_mods
         def reach(ws):
             return any(hi >= lv for _lo, hi in ws)
 
-        miss = sorted(mods - parts[lv])
+        miss = sorted(t for t in mods - parts[lv] if start[t] <= lv)
         ever = set().union(*(parts[x] for x in range(lv, MAX_LEVEL + 1)))
         top = {part_family(d, p) for p in ever if d.rank(p) >= 8}
         miss += sorted(p for p in sold_parts - ever if d.rank(p) >= 0 or part_family(d, p) not in top)

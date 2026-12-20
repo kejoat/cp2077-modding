@@ -655,9 +655,23 @@ What the simulation found in 0.4.17, and what changed:
 - **Weapon mods.** Reachable recipes (of 165) for a player without any mod recipe: level 16: 150, level 17 to 40: 0,
   level 50: 8. Every higher quality is crafted from the Common piece, whose recipe was sold below level 17 only. Swiss
   Cheese (lowest Tier 2) and Zero-G (lowest Tier 3) were never sold at all. Now every vendor that sells weapon mods also
-  has the lowest recipe of every family of its kind, at any level, until it is known: **25 at gunsmiths** (all gun mods
+  has the lowest recipe of every family of its kind until it is known: **25 at gunsmiths** (all gun mods
   and Pax), **12 at melee vendors** (blade, blunt, melee and throwing mods). These are the shops where players already
-  look for mods, and the number is what a gunsmith's stock of Common mods had at low level. 165 of 165 at every level.
+  look for mods, and the number is what a gunsmith's stock of Common mods had at low level. Seven families start above
+  Tier 1; since 0.5.0 their recipe waits for the level at which the game sells weapon recipes of that tier:
+
+  | Family starts at | On sale from level | Mods |
+  | --- | ---: | --- |
+  | Tier 1 | 1 | 30 families |
+  | Tier 2 | 9 | Swiss Cheese (`PowerMod2`) |
+  | Tier 3 | 17 | Zero-G (`ThrowMod2`) |
+  | Tier 4 | 25 | `RangedMod1`, `SmartMod1`, `BluntMod3` |
+  | Tier 5 | 33 | `BladeMod2`, `ShotgunMod2` |
+
+  From those levels on every quality of every family can be reached (165 of 165 from level 33).
+- **Attachments.** `w_muzzle_brake_03` and `w_muzzle_brake_10` are sold as pieces without a fixed quality (from level 17 and
+  from level 1), and their only recipe is Tier 5. Since 0.5.0 the piece stays on sale below level 33. The other replaced
+  pieces keep the level conditions of the game: the recipe takes over the piece's stock entry.
 - **CS-1 Taipan** Tier 2 to 4 had no repeatable source; the piece stays on sale.
 - **Quickhacks, grenades, health items, components:** nothing missing at any level. Tier 1 Reboot Optics, Short Circuit
   and Overheat are low-level only in the game too, and nothing is crafted from them.

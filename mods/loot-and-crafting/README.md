@@ -82,7 +82,8 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   - *Mod upgrade chain*: every weapon mod family and attachment model is one chain over the qualities it exists in.
   - *Mod recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
     the Epic one, as looting it did in vanilla). The lowest recipe of every weapon mod is always on sale until you know
-    it, at any level (0.4.18): gun mods at gunsmiths, melee and throwing mods at melee vendors.
+    it (0.4.18): gun mods at gunsmiths, melee and throwing mods at melee vendors. Seven mods do not exist at Tier 1; their
+    recipe is on sale from the level of its tier (0.5.0): Tier 2 from 9, Tier 3 from 17, Tier 4 from 25, Tier 5 from 33.
   - *Every Tier 5 weapon recipe on sale* (0.4.18): from level 33, shops also sell the Tier 5 recipes the game's vendors
     lack (22 weapons, and two that only Dogtown has). Which shop sells which: [RECIPES.md](RECIPES.md), "Level bands".
 - **Crafting-first economy** (0.3.0, all switches on by default):
@@ -290,7 +291,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | No health items for sale | on | Vendors stop selling MaxDoc and Bounce Back; their recipes stay on sale |
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
-| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod |
+| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod (above Tier 1 from level 9 / 17 / 25 / 33) |
 | Vendors | Every Tier 5 weapon recipe on sale | on | From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Upgrade normal weapons at every tier | off | Looted, bought and crafted weapons of any tier join the Upgrade tab, no recipe needed; quest weapons never, iconics unchanged |

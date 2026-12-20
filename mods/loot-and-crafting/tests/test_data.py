@@ -1118,6 +1118,35 @@ class GameData(unittest.TestCase):
             for level, missing in self.levels(strict).items():
                 self.assertEqual(missing, [], f"level {level}, recipes only by scrapping: {strict}")
 
+    def test_no_part_recipe_before_its_tier(self):
+        # 0.5.0: neither an added nor a replaced recipe is on sale before the game sells recipes of its tier
+        import logic_ref as R
+        P, _check, _vmap, _new, vm = self.prog()
+        RR, d, *_ = self.review()
+        base, *_ = P.base_mods_from_script()
+        self.assertEqual({t.split(".")[1]: d.rank(t) // 2 + 1 for t in base if d.rank(t) > 0},
+                         {"PowerMod2_Uncommon": 2, "ThrowMod2_Rare": 3, "BluntMod3_Epic": 4, "RangedMod1_Epic": 4,
+                          "SmartMod1_Epic": 4, "BladeMod2_Legendary": 5, "ShotgunMod2_Legendary": 5})
+        for rank, level in P.TIER_START.items():
+            self.assertEqual(max(1, R.tier_sale_level(rank // 2)), level)
+        windows = P.vendor_windows(d)
+        early = set()
+        for lv in range(1, P.MAX_LEVEL + 1):
+            for t in P.base_mods_at(d, base, lv):
+                self.assertGreaterEqual(lv, P.TIER_START[d.rank(t)], t)
+            at = P.vendor_map_at(d, vm, lv)
+            for p, t in vm.items():
+                if t and any(lo <= lv <= hi for lo, hi in windows.get(p, ())):
+                    if p in at:
+                        self.assertGreaterEqual(lv, P.TIER_START[d.rank(t)], p)
+                    else:
+                        early.add(p)
+        self.assertEqual(early, {"Items.w_muzzle_brake_03", "Items.w_muzzle_brake_10"})  # these stay pieces until 33
+        # quickhacks are sold as the recipe of their own tier, in the windows the game gives the quickhack
+        for p, ws in windows.items():
+            if d.item_type(p) == "Prt_Program" and d.root_type(p) != "ItemRecipe" and d.rank(p) > 0:
+                self.assertGreaterEqual(min(lo for lo, _hi in ws), {2: 7, 4: 15, 6: 23, 8: 32, 10: 51}[d.rank(p)], p)
+
     def test_level_check_finds_the_old_gaps(self):
         # the rules of 0.4.17: no guaranteed recipes, the Taipan piece replaced by its Common recipe
         P, _check, _vmap, _new, vm = self.prog()
@@ -1125,7 +1154,7 @@ class GameData(unittest.TestCase):
         old["Items.w_silencer_01"] = "Items.w_silencer_01_Craftable"
         for strict in (False, True):
             lv = self.levels(strict, old, {}, [])
-            self.assertIn("Items.PowerMod2_Uncommon", lv[1])   # Swiss Cheese could never be started
+            self.assertIn("Items.PowerMod2_Uncommon", lv[9])   # Swiss Cheese could never be started
             self.assertNotIn("Items.PowerMod1_Common", lv[16])
             self.assertIn("Items.PowerMod1_Common", lv[17])    # Common mods are sold below 17 only
             self.assertIn("Items.PowerMod1_Legendary", lv[17])

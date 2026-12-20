@@ -1194,6 +1194,30 @@ class LockOut163(unittest.TestCase):
         for loot, recipes, never, known in itertools.product([False, True], repeat=4):
             self.assertEqual(R.sells_base_mod(loot, recipes, never, known), loot and (recipes or never) and not known)
 
+    def test_base_mod_waits_for_its_tier(self):
+        # owner's test: a level 1 player was offered Kneel! (Tier 5) and Better Half (Tier 4)
+        for tier, start in enumerate((0, 9, 17, 25, 33)):
+            for level in range(1, 61):
+                self.assertEqual(R.sells_base_mod(True, True, False, False, tier, level), level >= start, (tier, level))
+        src = _code("Logic.reds")
+        body = src[src.index("func LACTierSaleLevel"):src.index("func LACSellsBaseMod")]
+        got = {int(t): int(lv) for t, lv in re.findall(r"case (\d):\s+return (\d+);", body)}
+        self.assertEqual(got, {t: R.tier_sale_level(t) for t in (1, 2, 3, 4)})
+        self.assertEqual(R.TIER5_LEVEL, R.tier_sale_level(4))
+        self.assertIn("return LACTierSaleLevel(4);", src)
+        self.assertIn("&& !known && level >= LACTierSaleLevel(tier);", src)
+
+    def test_early_stock_is_cleaned(self):
+        src = _code("VendorRecipes.reds")
+        self.assertEqual(len(re.findall(r"this\.LACDropEarlyParts\(\);\s+this\.LACDropScrapRecipes\(\);", src)), 3)
+        body = src[src.index("private final func LACDropEarlyParts"):src.index("public func LACPartTooEarly")]
+        # only entries without a vendor record of the game are removed
+        self.assertLess(body.index("if !TDBID.IsValid(this.m_stock[i].vendorItemID) {"), body.index("ArrayErase("))
+        self.assertIn("let ours: array<TweakDBID> = LACBaseModTargets();", body)
+        self.assertIn("ArrayContains(ours, target)", body)
+        self.assertEqual(body.count("ArrayErase("), 1)
+        self.assertNotIn("vendorItemID", _code("VendorStock.reds"))  # what the mod adds carries none
+
     def test_tier5_rule(self):
         self.assertTrue(R.sells_tier5_recipe(True, 33, False, False))
         self.assertTrue(R.sells_tier5_recipe(True, 60, False, False))
