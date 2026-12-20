@@ -183,3 +183,19 @@ public final func HandleRestriction(restriction: PocketRadioRestrictions, restri
     CBXDebug(service.HookSettings(), "Radioport restriction " + ToString(restriction) + " = " + BoolToString(restricted));
   }
 }
+
+// 0.3.33 (issue #153): every way to a station on the Radioport ends in TurnOn
+// (menu, radio key, a hop, the game's list, a restriction that ends, a switch
+// from a RadioExt station). The value is set before the station starts.
+// Can run on the game's worker threads: only reads the settings.
+@wrapMethod(PocketRadio)
+private final func TurnOn(playSFX: Bool) {
+  let service: ref<CBXService> = CBXService.Get();
+  let s: ref<CBXSettings> = IsDefined(service) ? service.HookSettings() : null;
+  if IsDefined(s) && s.enabled {
+    CBXRadioControl.KeepRadioportAudible(this.m_player);
+    CBXDebug(s, "Radioport: station " + IntToString(this.m_station) + (this.m_isOn ? " (was on)" : " (was off)")
+      + ", not muted by the megabuilding's music");
+  }
+  wrappedMethod(playSFX);
+}

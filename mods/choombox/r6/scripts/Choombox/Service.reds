@@ -60,6 +60,8 @@ public class CBXService extends ScriptableService {
   // again); m_extGen numbers the bridge's station reports over the whole run.
   private let m_planGen: Int32;
   private let m_extGen: Int32;
+  // 0.3.33 (issue #156): the game's stations go on unheard (CPModCore 0.3.2).
+  private let m_clocksOn: Bool;
 
   public static func Get() -> ref<CBXService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"Choombox.CBXService") as CBXService;
@@ -83,6 +85,7 @@ public class CBXService extends ScriptableService {
   }
 
   private cb func OnUninitialize() {
+    CBXClocks.SetLive(false);
     this.m_segments.RestoreAll();
     if IsDefined(this.m_settings) {
       CBXUnregisterChangeListener(this);
@@ -96,10 +99,23 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.32, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.33, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
+      this.SyncClocks();
     }
     return this.m_settings;
+  }
+
+  // 0.3.33 (issue #156): with CPModCore 0.3.2 the game's stations go on unheard
+  // while Live radio is on. Kept across saves, so a loaded save has them from
+  // its first second.
+  private func SyncClocks() {
+    let s: ref<CBXSettings> = this.m_settings;
+    this.m_clocksOn = CBXClocks.SetLive(IsDefined(s) && s.enabled && s.liveRadio);
+  }
+
+  public func ClocksOn() -> Bool {
+    return this.m_clocksOn;
   }
 
   // Read by hooks that may run on worker threads (0.3.1): the settings if they
@@ -329,6 +345,7 @@ public class CBXService extends ScriptableService {
         + " jingles, not listed in the menu since 0.3.28); " + IntToString(this.m_blipsWatched) + " jingle events registered with the plugin");
       // 0.3.13 (#70): news and DJ talk on NEXT need the station state from the plugin.
       CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());
+      CBXLog("live radio: " + CBXClocks.StatusText());
     } else {
       this.m_catalogFailed = true;
     }
@@ -628,6 +645,7 @@ public class CBXService extends ScriptableService {
     }
     CBXDebug(this.m_settings, "settings changed");
     this.BumpPlan();
+    this.SyncClocks();
     this.ReadPlaylist(false);
     this.ApplySegments();
     if IsDefined(this.m_system) {

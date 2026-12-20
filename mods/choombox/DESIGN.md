@@ -63,7 +63,8 @@ track), weighted shuffle modes and a skip key, and reads every station and track
   station's list.
 - **How the next track is chosen:** natively. No script hook exists. The engine keeps a remaining list per station,
   draws from it at random and refills it when it is empty (shuffle bag, no repeats until all played) **[RadioXL]**. So
-  vanilla already shuffles within a station (issue item d). Stations run on a clock: tuning in lands mid-song.
+  vanilla already shuffles within a station (issue item d). Stations run on a clock: tuning in lands mid-song, but only
+  while the station's song is still on; after that a new song starts at 0:00 (corrected in 0.3.33, see below).
 - **Streamer mode:** setting `StreamerMode` (`/audio/misc`). Choombox filters the 52 flagged tracks the same way.
 
 ### 1.4 Ads, news, DJ talk, idents
@@ -251,6 +252,7 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | Category | Field | Type, default |
 |---|---|---|
 | General | Enabled; Mode (Vanilla / Station shuffle / Cross-station / Order since 0.3.27) | Bool true; enum Vanilla |
+| General | Live radio (0.3.33) | Bool false |
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
 | Menu | Pause instead of slow motion | Bool false |
@@ -341,6 +343,161 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.33, issue #153): silent Radioport
+
+**Report.** On foot, a game station is silent at times; receiver, song, volume and position look normal, and switching
+the radio off and on does not reliably bring the sound back. First seen after a RadioExt station, later without one,
+around V's apartment.
+
+**Ruled out** (read in both exes and in the game's scripts):
+
+- *The switch from RadioExt to a game station.* For a RadioExt station the Radioport is set to `station_none` and stays
+  on, so the way back sends `radio_port_station` without `radio_port_on`. `radio_port_on` and `radio_port_off` only set a
+  flag that decides whether the emitter also listens to the switch `radio_station`. A station after "none" starts the
+  receiver's sound and sets its channel the same way in both cases.
+- *The receiver's channel lost in a race.* The parameters of an emitter are kept in a table and sent again at every
+  start of a sound.
+
+**Cause** [the mechanism is read in the sound data, identical on 2.51 and 2.50; that the music was playing in the
+reported cases is inferred]. The Radioport's sound `radio_pocket` has a volume curve on the global parameter
+`rms_loudness_pocket_radio_mb`: full at -48 dB, silent from -30 dB on. The only writer is a loudness meter on the
+megabuilding's ambient music (`mus_e3_amb_music_play`). So the Radioport fades in and out with that music. World radios
+(`radio_default`) and car radios do not have the curve; RadioExt plays outside the game's sound engine. That explains
+the random pattern, the normal log and why RadioExt seemed to be involved.
+
+**Fix.** `CBXRadioControl.KeepRadioportAudible`: the parameter set to -48 on the emitter `pocket_radio_emitter`. A value
+on the sound's own object goes before the global one [sound engine rule, not seen in game]. Set in a wrap of
+`PocketRadio.TurnOn`, which every start and change of a station goes through. No gap or click: nothing is restarted.
+There is no way to take the value back, so switching Choombox off takes effect at the next load.
+
+**Left as the game has it.** The bus of the player's radio (Radioport and car) is also turned down by 96 dB while music
+plays on the combat, police and "quest, muting radios" buses. The debug log shows `in combat`; quest music is not
+visible to scripts.
+
+**Test.**
+
+| # | Do | Expected |
+| --- | --- | --- |
+| 1 | Debug log on. Leave the apartment, stay in the corridor where the background music plays, tune the Radioport to a game station | the station is heard, with the music |
+| 2 | Go in and out of the apartment three times, radio on | the station is back every time |
+| 3 | RadioExt station, then a game station | heard at once |
+| 4 | If it is silent again: note the time, whether other music plays, and whether a world radio on a game station is heard | log: `Radioport: station ...`, `audio:` |
+
+## Implementation notes (v0.3.33, issue #156): Live radio
+
+**Request.** Stations that go on with or without the listener; changing station lands wherever the station is. Owner
+rules: switch, default off; a live hop draws a station (station weight only); OFF song there = another station; hop at
+each song's end and on NEXT; a click on a song plays it from its start; world radios in step with the player's radio.
+
+**What the engine does** (2.51 exe; [V] = read from the code or a log, [I] = inferred).
+
+1. *Unheard game stations* [V]. The radio system updates every station on every frame (`0x140A0E540`; only a station
+   that failed to load, +0x21A = 0, is left out), and the update adds the frame time to the song clock +0x14C first. But
+   with no sound playing and nobody tuned in (+0x21B = 0) the update returns before `PlayTrack` / the song picker. So
+   the clock runs past the song's end, the song name stays, and the next song is drawn only when someone tunes in; the
+   picker (`0x1409E6FE0`) sets the clock to 0. At session start every station draws a song and starts at 0.
+   A queued announcement is released before that check, so it runs (and is over) unheard.
+   Owner log 2026-12-17: tuned to Dark Star, the receiver first names "Bigger Crimes", 0.5 s later "Nuclear Dreamland"
+   at 303 ms; Downtempo the same ("Isometric Air" at 0 ms). Against it, a song still on: Body Heat Radio, first heard in
+   that session, was 169 s into its song 0.2 s after the tune-in.
+   Consequence: with 15 stations and a hop per song nearly every hop would start at 0:00, which is what the user saw.
+2. *RadioExt* [V, RadioExt 2.93 Lua]: every station runs its own 1 s timer from load on and draws its next song whether
+   heard or not (paused only in hub menus and outside a session). Tuning in starts the file at that second. Nothing to
+   catch up.
+3. *World radios, game stations* [V from the code and one log; in sync by ear, owner 2026-12-20]. `PlayTrack` posts the song once, on
+   the station's own sound object, and sets `radio_broadcast_channel` (`_left`, `_right`) to the station's number; a
+   receiver plays a sound of its own and gets the same channel numbers (`0x140A11480`). World radios (switch
+   `radio_station`) and the Radioport (`radio_port_station`) are the same receiver class. So there is one sound per
+   station: same song, same place, also after a forced song and after a seek (it moves that sound). Log 2026-12-17
+   20:12: a world radio started Downtempo's song at :42.2; the player's radio joined at :46.5 without a new post.
+   When nobody is tuned in any more the sound stops, and it starts again from the station's clock: a place reached by a
+   seek is lost then. In the menu's pause they share the sound and the clock as well.
+   Vehicle radio: same station, receiver class not looked up [I].
+4. *World radios, RadioExt* [V, Lua]: a world radio is another channel of the same station object, started at the same
+   `tick`, and `currentSongDone` / `startNewSong` (what the bridge calls for songs and seeks) run over all channels. So
+   same song, same place to about a second (`tick` is whole seconds). If a world radio's channel was started less than
+   1 s before, RadioExt refuses the new start and that radio is silent until the next song.
+
+No fix was needed for world radios.
+
+**Station clocks** (CPModCore 0.3.2, module `CPRadioLive`; its DESIGN.md, "CPRadioLive"). While Live radio is on
+(`CBXService.SyncClocks`, kept across saves), the plugin draws an unheard station's next song when the old one ends, with
+the game's picker, and starts each station's first song at a random place. So point 1 no longer holds: tuning in is a
+plain tune-in, mid-song, without a seek. Through `CBXClocks`:
+
+- `NoteSeek` (track bar, restart, every seek of Choombox) moves the station's clock too; nothing has to be remembered.
+- Sound end of a moved song (`CheckSeekEnd`) or after the menu's pause (`CheckLiveEnd`, #151): the clock is put past the
+  song's end instead of asking for a song. The station then goes on by itself when the sound ends, with its news and
+  jingle slots, and that natural change is the next hop.
+- `SyncClock`: the sound more than 1.5 s ahead of the clock (the menu's pause stops only the clock): the clock catches
+  up. Only forward: 26 songs loop their sound file and report a small position near their end.
+- An unheard station's song name is never stale, so OFF is certain before tuning in (`PlaysOff`), and a position under
+  3 s is a real song start and stays.
+- `OwnRequest` before every song request: a song requested by anyone else counts as a quest's, and the plugin does not
+  end it unheard.
+
+Every call asks first (`ClocksOn`, then the plugin's own checks). False = the way without the plugin, below. The new
+module name keeps Choombox compiling with CPModCore 0.3.1 and older.
+
+**Landing without the station clocks** (`Land`, every mode; any older CPModCore). After a tune-in the song has 2 s to
+settle: a stale song is replaced by the station itself within about 0.5 s. A song at under 3 s was started by the
+tune-in: `LandingMs` picks a random place (not the last 30 s; under 45 s: left alone) and `CBXSeek.Seek` goes there. A
+random place is as right as any: the engine does not know how long the station would have played. `NoteSeek` already
+ends such a song at the end of its sound (#68), here as an ordinary song end without a toast. `m_movedTrack` /
+`m_movedEnd` per station: tuned in again during the song, it is moved to where it has got to (`LivePosition`); over =
+treated like an OFF song. `LiveTick` does the same when the sound falls more than 5 s behind on the same station (sound
+started again, for example on getting into a car). Without CPModCore nothing is moved.
+
+**Live hop** (`LiveHop`, Cross-station shuffle). Weights: station weight, 0 for the current station, for stations without
+a playable song and, if others are left, for those known to play an OFF song. A game station's song can be read before
+tuning in (`GetRadioStationCurrentTrackName`), but after the song ran out it is stale, so an OFF song counts only for its
+own length since it was first seen (`KnownOff`); otherwise a station could be barred for good. The song the station draws
+on arrival is known only then, a RadioExt station's song too: OFF = `LiveHop(again)`, at most 3 further stations
+(`MaxRedraws`), never one already tried nor the one the hop left. Then the radio stays and the song is replaced by one of
+the station's (asked for at most twice per landing: a log shows a station losing a request sent right on arrival).
+Only one station with weight: no hop; its songs go on, NEXT skips as in Station shuffle. Every station at weight 0 or
+all OFF: as #116 / #123.
+
+**Hop points.** `m_songHeard`: a song was heard since the tune-in. The next song the station starts by itself, or the end
+of a moved song, is then the hop; the first song after news, DJ talk or a jingle is not. A moved song that ends first
+lets a queued block play (`ReleaseTalk`). Jingles due by "Jingle every N songs" are not forced here. `HopWaiting` blocks
+all other handling until the station is reached (3 s, RadioExt 6 s), so a song change or a late clock cannot hop twice.
+NEXT during a hop draws again.
+
+**Radio on:** as #122, a station is drawn only if none is remembered or its weight is 0; else the last station resumes
+(and is joined mid-song). **Vanilla, Station shuffle, Order:** only the landing; an OFF song found there is replaced as
+before, and the replacement is joined mid-song too.
+
+**Open.** Without CPModCore 0.3.2 only: (a) a world radio left behind on a station whose song was moved plays the song
+on from the station's clock when the moved sound ends; (b) landings are at a random place (older CPModCore) or at 0:00
+(none). A world radio alone may only play streaming-friendly songs (the game's rule): if the player hops away from any
+other song, the game gives that radio another song of the station.
+
+**Owner test** (debug log on, CPModCore 0.3.2 installed, Live radio on; on 2.51 and 2.50):
+
+1. After loading a save, the log says `live radio: CPRadioLive 0.3.2: ready, on`.
+2. Right after the load, TUNE through five stations: each is mid-song at a different place, no 0:00 starts, no jump just
+   after tuning in. Again after 5 minutes on one station: other songs, mid-song.
+3. Tune away for 20 s and back: same song, about 20 s further on. Away for longer than the rest of the song: the next
+   song, mid-song.
+4. Cross-station shuffle, NEXT five times: five other stations, each mid-song, the toast names station and song.
+5. Let a song run out: hop to another station mid-song, no toast, no repeat of the old song. Now and then news or DJ
+   talk comes between.
+6. Track bar: jump to 20 s before the end (Station shuffle mode). The song ends once, the next one starts, nothing is
+   played twice (log `live: the sound of ... ends, the station goes on by itself`).
+7. Set one station's current song to OFF and give only that station and one other a weight: the OFF station is not
+   tuned to while the song is on. Set all but one weight to 0: no hop, NEXT changes the song on that station.
+8. Click a song in the menu: from 0:00.
+9. Stand at a world radio, tune your radio to its station: same song in step. Then check it again after a jump on the
+   track bar, after 30 s of open menu, and after NEXT away and back. While away, the world radio plays on without a
+   jump back.
+10. On foot after a track bar jump, get into a car (radio synced): the song goes on from the same place.
+11. RadioExt station in the hop: mid-song, hops on at the song's end.
+12. Live radio off: cross-station shuffle starts every song at 0:00 as before; log `station clocks switched off` in
+    `CPModCore.log`.
+13. A quest that plays its own song on the radio (if one comes up): the song plays as before.
+14. Once with CPModCore 0.3.1 instead: Live radio still works, with a short start of the song before the jump.
 
 ## Implementation notes (v0.3.32, issue #150): radio volume reaches the playing song
 
@@ -1178,7 +1335,8 @@ receiver reported meanwhile.
 
 The bar is usable when `CBXSeek.Position(event) >= 0` and `Duration(event) > 0`. CPRadio answers for the newest
 instance of the event that has not ended. A station's song can have several instances: every receiver tuned to the
-station posts it (world radios and elevators select a station through the `radio_station` switch on their `radio`
+station posts it [corrected in 0.3.33: the station posts it once for all receivers, and again after a time unheard]
+(world radios and elevators select a station through the `radio_station` switch on their `radio`
 emitter, the Radioport through `radio_port_station` on `pocket_radio_emitter`), and the plugin's log shows the same
 song event posted again within seconds (2026-12-13: one event at :41.9, :56.6 and :58.2). Some posts never report a
 length: in the 0.3.5 log `song end possible false` (length unknown) appears for forced songs 1 to 8 s after they

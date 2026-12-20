@@ -1250,3 +1250,58 @@ def target_entry(y: float, row_height: float, visible_rows: int, offset: int, fi
 
 def ghost_top(y: float, grab_in_row: float, row_height: float, visible_rows: int) -> float:
     return min(max(y - grab_in_row, -row_height * 0.5), row_height * (visible_rows - 0.5))
+
+
+# ---------------------------------------------------------------- live radio (0.3.33, issue #156): CBXLiveLogic
+LIVE_MAX_REDRAWS = 3
+LAND_SECONDS = 2.0
+SETTLE_SECONDS = 1.0
+
+
+def live_hops(live: bool, mode: int) -> bool:
+    return live and mode == 2
+
+
+def live_station_weights(weights: list[int], playable: list[bool], avoid: list[bool], current: int) -> list[int]:
+    return [max(w, 0) if i != current and playable[i] and not avoid[i] else 0 for i, w in enumerate(weights)]
+
+
+def live_may_redraw(tried: int) -> bool:
+    return tried <= LIVE_MAX_REDRAWS
+
+
+def live_known_off(off: bool, seen_for: float, length_ms: int) -> bool:
+    return off and length_ms > 0 and seen_for * 1000.0 < length_ms
+
+
+def live_just_started(position_ms: int) -> bool:
+    return 0 <= position_ms < 3000
+
+
+def live_landing_ms(length_ms: int, r: float) -> int:
+    if length_ms < 45000:
+        return 0
+    ms = int(min(max(r, 0.0), 1.0) * (length_ms - 30000))
+    return 0 if ms < 5000 else ms
+
+
+def live_position(now: float, sound_end_at: float, length_ms: int) -> int:
+    if sound_end_at <= 0.0 or length_ms <= 0 or (now - sound_end_at) * 1000.0 >= length_ms:
+        return -1
+    return max(length_ms - int((sound_end_at - now) * 1000.0), 0)
+
+
+def live_over(live_ms: int, length_ms: int) -> bool:
+    return live_ms >= 0 and length_ms - live_ms <= 3000
+
+
+def live_behind(position_ms: int, live_ms: int, tolerance_ms: int) -> bool:
+    return position_ms >= 0 and live_ms - position_ms > tolerance_ms
+
+
+def live_clock_lags(position_ms: int, clock_ms: int) -> bool:
+    return position_ms >= 0 and clock_ms >= 0 and position_ms - clock_ms > 1500
+
+
+def live_keeps_ext_pick(candidate_state: int) -> bool:
+    return candidate_state in (0, 1)

@@ -122,6 +122,7 @@ WORKER_HOOKS = (
     ("Hooks.reds", "VehicleComponent", "OnVehicleRadioEvent", "new CBXPokeCallback()"),
     ("Hooks.reds", "PocketRadio", "HandleRestriction", "service.HookSettings()"),
     ("Hooks.reds", "PocketRadio", "HandleInputAction", "CBXQueueRadioKey("),
+    ("Hooks.reds", "PocketRadio", "TurnOn", "service.HookSettings()"),
     ("Hooks.reds", "VehicleComponent", "OnAction", "CBXQueueRadioKey("),
     ("Hooks.reds", "", "CBXQueueRadioKey", "new CBXRadioKeyCallback()"),
     ("Hooks.reds", "", "CBXGesturesOn", "service.GesturesReady()"),

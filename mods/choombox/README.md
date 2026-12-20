@@ -36,6 +36,16 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
     from the top again. OFF songs are skipped, VIP counts as ON. NEXT goes to the next song in the list; with only
     one playable song it restarts that song, with none it says "nothing to skip to". The other modes ignore the
     order.
+- **Live radio** (0.3.33, off by default): stations keep going without you. Tuning in, by hand or by shuffle, joins a
+  station in the middle of a song. Cross-station shuffle then picks a *station* by its weight and only tunes to it: at
+  the end of each song and on NEXT you land on another station, wherever it is in its programme, with its news, DJ talk
+  and jingles (as far as the Between songs switches allow). Song weights and VIP do not apply to these hops. A station
+  that plays a song you set to OFF is passed over (up to three times in a row; then the song is replaced instead). In
+  the other modes only the tuning in changes. A click on a song in the menu still plays it from its start, and the
+  track bar works as before. **Needs CPModCore 0.3.2 for the stations to go on:** the game changes a station's song only
+  while it is heard, and starts a new one at 0:00 when you tune in after the old one ran out. With an older CPModCore
+  Choombox jumps to a random place in such a song; without CPModCore it plays from its start. RadioExt's stations go on
+  by themselves.
 - **Your own song order** (0.3.27): in the menu, hold **Ctrl** and press on a song's title, then drag it up or down
   within its station and let go. A copy of the row follows the pointer and the station's other songs move up or down
   to show the order as it will be after you let go (0.3.31; 0.3.27 to 0.3.30 showed a line instead); the song lands
@@ -115,7 +125,7 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
 | redscript | 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there) | Script compiler (github.com/jac3km4/redscript, Nexus 1511) |
 | Codeware | 1.22.0 | **Required.** Resource access, game callbacks, the menu popup |
 | Mod Settings | 0.2.39 | Settings page and the stored playlist (text settings need 0.2.38 or newer). Needs ArchiveXL 1.29.0+ |
-| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek) for the game's songs, exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51, and 2.50 with CPModCore 0.3.1+), and the log file. Without it the track bar is hidden on the game's songs and NEXT always skips |
+| [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468) | 0.3.0 (Live radio: 0.3.2) | **Optional.** This project's native plugin, a separate mod (`red4ext/plugins/CPModCore/`; up to 0.2.7 it was BreachSolverNative, part of breach-solver). Adds the track bar (position, length, seek) for the game's songs, exact jingle detection for the status line, news and DJ talk on NEXT (game 2.51, and 2.50 with CPModCore 0.3.1+), and the log file. Without it the track bar is hidden on the game's songs and NEXT always skips |
 | [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) + [RadioExt](https://www.nexusmods.com/cyberpunk2077/mods/4591) | CET 1.39.0, RadioExt 2.93 | **Optional, both together** (RadioExt needs CET anyway). Choombox's bridge script (`bin/x64/plugins/cyber_engine_tweaks/mods/choombox_bridge/`) then lets Choombox control RadioExt's stations (see Compatibility). Without them the script never runs or does nothing |
 
 TweakXL is not needed, and Cyber Engine Tweaks only for the RadioExt bridge: Choombox shows no CET window. Without Mod
@@ -209,6 +219,7 @@ In the main or pause menu: Mods > Choombox.
 | --- | --- | --- | --- |
 | General | Enabled | on | Off: Choombox does nothing; muted segments come back |
 | General | Mode | Vanilla | Vanilla / Station shuffle / Cross-station shuffle / Order (see Features) |
+| General | Live radio | off | On: stations go on without you and tuning in joins them mid-song (needs CPModCore 0.3.2, see Features), and Cross-station shuffle draws a station by its weight instead of a song: song weights and VIP do not apply, OFF songs are avoided (0.3.33, see Features) |
 | General | VIP weight (advanced) | 4 | 2 to 10: how much more often a VIP track is picked |
 | General | No-repeat window (advanced) | 5 | 0 to 20: the last N tracks are never picked (capped at candidates - 1) |
 | General | Respect scenes (advanced) | on | No automatic song changes during scenes and quest locks (skip and menu still work) |
@@ -323,6 +334,14 @@ confirmation in the settings menu.
   position leaves the bar at 0:00. 0.3.12: the bar is never grey; while the position or length is not known it reads
   0:00 and a press does nothing.
 - **Cross-station shuffle** visibly changes the station on the dial.
+- **Live radio (0.3.33) is new and only partly tested** (see Test status). With CPModCore 0.3.2 the log line `live radio: CPRadioLive ...
+  ready` shows that the stations go on unheard. A song a quest asked for is not ended while nobody hears it. With an
+  older CPModCore the first fraction of a second of a new song can be heard before Choombox jumps to its middle, the
+  station's own clock does not follow a jump (a world radio on that station can play the rest of the song again after
+  you hop away), and an OFF song can be heard for a moment before the next hop.
+- **Radios in the world** play the same song at the same place as your radio on the same station: the game has one
+  sound per station for all receivers (from the game's code and a log, not checked by ear). RadioExt's stations do the
+  same for its world radios, to within about a second.
 - **Order (0.3.27) is untested in the game.** At a song's end the game starts its own pick and Choombox replaces it
   with the next song in your order, so a moment of the game's pick can be heard (as in the shuffle modes). Tuning in
   lands mid-song on whatever the station plays; the order goes on from that song. With no song playable on the
@@ -358,7 +377,11 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.32 (unreleased).
+Version 0.3.33 (unreleased).
+
+- **Tested in game on 2.50** (0.3.33 with CPModCore 0.3.2, owner, 2026-12-20): Live radio: stations go on unheard, tuning
+  in lands mid-song, a radio in the world is in sync with the player's radio (issue #156).
+- **Not seen in game** (0.3.33): Live radio: hops by station, OFF stations passed over, RadioExt stations in the hop.
 
 - **Tested in game on 2.50** (0.3.32, owner, 2026-12-19): a volume change applies at once to a RadioExt song that plays
   (bridge) (issue #150), and the volume bar works at once on a game station; live radio while the menu is open: a game
@@ -432,7 +455,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 ## For developers
 
 - `tests/choombox_ref.py` mirrors the pure logic in `r6/scripts/Choombox/` (`Selector.reds`, `Codec.reds`,
-  `CBXExtLogic` in `Bridge.reds`, `CBXMenuLogic` (row layout, level meter, slider line) in `Menu.reds`, the
+  `CBXExtLogic` in `Bridge.reds`, `CBXLiveLogic` in `Live.reds`, `CBXMenuLogic` (row layout, level meter, slider line) in `Menu.reds`, the
   segment classification and the between-songs status in `Segments.reds`, the volume, track bar and radio-key logic in `RadioControl.reds`). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/choombox/tests`.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).

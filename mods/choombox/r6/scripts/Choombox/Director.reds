@@ -230,6 +230,33 @@ public class CBXSystem extends ScriptableSystem {
   private let m_liveDebt: Float;
   private let m_liveDone: Bool;
   private let m_liveTick: Float;
+  // 0.3.33 (issue #156): "Live radio". The hop under way: the station asked
+  // for (ERadioStationList value, or a RadioExt dial index; -1 = none), since
+  // when, the station it left and those tried in it (draw index, see LiveHop).
+  private let m_hopTarget: Int32;
+  private let m_hopOther: Bool;
+  private let m_hopTime: Float;
+  private let m_hopFrom: Int32;
+  private let m_hopTried: array<Int32>;
+  // The station just tuned in: until when its song may settle (0 = settled),
+  // whether the live hop drew the station, whether a toast names its song,
+  // how often that song was replaced, and whether a song was heard on the
+  // station (the end of one is the next hop).
+  private let m_landUntil: Float;
+  private let m_landDrawn: Bool;
+  private let m_landToast: Bool;
+  private let m_landTries: Int32;
+  private let m_songHeard: Bool;
+  private let m_crossLive: Bool;
+  private let m_driftTime: Float;
+  // The station's own clock (CPModCore 0.3.2): when it was last moved.
+  private let m_clockTime: Float;
+  // Per game station: the song it named last and since when; the song a seek
+  // moved and when its sound ends (the station's own clock does not follow).
+  private let m_seenTrack: array<Int32>;
+  private let m_seenAt: array<Float>;
+  private let m_movedTrack: array<Int32>;
+  private let m_movedEnd: array<Float>;
 
   public static func Get(game: GameInstance) -> ref<CBXSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"Choombox.CBXSystem") as CBXSystem;
@@ -251,6 +278,7 @@ public class CBXSystem extends ScriptableSystem {
     this.m_lastSong = -1;
     this.m_liveTrack = -1;
     this.m_liveEnd = -1.0;
+    this.m_hopTarget = -1;
     this.m_gesture = new CBXGesture();
     this.m_stats = CBXSegmentStats.Create();
     if IsDefined(this.m_service) {
@@ -416,7 +444,12 @@ public class CBXSystem extends ScriptableSystem {
         CBXDebug(s, "hop: radio did not come on, request dropped");
         this.m_pendingTrack = -1;
       }
-      return false;
+      this.m_landUntil = 0.0;
+      return this.HopWaiting(st, now);
+    }
+    // 0.3.33 (issue #156): a live hop waits for its station.
+    if this.HopWaiting(st, now) {
+      return true;
     }
     if st.other {
       this.ClearLive();
@@ -477,6 +510,16 @@ public class CBXSystem extends ScriptableSystem {
       if IsDefined(t) && CBXSeek.Available() {
         this.StartLive(t.index, now, CBXSeek.Position(t.eventName));
       }
+      // 0.3.33 (issue #156): Live radio joins the station mid-song and has its
+      // own rule for an OFF song.
+      this.m_landUntil = 0.0;
+      this.m_songHeard = IsDefined(t) && !s.liveRadio;
+      if s.liveRadio {
+        this.m_landTries = 0;
+        this.m_landUntil = now + CBXLiveLogic.LandSeconds();
+        this.Land(t, st, now);
+        return true;
+      }
       // An OFF track found playing on a station just tuned in is replaced too
       // (0.3.27, ORDER mode: by the next playable song in the player's order).
       if IsDefined(t) && Equals(t.state, CBXTrackState.Off)
@@ -496,6 +539,7 @@ public class CBXSystem extends ScriptableSystem {
     if hash == this.m_lastHash {
       this.CheckSeekEnd(now);
       this.CheckLiveEnd(now);
+      this.LiveTick(st, now);
       return true;
     }
     this.m_lastHash = hash;
@@ -512,6 +556,7 @@ public class CBXSystem extends ScriptableSystem {
       if !this.m_phaseActive {
         this.BeginPhase(st.trackName, now);
       }
+      this.LiveTick(st, now);
       return true;
     }
     this.m_segmentActive = false;
@@ -527,6 +572,10 @@ public class CBXSystem extends ScriptableSystem {
         this.m_lastSong = track.index;
       }
       this.CountPlayed(track);
+      this.m_songHeard = true;
+      if s.liveRadio && this.m_landUntil > 0.0 {
+        this.Land(track, st, now);
+      }
       return true;
     }
     // 0.3.10 (#56): a jingle the game drew from its track list.
@@ -542,6 +591,9 @@ public class CBXSystem extends ScriptableSystem {
     // 0.3.27 (issue #127): ORDER mode goes on after the song that ended.
     let previous: Int32 = this.m_lastSong;
     this.m_lastSong = track.index;
+    if s.liveRadio && this.LiveSong(track, st, now) {
+      return true;
+    }
     if this.ReplaceCutSong(track, station, now) {
       return true;
     }
@@ -591,6 +643,10 @@ public class CBXSystem extends ScriptableSystem {
     this.m_blipLive = false;
     this.m_seekState = 0;
     this.m_talkCut = -1;
+    this.m_landUntil = 0.0;
+    if tuned {
+      this.m_songHeard = false;
+    }
     if this.m_pendingTrack >= 0 && now - this.m_pendingTime > 3.0 {
       CBXDebug(s, "hop: still on the other mod's station after 3 s, request dropped");
       this.m_pendingTrack = -1;
@@ -675,8 +731,11 @@ public class CBXSystem extends ScriptableSystem {
     if id == this.m_extRequested && now - this.m_extRequestTime < 6.0 {
       CBXDebug(s, "RadioExt ours: " + song.title);
       this.m_extRequested = -1;
+      this.m_songHeard = true;
       return;
     }
+    let heard: Bool = this.m_songHeard;
+    this.m_songHeard = true;
     let natural: Bool = bridge.nowNatural && !tuned;
     CBXDebug(s, "RadioExt " + (natural ? "natural" : "tuned in") + ": " + song.title + " [" + ToString(song.state) + "] on "
       + other.displayName);
@@ -685,6 +744,18 @@ public class CBXSystem extends ScriptableSystem {
       this.m_extHop = -1;
       this.PushRecent(id);
       return;
+    }
+    // 0.3.33 (issue #156): the live hop goes on when the song heard has ended,
+    // or when the station it drew plays an OFF song.
+    if this.LiveHops() {
+      let ended: Bool = natural && heard;
+      let off: Bool = Equals(song.state, CBXTrackState.Off);
+      if (ended || (off && this.m_landDrawn))
+        && this.LiveHop(ended ? "song ended" : "OFF song there", "auto", !ended) {
+        return;
+      }
+      this.m_landDrawn = false;
+      this.LandToast(other.displayName, off ? "" : song.title);
     }
     if natural && this.m_extHop >= 0 && this.m_extHopDial == other.dialIndex {
       let hop: Int32 = this.m_extHop;
@@ -731,6 +802,15 @@ public class CBXSystem extends ScriptableSystem {
     let cur: ref<CBXExtSong> = catalog.FindExtSong(other, current);
     let curId: Int32 = IsDefined(cur) ? CBXExtLogic.Id(cur.index) : -1;
     let cand: ref<CBXExtSong> = catalog.FindExtSong(other, candidate);
+    // 0.3.33 (issue #156): with the live hop the station keeps its own
+    // programme; only an OFF song never starts.
+    if this.LiveHops() {
+      if CBXLiveLogic.KeepsExtPick(IsDefined(cand) ? EnumInt(cand.state) : -1) {
+        return "";
+      }
+      let own: ref<CBXExtSong> = catalog.ExtSong(this.DrawExt(other, curId, false));
+      return IsDefined(own) ? own.path : "";
+    }
     let action: Int32 = CBXExtLogic.PlanAction(EnumInt(s.mode), IsDefined(cand) ? EnumInt(cand.state) : -1);
     let pick: Int32 = -1;
     if action == 0 {
@@ -1070,7 +1150,18 @@ public class CBXSystem extends ScriptableSystem {
       this.CountPlayed(track);
       return;
     }
-    if orderListed {
+    // 0.3.33 (issue #156): on a station just tuned in a song comes instead;
+    // after a song the live hop goes on.
+    if s.liveRadio && (this.m_landUntil > 0.0 || (this.LiveHops() && !this.m_songHeard)) {
+      this.LiveReplace(station, -1, this.m_landUntil > 0.0);
+      return;
+    }
+    if this.LiveHops() {
+      if this.LiveHop("jingle not due", "auto", false) {
+        return;
+      }
+      pick = this.DrawStation(station, -1, false);
+    } else if orderListed {
       // pick: the next place in the order (above)
     } else if Equals(s.mode, CBXMode.CrossStation) {
       pick = this.DrawCross(-1);
@@ -1473,6 +1564,15 @@ public class CBXSystem extends ScriptableSystem {
     this.m_seekState = 1;
     // 0.3.32: the seek's own end check (CheckSeekEnd) takes over.
     this.ClearLive();
+    // 0.3.33 (issue #156): the station's clock follows (CPModCore 0.3.2); else
+    // the place is remembered for a return to this station.
+    if this.Settings().liveRadio && this.EnsureLiveState() {
+      let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+      let station: Int32 = catalog.tracks[idx].station;
+      let follows: Bool = this.MoveClock(catalog.tracks[idx], targetMs);
+      this.m_movedTrack[station] = follows ? -1 : idx;
+      this.m_movedEnd[station] = this.m_seekEnd;
+    }
   }
 
   // 0.3.11 (issue #68): the station keeps its own clock; when the sought sound
@@ -1486,8 +1586,23 @@ public class CBXSystem extends ScriptableSystem {
     this.m_seekState = 2;
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
     let t: ref<CBXTrack> = catalog.tracks[this.m_seekTrack];
+    if this.MoveClock(t, CBXLiveLogic.PastEnd()) {
+      CBXDebug(this.Settings(), "live: the sound of " + t.title + " ends, the station goes on by itself");
+      return;
+    }
     CBXDebug(this.Settings(), "seek: the sought sound of " + t.title + " is over and the station still reports the song "
       + "(plugin position " + IntToString(CBXSeek.Position(t.eventName)) + " ms): next song");
+    // 0.3.33 (issue #156): Live radio moves songs itself, so this is an
+    // ordinary song end: no toast, and scenes are left alone.
+    let s: ref<CBXSettings> = this.Settings();
+    if s.liveRadio {
+      if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+        CBXDebug(s, "  scene or quest lock active: left alone");
+        return;
+      }
+      this.SkipAs("seek ended", "auto");
+      return;
+    }
     this.Skip("seek ended");
   }
 
@@ -1554,6 +1669,10 @@ public class CBXSystem extends ScriptableSystem {
     this.m_liveDone = true;
     let s: ref<CBXSettings> = this.Settings();
     let t: ref<CBXTrack> = this.m_service.GetCatalog().tracks[this.m_liveTrack];
+    if this.MoveClock(t, CBXLiveLogic.PastEnd()) {
+      CBXDebug(s, "live: the sound of " + t.title + " ends, the station goes on by itself");
+      return;
+    }
     if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
       CBXDebug(s, "live: " + t.title + " ends, scene or quest lock active: left alone");
       return;
@@ -1561,6 +1680,411 @@ public class CBXSystem extends ScriptableSystem {
     CBXDebug(s, "live: " + t.title + " ends now, the station's clock is " + FloatToStringPrec(this.m_liveDebt, 1)
       + " s behind (paused by the menu" + (this.MenuPaused() ? ", still open" : "") + "): next song");
     this.SkipAs("live", "auto");
+  }
+
+  // ------------------------------------------------------------ live radio (0.3.33, issue #156)
+
+  // Cross-station shuffle with Live radio: stations are drawn, not songs.
+  private func LiveHops() -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    return CBXLiveLogic.Hops(s.liveRadio, EnumInt(s.mode));
+  }
+
+  // The game's stations go on unheard and their clocks can be moved.
+  private func ClocksOn() -> Bool {
+    return this.m_service.ClocksOn();
+  }
+
+  // Moves the clock of the song's station there (CPModCore 0.3.2 and Live radio
+  // only). False = not possible, the caller does without.
+  private func MoveClock(t: ref<CBXTrack>, positionMs: Int32) -> Bool {
+    if !this.ClocksOn() {
+      return false;
+    }
+    this.m_clockTime = this.Now();
+    return CBXClocks.MoveTo(this.m_service.GetCatalog().stations[t.station].audioName, t.eventName, positionMs);
+  }
+
+  // After the menu's pause the sound is ahead of the station's clock: the clock
+  // catches up, so world radios and a return to the station find the same place.
+  private func SyncClock(t: ref<CBXTrack>, now: Float) {
+    if !this.ClocksOn() || now - this.m_clockTime < 1.5 || this.m_seekState == 2 || this.m_liveDone {
+      return;
+    }
+    let position: Int32 = CBXSeek.Position(t.eventName);
+    let clock: Int32 = CBXClocks.Clock(this.m_service.GetCatalog().stations[t.station].audioName, t.eventName);
+    if CBXLiveLogic.ClockLags(position, clock) && this.MoveClock(t, position) {
+      CBXDebug(this.Settings(), "live: station clock " + CBXRadioLogic.FormatTime(clock) + " to "
+        + CBXRadioLogic.FormatTime(position) + " (" + t.title + ")");
+    }
+  }
+
+  private func EnsureLiveState() -> Bool {
+    let n: Int32 = ArraySize(this.m_service.GetCatalog().stations);
+    if ArraySize(this.m_seenTrack) != n {
+      ArrayClear(this.m_seenTrack);
+      ArrayClear(this.m_seenAt);
+      ArrayClear(this.m_movedTrack);
+      ArrayClear(this.m_movedEnd);
+      let i: Int32 = 0;
+      while i < n {
+        ArrayPush(this.m_seenTrack, -1);
+        ArrayPush(this.m_seenAt, 0.0);
+        ArrayPush(this.m_movedTrack, -1);
+        ArrayPush(this.m_movedEnd, -1.0);
+        i += 1;
+      }
+    }
+    return n > 0;
+  }
+
+  // Something else was asked for: no hop or landing is under way any more.
+  private func CancelHop() {
+    this.m_hopTarget = -1;
+    this.m_landUntil = 0.0;
+    this.m_landDrawn = false;
+    this.m_landToast = false;
+  }
+
+  // Seconds since Choombox first saw the station name this song.
+  private func SeenFor(station: Int32, track: Int32, now: Float) -> Float {
+    if this.m_seenTrack[station] != track {
+      this.m_seenTrack[station] = track;
+      this.m_seenAt[station] = now;
+    }
+    return now - this.m_seenAt[station];
+  }
+
+  // The game station plays an OFF song, as far as that can be told without
+  // tuning in.
+  private func PlaysOff(station: ref<CBXStation>, now: Float) -> Bool {
+    let t: ref<CBXTrack> = this.m_service.GetCatalog().FindTrack(GetRadioStationCurrentTrackName(station.audioName),
+      this.Settings());
+    if !IsDefined(t) {
+      return false;
+    }
+    let seenFor: Float = this.SeenFor(station.index, t.index, now);
+    if this.ClocksOn() {
+      return Equals(t.state, CBXTrackState.Off); // the name is never stale
+    }
+    return CBXLiveLogic.KnownOff(Equals(t.state, CBXTrackState.Off), seenFor, this.TrackLength(t.index, 0));
+  }
+
+  // Draws a station by its weight and tunes to it; no song is asked for. The
+  // current station and stations without a playable song are left out.
+  // again = the station drawn last has nothing to keep (an OFF song): another
+  // draw without those already tried and the one the hop left, at most
+  // MaxRedraws() times. False = nothing to hop to, the caller goes on with the
+  // current station. Draw index: the catalog's stations, then RadioExt's (CET
+  // bridge only).
+  private func LiveHop(source: String, reason: String, again: Bool) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    if !this.EnsureLiveState() {
+      return false;
+    }
+    if !again {
+      ArrayClear(this.m_hopTried);
+    } else if !CBXLiveLogic.MayRedraw(ArraySize(this.m_hopTried)) {
+      CBXDebug(s, "live hop: " + IntToString(ArraySize(this.m_hopTried)) + " stations tried, staying on this one");
+      return false;
+    }
+    let now: Float = this.Now();
+    let st: ref<CBXReceiverState> = CBXReceiver.Read(this.m_player);
+    let streamer: Bool = CBXReceiver.IsStreamerMode(this.m_player);
+    let games: Int32 = ArraySize(catalog.stations);
+    let current: Int32 = -1;
+    let weights: array<Int32>;
+    let playable: array<Bool>;
+    let tried: array<Bool>;
+    let avoid: array<Bool>;
+    for station in catalog.stations {
+      if st.IsGame() && station.enumIndex == st.stationEnum {
+        current = station.index;
+      }
+      let any: Bool = false;
+      for idx in station.tracks {
+        if this.IsUsable(catalog.tracks[idx], streamer) && !Equals(catalog.tracks[idx].state, CBXTrackState.Off) {
+          any = true;
+        }
+      }
+      let was: Bool = ArrayContains(this.m_hopTried, station.index) || (again && station.index == this.m_hopFrom);
+      let off: Bool = this.PlaysOff(station, now);
+      ArrayPush(weights, station.weight);
+      ArrayPush(playable, any);
+      ArrayPush(tried, was);
+      ArrayPush(avoid, was || off);
+    }
+    let bridged: Bool = this.BridgeAlive();
+    for other in catalog.others {
+      let id: Int32 = games + other.index;
+      if st.IsOn() && st.other && other.dialIndex == st.stationEnum {
+        current = id;
+      }
+      let on: Bool = false;
+      if bridged && other.Controlled() {
+        for song in other.songs {
+          if !Equals(catalog.extSongs[song].state, CBXTrackState.Off) {
+            on = true;
+          }
+        }
+      }
+      let used: Bool = ArrayContains(this.m_hopTried, id) || (again && id == this.m_hopFrom);
+      ArrayPush(weights, other.weight);
+      ArrayPush(playable, on);
+      ArrayPush(tried, used);
+      ArrayPush(avoid, used);
+    }
+    if !again {
+      this.m_hopFrom = current;
+    }
+    let w: array<Int32> = CBXLiveLogic.StationWeights(weights, playable, avoid, current);
+    if CBXSelector.Total(w) <= 0 {
+      // Every other station seems to play an OFF song: go and look.
+      w = CBXLiveLogic.StationWeights(weights, playable, tried, current);
+    }
+    let pick: Int32 = CBXSelector.Pick(w, RandF());
+    if pick < 0 {
+      CBXDebug(s, "live hop (" + source + "): no other station to hop to");
+      return false;
+    }
+    if pick >= games && NotEquals(reason, "auto") && !CBXRadioControl.CanSwitch(this.m_player) {
+      this.Toast("Choombox: the radio is blocked here");
+      return true;
+    }
+    ArrayPush(this.m_hopTried, pick);
+    this.m_pendingTrack = -1;
+    this.m_requestedTrack = -1;
+    this.m_landUntil = 0.0;
+    this.m_landDrawn = true;
+    this.m_landToast = NotEquals(reason, "auto") || (again && this.m_landToast);
+    this.m_hopTime = now;
+    this.m_hopOther = pick >= games;
+    let among: String = ", " + IntToString(CBXSelector.CountPositive(w)) + " stations in the draw";
+    if this.m_hopOther {
+      let target: ref<CBXOtherStation> = catalog.others[pick - games];
+      this.m_hopTarget = target.dialIndex;
+      CBXDebug(s, "live hop (" + source + "): to the RadioExt station " + target.displayName + among);
+      this.Bridge().Request(target.dialIndex, "");
+    } else {
+      let goal: ref<CBXStation> = catalog.stations[pick];
+      this.m_hopTarget = goal.enumIndex;
+      CBXDebug(s, "live hop (" + source + "): to " + goal.displayName + among);
+      this.LeaveOther(st);
+      CBXReceiver.Tune(this.m_player, goal.uiIndex);
+    }
+    return true;
+  }
+
+  // True while the receiver is on its way to the station of a live hop.
+  private func HopWaiting(st: ref<CBXReceiverState>, now: Float) -> Bool {
+    if this.m_hopTarget < 0 {
+      return false;
+    }
+    let waited: Float = now - this.m_hopTime;
+    if st.IsOn() && Equals(st.other, this.m_hopOther) && st.stationEnum == this.m_hopTarget {
+      CBXDebug(this.Settings(), "live hop: arrived after " + FloatToStringPrec(waited, 2) + " s");
+      this.m_hopTarget = -1;
+      this.m_lastStation = -1; // counts as tuned in, also back on the station left last
+      return false;
+    }
+    // RadioExt starts at most one song per second; the bridge waits for that.
+    if waited > (this.m_hopOther ? 6.0 : 3.0) {
+      CBXDebug(this.Settings(), "live hop: the station did not change, dropped");
+      this.CancelHop();
+      return false;
+    }
+    return true;
+  }
+
+  // NEXT or a song's end with the live hop. False = no other station: the
+  // caller skips within this one.
+  private func LiveNext(source: String, reason: String, st: ref<CBXReceiverState>) -> Bool {
+    // A song that has ended lets a waiting news or DJ talk block play first.
+    if Equals(reason, "auto") && st.IsGame()
+      && this.ReleaseTalk(this.m_service.GetCatalog().GetStationByEnum(st.stationEnum), this.m_lastTrack) {
+      return true;
+    }
+    return this.LiveHop(source, reason, false);
+  }
+
+  // A song the station started itself. True = dealt with here.
+  private func LiveSong(track: ref<CBXTrack>, st: ref<CBXReceiverState>, now: Float) -> Bool {
+    let s: ref<CBXSettings> = this.Settings();
+    if this.m_landUntil > 0.0 {
+      this.CountPlayed(track);
+      this.Land(track, st, now);
+      return true;
+    }
+    let heard: Bool = this.m_songHeard;
+    this.m_songHeard = true;
+    if !this.LiveHops() || (s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)) {
+      return false;
+    }
+    // Tuned in during news, DJ talk or a jingle: the song after it is the
+    // first one heard here, the hop comes at its end.
+    if heard && this.LiveHop("song ended", "auto", false) {
+      return true;
+    }
+    if Equals(track.state, CBXTrackState.Off) {
+      this.LiveReplace(this.m_service.GetCatalog().stations[track.station], track.index, false);
+      return true;
+    }
+    this.m_landDrawn = false;
+    this.PushRecent(track.index);
+    this.CountPlayed(track);
+    return true;
+  }
+
+  // A station just tuned in; t = its song (null = news, DJ talk or the gap
+  // before a song). Runs on every observation until the song is settled.
+  private func Land(t: ref<CBXTrack>, st: ref<CBXReceiverState>, now: Float) {
+    let s: ref<CBXSettings> = this.Settings();
+    let station: ref<CBXStation> = this.m_service.GetCatalog().GetStationByEnum(st.stationEnum);
+    if !IsDefined(station) || !this.EnsureLiveState() {
+      this.m_landUntil = 0.0;
+      return;
+    }
+    let left: Float = this.m_landUntil - now;
+    if left > 0.0 && this.m_requestedTrack >= 0 && now - this.m_requestTime < 3.0 {
+      return; // a replacement is on its way
+    }
+    if !IsDefined(t) || t.jingle {
+      if left <= 0.0 {
+        // Heard as it is; the first song after it is heard from its start.
+        this.m_landUntil = 0.0;
+        CBXDebug(s, "live: tuned in between songs on " + station.displayName);
+        this.LandToast(station.displayName, CBXTalkLogic.OnAir(CBXStations.State(station.audioName)) ? "news or DJ talk" : "");
+      }
+      return;
+    }
+    if s.respectScenes && CBXReceiver.IsSceneActive(this.m_player) {
+      this.Landed(t, station, "scene or quest lock active, left alone");
+      return;
+    }
+    let settling: Bool = left > CBXLiveLogic.LandSeconds() - CBXLiveLogic.SettleSeconds();
+    let position: Int32 = CBXSeek.Available() ? CBXSeek.Position(t.eventName) : -1;
+    let length: Int32 = this.TrackLength(t.index, 0);
+    let moved: Int32 = this.m_movedTrack[station.index] == t.index
+      ? CBXLiveLogic.LivePosition(now, this.m_movedEnd[station.index], length) : -1;
+    let seenFor: Float = this.SeenFor(station.index, t.index, now);
+    let off: Bool = Equals(t.state, CBXTrackState.Off);
+    if off || CBXLiveLogic.Over(moved, length) {
+      // An OFF song that ran out unheard: the station replaces it by itself.
+      if off && position < 0 && settling && !this.ClocksOn() && !CBXLiveLogic.KnownOff(off, seenFor, length) {
+        return;
+      }
+      CBXDebug(s, "live: " + t.title + (off ? " is OFF" : " ended meanwhile"));
+      this.LiveReplace(station, t.index, true);
+      return;
+    }
+    // The position is known a moment after the sound starts. Without the
+    // plugin it never is; a song that ran out unheard still needs that moment.
+    if position < 0 && (CBXSeek.Available() ? left > 0.0 : settling) {
+      return;
+    }
+    if moved >= 0 {
+      if CBXLiveLogic.Behind(position, moved, 3000) && this.MoveTo(t, moved, length) {
+        this.Landed(t, station, "joined where it has got to");
+        return;
+      }
+    } else if CBXLiveLogic.JustStarted(position) && (!this.ClocksOn() || this.m_landTries > 0) {
+      // (With the station's own clock it really is at its start, unless
+      // Choombox has just replaced the song.)
+      let target: Int32 = CBXLiveLogic.LandingMs(length, RandF());
+      if target > 0 && this.MoveTo(t, target, length) {
+        this.Landed(t, station, "started by tuning in, joined mid-song");
+        return;
+      }
+    }
+    if this.m_liveTrack < 0 {
+      this.StartLive(t.index, now, position);
+    }
+    this.Landed(t, station, position >= 0 ? "at " + CBXRadioLogic.FormatTime(position) : "position not known");
+  }
+
+  private func Landed(t: ref<CBXTrack>, station: ref<CBXStation>, how: String) {
+    CBXDebug(this.Settings(), "live: tuned in to " + station.displayName + " / " + t.title + " (" + how + ")");
+    this.m_landUntil = 0.0;
+    this.m_landDrawn = false;
+    this.m_songHeard = true;
+    this.PushRecent(t.index);
+    this.LandToast(station.displayName, t.title);
+  }
+
+  // NEXT's toast: what the station plays is known only now.
+  private func LandToast(station: String, title: String) {
+    if this.m_landToast && this.Settings().skipToast {
+      this.Toast(StrLen(title) > 0 ? station + "  -  " + title : station);
+    }
+    this.m_landToast = false;
+  }
+
+  private func MoveTo(t: ref<CBXTrack>, target: Int32, length: Int32) -> Bool {
+    let ok: Bool = CBXSeek.Seek(t.eventName, target);
+    CBXDebug(this.Settings(), "live: " + t.title + " to " + CBXRadioLogic.FormatTime(target) + (ok ? "" : ": refused"));
+    if ok {
+      this.NoteSeek(t.index, target, length);
+    }
+    return ok;
+  }
+
+  // The station has no song to keep (OFF, or over): another station if the
+  // live hop drew this one, else a song of this station; land = join that one
+  // mid-song too. At most twice per landing (a station just reached has been
+  // seen to lose a request).
+  private func LiveReplace(station: ref<CBXStation>, exclude: Int32, land: Bool) {
+    if this.LiveHops() && this.m_landDrawn && this.LiveHop("nothing to keep there", "auto", true) {
+      return;
+    }
+    let toast: Bool = this.m_landToast;
+    let pick: Int32 = -1;
+    if this.m_landTries < 2 {
+      pick = Equals(this.Settings().mode, CBXMode.Order)
+        ? this.OrderNext(station, exclude >= 0 ? exclude : this.m_lastSong) : this.DrawStation(station, exclude, false);
+    }
+    this.CancelHop();
+    this.m_songHeard = true;
+    if pick < 0 || pick == exclude {
+      return;
+    }
+    CBXDebug(this.Settings(), "  replaced by another song of " + station.displayName);
+    this.Play(pick, "auto");
+    if land {
+      this.m_landTries += 1;
+      this.m_landToast = toast;
+      this.m_landUntil = this.Now() + CBXLiveLogic.LandSeconds();
+    }
+  }
+
+  // While a song goes on: settles a station just tuned in, and keeps a moved
+  // song at its place (getting into a car on the same station can start the
+  // sound again from the station's own clock).
+  private func LiveTick(st: ref<CBXReceiverState>, now: Float) {
+    if !this.Settings().liveRadio {
+      return;
+    }
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let t: ref<CBXTrack>;
+    if this.m_lastTrack >= 0 && this.m_lastTrack < ArraySize(catalog.tracks) {
+      t = catalog.tracks[this.m_lastTrack];
+    }
+    if this.m_landUntil > 0.0 {
+      this.Land(t, st, now);
+      return;
+    }
+    if IsDefined(t) {
+      this.SyncClock(t, now);
+    }
+    if !IsDefined(t) || this.m_seekState != 1 || this.m_lastTrack != this.m_seekTrack || now - this.m_driftTime < 3.0 {
+      return;
+    }
+    let length: Int32 = this.TrackLength(t.index, 0);
+    let moved: Int32 = CBXLiveLogic.LivePosition(now, this.m_seekEnd, length);
+    if !CBXLiveLogic.Over(moved, length) && CBXLiveLogic.Behind(CBXSeek.Position(t.eventName), moved, 5000) {
+      this.m_driftTime = now;
+      this.MoveTo(t, moved, length);
+    }
   }
 
   // The song a skip or a menu pick asked for while it is starting (the menu
@@ -1578,6 +2102,8 @@ public class CBXSystem extends ScriptableSystem {
   public func Play(idx: Int32, reason: String) {
     let s: ref<CBXSettings> = this.Settings();
     let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    // 0.3.33 (issue #156): a song asked for plays from its start.
+    this.CancelHop();
     if CBXExtLogic.IsExt(idx) && IsDefined(this.m_player) {
       this.PlayExt(idx, reason);
       return;
@@ -1624,10 +2150,14 @@ public class CBXSystem extends ScriptableSystem {
       }
       return;
     }
+    CBXClocks.OwnRequest(station.audioName, t.eventName);
     GameInstance.GetAudioSystem(this.GetGameInstance()).RequestSongOnRadioStation(station.audioName, t.eventName);
     this.m_requestedTrack = idx;
     this.m_requestTime = this.Now();
     this.PushRecent(idx);
+    if t.station < ArraySize(this.m_movedTrack) {
+      this.m_movedTrack[t.station] = -1;
+    }
     if t.jingle {
       this.JingleHeard(t.station, idx);
     }
@@ -1685,6 +2215,16 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: radio is off");
       return;
     }
+    // 0.3.33 (issue #156): Live radio hops to another station; with no other
+    // one in the shuffle it skips as Station shuffle does.
+    let mode: CBXMode = s.mode;
+    if this.LiveHops() {
+      CBXDebug(s, "next (" + source + "): live radio, " + st.Describe());
+      if this.LiveNext(source, reason, st) {
+        return;
+      }
+      mode = CBXMode.StationShuffle;
+    }
     if st.other {
       // 0.3.18 (issue #110): RadioExt stations through the CET bridge.
       let other: ref<CBXOtherStation> = catalog.GetOther(st.stationEnum);
@@ -1695,11 +2235,11 @@ public class CBXSystem extends ScriptableSystem {
           currentExt = -1;
         }
         CBXDebug(s, "next (" + source + "): RadioExt " + (IsDefined(currentSong) ? currentSong.title : "(song not known)")
-          + " on " + other.displayName + ", mode " + ToString(s.mode));
+          + " on " + other.displayName + ", mode " + ToString(mode));
         let extPick: Int32;
-        if Equals(s.mode, CBXMode.CrossStation) {
+        if Equals(mode, CBXMode.CrossStation) {
           extPick = this.DrawCross(currentExt);
-        } else if Equals(s.mode, CBXMode.Order) {
+        } else if Equals(mode, CBXMode.Order) {
           // 0.3.27: quick NEXT presses go on from the song just asked for.
           let extBase: Int32 = currentExt;
           let asked: ref<CBXExtSong> = catalog.ExtSong(this.m_extRequested);
@@ -1728,7 +2268,7 @@ public class CBXSystem extends ScriptableSystem {
     let current: ref<CBXTrack> = catalog.FindTrack(st.trackName, s);
     let currentIdx: Int32 = IsDefined(current) ? current.index : -1;
     CBXDebug(s, "next (" + source + "): " + (IsDefined(current) ? current.title : "\"" + NameToString(st.trackName)
-      + "\" (no song: cutting a segment or a gap)") + " on " + NameToString(st.audioName) + ", mode " + ToString(s.mode));
+      + "\" (no song: cutting a segment or a gap)") + " on " + NameToString(st.audioName) + ", mode " + ToString(mode));
     if this.ReleaseTalk(catalog.GetStationByEnum(st.stationEnum), currentIdx) {
       return;
     }
@@ -1739,9 +2279,9 @@ public class CBXSystem extends ScriptableSystem {
     }
     let pick: Int32;
     let fromAsked: Bool = false;
-    if Equals(s.mode, CBXMode.CrossStation) {
+    if Equals(mode, CBXMode.CrossStation) {
       pick = this.DrawCross(currentIdx);
-    } else if Equals(s.mode, CBXMode.Order) {
+    } else if Equals(mode, CBXMode.Order) {
       // 0.3.27 (issue #127): next in the player's order; in a gap or segment
       // after the last song heard.
       let orderStation: ref<CBXStation> = catalog.GetStationByEnum(st.stationEnum);
@@ -1822,6 +2362,7 @@ public class CBXSystem extends ScriptableSystem {
       return;
     }
     CBXDebug(this.Settings(), "menu: tune to " + station.displayName);
+    this.CancelHop();
     this.LeaveOther(CBXReceiver.Read(this.m_player));
     CBXReceiver.Tune(this.m_player, station.uiIndex);
   }
@@ -1852,6 +2393,7 @@ public class CBXSystem extends ScriptableSystem {
       this.Toast("Choombox: the radio is blocked here");
       return false;
     }
+    this.CancelHop();
     // 0.3.18 (issue #110): the CET bridge switches to RadioExt's stations
     // itself, in a vehicle too (the way RadioExt's own station list does).
     if other.bridged && this.BridgeAlive() {
@@ -2110,6 +2652,7 @@ public class CBXSystem extends ScriptableSystem {
       this.m_lastOnEnum = st.stationEnum;
       this.m_lastOnOther = st.other;
       CBXDebug(s, "menu: stop (" + st.Describe() + ")");
+      this.CancelHop();
       this.CancelBridgeWork();
       // 0.3.17 (issue #109): in a vehicle another mod's station stops only on
       // the vehicle's on/off event; on foot the Radioport's "off" stops it.
@@ -2117,6 +2660,11 @@ public class CBXSystem extends ScriptableSystem {
         CBXRadioControl.TurnOff(this.m_player);
       }
     } else if this.CrossStartPick() >= 0 || this.m_crossNothing {
+      if this.m_crossLive {
+        // 0.3.33 (issue #156): the live hop drew a station and tunes to it.
+        this.RequestMenuRefresh();
+        return;
+      }
       if this.m_crossNothing {
         // 0.3.24 (issue #116): nothing can be drawn (all weights 0 or no ON song): the radio stays off.
         CBXDebug(s, "menu: play ignored (cross-station draw has nothing to pick)");
@@ -2157,6 +2705,7 @@ public class CBXSystem extends ScriptableSystem {
   private func CrossStartPick() -> Int32 {
     this.m_crossStart = -1;
     this.m_crossNothing = false;
+    this.m_crossLive = false;
     if NotEquals(this.Settings().mode, CBXMode.CrossStation) || !IsDefined(this.m_service) {
       return -1;
     }
@@ -2177,6 +2726,10 @@ public class CBXSystem extends ScriptableSystem {
     }
     if !CBXRadioLogic.NeedsCrossDraw(resume, weight) {
       return -1;
+    }
+    if this.LiveHops() && this.LiveHop("radio on", "start", false) {
+      this.m_crossLive = true;
+      return 0;
     }
     this.m_crossStart = this.DrawCross(-1);
     this.m_crossNothing = this.m_crossStart < 0;

@@ -36,7 +36,7 @@
 -- version that changes them only turns the bridge off. No RadioExt code is
 -- copied here.
 
-local VERSION = "0.3.32"
+local VERSION = "0.3.33"
 local API = 3
 
 local POLL = 0.2          -- seconds between polls while in a game

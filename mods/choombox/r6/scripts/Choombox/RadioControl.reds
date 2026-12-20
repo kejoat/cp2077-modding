@@ -522,6 +522,28 @@ public abstract class CBXRadioControl {
     return true;
   }
 
+  // 0.3.33 (issue #153): the ambient music in V's megabuilding mutes the
+  // Radioport. That music carries a loudness meter which writes the global
+  // sound parameter below (-48..0 dB); the Radioport's sound fades from full
+  // volume at -48 to nothing at -30, so a station is silent or not depending on
+  // how loud the music is at that moment. A value set on the Radioport's own
+  // emitter goes before the global one: at -48 the music no longer mutes it.
+  // Same kind of call as the game's own for this emitter (veh_radio_tier). The
+  // game's other rules stay (combat, police and quest music, scenes, volume).
+  public static func MeterName() -> CName {
+    return n"rms_loudness_pocket_radio_mb";
+  }
+
+  public static func MeterQuiet() -> Float {
+    return -48.0;
+  }
+
+  public static func KeepRadioportAudible(player: ref<PlayerPuppet>) {
+    if IsDefined(player) {
+      GameObject.AudioParameter(player, CBXRadioControl.MeterName(), CBXRadioControl.MeterQuiet(), n"pocket_radio_emitter");
+    }
+  }
+
   // 0.3.32: one debug line about what decides whether the game's radio is
   // heard: the volume settings (0..100), the receiver the volume belongs to,
   // the Radioport switch, and the time dilation now (global and the menu's).
@@ -538,6 +560,7 @@ public abstract class CBXRadioControl {
       + ", Radioport " + CBXRadioControl.VolumeText(player, n"RadioportVolume")
       + " (in use: " + NameToString(CBXRadioControl.VolumeVarName(player)) + ")"
       + ", Radioport " + (IsDefined(pocket) && pocket.IsActive() ? "active" : "inactive")
+      + (player.IsInCombat() ? ", in combat (the game mutes its radio under combat music)" : "")
       + ", time dilation " + FloatToStringPrec(time.GetActiveTimeDilation(), 2)
       + (time.IsTimeDilationActive(n"ChoomboxMenu") ? " (menu pause on)" : "");
   }

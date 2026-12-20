@@ -2,6 +2,69 @@
 
 # Changelog
 
+## 0.3.33 (unreleased)
+
+### Summary
+
+- New option **Live radio** (off by default): stations go on without you, and tuning in joins them in the middle of a
+  song. Needs the optional CPModCore 0.3.2; without it a station you have not heard for a while starts a new song.
+- With Live radio on, Cross-station shuffle picks a station by its weight, not a song: NEXT and the end of each song
+  take you to another station, wherever it is in its programme. Song weights and VIP do not apply there.
+- If the station picked is playing a song you set to OFF, another station is picked.
+- Clicking a song in the menu still plays it from its start, and the track bar works as before.
+- Fixed: the Radioport could be silent around V's apartment building although a station was playing. The building's
+  background music muted it; radio and music now play side by side there.
+
+### Details
+
+Issue #156 (user request: stations that go on without the listener). Setting `liveRadio` (General, visible, default
+off; off = the 0.3.32 behaviour). Rules in the new `Live.reds` (`CBXLiveLogic`, pure, mirrored in `choombox_ref.py`),
+carried out by the director (section "live radio").
+
+What the game does (2.51 and 2.50 exe, disassembly, plus owner logs; DESIGN.md, implementation notes v0.3.33): an
+unheard game station's song clock runs on, but the station changes songs only while it is heard. If its song has run
+out, it draws the next one at the moment it is tuned in and starts it at 0:00. So TUNE by hand did not always land
+mid-song either.
+
+- **Station clocks** (`CBXClocks`, CPModCore 0.3.2, module `CPRadioLive`): while Live radio is on, unheard stations
+  draw their next song when the old one ends, and their first songs do not all start at 0:00. A seek (track bar,
+  restart) moves the station's clock too, and after the menu's pause the clock catches up with the sound. So world
+  radios, a return to the station and getting into a car find the same place, and a moved song ends like any other: the
+  station goes on by itself, with its news and jingles.
+- **Without it** (no CPModCore, an older one, another game build), as fallbacks: a song that tuning in has just started
+  (position under 3 s) is moved to a random place except its last 30 s (CPRadio seek, any CPModCore; songs under 45 s
+  stay), the place is remembered per station, and Choombox asks for the next song when a moved sound ends.
+- **Live hop** (Cross-station shuffle; NEXT, a song's end, radio on where Choombox draws): `LiveHop` draws a station by
+  station weight without the current one, without stations that have no playable song, and without those known to play
+  an OFF song, and only tunes to it. RadioExt stations take part with the bridge (existing request `<dial>|`, protocol
+  stays 3); their own song order stays, only OFF songs are taken out of the queue.
+- **OFF song on the station drawn:** another draw without the stations already tried, at most 3 more. After that, or
+  with no other station left, the radio stays and the song is replaced by one of that station.
+- **Hop points:** a hop comes after a song was heard on the station. Tuned in during news, DJ talk or a jingle: that is
+  heard, then the station's next song, then the hop. No hop starts while one is under way. NEXT's toast names the song
+  once it is known. Scenes and quest locks stay as they are with "Respect scenes".
+- In Vanilla, Station shuffle and Order the switch changes only the tuning in.
+
+Session lines `loaded v0.3.33`, `live radio: CPRadioLive ...`; bridge `init.lua` 0.3.33.
+Seen in game on 2.50 (owner, 2026-12-20): stations are joined mid-song after a load and later, songs change on stations
+nobody hears (CPModCore counted 23 in one session), a radio in the world and the player's radio on the same station are in
+sync. Not seen yet: Cross-station hops, a moved song's end, RadioExt stations in the hop.
+
+Issue #153 point 1 (game stations silent on the Radioport at times, everything looks normal in the log). Most likely
+cause, from the game's sound data (same on 2.51 and 2.50; DESIGN.md, "silent Radioport"): the megabuilding's ambient
+music (`mus_e3_amb_music_play`) writes its loudness to the global sound parameter `rms_loudness_pocket_radio_mb`, and
+the Radioport's sound (`radio_pocket`, no other radio) fades to nothing between -48 and -30 dB of it. RadioExt stations
+have their own sound engine and are not muted, which made it look like a fault of the switch from RadioExt to a game
+station. Fix: a wrap of `PocketRadio.TurnOn` sets that parameter to -48 on the Radioport's own emitter
+(`AudioParameter`, the call the game uses there for `veh_radio_tier`) before every station start, so all ways to a
+station are covered. World and car radios are not touched. Combat, police and quest music still mute the player's radio,
+as the game wants. Choombox off: no change. Debug lines `Radioport: station ...`, and `in combat` in the `audio:` line.
+Played with on 2.50 (2026-12-20, in and out of the no-radio zone several times); that the cause is the only one is not
+proven.
+
+Issue #153, second report (a jingle and a new song instead of the one that was on, with Live radio): fixed in CPModCore
+0.3.2, see its changelog.
+
 ## 0.3.32 (unreleased)
 
 ### Summary

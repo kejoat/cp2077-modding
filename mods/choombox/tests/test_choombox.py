@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.32", service)
+        self.assertIn("loaded v0.3.33", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1640,6 +1640,31 @@ class OtherModStationTests(unittest.TestCase):
         self.assertIn("if kind == 2 && (action == 1 || action == 4) {", menu)
 
 
+class RadioportMuteTests(unittest.TestCase):
+    """Issue #153: the megabuilding's ambient music mutes the Radioport through a global loudness parameter."""
+
+    def test_set_before_every_station_on_the_radioport(self):
+        hooks = read_script("Hooks.reds")
+        self.assertEqual(hooks.count("@wrapMethod(PocketRadio)\nprivate final func TurnOn(playSFX: Bool) {"), 1)
+        turn_on = block(hooks, "private final func TurnOn(playSFX: Bool) {")
+        self.assertEqual(turn_on.count("wrappedMethod(playSFX);"), 1)
+        self.assertLess(turn_on.index("CBXRadioControl.KeepRadioportAudible(this.m_player);"), turn_on.index("wrappedMethod("))
+        # Choombox off: the game as it is, and the station is tuned either way.
+        self.assertIn("if IsDefined(s) && s.enabled {", turn_on)
+        self.assertNotIn("return", turn_on)
+
+    def test_value_and_emitter(self):
+        control = read_script("RadioControl.reds")
+        self.assertIn('return n"rms_loudness_pocket_radio_mb";', block(control, "public static func MeterName("))
+        self.assertIn("return -48.0;", block(control, "public static func MeterQuiet("))
+        keep = block(control, "public static func KeepRadioportAudible(")
+        # On the Radioport's emitter only: nothing else may be touched.
+        self.assertIn('CBXRadioControl.MeterQuiet(), n"pocket_radio_emitter");', keep)
+        for text in (control, hooks_text := read_script("Hooks.reds")):
+            self.assertNotIn("GlobalParameter(", text)
+        self.assertNotIn("AudioParameter(", hooks_text)
+
+
 def block(text: str, start: str) -> str:
     """The function or class body that starts with `start` (up to its closing brace at that indent)."""
     i = text.index(start)
@@ -2232,7 +2257,7 @@ class OrderTests(unittest.TestCase):
         # ORDER continues after the song that ended (kept before the natural song is noted).
         observe = block(director, "private func ObserveOnce() -> Bool {")
         self.assertLess(observe.index("let previous: Int32 = this.m_lastSong;"),
-                        observe.index("this.m_lastSong = track.index;\n    if this.ReplaceCutSong("))
+                        observe.index("if this.ReplaceCutSong(track, station, now) {"))
 
     def test_menu_drag_wiring(self):
         menu = read_script("Menu.reds")
@@ -2461,7 +2486,7 @@ class DragPreviewTests(unittest.TestCase):
         auto = block(menu, "public func AutoScrollFromDelay() {")
         self.assertLess(auto.index("this.Scroll(dir);"), auto.index("this.UpdateMove(this.m_moveY);"))
         lua = read_bridge()
-        self.assertIn('local VERSION = "0.3.32"', lua)
+        self.assertIn('local VERSION = "0.3.33"', lua)
 
 
 class RadioExtVolumeTests(unittest.TestCase):
@@ -2628,3 +2653,236 @@ class MenuPauseAndAudioStateTests(unittest.TestCase):
         self.assertNotIn("SetValue", state)  # reads only
         d = read_script("Director.reds")
         self.assertGreaterEqual(d.count("CBXRadioControl.AudioState(this.m_player)"), 5)  # on, station, other, menu open/close
+
+
+class LiveRadioRuleTests(unittest.TestCase):
+    """0.3.33 (issue #156): "Live radio": the live hop draws stations, landings are mid-song."""
+
+    def test_only_in_cross_station_mode(self):
+        self.assertTrue(R.live_hops(True, 2))
+        for mode in (0, 1, 3):
+            self.assertFalse(R.live_hops(True, mode))
+        self.assertFalse(R.live_hops(False, 2))
+
+    def test_station_weights(self):
+        w = [5, 10, 0, 3, -1]
+        yes, no = [True] * 5, [False] * 5
+        self.assertEqual(R.live_station_weights(w, yes, no, -1), [5, 10, 0, 3, 0])
+        self.assertEqual(R.live_station_weights(w, yes, no, 1), [5, 0, 0, 3, 0])  # never the current station
+        self.assertEqual(R.live_station_weights(w, [False, True, True, True, True], no, -1), [0, 10, 0, 3, 0])
+        self.assertEqual(R.live_station_weights(w, yes, [False, True, False, False, False], -1), [5, 0, 0, 3, 0])
+        # One station with weight, and it is the current one: nothing to hop to.
+        self.assertEqual(R.pick(R.live_station_weights([0, 7, 0], [True] * 3, [False] * 3, 1), 0.5), -1)
+
+    def test_draw_follows_station_weights_not_song_counts(self):
+        # Today's song draw multiplies by the number of songs; the live hop does not.
+        counts = histogram(R.live_station_weights([1, 3, 6], [True] * 3, [False] * 3, -1))
+        for got, share in zip(counts, (0.1, 0.3, 0.6)):
+            self.assertAlmostEqual(got / DRAWS, share, delta=0.01)
+
+    def test_hop_is_bounded_when_every_station_plays_an_off_song(self):
+        rng = random.Random(3)
+        for stations in (1, 2, 3, 5, 16):
+            weights, playable = [5] * stations, [True] * stations
+            current, tried, hops = 0, [], 0  # the hop leaves station 0 and does not come back to it
+            while True:  # every landing finds an OFF song: LiveHop(again = true)
+                if hops and not R.live_may_redraw(len(tried)):
+                    break
+                avoid = [i in tried or i == 0 for i in range(stations)]
+                pick = R.pick(R.live_station_weights(weights, playable, avoid, current), rng.random())
+                if pick < 0:
+                    break
+                self.assertNotIn(pick, tried)
+                tried.append(pick)
+                current, hops = pick, hops + 1
+                self.assertLessEqual(hops, 10)
+            self.assertEqual(hops, min(stations - 1, 1 + R.LIVE_MAX_REDRAWS))
+
+    def test_off_song_never_bars_a_station_for_good(self):
+        # An unheard station names its last song for ever; after the song's length it is worth a visit again.
+        self.assertTrue(R.live_known_off(True, 0.0, 180000))
+        self.assertTrue(R.live_known_off(True, 179.9, 180000))
+        self.assertFalse(R.live_known_off(True, 180.0, 180000))
+        self.assertFalse(R.live_known_off(False, 0.0, 180000))
+        self.assertFalse(R.live_known_off(True, 0.0, 0))  # length unknown: not barred
+
+    def test_landing_position(self):
+        rng = random.Random(7)
+        for length in (45000, 60000, 180000, 391359):
+            for _ in range(2000):
+                ms = R.live_landing_ms(length, rng.random())
+                self.assertTrue(ms == 0 or 5000 <= ms <= length - 30000, (length, ms))
+        self.assertEqual(R.live_landing_ms(44999, 0.9), 0)  # jingles and short pieces stay as they are
+        self.assertEqual(R.live_landing_ms(180000, 0.5), 75000)
+        self.assertEqual(R.live_landing_ms(180000, 5.0), 150000)
+        # Owner log 2026-12-17: a station whose song ran out unheard reports its new song at 0 to 303 ms.
+        for pos in (0, 303):
+            self.assertTrue(R.live_just_started(pos))
+        for pos in (-1, 3000, 27264):
+            self.assertFalse(R.live_just_started(pos))
+
+    def test_moved_song_is_found_again(self):
+        length, target, t0 = 200000, 120000, 1000.0
+        end = t0 + (length - target) / 1000.0  # NoteSeek
+        self.assertEqual(R.live_position(t0, end, length), target)
+        self.assertEqual(R.live_position(t0 + 30.0, end, length), 150000)
+        # The station's own clock started at t0: 30 s in. Behind, so the song is moved again.
+        self.assertTrue(R.live_behind(30000, 150000, 3000))
+        self.assertFalse(R.live_behind(149000, 150000, 3000))
+        self.assertFalse(R.live_behind(-1, 150000, 3000))  # position not known
+        self.assertFalse(R.live_over(R.live_position(end - 10.0, end, length), length))
+        self.assertTrue(R.live_over(R.live_position(end - 2.0, end, length), length))
+        self.assertTrue(R.live_over(R.live_position(end + 60.0, end, length), length))
+        # Long after: the station has left the song by its own clock as well, so the memory no longer counts.
+        self.assertEqual(R.live_position(end + 200.0, end, length), -1)
+        self.assertFalse(R.live_over(-1, length))
+        self.assertEqual(R.live_position(10.0, -1.0, length), -1)
+
+    def test_clock_follows_the_sound_only_forward(self):
+        self.assertTrue(R.live_clock_lags(60000, 30000))  # 30 s of paused menu
+        self.assertFalse(R.live_clock_lags(31000, 30000))
+        self.assertFalse(R.live_clock_lags(200, 170000))  # a looped sound file near the song's end
+        self.assertFalse(R.live_clock_lags(-1, 30000))
+        self.assertFalse(R.live_clock_lags(60000, -1))  # no CPModCore 0.3.2, or another song
+
+    def test_radioext_keeps_its_programme(self):
+        self.assertTrue(R.live_keeps_ext_pick(0))
+        self.assertTrue(R.live_keeps_ext_pick(1))
+        self.assertFalse(R.live_keeps_ext_pick(2))
+        self.assertFalse(R.live_keeps_ext_pick(-1))
+
+
+class LiveRadioWiringTests(unittest.TestCase):
+    def setUp(self):
+        self.d = read_script("Director.reds")
+        self.live = read_script("Live.reds")
+
+    def test_reference_matches_redscript(self):
+        for needle in ("return live && mode == 2;", "return tried <= CBXLiveLogic.MaxRedraws();",
+                       "i != current && playable[i] && !avoid[i] ? Max(weights[i], 0) : 0",
+                       "return off && lengthMs > 0 && seenFor * 1000.0 < Cast<Float>(lengthMs);",
+                       "return positionMs >= 0 && positionMs < 3000;", "if lengthMs < 45000 {",
+                       "Cast<Float>(lengthMs - 30000)", "return ms < 5000 ? 0 : ms;",
+                       "soundEnd <= 0.0 || lengthMs <= 0 || (now - soundEnd) * 1000.0 >= Cast<Float>(lengthMs)",
+                       "return Max(lengthMs - Cast<Int32>((soundEnd - now) * 1000.0), 0);",
+                       "return livePositionMs >= 0 && lengthMs - livePositionMs <= 3000;",
+                       "return positionMs >= 0 && livePositionMs - positionMs > toleranceMs;",
+                       "return positionMs >= 0 && clockMs >= 0 && positionMs - clockMs > 1500;",
+                       "return candidateState == 0 || candidateState == 1;"):
+            self.assertIn(needle, self.live)
+        for name, value in (("MaxRedraws() -> Int32", R.LIVE_MAX_REDRAWS), ("LandSeconds() -> Float", R.LAND_SECONDS),
+                            ("SettleSeconds() -> Float", R.SETTLE_SECONDS)):
+            self.assertIn(f"func {name} {{\n    return {value};", self.live)
+
+    def test_setting(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let liveRadio: Bool = false;", s)  # off = as before
+        i = s.index("public let liveRadio")
+        attrs = s[s.rindex("// 0.3.33", 0, i):i]
+        self.assertIn('"ModSettings.category", "General"', attrs)
+        self.assertNotIn("dependency", attrs)  # always visible
+        text = re.search(r'description", "([^"]*)"', attrs).group(1)
+        self.assertLessEqual(len(text), 210)
+        self.assertIn("song weights and VIP do not apply", text)
+
+    def test_off_changes_nothing(self):
+        observe = block(self.d, "private func ObserveOnce() -> Bool {")
+        self.assertIn("if s.liveRadio {\n        this.m_landTries = 0;", observe)
+        self.assertIn("if s.liveRadio && this.LiveSong(track, st, now) {", observe)
+        self.assertIn("if s.liveRadio && this.m_landUntil > 0.0 {\n        this.Land(track, st, now);", observe)
+        self.assertIn("if !this.Settings().liveRadio {\n      return;", block(self.d, "private func LiveTick("))
+        self.assertIn("if this.Settings().liveRadio && this.EnsureLiveState() {", block(self.d, "public func NoteSeek("))
+        # Every live hop is behind LiveHops() (setting + mode).
+        self.assertIn("CBXLiveLogic.Hops(s.liveRadio, EnumInt(s.mode))", block(self.d, "private func LiveHops() -> Bool {"))
+        self.assertIn("if this.LiveHops() {", block(self.d, "private func SkipAs("))
+        self.assertIn("if this.LiveHops() && this.LiveHop(", block(self.d, "private func CrossStartPick() -> Int32 {"))
+        self.assertIn('    this.Skip("seek ended");', block(self.d, "private func CheckSeekEnd("))
+
+    def test_hop_only_tunes(self):
+        hop = block(self.d, "private func LiveHop(")
+        for bad in ("RequestSong(", "this.Play(", "DrawCross(", "vipMultiplier"):
+            self.assertNotIn(bad, hop)
+        self.assertIn("CBXReceiver.Tune(this.m_player, goal.uiIndex);", hop)
+        self.assertIn('this.Bridge().Request(target.dialIndex, "");', hop)
+        # Bounded: tried stations are remembered, the limit is checked before a redraw.
+        self.assertLess(hop.index("MayRedraw("), hop.index("ArrayPush(this.m_hopTried, pick);"))
+
+    def test_no_double_hop_while_one_is_under_way(self):
+        observe = block(self.d, "private func ObserveOnce() -> Bool {")
+        waiting = observe.index("if this.HopWaiting(st, now) {\n      return true;")
+        self.assertLess(waiting, observe.index("if st.other {"))
+        self.assertLess(waiting, observe.index("this.CheckSeekEnd(now);"))
+        wait = block(self.d, "private func HopWaiting(")
+        self.assertIn("waited > (this.m_hopOther ? 6.0 : 3.0)", wait)
+        self.assertIn("this.CancelHop();", wait)
+
+    def test_player_choices_cancel_a_hop(self):
+        for name in ("public func Play(idx: Int32, reason: String) {", "public func TuneStation(", "public func TuneOther(",
+                     "public func ToggleRadio() {"):
+            self.assertIn("this.CancelHop();", block(self.d, name), name)
+        # A song asked for starts at 0:00: the pending track is requested before the tune-in branch can land.
+        observe = block(self.d, "private func ObserveOnce() -> Bool {")
+        self.assertLess(observe.index("this.RequestSong(idx, this.m_pendingReason);"), observe.index("this.Land(t, st, now);"))
+
+    def test_scenes_are_left_alone(self):
+        for name in ("private func Land(", "private func LiveSong(", "private func CheckSeekEnd("):
+            self.assertIn("s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)", block(self.d, name), name)
+        land = block(self.d, "private func Land(")
+        self.assertLess(land.index("IsSceneActive"), land.index("this.LiveReplace("))
+        self.assertLess(land.index("IsSceneActive"), land.index("this.MoveTo("))
+
+    def test_replacement_is_bounded_per_landing(self):
+        rep = block(self.d, "private func LiveReplace(")
+        self.assertIn("if this.m_landTries < 2 {", rep)
+        self.assertIn("this.m_landTries += 1;", rep)
+        self.assertLess(rep.index('this.Play(pick, "auto");'), rep.index("this.m_landUntil = this.Now()"))
+        self.assertIn("this.m_landDrawn && this.LiveHop(", rep)  # a station tuned by hand is kept
+
+    def test_station_clocks_are_optional(self):
+        # Both variants have the same functions; the one without the plugin answers "not available".
+        parts = self.live.split("public abstract class CBXClocks {")
+        self.assertEqual(len(parts), 3)
+        self.assertTrue(parts[0].rstrip().endswith('@if(ModuleExists("CPRadioLive"))'))
+        self.assertTrue(parts[1].rstrip().endswith('@if(!ModuleExists("CPRadioLive"))'))
+        sigs = [re.findall(r"public static func (\w+\([^)]*\)[^{]*)", p.split("\n}\n")[0]) for p in parts[1:]]
+        self.assertEqual(sigs[0], sigs[1])
+        self.assertEqual(len(sigs[0]), 5)
+        without = parts[2].split("\n}\n")[0]
+        self.assertEqual(without.count("return false;"), 2)
+        self.assertIn("return -1;", without)
+        self.assertIn('import CPRadioLive.*', self.live)
+
+    def test_clocks_only_with_live_radio(self):
+        service = read_script("Service.reds")
+        self.assertIn("CBXClocks.SetLive(IsDefined(s) && s.enabled && s.liveRadio)", service)
+        self.assertIn("this.SyncClocks();", block(service, "public func OnModSettingsChange() -> Void {"))
+        self.assertIn("this.SyncClocks();", block(service, "public func GetSettings() -> ref<CBXSettings> {"))
+        self.assertIn("CBXClocks.SetLive(false);", block(service, "private cb func OnUninitialize() {"))
+        # One place moves a clock, and it asks first.
+        self.assertEqual(self.d.count("CBXClocks.MoveTo("), 1)
+        move = block(self.d, "private func MoveClock(")
+        self.assertLess(move.index("if !this.ClocksOn() {\n      return false;"), move.index("CBXClocks.MoveTo("))
+
+    def test_workarounds_stay_where_the_clock_cannot_be_moved(self):
+        seek = block(self.d, "private func CheckSeekEnd(")
+        self.assertLess(seek.index("if this.MoveClock(t, CBXLiveLogic.PastEnd()) {"), seek.index('this.SkipAs("seek ended", "auto");'))
+        live = block(self.d, "private func CheckLiveEnd(")
+        self.assertLess(live.index("if this.MoveClock(t, CBXLiveLogic.PastEnd()) {"), live.index('this.SkipAs("live", "auto");'))
+        self.assertIn("this.m_movedTrack[station] = follows ? -1 : idx;", block(self.d, "public func NoteSeek("))
+        land = block(self.d, "private func Land(")
+        self.assertIn("CBXLiveLogic.JustStarted(position) && (!this.ClocksOn() || this.m_landTries > 0)", land)
+        request = block(self.d, "private func RequestSong(")
+        self.assertLess(request.index("CBXClocks.OwnRequest("), request.index(".RequestSongOnRadioStation("))
+
+    def test_toast_names_the_song_after_landing(self):
+        self.assertIn("this.m_landToast && this.Settings().skipToast", block(self.d, "private func LandToast("))
+        self.assertIn('this.m_landToast = NotEquals(reason, "auto") || (again && this.m_landToast);',
+                      block(self.d, "private func LiveHop("))
+
+    def test_radioext(self):
+        plan = block(self.d, "public func PlanExtNext(")
+        self.assertLess(plan.index("if this.LiveHops() {"), plan.index("CBXExtLogic.PlanAction("))
+        ext = block(self.d, "private func ObserveExt(")
+        self.assertIn("let ended: Bool = natural && heard;", ext)
+        self.assertLess(ext.index("IsSceneActive"), ext.index("if this.LiveHops() {"))
+        self.assertEqual(R.EXT_API, 3)  # no new bridge call: "<dial>|" (tune only) exists since 0.3.18

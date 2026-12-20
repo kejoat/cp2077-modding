@@ -34,6 +34,13 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.displayValues.Order", "Order")
   public let mode: CBXMode = CBXMode.Vanilla;
 
+  // 0.3.33 (issue #156): Live.reds.
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Live radio")
+  @runtimeProperty("ModSettings.description", "Stations go on without you: tune in mid-song (needs CPModCore 0.3.2). Cross-station shuffle draws a station by its weight, not a song: song weights and VIP do not apply, OFF songs are avoided.")
+  public let liveRadio: Bool = false;
+
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.displayName", "VIP weight")
