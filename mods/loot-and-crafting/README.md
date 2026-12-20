@@ -56,8 +56,9 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   everything costs what it did in 0.4.18.
 - **Cyberware upgrades need the level of the tier** (0.5.0, default on): ripperdocs sell Tier 2 from level 10, Tier 3 from
   20, Tier 4 from 30 and Tier 5 from 40, but in the game you can upgrade past that at any level. With *Upgrades need the
-  tier's level* an upgrade needs the same level; Plus steps count as their tier, and 1+ is always possible. The upgrade
-  window names the missing level. Cyberware you own stays usable whatever its tier.
+  tier's level* an upgrade needs the same level, and the Plus steps have levels in between: 1+ 5, 2+ 15, 3+ 25, 4+ 35,
+  5+ 45, 5++ 50. So there is no upgrade below level 5. The upgrade window names the missing level. Cyberware you own
+  stays usable whatever its tier.
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
   - *Crafted Legendary upgrade to 5++* (0.4.3, 5++ since 0.4.6): the base game's Upgrade tab upgrades only iconic
@@ -313,7 +314,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Cyberware | Ripperdoc prices (x) | 3 | Times the game's buying price of cyberware; selling and buyback unchanged |
 | Cyberware | Upgrade components (x) | 3 | Times the components of an upgrade, up to Tier 4+ |
 | Cyberware | Upgrade fee (% of price difference) | 50 | Eddies per upgrade: share of the ripperdoc price difference to the next quality; 0 = none, as in the game |
-| Cyberware | Upgrades need the tier's level | on | Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 / 40, as ripperdocs sell them; off: no level, as in the game |
+| Cyberware | Upgrades need the tier's level | on | Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 / 40, as ripperdocs sell them; 1+ / 2+ / 3+ / 4+ / 5+ need 5 / 15 / 25 / 35 / 45, 5++ needs 50; off: no level, as in the game |
 | Cyberware | Upgrade components at Tier 5 (x) (advanced) | 2 | Instead of the value above for the steps to Tier 5, 5+ and 5++ |
 | Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
 | Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |

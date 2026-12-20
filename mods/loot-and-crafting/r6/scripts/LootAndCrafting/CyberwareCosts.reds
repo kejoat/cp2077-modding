@@ -15,9 +15,10 @@
 // - HandleBuyShardPopupClosed takes costData.moneyRequired, the amount the
 //   popup showed, once and only after a confirmed popup.
 //
-// Level (issue #168): an upgrade to a new tier needs the level from which
-// ripperdocs sell that tier (10, 20, 30, 40). Same three places: the check says
-// no (the cost still shows), the tooltip names the level, the payment refuses.
+// Level (issue #168): every upgrade needs the level of the quality it reaches
+// (LACCyberwareTierLevel): full tiers the level from which ripperdocs sell them,
+// Plus steps a level in between. Same three places: the check says no (the cost
+// still shows), the tooltip names the level, the payment refuses.
 //
 // The fee is a share of the difference between the buying prices of the next
 // and the current quality of that very item (LACRecordBuyPrice, BuyPrices.reds),

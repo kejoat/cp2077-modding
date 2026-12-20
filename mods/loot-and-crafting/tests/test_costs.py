@@ -105,8 +105,10 @@ class ReferenceCosts(unittest.TestCase):
         self.assertEqual(C.upgrade_fee(0, 0, 100), 0)
 
     def test_level_of_the_tier(self):
-        # issue #168: 2 / 3 / 4 / 5 from level 10 / 20 / 30 / 40, Plus steps as their tier, 1+ always
-        self.assertEqual([C.cyberware_tier_level(v) for v in range(11)], [0, 0, 10, 10, 20, 20, 30, 30, 40, 40, 40])
+        # issue #168, owner's table: 1, 1+, 2, 2+, 3, 3+, 4, 4+, 5, 5+, 5++ (full tiers: test_tier_levels_match_the_shop)
+        levels = [C.cyberware_tier_level(v) for v in range(11)]
+        self.assertEqual(levels, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50])
+        self.assertEqual(levels, sorted(levels))  # a skipped step never asks for less than the steps before it
         rich = (10 ** 6, 10 ** 9)
         for v in range(1, 11):
             for level in range(1, 61):
@@ -202,9 +204,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality)", tip)
         self.assertIn('title.SetText("LocKey#78455", params);', tip)
         self.assertIn('params.AddNumber("int_0", level);', tip)
-        logic = func(code("CostLogic.reds"), "LACCyberwareTierLevel")
-        got = {int(t): int(lv) for t, lv in re.findall(r"case (\d):\s+return (\d+);", logic)}
-        self.assertEqual(got, {t: C.cyberware_tier_level(2 * t) for t in (1, 2, 3, 4)})
+        self.assertIn("return 5 * Max(0, Min(10, qualityValue));", func(code("CostLogic.reds"), "LACCyberwareTierLevel"))
         self.assertIn("public let cyberwareLevelGate: Bool = true;", read_script("Settings.reds"))
         self.assertIn("!s.cyberwareLevelGate", func(src, "LACCyberwareLevelMissing"))
         self.assertIn("gamedataStatType.Level)", func(code("VendorStock.reds"), "LACPlayerLevel"))

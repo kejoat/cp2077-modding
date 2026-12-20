@@ -216,7 +216,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Cyberware")
   @runtimeProperty("ModSettings.displayName", "Upgrades need the tier's level")
-  @runtimeProperty("ModSettings.description", "Upgrading cyberware to a new tier needs the level from which ripperdocs sell it: Tier 2 level 10, Tier 3 20, Tier 4 30, Tier 5 40. Cyberware you own stays usable. Off: as in the game.")
+  @runtimeProperty("ModSettings.description", "Level an upgrade needs: Tier 2 / 3 / 4 / 5 level 10 / 20 / 30 / 40 (as ripperdocs sell them), 1+ / 2+ / 3+ / 4+ / 5+ level 5 / 15 / 25 / 35 / 45, 5++ level 50. Off: none, as in the game.")
   public let cyberwareLevelGate: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")

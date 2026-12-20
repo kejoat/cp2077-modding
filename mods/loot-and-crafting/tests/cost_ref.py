@@ -43,7 +43,7 @@ def cyberware_cost_mult(tier_reached: int, mult: float, mult_tier5: float) -> fl
 
 def cyberware_tier_level(quality_value: int) -> int:
     """LACCyberwareTierLevel (issue #168)."""
-    return {1: 10, 2: 20, 3: 30, 4: 40}.get(R.tier_from_record_value(quality_value), 0)
+    return 5 * max(0, min(10, quality_value))
 
 
 def can_upgrade(value: int, level: int, components: int, eddies: int, s: dict, gate: bool = True) -> bool:

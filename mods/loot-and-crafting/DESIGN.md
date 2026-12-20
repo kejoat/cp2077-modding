@@ -1589,6 +1589,7 @@ neutral in both cases. That is why 0, not 1, is "as in the game" for this slider
 
 **Level of the tier (#168).** The shop's stock conditions are level bands (Tier 2 to 5 from 10 / 20 / 30 / 40; single pieces
 of the next tier three levels earlier); upgrading had none, so grinding and the 5:1 component recipes led past them. The
+full tiers use the shop's levels, the Plus steps the owner's (1+ 5, 2+ 15, 3+ 25, 4+ 35, 5+ 45, 5++ 50). The
 gate sits in the same three wraps as the fee and reads the same stat as the shop (`Level`). The text of the tier line in
 the tooltip is replaced by the game's "Reach Level N to upgrade this item."; a missing level wins over missing money or
 components there, but those still show their own state. The popup never opens below the level.
