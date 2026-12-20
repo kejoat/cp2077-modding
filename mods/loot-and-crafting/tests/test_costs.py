@@ -202,6 +202,16 @@ class Wiring(unittest.TestCase):
         self.assertIn("UIMenuNotificationType.PlayerReqLevelToLow", pay)
         tip = func(src, "UpdateData")
         self.assertIn("LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), s)", tip)
+        # only the title text changes, after the game wrote its own; layout, font and colour of the title stay the game's
+        self.assertLess(tip.index("wrappedMethod(data);"),
+                        tip.index("inkTextRef.SetText(this.m_rarityLabel, LACLevelText(level));"))
+        self.assertEqual(tip.count("m_rarityLabel"), 1)
+        for call in ("SetTranslation", "SetHAlign", "SetFontSize", "SetWrapping", "UnbindProperty"):
+            self.assertNotIn(call, src)
+        text = func(src, "LACLevelText")
+        self.assertIn('Equals(language.GetValue(), n"en-us")', text)
+        self.assertIn('return "Reach Level " + IntToString(level);', text)
+        self.assertIn('return GetLocalizedText("LocKey#34993") + " " + IntToString(level);', text)
         self.assertIn("return 5 * Max(0, Min(10, qualityValue));", func(code("CostLogic.reds"), "LACCyberwareTierLevel"))
         self.assertIn("public let cyberwareLevelGate: Bool = true;", read_script("Settings.reds"))
         self.assertIn("!s.cyberwareLevelGate", func(src, "LACCyberwareLevelMissing"))

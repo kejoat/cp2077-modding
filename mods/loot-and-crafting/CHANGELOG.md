@@ -45,10 +45,9 @@ Issue #168: `cyberwareLevelGate` (default on). Ripperdocs sell Tier 2 to 5 from 
 now says no below the level of the quality reached: full tiers as in the shop, Plus steps 1+ 5, 2+ 15, 3+ 25, 4+ 35, 5+ 45
 and 5++ 50 (owner's values; skipped steps count as the quality asked for), so arrow, key hint and window agree; the cost
 still shows. `HandleBuyShardPopupClosed` refuses too and takes nothing. The
-window shows the game's own text with the level (LocKey#78455, in every language). The box in the tooltip has its own layout (`UpgradeBox.reds`): the level text on one line, its font
-(30 down to 18) fitted to the measured width in every language, the eddies below it, the component amount at the lower left
-of the icon, and the icon clear of the frame's cut corner. No script of the game upgrades cyberware outside the ripperdoc
-screen. Below level 5 there is no upgrade at all.
+title line of the tooltip's upgrade box names the level: "Reach Level N" in English, the game's "Level requirement: N"
+(LocKey#34993) in the other languages. Layout, font and colours of the box stay the game's. No script
+of the game upgrades cyberware outside the ripperdoc screen. Below level 5 there is no upgrade at all.
 
 Issue #164 (user request): `upgradeEveryTier` (default off), `WeaponTiers.reds`. Guns and melee weapons that are not
 iconic, quest or broken join the Upgrade tab at every tier; cost = the game's `Upgrading.<tier>` components of the current

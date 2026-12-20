@@ -133,25 +133,37 @@ public final static func HandleBuyShardPopupClosed(owner: ref<GameObject>, equip
     + IntToString(resultData.costData.materialCount) + " components");
 }
 
+// "Reach Level 5", short enough for the title line at the game's font size. The
+// game has that wording only in longer sentences, so English is written here and
+// the other languages use the game's own "Level requirement:" (LocKey#34993).
+public func LACLevelText(level: Int32) -> String {
+  let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(GetGameInstance());
+  let language: ref<ConfigVarListName> = settings.GetVar(n"/language", n"OnScreen") as ConfigVarListName;
+  if IsDefined(language) && Equals(language.GetValue(), n"en-us") {
+    return "Reach Level " + IntToString(level);
+  }
+  return GetLocalizedText("LocKey#34993") + " " + IntToString(level);
+}
+
 // Tooltip and popup: vanilla shows the fee but marks only the components as
-// missing, whatever is missing. Mark what really is. The tooltip at a ripperdoc
-// also gets its own layout and names a missing level (UpgradeBox.reds); the
-// upgrade window (isUpgradeScreen) never opens below the level and stays as it is.
+// missing, whatever is missing. Mark what really is. Below the level of the tier
+// the title line of the tooltip names the level instead of the tier. Text only:
+// the game's "Locked" state already colours it red, and its UpdateData writes
+// the normal title on every update, so there is nothing to set back. The upgrade
+// window (isUpgradeScreen) never opens below the level.
 @wrapMethod(ItemTooltipCyberwareUpgradeController)
 public final func UpdateData(data: ref<InventoryTooltiData_CyberwareUpgradeData>) -> Void {
   wrappedMethod(data);
   if !IsDefined(data) || !data.isRipperdoc || data.upgradeCost.materialCount <= 0 {
-    this.LACResetBox();
     return;
   }
   let player: ref<PlayerPuppet> = GetPlayer(GetGameInstance());
   let s: ref<LACSettings> = LACSettingsNow();
-  if IsDefined(s) && !data.isUpgradeScreen
-    && LACBoxChanged(s.cyberwareLevelGate, s.cyberwareUpgradeFee, s.cyberwareComponents, s.cyberwareComponentsTier5) {
-    this.LACLayoutBox(LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), s),
-      data.upgradeCost.moneyRequired > 0);
-  } else {
-    this.LACResetBox();
+  if IsDefined(s) && !data.isUpgradeScreen {
+    let level: Int32 = LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), s);
+    if level > 0 {
+      inkTextRef.SetText(this.m_rarityLabel, LACLevelText(level));
+    }
   }
   let label: wref<inkWidget> = inkWidgetRef.Get(this.m_moneyCostLabel);
   let hasMoney: Bool = LACMoneyOf(player) >= data.upgradeCost.moneyRequired;

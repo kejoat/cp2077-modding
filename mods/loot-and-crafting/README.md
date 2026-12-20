@@ -57,7 +57,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 - **Cyberware upgrades need the level of the tier** (0.5.0, default on): ripperdocs sell Tier 2 from level 10, Tier 3 from
   20, Tier 4 from 30 and Tier 5 from 40, but in the game you can upgrade past that at any level. With *Upgrades need the
   tier's level* an upgrade needs the same level, and the Plus steps have levels in between: 1+ 5, 2+ 15, 3+ 25, 4+ 35,
-  5+ 45, 5++ 50. So there is no upgrade below level 5. The upgrade window names the missing level. Cyberware you own
+  5+ 45, 5++ 50. So there is no upgrade below level 5. The tooltip names the missing level. Cyberware you own
   stays usable whatever its tier.
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
