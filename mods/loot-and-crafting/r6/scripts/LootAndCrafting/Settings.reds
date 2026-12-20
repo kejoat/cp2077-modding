@@ -95,6 +95,12 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Weapons")
+  @runtimeProperty("ModSettings.displayName", "Upgrade normal weapons at every tier")
+  @runtimeProperty("ModSettings.description", "Default off. On: the Upgrade tab lists looted, bought and crafted weapons of every tier and upgrades them step by step up to 5++, without a recipe. Quest weapons never; iconics as before.")
+  public let upgradeEveryTier: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Weapons")
   @runtimeProperty("ModSettings.displayName", "Looted weapons at most Epic")
   @runtimeProperty("ModSettings.description", "A weapon that would drop as Legendary drops as Epic+ instead; Legendary comes from crafting. Iconic and quest weapons are not changed. Applies to loot created from now on.")
   public let lootTierCap: Bool = true;
@@ -725,6 +731,7 @@ public class LACSettings {
     r += FloatToString(this.cyberwareComponents) + ",";
     r += FloatToString(this.cyberwareComponentsTier5) + ",";
     r += IntToString(this.cyberwareUpgradeFee) + ",";
+    r += BoolToString(this.upgradeEveryTier) + ",";
     r += FloatToString(this.quickhackComponents) + ",";
     r += FloatToString(this.quickhackComponentsPlusPlus) + ",";
     r += FloatToString(this.quickhackFee) + ",";

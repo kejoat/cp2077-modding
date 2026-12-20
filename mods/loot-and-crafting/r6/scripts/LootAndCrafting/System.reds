@@ -347,7 +347,7 @@ public class LACSystem extends ScriptableSystem {
     f.tier = LACTierFromStat(data.GetStatValueByType(gamedataStatType.Quality));
     f.silent = p.silent;
     f.purchased = data.HasStatData(gamedataStatType.ItemPurchasedAtVendor);
-    f.crafted = RPGManager.IsItemCrafted(data);
+    f.crafted = RPGManager.IsItemCrafted(data) || LACWeaponUpgrades(data) > 0;
     f.onlyLooted = s.onlyLooted;
     f.looted = LACIsLooted(p.time, this.m_lastLootTime, this.m_lootWindow);
     f.protectedItem = this.IsProtected(player, data, p.itemID);

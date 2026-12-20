@@ -332,7 +332,7 @@ public final const func GetItemFinalUpgradeCost(itemData: wref<gameItemData>) ->
     return cost;
   }
   // also while UpgradeItem runs (it removes exactly this list)
-  if LACCraftedUpgradeItem(itemData, s) {
+  if LACOwnedUpgradeItem(itemData, s) {
     cost = this.LACCraftedUpgradeCost(itemData);
   }
   if this.m_lacSuppressExtras {
@@ -374,12 +374,16 @@ private final func UpgradeItem(owner: wref<GameObject>, itemID: ItemID) {
   }
   let data: wref<gameItemData> = GameInstance.GetTransactionSystem(this.GetGameInstance()).GetItemData(owner, itemID);
   let extras: array<IngredientData> = this.LACUpgradeExtras(data, s);
-  let crafted: Bool = IsDefined(data) && LACCraftedUpgradeItem(data, s);
+  // 0.5.0 (#164): the every-tier option, if on, also covers crafted Legendaries
+  let everyTier: Bool = LACEveryTierUpgradeItem(data, s);
+  let crafted: Bool = IsDefined(data) && !everyTier && LACCraftedUpgradeItem(data, s);
+  let oldRank: Int32 = 0;
   let oldUpgraded: Float = 0.0;
   let oldPlus: Float = 0.0;
-  if crafted {
+  if crafted || everyTier {
     oldUpgraded = data.GetStatValueByType(gamedataStatType.WasItemUpgraded);
     oldPlus = data.GetStatValueByType(gamedataStatType.IsItemPlus);
+    oldRank = LACItemEffectiveRank(data);
   }
   this.m_lacSuppressExtras = true;
   wrappedMethod(owner, itemID);
@@ -389,6 +393,14 @@ private final func UpgradeItem(owner: wref<GameObject>, itemID: ItemID) {
     // tier is its Plus: put the counter back, raise the Plus by one
     LACSetSavedStat(this.GetGameInstance(), data, gamedataStatType.WasItemUpgraded, oldUpgraded);
     LACSetSavedStat(this.GetGameInstance(), data, gamedataStatType.IsItemPlus, oldPlus + 1.0);
+    if LACWeaponUpgrades(data) > 0 {
+      // a weapon the every-tier option brought to Tier 5 earlier: keep its count right
+      LACCountWeaponUpgrade(this.GetGameInstance(), data);
+    }
+  }
+  if everyTier {
+    LACSetSavedStat(this.GetGameInstance(), data, gamedataStatType.WasItemUpgraded, oldUpgraded);
+    LACRaiseWeaponTier(owner, data, oldRank, s);
   }
   this.LACTakeExtras(owner, extras, 1);
 }
@@ -431,10 +443,16 @@ public func LACCraftedUpgradeItem(data: wref<gameItemData>, s: ref<LACSettings>)
     RPGManager.IsItemCrafted(data), LACItemQualityTier(data));
 }
 
-// The tier an upgrade starts from (fee): effective tier for the crafted rule,
+// Weapons this mod puts into the Upgrade tab: the crafted-Legendary rule or the
+// every-tier option (WeaponTiers.reds).
+public func LACOwnedUpgradeItem(data: wref<gameItemData>, s: ref<LACSettings>) -> Bool {
+  return LACCraftedUpgradeItem(data, s) || LACEveryTierUpgradeItem(data, s);
+}
+
+// The tier an upgrade starts from (fee): effective tier for this mod's rules,
 // vanilla's upgrade counter otherwise.
 public func LACUpgradeRankOf(data: wref<gameItemData>, s: ref<LACSettings>) -> Int32 {
-  if LACCraftedUpgradeItem(data, s) {
+  if LACOwnedUpgradeItem(data, s) {
     return LACItemEffectiveRank(data);
   }
   return LACQualityRank(RPGManager.GetItemTierForUpgrades(data));
@@ -445,6 +463,9 @@ public func LACUpgradeAllowedFor(data: wref<gameItemData>) -> Bool {
   let s: ref<LACSettings> = LACSettingsNow();
   if !IsDefined(s) || !IsDefined(data) {
     return true;
+  }
+  if LACEveryTierUpgradeItem(data, s) {
+    return !RPGManager.IsItemMaxTier(data);
   }
   return LACUpgradeAllowed(s.upgradeCraftedLegendary, RPGManager.IsItemWeapon(data.GetID()), LACUpgradeExempt(data),
     RPGManager.IsItemCrafted(data), LACItemQualityTier(data), LACItemEffectiveRank(data));
@@ -457,7 +478,7 @@ public func LACUpgradeAllowedFor(data: wref<gameItemData>) -> Bool {
 private final func GetUpgradableList() -> array<ref<IScriptable>> {
   let list: array<ref<IScriptable>> = wrappedMethod();
   let s: ref<LACSettings> = LACSettingsNow();
-  if !IsDefined(s) || !s.upgradeCraftedLegendary {
+  if !IsDefined(s) || (!s.upgradeCraftedLegendary && !s.upgradeEveryTier) {
     return list;
   }
   let seen: array<ItemID>;
@@ -471,7 +492,7 @@ private final func GetUpgradableList() -> array<ref<IScriptable>> {
   for t in this.m_WeaponAreas {
     for item in this.m_inventoryManager.GetPlayerItemsByType(t) {
       let data: wref<gameItemData> = InventoryItemData.GetGameItemData(item);
-      if LACCraftedUpgradeItem(data, s) && LACUpgradeAllowedFor(data) && !ArrayContains(seen, item.ID) {
+      if LACOwnedUpgradeItem(data, s) && LACUpgradeAllowedFor(data) && !ArrayContains(seen, item.ID) {
         ArrayPush(extra, item);
         ArrayPush(seen, item.ID);
       }
@@ -488,10 +509,18 @@ private final func GetUpgradableList() -> array<ref<IScriptable>> {
 // item is re-resolved by its ID (no stored reference used for the change).
 @wrapMethod(UpgradingScreenController)
 private final func ApplyQualityModifier(multiplier: Float) {
+  // 0.5.0 (#164): -1 ends the every-tier preview that +1 started (WeaponTiers.reds)
+  if multiplier < 0.0 && this.LACEndTierPreview() {
+    return;
+  }
   let s: ref<LACSettings> = LACSettingsNow();
   let data: wref<gameItemData>;
   if IsDefined(s) && IsDefined(this.m_Player) {
     data = GameInstance.GetTransactionSystem(this.m_Game).GetItemData(this.m_Player, this.m_selectedItemData.ID);
+  }
+  if multiplier > 0.0 && LACEveryTierUpgradeItem(data, s) {
+    this.LACStartTierPreview(data);
+    return;
   }
   if !LACCraftedUpgradeItem(data, s) {
     wrappedMethod(multiplier);
@@ -507,7 +536,8 @@ private final func ApplyQualityModifier(multiplier: Float) {
 private final func UpgradeItem(const selectedItemData: script_ref<InventoryItemData>) {
   let s: ref<LACSettings> = LACSettingsNow();
   let data: wref<gameItemData> = InventoryItemData.GetGameItemData(this.m_selectedItemData);
-  let last: Bool = LACCraftedUpgradeItem(data, s) && LACItemEffectiveRank(data) + 1 >= LACCraftedUpgradeCap();
+  let cap: Int32 = LACEveryTierUpgradeItem(data, s) && !IsEP1() ? LACCraftedUpgradeCap() - 1 : LACCraftedUpgradeCap();
+  let last: Bool = LACOwnedUpgradeItem(data, s) && LACItemEffectiveRank(data) + 1 >= cap;
   wrappedMethod(selectedItemData);
   if last && !this.IsEmptyData() {
     this.DispatchSelectDelayed(0u);
@@ -520,7 +550,8 @@ private final func IsUpgradable(const item: script_ref<InventoryItemData>, sendN
   let result: Bool = wrappedMethod(item, sendNotification);
   let data: wref<gameItemData> = InventoryItemData.GetGameItemData(item);
   if !result && sendNotification && !LACUpgradeAllowedFor(data) {
-    inkTextRef.SetText(this.m_blockedText, LACUpgradeBlockedText(LACCraftedUpgradeItem(data, LACSettingsNow())));
+    inkTextRef.SetText(this.m_blockedText, LACEveryTierUpgradeItem(data, LACSettingsNow())
+      ? "This weapon has reached its highest tier." : LACUpgradeBlockedText(LACCraftedUpgradeItem(data, LACSettingsNow())));
     this.m_notificationType = UIMenuNotificationType.InventoryActionBlocked;
   }
   return result;

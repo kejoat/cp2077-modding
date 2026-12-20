@@ -1597,3 +1597,34 @@ it. Nothing becomes unpayable.
 
 **[unverified in game]:** price sliders acting without a restart; the eddy line of the upgrade widget (the widget has it,
 the game never showed it); vendor prices of mod recipes before and after.
+
+## Upgrading normal weapons at every tier (#164, 0.5.0)
+
+User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked into the Upgrade tab code of 0.4.3
+(`Progression.reds`), which handled only crafted Legendaries (Plus steps).
+
+- **How the tier is stored.** A normal weapon's `Quality` (0 to 4) is a sum of additive modifiers: rolled weapons read a
+  curve over `RandomCurveInput`, `Craftable_<Tier>_<Weapon>` records get a constant from their `Quality.<Tier>` record.
+  `IsItemPlus` becomes one saved constant when the weapon enters the inventory (`LockItemPlusOnNonIconicWeapons`).
+- **The step.** Plus step: a new saved constant. Tier step: a saved additive +1 on `Quality`, Plus to 0. The game moves the
+  quality of iconics the same way (`SetIconicWeaponsTier` adds a saved negative amount) and keeps it in saves. Nothing is
+  removed, so the rolled or fixed quality below is intact. Alternative: `RPGManager.ForceItemTier` (vendors, our loot cap)
+  replaces the roll; it adds to `ForceQualityHelper`, which must be cleared before a second use. It is the fallback if the
+  tier read back after a step is not the expected one.
+- **What follows.** DPS, range, sway, spread, recoil, reload and prices are live modifiers on the two stats. Sell
+  price, scrap amount and material, auto-scrap and this mod's fee read the item's stats, not the record; the colour comes
+  from the native `GetItemDataQuality` (see below). The record's
+  quality is read only for recipes, so a crafted weapon's own recipe stays the one that is taught.
+- **Which weapon was upgraded.** `BaseStats.UpgradeCount` exists in the game without any reader or writer. Tier before the
+  upgrades = current rank - count. Used for the taught recipe, the loot cap (a dropped or stored upgraded Tier 5 weapon is
+  not lowered) and auto-scrap. The crafted-Legendary rule raises the count only on weapons that already have one.
+- **No profit.** A step costs 40 to 200 components of the tier it needs; scrapping gives 5, 7 or 15 of the weapon's tier,
+  times the scrap yield.
+- **Preview.** Vanilla raises the stored counter, reads the tooltip and lowers it again. Here two unsaved modifiers are
+  added and the same two removed; which branch ends the preview depends on them, not on the (changed) tier.
+- **Long lists.** One entry per weapon below 5++ in the backpack and equipped; the tab has its own filters, and nothing runs
+  per frame.
+
+**[unverified in game]:** that the saved +1 survives a reload on weapons with a fixed-quality record; the native
+`GetItemDataQuality` (colour, name) following the stat on those; new mod slots after a tier step (the blueprint's
+`ItemQualityPrereq` may be read only when the item is created); the comparison tooltip.

@@ -10,10 +10,11 @@
   slider; to get the old costs back, set the sliders to 1 and "Upgrade fee" and "Mod recipe prices" to 0.
 - Cyberware (new page section): ripperdoc prices x3, upgrade components x3 (x2 from Tier 5), and an upgrade now also
   costs eddies: half the price difference to the next quality. The upgrade window shows it.
-- Quickhacks: the crafting fee and the recipe prices are doubled. The components stay as they were; two sliders can
-  raise them.
-- Weapon mod and attachment recipes have a fair price now (they cost next to nothing): 1.4 times the price of the part.
+- Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
+  mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part.
 - Selling prices do not change, and buying back a sold item still costs what you got for it.
+- New, off by default: "Upgrade normal weapons at every tier". The Upgrade tab then takes looted, bought and crafted
+  weapons from any tier up to 5++, step by step, without a recipe.
 
 ### Details
 
@@ -35,6 +36,14 @@ Issue #162. Nine settings (defaults; owner's strict values): `ripperdocPrice` 3 
 - `QuickhackCosts.reds`, `Progression.reds`: component and fee multipliers inside the shared cost function.
 - `CostLogic.reds` (pure math), mirrored by `tests/cost_ref.py`; `tests/test_costs.py` calculates every step at the
   neutral, default and strict values and checks the price rules against all recipes of the game data.
+
+Issue #164 (user request): `upgradeEveryTier` (default off), `WeaponTiers.reds`. Guns and melee weapons that are not
+iconic, quest or broken join the Upgrade tab at every tier; cost = the game's `Upgrading.<tier>` components of the current
+step plus this mod's upgrade fee. A step sets the Plus (saved constant) or adds a saved +1 to `Quality` and clears the
+Plus; the rolled quality underneath stays. `BaseStats.UpgradeCount` (defined but unused by the game) counts the steps:
+scrapping teaches the recipe of the tier before the upgrades, and the loot cap and auto-disassembly leave the weapon
+alone. The comparison tooltip uses temporary modifiers. With the option off only weapons upgraded by it earlier are
+treated differently (they keep their tier and the rules above). Tests: `tests/test_weapon_tiers.py`.
 
 Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript 1.0.5. Not tested in game.
 

@@ -159,7 +159,11 @@ public func LACLearnFromScrap(crafting: ref<CraftingSystem>, owner: wref<GameObj
     if !IsDefined(data) {
       return;
     }
-    let rank: Int32 = LACLearnRank(LACTierFromStat(data.GetStatValueByType(gamedataStatType.Quality)));
+    let tier: Int32 = LACTierFromStat(data.GetStatValueByType(gamedataStatType.Quality));
+    if LACWeaponUpgrades(data) > 0 {
+      tier = LACOriginTier(data); // 0.5.0 (#164): an upgrade teaches nothing new
+    }
+    let rank: Int32 = LACLearnRank(tier);
     if rank < 0 {
       return;
     }

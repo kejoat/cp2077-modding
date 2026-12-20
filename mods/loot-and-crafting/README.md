@@ -60,6 +60,11 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     weapons. This adds the weapons you crafted at Legendary (Tier 5; the game marks crafted items with a saved stat,
     also those crafted before this mod) and upgrades them in two steps, to Tier 5+ and Tier 5++, their highest tier. Lower tiers, looted
     and bought weapons are not upgradable; iconic weapons are unchanged.
+  - *Upgrade normal weapons at every tier* (0.5.0, **off by default**): every looted, bought or crafted weapon joins the
+    Upgrade tab and goes up one step at a time (1, 1+, 2 ... 5, 5+, 5++) without its recipe, for the game's upgrade
+    components (75 or 40 per step, 200 for the last) plus the upgrade fee. Look, mods and rolled stats stay; quest weapons
+    and broken ones never, iconics as before. Scrapping such a weapon teaches only the recipe of the tier it had before,
+    and never gives back as many components as the upgrade cost. Turned off again, upgraded weapons keep their tier.
   - *Looted weapons at most Epic*: a weapon that would drop as Legendary drops as Epic+; only weapons whose Legendary
     recipe the game hands out (66), never iconic or quest weapons.
   - *Recipes instead of quickhacks*: loot drops recipes (at most Rare) where it dropped quickhacks, vendors sell the
@@ -288,6 +293,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod |
 | Vendors | Every Tier 5 weapon recipe on sale | on | From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
+| Weapons | Upgrade normal weapons at every tier | off | Looted, bought and crafted weapons of any tier join the Upgrade tab, no recipe needed; quest weapons never, iconics unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
 | Weapons | Choose the look when crafting | on | Hold the look key while a weapon craft finishes: pick one of the weapon's looks (same name, stats and cost). Needs Codeware |
 | Weapons | Look key (keyboard) | Left Ctrl | Ctrl, Shift or Alt work without Input Loader; any other key needs it |
@@ -402,6 +408,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 - 0.5.0 cost sliders: **not tested in game.** To confirm there: that a changed price slider acts without a restart, the
   look of the eddy line in the cyberware upgrade window, and the real recipe prices at a vendor. The upgrade fee is
   calculated from the records' prices without a vendor's own surcharge (none at ripperdocs in the game data).
+- 0.5.0, upgrade normal weapons at every tier: **not tested in game.** To confirm there: tier, colour, damage and price
+  after an upgrade and after loading a save (also for crafted weapons, whose item has a fixed quality), and whether a
+  weapon gets the extra mod slots of its new tier (Tier 2: one, Tier 3: two).
 - 0.4.0: the loot tier cap works on the item when it enters a loot holder. If a Legendary weapon reaches you some
   other way within a second of looting, it is lowered in your backpack instead (you may briefly see Legendary in the
   loot window). Weapons bought or crafted are never changed.
@@ -469,7 +478,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 Version 0.5.0 (unreleased).
 
-- **Not tested yet** (0.5.0): the cost sliders (issue #162).
+- **Not tested yet** (0.5.0): the cost sliders (issue #162) and upgrading normal weapons at every tier (issue #164).
 - **Not yet tested in game** (0.4.18): the recipes vendors always have, the components in NCPD and stash rewards, the
   lower chain recipes in the list, the new auto-disassemble exceptions.
 - **Tested in game on 2.50** (0.4.17): the look picker window with keyboard and mouse opens and works (issue #149);
