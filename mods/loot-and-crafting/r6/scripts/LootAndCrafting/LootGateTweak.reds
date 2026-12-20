@@ -24,6 +24,10 @@
 // - netrunner tables get copies of the quickhack component table's elements at
 //   a quarter of their chance, open while "No crafting components in loot" and
 //   "Netrunners drop quickhack components" are on.
+// 0.4.18: one-time rewards (NCPD activities, hidden stashes: LACLootRewardTables)
+// keep their crafting components. They include the same component tables as
+// enemies and containers, so their inclusions are pointed to ungated copies
+// (loot_rewards.yaml); the content is the game's, whatever the switch says.
 // The switches themselves are read by the gates at drop time, so turning them
 // on or off needs no TweakDB write. Cost: one pass over about 300 tables and
 // 1000 elements at game start. A TweakXL hot reload skips elements already
@@ -72,6 +76,21 @@ public func LACLootNetrunnerChance() -> Float {
 }
 
 // Is the gated class of a loot element open now? Called by the gate prereqs.
+// 0.4.18: the ungated copy (loot_rewards.yaml) of a shared component table, or
+// an invalid ID for any other table.
+public func LACLootRewardCopyOf(table: TweakDBID) -> TweakDBID {
+  if table == t"LootTables.CraftingMaterialRewardTable" {
+    return t"LootAndCrafting.RewardCraftingMaterialRewardTable";
+  }
+  if table == t"LootTables.CraftingMaterialsTable" {
+    return t"LootAndCrafting.RewardCraftingMaterialsTable";
+  }
+  if table == t"LootTables.QuickhackMaterialsTable" {
+    return t"LootAndCrafting.RewardQuickhackMaterialsTable";
+  }
+  return TDBID.None();
+}
+
 public func LACLootGateOpen(cls: Int32) -> Bool {
   let s: ref<LACSettings> = LACSettingsNow();
   if !IsDefined(s) {
@@ -167,9 +186,45 @@ public class LACLootGateTweak extends ScriptableTweak {
         tables += 1;
       }
     }
+    let rewards: Int32 = 0;
+    for tableID in LACLootRewardTables() {
+      if this.OpenReward(batch, tableID) {
+        rewards += 1;
+      }
+    }
     batch.Commit();
     LACLog("loot gate: " + IntToString(tables) + " loot tables, " + IntToString(this.m_next) + " gated elements, "
-      + IntToString(this.m_swaps) + " recipe swaps, " + IntToString(ArraySize(this.m_extras)) + " netrunner drops");
+      + IntToString(this.m_swaps) + " recipe swaps, " + IntToString(ArraySize(this.m_extras)) + " netrunner drops, "
+      + IntToString(rewards) + " rewards keep their components");
+  }
+
+  // Points a one-time reward table to the ungated copies of the component
+  // tables it includes. Returns true if it changed.
+  private func OpenReward(batch: ref<TweakDBBatch>, tableID: TweakDBID) -> Bool {
+    let table: ref<LootTable_Record> = TweakDBInterface.GetLootTableRecord(tableID);
+    if !IsDefined(table) {
+      return false;
+    }
+    let inclusions: array<wref<LootTable_Record>>;
+    table.LootTableInclusions(inclusions);
+    let ids: array<TweakDBID>;
+    let changed: Bool = false;
+    for inclusion in inclusions {
+      if IsDefined(inclusion) {
+        let copy: TweakDBID = LACLootRewardCopyOf(inclusion.GetID());
+        if TDBID.IsValid(copy) && IsDefined(TweakDBInterface.GetLootTableRecord(copy)) {
+          ArrayPush(ids, copy);
+          changed = true;
+        } else {
+          ArrayPush(ids, inclusion.GetID());
+        }
+      }
+    }
+    if changed {
+      batch.SetFlat(tableID + t".lootTableInclusions", ToVariant(ids));
+      batch.UpdateRecord(tableID);
+    }
+    return changed;
   }
 
   // Replaces the gated elements of one table. Returns true if it changed.

@@ -129,7 +129,7 @@ def script_texts() -> dict[str, str]:
 class Syntax(unittest.TestCase):
     def test_yaml_parses(self):
         files = load_yaml_files()
-        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml",
+        self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml", "loot_rewards.yaml",
                                       "progression_recipes.yaml"})
         for fn, data in files.items():
             for key, rec in data.items():
@@ -189,7 +189,8 @@ class Syntax(unittest.TestCase):
                                 {"brokenChance": 0.0, "brokenOverrideChance": 0.0}})
 
     def test_scripts_reference_only_defined_mod_records(self):
-        defined = set(load_yaml_files()["prices.yaml"]) | set(load_yaml_files()["loot_gates.yaml"])
+        defined = set(load_yaml_files()["prices.yaml"]) | set(load_yaml_files()["loot_gates.yaml"]) \
+            | set(load_yaml_files()["loot_rewards.yaml"])
         used = set()
         for text in script_texts().values():
             used |= set(re.findall(r't"(LootAndCrafting\.[A-Za-z0-9_]+)"', text))
@@ -951,6 +952,59 @@ class GameData(unittest.TestCase):
             self.assertNotIn(k.split(": ", 1)[1], plan["items"])
             self.assertNotIn(k.split(": ", 1)[1], plan["queries"])
 
+    def component_loot(self, table, rewards, plan, depth=0):
+        """Component items a loot table can still give with "No crafting components in loot" on."""
+        RR, d, *_ = self.review()
+        import progression as P
+        comps = set(RR.ITEM_COMPONENTS) | set(RR.QH_COMPONENTS)
+        out = {e.get("itemID") for e in P._elements(d, table, "lootItems")} & comps
+        if table in plan["tables"]:
+            out -= set(plan["items"])
+        for inc in d.r(table).get("lootTableInclusions") or []:
+            if isinstance(inc, str) and depth < 8:
+                if table in rewards and inc in RR.REWARD_COMPONENT_TABLES:  # the ungated copy
+                    out |= {e.get("itemID") for e in P._elements(d, inc, "lootItems")} & comps
+                else:
+                    out |= self.component_loot(inc, rewards, plan, depth + 1)
+        return out
+
+    def test_one_time_rewards_keep_their_components(self):
+        # 0.4.18 (owner decision): NCPD activities and hidden stashes give their components with every switch on
+        RR, d, *_ = self.review()
+        plan = self.gate()
+        rewards = RR.reward_tables_from_script()  # regenerate: --write-targets
+        self.assertEqual(rewards, plan["reward_tables"])
+        comps = set(RR.ITEM_COMPONENTS) | set(RR.QH_COMPONENTS)
+        vanilla = {"tables": [], "items": {}}
+        given = 0
+        for t in RR.loot_tables(d):
+            if t.startswith("LootTables.Loot_ma_"):
+                before = self.component_loot(t, (), vanilla)
+                self.assertEqual(self.component_loot(t, rewards, plan), before, t)
+                given += bool(before)
+        self.assertEqual(given, len(rewards))
+        self.assertGreaterEqual(given, 50)
+        # everything else that generic loot hands out stays without components: enemies, containers, world events
+        for t in RR.loot_tables(d):
+            if d.loot_context(t) in ("general", "activity") and t not in rewards:
+                if set(rewards) & set(map(str, d.r(t).get("lootTableInclusions") or [])):
+                    self.assertTrue(t.startswith("LootTables.ma_"), t)  # an activity's table around its own reward
+                    continue
+                self.assertEqual(self.component_loot(t, rewards, plan) & comps, set(), t)
+        # the shared originals stay gated, the copies are plain copies and used for the rewards only
+        for t in RR.REWARD_COMPONENT_TABLES:
+            self.assertIn(t, plan["tables"])
+            self.assertTrue(self.component_loot(t, (), vanilla))
+        self.assertEqual(load_yaml_files()["loot_rewards.yaml"],
+                         {"LootAndCrafting.Reward" + t.split(".", 1)[1]: {"$base": t}
+                          for t in RR.REWARD_COMPONENT_TABLES})
+        src = script_texts()["LootGateTweak.reds"]
+        for t in RR.REWARD_COMPONENT_TABLES:
+            self.assertIn(f't"{t}" {{\n    return t"LootAndCrafting.Reward{t.split(".", 1)[1]}";', src)
+        self.assertIn("for tableID in LACLootRewardTables() {", src)
+        # treasure chests hold no components in the game either
+        self.assertEqual(self.component_loot("LootTables.GenericTreasureChest", (), vanilla), set())
+
     def test_quickhack_component_sources_survive(self):
         # owner item 5 (0.4.0): with "No crafting components in loot" quickhack components leave generic loot. They
         # stay obtainable: (a) disassembling quickhacks (CraftingSystem.GetDisassemblyResultItems, script code with
@@ -1043,6 +1097,111 @@ class GameData(unittest.TestCase):
         # the CSV column says the same
         for r in table:
             self.assertNotEqual(r.get("obtainable_040"), "lost", r["target"])
+
+    def levels(self, strict, vendor=None, base=None, tier5=None):
+        """progression.level_check with the lists the scripts ship (or the given ones)."""
+        P, _check, _vmap, _new, _vm = self.prog()
+        RR, d, rows, _bt, table, learnable = self.review()
+        gaps = GameData._extra_cache[0]
+        _sw, qh_chain, chain, shipped = P.progression_from_script()
+        by_recipe = {r: t for t, r in P.part_recipe_items(d, table, [
+            g["target"] for g in gaps] + list(learnable))[0].items()}
+        vendor_map = {p: by_recipe[r] for p, r in shipped.items()} if vendor is None else vendor
+        s_base, _never, s_tier5 = P.base_mods_from_script()
+        return P.level_check(d, rows, learnable, gaps, vendor_map, chain, qh_chain, s_base if base is None else base,
+                             s_tier5 if tier5 is None else tier5, strict)
+
+    def test_nothing_lost_at_any_level(self):
+        # 0.4.18 (issue #163): a player who reaches any level without anything, defaults and strict setup ("Recipes
+        # only by scrapping" on): vendors' stock has level windows, so "has a source" is not enough
+        for strict in (False, True):
+            for level, missing in self.levels(strict).items():
+                self.assertEqual(missing, [], f"level {level}, recipes only by scrapping: {strict}")
+
+    def test_level_check_finds_the_old_gaps(self):
+        # the rules of 0.4.17: no guaranteed recipes, the Taipan piece replaced by its Common recipe
+        P, _check, _vmap, _new, vm = self.prog()
+        old = {p: t for p, t in vm.items() if t}
+        old["Items.w_silencer_01"] = "Items.w_silencer_01_Craftable"
+        for strict in (False, True):
+            lv = self.levels(strict, old, {}, [])
+            self.assertIn("Items.PowerMod2_Uncommon", lv[1])   # Swiss Cheese could never be started
+            self.assertNotIn("Items.PowerMod1_Common", lv[16])
+            self.assertIn("Items.PowerMod1_Common", lv[17])    # Common mods are sold below 17 only
+            self.assertIn("Items.PowerMod1_Legendary", lv[17])
+            self.assertTrue(all("Items.w_silencer_01" in m for m in lv.values()))
+            self.assertIn("Items.Craftable_Legendary_Copperhead", lv[33])  # no vendor
+            self.assertIn("Items.Craftable_Legendary_Saratoga", lv[33])    # only a Phantom Liberty vendor
+
+    def test_base_mods(self):
+        P, *_ = self.prog()
+        RR, d, _rows, _bt, table, learnable = self.review()
+        gaps = GameData._extra_cache[0]
+        base, never, tier5 = P.base_mods_from_script()  # regenerate: --write-targets
+        self.assertEqual((base, never), P.base_mod_recipes(d, table, learnable, gaps))
+        self.assertEqual(tier5, P.tier5_stock(d, table))
+        self.assertEqual(len(base), 37)
+        self.assertEqual(never, ["Items.PowerMod2_Uncommon", "Items.ThrowMod2_Rare"])
+        y = load_yaml_files()["progression_recipes.yaml"]
+        for target, recipe in base.items():
+            self.assertEqual(y[y[recipe]["craftingResult"]]["item"], target)  # a record of this mod
+        # every kind has shops, in Night City and in the game's data of every vendor that sells such mods
+        import logic_ref as R
+        for target in base:
+            kind = R.mod_vendor_kind(d.item_type(target))
+            self.assertIn(kind, (1, 2), target)
+            shops = {v for v in d.db.raw if v.startswith("Vendors.") and d.root_type(v) == "Vendor"
+                     and not P.is_pl_record(d, v) and any(
+                         d.root_type(e["item"]) != "ItemRecipe" and R.mod_vendor_kind(d.item_type(e["item"])) == kind
+                         for e in P._elements(d, v, "itemStock") if e.get("item"))}
+            self.assertGreaterEqual(len(shops), 5, target)
+
+    def test_retired_recipe_records_stay(self):
+        P, *_ = self.prog()
+        y = load_yaml_files()["progression_recipes.yaml"]
+        for t in P.RETIRED_PART_RECIPES:
+            self.assertIn("LootAndCrafting.Recipe_" + t.split(".", 1)[1], y)
+
+    def test_tier5_recipes_have_a_shop(self):
+        # owner decision: every normal weapon's Tier 5 recipe is always on sale from level 33, not only in one-time loot
+        P, *_ = self.prog()
+        RR, d, rows, _bt, table, learnable = self.review()
+        _base, _never, tier5 = P.base_mods_from_script()
+        shops = P.tier5_vendors(d, rows, learnable, tier5)
+        self.assertEqual(len(shops), 66)
+        for t, where in shops.items():
+            self.assertTrue(where, t)
+            if not P.is_pl_record(d, t):
+                self.assertTrue(any(not pl for _v, pl in where), t)  # without Phantom Liberty too
+        # only what the game lacks is added, with the game's own recipe items, once per shop, spread out
+        before = P.tier5_vendors(d, rows, learnable, [])
+        self.assertEqual(len([t for t in before if not before[t]]), 22)
+        self.assertEqual(len(set(tier5)), len(tier5))
+        per_shop = collections.Counter(v for v, _r in tier5)
+        self.assertLessEqual(max(per_shop.values()), 4)
+        for v, rec in tier5:
+            self.assertRecord(v)
+            self.assertRecord(rec)
+            self.assertFalse(P.is_pl_record(d, v), v)
+            t = RR.recipe_target(d, rec)
+            self.assertIn(t, shops)
+            self.assertFalse(any(not pl for _v, pl in before[t]), t)
+            self.assertEqual(d.root_type(rec), "ItemRecipe")  # schema default tag "Recipe": hidden once known
+            self.assertIn("Items.BaseWeaponRecipe", d.ancestors(rec))  # price and look as the game's other recipes
+
+    def test_unique_weapons_are_never_auto_disassembled(self):
+        P, *_ = self.prog()
+        _RR, d, *_ = self.review()
+        with open(os.path.join(SCRIPTS, "Duplicates.reds"), encoding="utf-8") as f:
+            text = f.read()
+        deny = set(re.findall(r't"([^"]+)"', text[text.index("func LACScrapDenyList"):]))
+        found = P.single_source_weapons(d)
+        # 2.50; game 2.51 gave the knife the iconic tag
+        self.assertTrue("Items.Preset_Knife_Boar_Carver" in found
+                        or "IconicWeapon" in d.tags("Items.Preset_Knife_Boar_Carver"))
+        self.assertIn("Items.Preset_Sor22_Nusa_White", found)
+        for n in found:
+            self.assertTrue(n in deny or "CyberpsychoWeapon" in d.tags(n), n)
 
     def test_progression_targets_match_game_data(self):
         P, check, vmap, _new, _vm = self.prog()

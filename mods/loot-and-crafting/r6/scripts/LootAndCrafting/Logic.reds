@@ -319,9 +319,11 @@ public func LACRecipeConsumableType(t: gamedataItemType) -> Bool {
 // families[i]: family index of recipe i, dense from 0 (-1 = never filtered).
 // ranks[i]: LACRecipeRank (-1 = never filtered).
 // twins[i]: index of a group of identical recipes, dense from 0 (-1 = unique).
+// needed[i]: a better listed recipe is crafted from recipe i (LACNeededSteps).
 // A recipe is hidden only when the list holds a recipe of the same family with
-// a higher rank. With collapse, only the first recipe of a twin group stays.
-public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins: array<Int32>, collapse: Bool) -> array<Bool> {
+// a higher rank and it is not needed. With collapse, only the first recipe of a
+// twin group stays.
+public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins: array<Int32>, needed: array<Bool>, collapse: Bool) -> array<Bool> {
   let keep: array<Bool>;
   let best: array<Int32>;
   let taken: array<Bool>;
@@ -344,7 +346,7 @@ public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins:
     let k: Bool = true;
     let f: Int32 = families[i];
     if f >= 0 && ranks[i] >= 0 {
-      if ranks[i] < best[f] {
+      if ranks[i] < best[f] && !needed[i] {
         k = false;
       } else if collapse && twins[i] >= 0 {
         let t: Int32 = twins[i];
@@ -362,6 +364,16 @@ public func LACFilterRecipes(families: array<Int32>, ranks: array<Int32>, twins:
     i += 1;
   }
   return keep;
+}
+
+// 0.4.18 (issue #163): does the hide-lower filter keep a lower chain step?
+// Weapon mods and attachments while "Mod upgrade chain" is on, quickhacks while
+// "Craft from the tier below" is on; everything else as before.
+public func LACKeepsChainSteps(t: gamedataItemType, modChain: Bool, quickhackChain: Bool) -> Bool {
+  if Equals(t, gamedataItemType.Prt_Program) {
+    return quickhackChain;
+  }
+  return modChain && Equals(LACClassify(t), LACClass.WeaponMod);
 }
 
 // Learn recipes by scrapping: where the recipe of a scrapped item comes from.
@@ -884,6 +896,50 @@ public func LACBlocksReplace(rulesOn: Bool, occupied: Bool, weaponPart: Bool, pa
 // Item 4: scrapping a weapon teaches the recipes of its installed parts.
 public func LACLearnsInstalledParts(learnOn: Bool, partsOn: Bool, weapon: Bool) -> Bool {
   return learnOn && partsOn && weapon;
+}
+
+// ----- recipes vendors always have (0.4.18, issue #163) -----
+
+// Which vendors sell a weapon mod: 1 = gun mods and the generic mod
+// (gunsmiths), 2 = melee and throwing mods (melee vendors), 0 = not a mod.
+public func LACModVendorKind(t: gamedataItemType) -> Int32 {
+  switch t {
+    case gamedataItemType.Prt_Mod:
+    case gamedataItemType.Prt_RangedMod:
+    case gamedataItemType.Prt_PowerMod:
+    case gamedataItemType.Prt_TechMod:
+    case gamedataItemType.Prt_SmartMod:
+    case gamedataItemType.Prt_AR_SMG_LMGMod:
+    case gamedataItemType.Prt_HandgunMod:
+    case gamedataItemType.Prt_Precision_Sniper_RifleMod:
+    case gamedataItemType.Prt_ShotgunMod:
+      return 1;
+    case gamedataItemType.Prt_MeleeMod:
+    case gamedataItemType.Prt_BladeMod:
+    case gamedataItemType.Prt_BluntMod:
+    case gamedataItemType.Prt_ThrowableMod:
+      return 2;
+    default:
+      break;
+  }
+  return 0;
+}
+
+// Is the lowest recipe of a mod family added to a fitting stock? Only while
+// loose mods are out of loot, and either vendors sell recipes instead of pieces
+// or no vendor ever sells this piece.
+public func LACSellsBaseMod(noModLoot: Bool, modRecipes: Bool, neverSold: Bool, known: Bool) -> Bool {
+  return noModLoot && (modRecipes || neverSold) && !known;
+}
+
+// First player level at which the game sells Tier 5 weapon recipes.
+public func LACTier5Level() -> Int32 {
+  return 33;
+}
+
+// offSale: "Recipes only by scrapping" would take this recipe off sale.
+public func LACSellsTier5Recipe(switchOn: Bool, level: Int32, offSale: Bool, known: Bool) -> Bool {
+  return switchOn && level >= LACTier5Level() && !offSale && !known;
 }
 
 // ----- weapon skin picker (0.4.17, issue #149) -----

@@ -38,8 +38,11 @@ public func LACPingFamily() -> array<TweakDBID> {
   ];
 }
 
-// Quest copies that auto-disassembly never touches, even without a Quest tag
-// (DUPLICATES.md sections 1 and 3).
+// What auto-disassembly never touches, even without a Quest tag: quest copies
+// (DUPLICATES.md sections 1 and 3) and, at the end (0.4.18), unique weapons
+// without the iconic mark that exactly one container holds. The weapons of
+// cyberpsychos are protected by their tag (LACSystem.IsProtected). Checked
+// against the game data by tests/test_data.py (single_source_weapons).
 public func LACScrapDenyList() -> array<TweakDBID> {
   return [
     t"Items.q001_netrunner_software_shard",
@@ -62,7 +65,10 @@ public func LACScrapDenyList() -> array<TweakDBID> {
     t"Items.q115_pistol",
     t"Items.q115_revolver",
     t"Items.q115_rifle",
-    t"Items.q115_shotgun"
+    t"Items.q115_shotgun",
+    t"Items.Preset_Knife_Boar_Carver",
+    t"Items.Preset_Achilles_Nusa_White",
+    t"Items.Preset_Sor22_Nusa_White"
   ];
 }
 

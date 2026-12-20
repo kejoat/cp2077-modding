@@ -850,6 +850,9 @@ ITEM_COMPONENTS = ("Items.CommonMaterial1", "Items.UncommonMaterial1", "Items.Ra
                    "Items.LegendaryMaterial1")
 QH_COMPONENTS = ("Items.QuickHackUncommonMaterial1", "Items.QuickHackRareMaterial1", "Items.QuickHackEpicMaterial1",
                  "Items.QuickHackLegendaryMaterial1")
+# The component tables that one-time rewards share with enemies and containers (loot_rewards.yaml has a copy of each).
+REWARD_COMPONENT_TABLES = ("LootTables.CraftingMaterialRewardTable", "LootTables.CraftingMaterialsTable",
+                           "LootTables.QuickhackMaterialsTable")
 # Kinds of a source that survive the loot gate (generic loot tables lose the gated classes).
 KEEP_KINDS = ("vendor", "vendor-query", "start-item", "start", "start-pl", "reward", "script")
 
@@ -1023,6 +1026,7 @@ def loot_gate_plan(d: Data, table=None):
     swap_items = {i: rec for i, rec in swap_items.items() if i in items and items[i] in SWAP_CLASSES}
     return {"tables": tables, "items": items, "queries": queries, "kept": kept, "quest_users": quest_users,
             "swap_items": swap_items, "swap_queries": swap_queries, "netrunner_tables": netrunner,
+            "reward_tables": reward_tables(d),
             "new_consumable_recipes": P.consumable_recipes(d, table)}
 
 
@@ -1208,7 +1212,9 @@ LOOT_GATE_HEADER = """// SPDX-License-Identifier: AGPL-3.0-or-later
 // element of an item or query listed under LACLootSwap* also gets a twin that
 // drops the recipe (item) or recipe query instead while the switch is on.
 // Netrunner tables get a rare quickhack component drop while "No crafting
-// components in loot" is on. Weapon mods and attachments whose only source is
+// components in loot" is on. Reward tables (0.4.18: NCPD activities and hidden
+// stashes, one-time) keep their components through ungated copies of the
+// component tables. Weapon mods and attachments whose only source is
 // generic loot, and grenades without any recipe, are not listed (they stay in
 // loot). See RECIPES.md, "Crafting-first economy" and "Progression (0.4.0)".
 
@@ -1235,6 +1241,7 @@ def write_loot_gate_reds(plan, path=None):
         _write_list(f, "LACLootSwapQueryIDs", "TweakDBID", sq)
         _write_list(f, "LACLootSwapQueryTargets", "TweakDBID", [plan["swap_queries"][q] for q in sq])
         _write_list(f, "LACLootNetrunnerTables", "TweakDBID", plan["netrunner_tables"])
+        _write_list(f, "LACLootRewardTables", "TweakDBID", plan["reward_tables"])
         for kind, entries in (("Item", plan["items"]), ("Query", plan["queries"])):
             names = sorted(entries)
             f.write(f"\npublic func LACLootGate{kind}IDs() -> array<TweakDBID> {{\n  let a: array<TweakDBID>;\n")
@@ -1245,6 +1252,26 @@ def write_loot_gate_reds(plan, path=None):
             for n in names:
                 f.write(f"  ArrayPush(a, {LOOT_CLASSES[entries[n]]}); // {n.split('.', 1)[1]}\n")
             f.write("  return a;\n}\n")
+
+
+def reward_tables(d: Data):
+    """0.4.18 (owner decision): the one-time rewards that keep their crafting components: NCPD activities and hidden
+    stashes (`Loot_ma_*`, parents `Base_ma_reward` and `Base_ms_reward`) that include a component table. Everything
+    else that includes one (enemies, containers, gigs, Phantom Liberty world events) keeps the gated original."""
+    return sorted(t for t in loot_tables(d) if t.startswith("LootTables.Loot_ma_")
+                  and {"LootTables.Base_ma_reward", "LootTables.Base_ms_reward"} & set(d.ancestors(t))
+                  and set(REWARD_COMPONENT_TABLES) & {i for i in d.r(t).get("lootTableInclusions") or []
+                                                      if isinstance(i, str)})
+
+
+def reward_tables_from_script():
+    """LACLootRewardTables from LootGateTargets.reds; empty before 0.4.18."""
+    with open(os.path.join(MOD, "r6", "scripts", "LootAndCrafting", "LootGateTargets.reds"), encoding="utf-8") as f:
+        text = f.read()
+    if "func LACLootRewardTables(" not in text:
+        return []
+    start = text.index("func LACLootRewardTables(")
+    return re.findall(r't"([^"]+)"', text[start:text.index("\n}\n", start)])
 
 
 def loot_gate_from_script():
@@ -1472,7 +1499,8 @@ def main(argv=None):
         P.write_recipes_yaml(plan["new_consumable_recipes"], new_parts)
         check = P.progression_check(d, rows, table, learnable, gaps, plan)
         P.write_progression_reds(P.quickhack_swaps(d, table), check["chain"], P.part_chain(d, learnable, gaps),
-                                 vmap)
+                                 vmap, *P.base_mod_recipes(d, table, learnable, gaps),
+                                 tier5=P.tier5_stock(d, table))
         print(f"{len(learnable)} learnable recipe targets, {len(gaps)} tier gaps -> RecipeTargets.reds, "
               f"gap_recipes.yaml; loot gate: {len(plan['tables'])} tables -> LootGateTargets.reds")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

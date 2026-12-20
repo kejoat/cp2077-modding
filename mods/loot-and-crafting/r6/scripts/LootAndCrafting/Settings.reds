@@ -42,7 +42,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Loot")
   @runtimeProperty("ModSettings.displayName", "No crafting components in loot")
-  @runtimeProperty("ModSettings.description", "Item and quickhack components no longer drop from loot. They come from disassembling, breach rewards and a rare netrunner drop (see Quickhacks). Applies to new loot.")
+  @runtimeProperty("ModSettings.description", "Enemies and containers no longer drop item and quickhack components. NCPD activities, hidden stashes, disassembling, breaches and a rare netrunner drop still give them. Applies to new loot.")
   public let noComponentLoot: Bool = true;
 
   // Vendors
@@ -75,8 +75,14 @@ public class LACSettings {
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Vendors")
   @runtimeProperty("ModSettings.displayName", "Mod recipes instead of pieces")
-  @runtimeProperty("ModSettings.description", "Vendors sell weapon mod and attachment recipes (Common to Epic) instead of the pieces. Crafting an Epic mod teaches its Legendary recipe. Applies when a vendor restocks.")
+  @runtimeProperty("ModSettings.description", "Vendors sell mod and attachment recipes (Common to Epic) instead of the pieces, and always the lowest recipe of each weapon mod. Crafting an Epic mod teaches its Legendary recipe.")
   public let vendorModRecipes: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Vendors")
+  @runtimeProperty("ModSettings.displayName", "Every Tier 5 weapon recipe on sale")
+  @runtimeProperty("ModSettings.description", "From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack (Copperhead, Nue, Kukri and more), until you know them. Applies on restock.")
+  public let vendorTier5Recipes: Bool = true;
 
   // Weapons (0.4.0)
 
@@ -414,7 +420,7 @@ public class LACSettings {
   @runtimeProperty("ModSettings.category", "Recipes")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.displayName", "Hide lower-quality recipes")
-  @runtimeProperty("ModSettings.description", "Hides a recipe only when you know the same item at a higher quality. Display only: nothing is forgotten. Can also be switched with the button in the crafting screen.")
+  @runtimeProperty("ModSettings.description", "Hides a recipe when you know the same item at a higher quality, unless a mod or quickhack you know is crafted from it. Display only. Also a button in the crafting screen.")
   public let hideLowerRecipes: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
@@ -565,6 +571,7 @@ public class LACSettings {
     r += BoolToString(this.vendorNoQuickhackComponents) + ",";
     r += BoolToString(this.vendorNoItemComponents) + ",";
     r += BoolToString(this.vendorModRecipes) + ",";
+    r += BoolToString(this.vendorTier5Recipes) + ",";
     r += BoolToString(this.upgradeCraftedLegendary) + ",";
     r += BoolToString(this.lootTierCap) + ",";
     r += BoolToString(this.skinPicker) + ",";

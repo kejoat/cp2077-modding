@@ -2,6 +2,59 @@
 
 # Changelog
 
+## 0.4.18 (unreleased)
+
+### Summary
+
+- Fixed: from level 17 on, most weapon mods could no longer be crafted if you had not bought their Common recipe early.
+  Gunsmiths and melee vendors now always sell the lowest recipe of every weapon mod, Swiss Cheese and Zero-G included.
+- New: from level 33 the Tier 5 recipe of every normal weapon is on sale, also the 22 no vendor had (Copperhead, Nue,
+  Kukri, Nekomata, Overture and more). Switch: Vendors > "Every Tier 5 weapon recipe on sale".
+- NCPD activities and hidden stashes give their crafting components again, also with "No crafting components in loot" on.
+- "Hide lower-quality recipes" keeps the lower weapon mod and quickhack recipes that a better one is crafted from.
+- Auto-disassemble spares more unique weapons (cyberpsychos' weapons, the Boar Carver knife), and vendors sell the CS-1
+  Taipan silencer itself again.
+
+### Details
+
+Issue #163 (gaps found by the static check in #161; owner decisions 2026-12-20). Static reading of the game data;
+compile-checked and unit-tested, **not yet seen in the game**.
+
+- **Lowest mod recipes** (`VendorStock.reds`, `LACStockBaseMods`). The game's vendors sell Common mods only below level
+  17, Uncommon 17-32, Rare 33+. With loose mods out of loot and pieces replaced by recipes, a player without the Common
+  recipe could never start a mod's chain again: of 165 mod recipes 150 were reachable at level 16 and none from 17 to
+  40. `LACBaseModTargets` / `LACBaseModRecipes` (generated) hold the lowest craftable quality of all 37 mod families.
+  Every vendor that sells weapon mods in the game's data also stocks the unknown ones of its kind at any level: 25 gun
+  and generic mods at gunsmiths, 12 melee and throwing mods at melee vendors. Condition: "No weapon mods in loot" and
+  "Mod recipes instead of pieces" on; with the second off only Swiss Cheese Tier 2 and Zero-G Tier 3, which no vendor
+  sells as a piece. Two new recipe items (`progression_recipes.yaml`).
+- **Tier 5 weapon recipes** (`LACStockTier5`, new setting `vendorTier5Recipes`, default on, in `Snapshot()`). 44 of the
+  66 recipes are always in stock at a vendor from level 33 (no chance, no quest fact); 22 had none, and Saratoga and
+  Tactician only one in Dogtown. `LACTier5StockVendors` / `LACTier5StockRecipes` (generated from `TIER5_STOCK` in
+  `tools/progression.py`) add those 24 with the game's own recipe items to 18 shops, at most four each (table in
+  RECIPES.md). Not added where "Recipes only by scrapping" would take them off sale (only with "Looted weapons at most
+  Epic" off).
+- Both run after the stock filters in `InitializeStock`, `RegenerateStock` and before `FillVendorInventory` hands an
+  older stock over, so old saves and stocks get them too. A recipe already in the stock is not added twice; known ones
+  are skipped (and the game itself hides them).
+- **Components in one-time rewards** (`LACLootRewardTables`, 66 `Loot_ma_*` tables: NCPD activities and hidden
+  stashes). They share their component tables with enemies and containers, so `LACLootGateTweak` points them to ungated
+  copies (`loot_rewards.yaml`). Enemies, containers, gigs, Phantom Liberty loot spots and world events stay gated, the
+  netrunner drop is unchanged, quickhacks stay recipes, loose mods stay out. The game's treasure chests hold no
+  components.
+- **Hide lower-quality recipes**: `LACNeededSteps` walks the mod / attachment chain ("Mod upgrade chain" on) and the
+  quickhack chain ("Craft from the tier below" on) down from every listed recipe; `LACFilterRecipes` keeps those steps.
+  With the chain settings off the filter works as before. Merging of exact copies and the owned grenade rule unchanged.
+- **Auto-disassemble**: the tag `CyberpsychoWeapon` is protected, and the list of exceptions has the Boar Carver (game
+  2.50; 2.51 marks it as iconic) and the white NUSA Achilles and SOR-22. Found with `single_source_weapons`: weapons
+  without the iconic mark, from one named loot table, that are not just a look of a craftable weapon.
+- **CS-1 Taipan**: its Random-quality piece was replaced by the Common recipe everybody starts with, and generic loot
+  does not drop it, so Tier 2 to 4 had no repeatable source. The piece stays on sale.
+- Tests: `test_nothing_lost_at_any_level` simulates every start level from 1 to 60 for the defaults and for "Recipes only
+  by scrapping" (vendor level windows, open loot, chains) and fails on the 0.4.17 scripts;
+  `test_level_check_finds_the_old_gaps`, `test_tier5_recipes_have_a_shop`, `test_one_time_rewards_keep_their_components`,
+  `test_unique_weapons_are_never_auto_disassembled` and the rules in `LockOut163`.
+
 ## 0.4.17 (unreleased)
 
 ### Summary

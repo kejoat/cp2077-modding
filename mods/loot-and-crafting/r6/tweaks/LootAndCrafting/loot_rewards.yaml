@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Crafting components in one-time rewards (0.4.18). Copies of the game's three
+# component tables, made before LACLootGateTweak gates the originals, so their
+# elements stay as the game has them. LACLootGateTweak points only the NCPD
+# activity and hidden stash tables (LACLootRewardTables, LootGateTargets.reds)
+# to them; enemies and ordinary containers keep the gated originals.
+
+LootAndCrafting.RewardCraftingMaterialRewardTable:
+  $base: LootTables.CraftingMaterialRewardTable
+
+LootAndCrafting.RewardCraftingMaterialsTable:
+  $base: LootTables.CraftingMaterialsTable
+
+LootAndCrafting.RewardQuickhackMaterialsTable:
+  $base: LootTables.QuickhackMaterialsTable

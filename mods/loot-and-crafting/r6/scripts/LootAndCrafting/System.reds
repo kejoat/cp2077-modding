@@ -131,7 +131,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.17 (session start)");
+    LACDebug(this.m_settings, "loaded v0.4.18 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -376,7 +376,7 @@ public class LACSystem extends ScriptableSystem {
       || data.HasTag(n"DeprecatedIconic") || data.HasTag(n"Recipe") || data.HasTag(n"HideInUI")
       || data.HasTag(n"IgnoreInventory") || data.HasTag(n"TakeAndEquip") || data.HasTag(n"PermanentFood")
       || data.HasTag(n"PermanentHealthFood") || data.HasTag(n"PermanentStaminaFood")
-      || data.HasTag(n"PermanentMemoryFood") {
+      || data.HasTag(n"PermanentMemoryFood") || data.HasTag(n"CyberpsychoWeapon") {
       return true;
     }
     if RPGManager.IsItemIconic(data) || Equals(RPGManager.GetItemDataQuality(data), gamedataQuality.Iconic) {

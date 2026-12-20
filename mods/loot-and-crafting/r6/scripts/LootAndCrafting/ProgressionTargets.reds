@@ -12,8 +12,13 @@
 // - part chain: weapon mods and attachments of the first list are crafted from
 //   X pieces of the second list's record plus Y components (LACPartChainCost);
 // - vendor parts: a mod or attachment piece in a vendor's stock is replaced by
-//   the recipe item named here (Common to Epic; see RECIPES.md).
-// See RECIPES.md, "Progression (0.4.0)".
+//   the recipe item named here (Common to Epic; see RECIPES.md);
+// - base mods (0.4.18): the lowest craftable quality of every weapon mod family
+//   and its recipe item, sold at every player level (VendorStock.reds); "never
+//   sold": the ones whose piece no vendor of the game sells;
+// - Tier 5 stock (0.4.18): shop and recipe item, pair by pair, for the Tier 5
+//   weapon recipes no vendor (outside Phantom Liberty) has (VendorStock.reds).
+// See RECIPES.md, "Progression (0.4.0)" and "Level bands (0.4.18)".
 
 module LootAndCrafting
 
@@ -876,7 +881,6 @@ public func LACVendorPartIDs() -> array<TweakDBID> {
   ArrayPush(a, t"Items.w_muzzle_brake_09");
   ArrayPush(a, t"Items.w_muzzle_brake_10");
   ArrayPush(a, t"Items.w_muzzle_brake_11");
-  ArrayPush(a, t"Items.w_silencer_01");
   ArrayPush(a, t"Items.w_silencer_03");
   return a;
 }
@@ -1060,7 +1064,157 @@ public func LACVendorPartRecipes() -> array<String> {
   ArrayPush(a, "LootAndCrafting.Recipe_w_muzzle_brake_09_Craftable");
   ArrayPush(a, "LootAndCrafting.Recipe_w_muzzle_brake_10_legendary");
   ArrayPush(a, "LootAndCrafting.Recipe_w_muzzle_brake_11");
-  ArrayPush(a, "LootAndCrafting.Recipe_w_silencer_01_Craftable");
   ArrayPush(a, "LootAndCrafting.Recipe_w_silencer_03");
+  return a;
+}
+
+public func LACBaseModTargets() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"Items.ARSMGLMGMod1_Common");
+  ArrayPush(a, t"Items.ARSMGLMGMod2_Common");
+  ArrayPush(a, t"Items.ARSMGLMGMod3_Common");
+  ArrayPush(a, t"Items.BladeMod1_Common");
+  ArrayPush(a, t"Items.BladeMod2_Legendary");
+  ArrayPush(a, t"Items.BladeMod3_Common");
+  ArrayPush(a, t"Items.BluntMod1_Common");
+  ArrayPush(a, t"Items.BluntMod2_Common");
+  ArrayPush(a, t"Items.BluntMod3_Epic");
+  ArrayPush(a, t"Items.GenericMod1_Common");
+  ArrayPush(a, t"Items.HGMod1_Common");
+  ArrayPush(a, t"Items.HGMod2_Common");
+  ArrayPush(a, t"Items.HGMod3_Common");
+  ArrayPush(a, t"Items.MeleeMod1_Common");
+  ArrayPush(a, t"Items.MeleeMod2_Common");
+  ArrayPush(a, t"Items.MeleeMod3_Common");
+  ArrayPush(a, t"Items.PRSRMod1_Common");
+  ArrayPush(a, t"Items.PRSRMod2_Common");
+  ArrayPush(a, t"Items.PRSRMod3_Common");
+  ArrayPush(a, t"Items.PowerMod1_Common");
+  ArrayPush(a, t"Items.PowerMod2_Uncommon");
+  ArrayPush(a, t"Items.PowerMod3_Common");
+  ArrayPush(a, t"Items.RangedMod1_Epic");
+  ArrayPush(a, t"Items.RangedMod2_Common");
+  ArrayPush(a, t"Items.RangedMod3_Common");
+  ArrayPush(a, t"Items.ShotgunMod1_Common");
+  ArrayPush(a, t"Items.ShotgunMod2_Legendary");
+  ArrayPush(a, t"Items.ShotgunMod3_Common");
+  ArrayPush(a, t"Items.SmartMod1_Epic");
+  ArrayPush(a, t"Items.SmartMod2_Common");
+  ArrayPush(a, t"Items.SmartMod3_Common");
+  ArrayPush(a, t"Items.TechMod1_Common");
+  ArrayPush(a, t"Items.TechMod2_Common");
+  ArrayPush(a, t"Items.TechMod3_Common");
+  ArrayPush(a, t"Items.ThrowMod1_Common");
+  ArrayPush(a, t"Items.ThrowMod2_Rare");
+  ArrayPush(a, t"Items.ThrowMod3_Common");
+  return a;
+}
+
+public func LACBaseModRecipes() -> array<String> {
+  let a: array<String>;
+  ArrayPush(a, "LootAndCrafting.Recipe_ARSMGLMGMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ARSMGLMGMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ARSMGLMGMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_BladeMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_BladeMod2_Legendary");
+  ArrayPush(a, "LootAndCrafting.Recipe_BladeMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_BluntMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_BluntMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_BluntMod3_Epic");
+  ArrayPush(a, "LootAndCrafting.Recipe_GenericMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_HGMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_HGMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_HGMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_MeleeMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_MeleeMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_MeleeMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_PRSRMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_PRSRMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_PRSRMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_PowerMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_PowerMod2_Uncommon");
+  ArrayPush(a, "LootAndCrafting.Recipe_PowerMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_RangedMod1_Epic");
+  ArrayPush(a, "LootAndCrafting.Recipe_RangedMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_RangedMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ShotgunMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ShotgunMod2_Legendary");
+  ArrayPush(a, "LootAndCrafting.Recipe_ShotgunMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_SmartMod1_Epic");
+  ArrayPush(a, "LootAndCrafting.Recipe_SmartMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_SmartMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_TechMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_TechMod2_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_TechMod3_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ThrowMod1_Common");
+  ArrayPush(a, "LootAndCrafting.Recipe_ThrowMod2_Rare");
+  ArrayPush(a, "LootAndCrafting.Recipe_ThrowMod3_Common");
+  return a;
+}
+
+public func LACBaseModsNeverSold() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"Items.PowerMod2_Uncommon");
+  ArrayPush(a, t"Items.ThrowMod2_Rare");
+  return a;
+}
+
+public func LACTier5StockVendors() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"Vendors.bls_ina_se5_gunsmith_01");
+  ArrayPush(a, t"Vendors.bls_ina_se5_melee_01");
+  ArrayPush(a, t"Vendors.cct_dtn_guns_01");
+  ArrayPush(a, t"Vendors.hey_rey_gunsmith_01");
+  ArrayPush(a, t"Vendors.hey_spr_gunsmith_01");
+  ArrayPush(a, t"Vendors.pac_cvi_melee_01");
+  ArrayPush(a, t"Vendors.pac_wwd_gunsmith_01");
+  ArrayPush(a, t"Vendors.pac_wwd_melee_01");
+  ArrayPush(a, t"Vendors.std_arr_gunsmith_01");
+  ArrayPush(a, t"Vendors.std_arr_melee_01");
+  ArrayPush(a, t"Vendors.std_arr_melee_01");
+  ArrayPush(a, t"Vendors.std_arr_melee_01");
+  ArrayPush(a, t"Vendors.std_rcr_gunsmith_01");
+  ArrayPush(a, t"Vendors.wat_kab_gunsmith_01");
+  ArrayPush(a, t"Vendors.wat_kab_gunsmith_01");
+  ArrayPush(a, t"Vendors.wat_kab_gunsmith_02");
+  ArrayPush(a, t"Vendors.wat_lch_gunsmith_01");
+  ArrayPush(a, t"Vendors.wat_lch_melee_01");
+  ArrayPush(a, t"Vendors.wat_lch_melee_01");
+  ArrayPush(a, t"Vendors.wat_lch_melee_01");
+  ArrayPush(a, t"Vendors.wat_lch_melee_01");
+  ArrayPush(a, t"Vendors.wat_lch_melee_02");
+  ArrayPush(a, t"Vendors.wat_lch_melee_02");
+  ArrayPush(a, t"Vendors.wbr_jpn_gunsmith_01");
+  ArrayPush(a, t"Vendors.wbr_jpn_melee_01");
+  return a;
+}
+
+public func LACTier5StockRecipes() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"Items.LegendaryCopperheadRecipe");
+  ArrayPush(a, t"Items.LegendaryKnifeRecipe");
+  ArrayPush(a, t"Items.LegendarySenkohRecipe");
+  ArrayPush(a, t"Items.LegendaryUnityRecipe");
+  ArrayPush(a, t"Items.LegendarySaratogaRecipe");
+  ArrayPush(a, t"Items.LegendaryTomahawkRecipe");
+  ArrayPush(a, t"Items.LegendaryIglaRecipe");
+  ArrayPush(a, t"Items.LegendaryTomahawkRecipe");
+  ArrayPush(a, t"Items.LegendaryPulsarRecipe");
+  ArrayPush(a, t"Items.LegendaryCrowbarRecipe");
+  ArrayPush(a, t"Items.LegendaryIronPipeRecipe");
+  ArrayPush(a, t"Items.LegendaryTireIronRecipe");
+  ArrayPush(a, t"Items.LegendaryOvertureRecipe");
+  ArrayPush(a, t"Items.LegendaryKyubiRecipe");
+  ArrayPush(a, t"Items.LegendaryNueRecipe");
+  ArrayPush(a, t"Items.LegendaryNekomataRecipe_2");
+  ArrayPush(a, t"Items.LegendaryTacticianRecipe");
+  ArrayPush(a, t"Items.LegendaryBatonAlphaRecipe");
+  ArrayPush(a, t"Items.LegendaryBatonBetaRecipe");
+  ArrayPush(a, t"Items.LegendaryBatonGammaRecipe");
+  ArrayPush(a, t"Items.LegendaryKanaboRecipe");
+  ArrayPush(a, t"Items.LegendaryKukriRecipe");
+  ArrayPush(a, t"Items.LegendaryMacheteRecipe");
+  ArrayPush(a, t"Items.LegendaryKappaRecipe");
+  ArrayPush(a, t"Items.LegendaryChefsKnifeRecipe");
   return a;
 }

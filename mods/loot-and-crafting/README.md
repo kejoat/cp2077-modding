@@ -64,12 +64,16 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   - *Grenades and health items are only craftable*: their loot drops the recipe instead; the Plus qualities have
     recipes now. The vendor switches below keep the items off sale.
   - *No crafting components in loot*: item and quickhack components come from scrapping, breach protocol rewards and
-    (*Netrunners drop quickhack parts*) about one enemy netrunner in four.
+    (*Netrunners drop quickhack parts*) about one enemy netrunner in four. One-time rewards keep theirs (0.4.18): NCPD
+    activities and hidden stashes give the game's components.
   - *Scrap yield*: components from disassembly in percent of vanilla.
   - *Crafting and upgrading cost eddies*, shown with the components.
   - *Mod upgrade chain*: every weapon mod family and attachment model is one chain over the qualities it exists in.
   - *Mod recipes instead of pieces* at vendors (Common to Epic; the Legendary recipe comes from crafting
-    the Epic one, as looting it did in vanilla).
+    the Epic one, as looting it did in vanilla). The lowest recipe of every weapon mod is always on sale until you know
+    it, at any level (0.4.18): gun mods at gunsmiths, melee and throwing mods at melee vendors.
+  - *Every Tier 5 weapon recipe on sale* (0.4.18): from level 33, shops also sell the Tier 5 recipes the game's vendors
+    lack (22 weapons, and two that only Dogtown has). Which shop sells which: [RECIPES.md](RECIPES.md), "Level bands".
 - **Crafting-first economy** (0.3.0, all switches on by default):
   - *No consumables in loot*: grenades, health items and quickhack components leave the generic loot pools
     (containers, enemy drops, world and gig loot). Quest loot tables, starting items and quest rewards keep them.
@@ -96,7 +100,8 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     vanilla; with this mod it gets one.
 - **Auto-disassemble on pickup**, per item type up to a chosen quality: ranged weapons, melee weapons, clothing, weapon
   mods and attachments, cyberware mods, quickhacks, food and drink, junk, loose cyberware. **Every type is Off by
-  default.** Never touched: quest items, iconics, equipped items, favourites, purchases, crafted items, and (with
+  default.** Never touched: quest items, iconics, the weapons of cyberpsychos and a few other unique weapons (0.4.18),
+  equipped items, favourites, purchases, crafted items, and (with
   "Only looted items", default on) anything you did not loot from a body, container or the floor. Food and junk are
   disassembled as a whole stack. Turns itself off when Smarter Scrapper is installed.
 - **Spare installed mods** (default off): when a weapon is disassembled, by hand or automatically, its mods, scopes and
@@ -130,7 +135,9 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   MaxDoc Mk.2 to Mk.5, also when the recipe cheat (now in the Diagnostics mod) taught every tier. Since 0.4.11 an owned grenade or healing item
   counts too (the game hides the recipe of an item you own): owning Frag Tier 5+ keeps Frag Tier 5 and below hidden. Never hidden: the component upgrade recipes
   (crafting and quickhack components), ammo, food and drink, boosters, skill shards, and old iconic recipes without a
-  fixed quality. Display only: no recipe is forgotten, and turning the option off shows the full list again.
+  fixed quality. Since 0.4.18 a lower weapon mod, attachment or quickhack recipe also stays visible while a better one
+  you know is crafted from it ("Mod upgrade chain", "Craft from the tier below"). Display only: no recipe is forgotten,
+  and turning the option off shows the full list again.
   - **Merge same-quality duplicates** (default on): a recipe you know twice as an exact copy (same item, quality and
     ingredients, e.g. from a proficiency reward) is listed once.
   - **Toggle button in crafting screen** (default on): one more button after the category filters (All, weapons,
@@ -267,12 +274,13 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Loot | No broken weapons in loot | on | Off: vanilla chance (may need a game restart, see Known limits) |
 | Loot | No consumables in loot | on | Grenades and health items leave generic loot, which drops their recipe instead; quest loot, starting items, rewards stay |
 | Loot | No weapon mods in loot | on | Loose weapon mods and attachments leave generic loot; installed parts on weapons stay |
-| Loot | No crafting components in loot | on | Item and quickhack components leave generic loot (scrapping, breaching, netrunners remain) |
+| Loot | No crafting components in loot | on | Item and quickhack components leave generic loot (scrapping, breaching, netrunners, NCPD activities and hidden stashes remain) |
 | Vendors | No grenades for sale | on | Vendors stop selling grenades; grenade recipes stay on sale |
 | Vendors | No health items for sale | on | Vendors stop selling MaxDoc and Bounce Back; their recipes stay on sale |
 | Vendors | No quickhack components for sale | on | Vendors stop selling quickhack components (vanilla vendors sell none); recipes stay |
 | Vendors | No item components for sale | on | Vendors stop selling item components (vanilla vendors sell none) |
-| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment |
+| Vendors | Mod recipes instead of pieces | on | Vendors sell the recipe (Common to Epic) where they sold a mod or attachment, and always the lowest recipe of every weapon mod |
+| Vendors | Every Tier 5 weapon recipe on sale | on | From level 33, gunsmiths and melee vendors also sell the Tier 5 weapon recipes the game's vendors lack |
 | Weapons | Crafted Legendary upgrade to 5++ | on | Weapons you crafted at Tier 5 join the Upgrade tab, two steps to Tier 5+ and 5++; other non-iconic weapons stay non-upgradable (as in the base game); iconic weapons unchanged |
 | Weapons | Looted weapons at most Epic | on | Legendary rolls become Epic+; iconic, quest and weapons without an obtainable Legendary recipe exempt |
 | Weapons | Choose the look when crafting | on | Hold the look key while a weapon craft finishes: pick one of the weapon's looks (same name, stats and cost). Needs Codeware |
@@ -300,7 +308,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Weapon mods | Components per upgrade (advanced) | 10 | 0 to 30 components of the target tier |
 | Weapon mods | Unequip weapon mods | off | Only while the rule above is off: the key below takes weapon mods out in the mod view |
 | Weapon mods | Unequip key | middle mouse | Another key than middle mouse / R / pad Y needs Input Loader |
-| Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known |
+| Recipes | Hide lower-quality recipes | on | Hidden only if a higher quality of the same item is known and no known mod or quickhack is crafted from it |
 | Recipes | Toggle button in crafting screen (advanced) | on | Extra filter-row button for the option above; applies when the crafting screen opens next |
 | Recipes | Merge same-quality duplicates (advanced) | on | Exact copies listed once; only with the option above |
 | Recipes | Learn recipes by scrapping | on | Disassembling teaches unknown recipes and re-shows hidden ones; one message per batch |
@@ -410,14 +418,16 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 ## Troubleshooting
 
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
-- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `prices.yaml` and
+- TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `loot_rewards.yaml`, `prices.yaml` and
   `gap_recipes.yaml`. The redscript/TweakXL log line "loot gate: N loot tables, M gated elements" confirms the gates.
 - **Debug log file:** turn on Debug log in Mod Settings. With the optional native plugin [CPModCore](../cpmodcore/) installed, the mod appends one line per event to `<game folder>/red4ext/logs/CPModCore/loot-and-crafting.log` (with date and time; each line is written at once, so the last lines before a crash survive; above about 1 MB the file is moved to `loot-and-crafting.old.log`). Without it, the optional frameworks Red File System (RED4ext plugin, MIT, github.com/Cyberpunk2077-Mods/RedFileSystem) and Codeware write `<game folder>/r6/storages/LootAndCrafting/debug.log` (above about 1 MB moved to `debug.old.log` on the next start); without those, the lines only go to the game's `FTLog` native, which is not written to any file on 2.51 (nothing to find in `r6/logs/`). Each line also carries `[t=seconds]`, the engine time since the game started. Attach the file to bug reports.
 
 ## Test status
 
-Version 0.4.17 (unreleased).
+Version 0.4.18 (unreleased).
 
+- **Not yet tested in game** (0.4.18): the recipes vendors always have, the components in NCPD and stash rewards, the
+  lower chain recipes in the list, the new auto-disassemble exceptions.
 - **Tested in game on 2.50** (0.4.17): the look picker window with keyboard and mouse opens and works (issue #149);
   the blocked craft button stays quiet (issue #152).
 - **Not tested yet** (0.4.17): the controller side of the look picker, the later fixes (button layout, icon size,

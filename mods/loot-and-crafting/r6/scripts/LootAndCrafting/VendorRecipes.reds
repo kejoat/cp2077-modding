@@ -30,6 +30,9 @@
 // instead of pieces"). A piece without a recipe stays on sale; a recipe the
 // vendor already stocks is not added twice.
 //
+// 0.4.18: after this pass VendorStock.reds adds the recipes a vendor always has
+// (the lowest recipe of every weapon mod family, the missing Tier 5 weapons).
+//
 // Cost: one pass over the stock (tens of entries, at most 1000) per build, a
 // record lookup per entry and a linear scan of the learnable index for recipe
 // entries only. Nothing per frame; vendors exist only in a loaded game.
@@ -40,12 +43,14 @@ module LootAndCrafting
 private final func InitializeStock() {
   wrappedMethod();
   this.LACDropScrapRecipes();
+  this.LACStockExtras();
 }
 
 @wrapMethod(Vendor)
 private final func RegenerateStock() {
   wrappedMethod();
   this.LACDropScrapRecipes();
+  this.LACStockExtras();
 }
 
 @wrapMethod(Vendor)
@@ -54,6 +59,7 @@ private final func FillVendorInventory(allowRegeneration: Bool) {
   // vanilla hands it to the vendor (only when vanilla is going to do that).
   if !this.m_inventoryInit {
     this.LACDropScrapRecipes();
+    this.LACStockExtras();
   }
   wrappedMethod(allowRegeneration);
 }

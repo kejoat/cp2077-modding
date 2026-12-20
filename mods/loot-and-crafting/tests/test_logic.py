@@ -1137,10 +1137,110 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
             self.assertIn(field, still)
-        self.assertIn('"loaded v0.4.17 (session start)"', system)
+        self.assertIn('"loaded v0.4.18 (session start)"', system)
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Recipes vendors always have, needed chain steps, unique weapons (0.4.18, issue #163)
+# ---------------------------------------------------------------------------
+
+def _code(name):
+    return "\n".join(line for line in read_script(name).splitlines() if not line.lstrip().startswith("//"))
+
+
+class LockOut163(unittest.TestCase):
+    CHAIN = {"T5": "T4", "T4": "T3", "T3": "T2", "T2": "T1", "H3": "H1"}
+
+    def shown(self, listed, ranks, lower):
+        keep = R.filter_recipes([0] * len(listed), ranks, [-1] * len(listed), True, R.needed_steps(listed, lower))
+        return [x for x, k in zip(listed, keep) if k]
+
+    def test_needed_steps_stay_visible(self):
+        self.assertEqual(self.shown(["T1", "T2", "T5"], [0, 2, 8], self.CHAIN), ["T1", "T2", "T5"])
+        # an unknown step in between does not break the chain (crafting Tier 3 teaches Tier 4)
+        self.assertEqual(R.needed_steps(["T3", "T5"], self.CHAIN), [True, False])
+        # a recipe nothing better is crafted from is hidden as before; so is everything with the chain off
+        self.assertEqual(self.shown(["X1", "T1", "T2"], [0, 0, 2], self.CHAIN), ["T1", "T2"])
+        self.assertEqual(self.shown(["T1", "T2", "T5"], [0, 2, 8], {}), ["T5"])
+
+    def test_needed_twins_are_still_merged(self):
+        keep = R.filter_recipes([0, 0, 0], [2, 2, 4], [0, 0, -1], True, [True, True, False])
+        self.assertEqual(keep, [True, False, True])
+
+    def test_owned_entries_are_never_needed(self):
+        # the owned grenade is appended after the list and only hides lower tiers
+        keep = R.filter_recipes([0, 0], [4, 5], [-1, -1], True, [False, False])
+        self.assertEqual(keep[:1], [False])
+
+    def test_chain_switches(self):
+        self.assertTrue(R.keeps_chain_steps("Prt_Program", False, True))
+        self.assertFalse(R.keeps_chain_steps("Prt_Program", True, False))
+        self.assertTrue(R.keeps_chain_steps("Prt_PowerMod", True, False))
+        self.assertTrue(R.keeps_chain_steps("Prt_LongScope", True, False))
+        self.assertFalse(R.keeps_chain_steps("Prt_PowerMod", False, True))
+        self.assertFalse(R.keeps_chain_steps("Wea_Handgun", True, True))
+
+    def test_recipes_reds(self):
+        src = _code("Recipes.reds")
+        self.assertIn("LACFilterRecipes(families, ranks, twins, needed, s.collapseSameTier)", src)
+        self.assertIn("while ArraySize(needed) < ArraySize(families) {", src)  # the owned entries
+        walk = src[src.index("func LACNeededSteps"):src.index("func LACRecipeFilterable")]
+        for frag in ("LACKeepsChainSteps(data.id.ItemType().Type(), s.modChainCost, s.quickhackChain)",
+                     "QuickhackLower(step)", "PartLower(step)", "n < 5"):
+            self.assertIn(frag, walk)
+        self.assertIn("if ranks[i] < best[f] && !needed[i] {", _code("Logic.reds"))
+
+    def test_base_mod_rule(self):
+        for loot, recipes, never, known in itertools.product([False, True], repeat=4):
+            self.assertEqual(R.sells_base_mod(loot, recipes, never, known), loot and (recipes or never) and not known)
+
+    def test_tier5_rule(self):
+        self.assertTrue(R.sells_tier5_recipe(True, 33, False, False))
+        self.assertTrue(R.sells_tier5_recipe(True, 60, False, False))
+        for args in ((False, 60, False, False), (True, 32, False, False), (True, 60, True, False),
+                     (True, 60, False, True)):
+            self.assertFalse(R.sells_tier5_recipe(*args), args)
+
+    def test_vendor_kinds_match_the_script(self):
+        src = read_script("Logic.reds")
+        body = src[src.index("public func LACModVendorKind"):src.index("public func LACSellsBaseMod")]
+        kinds, group = {}, []
+        for case, ret in re.findall(r"case gamedataItemType\.(\w+):|return (\d);", body):
+            if case:
+                group.append(case)
+            else:
+                kinds.update({c: int(ret) for c in group})
+                group = []
+        self.assertEqual(kinds, R.MOD_VENDOR_KINDS)
+        for t in kinds:
+            self.assertEqual(R.classify(t), R.WEAPON_MOD, t)
+
+    def test_vendor_hooks(self):
+        src = _code("VendorRecipes.reds")
+        # added after the filters, in every place the stock is built or handed over (old stocks too)
+        self.assertEqual(src.count("this.LACDropScrapRecipes();"), 3)
+        self.assertEqual(len(re.findall(r"this\.LACDropScrapRecipes\(\);\s+this\.LACStockExtras\(\);", src)), 3)
+        stock = _code("VendorStock.reds")
+        for frag in ("this.LACStocks(recipe)", "LACRecipeKnown(this.m_gameInstance, recipe)",
+                     "LACRecipeKnown(this.m_gameInstance, recipes[i])", "gamedataStatType.Invalid",
+                     "s.vendorTier5Recipes", "LACScrapSourceGone(target, s)",
+                     "IsDefined(TweakDBInterface.GetItemRecord(recipe))"):
+            self.assertIn(frag, stock)
+        for forbidden in ("ModSettings", "AddRecipe(", "HideRecipe", "SetFlat", "ArrayErase", "ArrayClear"):
+            self.assertNotIn(forbidden, stock)
+
+    def test_setting(self):
+        src = read_script("Settings.reds")
+        self.assertIn("public let vendorTier5Recipes: Bool = true;", src)
+        self.assertIn("BoolToString(this.vendorTier5Recipes)", src[src.index("func Snapshot"):])
+
+    def test_cyberpsycho_weapons_are_protected(self):
+        src = _code("System.reds")
+        body = src[src.index("private func IsProtected"):src.index("public func ScheduleScan")]
+        self.assertIn('data.HasTag(n"CyberpsychoWeapon")', body)
+
+
+# ---------------------------------------------------------------------------
 # Weapon skin picker (0.4.17, issue #149)
 # ---------------------------------------------------------------------------------------------------------------
 

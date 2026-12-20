@@ -11,7 +11,9 @@
 // element of an item or query listed under LACLootSwap* also gets a twin that
 // drops the recipe (item) or recipe query instead while the switch is on.
 // Netrunner tables get a rare quickhack component drop while "No crafting
-// components in loot" is on. Weapon mods and attachments whose only source is
+// components in loot" is on. Reward tables (0.4.18: NCPD activities and hidden
+// stashes, one-time) keep their components through ungated copies of the
+// component tables. Weapon mods and attachments whose only source is
 // generic loot, and grenades without any recipe, are not listed (they stay in
 // loot). See RECIPES.md, "Crafting-first economy" and "Progression (0.4.0)".
 
@@ -578,6 +580,77 @@ public func LACLootNetrunnerTables() -> array<TweakDBID> {
   ArrayPush(a, t"Loot.TygerClawsNetrunnerGangsterT3");
   ArrayPush(a, t"Loot.VoodooBoysNetrunnerNetrunnerT2");
   ArrayPush(a, t"Loot.VoodooBoysNetrunnerNetrunnerT3");
+  return a;
+}
+
+public func LACLootRewardTables() -> array<TweakDBID> {
+  let a: array<TweakDBID>;
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_03");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_06");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_11");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_13");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_19");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_25");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se1_30");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_01");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_04");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_09");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_14");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_17");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_18");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_19");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_22");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_25");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_28");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_30");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_33");
+  ArrayPush(a, t"LootTables.Loot_ma_bls_ina_se5_35");
+  ArrayPush(a, t"LootTables.Loot_ma_cct_cpz_10");
+  ArrayPush(a, t"LootTables.Loot_ma_cct_cpz_18");
+  ArrayPush(a, t"LootTables.Loot_ma_cct_dtn_01");
+  ArrayPush(a, t"LootTables.Loot_ma_cct_dtn_17");
+  ArrayPush(a, t"LootTables.Loot_ma_hey_gle_09");
+  ArrayPush(a, t"LootTables.Loot_ma_hey_rey_02");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_cvi_03");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_cvi_07");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_cvi_12");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_cvi_13");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_wwd_01");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_wwd_02");
+  ArrayPush(a, t"LootTables.Loot_ma_pac_wwd_103");
+  ArrayPush(a, t"LootTables.Loot_ma_std_arr_02");
+  ArrayPush(a, t"LootTables.Loot_ma_std_arr_03");
+  ArrayPush(a, t"LootTables.Loot_ma_std_rcr_05");
+  ArrayPush(a, t"LootTables.Loot_ma_std_rcr_14");
+  ArrayPush(a, t"LootTables.Loot_ma_std_rcr_16");
+  ArrayPush(a, t"LootTables.Loot_ma_std_rcr_17");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_kab_02_Psycho");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_kab_03");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_kab_15");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_kab_16");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_02");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_07");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_08");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_10");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_103");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_106");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_11");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_12");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_15");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_lch_16");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_01");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_02");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_08");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_11");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_12");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_16");
+  ArrayPush(a, t"LootTables.Loot_ma_wat_nid_21");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_hil_06");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_jpn_04");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_jpn_09");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_jpn_103");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_nok_02");
+  ArrayPush(a, t"LootTables.Loot_ma_wbr_nok_03");
   return a;
 }
 
