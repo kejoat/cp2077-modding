@@ -134,39 +134,24 @@ public final static func HandleBuyShardPopupClosed(owner: ref<GameObject>, equip
 }
 
 // Tooltip and popup: vanilla shows the fee but marks only the components as
-// missing, whatever is missing. Mark what really is. A missing level replaces
-// the "Upgrade to Tier N" line by the game's own text for a missing crafting
-// level (LocKey#78455, "Reach Level N to upgrade this item."), smaller and on
-// two lines; the tooltip widget is reused, so the line is set back otherwise.
-@addField(ItemTooltipCyberwareUpgradeController)
-private let m_lacLevelShown: Bool;
-
+// missing, whatever is missing. Mark what really is. The tooltip at a ripperdoc
+// also gets its own layout and names a missing level (UpgradeBox.reds); the
+// upgrade window (isUpgradeScreen) never opens below the level and stays as it is.
 @wrapMethod(ItemTooltipCyberwareUpgradeController)
 public final func UpdateData(data: ref<InventoryTooltiData_CyberwareUpgradeData>) -> Void {
   wrappedMethod(data);
   if !IsDefined(data) || !data.isRipperdoc || data.upgradeCost.materialCount <= 0 {
+    this.LACResetBox();
     return;
   }
   let player: ref<PlayerPuppet> = GetPlayer(GetGameInstance());
-  let level: Int32 = LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), LACSettingsNow());
-  let title: wref<inkText> = inkWidgetRef.Get(this.m_rarityLabel) as inkText;
-  if IsDefined(title) {
-    if level > 0 {
-      let params: ref<inkTextParams> = new inkTextParams();
-      params.AddNumber("int_0", level);
-      title.SetText("LocKey#78455", params);
-      title.BindProperty(n"tintColor", n"MainColors.Red");
-      title.BindProperty(n"fontSize", n"MainColors.ReadableXSmall");
-      title.SetWrapping(true, 400.0, textWrappingPolicy.Default);
-      this.m_lacLevelShown = true;
-    } else {
-      if this.m_lacLevelShown {
-        title.BindProperty(n"tintColor", n"TooltipCWUpgrade.fontColor");
-        title.BindProperty(n"fontSize", n"MainColors.ReadableSmall");
-        title.SetWrapping(false, 460.0, textWrappingPolicy.PerCharacter);
-        this.m_lacLevelShown = false;
-      }
-    }
+  let s: ref<LACSettings> = LACSettingsNow();
+  if IsDefined(s) && !data.isUpgradeScreen
+    && LACBoxChanged(s.cyberwareLevelGate, s.cyberwareUpgradeFee, s.cyberwareComponents, s.cyberwareComponentsTier5) {
+    this.LACLayoutBox(LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), s),
+      data.upgradeCost.moneyRequired > 0);
+  } else {
+    this.LACResetBox();
   }
   let label: wref<inkWidget> = inkWidgetRef.Get(this.m_moneyCostLabel);
   let hasMoney: Bool = LACMoneyOf(player) >= data.upgradeCost.moneyRequired;

@@ -1593,7 +1593,18 @@ full tiers use the shop's levels, the Plus steps the owner's (1+ 5, 2+ 15, 3+ 25
 gate sits in the same three wraps as the fee and reads the same stat as the shop (`Level`). The text of the tier line in
 the tooltip is replaced by the game's "Reach Level N to upgrade this item."; a missing level wins over missing money or
 components there, but those still show their own state. The popup never opens below the level.
-**[unverified in game]:** how that longer text fits the small field (two lines at 400 wide, three in some languages).
+
+**The box (`UpgradeBox.reds`, owner's mock-up).** Sizes from the game's widget: canvas 665 x 125, frame from x = 10 with a cut
+corner of about 25, component canvas with the amount above a 64 x 64 icon. Text on one line from x = 44 with 585 of room; the
+first font size is a guess from the number of characters, then the text is measured after the layout pass and the size set
+to what fits (at most four passes). The longest of the 19 languages is Polish with 55 characters, English has 36. The amount
+moves from above the icon to its lower left, icon and amount 10 left and 6 up, so the icon keeps 21 and 12 from the frame and
+clears the corner; up to four digits and six-digit eddies fit. The "Upgrade to Tier N" line uses the same places at the
+game's own font size, so the box does not jump. Only translations, alignment and the text's font and colour are changed, to
+fixed values, and set back when the widget shows anything else, with all cyberware cost and level settings off, and in the
+upgrade window, where the level is never missing.
+**[unverified in game]:** the measured width in languages other than English (the game's fonts for them), the smallest size
+that results (about 20 expected), and the tier line with the upgrade arrow in front.
 
 **No profit.** Cyberware sells for at most 0.2 (0.4 with the sell sliders at 200 %) of the game's buying price; the
 ripperdoc slider starts at 1. Recipes are learned when bought and cannot be sold.
