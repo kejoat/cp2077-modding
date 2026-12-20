@@ -2,6 +2,8 @@
 
 # Johnny Approves
 
+<p align="center"><img src="images/johnny-approves-thumb.jpg" alt="Johnny Approves: a blue hologram hand making the rock horns sign above a glowing chip on a bar, a guitar beside it, rainy neon street outside" width="640"></p>
+
 Marks the dialogue options that count for your relationship with Johnny Silverhand or for the secret ending, right in the
 game's dialogue list and while the choice is on screen. Works in every game language. Pure redscript.
 
@@ -16,6 +18,8 @@ A colour means the same in every quest. Only two markers are about the best (sec
 | Green horns | raises the Johnny percentage in the pause menu (or is a step towards that) | no effect by itself |
 | Orange crossed page | gives up a raise of that percentage; nothing lowers it | no effect by itself |
 | No marker | counts for neither | no effect |
+
+<p align="center"><img src="images/johnny-approves-icons.jpg" alt="The five icons and their meaning, as in the table above" width="640"></p>
 
 - An option can carry two markers (one per topic). Then the violet or red one decides about the ending.
 - The secret ending never checks the percentage. If you only care about the ending: follow violet, avoid red, or switch
