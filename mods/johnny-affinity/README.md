@@ -20,8 +20,7 @@ A colour means the same in every quest. Only two markers are about the best (sec
 - An option can carry two markers (one per topic). Then the violet or red one decides about the ending.
 - The secret ending never checks the percentage. If you only care about the ending: follow violet, avoid red, or switch
   off "Good for the relationship" and "Bad for the relationship" in the settings.
-- Violet and red appear in only two places: one talk in a side quest and the final decision. The markers start in the
-  middle of the story, not in the prologue.
+- The markers start in the middle of the story, not in the prologue.
 - Spoiler-light mode shows one neutral marker and does not tell these meanings apart.
 
 ## Features
