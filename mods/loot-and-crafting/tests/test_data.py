@@ -130,7 +130,7 @@ class Syntax(unittest.TestCase):
     def test_yaml_parses(self):
         files = load_yaml_files()
         self.assertEqual(set(files), {"loot.yaml", "prices.yaml", "gap_recipes.yaml", "loot_gates.yaml", "loot_rewards.yaml",
-                                      "progression_recipes.yaml"})
+                                      "progression_recipes.yaml", "buy_prices.yaml"})
         for fn, data in files.items():
             for key, rec in data.items():
                 self.assertIn(".", key, (fn, key))
@@ -189,8 +189,8 @@ class Syntax(unittest.TestCase):
                                 {"brokenChance": 0.0, "brokenOverrideChance": 0.0}})
 
     def test_scripts_reference_only_defined_mod_records(self):
-        defined = set(load_yaml_files()["prices.yaml"]) | set(load_yaml_files()["loot_gates.yaml"]) \
-            | set(load_yaml_files()["loot_rewards.yaml"])
+        defined = set().union(*(load_yaml_files()[f] for f in ("prices.yaml", "loot_gates.yaml", "loot_rewards.yaml",
+                                                                "buy_prices.yaml")))
         used = set()
         for text in script_texts().values():
             used |= set(re.findall(r't"(LootAndCrafting\.[A-Za-z0-9_]+)"', text))

@@ -1547,3 +1547,53 @@ Report: holding a red "BLOCKED" button drew a small cyan square beside the text 
   started on an available button. `m_isLocked` is not checked on a press, because that press unlocks the button.
 - **Left as vanilla**: the "Insufficient Components" message on a press. **[unverified in game]**: that hiding the
   holder hides the native indicator on keyboard, mouse and controller.
+
+## Cost sliders for cyberware, quickhacks and recipes (#162, 0.5.0)
+
+Goal (owner): cyberware and quickhacks are one-time purchases and should be hard to get; weapons stay as they are.
+Settings, defaults and tables: README, "Settings" and "Balance". Files: `CostLogic.reds` (math), `CyberwareCosts.reds`,
+`QuickhackCosts.reds`, `BuyPrices.reds`, `buy_prices.yaml`; tests: `test_costs.py` with `cost_ref.py`.
+
+**Cyberware upgrade, the only path.** Grid arrows, hover hint, tooltips (old and new style) and the popup all call
+`RPGManager.CanUpgradeCyberware`, which gets the count from `GetCyberwareUpgradeCost` and fills a
+`CyberwareUpgradeCostData`. The popup returns the same struct, and `HandleBuyShardPopupClosed` takes the components and
+queues the `ReplaceEquipmentRequest`. Nothing else creates a cyberware upgrade (`PowerUpCyberwareEffector` swaps in the
+License to Chrome copy of the same quality, without a cost). Hence three wraps:
+
+- count x slider in `GetCyberwareUpgradeCost`;
+- `moneyRequired` and the money check in `CanUpgradeCyberware`. Two exits leave the caller's old struct in place (item not
+  installed; failure without `updateOutputOnFailure`): there the wrap changes nothing, or the fee of another item would be
+  written;
+- payment in `HandleBuyShardPopupClosed`: the displayed amount, only with `confirm` and a chosen item. If the money is gone
+  by then (only another mod could do that), the upgrade is refused before anything is taken. Afterwards the vendor
+  blackboard signal refreshes the shop's money display, as after a purchase.
+
+**Fee.** `share x (price(next record) - price(current record))`, at least 0: one iconic variant is dearer at Tier 4+ than
+its Tier 5. The next quality is not an item yet, so `RPGManager.CalculateBuyPrice` cannot be relied on; `LACRecordBuyPrice`
+sums the record's `buyPrice` modifiers (constant, curve, combined; item stats from the quality record, player stats live).
+So it contains the ripperdoc multiplier (the appended modifier), the class, Plus, iconic factors and the Street Cred
+discount, and it is 0 for cyberware that is free (tutorial multiplier 0, empty price list).
+
+**Prices.** Native, so modifier records again (see F2), in `buyPrice`: the list, the "enough money" state, the tooltip, the
+confirmation and the payment read the same function. Buyback uses the sell price in the game and does not change.
+
+**Mod and attachment recipes.** The game's recipe list is recipe 0.7 x tier factor x discount, without an additive value,
+and most mod recipes have no quality of their own (Tier 1 factor at every tier). `LACPartRecipeBase` calculates the
+additive value that makes the sum 0.7 x the part's price at the part's tier; recipes with the same value share a record
+(`BuyPart_<n>`, cloned at startup; `BuyPartBase_<n>` keeps the unscaled value, listed in `BuyPartBases`).
+*Does the sum start at 0 or 1 without an additive value?* The data points to 1: the weapon mods themselves have only
+multipliers and would be free at every vendor if it were 0, while lists with `Price.BasePrice` bring an explicit 1.
+Not proven for the native code, so nothing here depends on it: with an
+additive base the result is right either way (within 1 %), and at slider 0 the record becomes `Multiplier 1`, which is
+neutral in both cases. That is why 0, not 1, is "as in the game" for this slider.
+
+**No profit.** Cyberware sells for at most 0.2 (0.4 with the sell sliders at 200 %) of the game's buying price; the
+ripperdoc slider starts at 1. Recipes are learned when bought and cannot be sold.
+
+**Tier 1 components late in the game.** Looted weapons have no Tier 1 from about level 12, but every scrapped junk item,
+food, drink and grenade gives a Tier 1 component at any level (`Crafting.DisassemblingResult_Default`). Only the step
+1 -> 1+ needs them (60 by default, 100 strict, at most 225 / 375 for a core piece with factor 2.5), and buying Tier 2 skips
+it. Nothing becomes unpayable.
+
+**[unverified in game]:** price sliders acting without a restart; the eddy line of the upgrade widget (the widget has it,
+the game never showed it); vendor prices of mod recipes before and after.

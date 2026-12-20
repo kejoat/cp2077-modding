@@ -1137,7 +1137,7 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
             self.assertIn(field, still)
-        self.assertIn('"loaded v0.4.18 (session start)"', system)
+        self.assertIn('"loaded v0.5.0 (session start)"', system)
 
 
 # ---------------------------------------------------------------------------------------------------------------

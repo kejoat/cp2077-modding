@@ -161,6 +161,8 @@ public final const func LACProgressionCost(itemRecord: wref<Item_Record>, cost: 
       out = this.LACPartChainCost(itemRecord, lower, s, owner);
     }
   }
+  // 0.5.0 (#162): also while CraftItem asks, it removes exactly this list
+  out = LACQuickhackComponentCost(itemRecord, out, s);
   if this.m_lacSuppressExtras {
     return out;
   }
@@ -214,6 +216,7 @@ private final const func LACCraftExtras(itemRecord: wref<Item_Record>, s: ref<LA
   }
   if s.eddyCosts {
     let fee: Int32 = LACFee(s.craftFeeBase, s.feeMultiplier, LACCraftTier(itemRecord, owner), LACFeeCategoryPct(t));
+    fee = LACCraftFeeFor(t, fee, s); // 0.5.0 (#162)
     let money: wref<Item_Record> = TweakDBInterface.GetItemRecord(LACMoneyID());
     if fee > 0 && IsDefined(money) {
       ArrayPush(out, this.CreateIngredientData(money, fee));

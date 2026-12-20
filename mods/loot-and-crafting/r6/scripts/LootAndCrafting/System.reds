@@ -131,7 +131,7 @@ public class LACSystem extends ScriptableSystem {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.4.18 (session start)");
+    LACDebug(this.m_settings, "loaded v0.5.0 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -225,7 +225,7 @@ public class LACSystem extends ScriptableSystem {
       return;
     }
     let loot: Bool = LACApplyLoot(s);
-    let prices: Int32 = LACApplyPrices(s);
+    let prices: Int32 = LACApplyPrices(s) + LACApplyBuyPrices(s);
     let boosts: Int32 = this.Boosts().Apply(s);
     this.Debug("tweak values applied: loot changed " + BoolToString(loot) + ", price records changed "
       + IntToString(prices) + ", License to Chrome flats changed " + IntToString(boosts));

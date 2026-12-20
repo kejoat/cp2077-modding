@@ -2,6 +2,42 @@
 
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### Summary
+
+- **Cyberware and quickhacks cost more with this update.** Weapons stay as cheap as before. Every new price has its own
+  slider; to get the old costs back, set the sliders to 1 and "Upgrade fee" and "Mod recipe prices" to 0.
+- Cyberware (new page section): ripperdoc prices x3, upgrade components x3 (x2 from Tier 5), and an upgrade now also
+  costs eddies: half the price difference to the next quality. The upgrade window shows it.
+- Quickhacks: the crafting fee and the recipe prices are doubled. The components stay as they were; two sliders can
+  raise them.
+- Weapon mod and attachment recipes have a fair price now (they cost next to nothing): 1.4 times the price of the part.
+- Selling prices do not change, and buying back a sold item still costs what you got for it.
+
+### Details
+
+Issue #162. Nine settings (defaults; owner's strict values): `ripperdocPrice` 3 (5), `cyberwareComponents` 3 (5),
+`cyberwareComponentsTier5` 2 (2), `cyberwareUpgradeFee` 50 % (50 %), `quickhackComponents` 1 (2),
+`quickhackComponentsPlusPlus` 1 (1), `quickhackFee` 2 (5), `quickhackRecipePrice` 2 (5), `modRecipePrice` 2 (5). All at
+1 / 0 give exactly the numbers of 0.4.18. New category "Cyberware"; the categories after it moved down by one.
+
+- `CyberwareCosts.reds`: wraps `RPGManager.GetCyberwareUpgradeCost` (components; Tier 5 steps with their own value),
+  `RPGManager.CanUpgradeCyberware` (fills `costData.moneyRequired`, which the game never sets, and is false without the
+  money, so tile arrow, key hint, tooltip and popup agree) and `RPGManager.HandleBuyShardPopupClosed` (the only place an
+  upgrade is paid: takes the amount the popup showed, once, after a confirmed popup). The fee is a share of the
+  difference of the buying prices of the two records, evaluated from their `buyPrice` modifiers, never below 0.
+  `ItemTooltipCyberwareUpgradeController.UpdateData` marks only what is missing (eddies or components).
+- `BuyPrices.reds`, `buy_prices.yaml`: `LACBuyPriceTweak` appends price modifiers to the `buyPrice` of every cyberware
+  record and of every recipe by what it crafts (quickhack; weapon mod or attachment), never from a list. Records without
+  price modifiers stay free; tutorial cyberware (price x 0) stays free. Mod and attachment recipes get the base price
+  they lack: 0.7 x the price of the crafted part at its tier, whatever quality the recipe record itself has.
+- `QuickhackCosts.reds`, `Progression.reds`: component and fee multipliers inside the shared cost function.
+- `CostLogic.reds` (pure math), mirrored by `tests/cost_ref.py`; `tests/test_costs.py` calculates every step at the
+  neutral, default and strict values and checks the price rules against all recipes of the game data.
+
+Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript 1.0.5. Not tested in game.
+
 ## 0.4.18 (unreleased)
 
 ### Summary

@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Johannes Skalla
+#
+# Buy-price modifiers (0.5.0, issue #162). Appended to the buyPrice list of item
+# records by LACBuyPriceTweak (r6/scripts/LootAndCrafting/BuyPrices.reds); their
+# values are written from Mod Settings. The values below are the defaults, so
+# prices are right even before the settings are read.
+
+# Every cyberware record: "Ripperdoc prices (x)".
+LootAndCrafting.BuyCyberware:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 3.0
+
+# Every recipe that crafts a quickhack: "Quickhack recipe prices (x)".
+LootAndCrafting.BuyQuickhackRecipe:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 2.0
+
+# Recipes that craft a weapon mod or attachment: "Mod recipe prices (x)". Used as
+# it is for recipes with a base price of their own; the others get a copy with
+# the base price they lack (made by the script, one per base price).
+LootAndCrafting.BuyPartRecipe:
+  $type: ConstantStatModifier
+  statType: BaseStats.Price
+  modifierType: Multiplier
+  value: 2.0
+
+# Only a list: the script stores the base prices it made in statModifiers.
+LootAndCrafting.BuyPartBases:
+  $type: StatModifierGroup
