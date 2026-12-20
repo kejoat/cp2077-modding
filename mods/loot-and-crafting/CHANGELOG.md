@@ -13,7 +13,7 @@
 - Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
   mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
 - Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
-  upgraded again. Fixed: vendors offered Tier 2 to 5 mod recipes (Kneel!, Better Half ...) from level 1.
+  upgraded again.
 - New, off by default: "Upgrade normal weapons at every tier". The Upgrade tab then takes looted, bought and crafted
   weapons from any tier up to 5++, step by step, without a recipe.
 
