@@ -6,16 +6,23 @@
 [size=3][color=#ff4444][b]Conflicts: Not compatible with other radio-song mods (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)). Use only one.[/b][/color][/size]
 [size=3][color=#44ccff][b]Compatible with RadioExt:[/b] RadioExt stations (Nexus mod 4591) appear in the Choombox menu. With Cyber Engine Tweaks installed (optional, not required) Choombox controls their songs too: ON / OFF / VIP, NEXT, station weights in cross-station shuffle and seek on the track bar. Without CET they are listed and tunable.[/color][/size]
 [size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.[/color][/size]
-[size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.0+ (track bar on the game's songs, news and DJ talk on NEXT; 0.3.2+ for Live radio), Cyber Engine Tweaks 1.39.0+ with RadioExt 2.93+ (Choombox controls RadioExt's custom stations too).[/size]
+[size=3][b]Optional:[/b] Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), CPModCore 0.3.2+ (Live radio, track bar on the game's songs, news and DJ talk on NEXT), Cyber Engine Tweaks 1.39.0+ with RadioExt 2.93+ (Choombox controls RadioExt's custom stations too).[/size]
 [size=3][b]Game versions:[/b] Works on game 2.51 and 2.50 (same file; for 2.50 use RED4ext 1.31.1, redscript 0.5.32, Codeware 1.21.6, Mod Settings 0.2.38).[/size]
+
+[size=4][b]Modes[/b][/size]
+Pick one in the Choombox menu or in Mod Settings. OFF songs are skipped in every mode.
+[list]
+[*][b]Vanilla[/b] (default): the game picks the songs. Choombox only replaces OFF songs and plays VIP songs more often.
+[*][b]Station shuffle[/b]: Choombox picks the songs of your station at random, VIP more often.
+[*][b]Cross-station shuffle[/b]: the same, but from all stations, so the station changes between songs. Give each station a weight (0 = never).
+[*][b]Order[/b]: plays your station from top to bottom in your own order. Ctrl + drag a song in the menu to move it.
+[/list]
+[b]Live radio[/b] is an extra switch for all modes (off by default). Stations go on while you are not listening, so you join them in the middle of a song. In Cross-station shuffle it picks a station instead of a song: song weights and VIP do not count there. Needs CPModCore 0.3.2 or newer; without it some songs start from the beginning.
 
 [size=4][b]Features[/b][/size]
 [list]
 [*]Pure vanilla by default: Choombox only acts on tracks you set to OFF or VIP and on the radio key and menu.
 [*]Per-track ON / VIP / OFF, saved for all saves and new games.
-[*]Four modes: Vanilla, Station shuffle, Cross-station shuffle with station weights, and Order.
-[*]Live radio (optional, off by default): stations go on without you. Tune in to the middle of a song, and let Cross-station shuffle hop between stations as they play instead of picking songs (needs CPModCore 0.3.2 or newer for stations that go on unheard).
-[*]Your own song order: hold Ctrl and drag a song in the menu to move it within its station; Order mode plays the station top to bottom in that order (OFF songs skipped). Defaults brings back the game's order.
 [*]No-repeat memory: the last N tracks are never picked again.
 [*]The game's radio key: tap = radio on/off, double tap = next song, hold = Choombox menu.
 [*]Native-looking menu: what plays now, PLAY/STOP, NEXT, a seek bar (if you also install CPModCore), mode, volume, stations and tracks.
@@ -25,22 +32,21 @@
 [*]NEXT with only one playable song restarts it; with nothing playable it says "nothing to skip to".
 [*]Radio on in cross-station shuffle respects the station weights and stays off when nothing is playable.
 [*]Mute news, ads and jingles, and DJ talk, individually. Nothing is written to game files.
-[*]A random station jingle every few songs (optionally list the jingles to set, move and order them too), and news or DJ talk on NEXT (if you also install CPModCore, game 2.51).
+[*]A random station jingle every few songs (optionally list the jingles to set, move and order them too), and news or DJ talk on NEXT (if you also install CPModCore).
 [*]Reads stations and tracks from the game at runtime, so patches need no track list update. Works with car radios and the Radioport.
 [/list]
 
 [size=4][b]Status[/b][/size]
-0.1.x menu, track switching and skip were tested (2.51 + Phantom Liberty); 0.2.x radio-key menu, volume, 0.3.0 look, 0.3.6 gestures, 0.3.10 jingles, 0.3.13 NEXT news are NOT yet tested in the game.
+Played by the author on game 2.50 and 2.51. New in 0.3.33 and not fully tested yet: Live radio (station changes in Cross-station shuffle). Please report problems.
 
 [size=4][b]Requirements[/b][/size]
-Cyberpunk 2077 game version 2.51 (+ Phantom Liberty, optional unless stated). Tested on 2.51.
+Cyberpunk 2077 game version 2.51 or 2.50. Phantom Liberty is optional.
 [list]
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/2380]RED4ext[/url] 1.32.0 or newer (needed by Codeware and Mod Settings)
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there)
 [*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/7780]Codeware[/url] 1.22.0 or newer
-[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer (needs ArchiveXL 1.29.0+; without it the playlist is not saved)
-[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/4198]ArchiveXL[/url] 1.29.0 or newer (only as a requirement of Mod Settings)
-[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/41468]CPModCore[/url] 0.3.0 or newer (native plugin: seek bar, exact jingle detection, news/DJ talk on NEXT and the debug log file; game 2.51 only)
+[*]Recommended: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer with [url=https://www.nexusmods.com/cyberpunk2077/mods/4198]ArchiveXL[/url] 1.29.0 or newer (settings page; without it your playlist is not saved)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/41468]CPModCore[/url] 0.3.2 or newer (native plugin: Live radio, seek bar, exact jingle detection, news/DJ talk on NEXT and the debug log file)
 [*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/107]Cyber Engine Tweaks[/url] 1.39.0 or newer together with [url=https://www.nexusmods.com/cyberpunk2077/mods/4591]RadioExt[/url] 2.93 or newer: only for players of RadioExt's custom stations. Choombox then controls their songs too (see Compatibility). Choombox itself does not need Cyber Engine Tweaks and shows no CET window.
 [/list]
 
@@ -57,7 +63,7 @@ Disable the mod in Vortex, or delete: r6/scripts/Choombox and bin/x64/plugins/cy
 
 [size=4][b]Compatibility[/b][/size]
 Do not combine with other mods that change radio songs: Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued), RadioXL. Archive mods that replace radio news still work, but the news switches then act on their version.
-[b]RadioExt[/b] (custom stations) works alongside: its stations are listed at the end of the menu's station list and can be tuned from there. With Cyber Engine Tweaks installed (RadioExt needs it anyway), Choombox's small bridge script also controls their songs: NEXT, ON / VIP / OFF per song, the three modes, station weights in cross-station shuffle, the song title and the track bar (position and seek) in the menu (setting "Control RadioExt stations", Advanced, on by default). Web-stream stations are only tuned. Without the bridge Choombox leaves their songs to RadioExt (in a vehicle the game's station list opens to pick them); tap and PLAY / STOP turn them off and on. The bridge relies on RadioExt's internals (2.93): a later RadioExt version may turn it off; RadioExt then works as without Choombox.
+[b]RadioExt[/b] (custom stations) works alongside: its stations are listed at the end of the menu's station list and can be tuned from there. With Cyber Engine Tweaks installed (RadioExt needs it anyway), Choombox's small bridge script also controls their songs: NEXT, ON / VIP / OFF per song, all modes, station weights in cross-station shuffle, the song title and the track bar (position and seek) in the menu (setting "Control RadioExt stations", Advanced, on by default). Web-stream stations are only tuned. Without the bridge Choombox leaves their songs to RadioExt (in a vehicle the game's station list opens to pick them); tap and PLAY / STOP turn them off and on. The bridge relies on RadioExt's internals (2.93): a later RadioExt version may turn it off; RadioExt then works as without Choombox.
 
 [size=4][b]Credits[/b][/size]
 [list]
