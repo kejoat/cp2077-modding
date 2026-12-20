@@ -2,14 +2,14 @@
 # Copyright (C) 2026 Johannes Skalla
 """Checks the choice table (Choices.reds) and that docs/CHOICES.md says the same.
 
-Run: python -m unittest discover -s mods/johnny-affinity/tests
+Run: python -m unittest discover -s mods/johnny-approves/tests
 """
 import os
 import re
 import unittest
 
 MOD = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-SCRIPTS = os.path.join(MOD, "r6", "scripts", "JohnnyAffinity")
+SCRIPTS = os.path.join(MOD, "r6", "scripts", "JohnnyApproves")
 
 EFFECTS = {"good": (1, 0), "bad": (-1, 0), "needed": (0, 1), "blocks": (0, -1),
            "good + needed": (1, 1), "bad + blocks": (-1, -1)}
@@ -26,7 +26,7 @@ def table():
     """{(scene, node): (fact, [(id, relation, ending), ...])}, {scene: [path, ...]}"""
     nodes, files = {}, {}
     scene = None
-    text = read("r6", "scripts", "JohnnyAffinity", "Choices.reds")
+    text = read("r6", "scripts", "JohnnyApproves", "Choices.reds")
     for m in re.finditer(r't\.File\("(\w+)",([^;]*)\);|t\.Node\((\d+)(?:, n"(\w+)")?\)([^;]*);', text):
         if m.group(1):
             scene = m.group(1)
@@ -44,7 +44,7 @@ class ChoiceTable(unittest.TestCase):
         self.nodes, self.files = table()
 
     def test_every_row_is_parsed(self):
-        text = read("r6", "scripts", "JohnnyAffinity", "Choices.reds")
+        text = read("r6", "scripts", "JohnnyApproves", "Choices.reds")
         self.assertEqual(len(self.nodes), text.count("t.Node("))
         self.assertEqual(sum(len(o) for _, o in self.nodes.values()), text.count(".Opt("))
 
@@ -96,7 +96,7 @@ class ChoiceTable(unittest.TestCase):
 class Hooks(unittest.TestCase):
     def test_only_wraps(self):
         for f in os.listdir(SCRIPTS):
-            self.assertNotIn("@replaceMethod", read("r6", "scripts", "JohnnyAffinity", f), f)
+            self.assertNotIn("@replaceMethod", read("r6", "scripts", "JohnnyApproves", f), f)
 
 
 if __name__ == "__main__":

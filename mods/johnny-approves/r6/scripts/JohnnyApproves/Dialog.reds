@@ -7,7 +7,7 @@
 // changed: the marker is an extra widget at the end of the option's row, so
 // input, selection, the game's icons and the text colours stay as they are.
 
-module JohnnyAffinity
+module JohnnyApproves
 
 @addField(DialogHubLogicController)
 private let m_jnaLogged: String;

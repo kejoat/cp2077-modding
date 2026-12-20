@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 
-# Johnny Affinity: design
+# Johnny Approves: design
 
 Game version 2.51, redscript 0.5.32 / 1.0.5, Codeware 1.22.2. **Nothing here was seen in the game yet.** What the choices
 do is in [docs/CHOICES.md](docs/CHOICES.md).

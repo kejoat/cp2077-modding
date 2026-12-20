@@ -3,7 +3,7 @@
 //
 // Data model of the marked choices. The rows are in Choices.reds.
 
-module JohnnyAffinity
+module JohnnyApproves
 
 // One option of a choice node in a scene file.
 public class JNAOption {

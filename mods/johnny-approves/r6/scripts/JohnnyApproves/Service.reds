@@ -8,7 +8,7 @@
 // One file per tick, in memory only. Runs after every load, again when the
 // language changed.
 
-module JohnnyAffinity
+module JohnnyApproves
 
 public class JNAJob {
   public let file: Int32;
@@ -37,7 +37,7 @@ public class JNAService extends ScriptableService {
   private let m_pending: array<wref<DialogHubLogicController>>;
 
   public static func Get() -> ref<JNAService> {
-    return GameInstance.GetScriptableServiceContainer().GetService(n"JohnnyAffinity.JNAService") as JNAService;
+    return GameInstance.GetScriptableServiceContainer().GetService(n"JohnnyApproves.JNAService") as JNAService;
   }
 
   private cb func OnLoad() {

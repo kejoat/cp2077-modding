@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 
-# Johnny Affinity
+# Johnny Approves
 
 Marks the dialogue options that count for your relationship with Johnny Silverhand or for the secret ending, right in the
 game's dialogue list and while the choice is on screen. Works in every game language. Pure redscript.
@@ -52,17 +52,17 @@ Cyber Engine Tweaks, TweakXL and ArchiveXL are not needed.
 ## Install
 
 1. Install RED4ext, redscript and Codeware (and Mod Settings for the settings page).
-2. Copy `r6/scripts/JohnnyAffinity/` into `<game folder>/r6/scripts/`. With Vortex, use "install from file" on a
+2. Copy `r6/scripts/JohnnyApproves/` into `<game folder>/r6/scripts/`. With Vortex, use "install from file" on a
    release zip.
 3. Start the game. If redscript reports an error, see `<game folder>/r6/logs/`.
 
 ## Uninstall
 
-Delete `<game folder>/r6/scripts/JohnnyAffinity/`. The mod saves nothing in your save files.
+Delete `<game folder>/r6/scripts/JohnnyApproves/`. The mod saves nothing in your save files.
 
 ## Settings
 
-Pause menu: Mods > Johnny Affinity. Changes apply to the next dialogue list.
+Pause menu: Mods > Johnny Approves. Changes apply to the next dialogue list.
 
 | Category | Setting | Default | Meaning |
 | --- | --- | --- | --- |

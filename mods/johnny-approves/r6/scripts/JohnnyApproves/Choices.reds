@@ -8,7 +8,7 @@
 // The order is the order in the scene node; unmarked options (0, 0) are listed
 // because they help to recognise the node.
 
-module JohnnyAffinity
+module JohnnyApproves
 
 public func JNAFillTable(t: ref<JNATable>) {
   // Chippin' In (sq031), Johnny's grave in the oil fields

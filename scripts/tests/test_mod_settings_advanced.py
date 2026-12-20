@@ -28,12 +28,12 @@ TOGGLE_CLASS = {
     "loot-and-crafting": "LootAndCrafting.LACSettings",
     "netwatch-bypass": "NetwatchBypass.NWBSettings",
     "better-kiroshi-hud": "BetterKiroshiHud.BKHSettings",
-    "johnny-affinity": "JohnnyAffinity.JNASettings",
+    "johnny-approves": "JohnnyApproves.JNASettings",
     "ssf": "SortSearchFilter.SSFSettings",
 }
 
 # Small single-feature mods may have fewer main options than the usual 8.
-MIN_VISIBLE = {"better-kiroshi-hud": 1, "johnny-affinity": 7}
+MIN_VISIBLE = {"better-kiroshi-hud": 1, "johnny-approves": 7}
 
 # Rows a mod rewrites through ModSettings.GetVars (status rows, remembered state, menu-side changes, key migration):
 # they must never be hidden, or the write finds nothing.
