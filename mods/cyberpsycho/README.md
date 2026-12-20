@@ -125,10 +125,13 @@ For 2.50 use the older framework versions that match that game version (the mini
 
 1. Install RED4ext, redscript, TweakXL, Mod Settings (with ArchiveXL), and if wanted Input Loader and Cyberware-EX
    (with Codeware). **Do not add any other Cyberware-EX customization file or preset** (see the warning at the top).
-2. Copy the mod's `r6` folder into the game folder, so the files end up in:
+2. Copy the mod's `r6` and `archive` folders into the game folder, so the files end up in:
    - `<game folder>/r6/scripts/Cyberpsycho/` (scripts)
    - `<game folder>/r6/tweaks/Cyberpsycho/` (TweakXL data)
    - `<game folder>/r6/input/cyberpsycho.xml` (quickslot keys, used by Input Loader)
+   - `<game folder>/archive/pc/mod/cyberpsycho-ui.archive` (one icon, 0.3.10; without it only that icon is missing)
+
+   The repository has no archive; use a release zip, or build it (see "For developers").
 
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game and open Mods > Cyberpsycho in the main or pause menu.
@@ -159,7 +162,7 @@ keeps its slot; the message reports it. The repair never runs in combat, in a me
 2. **Faceplate slot:** turn it off first, close the menu and wait a few seconds (the faceplate goes to the inventory).
    Left on, the slot locks again when the mod is gone and the game drops the faceplate from it on the next load (it
    stays in the inventory).
-3. Delete the three paths above.
+3. Delete the four paths above.
 
 What else happens to a save:
 
@@ -189,7 +192,11 @@ Settings live in Mod Settings' own file.
 How it works:
 
 - **Allowance:** your normal capacity stays. On top of it you may install the free part (Edgerunner only) plus the
-  maximum overload (25 % of your capacity by default), so the ripperdoc's capacity bar shows a larger overcharge part.
+  maximum overload (25 % of your capacity by default).
+  The capacity bar on the Cyberware screen shows the parts to scale (0.3.10): the thick line with the number is your
+  real capacity, red above it is Edgerunner's free part, blue is the overload with the risk. Without the perk blue
+  starts at the line and the locked red block stays behind it, faded; point at red or its lock and it comes to the
+  front. Point at the blue part for its numbers (points, the percentage from "Maximum overload", points in use).
   Edgerunner's health cost (0.5 % max health per point over, 25 % when its allowance is full) scales with the larger
   allowance, so it stays at 25 % at the most. Without the perk there is no health cost and no Fury.
 - **Risk:** only points beyond the free part count, in percent of your capacity. The expected time between episodes
@@ -323,6 +330,7 @@ read, the slots drawn, the setting, the target and the action).
 | Ripperdocs sell all lower qualities | **on** | A ripperdoc also sells the lower qualities of its cyberware, not only the quality of your level band (the game: below level 10 Common, 10 to 19 Uncommon, 20 to 29 Rare, 30 to 39 Epic, from 40 Legendary) (0.2.12). Entries a shop offers only after a quest, and the game's "next quality" offers, stay as in the game; cyberware you own is still left out by the game's rule. The lists get long: SSF's filters and its "Ripperdoc: hide owned cyberware" help. Off: as in the game |
 | Buy back sold unique cyberware | **on** | Unique cyberware you sold (iconic pieces and quest rewards that ripperdocs do not normally sell) can be bought back at any ripperdoc, also after the shop restocks (0.2.12). Only pieces you sold yourself (at any vendor), kept per save; while you own one of that item it is not offered. Off: only the game's own buyback at the vendor you sold it to |
 | Ripperdocs sell boosters | off | Every ripperdoc's Trade tab also sells Stamina Booster, RAM Jolt and Capacity Booster at the game's prices, 3 of each, refilled when the shop restocks (0.2.14). A ripperdoc visited before gets them the first time you open its Trade tab. Off: no longer listed (takes effect when the tab opens again) |
+| Upgrade arrow only at a ripperdoc | **on** | The pulsing upgrade arrow on cyberware shows only at a ripperdoc, never in the inventory's Cyberware tab (upgrading works only at a ripperdoc). Tooltips keep their hint |
 
 Whether Debug log is on or not, the log gets one `screen layout (ripperdoc)` or `screen layout (inventory)` line
 whenever the layout or the screen changes: per body part the row, the inner edge, the label position and the number of
@@ -619,7 +627,10 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.8 (unreleased).
+Version 0.3.10 (unreleased).
+
+- **Tested in game** (0.3.10, first build, owner, 2.50): the capacity bar with the real capacity, the faded red Edgerunner part and the blue overload part (issue #157).
+- **Not seen in game** (0.3.10): the lock's size and place, red in front while it is hovered, the new tooltip with its icon, the bar with the Edgerunner perk taken, cyberware installed into the blue part.
 
 - **Not seen in game** (0.3.8): the quickslot bar no longer flashes placeholder slots and "[INVALID INPUT]" after loading a save (issue #125).
 
@@ -665,6 +676,9 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 - `tests/cp_ref.py` mirrors the pure logic in `r6/scripts/Cyberpsycho/Logic.reds` (capacity math, slot lowering
   plan, slot repair plan, trigger hysteresis, quickslot cycling, per-item charges). Run the tests from the repository root:
   `python -I -m unittest discover -s mods/cyberpsycho/tests`.
+- The icon archive is build output (git-ignored): `assets/build.ps1 -WolvenKit <WolvenKit.CLI.exe>` packs
+  `assets/cyberpsychosis_tile.png` (the author's own picture) into `archive/pc/mod/cyberpsycho-ui.archive`. The deploy
+  and package scripts build it when it is missing.
 - Design, decisions and implementation notes: [DESIGN.md](DESIGN.md).
 
 ## Images

@@ -419,6 +419,8 @@ tested in the game.
    request path, requirements and capacity checks included) with `m_hoverArea` set to the item's area. Same guards as
    vanilla: owned item only, `m_hasEquipEventTriggered`, eyes and tutorial unequip notifications. Refused (toast) when
    the target slot is an orphan. Hints are added in an `OnSlotHover` wrap. Refusals are logged with the reason.
+   Upgrade arrow (0.3.10, issue #159): `CyberpsychoCellArrow` stops the looping `itemDisplay_upgrade` after each draw
+   (`SetUpgradableCyberware(false)`), inventory screen only, option on (insta-swap does not matter); `CanUpgradeCyberware` untouched.
 5. **Index safety:** `CPSlots.UsableCount` / `CPLogic.UsableSlots` limit reads to the record count without
    Cyberware-EX (`CPAbilities.FindEquipped`); `CPSlots.IsOrphan` for the insta-swap target; every array access in the
    slot code checks the area index. Without repair, nothing writes to orphan entries.
@@ -2094,7 +2096,7 @@ Design decisions of the owner are in issue #99; the aim takeover (#100) is separ
   in the game (perk only).
 - The mod adds one non-saved `HumanityAvailable` modifier = max(target, installed overload) - the perk's own
   `Tech_Master_Perk_3_Humanity` (read live, 0 without the perk), target = free pool + capacity x max overload %. The
-  ripperdoc bar's overcharge part follows (it reads the helper stats); the bar maximum wrap also takes
+  ripperdoc bar is drawn from the helper stats (see "Capacity bar", v0.3.10); the bar maximum wrap also takes
   `HumanityTotalMaxValue`. Recomputed once a second (level, perk, installs change it).
 - **Calibration in play time** (owner): at 5 % risky over-capacity (points beyond the free pool, in percent of the
   capacity) about one episode every **3 hours**, at 25 % about one every **5 minutes**; in between log-linear
@@ -2391,3 +2393,86 @@ Unverified in game: that a forced blackboard publish reaches the listener, parti
 
 The HUD row and its cells are built hidden and shown by the first `RefreshHud` (after `m_loaded`), in the same call that sets item, count and key.
 Owner test: load a save repeatedly (also fast travel, enter and leave a vehicle) and watch the bar: it must appear only in its final state, with no "NO ICON" slots and no "[INVALID INPUT]" labels.
+
+### v0.3.10: capacity bar with the real capacity, Edgerunner and the overload (#157)
+
+Read from the scripts and `ripperdoc.inkwidget` (2.50 and 2.51 are the same here). Number, line, blue and red: **seen in
+game** (owner, 2.50). The second round (lock, hover order, tooltip, icon): not yet.
+
+**How the game draws it.** `UpdateCapacityBar` sends Overcharge = `HumanityOverallocationPossible` and Max =
+`HumanityTotalMaxValue` - Overcharge, so Max is the real capacity (124 in the report). `RipperdocMetersCapacity` has 50
+rows for `MaxCapacityPossible` points: line and red block start at Max. The number on the line is Max + Overcharge
+(124 + 31 = **155**): a wrong number at the right height. The red block is always 50 points high (`m_overchargeValue`). With
+the perk the thin line marks the capacity, and the thick line with the number sits on top of red. Without the perk every
+row in the red block is `Unsafe_Locked`, installed or not.
+
+| State | Number and thick line | Red | Blue |
+| --- | --- | --- | --- |
+| Cyberpsychosis off | the game's own bar | the game's | none |
+| On, no Edgerunner | capacity | locked, faded, from the capacity | from the capacity, in front of red |
+| On, Edgerunner | capacity | from the capacity, height = free part setting | on top of red |
+
+- **Hooks:** wraps only, always calling the original once. `SetCapacity`: scale, base and red rows. `SetMaxZone`: with
+  the perk the two lines are swapped. `ConfigureBar`: number, blue rows (`Armor_Mid`, the game's blue row state; pulsing
+  = preview). It also takes back Cyberware-EX's larger scale for a hovered item that does not fit: the lines would
+  no longer match the rows. Such a preview fills the bar to the top.
+- **Amounts:** red = free part setting, blue = allowance - red (perk) or the whole allowance (no perk). That is the
+  equip gate's real value, so it also covers an installed overload above a lowered slider. Maximum overload 0: no blue.
+- **Scale:** at least capacity + all parts, so nothing leaves the bar at 2000. Every part keeps at least one row.
+  Positions are rounded to rows (about 9 points each at the normal scale); red without the perk keeps the game's height.
+- **Widgets:** the meter's intro and glow animations address its children by index, and its first child is drawn on
+  top (`childOrder` Backward). So the blue block and an own lock live inside that first child (`maxCapacityLabel`, the
+  line's container). The game fades this container to 0.2 while an installed item is hovered; the fade is moved to its
+  own children. The blue block uses the red block's pictures in blue.
+- **Lock** (owner, rounds 2 and 3): the same as the game's (`atlas_common`, part `ico_lock`, 35 x 48, `MainColors.Yellow`, opacity 1),
+  in the middle of the **whole** red part whatever blue covers, always in front, always hoverable (Edgerunner hint). Like
+  the game, no red block and no lock without the perk below 20 % of the whole bar (about 90 points).
+- **Red in front on hover** (owner, round 2): while the red box or the lock is pointed at, blue's glow, rows and upper line
+  fade where red is, and the game's red gets its full look (box state `Hover`, opacity 1, locked rows). What reaches
+  above red stays visible. `CyberpsychoPaintHover` changes opacities and row states only; the three hit areas (the game's
+  box, blue block, lock) never move, hide or change order, so enter / leave cannot flicker. Each area has its own flag;
+  red wins over blue, and a "leave" that comes after the next "enter" shows that area's tooltip again.
+- **Tooltip** (owner, round 2: as the game's Edgerunner tooltip): `CapacityTooltip.reds` spawns a **second copy** of the
+  game's widget `RipperdocBarTooltipEdgerunner` and registers it in the screen's `gameuiTooltipsManager` as
+  `cyberpsychoOverload`, with the manager's own spawn callback. Frame, width, fonts, lines and wrapping are therefore the
+  game's, the manager shows and hides it, and the game's own tooltips need no reset because they are never changed. In the
+  copy: own title and text, "stats", the last line and the perk tree part hidden, perk row in state `Bought` (yellow,
+  no lock). `m_ripperdocHoverState` = None, so the perk tree key does nothing. If the copy is missing: the game's small
+  title + text tooltip (index 0). English for every language, like the mod's other messages. Only added while
+  Cyberpsychosis is on.
+- **Icon** (owner: version C, own picture; round 3: frame as thick as the game's): `assets/cyberpsychosis_tile.png`, head and
+  hands, yellow on dark gold (both measured on a screenshot of a bought perk), cut to the shape of the game's perk tile
+  (125 x 116 at 4K), 250 x 232 in a transparent 256 x 256, **without a frame**. The frame is the tooltip copy's own
+  perk outline (`fg`, 2 pixels in the texture), kept visible in front, so thickness, colour and corners are the game's. The
+  picture ends in the middle of that outline and has a plain strip of 2 inside it. Archive
+  `cyberpsycho-ui.archive` with `cyberpsycho\ui\cyberpsycho_ui.{inkatlas,xbm}`, built like breach-solver's (its
+  `make_assets.py` supplies the texture setup the game is known to load, and the archive check). Declared in
+  `build-outputs.json`, so deploy, package and the release workflow build it. Without it the place closes. Decided **once per
+  screen by Codeware's resource depot** (`CPAtlasInDepot`: atlas and .xbm exist; without Codeware "unknown" keeps the
+  place), never from `IsTexturePartExist` at fill time: the image holds its atlas only while visible and `SetVisible(false)`
+  releases it, so the earlier "three failed checks, then hide" hid the box for good before the first show (icon missing in
+  game 2.50). Every fill requests atlas and part again after the box is visible. Debug log: the depot answer once per
+  screen, and 0.5 s after each show (`CPIconCheck`, one delayed call) whether the picture is loaded [reload on show
+  unverified in game].
+- **Text:** "You can install up to 29 points (+25%) beyond your capacity, 12 in use. ..." (with the perk: "beyond
+  Edgerunner's free part"). The percentage is the setting "Maximum overload" and appears only when the points are that share
+  of the capacity, cut to whole points like the bar's values (`CapBarIsShare`); an installed overload kept above a lowered
+  slider has none.
+- **Off, but an overload is still installed** (see "Feature off"): no blue; the installed rows above the capacity
+  are red and the number does not include the leftover allowance.
+- A missing widget: the game's bar stays, one debug line. With the debug log on, a "capacity bar:" line gives all values.
+
+Owner test (Cyberware screen at a ripperdoc and in the inventory's Cyberware tab, compact layout on and off):
+
+1. Cyberpsychosis off: the bar looks as in the game (perk taken and not taken).
+2. On, no Edgerunner: the lock looks like the game's and sits in the middle of the red part. Point at the lock and at the
+   red part above blue: red comes to the front, Edgerunner hint; leave: blue is in front again. Move slowly between lock,
+   red and blue: no flicker, the hint always fits.
+   Maximum overload 50 %: blue covers red, the lock still works.
+   Point at blue: tooltip like the Edgerunner one, with icon (frame like the perk icons), points, percentage and points in use, without "View in perk tree"; F does nothing.
+   Then look at the game's Edgerunner and capacity tooltips again: unchanged.
+3. On, with Edgerunner: line and number at the capacity, red, then blue on top.
+4. Hover and install cyberware that reaches into blue (and red): preview pulses in blue, installed rows stay blue. Hover
+   an installed item: the number fades, blue does not.
+5. Maximum overload 100 %, then 0 %; a high Extra capacity (2000): everything stays inside the bar.
+6. Install an overload, switch Cyberpsychosis off: number = capacity, the rows above it are red.

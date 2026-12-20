@@ -691,6 +691,24 @@ public func CyberpsychoCellLook(cell: wref<InventoryItemDisplayController>) {
     IsDefined(s) && s.equipAnywhere, cell.IsPerkRequiredCyberware(), cell.IsLocked(),
     IsDefined(cell.GetUIInventoryItem()));
   cell.CyberpsychoInventoryLook(look);
+  this.CyberpsychoCellArrow(cell, s);
+}
+
+// v0.3.10 (issue #159): upgrade arrow. The game starts the looping animation
+// itemDisplay_upgrade through InventoryItemDisplayController
+// .SetUpgradableCyberware(RPGManager.CanUpgradeCyberware(..)) in this grid's
+// SetupData / OnSlotSpawned and UpdateData (the only callers; the paperdoll
+// and the backpack have no such arrow). Called after each of them (our
+// OnSlotSpawned wrap and the UpdateMinigrids wrap), so a reused cell is
+// stopped again too: SetUpgradableCyberware(false) stops the running
+// animation and starts none. CanUpgradeCyberware itself is not touched (the
+// tooltip hint and the ripperdoc stay as they are).
+@addMethod(CyberwareInventoryMiniGrid)
+public func CyberpsychoCellArrow(cell: wref<InventoryItemDisplayController>, s: ref<CPSettings>) {
+  if IsDefined(s) && CPLogic.HideUpgradeArrow(Equals(this.m_screen, CyberwareScreenType.Inventory),
+      s.upgradeArrowOnlyAtRipperdoc) {
+    cell.SetUpgradableCyberware(false);
+  }
 }
 
 // After a redraw of every body part (UpdateMinigrids, Screen.reds).

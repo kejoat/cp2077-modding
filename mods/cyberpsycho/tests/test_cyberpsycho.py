@@ -2861,6 +2861,20 @@ class Fixes026(unittest.TestCase):
                      (True, True, True, False, False), (True, True, False, True, False), (False, True, False, False, True)):
             self.assertEqual(R.inventory_cell_look(*args), 0, args)
 
+    def test_hide_upgrade_arrow(self):
+        self.assertTrue(R.hide_upgrade_arrow(True, True))
+        for args in ((False, True), (True, False)):
+            self.assertFalse(R.hide_upgrade_arrow(*args), args)
+
+    def test_upgrade_arrow_code(self):
+        text = read_script("Anywhere.reds")
+        self.assertIn("this.CyberpsychoCellArrow(cell, s);", text)
+        self.assertIn("cell.SetUpgradableCyberware(false);", text)
+        self.assertIn("CPLogic.HideUpgradeArrow(", text)
+        # CanUpgradeCyberware itself stays untouched
+        self.assertNotIn("RPGManager.CanUpgradeCyberware(this", text)
+        self.assertNotIn("@wrapMethod(RPGManager)", text)
+
     def test_cell_look_code(self):
         text = read_script("Anywhere.reds")
         look = text[text.index("public func CyberpsychoInventoryLook(look: Int32) {"):]
@@ -3400,11 +3414,12 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.8 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.10 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
         self.assertLess(log.index("## 0.2.8"), log.index("## 0.2.7"))
+        self.assertIn("\n## 0.3.10", log)
 
 
 class RipperdocStockTests(unittest.TestCase):
@@ -4050,3 +4065,245 @@ class TakeoverBurstsAndAmmo(unittest.TestCase):
         self.assertIn('this.m_takeover.Stop(player, "load or session end", false);', psy)
         self.assertIn("this.m_takeover.Stop(player, why, true);", psy)
         self.assertEqual(len(re.findall(r"this\.Stop\(player, \"[^\"]+\", true\);", take)), 4)
+
+
+class CapacityBarTests(unittest.TestCase):
+    """v0.3.10, issue #157: the real capacity, Edgerunner's part and the overload on the capacity bar."""
+
+    ROWS = 50
+    GAPS = [10, 20, 30, 40]
+    VANILLA = 450.0  # whole bar in points (ripperdoc, 2.51)
+    # game file values: row 9 high, 9 apart, 12 more after every tenth row
+    GEO = (ROWS, 9.0, 9.0, 12.0, GAPS)
+
+    def bar(self, cap: int, perk: bool, pool: int = 50, percent: int = 25, possible: float = VANILLA, over: int = 0,
+            enabled: bool = True) -> dict:
+        """The same steps as the mod: allowance (Psychosis.reds), then CPCapacityBar.Read."""
+        own = 50.0 if perk else 0.0
+        target = R.psycho_target_allowance(perk, pool, percent, float(cap))
+        allowance = int(own + R.psycho_modifier(enabled, target, own, float(over)))
+        red = max(pool, 0)
+        blue = R.cap_bar_blue(perk, red, allowance)
+        scale = R.cap_bar_scale(possible, cap, perk, red, blue)
+        base = R.cap_bar_base(cap, scale, self.ROWS, perk, red, blue)
+        red_top = R.cap_bar_red_top(base, cap, scale, self.ROWS, perk, red, blue)
+        start = R.cap_bar_blue_start(base, red_top, perk)
+        top = R.cap_bar_blue_top(start, cap, scale, self.ROWS, perk, red, blue)
+        return dict(allowance=allowance, red=red, blue=blue, scale=scale, base=base, red_top=red_top, start=start, top=top)
+
+    def y(self, index: int) -> float:
+        return R.cap_bar_line_y(index, *self.GEO)
+
+    def test_owner_example_without_edgerunner(self):
+        b = self.bar(124, False)
+        self.assertEqual((b["allowance"], b["blue"], b["scale"]), (31, 31, 450.0))
+        # the line at 124 (the game's own row), blue from there to 155, red (game height) sticks out above it
+        self.assertEqual((b["base"], b["start"], b["top"], b["red_top"]), (14, 14, 17, 20))
+        self.assertEqual([R.cap_bar_zone(i, 14, 20, 14, 17) for i in (13, 14, 16, 17, 19, 20)], [0, 2, 2, 1, 1, 0])
+
+    def test_owner_example_with_edgerunner(self):
+        b = self.bar(124, True)
+        self.assertEqual((b["allowance"], b["blue"]), (81, 31))
+        # stacked: 124, red to 174, blue to 205
+        self.assertEqual((b["base"], b["red_top"], b["start"], b["top"]), (14, 19, 19, 23))
+        self.assertEqual(R.cap_bar_index(174, 450.0, 50), b["red_top"])
+        self.assertEqual(R.cap_bar_index(205, 450.0, 50), b["top"])
+
+    def test_line_matches_the_games_own_geometry(self):
+        # RipperdocMetersCapacity.SetMaxZone for the rows of the owner's screenshot (block about 110 high)
+        self.assertEqual((self.y(14), self.y(20)), (675.0, 567.0))
+        self.assertEqual(self.y(50), -9.0)
+        # rows: 18 apart, 12 more across a gap; the top row ends 9 below the top
+        rows = [R.cap_bar_row_y(i, *self.GEO) for i in range(50)]
+        self.assertEqual(rows[49], 9.0)
+        steps = {i: rows[i - 1] - rows[i] for i in range(1, 50)}
+        for i, step in steps.items():
+            self.assertEqual(step, 30.0 if i in self.GAPS else 18.0, i)
+            self.assertLessEqual(rows[i], self.y(i))
+            self.assertGreaterEqual(rows[i] - 9.0, self.y(i + 1))
+
+    def test_everything_stays_inside_and_in_order(self):
+        for cap, perk, pool, percent in itertools.product((24, 60, 89, 124, 201, 400, 451, 900, 2000, 2410), (False, True),
+                                                          (0, 50, 300, 500), (0, 5, 25, 100)):
+            for possible in (450.0, float(max(450, cap))):
+                b = self.bar(cap, perk, pool, percent, possible)
+                where = (cap, perk, pool, percent, possible)
+                self.assertLessEqual(0, b["base"], where)
+                self.assertLessEqual(b["base"], b["red_top"], where)
+                self.assertLessEqual(max(b["red_top"], b["top"]), self.ROWS, where)
+                # a part that exists is visible, one that does not is not there
+                self.assertEqual(b["red_top"] > b["base"], b["red"] > 0, where)
+                self.assertEqual(b["top"] > b["start"], b["blue"] > 0, where)
+                self.assertEqual(b["start"], b["red_top"] if perk else b["base"], where)
+                # to scale, one row of rounding at most (two where every part must keep a row)
+                per_row = b["scale"] / self.ROWS
+                self.assertLessEqual(abs(b["base"] * per_row - cap), 2.0 * per_row, where)
+                if b["blue"]:
+                    end = cap + b["blue"] + (b["red"] if perk else 0)
+                    self.assertLessEqual(abs(b["top"] * per_row - end), 1.5 * per_row, where)
+
+    def test_settings(self):
+        # maximum overload 0: no blue part, with and without the perk
+        self.assertEqual(self.bar(124, False, 50, 0)["blue"], 0)
+        self.assertEqual(self.bar(124, True, 50, 0)["blue"], 0)
+        # a larger pool makes red larger, not blue
+        b = self.bar(124, True, 200, 25)
+        self.assertEqual((b["red"], b["blue"]), (200, 31))
+        # no pool: no red part
+        b = self.bar(124, False, 0, 25)
+        self.assertEqual((b["red_top"], b["blue"]), (b["base"], 31))
+        # slider lowered while more is installed: blue reaches what is installed
+        self.assertEqual(self.bar(124, False, 50, 0, over=40)["blue"], 40)
+        self.assertEqual(self.bar(124, True, 50, 5, over=90)["blue"], 40)
+
+    def test_lock_in_the_middle_of_the_whole_red_part(self):
+        """Owner (round 2): as in the game, also where blue covers it, and with the picture's own proportions."""
+        text = read_script("CapacityBar.reds")
+        width, height = map(float, re.search(r"func LockSize\(\) -> Vector2 \{\s*return Vector2\(([\d.]+), ([\d.]+)\);",
+                                             text).groups())
+        self.assertEqual((width, height), (35.0, 48.0))  # atlas_common, ico_lock at 4K
+        for cap, percent in itertools.product((100, 124, 201, 400, 1000, 2000), (5, 25, 50, 100)):
+            b = self.bar(cap, False, 50, percent)
+            red, base = self.y(b["red_top"]), self.y(b["base"])
+            lock = R.cap_bar_lock_y(red, base, height)
+            self.assertAlmostEqual(lock - red, base - (lock + height), msg=(cap, percent))
+        self.assertEqual(R.cap_bar_lock_y(567.0, 675.0, 48.0), 597.0)
+
+    def test_overload_taller_than_red(self):
+        # 50 % of 116: blue covers all of red, whose rows still exist for the hover
+        b = self.bar(116, False, 50, 50)
+        self.assertEqual((b["blue"], b["base"], b["red_top"], b["top"]), (58, 13, 19, 19))
+        b = self.bar(116, False, 50, 100)
+        self.assertGreater(b["top"], b["red_top"])
+        self.assertGreater(b["red_top"], b["base"])
+
+    def test_red_in_front(self):
+        # empty blue rows that also belong to red get the game's locked look, installed ones stay blue
+        self.assertEqual([R.cap_bar_state(2, f, False, True, True) for f in range(4)], ["Unsafe_Locked"] + ["Armor_Mid"] * 3)
+        self.assertEqual(R.cap_bar_opacity("Unsafe_Locked"), 0.4)
+        for zone in (0, 1):  # red rows that stick out are the game's own
+            self.assertEqual(R.cap_bar_state(zone, 0, False, True, True), "None")
+
+    def test_hover_changes_no_hit_area(self):
+        """What answers to the mouse must not move, hide or change order on hover (else enter / leave would flicker)."""
+        text = read_script("CapacityBar.reds")
+        paint = text[text.index("func CyberpsychoPaintHover("):]
+        paint = paint[:paint.index("\n}\n")]
+        for bad in ("SetVisible", "SetInteractive", "SetMargin", "SetSize", "Reparent", "ReorderChild", "QueueEvent"):
+            self.assertNotIn(bad, paint)
+        self.assertNotIn("block.SetOpacity", paint)  # its pictures, not the block itself
+        mouse = text[text.index("--- mouse"):]
+        for area in ("overBox", "overLock", "overBlue"):
+            self.assertEqual(mouse.count(f"bar.{area} = true;"), 1)
+            self.assertEqual(mouse.count(f"bar.{area} = false;"), 1)
+        # every "leave" looks whether another area was entered before
+        self.assertEqual(mouse.count("this.CyberpsychoStillOver(bar, evt);"), 3)
+        # only the three areas take the mouse
+        self.assertEqual(text.count("SetInteractive(true)"), 2)
+        self.assertNotIn("SetInteractive(false)", text)
+        # hidden areas cannot be left by the mouse: forgotten there
+        hide = text[text.index("public func Hide()"):]
+        self.assertIn("this.overLock = false;", hide[:hide.index("\n  }\n")])
+
+    def test_tooltip(self):
+        text = read_script("CapacityTooltip.reds")
+        # an own copy under an own name; the game's tooltips are never looked up or filled
+        self.assertEqual(set(re.findall(r"GetNamedWidget\((.+?)\)\)?", text)), {"CPOverloadTooltip.Id("})
+        self.assertIn('n"RipperdocBarTooltipEdgerunner", this, n"OnTooltipWidgetSpawned", data);', text)
+        self.assertNotIn("@replaceMethod", text)
+        self.assertEqual(re.findall(r"@wrapMethod\((\w+)\)\s*\n[^\n]*func (\w+)\(", text), [("RipperDocGameController", "Init")])
+        self.assertIn("s.psychosisEnabled", text)
+        # the game's own outline stays, in front of our picture
+        self.assertIn('if NotEquals(box.GetWidgetByIndex(i).GetName(), n"fg") {', text)
+        self.assertIn("icon.Reparent(box, 0);", text)
+        # no perk belongs to it: part hidden, key off
+        for part in ("perks/stats", "perks/line2", "perks/perkTree"):
+            self.assertIn(f'this.CyberpsychoHide(all.GetWidgetByPathName(n"{part}"));', text)
+        self.assertIn("this.m_ripperdocHoverState = RipperdocHoverState.None;", text)
+
+    def test_icon_place_decided_by_depot(self):
+        self.assertEqual([R.cap_tooltip_icon_visible(d) for d in (1, 0, -1)], [True, False, True])
+        text = read_script("CapacityTooltip.reds")
+        self.assertIn("return depot != 0;", text)
+        # never judged from the image at fill time: it only logs (delayed), and the box follows the depot
+        self.assertNotIn("IconTries", text)
+        fill = text[text.index("public final func CyberpsychoFill"):text.index("private final func CyberpsychoHide")]
+        self.assertNotIn("IsTexturePartExist", fill)
+        self.assertIn("box.SetVisible(show);", fill)
+        self.assertIn("this.cpIcon.SetAtlasResource(", fill)  # asked again after the box is visible
+        self.assertIn('@if(!ModuleExists("Codeware"))', text)
+        self.assertEqual(text.count("DelayCallback(check"), 1)  # one delayed log call, no repeating timer
+
+    def test_rows_installed_and_preview(self):
+        fill = [R.cap_bar_fill(i, 16, 0) for i in range(14, 20)]
+        self.assertEqual(fill, [1, 1, 0, 0, 0, 0])
+        self.assertEqual([R.cap_bar_fill(i, 13, 3) for i in range(12, 18)], [1, 2, 2, 2, 0, 0])
+        self.assertEqual([R.cap_bar_fill(i, 16, -3) for i in range(12, 18)], [1, 3, 3, 3, 0, 0])
+        # blue rows: ours; capacity and red rows: what the game set
+        self.assertEqual([R.cap_bar_state(2, f, False, True) for f in range(4)], ["Default"] + ["Armor_Mid"] * 3)
+        for zone, f in itertools.product((0, 1), range(4)):
+            self.assertEqual(R.cap_bar_state(zone, f, False, True), "None")
+        # feature off with an overload still installed: shown as installed over capacity, nothing else changes
+        self.assertEqual([R.cap_bar_state(0, f, True, True) for f in range(4)], ["None", "Unsafe_Default", "None", "Unsafe_Remove"])
+        self.assertEqual({R.cap_bar_state(0, f, True, False) for f in range(4)}, {"None"})
+
+    def test_hint(self):
+        rest = ", 12 in use. The more of them you use, the higher the risk of a cyberpsychotic episode."
+        for (amount, perk, cap, percent), want in {
+            (29, False, 116.0, 25): "29 points (+25%) beyond your capacity",
+            (29, True, 116.0, 25): "29 points (+25%) beyond Edgerunner's free part",
+            (58, False, 116.0, 50): "58 points (+50%) beyond your capacity",
+            (116, True, 116.0, 100): "116 points (+100%) beyond Edgerunner's free part",
+            (31, False, 127.0, 25): "31 points (+25%) beyond your capacity",  # 31.75, cut like the bar's own values
+            # an installed overload above a lowered slider, or slider at 0: no percentage
+            (40, False, 116.0, 25): "40 points beyond your capacity",
+            (40, True, 116.0, 5): "40 points beyond Edgerunner's free part",
+            (29, False, 116.0, 0): "29 points beyond your capacity",
+            (2, False, 24.0, 5): "2 points beyond your capacity",
+        }.items():
+            self.assertEqual(R.cap_bar_hint(amount, 12, perk, cap, percent), "You can install up to " + want + rest)
+        self.assertNotIn("\n", R.cap_bar_hint(31, 0, True, 124.0, 25))  # the game's tooltip wraps by itself
+        self.assertLess(len(R.cap_bar_hint(2000, 2000, True, 2000.0, 100)), 165)
+        logic = read_script("Logic.reds")
+        for piece in ('"You can install up to "', '" points "', '"(+" + IntToString(percent) + "%) "', '"beyond "',
+                      " in use. The more of them you use, the higher the risk of a cyberpsychotic episode."):
+            self.assertIn(piece, logic)
+        self.assertEqual(R.cap_bar_blue_used(160, 124, False, 50), 36)
+        self.assertEqual(R.cap_bar_blue_used(160, 124, True, 50), 0)
+        self.assertEqual(R.cap_bar_blue_used(21, 124, False, 50), 0)
+
+    def test_hint_percentage_for_every_capacity(self):
+        """The allowance as the game sends it (cut to whole points): always the share, unless an overload is kept."""
+        for half, percent, perk in itertools.product(range(20, 900), range(5, 101, 5), (False, True)):
+            cap = half / 2.0
+            own = 50.0 if perk else 0.0
+            allowance = own + R.psycho_modifier(True, R.psycho_target_allowance(perk, 50, percent, cap), own, 0.0)
+            blue = R.cap_bar_blue(perk, 50, int(allowance))
+            self.assertEqual(R.cap_bar_is_share(blue, cap, percent), blue > 0, (cap, percent, perk))
+            kept = R.cap_bar_blue(perk, 50, int(allowance) + 2)
+            self.assertFalse(R.cap_bar_is_share(kept, cap, percent), (cap, percent, perk))
+
+    def test_lock_is_the_games_own_picture(self):
+        text = read_script("CapacityBar.reds")
+        build = text[text.index("n\"cyberpsycho_edgerunner_lock\""):text.index("let block: ref<inkCanvas>")]
+        for piece in ('n"ico_lock"', 'icons\\\\atlas_common.inkatlas', 'n"MainColors.Yellow"', "CPCapacityBar.LockSize()"):
+            self.assertIn(piece, build)
+        self.assertNotIn("lock.SetOpacity", text)  # full opacity, always
+
+    def test_scripts(self):
+        text = read_script("CapacityBar.reds")
+        # only wraps and own methods: nothing of the game is replaced
+        self.assertNotIn("@replaceMethod", text)
+        hooks = re.findall(r"@wrapMethod\((\w+)\)\s*\n[^\n]*func (\w+)\(", text)
+        self.assertEqual(hooks, [("RipperdocMetersCapacity", n) for n in (
+            "SetCapacity", "SetMaxZone", "ConfigureBar", "OnOverchargeHoverOver", "OnOverchargeHoverOut")])
+        self.assertEqual(len(re.findall(r"(?m)^  (?:let result: Bool = )?wrappedMethod\(", text)), len(hooks))  # always called, once
+        # the game's animations address the meter's children by index: own widgets only inside the line's container
+        self.assertEqual(re.findall(r"bar\.Build\((\w+)\);", text), ["line"])
+        self.assertNotIn("ReorderChild(", text)
+        # display only
+        for bad in ("AddModifier(", "RemoveModifier(", "CreateStatModifier(", "QueueRequest(", "EquipItem("):
+            self.assertNotIn(bad, text)
+        # off: the game's values go through untouched
+        self.assertIn("this.on = IsDefined(s) && s.psychosisEnabled;", text)
+        self.assertIn("this.scale = possible;", text)

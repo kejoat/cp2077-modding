@@ -899,6 +899,16 @@ public abstract class CPLogic {
     return hasItem ? 2 : 1;
   }
 
+  // v0.3.10 (issue #159): the pulsing "can be upgraded" arrow on a cyberware
+  // cell. The game shows it on every Cyberware screen, also in the inventory
+  // tab, where upgrading is not possible (the upgrade hint and key exist only
+  // at a ripperdoc). Hidden there while the option is on, whatever insta-swap
+  // says (it does not allow upgrading). The ripperdoc and other screens are
+  // never touched.
+  public static func HideUpgradeArrow(inventoryScreen: Bool, option: Bool) -> Bool {
+    return inventoryScreen && option;
+  }
+
   // Hover tooltip of an empty cell (issue #33): "No cyberware to install"
   // and the body part's blurb (the game's category tooltip, which it shows
   // for an empty unlocked cell). Skipped while the option is on; cells with
@@ -1541,5 +1551,161 @@ public abstract class CPLogic {
 
   public static func TakeoverLookSeconds() -> Float {
     return 0.1;
+  }
+
+  // ------------------------------------------------------------ Capacity bar (v0.3.10, issue #157)
+  // The ripperdoc's bar has `count` rows (50). From the bottom: the capacity,
+  // Edgerunner's free part (red), the overload (blue). Without the perk red
+  // is only the locked preview: it starts at the capacity like blue, behind it.
+
+  // The risky part of what may be installed over capacity: the game's
+  // allowance (the perk's and this mod's, also what an installed overload
+  // still needs) without the risk-free part.
+  public static func CapBarBlue(hasPerk: Bool, pool: Int32, allowance: Int32) -> Int32 {
+    return Max(allowance - (hasPerk ? Max(pool, 0) : 0), 0);
+  }
+
+  // Points for the whole bar: the game's value, or more when the parts need it.
+  public static func CapBarScale(possible: Float, capacity: Int32, hasPerk: Bool, red: Int32, blue: Int32) -> Float {
+    let over: Int32 = hasPerk ? red + blue : Max(red, blue);
+    return MaxF(MaxF(possible, Cast<Float>(capacity + over)), 1.0);
+  }
+
+  // The row `points` reach up to (the game's own rounding).
+  public static func CapBarIndex(points: Int32, scale: Float, count: Int32) -> Int32 {
+    return Min(RoundMath(Cast<Float>(count) * Cast<Float>(points) / scale), count);
+  }
+
+  // First row above the capacity; every part above it keeps at least one row.
+  public static func CapBarBase(capacity: Int32, scale: Float, count: Int32, hasPerk: Bool, red: Int32, blue: Int32) -> Int32 {
+    let parts: Int32 = (red > 0 ? 1 : 0) + (blue > 0 ? 1 : 0);
+    if !hasPerk {
+      parts = Min(parts, 1);
+    }
+    return Min(CPLogic.CapBarIndex(capacity, scale, count), count - parts);
+  }
+
+  // First row above red. Without the perk red keeps the game's own height.
+  public static func CapBarRedTop(base: Int32, capacity: Int32, scale: Float, count: Int32, hasPerk: Bool, red: Int32,
+    blue: Int32) -> Int32 {
+    if red <= 0 {
+      return base;
+    }
+    if !hasPerk {
+      return Min(base + Max(CPLogic.CapBarIndex(red, scale, count), 1), count);
+    }
+    return Min(Max(CPLogic.CapBarIndex(capacity + red, scale, count), base + 1), count - (blue > 0 ? 1 : 0));
+  }
+
+  public static func CapBarBlueStart(base: Int32, redTop: Int32, hasPerk: Bool) -> Int32 {
+    return hasPerk ? redTop : base;
+  }
+
+  public static func CapBarBlueTop(start: Int32, capacity: Int32, scale: Float, count: Int32, hasPerk: Bool, red: Int32,
+    blue: Int32) -> Int32 {
+    if blue <= 0 {
+      return start;
+    }
+    return Min(Max(CPLogic.CapBarIndex(capacity + (hasPerk ? red : 0) + blue, scale, count), start + 1), count);
+  }
+
+  // 0 capacity (or above everything), 1 red, 2 blue; blue lies in front.
+  public static func CapBarZone(row: Int32, base: Int32, redTop: Int32, blueStart: Int32, blueTop: Int32) -> Int32 {
+    if row >= blueStart && row < blueTop {
+      return 2;
+    }
+    return row >= base && row < redTop ? 1 : 0;
+  }
+
+  // 0 empty, 1 installed, 2 would be added, 3 would be removed (the hovered item).
+  public static func CapBarFill(row: Int32, current: Int32, change: Int32) -> Int32 {
+    if change >= 0 {
+      return row < current ? 1 : (row < current + change ? 2 : 0);
+    }
+    return row < current + change ? 1 : (row < current ? 3 : 0);
+  }
+
+  // Style state for a row (ripperdoc_poor.inkstyle, NewMeter); none: leave
+  // what the game set. `grace`: cyberpsychosis is off, but an overload is
+  // still installed; the game knows no such rows (it draws them locked or as
+  // normal capacity), so they get its red over-capacity look. `redInFront`:
+  // the mouse is on red and the row belongs to it, also where blue covers it.
+  public static func CapBarState(zone: Int32, fill: Int32, grace: Bool, aboveCapacity: Bool, redInFront: Bool) -> CName {
+    if grace {
+      if aboveCapacity && fill == 1 {
+        return n"Unsafe_Default";
+      }
+      return aboveCapacity && fill == 3 ? n"Unsafe_Remove" : n"None";
+    }
+    if zone != 2 {
+      return n"None";
+    }
+    if fill == 0 {
+      return redInFront ? n"Unsafe_Locked" : n"Default";
+    }
+    return n"Armor_Mid";
+  }
+
+  // Opacity of those rows, set directly because a stopped pulse leaves its
+  // last value. As in the style file, only blue is stronger (0.6 there), to
+  // stand out inside the blue block.
+  public static func CapBarOpacity(state: CName) -> Float {
+    if Equals(state, n"Default") {
+      return 0.0;
+    }
+    if Equals(state, n"Unsafe_Remove") || Equals(state, n"Unsafe_Locked") {
+      return 0.4;
+    }
+    return Equals(state, n"Armor_Mid") ? 0.9 : 1.0;
+  }
+
+  // Height of the line below row `index`, from the top of the bar (the
+  // game's SetMaxZone). `gaps`: rows with a gap below them.
+  public static func CapBarLineY(index: Int32, count: Int32, row: Float, space: Float, gap: Float, gaps: array<Int32>) -> Float {
+    let y: Float = Cast<Float>(count - index) * (row + space) - space;
+    let i: Int32 = 0;
+    while i < ArraySize(gaps) {
+      if gaps[i] >= index {
+        y += gap;
+      }
+      i += 1;
+    }
+    return y;
+  }
+
+  // Bottom edge of row `index`: its line, without the gap below the row.
+  public static func CapBarRowY(index: Int32, count: Int32, row: Float, space: Float, gap: Float, gaps: array<Int32>) -> Float {
+    let y: Float = CPLogic.CapBarLineY(index, count, row, space, gap, gaps);
+    return ArrayContains(gaps, index) ? y - gap : y;
+  }
+
+  // Top edge of the lock: the middle of the whole red part, as in the game,
+  // whatever blue covers.
+  public static func CapBarLockY(redY: Float, baseY: Float, size: Float) -> Float {
+    return (redY + baseY - size) / 2.0;
+  }
+
+  // Installed points in the blue part.
+  public static func CapBarBlueUsed(installed: Int32, capacity: Int32, hasPerk: Bool, red: Int32) -> Int32 {
+    return Max(installed - capacity - (hasPerk ? red : 0), 0);
+  }
+
+  // The blue part is exactly the maximum overload (`percent` of the capacity,
+  // cut to whole points like the game's bar values). Not so while an installed
+  // overload above a lowered slider keeps it larger.
+  public static func CapBarIsShare(amount: Int32, capacity: Float, percent: Int32) -> Bool {
+    if amount <= 0 || percent <= 0 {
+      return false;
+    }
+    let share: Float = capacity * Cast<Float>(percent) / 100.0;
+    return amount == Cast<Int32>(share + 0.01) || amount == Cast<Int32>(share - 0.01);
+  }
+
+  // Hover text of the blue part, with the setting's percentage when the points
+  // are that share.
+  public static func CapBarHint(amount: Int32, used: Int32, hasPerk: Bool, capacity: Float, percent: Int32) -> String {
+    return "You can install up to " + IntToString(amount) + " points "
+      + (CPLogic.CapBarIsShare(amount, capacity, percent) ? "(+" + IntToString(percent) + "%) " : "") + "beyond " + (hasPerk ? "Edgerunner's free part" : "your capacity")
+      + ", " + IntToString(used) + " in use. The more of them you use, the higher the risk of a cyberpsychotic episode.";
   }
 }

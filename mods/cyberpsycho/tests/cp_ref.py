@@ -1021,6 +1021,11 @@ def inventory_cell_look(inventory_screen: bool, equip_anywhere: bool, perk_cell:
     return 2 if has_item else 1
 
 
+def hide_upgrade_arrow(inventory_screen: bool, option: bool) -> bool:
+    """Issue #159: hide the upgrade arrow only in the inventory tab, with the option on."""
+    return inventory_screen and option
+
+
 def skip_empty_slot_tooltip(option: bool, has_item: bool, locked: bool) -> bool:
     """Issue #33: no category tooltip for an empty, unlocked cell while the option is on."""
     return option and not has_item and not locked
@@ -1579,3 +1584,109 @@ def takeover_target_share() -> float:
 
 def takeover_look_seconds() -> float:
     return 0.1
+
+
+# ---------------------------------------------------------------- v0.3.10: capacity bar (issue #157)
+def _round_math(x: float) -> int:
+    return math.floor(x + 0.5)
+
+
+def cap_bar_blue(has_perk: bool, pool: int, allowance: int) -> int:
+    return max(allowance - (max(pool, 0) if has_perk else 0), 0)
+
+
+def cap_bar_scale(possible: float, capacity: int, has_perk: bool, red: int, blue: int) -> float:
+    over = red + blue if has_perk else max(red, blue)
+    return max(possible, float(capacity + over), 1.0)
+
+
+def cap_bar_index(points: int, scale: float, count: int) -> int:
+    return min(_round_math(count * points / scale), count)
+
+
+def cap_bar_base(capacity: int, scale: float, count: int, has_perk: bool, red: int, blue: int) -> int:
+    parts = (red > 0) + (blue > 0)
+    if not has_perk:
+        parts = min(parts, 1)
+    return min(cap_bar_index(capacity, scale, count), count - parts)
+
+
+def cap_bar_red_top(base: int, capacity: int, scale: float, count: int, has_perk: bool, red: int, blue: int) -> int:
+    if red <= 0:
+        return base
+    if not has_perk:
+        return min(base + max(cap_bar_index(red, scale, count), 1), count)
+    return min(max(cap_bar_index(capacity + red, scale, count), base + 1), count - (1 if blue > 0 else 0))
+
+
+def cap_bar_blue_start(base: int, red_top: int, has_perk: bool) -> int:
+    return red_top if has_perk else base
+
+
+def cap_bar_blue_top(start: int, capacity: int, scale: float, count: int, has_perk: bool, red: int, blue: int) -> int:
+    if blue <= 0:
+        return start
+    return min(max(cap_bar_index(capacity + (red if has_perk else 0) + blue, scale, count), start + 1), count)
+
+
+def cap_bar_zone(row: int, base: int, red_top: int, blue_start: int, blue_top: int) -> int:
+    if blue_start <= row < blue_top:
+        return 2
+    return 1 if base <= row < red_top else 0
+
+
+def cap_bar_fill(row: int, current: int, change: int) -> int:
+    if change >= 0:
+        return 1 if row < current else (2 if row < current + change else 0)
+    return 1 if row < current + change else (3 if row < current else 0)
+
+
+def cap_bar_state(zone: int, fill: int, grace: bool, above_capacity: bool, red_in_front: bool = False) -> str:
+    if grace:
+        if above_capacity and fill == 1:
+            return "Unsafe_Default"
+        return "Unsafe_Remove" if above_capacity and fill == 3 else "None"
+    if zone != 2:
+        return "None"
+    if fill == 0:
+        return "Unsafe_Locked" if red_in_front else "Default"
+    return "Armor_Mid"
+
+
+def cap_bar_opacity(state: str) -> float:
+    return {"Default": 0.0, "Unsafe_Remove": 0.4, "Unsafe_Locked": 0.4, "Armor_Mid": 0.9}.get(state, 1.0)
+
+
+def cap_bar_line_y(index: int, count: int, row: float, space: float, gap: float, gaps: list[int]) -> float:
+    return (count - index) * (row + space) - space + gap * sum(1 for g in gaps if g >= index)
+
+
+def cap_bar_row_y(index: int, count: int, row: float, space: float, gap: float, gaps: list[int]) -> float:
+    return cap_bar_line_y(index, count, row, space, gap, gaps) - (gap if index in gaps else 0.0)
+
+
+def cap_bar_lock_y(red_y: float, base_y: float, size: float) -> float:
+    return (red_y + base_y - size) / 2.0
+
+
+def cap_bar_blue_used(installed: int, capacity: int, has_perk: bool, red: int) -> int:
+    return max(installed - capacity - (red if has_perk else 0), 0)
+
+
+def cap_bar_is_share(amount: int, capacity: float, percent: int) -> bool:
+    if amount <= 0 or percent <= 0:
+        return False
+    share = capacity * percent / 100.0
+    return amount in (int(share + 0.01), int(share - 0.01))
+
+
+def cap_bar_hint(amount: int, used: int, has_perk: bool, capacity: float, percent: int) -> str:
+    part = "Edgerunner's free part" if has_perk else "your capacity"
+    share = f"(+{percent}%) " if cap_bar_is_share(amount, capacity, percent) else ""
+    return (f"You can install up to {amount} points {share}beyond {part}, {used} in use. The more of them you use, "
+            "the higher the risk of a cyberpsychotic episode.")
+
+
+def cap_tooltip_icon_visible(depot: int) -> bool:
+    """The icon place closes only when the depot says the archive is missing (0); 1 or -1 (unknown) keep it."""
+    return depot != 0

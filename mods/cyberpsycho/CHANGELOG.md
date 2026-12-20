@@ -2,6 +2,54 @@
 
 # Changelog
 
+## 0.3.10 (unreleased)
+
+### Summary
+
+- With Cyberpsychosis on, the capacity bar on the Cyberware screen now shows your real capacity: the thick line and its
+  number sit at 100 %, no longer at a number with the overload added.
+- Above it you see Edgerunner's free part in red and the overload that can trigger an episode in blue.
+- Without the Edgerunner perk, its locked red block stays in place but fades behind the blue part. Point at the red part
+  or its lock and it comes to the front while its hint is shown.
+- Point at the blue part to read how many points it allows (with your "Maximum overload" percentage), how many you use
+  and what they do. The hint looks like the game's own and has its own icon.
+- New setting "Upgrade arrow only at a ripperdoc" (on by default): the pulsing yellow upgrade arrow on cyberware no longer
+  blinks in the inventory, where upgrading is not possible. It stays at ripperdocs. Off: as in the game.
+
+### Details
+
+Issue #159. The arrow is the looping animation `itemDisplay_upgrade`, started by
+`InventoryItemDisplayController.SetUpgradableCyberware(RPGManager.CanUpgradeCyberware(..))` from
+`CyberwareInventoryMiniGrid.SetupData` / `OnSlotSpawned` (first draw) and `UpdateData` (every redraw, cells reused); no
+other screen calls it. Hook (`Anywhere.reds`, `CyberpsychoCellArrow`): after each draw the existing cell-look steps (our
+`OnSlotSpawned` wrap, the `UpdateMinigrids` wrap) call `SetUpgradableCyberware(false)` on the cell, which stops the
+running animation, only when the grid's screen is `Inventory` and the setting is on (`CPLogic.HideUpgradeArrow`). `RPGManager.CanUpgradeCyberware` and the tooltip are untouched. Upgrading from the
+inventory is not possible even with "Equip cyberware anywhere" (the game offers the upgrade hint and key only on the
+`Ripperdoc` screen), so there is no exception for it (owner decision). The setting sits in "Cyberware screen". The setting is read when the screen draws.
+
+Issue #157. The game draws the line and the red block at the right height, but writes "capacity + whole allowance" on
+the line (124 + 31 = 155 in the report), always makes the red block 50 points high, puts line and number on top of red
+once Edgerunner is bought, and draws every row in a locked red block as locked, also installed ones. New file
+`CapacityBar.reds`: wraps of `RipperdocMetersCapacity.SetCapacity` (scale and red height), `SetMaxZone` (line at the
+capacity) and `ConfigureBar` (number, blue rows for installed cyberware and the preview), own widgets for the blue block
+and the lock in front of it. The lock is the game's own picture in its size, colour and opacity and sits in the middle of the whole red part; while red or the
+lock is hovered, blue steps back and the game's red gets its full look (only opacities and row colours change, so the
+hit areas cannot make it flicker). New file `CapacityTooltip.reds`: the hover text is a second copy of the game's
+Edgerunner tooltip widget under an own name in the screen's tooltip manager, without the perk tree part; the game's
+tooltips are not touched. New file `archive/pc/mod/cyberpsycho-ui.archive` with the icon (own picture, built by
+`assets/build.ps1`); its outline is the game's perk frame, drawn over the picture. Without the archive the tooltip has no
+icon. The icon place closes only when Codeware's resource depot says the archive is missing (never from a check of the
+image itself: it holds its atlas only while visible, and hiding releases it; the first version closed it before the
+tooltip was ever shown); the picture is requested again on every show. The debug log tells the depot answer once per
+screen and, 0.5 s after each show, whether the picture is loaded. The text names the percentage only when the points are that share (not for an overload kept above a lowered
+slider). Red follows "Free over-capacity (Edgerunner)",
+blue is what else may be installed ("Maximum overload", or more while more is installed). The scale grows so that all
+parts fit at high capacities. With Cyberpsychosis off the bar is the game's own; only an overload that is still
+installed is shown as installed (red rows) and no longer added to the number. Display only: allowance, risk and the
+equip check are unchanged. Pure rules in `Logic.reds` (`CapBar*`), unit-tested; compile-checked against 2.50 and 2.51
+(redscript 0.5.32 and 1.0.5). Seen in game (2.50): number, line, blue and red; not the second round (lock, hover order,
+new tooltip and icon).
+
 ## 0.3.9 (unreleased)
 
 ### Summary
@@ -18,7 +66,6 @@ Issue #130. Mod Settings shows about two lines of a setting's description in the
 
 - Right after loading a save the quickslot bar no longer flashes placeholder slots with "NO ICON" pictures and
   "[INVALID INPUT]" key labels. It now appears once, in its final state.
-- Not yet tested in the game.
 
 ### Details
 
@@ -40,7 +87,6 @@ no errors in QuickslotHud.reds), not seen in game.
   "Show advanced settings" (last category, Advanced, off by default). All values stay as they were.
 - Still on the page: Cyberpsychosis and its main switches, capacity and slots, the cyberware screen and ripperdoc
   options, quickslots with their keys, the Berserk and Overclock triggers, the ability and arm keys, the screen effects.
-- Not yet tested in the game.
 
 ### Details
 
@@ -64,7 +110,6 @@ game.
 - Tech (charge) weapons fire during the takeover: V holds the trigger for 0.4 to 1.2 s and releases it, again and
   again in the usual bursts and pauses. Before, a Tech gun never fired.
 - Other weapon types are unchanged.
-- Not yet tested in the game.
 
 ### Details
 
@@ -87,7 +132,6 @@ mod), 280 tests pass, not seen in game.
 ### Summary
 
 - During a cyberpsychosis episode V can no longer be knocked down or stunned. It ends with the episode.
-- Not yet tested in the game.
 
 ### Details
 
@@ -107,7 +151,6 @@ and 1.0.5: no errors in the mod), tests pass.
   (`sq023_sc_10_scream_long`), a female V the long death scream of her own voice (`ono_v_death_long`). The scream is
   played three ways at once to be louder than before, and it is repeated once or twice later in a long episode.
 - The old start (panic scream plus pain cry) is gone, so it does not cover the new scream.
-- Not yet tested in the game.
 
 ### Details
 
@@ -138,7 +181,6 @@ and 1.0.5: no errors in the mod) and unit-tested, not heard in game. DESIGN.md "
 - Louder screams: each one plays twice at once plus one of V's own pain or attack cries; a new start scream (the old
   one did not play).
 - Setting "Takeover: magazines" is replaced by "Takeover: bursts per round".
-- Not yet tested in the game.
 
 ### Details
 
@@ -174,7 +216,6 @@ errors in the mod) and unit-tested, not seen in game. DESIGN.md "v0.3.3".
 - No more aiming down sights: V sprays from the hip, the view jerks between people nearby and random directions with
   a wild wobble.
 - Louder screams: a long scream when the episode starts, then a scream, shout or laugh every 2 to 5 seconds.
-- Not yet tested in the game.
 
 ### Details
 
@@ -214,7 +255,6 @@ fixes".
   "Screams").
 - Fix: a sprint started right after loading a save could stop by itself. The quickslot status row and the one-time key
   update are now saved only while V stands still.
-- Not yet tested in the game.
 
 ### Details
 
@@ -264,7 +304,6 @@ decisions: DESIGN.md "Aim takeover and screams".
 - An episode: warning signs, then a red screen, no healing items, grenades, gadgets or vehicles, a weapon in your
   hands, one NCPD star and fleeing civilians; afterwards a blackout and a short "drained" debuff.
 - Black Lace raises the risk; Immunosuppressants, sold at every ripperdoc, lower it.
-- Not yet tested in the game.
 
 ### Details
 

@@ -324,6 +324,11 @@ public class CPPsychosis {
     }
   }
 
+  // v0.3.10 (#157): what the mod adds to the game's own allowance right now.
+  public func GetModifier() -> Float {
+    return this.m_modValue;
+  }
+
   private func RemoveModifier(player: ref<PlayerPuppet>) {
     if IsDefined(player) && IsDefined(this.m_mod) {
       GameInstance.GetStatsSystem(player.GetGame()).RemoveModifier(Cast<StatsObjectID>(player.GetEntityID()), this.m_mod);

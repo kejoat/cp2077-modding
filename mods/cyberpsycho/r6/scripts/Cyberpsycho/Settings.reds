@@ -418,6 +418,13 @@ public class CPSettings {
   @runtimeProperty("ModSettings.description", "Equip, swap and unequip cyberware for free in the inventory's Cyberware tab, without a ripperdoc. Blocked in combat. Capacity, level and perk requirements stay.")
   public let equipAnywhere: Bool = true;
 
+  // v0.3.10 (issue #159): ArrowLogic in Anywhere.reds.
+  @runtimeProperty("ModSettings.mod", "Cyberpsycho")
+  @runtimeProperty("ModSettings.category", "Cyberware screen")
+  @runtimeProperty("ModSettings.displayName", "Upgrade arrow only at a ripperdoc")
+  @runtimeProperty("ModSettings.description", "On: the pulsing upgrade arrow on cyberware shows only at a ripperdoc, never in the inventory (upgrading works only there). Tooltips keep their hint. Off: as in the game.")
+  public let upgradeArrowOnlyAtRipperdoc: Bool = true;
+
   // ---------------------------------------------------------------- Quickslots (v0.1.7)
   // Own slots with an own HUD row. What a slot holds is saved per save (quest
   // facts), not here; the old per-slot content fields (slot1Content ..) and
@@ -1009,7 +1016,7 @@ public class CPSettings {
     let s: String = CPSnapB(this.capacityEnabled) + CPSnapI(this.capacityAtLevel1) + CPSnapF(this.capacityPerLevel)
       + CPSnapI(this.capacityBonus) + CPSnapB(this.compactLayout) + CPSnapB(this.faceplateOnlyWhenOwned)
       + CPSnapB(this.hideEmptySlotTooltips) + CPSnapB(this.keepOpticsAtRipperdocs) + CPSnapB(this.ripperdocAllQualities)
-      + CPSnapB(this.ripperdocBuyBackUnique) + CPSnapB(this.ripperdocBoosters) + CPSnapB(this.equipAnywhere) + CPSnapB(this.quickslotsEnabled)
+      + CPSnapB(this.ripperdocBuyBackUnique) + CPSnapB(this.ripperdocBoosters) + CPSnapB(this.equipAnywhere) + CPSnapB(this.upgradeArrowOnlyAtRipperdoc) + CPSnapB(this.quickslotsEnabled)
       + CPSnapB(this.quickslotMessages) + CPSnapB(this.quickslotInventoryPanel) + CPSnapI(this.quickslotInventoryPerRow)
       + CPSnapB(this.quickslotHoverAssign) + CPSnapB(this.quickslotHealSwap);
     s += CPSnapI(this.quickslotCount) + CPSnapB(this.quickslotHideEmpty) + CPSnapI(this.quickslotHudX)
