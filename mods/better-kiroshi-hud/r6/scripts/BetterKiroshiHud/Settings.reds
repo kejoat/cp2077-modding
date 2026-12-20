@@ -11,6 +11,7 @@ enum BKHStaminaBar {
   Vanilla = 0,
   OnlyWhenUsed = 1,
   AlwaysHidden = 2,
+  AlwaysVisible = 3,
 }
 
 public class BKHSettings {
@@ -20,16 +21,17 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.category", "Stamina bar")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.displayName", "Stamina bar")
-  @runtimeProperty("ModSettings.description", "Vanilla: shown in combat and dangerous zones even when full. Only when used: hidden at 100 % everywhere, shown while it is below. Always hidden: never shown.")
+  @runtimeProperty("ModSettings.description", "Vanilla: shown in combat and dangerous zones even when full. Only when used: hidden at 100 %. Always hidden: never shown. Always visible: also at 100 %; the game's own HUD hiding still applies.")
   @runtimeProperty("ModSettings.displayValues.Vanilla", "Vanilla")
   @runtimeProperty("ModSettings.displayValues.OnlyWhenUsed", "Only when used")
   @runtimeProperty("ModSettings.displayValues.AlwaysHidden", "Always hidden")
+  @runtimeProperty("ModSettings.displayValues.AlwaysVisible", "Always visible")
   public let staminaBar: BKHStaminaBar = BKHStaminaBar.OnlyWhenUsed;
 
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
   @runtimeProperty("ModSettings.category", "Stamina bar")
   @runtimeProperty("ModSettings.displayName", "Lower the bar")
-  @runtimeProperty("ModSettings.description", "Moves the stamina bar down the screen, still centred. 0 is the game's position; each step is 10 pixels of a 2160-pixel-high screen.")
+  @runtimeProperty("ModSettings.description", "Moves the stamina bar down the screen; it does not move sideways. 0 is the game's position; each step is 10 pixels of a 2160-pixel-high screen. Needs Codeware.")
   @runtimeProperty("ModSettings.step", "10")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "300")
@@ -54,7 +56,7 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "Logs every change of the stamina bar's hidden state (mode, value, flags) for bug reports. Goes to the game's FTLog native, which is not written to a file on 2.51.")
+  @runtimeProperty("ModSettings.description", "For bug reports: logs when the stamina bar is hidden or shown and where it is placed. Needs the optional CPModCore, which writes it to red4ext/logs/CPModCore/better-kiroshi-hud.log.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 

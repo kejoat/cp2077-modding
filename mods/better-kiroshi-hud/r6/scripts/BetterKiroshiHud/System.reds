@@ -40,9 +40,12 @@ public class BKHSystem extends ScriptableSystem {
   }
 
   public cb func OnModSettingsChange() -> Void {
-    if IsDefined(this.m_staminaBar) {
-      this.m_staminaBar.BKHApplyPosition();
-      this.m_staminaBar.EvaluateStaminaBarVisibility();
+    let bar: ref<StaminabarWidgetGameController> = this.m_staminaBar;
+    if !IsDefined(bar) {
+      BKHDebug(this.m_settings, "settings changed: no stamina bar controller (applied when the HUD is built)");
+      return;
     }
+    bar.BKHApplyPosition("settings changed", 5);
+    bar.EvaluateStaminaBarVisibility();
   }
 }

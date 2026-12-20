@@ -23,7 +23,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 |---|---|---|
 | [apartment-companions](https://www.nexusmods.com/cyberpunk2077/mods/41475) | 0.2.3 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
 | [better-hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472) | 0.3.6 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
-| [better-kiroshi-hud](mods/better-kiroshi-hud/) | 0.1.1 | HUD tweaks: stamina bar shown only while stamina is used (Vanilla / Only when used / Always hidden) |
+| [better-kiroshi-hud](mods/better-kiroshi-hud/) | 0.1.2 | HUD tweaks: stamina bar shown only while stamina is used, always or never, and lower on screen if you like |
 | **[breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469)** | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
 | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | 0.3.14 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
 | [cpmodcore](mods/cpmodcore/) | 0.3.0 | **[CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468)**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
@@ -65,7 +65,7 @@ Per mod:
 |---|---|---|
 | apartment-companions | RED4ext, redscript, Mod Settings | TweakXL (petting buff), CPModCore (log file) |
 | better-hacking | redscript | Mod Settings, TweakXL (vending machine breach), CPModCore (tag marker limit, log file) |
-| better-kiroshi-hud | redscript | Mod Settings |
+| better-kiroshi-hud | redscript | Mod Settings, Codeware (Lower the bar), CPModCore (log file) |
 | breach-solver | redscript | Mod Settings; CPModCore + RED4ext + Input Loader (auto-solve), Codeware |
 | choombox | RED4ext, redscript, Codeware, Mod Settings | CPModCore (track bar, news and DJ talk on NEXT, log file) |
 | cpmodcore | RED4ext, redscript | |

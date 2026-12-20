@@ -2,6 +2,25 @@
 
 # Changelog
 
+## 0.1.2 (unreleased)
+
+### Summary
+
+- Fixed: Stamina bar > Lower the bar had no effect. It now moves the bar down at once. This option needs Codeware.
+- 0 still puts the bar back to the game's position.
+- New value Stamina bar > Always visible: the bar stays on screen also at full stamina and outside combat, faint while full. Cinematic scenes, menus and the other places where the game hides HUD elements still hide it. Works with Lower the bar.
+- Advanced > Debug log now writes to a log file if the optional CPModCore is installed.
+
+### Details
+
+Issue #160 (Always visible). New enum value `AlwaysVisible = 3` at the end of `BKHStaminaBar` (saved 0 to 2 keep their meaning). In the game's `StaminabarWidgetGameController` (identical on 2.50 and 2.51) `ShouldHide` hides the bar for: the holster flag `m_forceHidden`; full stamina while not in combat, not in a Restricted/Dangerous zone and not in multiplayer; cinematic tiers 4 and 5. Only the full-stamina term is overridden: for the vanilla call `m_currentBarValue` is lowered to 0.999 and restored afterwards, so vanilla shows the bar exactly as at 99 % and the other two reasons (and Ignore holster key toggle) behave as before. Vanilla then sets the opacity to 1.05 minus the value, which is 5 % at full stamina; in this mode the opacity is at least 0.5. The controller never calls the HUD fold/unfold requests, and menus, photo mode, braindance and the HUD settings act on the HUD outside this controller. Not seen in the game yet. Debug log: one line per state change with mode, value, scene tier, holster flag, visibility, opacity and what the game decided (hide or show) and why it was overridden. The settings text and README list the new value.
+
+Issue #158. 0.1.1 wrote the render translation of the bar's root widget, which had no effect in the game. Cause, from the game's native HUD code (2.50; the same code exists in 2.51): the entry `staminabar` of `prototype_hud.inkhud` uses a separate window, and such a window is only drawn into a texture. What is on screen is an `inkImage` with the entry's name in the main HUD window. On every HUD update the game sets that picture's size, texture, visibility and (without the centre option) margin, and resets the translation of the bar's root. The game option for a centred stamina bar (`CenterStamina`) selects the place when the HUD is built: slot `BottomCenter` with bottom margin 715, or top left with margins 70/250.
+
+New file `Position.reds`: finds the picture through Codeware's ink system and sets its vertical translation to the setting. The value is absolute, so nothing adds up and 0 is the game's place. The picture stays where it is in the HUD, so the game's own hiding still applies. Set on attach, on a settings change, about 1 s later and, only if it differs, on every visibility evaluation. If the picture is not found or Codeware is missing, nothing is changed. Confirmed in the game on 2.50 with the centre option on; 2.51 and the top left place are compile-checked only.
+
+Debug log: new `Log.reds` (CPModLog of CPModCore, else RedFileSystem with Codeware, else FTLog). One line per position change and one about 1 s of game time later, with setting, shift and the picture's place on screen; one line with the reason if the bar cannot be moved.
+
 ## 0.1.1 (unreleased)
 
 ### Summary
