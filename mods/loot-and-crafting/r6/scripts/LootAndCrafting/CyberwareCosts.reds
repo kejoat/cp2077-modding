@@ -15,6 +15,10 @@
 // - HandleBuyShardPopupClosed takes costData.moneyRequired, the amount the
 //   popup showed, once and only after a confirmed popup.
 //
+// Level (issue #168): an upgrade to a new tier needs the level from which
+// ripperdocs sell that tier (10, 20, 30, 40). Same three places: the check says
+// no (the cost still shows), the tooltip names the level, the payment refuses.
+//
 // The fee is a share of the difference between the buying prices of the next
 // and the current quality of that very item (LACRecordBuyPrice, BuyPrices.reds),
 // so the ripperdoc multiplier and the Street Cred discount are in it.
@@ -47,12 +51,26 @@ public final static func CanUpgradeCyberware(owner: ref<GameObject>, itemID: Ite
   if !IsDefined(s) {
     return can;
   }
+  // upgradeItemQuality is the quality asked for, also when steps are skipped
+  if LACCyberwareLevelMissing(owner, RPGManager.ConvertQualityToCombinedValue(upgradeItemQuality), s) > 0 {
+    can = false;
+  }
   let fee: Int32 = LACCyberwareUpgradeFee(owner, itemID, upgradeItemRecord, s);
   if fee <= 0 {
     return can;
   }
   costData.moneyRequired = fee;
   return can && LACMoneyOf(owner) >= fee;
+}
+
+// The level an upgrade to this quality needs if the player has not reached it,
+// else 0. The same stat as the shop's own conditions (Level).
+public func LACCyberwareLevelMissing(owner: wref<GameObject>, qualityValue: Int32, s: ref<LACSettings>) -> Int32 {
+  if !IsDefined(owner) || !IsDefined(s) || !s.cyberwareLevelGate {
+    return 0;
+  }
+  let needed: Int32 = LACCyberwareTierLevel(qualityValue);
+  return LACPlayerLevel(owner.GetGame()) < needed ? needed : 0;
 }
 
 public func LACCyberwareUpgradeFee(owner: wref<GameObject>, itemID: ItemID, next: wref<Item_Record>, s: ref<LACSettings>) -> Int32 {
@@ -79,6 +97,18 @@ public final static func HandleBuyShardPopupClosed(owner: ref<GameObject>, equip
   if IsDefined(owner) && IsDefined(resultData) && resultData.confirm && IsDefined(resultData.chosenOptionData) {
     fee = resultData.costData.moneyRequired;
   }
+  // Same for the level: the popup never opens without it.
+  if IsDefined(owner) && IsDefined(resultData) && resultData.confirm && IsDefined(resultData.chosenOptionData) {
+    let chosen: wref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(resultData.chosenOptionData.GetID()));
+    if IsDefined(chosen) && IsDefined(chosen.Quality())
+      && LACCyberwareLevelMissing(owner, chosen.Quality().Value(), LACSettingsNow()) > 0 {
+      resultData.confirm = false;
+      fee = 0;
+      let levelNote: ref<UIMenuNotificationEvent> = new UIMenuNotificationEvent();
+      levelNote.m_notificationType = UIMenuNotificationType.PlayerReqLevelToLow;
+      GameInstance.GetUISystem(owner.GetGame()).QueueEvent(levelNote);
+    }
+  }
   // The screens never open the popup without the money; only something that
   // spends it while the popup is open could get here. Nothing is upgraded or taken.
   if fee > 0 && LACMoneyOf(owner) < fee {
@@ -103,19 +133,46 @@ public final static func HandleBuyShardPopupClosed(owner: ref<GameObject>, equip
 }
 
 // Tooltip and popup: vanilla shows the fee but marks only the components as
-// missing, whatever is missing. Mark what really is.
+// missing, whatever is missing. Mark what really is. A missing level replaces
+// the "Upgrade to Tier N" line by the game's own text for a missing crafting
+// level (LocKey#78455, "Reach Level N to upgrade this item."), smaller and on
+// two lines; the tooltip widget is reused, so the line is set back otherwise.
+@addField(ItemTooltipCyberwareUpgradeController)
+private let m_lacLevelShown: Bool;
+
 @wrapMethod(ItemTooltipCyberwareUpgradeController)
 public final func UpdateData(data: ref<InventoryTooltiData_CyberwareUpgradeData>) -> Void {
   wrappedMethod(data);
-  if !IsDefined(data) || !data.isRipperdoc || data.upgradeCost.moneyRequired <= 0 {
+  if !IsDefined(data) || !data.isRipperdoc || data.upgradeCost.materialCount <= 0 {
     return;
   }
+  let player: ref<PlayerPuppet> = GetPlayer(GetGameInstance());
+  let level: Int32 = LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality), LACSettingsNow());
+  let title: wref<inkText> = inkWidgetRef.Get(this.m_rarityLabel) as inkText;
+  if IsDefined(title) {
+    if level > 0 {
+      let params: ref<inkTextParams> = new inkTextParams();
+      params.AddNumber("int_0", level);
+      title.SetText("LocKey#78455", params);
+      title.BindProperty(n"tintColor", n"MainColors.Red");
+      title.BindProperty(n"fontSize", n"MainColors.ReadableXSmall");
+      title.SetWrapping(true, 400.0, textWrappingPolicy.Default);
+      this.m_lacLevelShown = true;
+    } else {
+      if this.m_lacLevelShown {
+        title.BindProperty(n"tintColor", n"TooltipCWUpgrade.fontColor");
+        title.BindProperty(n"fontSize", n"MainColors.ReadableSmall");
+        title.SetWrapping(false, 460.0, textWrappingPolicy.PerCharacter);
+        this.m_lacLevelShown = false;
+      }
+    }
+  }
   let label: wref<inkWidget> = inkWidgetRef.Get(this.m_moneyCostLabel);
-  let hasMoney: Bool = LACMoneyOf(GetPlayer(GetGameInstance())) >= data.upgradeCost.moneyRequired;
+  let hasMoney: Bool = LACMoneyOf(player) >= data.upgradeCost.moneyRequired;
   if IsDefined(label) {
     label.BindProperty(n"tintColor", hasMoney ? n"TooltipCWUpgrade.componentsColor" : n"MainColors.Red");
   }
-  if !hasMoney && data.playerComponents >= data.upgradeCost.materialCount && IsDefined(this.m_componentsController) {
+  if !data.isUpgradable && data.playerComponents >= data.upgradeCost.materialCount && IsDefined(this.m_componentsController) {
     this.m_componentsController.SetHighlighted(CrafringMaterialItemHighlight.Remove, data.upgradeCost.materialCount, true);
   }
 }

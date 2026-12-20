@@ -1587,6 +1587,13 @@ Not proven for the native code, so nothing here depends on it: with an
 additive base the result is right either way (within 1 %), and at slider 0 the record becomes `Multiplier 1`, which is
 neutral in both cases. That is why 0, not 1, is "as in the game" for this slider.
 
+**Level of the tier (#168).** The shop's stock conditions are level bands (Tier 2 to 5 from 10 / 20 / 30 / 40; single pieces
+of the next tier three levels earlier); upgrading had none, so grinding and the 5:1 component recipes led past them. The
+gate sits in the same three wraps as the fee and reads the same stat as the shop (`Level`). The text of the tier line in
+the tooltip is replaced by the game's "Reach Level N to upgrade this item."; a missing level wins over missing money or
+components there, but those still show their own state. The popup never opens below the level.
+**[unverified in game]:** how that longer text fits the small field (two lines at 400 wide, three in some languages).
+
 **No profit.** Cyberware sells for at most 0.2 (0.4 with the sell sliders at 200 %) of the game's buying price; the
 ripperdoc slider starts at 1. Recipes are learned when bought and cannot be sold.
 

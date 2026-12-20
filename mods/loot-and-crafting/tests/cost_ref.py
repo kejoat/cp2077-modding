@@ -41,6 +41,17 @@ def cyberware_cost_mult(tier_reached: int, mult: float, mult_tier5: float) -> fl
     return mult_tier5 if tier_reached >= 4 else mult
 
 
+def cyberware_tier_level(quality_value: int) -> int:
+    """LACCyberwareTierLevel (issue #168)."""
+    return {1: 10, 2: 20, 3: 30, 4: 40}.get(R.tier_from_record_value(quality_value), 0)
+
+
+def can_upgrade(value: int, level: int, components: int, eddies: int, s: dict, gate: bool = True) -> bool:
+    """CanUpgradeCyberware for an average piece: the step that reaches `value`."""
+    need, fee = cyberware_step(value, 1.0, 1.0, s)
+    return components >= need and eddies >= fee and (not gate or level >= cyberware_tier_level(value))
+
+
 def quickhack_cost_mult(tier: int, mult: float, mult_plus_plus: float) -> float:
     return mult_plus_plus if tier >= 5 else mult
 

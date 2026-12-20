@@ -215,6 +215,12 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Cyberware")
+  @runtimeProperty("ModSettings.displayName", "Upgrades need the tier's level")
+  @runtimeProperty("ModSettings.description", "Upgrading cyberware to a new tier needs the level from which ripperdocs sell it: Tier 2 level 10, Tier 3 20, Tier 4 30, Tier 5 40. Cyberware you own stays usable. Off: as in the game.")
+  public let cyberwareLevelGate: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Cyberware")
   @runtimeProperty("ModSettings.displayName", "Upgrade components at Tier 5 (x)")
   @runtimeProperty("ModSettings.description", "Times the components for the upgrades to Tier 5, 5+ and 5++, instead of the value above. Default 2, x1 = as in the game.")
   @runtimeProperty("ModSettings.min", "1")
@@ -731,6 +737,7 @@ public class LACSettings {
     r += FloatToString(this.cyberwareComponents) + ",";
     r += FloatToString(this.cyberwareComponentsTier5) + ",";
     r += IntToString(this.cyberwareUpgradeFee) + ",";
+    r += BoolToString(this.cyberwareLevelGate) + ",";
     r += BoolToString(this.upgradeEveryTier) + ",";
     r += FloatToString(this.quickhackComponents) + ",";
     r += FloatToString(this.quickhackComponentsPlusPlus) + ",";

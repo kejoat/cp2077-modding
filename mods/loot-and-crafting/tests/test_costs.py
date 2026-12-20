@@ -104,6 +104,18 @@ class ReferenceCosts(unittest.TestCase):
         self.assertEqual(C.upgrade_fee(80028, 59839, 50), 0)  # an iconic that gets cheaper: never a refund
         self.assertEqual(C.upgrade_fee(0, 0, 100), 0)
 
+    def test_level_of_the_tier(self):
+        # issue #168: 2 / 3 / 4 / 5 from level 10 / 20 / 30 / 40, Plus steps as their tier, 1+ always
+        self.assertEqual([C.cyberware_tier_level(v) for v in range(11)], [0, 0, 10, 10, 20, 20, 30, 30, 40, 40, 40])
+        rich = (10 ** 6, 10 ** 9)
+        for v in range(1, 11):
+            for level in range(1, 61):
+                want = level >= C.cyberware_tier_level(v)
+                self.assertEqual(C.can_upgrade(v, level, *rich, C.DEFAULT), want, (v, level))
+                self.assertTrue(C.can_upgrade(v, level, *rich, C.DEFAULT, gate=False))
+        self.assertFalse(C.can_upgrade(2, 60, 0, 10 ** 9, C.DEFAULT))
+        self.assertFalse(C.can_upgrade(2, 60, 10 ** 6, 0, C.DEFAULT))
+
     def test_no_profit(self):
         """Buying, upgrading or buying back never earns money, at any setting."""
         for sell_pct in (1.0, 2.0):  # sell slider up to 200 %
@@ -174,6 +186,28 @@ class Wiring(unittest.TestCase):
         self.assertLess(pay.index("resultData.confirm &&"), pay.index("fee = resultData.costData.moneyRequired;"))
         self.assertLess(pay.index("resultData.confirm = false;"), pay.index("wrappedMethod("))
         self.assertLess(pay.index("wrappedMethod("), pay.index("RemoveItemByTDBID("))
+
+    def test_level_gate_is_one_answer(self):
+        src = code("CyberwareCosts.reds")
+        can = func(src, "CanUpgradeCyberware")
+        # the quality asked for (skipped steps too); the cost is still written afterwards
+        gate = can.index("LACCyberwareLevelMissing(owner, RPGManager.ConvertQualityToCombinedValue(upgradeItemQuality), s) > 0")
+        self.assertLess(can.index("if !isEquipped || (!can && !updateOutputOnFailure) {"), gate)
+        self.assertLess(gate, can.index("costData.moneyRequired = fee;"))
+        # payment refuses before vanilla takes the components
+        pay = func(src, "HandleBuyShardPopupClosed")
+        self.assertLess(pay.index("LACCyberwareLevelMissing("), pay.index("wrappedMethod("))
+        self.assertIn("UIMenuNotificationType.PlayerReqLevelToLow", pay)
+        tip = func(src, "UpdateData")
+        self.assertIn("LACCyberwareLevelMissing(player, RPGManager.ConvertQualityToCombinedValue(data.upgradeQuality)", tip)
+        self.assertIn('title.SetText("LocKey#78455", params);', tip)
+        self.assertIn('params.AddNumber("int_0", level);', tip)
+        logic = func(code("CostLogic.reds"), "LACCyberwareTierLevel")
+        got = {int(t): int(lv) for t, lv in re.findall(r"case (\d):\s+return (\d+);", logic)}
+        self.assertEqual(got, {t: C.cyberware_tier_level(2 * t) for t in (1, 2, 3, 4)})
+        self.assertIn("public let cyberwareLevelGate: Bool = true;", read_script("Settings.reds"))
+        self.assertIn("!s.cyberwareLevelGate", func(src, "LACCyberwareLevelMissing"))
+        self.assertIn("gamedataStatType.Level)", func(code("VendorStock.reds"), "LACPlayerLevel"))
 
     def test_stale_outputs_are_not_used(self):
         body = func(code("CyberwareCosts.reds"), "CanUpgradeCyberware")
@@ -298,6 +332,14 @@ class GamePrices(unittest.TestCase):
         tutorial = [n for n in self.db.raw if "Price.PostCyberwareTutorialPrice" in map(str, self.buy(n))]
         self.assertGreater(len(tutorial), 50)  # a multiplier from a player stat: 0 stays 0
         self.assertEqual(self.db.resolve("Price.PostCyberwareTutorialPrice")["modifierType"], "Multiplier")
+
+    def test_tier_levels_match_the_shop(self):
+        # the first level at which the game's ripperdoc stock has a tier
+        for value, name in ((2, "Uncommon"), (4, "Rare"), (6, "Epic"), (8, "Legendary")):
+            nested = self.db.resolve(f"LootPrereqs.{name}CWLevelAvailabilityAtVendor")["nestedPrereqs"]
+            start = [p["valueToCheck"] for p in nested
+                     if p["statType"] == "Level" and p["comparisonType"] == "GreaterOrEqual"]
+            self.assertEqual(start, [C.cyberware_tier_level(value)], name)
 
     def test_upgrade_base_costs(self):
         costs = self.db.resolve("Items.CyberwareBaseUpgradeCosts")

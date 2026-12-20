@@ -9,7 +9,8 @@
 - **Cyberware and quickhacks cost more with this update.** Weapons stay as cheap as before. Every new price has its own
   slider; to get the old costs back, set the sliders to 1 and "Upgrade fee" and "Mod recipe prices" to 0.
 - Cyberware (new page section): ripperdoc prices x3, upgrade components x3 (x2 from Tier 5), and an upgrade now also
-  costs eddies: half the price difference to the next quality. The upgrade window shows it.
+  costs eddies: half the price difference to the next quality. Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 /
+  40, the level from which ripperdocs sell that tier (switch: "Upgrades need the tier's level").
 - Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
   mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
 - Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
@@ -37,6 +38,13 @@ Issue #162. Nine settings (defaults; owner's strict values): `ripperdocPrice` 3 
 - `QuickhackCosts.reds`, `Progression.reds`: component and fee multipliers inside the shared cost function.
 - `CostLogic.reds` (pure math), mirrored by `tests/cost_ref.py`; `tests/test_costs.py` calculates every step at the
   neutral, default and strict values and checks the price rules against all recipes of the game data.
+
+Issue #168: `cyberwareLevelGate` (default on). Ripperdocs sell Tier 2 to 5 from level 10 / 20 / 30 / 40
+(`LootPrereqs.<Quality>CWLevelAvailabilityAtVendor`), but the game asks for no level when upgrading. `CanUpgradeCyberware`
+now says no below the level of the tier reached (Plus steps as their tier, skipped steps as the quality asked for), so
+arrow, key hint and window agree; the cost still shows. `HandleBuyShardPopupClosed` refuses too and takes nothing. The
+window shows the game's own text with the level (LocKey#78455, in every language). No script of the game upgrades
+cyberware outside the ripperdoc screen, and 1+ needs no level.
 
 Issue #164 (user request): `upgradeEveryTier` (default off), `WeaponTiers.reds`. Guns and melee weapons that are not
 iconic, quest or broken join the Upgrade tab at every tier; cost = the game's `Upgrading.<tier>` components of the current

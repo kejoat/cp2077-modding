@@ -22,6 +22,26 @@ public func LACCyberwareCostMult(tierReached: Int32, mult: Float, multTier5: Flo
   return tierReached >= 4 ? multTier5 : mult;
 }
 
+// Player level a cyberware upgrade to a quality (record value 0..10) needs: the
+// level from which ripperdocs sell that tier (0.5.0, issue #168; LootPrereqs
+// .<Quality>CWLevelAvailabilityAtVendor). Plus steps count as their tier; 0 =
+// no level needed (Tier 1 and 1+).
+public func LACCyberwareTierLevel(qualityValue: Int32) -> Int32 {
+  switch LACTierFromRecordValue(qualityValue) {
+    case 1:
+      return 10;
+    case 2:
+      return 20;
+    case 3:
+      return 30;
+    case 4:
+      return 40;
+    default:
+      break;
+  }
+  return 0;
+}
+
 // Multiplier of the quickhack components by the crafted tier (5 = Tier 5++).
 public func LACQuickhackCostMult(tier: Int32, mult: Float, multPlusPlus: Float) -> Float {
   return tier >= 5 ? multPlusPlus : mult;

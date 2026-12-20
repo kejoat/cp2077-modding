@@ -54,6 +54,10 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   Weapons cost the same as before, selling prices do not change, and a buyback still costs the sell price. Cyberware the
   game gives away (tutorial, quests) stays free. With the sliders at 1, *Upgrade fee* at 0 and *Mod recipe prices* at 0
   everything costs what it did in 0.4.18.
+- **Cyberware upgrades need the level of the tier** (0.5.0, default on): ripperdocs sell Tier 2 from level 10, Tier 3 from
+  20, Tier 4 from 30 and Tier 5 from 40, but in the game you can upgrade past that at any level. With *Upgrades need the
+  tier's level* an upgrade needs the same level; Plus steps count as their tier, and 1+ is always possible. The upgrade
+  window names the missing level. Cyberware you own stays usable whatever its tier.
 - **Progression** (0.4.0, all switches on by default; details and the proof that nothing becomes unobtainable in
   [RECIPES.md](RECIPES.md), "Progression (0.4.0)"):
   - *Crafted Legendary upgrade to 5++* (0.4.3, 5++ since 0.4.6): the base game's Upgrade tab upgrades only iconic
@@ -309,6 +313,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Cyberware | Ripperdoc prices (x) | 3 | Times the game's buying price of cyberware; selling and buyback unchanged |
 | Cyberware | Upgrade components (x) | 3 | Times the components of an upgrade, up to Tier 4+ |
 | Cyberware | Upgrade fee (% of price difference) | 50 | Eddies per upgrade: share of the ripperdoc price difference to the next quality; 0 = none, as in the game |
+| Cyberware | Upgrades need the tier's level | on | Upgrading to Tier 2 / 3 / 4 / 5 needs level 10 / 20 / 30 / 40, as ripperdocs sell them; off: no level, as in the game |
 | Cyberware | Upgrade components at Tier 5 (x) (advanced) | 2 | Instead of the value above for the steps to Tier 5, 5+ and 5++ |
 | Components and eddies | Scrap yield (%) | 50 | 25 to 100 % of vanilla components from disassembly, at least 1 |
 | Components and eddies | Crafting and upgrading cost eddies | on | Fee shown as an ingredient |
@@ -479,7 +484,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 Version 0.5.0 (unreleased).
 
-- **Not tested yet** (0.5.0): the cost sliders (issue #162) and upgrading normal weapons at every tier (issue #164).
+- **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the
+  level for cyberware upgrades (issue #168).
 - **Not yet tested in game** (0.4.18): the recipes vendors always have, the components in NCPD and stash rewards, the
   lower chain recipes in the list, the new auto-disassemble exceptions.
 - **Tested in game on 2.50** (0.4.17): the look picker window with keyboard and mouse opens and works (issue #149);
