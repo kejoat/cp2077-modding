@@ -41,6 +41,7 @@ public class BKHSystem extends ScriptableSystem {
 
   public cb func OnModSettingsChange() -> Void {
     if IsDefined(this.m_staminaBar) {
+      this.m_staminaBar.BKHApplyPosition();
       this.m_staminaBar.EvaluateStaminaBarVisibility();
     }
   }

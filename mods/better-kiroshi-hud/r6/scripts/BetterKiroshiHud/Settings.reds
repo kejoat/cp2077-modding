@@ -26,6 +26,15 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.displayValues.AlwaysHidden", "Always hidden")
   public let staminaBar: BKHStaminaBar = BKHStaminaBar.OnlyWhenUsed;
 
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Stamina bar")
+  @runtimeProperty("ModSettings.displayName", "Lower the bar")
+  @runtimeProperty("ModSettings.description", "Moves the stamina bar down the screen, still centred. 0 is the game's position; each step is 10 pixels of a 2160-pixel-high screen.")
+  @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "300")
+  public let staminaBarLower: Int32 = 0;
+
   // Advanced
 
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")

@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.1.1 (unreleased)
+
+### Summary
+
+- New setting Stamina bar > Lower the bar: moves the stamina bar down the screen, still centred.
+- 0 is the game's position (default), up to 300 in steps of 10. Changes apply at once, so you can try it in the pause menu.
+
+### Details
+
+Issue #158. `StaminabarWidgetGameController.BKHApplyPosition` (added method) sets the root widget's render translation to the original Y plus the setting (virtual 3840x2160 pixels, `+Y` is down). The original translation is read once per controller, so repeated changes never add up and 0 restores it. Vanilla never writes the root's translation (the controller has no `SetTranslation`/`SetMargin`, and the bar's animations only target child widgets), so it is not overwritten. Called at the end of the `RegisterPSMListeners` wrap and from `OnModSettingsChange`. Maximum 300 (about 14 % of the screen height) keeps the bar clear of the interaction prompts and dialogue list below the crosshair; this limit is inferred from the HUD layout, not measured in the game.
+
 ## 0.1.0 (unreleased)
 
 ### Summary
@@ -9,7 +20,6 @@
 - New mod. The stamina bar near the crosshair is now shown only while your stamina is below 100 % (setting Stamina bar > Only when used, the default). Vanilla keeps the full bar on screen in combat and in dangerous areas.
 - The Stamina bar setting also offers Vanilla and Always hidden, and changes apply at once.
 - Advanced: "Ignore holster key toggle" (on by default) stops the holster key from hiding the bar for good.
-- Not yet tested in the game.
 
 ### Details
 

@@ -6,11 +6,41 @@
 // press flips m_forceHidden. Here the vanilla evaluation runs first; this only
 // ever hides more (never shows what vanilla hides, so the cinematic tiers stay
 // hidden), except that the holster flip can be ignored.
+//
+// Position: the "Lower the bar" setting shifts the controller's root widget down
+// by adding to its render translation (Y). Vanilla never writes the root's
+// translation (the bar's animations only target children), so the original value
+// is read once, kept, and the offset is always base + offset: repeated changes do
+// not add up and 0 restores the original.
 
 module BetterKiroshiHud
 
 @addField(StaminabarWidgetGameController)
 private let m_bkhLastHidden: Bool;
+
+@addField(StaminabarWidgetGameController)
+private let m_bkhBaseTranslation: Vector2;
+
+@addField(StaminabarWidgetGameController)
+private let m_bkhBaseKnown: Bool;
+
+@addMethod(StaminabarWidgetGameController)
+public final func BKHApplyPosition() -> Void {
+  let root: ref<inkWidget> = this.GetRootWidget();
+  if !IsDefined(root) || !IsDefined(this.m_playerPuppet) {
+    return;
+  }
+  let sys: ref<BKHSystem> = BKHSystem.Get(this.m_playerPuppet.GetGame());
+  if !IsDefined(sys) {
+    return;
+  }
+  if !this.m_bkhBaseKnown {
+    this.m_bkhBaseTranslation = root.GetTranslation();
+    this.m_bkhBaseKnown = true;
+  }
+  let lower: Float = Cast<Float>(sys.GetSettings().staminaBarLower);
+  root.SetTranslation(this.m_bkhBaseTranslation.X, this.m_bkhBaseTranslation.Y + lower);
+}
 
 @wrapMethod(StaminabarWidgetGameController)
 public final func EvaluateStaminaBarVisibility() -> Void {
@@ -55,5 +85,6 @@ protected final func RegisterPSMListeners(playerPuppet: ref<GameObject>) -> Void
   // The bar starts at 0 until the first pool change: read the real value.
   this.m_currentBarValue = GameInstance.GetStatPoolsSystem(playerPuppet.GetGame())
     .GetStatPoolValue(Cast<StatsObjectID>(playerPuppet.GetEntityID()), gamedataStatPoolType.Stamina, true) / 100.0;
+  this.BKHApplyPosition();
   this.EvaluateStaminaBarVisibility();
 }
