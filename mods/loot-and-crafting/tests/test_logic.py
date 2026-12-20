@@ -845,11 +845,11 @@ class Progression040(unittest.TestCase):
         body = prog[prog.index("public final const func GetItemFinalUpgradeCost("):]
         body = body[:body.index("\n}\n")]
         self.assertLess(body.index("this.LACCraftedUpgradeCost(itemData)"), body.index("this.m_lacSuppressExtras"))
-        # the step: WasItemUpgraded back, Plus + 1, on the item resolved in the same call
+        # the step: raised and read back first, WasItemUpgraded back, on the item resolved in the same call (#166)
         body = prog[prog.index("private final func UpgradeItem(owner"):]
         body = body[:body.index("\n}\n")]
         self.assertIn("gamedataStatType.WasItemUpgraded, oldUpgraded);", body)
-        self.assertIn("gamedataStatType.IsItemPlus, oldPlus + 1.0);", body)
+        self.assertLess(body.index("if !LACRaiseWeaponTier("), body.rindex("wrappedMethod(owner, itemID);"))
         self.assertIn(".GetItemData(owner, itemID);", body)
         # the preview re-resolves the item by ID
         body = prog[prog.index("private final func ApplyQualityModifier("):]
@@ -909,7 +909,7 @@ class Progression040(unittest.TestCase):
         for fn in ("private final func CraftItem(", "private final func UpgradeItem("):
             body = prog[prog.index(fn):]
             body = body[:body.index("\n}\n")]
-            on = body.index("this.m_lacSuppressExtras = true;")
+            on = body.rindex("this.m_lacSuppressExtras = true;")
             call = body.index("wrappedMethod(", on)
             self.assertLess(call, body.index("this.m_lacSuppressExtras = false;", on))
         # slot limits of the crafting (5) and upgrade (8) screens

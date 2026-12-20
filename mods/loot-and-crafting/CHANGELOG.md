@@ -11,8 +11,9 @@
 - Cyberware (new page section): ripperdoc prices x3, upgrade components x3 (x2 from Tier 5), and an upgrade now also
   costs eddies: half the price difference to the next quality. The upgrade window shows it.
 - Quickhacks: crafting fee and recipe prices doubled; the components stay as they were (sliders can raise them). Weapon
-  mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part.
-- Selling prices do not change, and buying back a sold item still costs what you got for it.
+  mod and attachment recipes, which cost next to nothing, now cost 1.4 times the price of the part. Selling is unchanged.
+- Fixed: upgrading a crafted weapon from Tier 5+ to 5++ took the cost, but the weapon fell back to 5+. Such a weapon can be
+  upgraded again. An upgrade that does not work no longer costs anything.
 - New, off by default: "Upgrade normal weapons at every tier". The Upgrade tab then takes looted, bought and crafted
   weapons from any tier up to 5++, step by step, without a recipe.
 
@@ -44,6 +45,14 @@ Plus; the rolled quality underneath stays. `BaseStats.UpgradeCount` (defined but
 scrapping teaches the recipe of the tier before the upgrades, and the loot cap and auto-disassembly leave the weapon
 alone. The comparison tooltip uses temporary modifiers. With the option off only weapons upgraded by it earlier are
 treated differently (they keep their tier and the rules above). Tests: `tests/test_weapon_tiers.py`.
+
+Issue #166 (since 0.4.6, also in 0.4.17): the comparison tooltip of the crafted-Legendary rule wrote Plus + 1 and then
+Plus - 1 as saved values. After the step to 5++ the game previews the upgraded weapon once more (the details panel keeps the
+old selection for 0.3 s, the tooltip runs after 0.15 s). `IsItemPlus` has a maximum of 2, so + 1 read back as 2 and - 1 left
+1. Both rules now use the temporary preview of `WeaponTiers.reds`. `CraftingSystem.UpgradeItem` makes the step first, reads
+the tier back and only then takes components and eddies, at the price of the tier before. A weapon that lost its step looks
+exactly like any 5+, so the mod cannot repair it by itself; it is in the Upgrade tab again. The debug log has a line per
+upgrade (tier, Quality, Plus, counters before and after, cost); a failed one is always logged.
 
 Compile-checked with the game's scc (2.51 and 2.50 installs) and redscript 1.0.5. Not tested in game.
 

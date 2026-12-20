@@ -10,7 +10,6 @@ The game data part needs CP2077_GAME_DIR (like test_data.py). Run from the repos
 from __future__ import annotations
 
 import os
-import re
 import sys
 import unittest
 
@@ -125,8 +124,8 @@ class Script(unittest.TestCase):
         self.assertIn("LACTierFromRecordValue(next) - LACItemQualityTier(data)", body)
         self.assertIn("LACPlusFromRecordValue(next)", body)
         # nothing is removed from Quality except in the fallback
-        self.assertEqual(re.findall(r"RemoveAllModifiers\([^;]*;", body),
-                         ["RemoveAllModifiers(data.GetStatsObjectID(), gamedataStatType.ForceQualityHelper, true);"])
+        self.assertNotIn("RemoveAllModifiers(", body)
+        self.assertIn("gamedataStatType.ForceQualityHelper, true);", func(src, "LACForceWeaponTier"))
 
     def test_preview_saves_nothing(self):
         src = code("WeaponTiers.reds")
@@ -136,6 +135,8 @@ class Script(unittest.TestCase):
         self.assertIn("this.m_StatsSystem.RemoveModifier(", func(src, "LACEndTierPreview"))
         body = func(code("Progression.reds"), "ApplyQualityModifier")
         self.assertIn("if multiplier < 0.0 && this.LACEndTierPreview() {", body)
+        self.assertNotIn("LACSetSavedStat", body)  # issue #166: no saved value in a preview, for either rule
+        self.assertIn("if LACOwnedUpgradeItem(data, s) {", body)
 
     def test_off_changes_nothing(self):
         """With the switch off the option owns no item, and the count is 0 on weapons it never touched."""
@@ -143,16 +144,105 @@ class Script(unittest.TestCase):
         # every use of the option is an extra branch next to the old rule, never a replacement of it
         self.assertIn("return LACCraftedUpgradeItem(data, s) || LACEveryTierUpgradeItem(data, s);", prog)
         self.assertIn("if !IsDefined(s) || (!s.upgradeCraftedLegendary && !s.upgradeEveryTier) {", prog)
-        upgrade = prog[prog.index("private final func UpgradeItem(owner"):]
-        upgrade = upgrade[:upgrade.index("\n}\n")]
-        self.assertIn("let crafted: Bool = IsDefined(data) && !everyTier && LACCraftedUpgradeItem(data, s);", upgrade)
-        self.assertIn("if LACWeaponUpgrades(data) > 0 {", upgrade)
+        # steps of the crafted rule are counted only on weapons the option upgraded before
+        self.assertIn("if LACEveryTierUpgradeItem(data, s) || LACWeaponUpgrades(data) > 0 {", code("WeaponTiers.reds"))
         self.assertIn("if LACWeaponUpgrades(data) > 0 {", code("LearnRecipes.reds"))
 
     def test_upgraded_weapon_is_not_loot(self):
         want = "RPGManager.IsItemCrafted(data) || LACWeaponUpgrades(data) > 0;"
         self.assertIn("let crafted: Bool = " + want, func(code("LootCap.reds"), "LACCapLootWeapon"))
         self.assertIn("f.crafted = " + want, code("System.reds"))
+
+
+class Screen:
+    """The Upgrade tab after a finished hold, in the game's order (2.50 scripts): the request runs, OnCraftingComplete
+    refreshes the list, the details panel takes the upgraded weapon again (at 5++ through the old selection), its
+    comparison tooltip runs 0.15 s later (+1, read, -1), the next list entry is selected only after 0.3 s."""
+
+    PLUS_MAX = 2  # BaseStats.IsItemPlus
+    TOOLTIP, SELECTION = 0.15, 0.3
+
+    def __init__(self, plus, saved_preview, rises=True):
+        self.saved, self.temp = plus, 0  # Quality is 4 throughout
+        self.saved_preview, self.rises = saved_preview, rises
+        self.components, self.eddies, self.seen = 500, 50000, []
+
+    def plus(self):
+        return max(0, min(self.PLUS_MAX, self.saved + self.temp))
+
+    def rank(self):
+        return R.effective_rank(4, self.plus())
+
+    def preview(self):
+        if self.saved_preview:  # up to 0.4.17: LACSetSavedStat(IsItemPlus, read + 1), then (read - 1)
+            self.saved = self.plus() + 1
+            self.seen.append(self.rank())
+            self.saved = self.plus() - 1
+        else:
+            self.temp = min(10, self.rank() + 1) - self.rank()
+            self.seen.append(self.rank())
+            self.temp = 0
+
+    def upgrade(self):
+        before, cost = self.rank(), STEP_COST[self.rank()][1]
+        fee = R.fee(100, 250, R.fee_tier(before + 1), 100)
+        if self.rises:
+            self.saved = self.plus() + 1
+        if not self.saved_preview and self.rank() != before + 1:
+            return  # nothing taken
+        self.components -= cost
+        self.eddies -= fee
+
+    def hold_finished(self):
+        self.upgrade()
+        if self.TOOLTIP < self.SELECTION:  # the old selection is still on the panel
+            self.preview()
+
+
+class LostStep166(unittest.TestCase):
+    def test_old_preview_took_the_last_step_back(self):
+        s = Screen(plus=1, saved_preview=True)
+        s.preview()
+        self.assertEqual(s.rank(), 9)  # looking at a 5+ was harmless
+        s.hold_finished()
+        self.assertEqual(s.rank(), 9)  # paid for 5++, still 5+
+        self.assertEqual((s.components, s.eddies), (300, 50000 - 9766))
+
+    def test_old_preview_kept_the_step_to_5_plus(self):
+        s = Screen(plus=0, saved_preview=True)
+        s.hold_finished()
+        self.assertEqual(s.rank(), 9)
+
+    def test_steps_last_with_the_temporary_preview(self):
+        s = Screen(plus=0, saved_preview=False)
+        s.preview()
+        self.assertEqual((s.rank(), s.seen), (8, [9]))
+        s.hold_finished()
+        self.assertEqual(s.rank(), 9)
+        s.hold_finished()
+        self.assertEqual(s.rank(), 10)
+        for _ in range(5):
+            s.preview()
+        self.assertEqual(s.rank(), 10)
+        self.assertEqual(s.components, 500 - 75 - 200)
+
+    def test_a_step_that_does_not_rise_costs_nothing(self):
+        s = Screen(plus=1, saved_preview=False, rises=False)
+        s.hold_finished()
+        self.assertEqual((s.rank(), s.components, s.eddies), (9, 500, 50000))
+
+    def test_script_raises_before_it_charges(self):
+        prog = code("Progression.reds")
+        body = prog[prog.index("private final func UpgradeItem(owner"):]
+        body = body[:body.index("\n}\n")]
+        cost, step = body.index("let components:"), body.index("if !LACRaiseWeaponTier(")
+        self.assertLess(cost, step)  # the price of the tier before the step
+        failed = body[step:body.index("return;", step)]
+        self.assertIn("failed, nothing taken", failed)
+        self.assertLess(step, body.index("this.LACTakeExtras("))
+        self.assertIn("if this.m_lacCostFixed {\n    return this.m_lacFixedCost;", prog)
+        raised = func(code("WeaponTiers.reds"), "LACRaiseWeaponTier")
+        self.assertEqual(raised.count("if LACItemEffectiveRank(data) != next {"), 2)  # read back, also after the fallback
 
 
 @unittest.skipUnless(GAME and os.path.isdir(os.path.join(GAME or "", "tools", "redmod", "tweaks")),
@@ -169,6 +259,9 @@ class GameData(unittest.TestCase):
             name = tiers[rank // 2] + ("Plus" if rank % 2 else "")
             self.assertEqual(self.db.resolve("Upgrading." + name)["ingredients"],
                              [{"ingredient": f"Items.{tiers[tier]}Material1", "amount": amount}], name)
+
+    def test_plus_has_a_maximum(self):
+        self.assertEqual(self.db.resolve("BaseStats.IsItemPlus")["max"], Screen.PLUS_MAX)
 
     def test_the_counter_stat_is_unused(self):
         used = []

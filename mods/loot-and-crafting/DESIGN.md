@@ -1621,7 +1621,11 @@ User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked
 - **No profit.** A step costs 40 to 200 components of the tier it needs; scrapping gives 5, 7 or 15 of the weapon's tier,
   times the scrap yield.
 - **Preview.** Vanilla raises the stored counter, reads the tooltip and lowers it again. Here two unsaved modifiers are
-  added and the same two removed; which branch ends the preview depends on them, not on the (changed) tier.
+  added and the same two removed; a flag on the screen, not the (changed) tier, tells that a preview is running.
+- **The last step (#166)**: vanilla previews a weapon again right after its step. `OnCraftingComplete` refreshes the panel
+  with it (at the top tier through the old selection), the tooltip follows after 0.15 s, `DispatchSelectDelayed` moves on
+  after 0.3 s. For iconics the panel hides a maxed item by `WasItemUpgraded`, which is 0 on normal weapons. So a preview
+  must be harmless at any tier: no saved writes, no read-modify-write on a clamped stat. Step, read back, then charge.
 - **Long lists.** One entry per weapon below 5++ in the backpack and equipped; the tab has its own filters, and nothing runs
   per frame.
 
