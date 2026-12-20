@@ -858,6 +858,47 @@ class ToolbarOnTopTests(unittest.TestCase):
         self.assertIn("public static func MaxWidgets() -> Int32 = 8;", tb)
 
 
+# ---------------------------------------------------------------- 0.4.28: tutorial frame (issue #170)
+
+def method_body(text: str, signature: str) -> str:
+    """Body of an @addMethod / @wrapMethod function (not indented)."""
+    start = text.index(signature)
+    return text[start:text.index("\n}\n", start)]
+
+
+class TutorialFrameTests(unittest.TestCase):
+    def test_frame_follows_the_toolbar_row(self):
+        cw = read_script("Cyberware.reds")
+        attach = method_body(cw, "private final func SSFAttachToolbar(pane: ref<SSFPane>)")
+        self.assertLess(attach.index("toolbar.Attach(place)"),
+                        attach.index("this.SSFSetTutorialShift(SSFRowMath.Shift(place.topMargin, place.bottomMargin));"))
+        # the game's frame: widget at y 780 and 200 high, drawn 35 larger; the list at 782, its first item about
+        # 190 high. With the toolbar row the item is inside the frame again.
+        shift = R.row_shift(0.0, 20.0)
+        for row in (74.0, 80.0):  # without / with the search box
+            item = 782.0 + row + 20.0
+            self.assertLessEqual(780.0 + shift - 35.0, item)
+            self.assertGreaterEqual(780.0 + shift + 200.0 + 35.0, item + 190.0)
+            self.assertLessEqual(abs(item - (780.0 + shift) - 2.0), 20.0)  # inside the check's tolerance
+        self.assertGreater(abs(0.0 - shift), 20.0)  # an unmoved frame would be caught
+
+    def test_game_step_always_runs_and_only_this_frame(self):
+        t = read_script("Tutorial.reds")
+        self.assertEqual(re.findall(r"@wrapMethod\((\w+)\)\s*\n[^\n]*func (\w+)\(", t),
+                         [("RipperDocGameController", "ShowInventoryTutorial")])
+        body = method_body(t, "private final func ShowInventoryTutorial() -> Void")
+        self.assertEqual(body.count("wrappedMethod();"), 2)  # one per path
+        self.assertLess(body.index("wrappedMethod();"), body.index("return;"))
+        for bad in ("SetFact(", "ShowTutorialBracket(", "SetInteractive("):
+            self.assertNotIn(bad, t)
+        self.assertEqual(set(re.findall(r'n"(wrapper/\w+)"', t)), {"wrapper/tutorial_item_highlight"})
+
+    def test_unchanged_without_the_toolbar(self):
+        place = method_body(read_script("Tutorial.reds"), "private final func SSFPlaceTutorialFrame()")
+        self.assertLess(place.index("if !this.ssf_frameKnown && !on {"), place.index("area.SetMargin(m);"))
+        self.assertIn("(on ? this.ssf_frameShift : 0.0)", place)
+
+
 # ---------------------------------------------------------------- 0.3.0: cyberware chooser
 
 class CyberwareTests(unittest.TestCase):

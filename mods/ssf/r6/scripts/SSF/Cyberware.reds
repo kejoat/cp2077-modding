@@ -279,6 +279,8 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>) {
   if toolbar.Attach(place) {
     // the chooser opens later (a body slot is picked): hidden until then
     toolbar.SetShown(false);
+    // 0.4.28 (issue #170): the game's tutorial frame around the first item
+    this.SSFSetTutorialShift(SSFRowMath.Shift(place.topMargin, place.bottomMargin));
   }
 }
 

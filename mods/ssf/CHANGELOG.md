@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 0.4.28 (unreleased)
+
+### Summary
+
+- First ripperdoc visit: the game's green tutorial frame surrounds the item in the list again. It sat one row too high,
+  over SSF's search box.
+- With SSF off for the cyberware screen, the tutorial looks exactly as in the game.
+
+### Details
+
+Issue #170. The game draws the frame (`item_area_extended`) around an empty widget at a fixed place
+(`wrapper/tutorial_item_highlight` in `ripperdoc.inkwidget`), not around the item. SSF's toolbar row moves the list down.
+New file `Tutorial.reds`: when the toolbar is attached above the list, the widget moves down by the same amount
+(`SSFRowMath.Shift`); without the toolbar it is not touched. 0.6 s after the frame is shown, the drawn places of widget
+and list are compared; more than 20 units off hides the frame. `ShowInventoryTutorial` always runs. Debug log:
+"tutorial frame (item)" lines. Other tutorial frames on SSF's screens (vendor panes, item chooser) need no change: SSF's
+rows there sit in free gaps and the lists keep their place.
+
 ## 0.4.27 (unreleased)
 
 ### Summary

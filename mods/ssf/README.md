@@ -284,7 +284,8 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   are listed; clicking a group header does nothing until the search is cleared.
 - **Journal:** the quest title and the objective line of the list entry are searched; "Search descriptions too" adds
   the active objectives, "Journal: search quest descriptions" (0.4.8) the description text on the right.
-- **Cyberware:** the toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
+- **Cyberware:** at the first ripperdoc visit the game's green tutorial frame moves down with the list (0.4.28); if it
+  would not fit the item, it is hidden. The toolbar row pushes the list down by about 90 layout pixels; whether the list's bottom still clears
   the button hints at every resolution is not verified (use the toolbar offsets under Advanced, or report it). Since 0.4.6 effect
   texts are searched with their numbers filled in (formatted by SSF like the tooltip; small differences in number
   format, e.g. decimals, are possible).
@@ -343,8 +344,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.27 (unreleased).
+Version 0.4.28 (unreleased).
 
+- **Not seen in game** (0.4.28): the game's tutorial frame around the item at the first ripperdoc visit (issue #170).
 - **Not seen in game** (0.4.25): the per-screen "Search box" and "Filters button" switches (issue #108).
 - **Not seen in game** (0.4.24): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Tested in game** (0.1.1): backpack, vendor, stash.
