@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Johannes Skalla
 //
-// CPModCore RED4ext plugin entry. Registers five script classes with static natives and
+// CPModCore RED4ext plugin entry. Registers six script classes with static natives and
 // adds their redscript declarations (shipped next to the DLL) to the script
 // compilation, so the declarations exist exactly when the natives do:
 //   module CPBreach:            CPBreachNative.Status/StatusText/Version/SelectCell (auto-solve, BreachInput.cpp)
@@ -9,6 +9,7 @@
 //   module CPRadio:             CPRadioNative.* (Wwise position/length/seek, Radio.cpp)
 //   module CPTagMarkers:        CPTagMarkerNative.* (tag marker atlas fix, TagMarkers.cpp)
 //   module CPRadioStations:     CPRadioStationsNative.* (station state, queued announcements, Stations.cpp)
+//   module CPRadioLive:         CPRadioLiveNative.* (station clocks, Stations.cpp and LiveClock.hpp)
 // The plugin declares itself runtime-independent: it loads on every game
 // version. CPLog works everywhere; SelectCell fails closed unless the exact
 // supported game build is running (see BreachInput.cpp).
@@ -54,6 +55,7 @@ constexpr const char* kLogClassName = "CPModLog.CPLog";
 constexpr const char* kRadioClassName = "CPRadio.CPRadioNative";
 constexpr const char* kTagMarkerClassName = "CPTagMarkers.CPTagMarkerNative";
 constexpr const char* kStationsClassName = "CPRadioStations.CPRadioStationsNative";
+constexpr const char* kLiveClassName = "CPRadioLive.CPRadioLiveNative";
 constexpr const char* kModLogName = "CPModCore";
 
 // An abstract native script class with static functions only. Unlike the SDK's
@@ -97,11 +99,13 @@ alignas(AbstractNativeClass) unsigned char gLogStorage[sizeof(AbstractNativeClas
 alignas(AbstractNativeClass) unsigned char gRadioStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gTagMarkerStorage[sizeof(AbstractNativeClass)];
 alignas(AbstractNativeClass) unsigned char gStationsStorage[sizeof(AbstractNativeClass)];
+alignas(AbstractNativeClass) unsigned char gLiveStorage[sizeof(AbstractNativeClass)];
 AbstractNativeClass* gNativeClass = nullptr;
 AbstractNativeClass* gLogClass = nullptr;
 AbstractNativeClass* gRadioClass = nullptr;
 AbstractNativeClass* gTagMarkerClass = nullptr;
 AbstractNativeClass* gStationsClass = nullptr;
+AbstractNativeClass* gLiveClass = nullptr;
 
 RED4ext::v1::PluginHandle gHandle = nullptr;
 const RED4ext::v1::Sdk* gSdk = nullptr;
@@ -393,6 +397,85 @@ void Stations_PlayQueued(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bo
         *aOut = ok;
 }
 
+// ---- CPRadioLive (station clocks, see Stations.hpp) ----
+
+void Live_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.Version");
+    if (aOut)
+        *aOut = RED4ext::CString(CPMC_VERSION);
+}
+
+void Live_Status(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.Status");
+    if (aOut)
+        *aOut = static_cast<int32_t>(cpmc::stations::GetLiveStatus());
+}
+
+void Live_StatusText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.StatusText");
+    if (aOut)
+        *aOut = RED4ext::CString(cpmc::stations::GetLiveStatusText().c_str());
+}
+
+void Live_SetLive(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    bool on = false;
+    RED4ext::GetParameter(aFrame, &on);
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.SetLive");
+    const bool result = cpmc::stations::SetLive(on);
+    if (aOut)
+        *aOut = result;
+}
+
+void Live_Clock(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::CString track;
+    RED4ext::GetParameter(aFrame, &station);
+    RED4ext::GetParameter(aFrame, &track);
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.Clock");
+    const auto ms = cpmc::stations::Clock(RED4ext::CName(station.c_str()).hash, RED4ext::CName(track.c_str()).hash);
+    if (aOut)
+        *aOut = ms;
+}
+
+void Live_MoveTo(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::CString track;
+    int32_t position = -1;
+    RED4ext::GetParameter(aFrame, &station);
+    RED4ext::GetParameter(aFrame, &track);
+    RED4ext::GetParameter(aFrame, &position);
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.MoveTo");
+    const bool ok =
+        cpmc::stations::MoveTo(RED4ext::CName(station.c_str()).hash, RED4ext::CName(track.c_str()).hash, position);
+    if (aOut)
+        *aOut = ok;
+}
+
+void Live_OwnRequest(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    RED4ext::CString station;
+    RED4ext::CString track;
+    RED4ext::GetParameter(aFrame, &station);
+    RED4ext::GetParameter(aFrame, &track);
+    aFrame->code++;
+    NoteScriptCall("CPRadioLiveNative.OwnRequest");
+    cpmc::stations::OwnRequest(RED4ext::CName(station.c_str()).hash, RED4ext::CName(track.c_str()).hash);
+    if (aOut)
+        *aOut = cpmc::stations::GetLiveStatus() == cpmc::stations::Status::Ready;
+}
+
 // ---- CPTagMarkers (Stealth marker atlas, see TagMarkers.hpp) ----
 
 void TagMarkers_Version(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
@@ -593,21 +676,24 @@ void RegisterTypes()
     RED4ext::CNamePool::Add(kRadioClassName);
     RED4ext::CNamePool::Add(kTagMarkerClassName);
     RED4ext::CNamePool::Add(kStationsClassName);
+    RED4ext::CNamePool::Add(kLiveClassName);
     gNativeClass = new (gNativeStorage) AbstractNativeClass(kNativeClassName);
     gLogClass = new (gLogStorage) AbstractNativeClass(kLogClassName);
     gRadioClass = new (gRadioStorage) AbstractNativeClass(kRadioClassName);
     gTagMarkerClass = new (gTagMarkerStorage) AbstractNativeClass(kTagMarkerClassName);
     gStationsClass = new (gStationsStorage) AbstractNativeClass(kStationsClassName);
+    gLiveClass = new (gLiveStorage) AbstractNativeClass(kLiveClassName);
     rtti->RegisterType(gNativeClass);
     rtti->RegisterType(gLogClass);
     rtti->RegisterType(gRadioClass);
     rtti->RegisterType(gTagMarkerClass);
     rtti->RegisterType(gStationsClass);
+    rtti->RegisterType(gLiveClass);
 }
 
 void PostRegisterTypes()
 {
-    if (!gNativeClass || !gLogClass || !gRadioClass || !gTagMarkerClass || !gStationsClass)
+    if (!gNativeClass || !gLogClass || !gRadioClass || !gTagMarkerClass || !gStationsClass || !gLiveClass)
         return;
     auto rtti = RED4ext::CRTTISystem::Get();
     auto scriptable = rtti->GetClass("IScriptable");
@@ -617,6 +703,7 @@ void PostRegisterTypes()
     gRadioClass->parent = scriptable;
     gTagMarkerClass->parent = scriptable;
     gStationsClass->parent = scriptable;
+    gLiveClass->parent = scriptable;
     LogInfo(cpmc::addr::SelfTest());
 
     CheckStaticRecipe(rtti);
@@ -695,6 +782,35 @@ void PostRegisterTypes()
         AddParam(fn, "String", "station");
         Register(stations, fn);
     }
+    // CPRadioLive: always registered; Clock() is -1 and the rest false unless Status() is 0.
+    auto& live = *gLiveClass;
+    Register(live, AddStatic(live, "Version", &Live_Version, "String"));
+    Register(live, AddStatic(live, "Status", &Live_Status, "Int32"));
+    Register(live, AddStatic(live, "StatusText", &Live_StatusText, "String"));
+    {
+        auto fn = AddStatic(live, "SetLive", &Live_SetLive, "Bool");
+        AddParam(fn, "Bool", "on");
+        Register(live, fn);
+    }
+    {
+        auto fn = AddStatic(live, "Clock", &Live_Clock, "Int32");
+        AddParam(fn, "String", "station");
+        AddParam(fn, "String", "track");
+        Register(live, fn);
+    }
+    {
+        auto fn = AddStatic(live, "MoveTo", &Live_MoveTo, "Bool");
+        AddParam(fn, "String", "station");
+        AddParam(fn, "String", "track");
+        AddParam(fn, "Int32", "positionMs");
+        Register(live, fn);
+    }
+    {
+        auto fn = AddStatic(live, "OwnRequest", &Live_OwnRequest, "Bool");
+        AddParam(fn, "String", "station");
+        AddParam(fn, "String", "track");
+        Register(live, fn);
+    }
     LogInfo("registered statics: CPBreach.CPBreachNative " + std::to_string(native.staticFuncs.Size()) +
             ", CPModLog.CPLog " + std::to_string(log.staticFuncs.Size()) + ", CPRadio.CPRadioNative " +
             std::to_string(radio.staticFuncs.Size()) + ", CPTagMarkers.CPTagMarkerNative " +
@@ -759,6 +875,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
         AddScript(folder, L"CPRadio.reds");
         AddScript(folder, L"CPTagMarkers.reds");
         AddScript(folder, L"CPRadioStations.reds");
+        AddScript(folder, L"CPRadioLive.reds");
         // Optional: a missing Wwise address or a failed hook only turns CPRadio off.
         cpmc::radio::Install(aHandle, aSdk);
         // Optional (exact game build only): radio station state and queued announcements.

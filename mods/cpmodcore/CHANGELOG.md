@@ -5,6 +5,39 @@
 Up to 0.2.7 the plugin was called **BreachSolverNative** and was part of the breach-solver mod (its versions were
 listed in breach-solver's CHANGELOG). 0.3.0 continues that version history under the new name.
 
+## 0.3.2 (unreleased)
+
+### Summary
+
+- For Choombox's new option "Live radio" (Choombox 0.3.33): radio stations go on while you listen to something else, so
+  tuning in lands in the middle of a song.
+- Jumping within a song on Choombox's track bar moves the whole station then, so radios in the world stay in step.
+- With that option off, or without Choombox, nothing in the game's radio changes.
+
+### Details
+
+Issue #156. New script module **CPRadioLive** (`CPRadioLiveNative`: `SetLive`, `Clock`, `MoveTo`, `OwnRequest`,
+`Status`, `StatusText`, `Version`); a module of its own, so mods built for it still compile with an older DLL. The other
+modules are unchanged.
+
+- The game advances every station's song clock but draws the next song only while a receiver is tuned in. Switched on,
+  the existing hook on the station update does that step for the 15 dial stations nobody hears: past the song's length
+  it calls the game's own song picker and carries the time left over. After a load, each station's first song starts
+  at a random place.
+- `MoveTo` sets a station's clock (after a seek). `OwnRequest` marks a song request as the mod's; a song requested by
+  anyone else (a quest) is not ended unheard.
+- A station heard only through a world radio keeps its song (issue #153). The game drops a song that is not marked
+  streaming-friendly as soon as the player's own radio is off and another radio nearby plays the station: new song at
+  0:00, mostly with a jingle first. While the clocks are on, the hook sets the station's "full song list" flag (+0x21E)
+  for the length of the game's update and restores it. Such a song can then be heard from a world radio alone. Streamer
+  mode is a separate check in the game and still holds.
+- Announcements, jingles, requests under way, the police and Kurt Hansen stations are left alone.
+- Rules in `LiveClock.hpp` (no game headers), tested by `native/tests/LiveClockTest.cpp`. Own signatures and status for
+  2.51 and 2.50: if one of these checks fails, only CPRadioLive is off.
+
+Verified offline on both exes (DESIGN.md, "CPRadioLive"). Seen in game on 2.50 (2026-12-20): unheard stations change
+songs (23 in one session), no crash. Not seen yet: a clock move after a seek. On 2.51 only the checks at the start.
+
 ## 0.3.1 (unreleased)
 
 ### Summary

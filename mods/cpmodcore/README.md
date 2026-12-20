@@ -23,10 +23,11 @@ Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41468) · so
 | `CPModLog` | every mod of this repository | Log files: `<game folder>/red4ext/logs/CPModCore/<mod>.log` |
 | `CPRadio` | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | Track bar: playback position, length and seek of the playing song |
 | `CPRadioStations` | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | News and DJ talk on NEXT: a station's state and its queued announcement |
+| `CPRadioLive` | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | Live radio: stations go on while nobody listens, and follow a jump within a song (0.3.2) |
 | `CPTagMarkers` | [better-hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472) | Tag marker fix: all 32 tag markers up to 5K (the game shows 16 at 4K) |
 
-Without CPModCore: Breach Solver only highlights the route (no auto-solve), Choombox hides its track bar and NEXT
-always skips, Better Hacking keeps the game's tag marker limit, and the mods write no log files (they fall back to
+Without CPModCore: Breach Solver only highlights the route (no auto-solve), Choombox hides its track bar, NEXT
+always skips and Live radio often joins a station at the start of a song, Better Hacking keeps the game's tag marker limit, and the mods write no log files (they fall back to
 other routes, see their READMEs).
 
 **Game patches.** The breach, radio station and tag marker parts work only on the exact game builds they were made for
@@ -57,7 +58,7 @@ For 2.50 use the older framework versions that match that game version (the mini
 ## Install
 
 1. Install RED4ext and redscript.
-2. Copy the folder `red4ext/plugins/CPModCore/` (`CPModCore.dll` and its five `.reds` files) to
+2. Copy the folder `red4ext/plugins/CPModCore/` (`CPModCore.dll` and its six `.reds` files) to
    `<game folder>/red4ext/plugins/CPModCore/`. With Vortex, use "install from file" on a release zip. The repository
    has no DLL; build it (see "Building") or use a release zip.
 3. **Delete `<game folder>/red4ext/plugins/BreachSolverNative/` if it exists** (see below).
@@ -117,6 +118,11 @@ document every function.
   3 / 4 announcement starting, 5 the station's own jingle), whether a news or host-talk block waits for the end of the
   song, and starting that block now. Game 2.51 and 2.50 only: one hook on the stations' update, found by a code
   signature and checked; elsewhere `Status()` is 1 and nothing happens.
+- **CPRadioLive** (`CPRadioLiveNative`: `SetLive`, `Clock`, `MoveTo`, `OwnRequest`; station = audio name, track = the
+  song's event name): `SetLive(true)` lets the 15 dial stations change songs while nobody is tuned in (the game only
+  does it for a station that is heard); `Clock` is where a station is in a song, `MoveTo` sets that place (the sound is
+  moved with `CPRadio.Seek`). Off when the game starts; off means no change to the game's radio. Same hook and game
+  builds as CPRadioStations, with checks and a `Status()` of its own.
 - **CPTagMarkers** (`CPTagMarkerNative.Capacity()`): the game draws tag markers from a pool of 32 slots whose atlas
   (1024 x 1024 px) holds only 16 of them at 4K. On 2.51 and 2.50 the plugin enlarges that atlas to 2048 x 2048 px at load (about
   12 MB more video memory), so all 32 fit up to 5K; `Capacity()` is 32 with the fix active, else 0. `Status()`: 0
@@ -153,16 +159,19 @@ script refuses to pack without the built DLL. Build first.
 
 Tests (no build or game needed): `python -I -m unittest discover -s mods/cpmodcore/tests` checks that the declared
 natives, the registered natives and the shipped `.reds` files agree, that the version is the same everywhere, and the
-address check's parsers. Design and research notes: [DESIGN.md](DESIGN.md).
+address check's parsers. The station clock rules have a native test, `native/tests/LiveClockTest.cpp`: compile it with
+`cl /std:c++20 /EHsc LiveClockTest.cpp` in a developer prompt, or configure with `-DCPMC_BUILD_TESTS=ON`. Design and research notes: [DESIGN.md](DESIGN.md).
 
 ## Test status
 
-Version 0.3.1 (unreleased).
+Version 0.3.2 (unreleased).
 
 - **Tested in game:** Breach Solver auto-solve (input injection, `CPBreach`).
 - **Tested in game:** log files for all mods (`CPModLog`).
 - **Tested in game:** Choombox track position and seek (`CPRadio`, plugin 0.2.6).
 - **In testing:** Choombox news and DJ talk on NEXT (`CPRadioStations`, plugin 0.2.7; issue #70).
+- **Tested in game on 2.50:** Choombox's Live radio, stations going on unheard (`CPRadioLive`, plugin 0.3.2; issue
+  #156). On 2.51 the checks at the start pass; not played there yet. The clock move after a seek was not seen yet.
 - **In testing:** Better Hacking tag-marker limit 17 to 32 with arrows (`CPTagMarkers`; issue #13).
 - Built for game 2.51; since 0.3.1 also game 2.50 (signatures checked offline against both exes, startup test on
   both; the in-game checks on 2.50 are listed in DESIGN.md, "Game 2.50"). It switches its exe-signature parts off on

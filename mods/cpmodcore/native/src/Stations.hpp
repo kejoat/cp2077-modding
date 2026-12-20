@@ -65,4 +65,18 @@ bool Queued(std::uint64_t aStation) noexcept;
 // the game's own thread). False when nothing is queued or the station is not
 // playing a song; the result is in the station's state shortly after.
 bool PlayQueued(std::uint64_t aStation) noexcept;
+
+// CPRadioLive (plugin 0.3.2, issue #156): station clocks. Script API in
+// CPRadioLive.reds, rules in LiveClock.hpp. A status of its own: the checks for
+// it can fail while the functions above work.
+Status GetLiveStatus() noexcept;
+std::string GetLiveStatusText() noexcept;
+// On: the dial stations nobody listens to change songs. Returns whether it is on.
+bool SetLive(bool aOn) noexcept;
+// Where the station is in that song (ms), -1 = another song or not known.
+std::int32_t Clock(std::uint64_t aStation, std::uint64_t aTrack) noexcept;
+// Puts the station's clock there at its next update, if it still plays the song.
+bool MoveTo(std::uint64_t aStation, std::uint64_t aTrack, std::int32_t aMs) noexcept;
+// The next request for that song comes from this project, not from a quest.
+void OwnRequest(std::uint64_t aStation, std::uint64_t aTrack) noexcept;
 } // namespace cpmc::stations

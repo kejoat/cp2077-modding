@@ -7,6 +7,8 @@
   and parameters (a declared native without a registration is a fatal script validation error in the game).
 - The version is the same in CMakeLists.txt, the CHANGELOG and the README.
 - No mod in the repository still uses the pre-0.3.0 module name, and every CP* module a mod checks for exists.
+- Both game builds have a complete set of station clock signatures, and those contain every station field that
+  LiveClock.hpp uses.
 - check-addresses.py parses the resolver lists in Addresses.hpp and finds hash immediates in a PE's .text section.
 
 Run: python -I -m unittest discover -s mods/cpmodcore/tests
@@ -120,10 +122,83 @@ class PluginConsistency(unittest.TestCase):
     def test_version_is_the_same_everywhere(self):
         cmake = re.search(r"project\(CPModCore VERSION (\d+\.\d+\.\d+)", read(NATIVE / "CMakeLists.txt")).group(1)
         changelog = re.search(r"(?m)^##\s+v?(\d+\.\d+\.\d+)", read(MOD / "CHANGELOG.md")).group(1)
-        readme = re.search(r"Status: \*\*(\d+\.\d+\.\d+)", read(MOD / "README.md")).group(1)
+        readme = re.search(r"(?m)^Version (\d+\.\d+\.\d+)", read(MOD / "README.md")).group(1)
         self.assertEqual(cmake, changelog)
         self.assertEqual(cmake, readme)
         self.assertIn("RED4EXT_V1_SEMVER(CPMC_VERSION_MAJOR, CPMC_VERSION_MINOR, CPMC_VERSION_PATCH)", read(MAIN_CPP))
+
+
+def signature_sets() -> dict[str, tuple[dict[str, int], dict[str, list[str]]]]:
+    """{"v251": ({constant: offset}, {constant: [byte, ...]}), "v250": ...} from Signatures.hpp."""
+    text = read(NATIVE / "src" / "Signatures.hpp")
+    out = {}
+    for ns in ("v251", "v250"):
+        body = text[text.index(f"namespace {ns}\n"):text.index(f"}} // namespace {ns}")]
+        body = re.sub(r"//[^\n]*", "", body)
+        offsets = {k: int(v, 0) for k, v in re.findall(r"std::size_t (k\w+) = (\w+);", body)}
+        patterns = {k: " ".join(re.findall(r'"([^"]*)"', v)).split()
+                    for k, v in re.findall(r"std::string_view (k\w+) =([^;]*);", body)}
+        out[ns] = (offsets, patterns)
+    return out
+
+
+class StationClocks(unittest.TestCase):
+    def test_both_builds_have_the_same_constants(self):
+        sets = signature_sets()
+        self.assertEqual(set(sets["v251"][0]), set(sets["v250"][0]))
+        self.assertEqual(set(sets["v251"][1]), set(sets["v250"][1]))
+        macro = read(NATIVE / "src" / "Signatures.hpp").split("#define CPMC_SIG_BUILD")[1].split("#undef")[0]
+        for name in [n for part in sets["v251"] for n in part]:
+            self.assertIn(f"ns::{name}", macro, name)
+
+    def test_patterns_are_well_formed(self):
+        for ns, (_, patterns) in signature_sets().items():
+            for name, parts in patterns.items():
+                for byte in parts:
+                    self.assertRegex(byte, r"^(\?\?|[0-9A-F]{2})$", f"{ns}.{name}")
+                if parts:
+                    self.assertNotEqual(parts[0], "??", f"{ns}.{name}")
+
+    def test_every_station_field_is_in_the_signatures_of_both_builds(self):
+        header = read(NATIVE / "src" / "LiveClock.hpp")
+        fields = {n: int(v, 16) for n, v in re.findall(r"constexpr std::ptrdiff_t (k\w+) = (0x[0-9A-F]+);", header)}
+        station = {n: v for n, v in fields.items() if v > 0x100 and n != "kTable"}
+        self.assertGreaterEqual(len(station), 15)
+        # +0x13C: count of the fading sounds, next to the playing ones (+0x12C); +0x21A: checked by the caller of
+        # the update. Both read in the disassembly of each exe (DESIGN.md), not part of a checked function.
+        for ns, (_, patterns) in signature_sets().items():
+            blob = " | ".join(" ".join(p) for p in patterns.values())
+            for name, value in station.items():
+                if name in ("kEndingCount", "kLoaded"):
+                    continue
+                # (the update pattern ends inside the last field's offset, so three bytes are compared)
+                want = " ".join(f"{b:02X}" for b in struct.pack("<I", value)[:3])
+                self.assertTrue(want in blob, f"{ns}: {name} (+0x{value:X}) is in no pattern")
+
+    def test_full_song_list_is_open_for_one_update_only(self):
+        # Issue #153: opened right before the game's update and closed right after it, only with the clocks on.
+        code = read(NATIVE / "src" / "Stations.cpp")
+        detour = code[code.index("void UpdateDetour("):]
+        detour = detour[:detour.index("\n}\n")]
+        opened = detour.index("clock && gLive.load(std::memory_order_acquire) && live::OpenFullList(station);")
+        update = detour.index("gUpdateOriginal(aStation, aDelta);")
+        closed = detour.index("if (opened)\n        live::CloseFullList(station);")
+        self.assertTrue(opened < update < closed)
+        self.assertEqual(code.count("OpenFullList("), 1)
+
+    def test_everything_on_a_station_happens_in_the_hook(self):
+        cpp = read(NATIVE / "src" / "Stations.cpp")
+        for call in ("live::AdvanceUnheard(", "live::Place(", "live::MoveClock(", "live::NoteRequest(", "gPick(s)"):
+            self.assertEqual(cpp.count(call), 1, call)
+            self.assertIn(call, cpp[cpp.index("void RunClock("):cpp.index("class Guard")], call)
+        self.assertEqual(len(re.findall(r"(?<!void )RunClock\(", cpp)), 1)
+        run = cpp[cpp.index("void RunClock("):cpp.index("class Guard")]
+        self.assertNotIn("while", run)  # never waits for a script
+        self.assertLess(run.index("if (!on)\n        return;"), run.index("live::Place("))
+        self.assertIn("std::atomic<bool> gLive{false};", cpp)  # off until a script asks
+        names = re.findall(r'"(radio_station_\d\d_\w+)"', cpp)
+        self.assertEqual(len(set(names)), 15)
+        self.assertFalse([n for n in names if "police" in n or "kurtz" in n])
 
 
 class ModsUseThePlugin(unittest.TestCase):

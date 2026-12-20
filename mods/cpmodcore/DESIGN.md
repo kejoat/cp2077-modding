@@ -2,7 +2,7 @@
 
 # CPModCore: design
 
-CPModCore is the shared RED4ext plugin of this repository's mods. It is one DLL with five script modules; each
+CPModCore is the shared RED4ext plugin of this repository's mods. It is one DLL with six script modules; each
 module's `.reds` declaration file lies next to the DLL and is added to the script compilation by the DLL itself, so a
 module exists in scripts exactly when the plugin loaded (`@if(ModuleExists("<module>"))`).
 
@@ -13,6 +13,7 @@ module exists in scripts exactly when the plugin loaded (`@if(ModuleExists("<mod
 | `CPRadio` | `CPRadioNative` | `src/Radio.cpp` | choombox (track bar) | 0.2.4 |
 | `CPTagMarkers` | `CPTagMarkerNative` | `src/TagMarkers.cpp` | better-hacking (tag budget) | 0.2.5 |
 | `CPRadioStations` | `CPRadioStationsNative` | `src/Stations.cpp` | choombox (news and DJ talk on NEXT) | 0.2.7 |
+| `CPRadioLive` | `CPRadioLiveNative` | `src/Stations.cpp`, `src/LiveClock.hpp` | choombox (Live radio) | 0.3.2 |
 
 Shared parts: the static-native recipe that works on 2.51 (`src/Main.cpp`), the address resolver with its load-time
 preflight (`src/AddressResolver.hpp`, `src/Addresses.cpp`), the build-time address check (`native/check-addresses.py`)
@@ -393,3 +394,84 @@ release pattern. `check-addresses.py` passes against both RED4ext address databa
 | 7 | 2.51 | Choombox: on a station with news or DJ talk, wait until a block is queued, press NEXT | the song stops and the block plays; plugin log `stations: queued announcement released on request` |
 | 8 | 2.50 | Same as 7 | same as 7 |
 | 9 | 2.50 | Play about 15 minutes with the radio on, then quit to desktop | no crash; at quit the line `releases on request: n, refused: m` |
+
+## CPRadioLive: station clocks (plugin 0.3.2, 2026-12-20, issue #156)
+
+**Goal.** Choombox's "Live radio": the stations of the dial go on while nobody listens, and a station's clock follows a
+seek. Off (the default, and whenever no mod asks for it): the game's radio is not changed.
+
+**What the game does** (read in both exes). The station update adds the frame time to the clock (+0x14C) of every
+station. With no sound playing it then returns unless a receiver is tuned in (+0x21B); only otherwise `PlayTrack`
+compares the clock with the song's length (sound metadata record +0x3C) and calls the picker, which sets the clock to 0
+and stores a song drawn from the station's shuffle bag. A station heard again starts its sound at the clock. So an
+unheard station keeps its song, its clock runs past the end, and its next song starts at 0:00 when it is tuned in.
+
+**Design.** The existing hook, before the game's update, for the 15 dial stations (by name) only:
+
+1. `Follow`: a new station object (a save was loaded) forgets what was remembered. Objects can be allocated at the same
+   address again, so a clock that fell back while unheard, or a small clock after a 2 s break in the updates, count too.
+2. A clock move asked for by `MoveTo`, if the station still plays that song (dropped after 2 s or at another song).
+3. `NoteRequest`: a pending song request that `OwnRequest` did not announce is a quest's (or another mod's). That song
+   is not ended unheard.
+4. If switched on: `Place` puts the first song of a station that has not sounded yet at a random place, and
+   `AdvanceUnheard` does for an unheard station what the game does for a heard one: while the clock is past the song's
+   length, the game's picker, then the clock = the time left over (at most 16 songs per update, more at the next).
+
+*Eager, not at tune-in.* Working out songs and place only when a station is tuned in was considered. It needs the same
+picker at the same spot, but the station's song name would be wrong until then, and Choombox reads it to pass over
+stations that play an OFF song. Per frame it costs one comparison per station.
+
+*The picker is safe there.* The game itself calls it for unheard stations (when a station is created) and from inside
+the update. It touches only the station's bag, counter, clock, song and random state. The hook calls it only when the
+station is idle: loaded (+0x21A), state 0, no sound playing or fading (+0x12C, +0x13C), no request (+0x209, +0x20A,
++0x150), no queued announcement (+0x1A8), 1 to 512 songs.
+
+*Two side effects handled.* (a) Without a receiver the picker would only draw songs marked streaming-friendly (145 of
+197): whether the full list may play is +0x21E, set every frame from the receivers. It is 1 only during the call; the
+game's streamer mode still limits the list. (b) After 3 songs (+0x170) a station plays a jingle first when tuned in and
+then starts a new song. For an unheard station the counter is held at 2, so tuning in joins the song and the jingle
+comes after it.
+
+*Heard, but not by the player (issue #153).* With a receiver tuned in the update first checks the song (2.51
+`0x9E6F40`, 2.50 `0x517A5C`): without +0x21E, which only the Radioport's receiver type sets, a song that is not
+streaming-friendly is stopped and the picker starts another at 0:00. The picker counts +0x170 up, from the held 2 to 3, so
+the jingle comes first. That happens when the player's radio goes off near a world radio on the same station. Log
+evidence: two times out of two a song that is not streaming-friendly was gone 22 s and 35 s after "radio off", replaced
+by a streaming-friendly one that had started in between; a streaming-friendly song stayed on over several off/on
+changes. `OpenFullList` / `CloseFullList` set +0x21E around the game's update and put it back. The other reads of the
+field are outside the update and see the game's value. Both exes in the emulator, song at 50 s: +0x21E = 0 stops the
+song and clears the clock, +0x21E = 1 posts it from 50.25 s.
+
+**Scripts and threads.** Everything on a station happens in the hook, on the thread that runs the update. `SetLive` is
+an atomic flag. `MoveTo` / `OwnRequest` write three fields of the station's table entry under a spin flag; the update
+only tries the flag and looks again at the next frame, so it never waits. `Clock` reads a copy made after every update.
+
+**Checks per build.** From the update function (found as before) the plugin follows the game's own calls: PlayTrack, the
+picker, the length lookup, the request handler, and the load of the sound metadata pointer. Each function is compared
+with its pattern (`kLive*` in `Signatures.hpp`, one set per build). The patterns contain every field above except
++0x13C and +0x21A, which were read in the disassembly of each exe.
+
+| | 2.51 (3.0.88.65183) | 2.50 (3.0.88.46235) |
+| --- | --- | --- |
+| Update | `0x9E6800` | `0x3212F0` |
+| PlayTrack | `0x9E73E0` (jump at +0x35A) | `0x672024` (call at +0x13F) |
+| Picker | `0x9E6FE0` | `0x672698` |
+| Length lookup | `0x563D10`, separate function | inlined into PlayTrack, name lookup `0xC0733C` |
+| Request | `0x9E7CA0` | `0x19192A4`, song part in a cold block |
+| Full list check | inside the picker | `0x517A5C` |
+| Sound metadata pointer | `0x4FC28F0` | `0x3BBC7F8` |
+
+**Verified offline, on each exe separately.** The disassembly was read in full for these functions; all offsets are the
+same in both. A scratch harness walked the calls with the patterns and offsets of `Signatures.hpp`: all match, and the
+walk ends at the addresses above. The real picker and update code of both exes was run in an emulator (Unicorn) on a
+hand-made station: the picker changes only +0x14C, +0x158, +0x16C, +0x170 and +0x210; an unheard station at 150 s of a
+100 s song stays there; a heard one posts its song from the clock (50.25 s), or a new song from 0. The rules:
+`native/tests/LiveClockTest.cpp`.
+
+**Not verified:** anything in the running game, above all the sound: whether the station's next song follows smoothly
+when a moved song ends. That a world radio was in range in the two cases of issue #153 is inferred from the songs; the
+log does not show receivers.
+
+**Test for issue #153** (Live radio on): tune the Radioport and a world radio to 98.7 Body Heat Radio, play "4ÆM" from
+the menu, switch the Radioport off, stay near the world radio for 30 s, switch it on. Expected: "4ÆM", about 30 s
+further on, no jingle.

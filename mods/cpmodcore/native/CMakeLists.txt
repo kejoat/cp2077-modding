@@ -4,15 +4,15 @@
 # CPModCore: shared RED4ext plugin of the cp2077-modding mods (up to 0.2.7 named
 # BreachSolverNative and shipped with breach-solver). Script modules: CPBreach
 # (auto-solve backend, used by breach-solver), CPModLog (file logger for every
-# mod), CPRadio (Wwise playback position and seek) and CPRadioStations (station
-# state and queued announcements), both used by choombox, and CPTagMarkers (tag
-# marker atlas fix, used by better-hacking). Build with native/build.ps1 (MSVC, x64).
+# mod), CPRadio (Wwise playback position and seek), CPRadioStations (station state
+# and queued announcements) and CPRadioLive (station clocks), used by choombox, and
+# CPTagMarkers (tag marker atlas fix, used by better-hacking). Build with native/build.ps1 (MSVC, x64).
 # RED4ext.SDK (MIT) is fetched at configure time; pass
 # -DFETCHCONTENT_SOURCE_DIR_RED4EXT_SDK=<checkout> to use a local checkout.
 
 cmake_minimum_required(VERSION 3.21)
 
-project(CPModCore VERSION 0.3.1 LANGUAGES CXX)
+project(CPModCore VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,7 @@ add_library(CPModCore SHARED
   src/Addresses.hpp
   src/BreachInput.cpp
   src/BreachInput.hpp
+  src/LiveClock.hpp
   src/ModLog.cpp
   src/ModLog.hpp
   src/Pattern.cpp
@@ -86,3 +87,13 @@ set_target_properties(CPModCore PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CPMC_OUTPUT_DIR}"
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pdb"
 )
+
+# The station clock rules on plain buffers (no game, no SDK): configure with
+# -DCPMC_BUILD_TESTS=ON, build, run LiveClockTest.
+option(CPMC_BUILD_TESTS "Build native/tests" OFF)
+if(CPMC_BUILD_TESTS)
+  add_executable(LiveClockTest tests/LiveClockTest.cpp)
+  if(MSVC)
+    target_compile_options(LiveClockTest PRIVATE /W4 /permissive- /utf-8 /EHsc)
+  endif()
+endif()
