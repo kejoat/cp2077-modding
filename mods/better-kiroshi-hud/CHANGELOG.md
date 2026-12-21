@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.1.3 (unreleased)
+
+### Summary
+
+- New category Loot icons with Always show loot icons (default on) and Show through walls & cover (default off): world loot icons stay visible outside scanning and pulse too, while cutscenes, menus, braindance and photo mode still hide them as in vanilla.
+- Three range sliders (0 to 100 m in 2.5 m steps, defaulting to the vanilla values; 0 hides that tier): Common loot range (5 m), Uncommon/Rare loot range (15 m), and Epic+ / Quest loot range (25 m).
+- The range sliders and wall toggle apply both outside and during scanning, and changes apply at once.
+
+### Details
+
+Issue #179. New category "Loot icons" (`category.order = 1`, moving "Advanced" to `2`) in `Settings.reds` with `alwaysShowLootIcons` (Bool, default true), `lootIconsThroughWalls` (Bool, default false), `lootRangeCommon` (Float 0.0..100.0 step 2.5, default 5.0), `lootRangeMedium` (Float 0.0..100.0 step 2.5, default 15.0), and `lootRangeHigh` (Float 0.0..100.0 step 2.5, default 25.0) defaulting to the vanilla `QualityRange_Short` (5 m), `QualityRange_Medium` (15 m), and `QualityRange_Max` (25 m) interaction spheres in the game's `.interaction` assets.
+
+New file `LootIcons.reds`: wraps `IconsModule.Process(out task, mode)` (using `GetGameInstance()` directly so actors registering before `GetPlayer()` attaches are handled, plus a 0.5 s post-attach `HUDManager` refresh) so that when `alwaysShowLootIcons` is on, lootable entities (`IsContainer() && !IsAnyClueEnabled()` for `GAME_OBJECT`, `ITEM`, and inactive `PUPPET` actors) receive `InstanceState.ON` on `iconsInstruction` outside scanning/pulse without touching `HighlightModule`. Wraps `GameplayMappinController.UpdateVisibility` and `UpdateVisibilityThroughWalls` to enforce the per-tier meter range (via `GetDistanceToPlayer()` against `BKHGetLootMaxRange`, skipping explicitly tagged mappins) and optional through-cover visibility both outside and during scanning, caching `BKHSystem` on the controller. Wraps `EvaluateLootQualityTask` on `gameLootContainerBase`, `gameLootBag`, `gameItemDropObject`, `ScriptedPuppet`, and `ItemObject` (plus `ItemObject.OnEvaluateLootQuality`) to request a HUD refresh whenever `alwaysShowLootIcons` is on and `IsContainer()` is true (avoiding missed refreshes on default-Common containers). `BKHSystem.OnModSettingsChange` refreshes `HUDManager` (`BKHRefreshHUD`) when `alwaysShowLootIcons` toggles and logs loot settings, activations, and visibility transitions (capped at 60 per change cycle) when `debugLog` is on. Confirmed in the game on 2.50 (containers, single-slot loot, dropped items, range sliders, and cover toggle); 2.51 compile-checked only.
+
 ## 0.1.2 (unreleased)
 
 ### Summary
