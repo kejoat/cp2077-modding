@@ -344,7 +344,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.28 (unreleased).
+Version 0.4.29 (unreleased).
 
 - **Not seen in game** (0.4.28): the game's tutorial frame around the item at the first ripperdoc visit (issue #170).
 - **Not seen in game** (0.4.25): the per-screen "Search box" and "Filters button" switches (issue #108).

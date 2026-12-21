@@ -630,7 +630,7 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.11 (unreleased).
+Version 0.3.12 (unreleased).
 
 - **Not seen in game** (0.3.11): the game's tutorial frames around the moved slots and bars at the first ripperdoc visit (issue #170).
 
