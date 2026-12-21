@@ -35,6 +35,8 @@ enum LACVerdict {
   UnknownQuality = 11,
   QualityTooHigh = 12,
   NotDisassemblable = 13,
+  JunkKept = 14,
+  Valuable = 15,
 }
 
 // Facts about one picked-up item, gathered by the system.
@@ -52,6 +54,11 @@ public struct LACScrapFacts {
   public let favourite: Bool;
   public let broken: Bool;
   public let canDisassemble: Bool;
+  public let keepJunk: Bool;         // "Don't disassemble junk" is on and the item is Gen_Junk (not jewellery)
+  public let keepValuable: Bool;     // "Don't disassemble valuable items" is on and the item is junk or jewellery
+  public let valueKnown: Bool;       // sellValue was computed (it is only computed for a would-be scrap)
+  public let sellValue: Int32;       // sell price of ONE piece
+  public let minValue: Int32;        // "Minimum sell value"
 }
 
 public func LACClassify(t: gamedataItemType) -> LACClass {
@@ -176,6 +183,12 @@ public func LACDecide(f: LACScrapFacts) -> LACVerdict {
   }
   if !f.canDisassemble {
     return LACVerdict.NotDisassemblable;
+  }
+  if f.keepJunk {
+    return LACVerdict.JunkKept;
+  }
+  if f.keepValuable && f.valueKnown && f.sellValue >= f.minValue {
+    return LACVerdict.Valuable;
   }
   return LACVerdict.Scrap;
 }
@@ -479,6 +492,10 @@ public func LACVerdictName(v: LACVerdict) -> String {
       return "quality too high";
     case LACVerdict.NotDisassemblable:
       return "cannot be disassembled";
+    case LACVerdict.JunkKept:
+      return "junk kept";
+    case LACVerdict.Valuable:
+      return "valuable kept";
     default:
       return "?";
   }

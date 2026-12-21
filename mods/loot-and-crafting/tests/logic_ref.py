@@ -19,7 +19,7 @@ MAX_NONE, MAX_COMMON, MAX_UNCOMMON, MAX_RARE, MAX_EPIC, MAX_LEGENDARY = range(6)
 
 # LACVerdict
 (SCRAP, OTHER_MOD, NO_RULE, SILENT, PURCHASED, CRAFTED, NOT_LOOTED, PROTECTED, EQUIPPED, FAVOURITE, BROKEN,
- UNKNOWN_QUALITY, QUALITY_TOO_HIGH, NOT_DISASSEMBLABLE) = range(14)
+ UNKNOWN_QUALITY, QUALITY_TOO_HIGH, NOT_DISASSEMBLABLE, JUNK_KEPT, VALUABLE) = range(16)
 
 _CLASSES = {
     RANGED: ["Wea_AssaultRifle", "Wea_Handgun", "Wea_Revolver", "Wea_Rifle", "Wea_PrecisionRifle",
@@ -64,6 +64,11 @@ class Facts:
     favourite: bool = False
     broken: bool = False
     can_disassemble: bool = True
+    keep_junk: bool = False
+    keep_valuable: bool = False
+    value_known: bool = False
+    sell_value: int = 0
+    min_value: int = 0
 
 
 def decide(f: Facts) -> int:
@@ -94,6 +99,10 @@ def decide(f: Facts) -> int:
         return QUALITY_TOO_HIGH
     if not f.can_disassemble:
         return NOT_DISASSEMBLABLE
+    if f.keep_junk:
+        return JUNK_KEPT
+    if f.keep_valuable and f.value_known and f.sell_value >= f.min_value:
+        return VALUABLE
     return SCRAP
 
 

@@ -200,6 +200,68 @@ class Decision(unittest.TestCase):
     def test_not_disassemblable(self):
         self.assertEqual(R.decide(R.Facts(max_quality=5, can_disassemble=False)), R.NOT_DISASSEMBLABLE)
 
+    # Issue #174: keep junk / keep valuable items.
+
+    def test_keep_junk(self):
+        self.assertEqual(R.decide(R.Facts(max_quality=5, keep_junk=True)), R.JUNK_KEPT)
+        self.assertEqual(R.decide(R.Facts(max_quality=5, keep_junk=False)), R.SCRAP)
+        # a higher-priority reason still names the verdict
+        self.assertEqual(R.decide(R.Facts(max_quality=1, tier=3, keep_junk=True)), R.QUALITY_TOO_HIGH)
+        self.assertEqual(R.decide(R.Facts(max_quality=5, favourite=True, keep_junk=True)), R.FAVOURITE)
+
+    def test_keep_valuable(self):
+        def v(value, minimum=100, known=True, keep=True, **kw):
+            return R.decide(R.Facts(max_quality=5, keep_valuable=keep, value_known=known, sell_value=value,
+                                    min_value=minimum, **kw))
+        self.assertEqual(v(500), R.VALUABLE)            # jewellery
+        self.assertEqual(v(100), R.VALUABLE)            # the limit itself counts
+        self.assertEqual(v(99), R.SCRAP)
+        self.assertEqual(v(3), R.SCRAP)                 # ordinary junk
+        self.assertEqual(v(500, keep=False), R.SCRAP)   # option off: as before
+        self.assertEqual(v(500, known=False), R.SCRAP)  # price not asked yet: first pass
+        self.assertEqual(v(500, tier=3, ), R.VALUABLE)  # fine at tier 3 when max_quality is 5
+        self.assertEqual(R.decide(R.Facts(max_quality=1, tier=3, keep_valuable=True, value_known=True,
+                                          sell_value=500, min_value=100)), R.QUALITY_TOO_HIGH)
+
+    def test_keep_valuable_never_scraps_more(self):
+        for keep_junk, keep_valuable, known, value in itertools.product((False, True), (False, True),
+                                                                       (False, True), (0, 99, 100, 500)):
+            f = R.Facts(max_quality=5, keep_junk=keep_junk, keep_valuable=keep_valuable, value_known=known,
+                        sell_value=value, min_value=100)
+            base = R.decide(R.Facts(max_quality=5))
+            if R.decide(f) == R.SCRAP:
+                self.assertEqual(base, R.SCRAP)
+                self.assertFalse(keep_junk)
+                self.assertFalse(keep_valuable and known and value >= 100)
+
+    def test_reds_keep_rules_mirror(self):
+        logic = read_script("Logic.reds")
+        body = logic[logic.index("public func LACDecide"):]
+        body = body[:body.index("\n}\n")]
+        self.assertLess(body.index("NotDisassemblable"), body.index("f.keepJunk"))
+        self.assertIn("f.keepValuable && f.valueKnown && f.sellValue >= f.minValue", body)
+        self.assertIn("JunkKept = 14", logic)
+        self.assertIn("Valuable = 15", logic)
+        system = read_script("System.reds")
+        scrap = system[system.index("private func TryScrap"):]
+        scrap = scrap[:scrap.index("\n  }\n")]
+        # cheapest first: the price is asked only after the first decision said Scrap, once, per piece
+        self.assertEqual(scrap.count("CalculateSellPrice("), 1)
+        self.assertLess(scrap.index("LACDecide(f)"), scrap.index("CalculateSellPrice("))
+        self.assertIn("LACVerdict.Scrap) && f.keepValuable", scrap)
+        # only junk and jewellery are covered
+        self.assertIn("Equals(p.cls, LACClass.Junk)", scrap)
+        self.assertIn("gamedataItemType.Gen_Junk", scrap)
+
+    def test_settings_defaults(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let keepJunk: Bool = false;", s)
+        self.assertIn("public let keepValuable: Bool = true;", s)
+        self.assertIn("public let minSellValue: Int32 = 100;", s)
+        # the number sits behind "Show advanced settings"
+        i = s.index("public let minSellValue")
+        self.assertIn('"ModSettings.dependency", "showAdvanced"', s[s.rindex("\n\n", 0, i):i])
+
 
 def rec(rid, name, rtype, quality, **kw):
     """A recipe target as the wrapper sees it (record data only). `name` stands for the

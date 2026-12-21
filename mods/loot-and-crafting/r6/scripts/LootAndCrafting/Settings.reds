@@ -438,6 +438,18 @@ public class LACSettings {
 
   @runtimeProperty("ModSettings.mod", "Loot & Crafting")
   @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Don't disassemble junk")
+  @runtimeProperty("ModSettings.description", "Junk (not jewellery) is never disassembled automatically, whatever Junk and jewellery up to says. Jewellery still follows that setting.")
+  public let keepJunk: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Don't disassemble valuable items")
+  @runtimeProperty("ModSettings.description", "Junk and jewellery worth at least the minimum sell value (per piece) are kept, at every quality. Weapons, clothing and the other item types are not affected.")
+  public let keepValuable: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
   @runtimeProperty("ModSettings.displayName", "Cyberware up to")
   @runtimeProperty("ModSettings.description", "Picked-up loose cyberware (airdrops, chests) up to this quality is disassembled at once.")
   @runtimeProperty("ModSettings.displayValues.None", "Off")
@@ -463,6 +475,16 @@ public class LACSettings {
   @runtimeProperty("ModSettings.description", "Before a weapon is disassembled, its installed mods, scopes and muzzles go back to the inventory. With Mods are fixed once installed on, regular weapons give nothing back.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let spareMods: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Loot & Crafting")
+  @runtimeProperty("ModSettings.category", "Auto-disassemble")
+  @runtimeProperty("ModSettings.displayName", "Minimum sell value")
+  @runtimeProperty("ModSettings.description", "Junk and jewellery worth at least this many eddies per piece count as valuable (Don't disassemble valuable items). Default 100: jewellery (500) is kept, ordinary junk (a few eddies) is not.")
+  @runtimeProperty("ModSettings.min", "10")
+  @runtimeProperty("ModSettings.max", "5000")
+  @runtimeProperty("ModSettings.step", "10")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let minSellValue: Int32 = 100;
 
   // Weapon mods
 
@@ -717,6 +739,9 @@ public class LACSettings {
     r += BoolToString(this.onlyLooted) + ",";
     r += BoolToString(this.logScrapped) + ",";
     r += BoolToString(this.spareMods) + ",";
+    r += BoolToString(this.keepJunk) + ",";
+    r += BoolToString(this.keepValuable) + ",";
+    r += IntToString(this.minSellValue) + ",";
     r += BoolToString(this.modRemovalRules) + ",";
     r += BoolToString(this.modChainCost) + ",";
     r += IntToString(this.modChainPieces) + ",";

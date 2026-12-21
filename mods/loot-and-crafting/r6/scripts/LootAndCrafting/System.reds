@@ -355,8 +355,20 @@ public class LACSystem extends ScriptableSystem {
     f.favourite = UIScriptableSystem.GetInstance(game).IsItemPlayerFavourite(p.itemID);
     f.broken = RPGManager.IsItemBroken(data);
     f.canDisassemble = RPGManager.CanItemBeDisassembled(game, data);
+    if Equals(p.cls, LACClass.Junk) {
+      f.keepJunk = s.keepJunk && Equals(RPGManager.GetItemType(p.itemID), gamedataItemType.Gen_Junk);
+      f.keepValuable = s.keepValuable;
+      f.minValue = s.minSellValue;
+    }
     let v: LACVerdict = LACDecide(f);
-    this.Debug("pickup " + LACItemName(p.itemID) + " tier " + IntToString(f.tier) + ": " + LACVerdictName(v));
+    if Equals(v, LACVerdict.Scrap) && f.keepValuable {
+      // 0.5.1: the price is only asked for an item that would be scrapped. Per piece, as the inventory shows it.
+      f.sellValue = RPGManager.CalculateSellPrice(game, player, p.itemID);
+      f.valueKnown = true;
+      v = LACDecide(f);
+    }
+    this.Debug("pickup " + LACItemName(p.itemID) + " tier " + IntToString(f.tier) + ": " + LACVerdictName(v)
+      + (f.valueKnown ? " (sell value " + IntToString(f.sellValue) + ", limit " + IntToString(f.minValue) + ")" : ""));
     if NotEquals(v, LACVerdict.Scrap) {
       return;
     }

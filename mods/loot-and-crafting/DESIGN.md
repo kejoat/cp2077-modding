@@ -1650,3 +1650,19 @@ User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked
 **[unverified in game]:** that the saved +1 survives a reload on weapons with a fixed-quality record; the native
 `GetItemDataQuality` (colour, name) following the stat on those; new mod slots after a tier step (the blueprint's
 `ItemQualityPrereq` may be read only when the item is created); the comparison tooltip.
+
+## Keep valuable items and junk from auto-disassembly (#174, 0.5.1)
+
+- **Settings** (category "Auto-disassemble", after "Junk and jewellery up to"): `keepJunk` (default off, so an existing
+  limit keeps working), `keepValuable` (default on), `minSellValue` (advanced, default 100).
+- **Scope.** Only the junk class (`Gen_Junk` and `Gen_Jewellery`). Weapons and clothing have a high base value, so a plain
+  limit would switch their auto-disassembly off. `keepJunk` covers `Gen_Junk` only; jewellery still follows the quality limit.
+- **Decision.** `LACDecide` after the quality and disassembly checks: `JunkKept`, then `Valuable` (price known and at
+  least the limit). The price is native (`RPGManager.CalculateSellPrice(game, player, itemID)`, per piece; the inventory
+  list uses it with the player as the "vendor", a money shard's pickup multiplies it by the quantity). `TryScrap` asks
+  for it only when the first decision says Scrap and `keepValuable` is on, then decides again.
+- **Which price.** Junk and jewellery are not in `LACPriceGroupOf`, so "Scale sell prices by quality" does not touch them:
+  vanilla price. Data (2.51 tweak sources): jewellery (32 records, all Common) = 500 flat (`Price.Jewellery`); junk =
+  1 x `SellMultiplier` 0.1 x `Price.Junk` 30 x quality curve (Common 1) = about 3. Default limit 100.
+- **Verified in game (2.50):** the price call is already right for an item added a moment ago (500 for jewellery, the
+  value shown in the loot list).

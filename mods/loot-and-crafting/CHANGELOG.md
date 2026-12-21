@@ -2,6 +2,33 @@
 
 # Changelog
 
+## 0.5.1 (unreleased)
+
+### Summary
+
+- New option "Don't disassemble valuable items" (default on): junk and jewellery worth at least the minimum sell value
+  are never auto-disassembled, at any quality. Silver Wrap Earring (500 eddies) stays, worthless junk is still scrapped.
+- New option "Don't disassemble junk" (default off): junk (not jewellery) is never auto-disassembled, whatever "Junk and
+  jewellery up to" says.
+- "Minimum sell value" (under Show advanced settings, default 100 eddies per piece) sets what counts as valuable.
+
+### Details
+
+Issue #174. Three settings in the category "Auto-disassemble", right after "Junk and jewellery up to": `keepJunk`
+(false), `keepValuable` (true), `minSellValue` (100, advanced, 10 to 5000).
+
+- `Logic.reds`: `LACScrapFacts` gets `keepJunk`, `keepValuable`, `valueKnown`, `sellValue`, `minValue`; `LACDecide` gets
+  the verdicts `JunkKept` and `Valuable` after the quality and "can be disassembled" checks (cheapest first).
+- `System.reds` (`TryScrap`): `keepJunk` is set only for `Gen_Junk` (jewellery `Gen_Jewellery` follows the quality limit);
+  `keepValuable` only for the junk class (junk and jewellery). The price (`RPGManager.CalculateSellPrice(game, player,
+  itemID)`, per piece, the call the inventory list uses) is read only when the first decision already says Scrap.
+- Vanilla values (2.51 REDmod tweak sources): every jewellery record sells for 500 (`Price.Jewellery`, a flat additive,
+  all Common); junk is 1 x 0.1 x 30 = 3 eddies at Common. This mod's quality price scaling does not touch junk or
+  jewellery, so the price compared is the vanilla one. Default limit 100: far above junk, far below jewellery.
+- Tests: `tests/logic_ref.py` / `tests/test_logic.py` (verdict order, the limit, option off, mirror checks of the scripts).
+- Verified in game by the owner: jewellery picked up with the limit at Common is kept, and the debug log shows the price
+  read right after the pickup (500), the same as in the loot list.
+
 ## 0.5.0 (unreleased)
 
 ### Summary

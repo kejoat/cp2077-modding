@@ -125,6 +125,10 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
   equipped items, favourites, purchases, crafted items, and (with
   "Only looted items", default on) anything you did not loot from a body, container or the floor. Food and junk are
   disassembled as a whole stack. Turns itself off when Smarter Scrapper is installed.
+- **Keep valuable and junk items** (0.5.1): "Don't disassemble valuable items" (default **on**) keeps junk and jewellery
+  worth at least the minimum sell value per piece (default 100 eddies; jewellery such as the Silver Wrap Earring sells for
+  500, ordinary junk for a few eddies) out of auto-disassembly at every quality; other item types are not affected.
+  "Don't disassemble junk" (default off) keeps all junk, but not jewellery, out of it.
 - **Spare installed mods** (default off): when a weapon is disassembled, by hand or automatically, its mods, scopes and
   muzzles go back to the inventory instead of being destroyed. Vanilla keeps only Chimera mods.
 - **Unequip weapon mods** (default off since 0.3.0; only while "Mods are fixed once installed" is off): in a weapon's
@@ -331,6 +335,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 | Sell prices | Weapons / Clothing (advanced) | on / on | Straight line between Common and Legendary |
 | Sell prices | Weapon mods and attachments / Cyberware and cyberware mods / Quickhacks (advanced) | on / on / on | Exact value per quality |
 | Auto-disassemble | Ranged weapons, Melee weapons, Clothing, Weapon mods and attachments, Cyberware mods, Quickhacks, Food and drink, Junk and jewellery, Cyberware: up to | Off (all) | Off, Common, Uncommon, Rare, Epic, Legendary |
+| Auto-disassemble | Don't disassemble junk | off | Junk (not jewellery) is never auto-disassembled, whatever Junk and jewellery up to says |
+| Auto-disassemble | Don't disassemble valuable items | on | Junk and jewellery worth at least the minimum sell value (per piece) are kept, at every quality |
+| Auto-disassemble | Minimum sell value (advanced) | 100 | 10 to 5000 eddies per piece; jewellery sells for 500, ordinary junk for a few |
 | Auto-disassemble | Only looted items (advanced) | on | Off: every pickup counts except purchases, crafted items and quest grants |
 | Auto-disassemble | Show in activity log (advanced) | on | One line per disassembled item |
 | Auto-disassemble | Spare installed mods (advanced) | off | Weapon mods, scopes and muzzles go to the inventory before any disassembly (nothing from regular weapons while Mods are fixed once installed is on) |
@@ -488,8 +495,10 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.5.0 (unreleased).
+Version 0.5.1 (unreleased).
 
+- **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item
+  just picked up matches the value the loot list shows.
 - **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the
   level for cyberware upgrades (issue #168).
 - **Not yet tested in game** (0.4.18): the recipes vendors always have, the components in NCPD and stash rewards, the
