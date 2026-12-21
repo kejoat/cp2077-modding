@@ -26,14 +26,7 @@ Issue #175, after the owner's test of 0.2.12 (one item gave the maximum of 2 hou
 
 The hooked code is the same in 2.50 and 2.51. Compiles with 0 errors on redscript 0.5.32 and 1.0.5 against both; unit-tested; checked in game (2.50): one item, adding up, and the time across save and load.
 
-## 0.2.12 (unreleased)
-
-### Summary
-
-- Never released: second build of the food and drink options. One item jumped to the maximum time instead of its own.
-- See 0.2.13 for these options.
-
-### Details
+#### Test build 0.2.12 (never released)
 
 Issue #175, after the owner's test of 0.2.11 (game 2.50, slider 30 min, maximum 2 h): the buffs stayed at 7:30.
 
@@ -47,14 +40,7 @@ Issue #175, after the owner's test of 0.2.11 (game 2.50, slider 30 min, maximum 
 
 **Result in the game (owner, 2.50, slider 30 min, maximum 2 h): one item gave 2 hours.** The game used the 7200 s from its start and not the 2056 s written at the use. The later checks never ran, because they were posted with `DelayCallbackNextFrame` from inside a delay callback, so nothing corrected or logged it. The timer with hours, the removed "Readable buff timer" and the untouched item tooltip group stay as described here.
 
-## 0.2.11 (unreleased)
-
-### Summary
-
-- Never released: first build of the food and drink options. The longer time did not work in the game.
-- See 0.2.12 for these options.
-
-### Details
+#### Test build 0.2.11 (never released)
 
 Issue #175, new file `Food.reds`. One wrap of `ConsumeAction.ProcessStatusEffects` covers every use from script (backpack, loot prompt, full stack, quickslots of other mods), because the item actions Eat, Drink and Consume are all a `ConsumeAction`. It read the remaining time, let the game refresh the effect and then set the new time with `StatusEffectSystem.SetStatusEffectRemainingDuration`. In the owner's test on 2.50 the buffs stayed at 450 s and the icon looked a quarter full. It also had a "Readable buff timer" option (30m, 1h 30m), removed in 0.2.12.
 
