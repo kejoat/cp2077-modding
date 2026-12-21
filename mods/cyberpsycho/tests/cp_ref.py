@@ -298,14 +298,18 @@ def clears_slot(clear_value: int, index: int) -> bool:
     return 1 <= clear_value <= 8 and clear_value == index + 1
 
 
+def is_controlling_device(psm_device: bool, remote_vehicle_defined: bool, host_remote_vehicle: bool) -> bool:
+    return psm_device or remote_vehicle_defined or host_remote_vehicle
+
+
 def slot_shown(index: int, count: int, filled: bool, hide_empty: bool) -> bool:
     if index < 0 or index >= clamp_slot_count(count):
         return False
     return filled or not hide_empty
 
 
-def row_shown(enabled: bool, any_filled: bool, hide_empty: bool, replacer: bool) -> bool:
-    return enabled and not replacer and (any_filled or not hide_empty)
+def row_shown(enabled: bool, any_filled: bool, hide_empty: bool, replacer: bool, controlling_device: bool) -> bool:
+    return enabled and not replacer and not controlling_device and (any_filled or not hide_empty)
 
 
 def charge_count(points: float, cost: float) -> int:

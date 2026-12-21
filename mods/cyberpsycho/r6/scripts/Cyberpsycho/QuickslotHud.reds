@@ -666,6 +666,11 @@ public class CPQuickslotHud {
     }
   }
 
+  public func HostRemoteControlling() -> Bool {
+    let host: ref<HotkeysWidgetController> = this.m_host as HotkeysWidgetController;
+    return IsDefined(host) && host.CyberpsychoRemoteControlling();
+  }
+
   public func SetSlot(index: Int32, v: ref<CPQsView>) {
     if index < 0 || index >= ArraySize(this.m_cells) || !IsDefined(v) {
       return;
@@ -865,6 +870,58 @@ public func CyberpsychoInputDisplay() -> wref<inkWidget> {
 @addField(HotkeysWidgetController)
 private let m_cyberpsychoHud: ref<CPQuickslotHud>;
 
+@addField(HotkeysWidgetController)
+private let m_cyberpsychoPsm: wref<IBlackboard>;
+
+@addField(HotkeysWidgetController)
+private let m_cyberpsychoDeviceBB: ref<CallbackHandle>;
+
+@addField(HotkeysWidgetController)
+private let m_cyberpsychoRemoteBB: ref<CallbackHandle>;
+
+@addField(HotkeysWidgetController)
+private let m_cyberpsychoRemoteDataBB: ref<CallbackHandle>;
+
+@addField(HotkeysWidgetController)
+private let m_cyberpsychoRemoteData: Bool;
+
+@addMethod(HotkeysWidgetController)
+public func CyberpsychoRemoteControlling() -> Bool {
+  return this.m_cyberpsychoRemoteData;
+}
+
+@addMethod(HotkeysWidgetController)
+private func CyberpsychoRefreshHud() {
+  let player: ref<PlayerPuppet> = this.GetPlayerControlledObject() as PlayerPuppet;
+  if !IsDefined(player) {
+    return;
+  }
+  let sys: ref<CyberpsychoSystem> = CyberpsychoSystem.Get(player.GetGame());
+  if IsDefined(sys) {
+    sys.GetQuickslots().RefreshHud(player, sys);
+  }
+}
+
+@addMethod(HotkeysWidgetController)
+protected cb func OnCyberpsychoControlChanged(value: Bool) -> Bool {
+  this.CyberpsychoRefreshHud();
+  return true;
+}
+
+@addMethod(HotkeysWidgetController)
+protected cb func OnCyberpsychoRemoteVehicleChanged(value: EntityID) -> Bool {
+  this.CyberpsychoRefreshHud();
+  return true;
+}
+
+@addMethod(HotkeysWidgetController)
+protected cb func OnCyberpsychoRemoteDataChanged(value: Variant) -> Bool {
+  let data: RemoteControlDrivingUIData = FromVariant<RemoteControlDrivingUIData>(value);
+  this.m_cyberpsychoRemoteData = IsDefined(data.remoteControlledVehicle);
+  this.CyberpsychoRefreshHud();
+  return true;
+}
+
 @addMethod(HotkeysWidgetController)
 private func CyberpsychoAttachHud(player: ref<GameObject>) {
   if !IsDefined(player) {
@@ -880,11 +937,45 @@ private func CyberpsychoAttachHud(player: ref<GameObject>) {
   let hud: ref<CPQuickslotHud> = new CPQuickslotHud();
   hud.Build(this, parent, player as PlayerPuppet);
   this.m_cyberpsychoHud = hud;
+  this.m_cyberpsychoRemoteData = this.m_isRemoteControllingVehicle;
+  let puppet: ref<PlayerPuppet> = player as PlayerPuppet;
+  if IsDefined(puppet) {
+    let psm: ref<IBlackboard> = puppet.GetPlayerStateMachineBlackboard();
+    if IsDefined(psm) {
+      let def: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+      this.m_cyberpsychoPsm = psm;
+      this.m_cyberpsychoDeviceBB = psm.RegisterListenerBool(def.IsControllingDevice, this, n"OnCyberpsychoControlChanged");
+      this.m_cyberpsychoRemoteBB = psm.RegisterListenerEntityID(def.EntityIDVehicleRemoteControlled, this, n"OnCyberpsychoRemoteVehicleChanged");
+    }
+  }
+  let vehicleBB: wref<IBlackboard> = this.GetBlackboardSystem().Get(GetAllBlackboardDefs().UI_ActiveVehicleData);
+  if IsDefined(vehicleBB) {
+    this.m_cyberpsychoRemoteDataBB = vehicleBB.RegisterListenerVariant(GetAllBlackboardDefs().UI_ActiveVehicleData.RemoteControlledVehicleData, this, n"OnCyberpsychoRemoteDataChanged");
+  }
   sys.AttachHud(hud);
 }
 
 @addMethod(HotkeysWidgetController)
 private func CyberpsychoDetachHud() {
+  let psm: ref<IBlackboard> = this.m_cyberpsychoPsm;
+  let def: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+  if IsDefined(psm) && IsDefined(def) {
+    if IsDefined(this.m_cyberpsychoDeviceBB) {
+      psm.UnregisterListenerBool(def.IsControllingDevice, this.m_cyberpsychoDeviceBB);
+    }
+    if IsDefined(this.m_cyberpsychoRemoteBB) {
+      psm.UnregisterListenerEntityID(def.EntityIDVehicleRemoteControlled, this.m_cyberpsychoRemoteBB);
+    }
+  }
+  let vehicleBB: wref<IBlackboard> = this.GetBlackboardSystem().Get(GetAllBlackboardDefs().UI_ActiveVehicleData);
+  if IsDefined(vehicleBB) && IsDefined(this.m_cyberpsychoRemoteDataBB) {
+    vehicleBB.UnregisterListenerVariant(GetAllBlackboardDefs().UI_ActiveVehicleData.RemoteControlledVehicleData, this.m_cyberpsychoRemoteDataBB);
+  }
+  this.m_cyberpsychoDeviceBB = null;
+  this.m_cyberpsychoRemoteBB = null;
+  this.m_cyberpsychoRemoteDataBB = null;
+  this.m_cyberpsychoRemoteData = false;
+  this.m_cyberpsychoPsm = null;
   let hud: ref<CPQuickslotHud> = this.m_cyberpsychoHud;
   if !IsDefined(hud) {
     return;

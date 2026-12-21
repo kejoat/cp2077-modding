@@ -70,11 +70,12 @@ public abstract class CPOsKey {
     let game: GameInstance = player.GetGame();
     let stats: ref<StatsSystem> = GameInstance.GetStatsSystem(game);
     let id: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+    let controlling: Bool = CPQuickslots.IsControllingDevice(player);
     let berserk: ItemID = ItemID.None();
-    if !s.osKeyRemoveBerserk {
+    if !s.osKeyRemoveBerserk && !controlling {
       berserk = CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Berserk");
     }
-    let sande: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Sandevistan");
+    let sande: ItemID = controlling ? ItemID.None() : CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Sandevistan");
     let hasBerserk: Bool = ItemID.IsValid(berserk);
     let hasSande: Bool = ItemID.IsValid(sande);
     let hasOverclock: Bool = !s.osKeyRemoveOverclock && stats.GetStatValue(id, gamedataStatType.HasCyberdeck) > 0.0

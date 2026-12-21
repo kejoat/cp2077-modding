@@ -2494,3 +2494,26 @@ Owner test (Cyberware screen at a ripperdoc and in the inventory's Cyberware tab
   something is missing or off; still off = hidden for this screen opening. [timing unverified in game]
 - **SSF** moves the list page's frame (`item_area_extended`) itself; neither mod touches the other's widgets.
 - The same controller runs the tutorial for every ripperdoc that starts it, so all of them are covered.
+
+### v0.3.12: hiding quickslots and blocking slots during device / remote-vehicle control (#173)
+
+- **Problem:** vanilla hides its quick-access cells in `ChargedHotkeyItemConsumableController` / `...GadgetController`
+  via `IsControllingDevice()` while V controls a hacked camera, turret (`TakeOverControlSystem`), or remote-controlled
+  vehicle, whereas Cyberpsycho's quickslot row (`CPQuickslotHud`) stayed visible and slot/OS hotkeys stayed active.
+- **Signals (`QuickslotHud.reds`, `Quickslots.reds`):** `PlayerStateMachineDef.IsControllingDevice` (Bool, cameras/turrets),
+  `PlayerStateMachineDef.EntityIDVehicleRemoteControlled` (EntityID, remote vehicle), and on `HotkeysWidgetController`
+  `m_isRemoteControllingVehicle` plus `UI_ActiveVehicleData.RemoteControlledVehicleData` (Variant `RemoteControlDrivingUIData`).
+  `HotkeysWidgetController` registers listeners on all three in `CyberpsychoAttachHud`, initializes from
+  `m_isRemoteControllingVehicle`, refreshes the HUD on any change, and unregisters them cleanly in `CyberpsychoDetachHud`.
+- **HUD hiding (`Logic.reds`, `Quickslots.reds`):** `CPLogic.IsControllingDevice(psmDevice, remoteVehicleDefined,
+  hostRemoteVehicle)` combines the three signals; `CPLogic.RowShown` takes `controllingDevice: Bool` and hides the
+  quickslot row when true.
+- **Action blocking (`Quickslots.reds`, `Healing.reds`, `Abilities.reds`, `OsKey.reds`, `Takeover.reds`):**
+  `CPQuickslots.IsControllingDevice` blocks `CPQuickslotListener.OnAction` (also clearing pending presses),
+  `CanUseItemNow`, `CanThrowNow`, `CPQuickslotState.Use`, `CycleGrenade`, `UseAbility`, `CPHealing.CanUseHealingNow`,
+  `CPAbilities.ActivateBerserk`, `ActivateSandevistan`, and `CPOsKey.Activate` (Sandevistan/Berserk only; Overclock
+  remains available while hacking through a camera). `CPTakeover.Start` skips starting and `CPTakeover.OnFastTick`
+  pauses aim/trigger takeover (clearing `QuestForceShoot`) while controlling a device or remote vehicle.
+- **Unverified:** in-game check on a camera, turret, and remote-controlled vehicle (entering, using slots/abilities,
+  and returning to V).
+

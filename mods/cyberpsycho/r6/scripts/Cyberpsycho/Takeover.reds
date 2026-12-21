@@ -193,8 +193,8 @@ public class CPTakeover {
     if !IsDefined(player) || !IsDefined(s) || !s.psychosisTakeover {
       return;
     }
-    if VehicleComponent.IsMountedToVehicle(player.GetGame(), player) {
-      this.Note("takeover skipped (V is in a vehicle)");
+    if VehicleComponent.IsMountedToVehicle(player.GetGame(), player) || CPQuickslots.IsControllingDevice(player) {
+      this.Note("takeover skipped (V is in a vehicle or controlling a device)");
       return;
     }
     this.m_player = player;
@@ -429,12 +429,14 @@ public class CPTakeover {
       this.Stop(player, "time limit", true);
       return;
     }
-    if sys.InMenu() || VehicleComponent.IsMountedToVehicle(player.GetGame(), player) || !CPPsychosis.SceneFree(player) {
+    if sys.InMenu() || VehicleComponent.IsMountedToVehicle(player.GetGame(), player)
+      || CPQuickslots.IsControllingDevice(player) || !CPPsychosis.SceneFree(player) {
       // Paused: nothing pulled, the camera free; the psychosis tick ends
       // the episode for a scene.
       this.m_fire = false;
       this.m_swing = false;
       this.StopLook(player);
+      this.SetForceShoot(player, false);
       this.Schedule(player);
       return;
     }

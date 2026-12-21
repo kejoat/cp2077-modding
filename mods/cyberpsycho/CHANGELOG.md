@@ -2,6 +2,32 @@
 
 # Changelog
 
+## 0.3.12 (unreleased)
+
+### Summary
+
+- Quickslot cells on the HUD now hide while controlling a camera, turret, or remote-controlled vehicle, matching the
+  game's own quick-access HUD, and reappear when returning to V.
+- Using quickslots, cycling grenades, and activating Sandevistan or Berserk are blocked while controlling a device or
+  remote-controlled vehicle; Overclock stays available while hacking through a camera.
+- During a cyberpsychosis episode, aim and trigger takeover pauses while controlling a device or remote-controlled
+  vehicle.
+
+### Details
+
+Issue #173. Vanilla hides its quick-access cells in `ChargedHotkeyItemConsumableController` / `...GadgetController`
+via `IsControllingDevice()` (`PlayerStateMachineDef.IsControllingDevice` and remote-controlled vehicle signals).
+- `Logic.reds`: added `CPLogic.IsControllingDevice` and a 5th parameter `controllingDevice: Bool` to `CPLogic.RowShown`.
+- `QuickslotHud.reds`: `HotkeysWidgetController` listens to `PlayerStateMachine.IsControllingDevice`,
+  `PlayerStateMachine.EntityIDVehicleRemoteControlled`, and `UI_ActiveVehicleData.RemoteControlledVehicleData`
+  (initializing from `m_isRemoteControllingVehicle`) to refresh the HUD immediately on entry/exit, and unregisters
+  those listeners in `CyberpsychoDetachHud`; `CPQuickslotHud.HostRemoteControlling()` exposes the host state.
+- `Quickslots.reds`, `Healing.reds`, `Abilities.reds`, `OsKey.reds`, `Takeover.reds`: `CPQuickslots.IsControllingDevice`
+  blocks quickslot input, `Use`, `CycleGrenade`, `UseAbility`, `CanUseItemNow`, `CanUseHealingNow`, Berserk/Sandevistan
+  activation (leaving Overclock available), and skips/pauses cyberpsychosis takeover.
+- `System.reds`: startup log updated to `v0.3.12`. Compile-checked on redscript 0.5.32 and 1.0.5; Python unit tests
+  updated in `cp_ref.py` and `test_cyberpsycho.py`. Verified in game.
+
 ## 0.3.11 (unreleased)
 
 ### Summary

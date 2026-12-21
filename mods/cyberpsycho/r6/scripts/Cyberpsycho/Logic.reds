@@ -389,6 +389,12 @@ public abstract class CPLogic {
   }
 
   // HUD: whether slot `index` is drawn, and whether the row is drawn at all.
+  // v0.3.12 (issue #173): hidden while controlling a device (camera, turret)
+  // or remote-controlling a vehicle, matching the vanilla quick-access cells.
+  public static func IsControllingDevice(psmDevice: Bool, remoteVehicleDefined: Bool, hostRemoteVehicle: Bool) -> Bool {
+    return psmDevice || remoteVehicleDefined || hostRemoteVehicle;
+  }
+
   public static func SlotShown(index: Int32, count: Int32, filled: Bool, hideEmpty: Bool) -> Bool {
     if index < 0 || index >= CPLogic.ClampSlotCount(count) {
       return false;
@@ -396,8 +402,8 @@ public abstract class CPLogic {
     return filled || !hideEmpty;
   }
 
-  public static func RowShown(enabled: Bool, anyFilled: Bool, hideEmpty: Bool, replacer: Bool) -> Bool {
-    return enabled && !replacer && (anyFilled || !hideEmpty);
+  public static func RowShown(enabled: Bool, anyFilled: Bool, hideEmpty: Bool, replacer: Bool, controllingDevice: Bool) -> Bool {
+    return enabled && !replacer && !controllingDevice && (anyFilled || !hideEmpty);
   }
 
   // Charges in a vanilla charge pool (points; one charge costs `cost`).

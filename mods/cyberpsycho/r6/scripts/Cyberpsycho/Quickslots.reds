@@ -137,11 +137,14 @@ public class CPQuickslotListener {
     // release counts only for a press accepted in gameplay.
     let real: Float = EngineTime.ToFloat(GameInstance.GetEngineTime(player.GetGame()));
     let inMenu: Bool = sys.InMenu();
+    let controlling: Bool = CPQuickslots.IsControllingDevice(player);
     let menuAt: Float = this.m_menuSeen ? this.m_menuAt : -1.0;
     menuAt = MaxF(menuAt, sys.MenuKeyAt());
-    if inMenu {
-      this.m_menuAt = real;
-      this.m_menuSeen = true;
+    if inMenu || controlling {
+      if inMenu {
+        this.m_menuAt = real;
+        this.m_menuSeen = true;
+      }
       let i: Int32 = 0;
       while i < ArraySize(this.m_pressedAt) {
         this.m_pressedAt[i] = 0.0;
@@ -366,9 +369,24 @@ public abstract class CPQuickslots {
     return action;
   }
 
-  // Alive, V, not in a scene or dialogue choice.
+  // v0.3.12 (issue #173): true while V controls a camera, turret or other
+  // device (TakeOverControlSystem) or a vehicle from a distance.
+  public static func IsControllingDevice(player: ref<PlayerPuppet>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
+    if !IsDefined(psm) {
+      return false;
+    }
+    let bb: ref<PlayerStateMachineDef> = GetAllBlackboardDefs().PlayerStateMachine;
+    return CPLogic.IsControllingDevice(psm.GetBool(bb.IsControllingDevice),
+      EntityID.IsDefined(psm.GetEntityID(bb.EntityIDVehicleRemoteControlled)), false);
+  }
+
+  // Alive, V, not controlling a device, not in a scene or dialogue choice.
   public static func CanUseItemNow(player: ref<PlayerPuppet>) -> Bool {
-    if !IsDefined(player) || player.IsDead() || player.IsReplacer() {
+    if !IsDefined(player) || player.IsDead() || player.IsReplacer() || CPQuickslots.IsControllingDevice(player) {
       return false;
     }
     let psm: ref<IBlackboard> = player.GetPlayerStateMachineBlackboard();
@@ -837,6 +855,9 @@ public class CPQuickslotState {
 
   // ------------------------------------------------------------ use (keys)
   public func Use(player: ref<PlayerPuppet>, sys: ref<CyberpsychoSystem>, index: Int32, now: Float) {
+    if CPQuickslots.IsControllingDevice(player) {
+      return;
+    }
     let s: ref<CPSettings> = sys.GetSettings();
     if !this.IsAssigned(index) {
       CPQuickslots.Message(player, s, "Quickslot " + IntToString(index + 1) + " is empty: click its cell in the inventory's Quick Access panel");
@@ -950,6 +971,9 @@ public class CPQuickslotState {
 
   // Hold on a grenade slot: the next owned grenade type goes into this slot.
   public func CycleGrenade(player: ref<PlayerPuppet>, s: ref<CPSettings>, index: Int32) {
+    if CPQuickslots.IsControllingDevice(player) {
+      return;
+    }
     let grenades: array<ItemID> = CPQuickslots.OwnedGrenades(player);
     let count: Int32 = ArraySize(grenades);
     if count == 0 {
@@ -1015,6 +1039,9 @@ public class CPQuickslotState {
     let data: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
     if !ItemID.IsValid(item) || !IsDefined(data) || !data.IsEquipped(item) {
       CPQuickslots.Message(player, s, CPQuickslots.ItemName(this.m_record[index]) + " is not installed");
+      return false;
+    }
+    if !CPQuickslots.CanUseItemNow(player) {
       return false;
     }
     let camo: Bool = Equals(TweakDBInterface.GetCName(this.m_record[index] + t".cyberwareType", n"None"), n"OpticalCamo");
@@ -1204,7 +1231,8 @@ public class CPQuickslotState {
       }
       i += 1;
     }
-    hud.SetRowVisible(CPLogic.RowShown(s.quickslotsEnabled, anyFilled, s.quickslotHideEmpty, player.IsReplacer()));
+    let controlling: Bool = CPQuickslots.IsControllingDevice(player) || hud.HostRemoteControlling();
+    hud.SetRowVisible(CPLogic.RowShown(s.quickslotsEnabled, anyFilled, s.quickslotHideEmpty, player.IsReplacer(), controlling));
     i = 0;
     while i < CPQuickslots.MaxSlots() {
       hud.SetSlot(i, this.View(player, sys, i));

@@ -917,10 +917,15 @@ class QuickslotHud(unittest.TestCase):
         self.assertFalse(R.slot_shown(4, 4, True, False))
         self.assertTrue(R.slot_shown(5, 99, True, False))  # count clamps to 6 (v0.2.4)
         self.assertFalse(R.slot_shown(6, 99, True, False))
-        self.assertTrue(R.row_shown(True, False, False, False))
-        self.assertFalse(R.row_shown(True, False, True, False))
-        self.assertFalse(R.row_shown(False, True, False, False))
-        self.assertFalse(R.row_shown(True, True, False, True))  # Johnny
+        self.assertTrue(R.row_shown(True, False, False, False, False))
+        self.assertFalse(R.row_shown(True, False, True, False, False))
+        self.assertFalse(R.row_shown(False, True, False, False, False))
+        self.assertFalse(R.row_shown(True, True, False, True, False))  # Johnny
+        self.assertFalse(R.row_shown(True, True, False, False, True))  # controlling device / remote vehicle
+        self.assertFalse(R.is_controlling_device(False, False, False))
+        self.assertTrue(R.is_controlling_device(True, False, False))
+        self.assertTrue(R.is_controlling_device(False, True, False))
+        self.assertTrue(R.is_controlling_device(False, False, True))
         self.assertEqual([R.clamp_slot_count(n) for n in (-3, 0, 1, 4, 6, 8, 9)], [1, 1, 1, 4, 6, 6, 6])
 
     def test_charges(self):
@@ -1737,10 +1742,6 @@ class ScreenEffects(unittest.TestCase):
         self.assertEqual(boost.count('@if(ModuleExists("TweakXL"))'), 1)
         self.assertLess(boost.index('@if(ModuleExists("TweakXL"))'), boost.index("TweakDBManager"))
         self.assertIn('@if(ModuleExists("TweakXL"))\npublic class CPRipperdocBoosterTweak extends ScriptableTweak', boost)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 # ---------------------------------------------------------------- v0.1.9: legs row, ability key, HUD geometry
@@ -3478,12 +3479,12 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.10 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.12 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
         self.assertLess(log.index("## 0.2.8"), log.index("## 0.2.7"))
-        self.assertIn("\n## 0.3.10", log)
+        self.assertIn("\n## 0.3.12", log)
 
 
 class RipperdocStockTests(unittest.TestCase):
@@ -4297,6 +4298,61 @@ class CapacityBarTests(unittest.TestCase):
         self.assertIn("this.cpIcon.SetAtlasResource(", fill)  # asked again after the box is visible
         self.assertIn('@if(!ModuleExists("Codeware"))', text)
         self.assertEqual(text.count("DelayCallback(check"), 1)  # one delayed log call, no repeating timer
+
+
+class DeviceControlTests(unittest.TestCase):
+    """v0.3.12, issue #173: hide quickslot HUD row and block quickslots/OS abilities/takeover during device or remote-vehicle control."""
+
+    def test_hud_listeners_and_refresh(self):
+        hud = read_script("QuickslotHud.reds")
+        attach = body_of(hud, "private func CyberpsychoAttachHud(", "\n}\n")
+        for needle in (
+            "this.m_cyberpsychoRemoteData = this.m_isRemoteControllingVehicle;",
+            "def.IsControllingDevice",
+            "def.EntityIDVehicleRemoteControlled",
+            "UI_ActiveVehicleData.RemoteControlledVehicleData",
+        ):
+            self.assertIn(needle, attach)
+        detach = body_of(hud, "private func CyberpsychoDetachHud(", "\n}\n")
+        for needle in (
+            "UnregisterListenerBool(def.IsControllingDevice, this.m_cyberpsychoDeviceBB)",
+            "UnregisterListenerEntityID(def.EntityIDVehicleRemoteControlled, this.m_cyberpsychoRemoteBB)",
+            "UnregisterListenerVariant(GetAllBlackboardDefs().UI_ActiveVehicleData.RemoteControlledVehicleData, this.m_cyberpsychoRemoteDataBB)",
+            "this.m_cyberpsychoDeviceBB = null;",
+            "this.m_cyberpsychoRemoteBB = null;",
+            "this.m_cyberpsychoRemoteDataBB = null;",
+            "this.m_cyberpsychoRemoteData = false;",
+        ):
+            self.assertIn(needle, detach)
+        quick = read_script("Quickslots.reds")
+        refresh = body_of(quick, "public func RefreshHud(")
+        self.assertIn("CPQuickslots.IsControllingDevice(player) || hud.HostRemoteControlling()", refresh)
+        self.assertIn("CPLogic.RowShown(", refresh)
+
+    def test_quickslots_and_abilities_blocked(self):
+        quick = read_script("Quickslots.reds")
+        is_ctrl = body_of(quick, "public static func IsControllingDevice(")
+        for needle in ("bb.IsControllingDevice", "bb.EntityIDVehicleRemoteControlled", "CPLogic.IsControllingDevice("):
+            self.assertIn(needle, is_ctrl)
+        for fn in ("OnAction", "CanUseItemNow", "Use", "CycleGrenade", "UseAbility"):
+            head = f"func {fn}("
+            self.assertTrue("IsControllingDevice(" in body_of(quick, head) or "CanUseItemNow(" in body_of(quick, head), fn)
+        heal = read_script("Healing.reds")
+        self.assertIn("CPQuickslots.IsControllingDevice(player)", body_of(heal, "public static func CanUseHealingNow("))
+        abil = read_script("Abilities.reds")
+        for fn in ("ActivateBerserk", "ActivateSandevistan"):
+            self.assertIn("CPQuickslots.IsControllingDevice(player)", body_of(abil, f"public static func {fn}("))
+        os_key = read_script("OsKey.reds")
+        act = body_of(os_key, "public static func Activate(")
+        self.assertIn("CPQuickslots.IsControllingDevice(player)", act)
+        self.assertIn("!controlling", act)
+        take = read_script("Takeover.reds")
+        self.assertIn("CPQuickslots.IsControllingDevice(player)", body_of(take, "public func Start("))
+        self.assertIn("CPQuickslots.IsControllingDevice(player)", body_of(take, "public func OnFastTick("))
+
+
+if __name__ == "__main__":
+    unittest.main()
 
     def test_rows_installed_and_preview(self):
         fill = [R.cap_bar_fill(i, 16, 0) for i in range(14, 20)]

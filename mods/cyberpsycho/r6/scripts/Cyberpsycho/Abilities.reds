@@ -83,6 +83,9 @@ public abstract class CPAbilities {
   }
 
   public static func ActivateBerserk(player: ref<PlayerPuppet>) -> Bool {
+    if CPQuickslots.IsControllingDevice(player) {
+      return false;
+    }
     let item: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Berserk");
     if !ItemID.IsValid(item) || CPAbilities.IsBerserkActive(player) || !CPAbilities.IsBerserkCharged(player) {
       return false;
@@ -95,6 +98,9 @@ public abstract class CPAbilities {
   }
 
   public static func ActivateSandevistan(player: ref<PlayerPuppet>) -> Bool {
+    if CPQuickslots.IsControllingDevice(player) {
+      return false;
+    }
     let item: ItemID = CPAbilities.FindEquipped(player, gamedataEquipmentArea.SystemReplacementCW, n"Sandevistan");
     if !ItemID.IsValid(item) || !TimeDilationHelper.CanUseTimeDilation(player) {
       return false;

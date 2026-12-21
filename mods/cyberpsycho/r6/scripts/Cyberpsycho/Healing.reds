@@ -532,7 +532,7 @@ public class CPHealing {
   // The checks the player state machine makes before it requests a
   // consumable (UpperBodyTransition, 2.51), minus the input part.
   public static func CanUseHealingNow(player: ref<PlayerPuppet>) -> Bool {
-    if !IsDefined(player) || player.IsDead() || player.IsReplacer() {
+    if !IsDefined(player) || player.IsDead() || player.IsReplacer() || CPQuickslots.IsControllingDevice(player) {
       return false;
     }
     let game: GameInstance = player.GetGame();
