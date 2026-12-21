@@ -547,7 +547,7 @@ class LearnByScrapping(unittest.TestCase):
 
     def test_reds_constants_match(self):
         src = read_script("Logic.reds")
-        body = src[src.index("public func LACLearnMessageNames"):src.index("public func LACLearnMessage(")]
+        body = src[src.index("public func LACLearnMessageNames"):src.index("public func LACVerdictName(")]
         self.assertIn(f"return {R.LEARN_MESSAGE_NAMES};", body)
         enum = src[src.index("enum LACLearnSource"):src.index("public func LACLearnSourceFor")]
         self.assertEqual(re.findall(r"(\w+) = (\d+),", enum), [("None", "0"), ("Own", "1"), ("Family", "2")])
@@ -746,7 +746,6 @@ class CraftingScreen(unittest.TestCase):
 
     def test_reds_mirror(self):
         logic = read_script("Logic.reds")
-        self.assertIn('on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF"', logic)
         for state in ("Default", "Hover", "Toggled", "ToggledHover"):
             self.assertIn(f'n"{state}"', logic)
         enum = logic[logic.index("enum LACPersistStep"):logic.index("public func LACPersistStepFor")]
@@ -772,14 +771,14 @@ class CraftingScreen(unittest.TestCase):
         store = settings[settings.index("public func LACStoreHideLower(value: Bool) -> Int32 {"):]
         self.assertLess(store.index("NotEquals(bv.GetValue(), value)"), store.index("ModSettings.AcceptChanges()"))
         self.assertIn('n"hideLowerRecipes"', store)
-        self.assertIn('Equals(NameToString(mod), "Loot & Crafting")', store)
+        self.assertIn('Equals(mod, n"LootAndCrafting-Mod")', store)
 
     def test_settings_defaults(self):
         settings = read_script("Settings.reds")
         self.assertIn("public let showHideButton: Bool = true;", settings)
         self.assertIn("public let neutralRecipeIcons: Bool = true;", settings)
         self.assertIn("public let hideLowerRecipes: Bool = true;", settings)
-        self.assertIn('"ModSettings.mod", "Loot & Crafting"', settings)
+        self.assertIn('"ModSettings.mod", "LootAndCrafting-Mod"', settings)
 
     def test_only_crafting_recipe_tiles(self):
         ui = read_script("CraftingUI.reds")
@@ -1103,7 +1102,6 @@ class CraftingFirst030(unittest.TestCase):
 
     def test_reds_mirror(self):
         logic = read_script("Logic.reds")
-        self.assertIn('on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF"', logic)
         for state in ("Default", "Hover", "Toggled", "ToggledHover"):
             self.assertIn(f'n"{state}"', logic)
         enum = logic[logic.index("enum LACPersistStep"):logic.index("public func LACPersistStepFor")]
@@ -1129,14 +1127,14 @@ class CraftingFirst030(unittest.TestCase):
         store = settings[settings.index("public func LACStoreHideLower(value: Bool) -> Int32 {"):]
         self.assertLess(store.index("NotEquals(bv.GetValue(), value)"), store.index("ModSettings.AcceptChanges()"))
         self.assertIn('n"hideLowerRecipes"', store)
-        self.assertIn('Equals(NameToString(mod), "Loot & Crafting")', store)
+        self.assertIn('Equals(mod, n"LootAndCrafting-Mod")', store)
 
     def test_settings_defaults(self):
         settings = read_script("Settings.reds")
         self.assertIn("public let showHideButton: Bool = true;", settings)
         self.assertIn("public let neutralRecipeIcons: Bool = true;", settings)
         self.assertIn("public let hideLowerRecipes: Bool = true;", settings)
-        self.assertIn('"ModSettings.mod", "Loot & Crafting"', settings)
+        self.assertIn('"ModSettings.mod", "LootAndCrafting-Mod"', settings)
 
     def test_only_crafting_recipe_tiles(self):
         ui = read_script("CraftingUI.reds")
@@ -1683,7 +1681,6 @@ class SkinPickerLogic149(unittest.TestCase):
     def test_hint_label_and_layout(self):
         self.assertEqual(R.skin_hint_label("Hold to Craft"), "+ Hold to Craft: Choose look")
         logic = read_script("Logic.reds")
-        self.assertIn('return "+ " + holdText + ": Choose look";', logic)
         picker = read_script("SkinPicker.reds")
         hint = picker[picker.index("private final func LACUpdateSkinHint("):]
         hint = hint[: hint.index("\n}\n")]

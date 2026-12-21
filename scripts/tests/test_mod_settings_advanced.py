@@ -10,6 +10,7 @@ Facts from the Mod Settings source (ModSettings.cpp, Variable.cpp, DependencyStr
 - `GetCategories` lists every category that has fields, hidden or not: a category whose rows are all hidden would
   show a bare header, so such options go into the "Advanced" category.
 """
+import json
 import os
 import re
 import unittest
@@ -49,13 +50,24 @@ ATTR = re.compile(r'@runtimeProperty\("ModSettings\.([\w.]+)",\s*"((?:[^"\\]|\\.
 FIELD = re.compile(r"^\s*public let (\w+)\s*:\s*([\w<>]+)", re.M)
 
 
+def english_texts(mod):
+    """The English texts of a translatable mod (mods/<mod>/localization/en-us.json), or {}: its labels are keys."""
+    path = os.path.join(MODS, mod, "localization", "en-us.json")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def settings_fields():
-    """[(mod, 'Module.Class', field, type, attrs)] for every Mod Settings field, in source order."""
+    """[(mod, 'Module.Class', field, type, attrs)] for every Mod Settings field, in source order. Labels as the
+    English settings page shows them."""
     out = []
     for mod in sorted(os.listdir(MODS)):
         sdir = os.path.join(MODS, mod, "r6", "scripts")
         if not os.path.isdir(sdir):
             continue
+        texts = english_texts(mod)
         for dp, _, files in os.walk(sdir):
             for f in sorted(files):
                 if not f.endswith(".reds"):
@@ -74,7 +86,7 @@ def settings_fields():
                         continue
                     a = ATTR.search(line)
                     if a:
-                        attrs[a.group(1)] = a.group(2)
+                        attrs[a.group(1)] = texts.get(a.group(2), a.group(2))
                         continue
                     m = FIELD.match(line)
                     if m:

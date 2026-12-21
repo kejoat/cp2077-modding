@@ -208,9 +208,11 @@ class Wiring(unittest.TestCase):
         self.assertEqual(tip.count("m_rarityLabel"), 1)
         for call in ("SetTranslation", "SetHAlign", "SetFontSize", "SetWrapping", "UnbindProperty"):
             self.assertNotIn(call, src)
-        text = func(src, "LACLevelText")
-        self.assertIn('Equals(language.GetValue(), n"en-us")', text)
-        self.assertIn('return "Reach Level " + IntToString(level);', text)
+        # 0.6.0: a language without its own text keeps the game's "Level requirement:" instead of our English
+        texts = code("Texts.reds")
+        text = func(texts, "LACLevelText")
+        self.assertIn('Equals(language.GetValue(), n"en-us")', func(texts, "LACEnglishTexts"))
+        self.assertIn('if Equals(text, english) && !LACEnglishTexts() {', text)
         self.assertIn('return GetLocalizedText("LocKey#34993") + " " + IntToString(level);', text)
         self.assertIn("return 5 * Max(0, Min(10, qualityValue));", func(code("CostLogic.reds"), "LACCyberwareTierLevel"))
         self.assertIn("public let cyberwareLevelGate: Bool = true;", read_script("Settings.reds"))

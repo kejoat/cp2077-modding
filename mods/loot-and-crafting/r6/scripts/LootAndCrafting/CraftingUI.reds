@@ -167,7 +167,7 @@ private final func LACShowHideTooltip(widget: wref<inkWidget>) {
   }
   let data: ref<MessageTooltipData> = new MessageTooltipData();
   data.Title = LACHideButtonTitle(s.hideLowerRecipes);
-  data.Description = "Hides a recipe when you know the same item at a higher quality. Display only.";
+  data.Description = LACHideButtonInfo();
   this.m_tooltipsManager.ShowTooltipAtWidget(tooltip, widget, data, gameuiETooltipPlacement.RightCenter);
 }
 

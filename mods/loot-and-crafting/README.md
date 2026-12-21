@@ -18,7 +18,7 @@ few duplicate quest items. redscript + TweakXL; all options are in Mod Settings.
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), TweakXL 1.13.0+, Codeware 1.22.0+ (since 0.4.17, for the look picker; everything else works without it).
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (own key for unequipping weapon mods; the look picker on a controller or with a key other than Ctrl, Shift or Alt).
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page and translations; without it the defaults apply and the texts are English), Input Loader 0.2.7+ (own key for unequipping weapon mods; the look picker on a controller or with a key other than Ctrl, Shift or Alt).
 
 ## Intended progression (0.4.0 defaults)
 
@@ -239,6 +239,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
 | RED4ext | 1.32.0 | Needed by TweakXL and Mod Settings |
 | TweakXL | 1.13.0 | **Required** for no broken loot, the loot gates and recipe swaps (consumables, weapon mods, components, quickhacks in loot), sell prices, the quest-tag fixes, the crafting data of the weapon-mod and attachment tier gaps and the 0.4.0 recipe items (`progression_recipes.yaml`). Without it those features do nothing (those 64 gap recipes are then never taught) |
 | Mod Settings | 0.2.39 | Settings page. Without it the defaults apply. Needs ArchiveXL 1.29.0+ |
+| ArchiveXL | 1.29.0 | Needed by Mod Settings; loads this mod's texts (`archive/pc/mod/LootAndCrafting.archive` + `.archive.xl`). Without it the texts in the game are English and there is no settings page |
 | Codeware | 1.22.0 | **Required** for the look picker (0.4.17, a popup in the middle of the crafting screen). Without it everything else works, and holding the look key crafts normally |
 | Input Loader | 0.2.7 | **Optional**: the weapon-mod unequip key on a key other than middle mouse / R / pad Y; the look picker's controller button (left trigger) or a look key other than Ctrl, Shift or Alt |
 
@@ -255,7 +256,7 @@ Works on game **2.51** and **2.50** from the same file (tested on both).
 
 For 2.50 use the older framework versions that match that game version (the minimums in the table above are for 2.51):
 
-- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Codeware 1.21.6, Mod Settings 0.2.38.
+- Required: RED4ext 1.31.1, redscript 0.5.32, TweakXL 1.12.2, Codeware 1.21.6, Mod Settings 0.2.38 (with ArchiveXL 1.28.13).
 - Optional: Input Loader 0.2.6.
 - No feature differences.
 
@@ -263,10 +264,12 @@ For 2.50 use the older framework versions that match that game version (the mini
 
 1. Install RED4ext, redscript, TweakXL, Codeware, ArchiveXL and Mod Settings (and Input Loader for another unequip
    key or the look picker on a controller).
-2. Copy the folders from this mod's `r6/` into the game's `r6/` folder:
+2. From a release zip, copy the folders `r6` and `archive` into the game folder:
    - `r6/scripts/LootAndCrafting/` (scripts),
    - `r6/tweaks/LootAndCrafting/` (TweakXL data),
-   - `r6/input/LootAndCrafting.xml` (only with Input Loader: the unequip key and the look key).
+   - `r6/input/LootAndCrafting.xml` (only with Input Loader: the unequip key and the look key),
+   - `archive/pc/mod/LootAndCrafting.archive` and `LootAndCrafting.archive.xl` (the texts of all languages; not in the
+     source tree, see For developers).
 
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game. If redscript reports an error at startup, see Troubleshooting.
@@ -276,8 +279,8 @@ scraps them on pickup).
 
 ## Uninstall
 
-Delete `r6/scripts/LootAndCrafting/`, `r6/tweaks/LootAndCrafting/` and `r6/input/LootAndCrafting.xml` from the game
-folder.
+Delete `r6/scripts/LootAndCrafting/`, `r6/tweaks/LootAndCrafting/`, `r6/input/LootAndCrafting.xml`,
+`archive/pc/mod/LootAndCrafting.archive` and `archive/pc/mod/LootAndCrafting.archive.xl` from the game folder.
 
 Effect on saves: the mod stores nothing of its own in saves. Recipes it taught (scrapping, tier gaps) are normal
 craft book entries and stay known. The 64 weapon-mod and attachment tier-gap recipes and the 0.4.0 grenade, health
@@ -287,6 +290,24 @@ this mod left in the backpack become unknown records; without the mod the game h
 vanilla at the next game start; crafting and upgrade costs (eddies, chains) are vanilla at once. **Permanent** are only the item changes the features made on purpose: items that were
 auto-disassembled, looted weapons lowered to Epic+, quickhacks swapped for recipes, duplicates that were swapped, weapon mods taken out, and cleaned-up boosted cyberware. Weapons crafted in another look (0.4.17) are normal game items of that look and stay as they are. Settings stay in Mod
 Settings' own file until you remove them there.
+
+## Languages
+
+English and Simplified Chinese. The mod follows the text language of the game (main menu > Settings > Language); every other
+language, and every text that has no translation yet, is shown in English. Names of items come from the game.
+
+**Translate it:** a language is one text file, no code. Either
+
+- copy `localization/en-us.json` to `localization/<language>.json` (`de-de`, `fr-fr`, `ru-ru`, `jp-jp`, `zh-tw` ...) and
+  translate the texts on the right, or
+- ask for the table (CSV, opens in Excel or LibreOffice), or write it with
+  `python scripts/mod_texts.py export loot-and-crafting --lang <language> table.csv`, and fill in the column of your language.
+
+Rules: keep the parts in braces like `{name}` (the game fills them in; you may move them), at most 200 characters for a
+description (key ends with `-Desc`) and 36 for a label (`-Name`; Chinese, Japanese and Korean letters count about double on
+screen). Leave out what you cannot translate. Names of options quoted in a description should be the ones you chose for
+the option. Send the file as a pull request or in a GitHub issue; translations are published under the mod's license
+(AGPL-3.0-or-later).
 
 ## Settings
 
@@ -488,6 +509,8 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Troubleshooting
 
+- The settings page shows names like `LootAndCrafting-Mod` instead of texts: `archive/pc/mod/LootAndCrafting.archive` or
+  `LootAndCrafting.archive.xl` is missing. Install the whole release zip.
 - Compile errors at startup: see the redscript log in the game folder (`r6/logs/`, file names start with `redscript`).
 - TweakXL problems: see `red4ext/logs/` and the TweakXL log for `loot.yaml`, `loot_gates.yaml`, `loot_rewards.yaml`,
   `prices.yaml`, `buy_prices.yaml` and `gap_recipes.yaml`. The redscript/TweakXL log line "loot gate: N loot tables, M gated elements" confirms the gates.
@@ -495,8 +518,10 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.5.1 (unreleased).
+Version 0.6.0 (unreleased).
 
+- **Not tested yet** (0.6.0): the texts through the language files (issue #165): the page in English and Simplified Chinese,
+  the change of the game's text language, the messages in the game.
 - **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item
   just picked up matches the value the loot list shows.
 - **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the
@@ -522,6 +547,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 - Independent implementation from the game's scripts and data. Prior art studied for the design (no code or assets
   used): The Weapons ARE NOT broken, Disassemble Weapons for Recipes, Unequip Mods, Auto Unequip Weapon Mods And
   Attachments. Smarter Scrapper's code was not consulted.
+- Simplified Chinese: community translation.
 - redscript by jac3km4; RED4ext by WopsS; TweakXL and ArchiveXL by psiberx; Mod Settings and Input Loader by
   jackhumbert.
 
@@ -532,6 +558,11 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
   with `CP2077_GAME_DIR` set to the game folder, that every TweakDB record and flat used exists in the game's REDmod
   tweak sources (`tests/tweak_parser.py`). Run from the repository root:
   `python -I -m unittest discover -s mods/loot-and-crafting/tests`.
+- Texts (0.6.0): `localization/<language>.json`. A new option needs its two texts in `en-us.json`
+  (`LootAndCrafting-<variable>-Name` and `-Desc`), a text in the game a key there and its English default in `Texts.reds`.
+  `python scripts/mod_texts.py check loot-and-crafting` lists errors and missing translations;
+  `... import loot-and-crafting --lang <language> table.csv` reads a filled table. `assets/build.ps1 -WolvenKit <WolvenKit.CLI.exe>`
+  packs all files into the archive; `deploy-mod.ps1` and `package-mod.ps1` run it when the archive is missing or older.
 - Design, research and implementation notes: [DESIGN.md](DESIGN.md). Duplicate items: [DUPLICATES.md](DUPLICATES.md).
 - Recipe review: [RECIPES.md](RECIPES.md), with the full per-recipe table in `data/recipes.csv`. Both, and the
   scrapping list `r6/scripts/LootAndCrafting/RecipeTargets.reds`, come from `tools/recipe_review.py` (standard library

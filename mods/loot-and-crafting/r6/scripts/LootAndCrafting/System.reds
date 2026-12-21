@@ -237,6 +237,9 @@ public class LACSystem extends ScriptableSystem {
     ArrayClear(this.m_queue);
     ArrayClear(this.m_learned);
     this.m_learnedMore = 0;
+    if !LACTextsLoaded() {
+      LACLog("texts not found: ArchiveXL or LootAndCrafting.archive (+ .xl) is missing; in-game texts stay English, the settings page shows keys");
+    }
     LACApplyQuestTags(this, player);
     this.ScheduleScan(this.m_scanDelay);
   }
@@ -379,7 +382,7 @@ public class LACSystem extends ScriptableSystem {
     let name: String = UIItemsHelper.GetItemName(TweakDBInterface.GetItemRecord(ItemID.GetTDBID(p.itemID)), data);
     ItemActionsHelper.DisassembleItem(player, p.itemID, qty);
     if s.logScrapped {
-      GameInstance.GetActivityLogSystem(game).AddLog("Auto-disassembled: " + name);
+      GameInstance.GetActivityLogSystem(game).AddLog(LACScrappedText(name));
     }
   }
 

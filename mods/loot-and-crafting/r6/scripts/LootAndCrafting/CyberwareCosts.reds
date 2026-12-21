@@ -133,18 +133,6 @@ public final static func HandleBuyShardPopupClosed(owner: ref<GameObject>, equip
     + IntToString(resultData.costData.materialCount) + " components");
 }
 
-// "Reach Level 5", short enough for the title line at the game's font size. The
-// game has that wording only in longer sentences, so English is written here and
-// the other languages use the game's own "Level requirement:" (LocKey#34993).
-public func LACLevelText(level: Int32) -> String {
-  let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(GetGameInstance());
-  let language: ref<ConfigVarListName> = settings.GetVar(n"/language", n"OnScreen") as ConfigVarListName;
-  if IsDefined(language) && Equals(language.GetValue(), n"en-us") {
-    return "Reach Level " + IntToString(level);
-  }
-  return GetLocalizedText("LocKey#34993") + " " + IntToString(level);
-}
-
 // Tooltip and popup: vanilla shows the fee but marks only the components as
 // missing, whatever is missing. Mark what really is. Below the level of the tier
 // the title line of the tooltip names the level instead of the tier. Text only:

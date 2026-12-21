@@ -97,7 +97,8 @@ Dry run locally (uploads nothing):
 
 A mod can declare git-ignored build output in `mods/<mod>/build-outputs.json` (`outputs`, `build` script, `tool`).
 `deploy-mod.ps1` and `package-mod.ps1` build a missing output or refuse before changing anything; they never pack or
-deploy an incomplete mod. Tool `wolvenkit` (breach-solver's UI archive): built when the WolvenKit CLI is given
+deploy an incomplete mod. With `inputs` (loot-and-crafting: its language files) an output older than a source is built again
+too. Tool `wolvenkit` (breach-solver's UI archive, loot-and-crafting's texts): built when the WolvenKit CLI is given
 (`-WolvenKitCli` or `CP2077_WOLVENKIT_CLI`). The release workflow does that on `windows-latest`: it installs .NET 10,
 downloads `WolvenKit.Console-9.1.1.zip` from the official release, checks the pinned SHA-256 and sets
 `CP2077_WOLVENKIT_CLI` (update version and checksum together in the workflow). Python comes from the runner image.

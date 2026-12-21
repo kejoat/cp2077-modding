@@ -1,0 +1,6 @@
+{
+  "outputs": ["archive/pc/mod/LootAndCrafting.archive", "archive/pc/mod/LootAndCrafting.archive.xl"],
+  "inputs": ["localization", "assets/build.ps1", "../../scripts/mod_texts.py"],
+  "build": "assets/build.ps1",
+  "tool": "wolvenkit"
+}

@@ -51,7 +51,7 @@ READMEs (the versions listed in brackets are known to work together on 2.51):
 |---|---|---|---|
 | RED4ext | 1.31.1 (2.51 build) | 1.32.0 | everything below that is a RED4ext plugin; all mods that use Mod Settings |
 | redscript | 0.5.32 | 0.5.32 | **all mods.** Codeware and Mod Settings still need 0.5.32; the mods also compile with 1.0.5, but 1.0.x makes the game drop those frameworks' scripts |
-| ArchiveXL | 1.28.0 | 1.29.1 | Mod Settings (and Codeware-based mods) |
+| ArchiveXL | 1.28.0 | 1.29.1 | Mod Settings (and Codeware-based mods), translations of loot-and-crafting |
 | Mod Settings | 0.2.38 | 0.2.39 | settings page of every mod (optional for most: defaults apply without it; required for diagnostics) |
 | Codeware | 1.21.6 | 1.22.1 | **required** by choombox and ssf; optional for breach-solver and better-hacking (log file) |
 | TweakXL | 1.12.2 (1.13.0 on 2.51) | 1.13.0 | **required** by cyberpsycho, loot-and-crafting, netwatch-bypass; optional for apartment-companions and better-hacking |
@@ -73,7 +73,7 @@ Per mod:
 | johnny-approves | RED4ext, redscript, Codeware | Mod Settings, CPModCore (log file) |
 | diagnostics | RED4ext, redscript, Mod Settings | Input Loader (mark key), CPModCore (log file) |
 | lifepath-rewards | redscript | Mod Settings, CPModCore (log file) |
-| loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, CPModCore (log file) |
+| loot-and-crafting | RED4ext, redscript, TweakXL | Mod Settings, ArchiveXL (translations), Input Loader, CPModCore (log file) |
 | netwatch-bypass | RED4ext, redscript, TweakXL | Mod Settings, Input Loader, CPModCore (log file) |
 | ssf | RED4ext, redscript, Codeware, Mod Settings | Input Loader, CPModCore (log file) |
 

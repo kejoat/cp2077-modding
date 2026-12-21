@@ -10,7 +10,8 @@
 
         { "outputs": ["archive/pc/mod/x.archive"],   # paths relative to the mod folder
           "build":   "assets/build.ps1",             # build script, relative to the mod folder
-          "tool":    "wolvenkit" }                   # how this helper may run it (see below)
+          "tool":    "wolvenkit",                    # how this helper may run it (see below)
+          "inputs":  ["localization"] }              # optional: files or folders the outputs are made from
 
     Ensure-BuildOutputs checks every output. Missing ones are built when the tool allows it, otherwise it throws
     BEFORE the caller changes anything:
@@ -21,7 +22,8 @@
                         CP2077_NATIVE_SKIP_ADDRESS_CHECK=1 is set (the release workflow sets it: CI has no game).
       tool "manual"     never built here (e.g. native MSVC build that needs the game's address database): refuse
                         and name the build script.
-    A built output is verified to exist afterwards. An existing output is never rebuilt (delete it to force that).
+    A built output is verified to exist afterwards. An existing output is rebuilt only when the mod names its inputs
+    and one of them (or a folder's file list) is newer; otherwise never (delete it to force that).
 #>
 function Get-BuildOutputs([string]$ModDir) {
     $f = Join-Path $ModDir 'build-outputs.json'
@@ -31,11 +33,27 @@ function Get-BuildOutputs([string]$ModDir) {
     $m
 }
 
+# Outputs that are missing, or older than an input (a changed, added or deleted source file).
+function Get-OutdatedOutputs([string]$ModDir, $Manifest) {
+    $newest = [datetime]::MinValue
+    foreach ($i in @($Manifest.inputs | Where-Object { $_ })) {
+        $p = Join-Path $ModDir $i
+        if (-not (Test-Path $p)) { throw "Missing input $i of $ModDir\build-outputs.json." }
+        foreach ($e in @(Get-Item $p) + @(Get-ChildItem $p -Recurse)) {
+            if ($e.LastWriteTimeUtc -gt $newest) { $newest = $e.LastWriteTimeUtc }
+        }
+    }
+    @($Manifest.outputs | Where-Object {
+        $o = Join-Path $ModDir $_
+        -not (Test-Path $o) -or (Get-Item $o).LastWriteTimeUtc -lt $newest
+    })
+}
+
 function Ensure-BuildOutputs {
     param([Parameter(Mandatory)][string]$ModDir, [string]$WolvenKitCli = '', [switch]$DryRun)
     $m = Get-BuildOutputs $ModDir
     if (-not $m) { return }
-    $missing = @($m.outputs | Where-Object { -not (Test-Path (Join-Path $ModDir $_)) })
+    $missing = @(Get-OutdatedOutputs $ModDir $m)
     if (-not $missing) { return }
     $name = Split-Path $ModDir -Leaf
     $list = $missing -join ', '
@@ -46,7 +64,7 @@ function Ensure-BuildOutputs {
     switch ($m.tool) {
         'wolvenkit' {
             if (-not $cli -or -not (Test-Path $cli)) {
-                throw "$name needs build output not in the source tree ($list). Build it with $($m.build) or give the WolvenKit CLI (-WolvenKitCli or CP2077_WOLVENKIT_CLI) so it is built now. Nothing was changed."
+                throw "$name needs build output that is missing or older than its sources ($list). Build it with $($m.build) or give the WolvenKit CLI (-WolvenKitCli or CP2077_WOLVENKIT_CLI) so it is built now. Nothing was changed."
             }
             if ($DryRun) { Write-Host "would build $list with $($m.build)"; return }
             Write-Host "building $list ($($m.build)) ..."
@@ -63,5 +81,6 @@ function Ensure-BuildOutputs {
         default { throw "Unknown build tool '$($m.tool)' in mods\$name\build-outputs.json." }
     }
     $still = @($m.outputs | Where-Object { -not (Test-Path (Join-Path $ModDir $_)) })
-    if ($still -and -not $DryRun) { throw "$name build finished but outputs are missing: $($still -join ', ')" }
+    if ($m.inputs) { $still = @(Get-OutdatedOutputs $ModDir $m) }
+    if ($still -and -not $DryRun) { throw "$name build finished but outputs are missing or old: $($still -join ', ')" }
 }

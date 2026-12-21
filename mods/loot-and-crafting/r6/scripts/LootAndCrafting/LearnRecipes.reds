@@ -193,7 +193,7 @@ public func LACTeachRecipe(crafting: ref<CraftingSystem>, sys: ref<LACSystem>, t
   let copy: Bool = !known && LACKnowsCopyOf(book, targetRec);
   let action: LACLearnAction = LACLearnActionFor(known, hidden, s.hideLowerRecipes, higher, copy);
   let rank: Int32 = LACRecipeRankOf(targetRec);
-  let label: String = GetLocalizedItemNameByCName(targetRec.DisplayName()) + " (" + LACTierLabel(rank) + ")";
+  let label: String = LACRecipeText(GetLocalizedItemNameByCName(targetRec.DisplayName()), rank);
   if Equals(action, LACLearnAction.Add) {
     book.AddRecipe(target);
     LACDebug(s, "scrap " + from + ": learned recipe " + LACTdbName(target));

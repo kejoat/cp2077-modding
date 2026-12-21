@@ -1597,7 +1597,8 @@ components there, but those still show their own state. The popup never opens be
 **The box keeps the game's layout (owner's decision).** An own layout with a smaller font was tried and dropped: only the
 title text changes, and only while the level is missing. The game has "Reach Level N" only inside longer sentences
 (LocKey#78455, #87105, #78909), too long for the title at its 38 px. So English is written in the script (interface language
-`/language` `OnScreen` = `en-us`) and the other 18 languages use LocKey#34993 ("Level requirement:") plus the number.
+`/language` `OnScreen` = `en-us`) and the other 18 languages use LocKey#34993 ("Level requirement:") plus the number (0.6.0:
+unless the language has its own text, see Translatable texts).
 Measured with the game's fonts at 38 px and a two-digit level: 204 (Thai) to 410 (Arabic), English 231; the label's wrapping
 width is 460, and the game's own titles there reach 480. LocKey#36212 is as short but means "recommended level" in Italian.
 The red comes from the game's `Locked` state, and the game writes its title on every update, so nothing has to be set back.
@@ -1666,3 +1667,46 @@ User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked
   1 x `SellMultiplier` 0.1 x `Price.Junk` 30 x quality curve (Common 1) = about 3. Default limit 100.
 - **Verified in game (2.50):** the price call is already right for an item added a moment ago (500 for jewellery, the
   value shown in the loot list).
+
+## Translatable texts (#165, 0.6.0)
+
+**How the settings page finds a text.** Mod Settings passes the mod name, category, label, description and list values as
+CNames through `GetLocalizedTextByKey` each time the page is drawn; an empty result shows the name itself. So a plain text
+works as its own fallback, and a key without an entry would be shown as a key. The lookup uses the 64-bit hash of the name;
+ArchiveXL adds each entry under the 32-bit and the 64-bit hash of its `secondaryKey`.
+
+**ArchiveXL, not Codeware.** Mod Settings needs ArchiveXL for its own page, so wherever the page exists our texts load too:
+no new requirement. ArchiveXL merges the texts into the game's own when the game loads a language, before any script runs.
+Codeware's localization would make the page depend on a framework that only the look picker needs, and would put every
+translation into script code.
+
+**The fallback, in three layers.**
+
+1. A language without a file: `en-us` is the first language in the `.archive.xl`, and ArchiveXL uses the first one for every
+   language that is not listed (1.20, 1.28.13, 1.29.0 and 1.29.3 checked in its source).
+2. A text missing in a language file: the build writes the English one into that language's resource (ArchiveXL would add it
+   as well). The checker lists it.
+3. No ArchiveXL or no archive: no page in the first case; the texts in the game come from the English defaults in
+   `Texts.reds`. `tests/test_texts.py` compares them with `en-us.json`. Only "archive missing, ArchiveXL present" shows
+   keys (incomplete install; README Troubleshooting, one log line).
+
+**Changing the language.** The game offers its text language only in the main menu and applies it without a restart
+(`options.json`: dynamic, with confirmation); it then loads the texts of the new language, and ArchiveXL merges again. The page
+and the messages read their texts when they are shown, nothing is cached.
+
+**Saved settings.** Mod Settings stores a value under `[Module.Class]` and the variable name, list values by the enum's own
+name. Mod name, category and labels are not in the file, so replacing them by keys loses nothing. The mod list is sorted by
+the raw name; the key starts like the old name, so the entry stays in its place.
+
+**Keys** come from the variable name, not from the text, so changing an English text breaks no translation. The import of a table
+reports texts whose English has changed since. The checker refuses a key whose 32-bit hash could hit one of the game's own
+text ids.
+
+**Reach Level N.** The one text where English is not the best fallback: the game has a translated "Level requirement:".
+If the text found is the English one and the game is not in English, the game's own is used.
+
+**Characters.** The game's Simplified Chinese font lacks some characters (read from the font's character table: the corner
+quotation marks U+300C / U+300D, the multiplication sign, the minus sign U+2212). `mod_texts.py` refuses them for `zh-cn`.
+
+**[unverified in game]:** the page and messages in both languages, the change of language while the game runs, line breaks of
+long Chinese descriptions.

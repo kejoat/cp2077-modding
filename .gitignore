@@ -21,6 +21,8 @@ private/
 build/
 dist/
 *.archive
+# Written by the build of the language files (assets/build.ps1), next to the archive
+mods/loot-and-crafting/archive/
 *.log
 __pycache__/
 # Native plugin binaries are built from source (mods/*/native/build.ps1), never committed

@@ -422,44 +422,25 @@ public func LACLearnRank(tier: Int32) -> Int32 {
   return tier * 2;
 }
 
-// "Tier 1" .. "Tier 5", "Tier 3+" for Plus ranks, "Tier 5++" for rank 10.
-public func LACTierLabel(rank: Int32) -> String {
+// "1" .. "5", "3+" for Plus ranks, "5++" for rank 10 ("" for no rank).
+public func LACTierNumber(rank: Int32) -> String {
   if rank < 0 {
     return "";
   }
   if rank >= 10 {
-    return "Tier 5++";
+    return "5++";
   }
-  let label: String = "Tier " + IntToString(rank / 2 + 1);
-  if rank % 2 == 1 {
-    label += "+";
-  }
-  return label;
+  return IntToString(rank / 2 + 1) + (rank % 2 == 1 ? "+" : "");
 }
 
-// One message per batch: up to LACLearnMessageNames() names, then "and N more".
+// "Tier 3+" for the debug log; the player sees LACTierText (Texts.reds).
+public func LACTierLabel(rank: Int32) -> String {
+  return rank < 0 ? "" : "Tier " + LACTierNumber(rank);
+}
+
+// One message per batch: up to LACLearnMessageNames() names, then "and N more" (LACLearnMessage).
 public func LACLearnMessageNames() -> Int32 {
   return 4;
-}
-
-public func LACLearnMessage(names: array<String>, more: Int32) -> String {
-  let n: Int32 = ArraySize(names);
-  if n == 0 && more <= 0 {
-    return "";
-  }
-  let msg: String = n + more == 1 ? "Recipe learned: " : "Recipes learned: ";
-  let i: Int32 = 0;
-  while i < n {
-    if i > 0 {
-      msg += ", ";
-    }
-    msg += names[i];
-    i += 1;
-  }
-  if more > 0 {
-    msg += " and " + IntToString(more) + " more";
-  }
-  return msg;
 }
 
 public func LACVerdictName(v: LACVerdict) -> String {
@@ -502,11 +483,6 @@ public func LACVerdictName(v: LACVerdict) -> String {
 }
 
 // ----- crafting screen: hide-lower toggle and neutral recipe icons (0.2.3) -----
-
-// Hover text of the toggle in the crafting filter row.
-public func LACHideButtonTitle(on: Bool) -> String {
-  return on ? "Hide lower-quality recipes: ON" : "Hide lower-quality recipes: OFF";
-}
 
 // Widget state of the toggle; the names are the states of the vanilla filter
 // button style (toggles_style.inkstyle: Default, Hover, Toggled, ToggledHover).
@@ -1106,12 +1082,6 @@ public func LACSkinBackBlocked(open: Bool, closedAt: Float, now: Float, window: 
     return true;
   }
   return closedAt >= 0.0 && now >= closedAt && now - closedAt <= window;
-}
-
-// The crafting screen's hint next to "Hold to Craft": the look key's glyph,
-// then this text (holdText = the game's "Hold to Craft").
-public func LACSkinHintLabel(holdText: String) -> String {
-  return "+ " + holdText + ": Choose look";
 }
 
 // The craft button became blocked while its fill was still running: the fill

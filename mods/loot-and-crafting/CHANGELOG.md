@@ -2,6 +2,36 @@
 
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### Summary
+
+- New language: Simplified Chinese, for the whole settings page and every message in the game. It follows the text language
+  set in the game's own settings.
+- The mod can now be translated into any language of the game. A text without a translation is shown in English.
+- Nothing changes in English, and all your saved settings stay as they are.
+- Manual install: copy the new `archive` folder too, not only `r6`. Without it the settings page shows internal names.
+
+### Details
+
+Issue #165. No gameplay change.
+
+- `localization/<language>.json`: one flat key -> text file per language (207 texts). `en-us.json` is the reference; keys
+  come from the variable names (`LootAndCrafting-<variable>-Name` / `-Desc`, `-Category-*`, `-Quality-*`, `-Text-*`).
+- `Settings.reds`: mod name, categories, labels, descriptions and list values are keys. Class, variable and enum names are
+  unchanged, and only those identify a value in Mod Settings' `user.ini`. The crafting screen's toggle finds the mod by
+  its key.
+- `Texts.reds` (new): every text shown in the game, as whole sentences with placeholders and the English text as default
+  (also used without ArchiveXL). The debug log stays English. "Reach Level N": a language without its own text keeps the
+  game's "Level requirement: N". A log line at the start of a session says when the texts were not found.
+- `assets/build.ps1`, `build-outputs.json`: packs the texts into `archive/pc/mod/LootAndCrafting.archive` and writes the
+  `.archive.xl` for ArchiveXL (git-ignored build output). It is rebuilt when a language file is newer.
+- `scripts/mod_texts.py`: checks the language files, writes a table (CSV) for translators and reads a filled one back.
+- Simplified Chinese from a player's translation of 0.5.1, proofread against the English texts and the game's own
+  Chinese terms.
+- Tests: `tests/test_texts.py`, `scripts/tests/test_mod_texts.py`.
+- Not yet seen in the game.
+
 ## 0.5.1 (unreleased)
 
 ### Summary

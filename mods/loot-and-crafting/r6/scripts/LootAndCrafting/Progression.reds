@@ -562,17 +562,10 @@ private final func IsUpgradable(const item: script_ref<InventoryItemData>, sendN
   let data: wref<gameItemData> = InventoryItemData.GetGameItemData(item);
   if !result && sendNotification && !LACUpgradeAllowedFor(data) {
     inkTextRef.SetText(this.m_blockedText, LACEveryTierUpgradeItem(data, LACSettingsNow())
-      ? "This weapon has reached its highest tier." : LACUpgradeBlockedText(LACCraftedUpgradeItem(data, LACSettingsNow())));
+      ? LACHighestTierText() : LACUpgradeBlockedText(LACCraftedUpgradeItem(data, LACSettingsNow())));
     this.m_notificationType = UIMenuNotificationType.InventoryActionBlocked;
   }
   return result;
-}
-
-public func LACUpgradeBlockedText(atCap: Bool) -> String {
-  if atCap {
-    return "Tier 5++ is the highest tier for weapons you craft.";
-  }
-  return "Only weapons you crafted at Legendary (Tier 5) can be upgraded, up to Tier 5++.";
 }
 
 // Short counts for the ingredient tiles: up to 999 as is, then 1K, 1.2K,
@@ -641,7 +634,7 @@ public final func SetupData(const data: script_ref<IngredientData>, tooltipsMana
   inkTextRef.SetLocalizedTextScript(this.m_itemName, this.m_data.id.DisplayName());
   inkTextRef.SetText(this.m_inventoryQuantity, LACShortNumber(this.m_data.inventoryQuantity));
   inkTextRef.SetText(this.m_ingredientQuantity, LACShortNumber(this.m_data.quantity * this.m_itemAmount));
-  inkTextRef.SetText(this.m_availability, this.m_data.hasEnoughQuantity ? "available" : "missing");
+  inkTextRef.SetText(this.m_availability, LACAvailabilityText(this.m_data.hasEnoughQuantity));
   inkWidgetRef.SetVisible(this.m_emptyIcon, false);
   inkWidgetRef.SetVisible(this.m_icon, true);
   InkImageUtils.RequestSetImage(this, this.m_icon, LACMoneyIcon());

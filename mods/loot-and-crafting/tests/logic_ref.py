@@ -321,7 +321,7 @@ def learn_rank(tier: int) -> int:
 
 
 def tier_label(rank: int) -> str:
-    """LACTierLabel."""
+    """LACTierLabel (and LACTierText in English)."""
     if rank < 0:
         return ""
     if rank >= 10:
@@ -333,7 +333,7 @@ LEARN_MESSAGE_NAMES = 4  # LACLearnMessageNames
 
 
 def learn_message(names: list[str], more: int) -> str:
-    """LACLearnMessage."""
+    """LACLearnMessage with the English texts."""
     if not names and more <= 0:
         return ""
     msg = ("Recipe learned: " if len(names) + more == 1 else "Recipes learned: ") + ", ".join(names)
@@ -370,7 +370,7 @@ class LearnBatch:
 # Crafting screen (0.2.3): hide-lower toggle and neutral recipe icons
 
 def hide_button_title(on: bool) -> str:
-    """LACHideButtonTitle."""
+    """LACHideButtonTitle with the English texts."""
     return "Hide lower-quality recipes: " + ("ON" if on else "OFF")
 
 
@@ -822,7 +822,7 @@ def skin_back_blocked(is_open: bool, closed_at: float, now: float, window: float
 
 
 def skin_hint_label(hold_text: str) -> str:
-    """LACSkinHintLabel: the text after the look key's glyph in the crafting hint bar."""
+    """LACSkinHintLabel with the English texts: the text after the look key's glyph in the crafting hint bar."""
     return "+ " + hold_text + ": Choose look"
 
 
