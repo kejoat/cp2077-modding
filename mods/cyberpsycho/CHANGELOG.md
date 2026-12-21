@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.3.13 (unreleased)
+
+### Summary
+
+- Quickslot list in the inventory: new Alcohol button (a glass) next to Food. Food now lists food and drinks without
+  alcohol.
+- The button shows only while you carry alcohol. It is the same split as in the backpack with SSF; neither mod needs the
+  other.
+
+### Details
+
+Issue #176. Checked in game (2.50). `CPLogic.AlcoholFilter` (41) next to `FoodFilter` (40), both outside the game's
+`ItemFilterCategory`. Alcohol = item tag `Alcohol` (its item type is `Con_Edible`, like food). `ChooserFilterKeeps` takes the
+new flag, `CyberpsychoFoodButtons` (was `CyberpsychoFoodButton`) adds both buttons after Consumables. Icon: the game's record
+`ChoiceIcons.BarIcon` (map-pin atlas, part `bar`), no new TweakXL record. When the last alcohol leaves the list, it goes back
+to All items, as for every vanished button. Compile-checked against game 2.50 and 2.51 (scc) and with redscript 1.0.5.
+
 ## 0.3.12 (unreleased)
 
 ### Summary

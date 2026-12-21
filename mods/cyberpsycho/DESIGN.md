@@ -2517,3 +2517,13 @@ Owner test (Cyberware screen at a ripperdoc and in the inventory's Cyberware tab
 - **Unverified:** in-game check on a camera, turret, and remote-controlled vehicle (entering, using slots/abilities,
   and returning to V).
 
+### v0.3.13: Alcohol button in the quickslot chooser (#176)
+
+- **Split:** alcohol has the item type of food (`Con_Edible`) but the game's item tag `Alcohol`. The chooser's list gets a
+  second own filter value, 41 (`CPLogic.AlcoholFilter`), after Food (40). `ChooserFilterKeeps`: 41 = alcohol, 40 = food and
+  drinks without it, 3 = the other consumables. Buttons only for what the list holds: All, Consumables, Food, Alcohol,
+  Grenades, Cyberware (at most 6).
+- **Icon:** `ChoiceIcons.BarIcon`, a record of the game (`mappin_icons`, part `bar`, a tumbler; `drink` is the same
+  picture). SSF uses the same record, tag and tooltip texts. SSF's own values (50, 51) belong to the vendor and stash rows.
+- **Vanished button:** `CPLogic.ChooserFilter` falls back to All items. Nothing is saved.
+- **Unverified in game:** look and position of the button.

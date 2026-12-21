@@ -1147,23 +1147,33 @@ public abstract class CPLogic {
   // the game's ItemFilterCategory range (0 .. 15); its Consumables button
   // then keeps everything else the backpack calls a consumable (healing
   // items, boosters, Black Lace). Consumables = 3, AllItems = 14.
+  // Issue #176: alcohol (also Con_Edible, but with the game's item tag
+  // "Alcohol") has its own value and button; Food then keeps food and drinks
+  // without alcohol.
   public static func FoodFilter() -> Int32 {
     return 40;
   }
 
+  public static func AlcoholFilter() -> Int32 {
+    return 41;
+  }
+
   // 1 keep, 0 drop, -1 the game decides (other filters).
-  public static func ChooserFilterKeeps(filter: Int32, consumable: Bool, food: Bool) -> Int32 {
+  public static func ChooserFilterKeeps(filter: Int32, consumable: Bool, food: Bool, alcohol: Bool) -> Int32 {
+    if filter == CPLogic.AlcoholFilter() {
+      return alcohol ? 1 : 0;
+    }
     if filter == CPLogic.FoodFilter() {
-      return food ? 1 : 0;
+      return food && !alcohol ? 1 : 0;
     }
     if filter == 3 {
-      return consumable && !food ? 1 : 0;
+      return consumable && !food && !alcohol ? 1 : 0;
     }
     return -1;
   }
 
-  // Where the Food button goes in the sorted filter list: right after
-  // Consumables, else right after All items, else first.
+  // Where the Food and Alcohol buttons go in the sorted filter list: right
+  // after Consumables, else right after All items, else first.
   public static func FoodFilterIndex(filters: array<Int32>) -> Int32 {
     let i: Int32 = 0;
     while i < ArraySize(filters) {

@@ -390,7 +390,7 @@ Empty slot cells show only their frame and key (or the icon chosen under "Empty 
   Sandevistan, Berserk and the cyberdeck are no longer slot items; a slot that still holds one is emptied on load).
   Filter buttons above the list (0.2.4, the backpack's own): All items, Consumables (healing items, boosters, Black
   Lace), Food (0.2.8: food and drinks, the mod's own button with the game's burger map icon: the game has no food
-  filter), Grenades, Cyberware; only the categories present are shown. The cell and the HUD cell show the pick at
+  filter), Alcohol (0.3.13: a glass; Food then lists no alcohol), Grenades, Cyberware; only the categories present are shown. The cell and the HUD cell show the pick at
   once; the game's own two cells are not changed.
 - An item that is already in another slot moves. The item of the game's healing or grenade cell can be picked too.
 - **Empty a slot:** the unequip button in the list, or the unequip key on the cell (as for the game's cells), or
@@ -630,8 +630,9 @@ Sandevistan look may lose it too. Nothing of this is stored in the save.
 
 ## Test status
 
-Version 0.3.12 (unreleased).
+Version 0.3.13 (unreleased).
 
+- **Checked in game** (0.3.13, game 2.50): the Alcohol button in the quickslot list (issue #176).
 - **Not seen in game** (0.3.11): the game's tutorial frames around the moved slots and bars at the first ripperdoc visit (issue #170).
 
 - **Tested in game** (0.3.10, first build, owner, 2.50): the capacity bar with the real capacity, the faded red Edgerunner part and the blue overload part (issue #157).

@@ -565,11 +565,12 @@ private func CyberpsychoUpdateSlotItems(slot: Int32) {
   this.m_filterManager.AddFilterToCheck(ItemFilterCategory.Cyberware);
   // v0.2.8 (issue #61): food and drinks get their own button (CPLogic
   // .FoodFilter); Consumables keeps the rest of the backpack's consumables.
+  // v0.3.13 (issue #176): alcohol too (CPLogic.AlcoholFilter).
   this.m_itemGridDataView.cyberpsychoFoodSplit = true;
   this.UpdateAvailableItemsGrid(items);
   this.m_filterManager.GetSortedFiltersList();
   this.m_filterManager.InsertFilter(0, ItemFilterCategory.AllItems);
-  this.CyberpsychoFoodButton(items);
+  this.CyberpsychoFoodButtons(items);
   let current: ItemFilterCategory = this.m_itemGridDataView.GetFilterType();
   let filter: ItemFilterCategory = IntEnum<ItemFilterCategory>(CPLogic.ChooserFilter(EnumInt(current),
     this.m_filterManager.Contains(current)));
@@ -598,6 +599,12 @@ private func CyberpsychoUpdateSlotItems(slot: Int32) {
 // Cyberware. The list's data view marks itself (cyberpsychoFoodSplit) so
 // that only our chooser's filtering changes; the game's own choosers clear
 // the mark.
+// v0.3.13 (issue #176): alcohol (also Con_Edible; the game's item tag
+// "Alcohol") gets a button of its own after Food, with the map-pin glass (the
+// game's own record of its bar icon) and the tooltip "Alcohol"; Food then
+// lists food and drinks without alcohol. The same split and icons as SSF's
+// buttons in the backpack, at vendors and in the stash. A button shows only
+// while the list has such items.
 @addField(ItemModeGridView)
 public let cyberpsychoFoodSplit: Bool;
 
@@ -607,29 +614,39 @@ public final func CyberpsychoRemoveFilter(filter: ItemFilterCategory) {
 }
 
 @addMethod(InventoryItemModeLogicController)
-private func CyberpsychoFoodButton(items: array<InventoryItemData>) {
+private func CyberpsychoFoodButtons(items: array<InventoryItemData>) {
   let food: Bool = false;
+  let alcohol: Bool = false;
   let other: Bool = false;
   for data in items {
     let id: ItemID = InventoryItemData.GetID(data);
     let gameData: wref<gameItemData> = InventoryItemData.GetGameItemData(data);
-    let isFood: Bool = Equals(RPGManager.GetItemType(id), gamedataItemType.Con_Edible);
-    if isFood {
-      food = true;
+    if IsDefined(gameData) && gameData.HasTag(n"Alcohol") {
+      alcohol = true;
     } else {
-      if IsDefined(gameData) && gameData.HasTag(n"Consumable") {
-        other = true;
+      if Equals(RPGManager.GetItemType(id), gamedataItemType.Con_Edible) {
+        food = true;
+      } else {
+        if IsDefined(gameData) && gameData.HasTag(n"Consumable") {
+          other = true;
+        }
       }
     }
   }
-  if !food {
+  if !food && !alcohol {
     return;
   }
   if !other {
     this.m_filterManager.CyberpsychoRemoveFilter(ItemFilterCategory.Consumables);
   }
+  // the same place for both, Food last: Consumables, Food, Alcohol
   let at: Int32 = CPLogic.FoodFilterIndex(this.m_filterManager.GetIntFiltersList());
-  this.m_filterManager.InsertFilter(at, IntEnum<ItemFilterCategory>(CPLogic.FoodFilter()));
+  if alcohol {
+    this.m_filterManager.InsertFilter(at, IntEnum<ItemFilterCategory>(CPLogic.AlcoholFilter()));
+  }
+  if food {
+    this.m_filterManager.InsertFilter(at, IntEnum<ItemFilterCategory>(CPLogic.FoodFilter()));
+  }
 }
 
 @wrapMethod(ItemModeGridView)
@@ -642,7 +659,8 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
         let gameData: wref<gameItemData> = InventoryItemData.GetGameItemData(wrapped.ItemData);
         let consumable: Bool = IsDefined(gameData) && gameData.HasTag(n"Consumable");
         let food: Bool = Equals(RPGManager.GetItemType(id), gamedataItemType.Con_Edible);
-        let keep: Int32 = CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food);
+        let alcohol: Bool = IsDefined(gameData) && gameData.HasTag(n"Alcohol");
+        let keep: Int32 = CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food, alcohol);
         if keep >= 0 {
           return keep == 1;
         }
@@ -654,18 +672,24 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
 
 @wrapMethod(BackpackFilterButtonController)
 public final func Setup(filterType: ItemFilterCategory) {
-  if EnumInt(filterType) != CPLogic.FoodFilter() {
+  let value: Int32 = EnumInt(filterType);
+  if value != CPLogic.FoodFilter() && value != CPLogic.AlcoholFilter() {
     wrappedMethod(filterType);
     return;
   }
   this.m_filterType = filterType;
-  InkImageUtils.RequestSetImage(this, this.m_icon, "UIIcon.CyberpsychoFilterFood");
+  // the glass: a record of the game (its bar icon), same atlas as the burger
+  InkImageUtils.RequestSetImage(this, this.m_icon,
+    value == CPLogic.AlcoholFilter() ? "ChoiceIcons.BarIcon" : "UIIcon.CyberpsychoFilterFood");
 }
 
 @wrapMethod(BackpackFilterButtonController)
 public final func GetLabelKey() -> CName {
   if EnumInt(this.m_filterType) == CPLogic.FoodFilter() {
     return n"Food and drinks";
+  }
+  if EnumInt(this.m_filterType) == CPLogic.AlcoholFilter() {
+    return n"Alcohol";
   }
   return wrappedMethod();
 }

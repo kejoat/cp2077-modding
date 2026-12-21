@@ -1290,7 +1290,8 @@ def own_key_rebind(shown: bool, last_key: int, key: int) -> bool:
     return shown and last_key != key
 
 
-FOOD_FILTER = 40          # the chooser's own filter value (ItemFilterCategory ends at 15)
+FOOD_FILTER = 40          # the chooser's own filter values (ItemFilterCategory ends at 15)
+ALCOHOL_FILTER = 41       # v0.3.13, issue #176
 CONSUMABLES_FILTER = 3
 
 
@@ -1298,17 +1299,42 @@ def food_filter() -> int:
     return FOOD_FILTER
 
 
-def chooser_filter_keeps(filter_value: int, consumable: bool, food: bool) -> int:
-    """Issue #61: 1 keep, 0 drop, -1 the game decides. Food: food and drinks; Consumables: the rest."""
+def alcohol_filter() -> int:
+    return ALCOHOL_FILTER
+
+
+def chooser_filter_keeps(filter_value: int, consumable: bool, food: bool, alcohol: bool) -> int:
+    """Issues #61, #176: 1 keep, 0 drop, -1 the game decides. Food: food and drinks; Alcohol: alcohol (food
+    type too, game tag "Alcohol"); Consumables: the rest."""
+    if filter_value == ALCOHOL_FILTER:
+        return 1 if alcohol else 0
     if filter_value == FOOD_FILTER:
-        return 1 if food else 0
+        return 1 if food and not alcohol else 0
     if filter_value == CONSUMABLES_FILTER:
-        return 1 if consumable and not food else 0
+        return 1 if consumable and not food and not alcohol else 0
     return -1
 
 
+def chooser_filters(filters: list, items: list) -> list:
+    """CyberpsychoFoodButtons. filters: the game's list, All items in front; items: (consumable, food, alcohol)."""
+    alcohol = any(a for _, _, a in items)
+    food = any(f and not a for _, f, a in items)
+    other = any(c and not f and not a for c, f, a in items)
+    out = list(filters)
+    if not food and not alcohol:
+        return out
+    if not other and CONSUMABLES_FILTER in out:
+        out.remove(CONSUMABLES_FILTER)
+    at = food_filter_index(out)
+    if alcohol:
+        out.insert(at, ALCOHOL_FILTER)
+    if food:
+        out.insert(at, FOOD_FILTER)
+    return out
+
+
 def food_filter_index(filters: list) -> int:
-    """Right after Consumables, else right after All items, else first."""
+    """Food and Alcohol: right after Consumables, else right after All items, else first."""
     if CONSUMABLES_FILTER in filters:
         return filters.index(CONSUMABLES_FILTER) + 1
     if ALL_ITEMS_FILTER in filters:

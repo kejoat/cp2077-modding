@@ -3440,33 +3440,52 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(keep["ModSettings.category"], "Berserk")
 
     def test_food_filter(self):
-        self.assertEqual(R.chooser_filter_keeps(R.FOOD_FILTER, True, True), 1)
-        self.assertEqual(R.chooser_filter_keeps(R.FOOD_FILTER, True, False), 0)      # healing, boosters
-        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, True, False), 1)
-        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, True, True), 0)  # food and drinks
-        self.assertEqual(R.chooser_filter_keeps(R.CONSUMABLES_FILTER, False, False), 0)
-        self.assertEqual(R.chooser_filter_keeps(R.ALL_ITEMS_FILTER, True, True), -1)
-        self.assertEqual(R.chooser_filter_keeps(4, False, False), -1)
+        rows = {"maxdoc": (True, False, False), "burger": (True, True, False), "tequila": (True, True, True),
+                "launcher": (False, False, False)}
+        expected = {R.CONSUMABLES_FILTER: {"maxdoc"}, R.FOOD_FILTER: {"burger"}, R.ALCOHOL_FILTER: {"tequila"}}
+        for value, names in expected.items():
+            self.assertEqual({n for n, r in rows.items() if R.chooser_filter_keeps(value, *r) == 1}, names)
+            self.assertNotIn(-1, [R.chooser_filter_keeps(value, *r) for r in rows.values()])
+        for r in rows.values():
+            self.assertEqual(R.chooser_filter_keeps(R.ALL_ITEMS_FILTER, *r), -1)
+            self.assertEqual(R.chooser_filter_keeps(4, *r), -1)
         self.assertEqual(R.food_filter_index([14, 3, 4, 8]), 2)
         self.assertEqual(R.food_filter_index([14, 4, 8]), 1)
         self.assertEqual(R.food_filter_index([4]), 0)
         self.assertGreater(R.FOOD_FILTER, 15)   # outside the game's ItemFilterCategory
+        self.assertGreater(R.ALCOHOL_FILTER, 15)
+        # issue #176: a button only while the list has such items, order Consumables, Food, Alcohol
+        heal, food, alcohol = rows["maxdoc"], rows["burger"], rows["tequila"]
+        self.assertEqual(R.chooser_filters([14, 3, 4, 8], [heal, food, alcohol]), [14, 3, 40, 41, 4, 8])
+        self.assertEqual(R.chooser_filters([14, 3, 4], [heal, food]), [14, 3, 40, 4])
+        self.assertEqual(R.chooser_filters([14, 3, 4], [heal, alcohol]), [14, 3, 41, 4])
+        self.assertEqual(R.chooser_filters([14, 3, 4], [alcohol]), [14, 41, 4])
+        self.assertEqual(R.chooser_filters([14, 3], [food, alcohol]), [14, 40, 41])
+        self.assertEqual(R.chooser_filters([14, 3, 4], [heal]), [14, 3, 4])
+        # the last bottle is gone: as for every vanished button, All items
+        self.assertEqual(R.chooser_filter(R.ALCOHOL_FILTER, False), R.ALL_ITEMS_FILTER)
         inv = read_script("InventoryQuickAccess.reds")
         body = body_of(inv, "private func CyberpsychoUpdateSlotItems(", "\n}\n")
         self.assertLess(body.index("this.m_itemGridDataView.cyberpsychoFoodSplit = true;"), body.index("this.UpdateAvailableItemsGrid(items);"))
-        self.assertLess(body.index("InsertFilter(0, ItemFilterCategory.AllItems)"), body.index("this.CyberpsychoFoodButton(items);"))
-        self.assertLess(body.index("this.CyberpsychoFoodButton(items);"), body.index("this.CreateFilterButtons(filters);"))
+        self.assertLess(body.index("InsertFilter(0, ItemFilterCategory.AllItems)"), body.index("this.CyberpsychoFoodButtons(items);"))
+        self.assertLess(body.index("this.CyberpsychoFoodButtons(items);"), body.index("this.CreateFilterButtons(filters);"))
         self.assertNotIn("ToString(filter)", body.replace("IntToString(EnumInt(filter))", ""))
         hot = inv[inv.index("private final func UpdateAvailableHotykeyItems("):]
         hot = hot[:hot.index("\n}\n")]
         self.assertLess(hot.index("cyberpsychoFoodSplit = false;"), hot.index("wrappedMethod(hotkey, itemsToSkip);"))
         filt = inv[inv.index("public func FilterItem(data: ref<IScriptable>) -> Bool {"):]
         filt = filt[:filt.index("\n}\n")]
-        self.assertIn("CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food)", filt)
+        self.assertIn("CPLogic.ChooserFilterKeeps(EnumInt(this.m_itemFilterType), consumable, food, alcohol)", filt)
+        self.assertIn('gameData.HasTag(n"Alcohol")', filt)
         self.assertIn("gamedataItemType.Con_Edible", filt)
         self.assertIn('"UIIcon.CyberpsychoFilterFood"', inv)
+        self.assertIn('value == CPLogic.AlcoholFilter() ? "ChoiceIcons.BarIcon"', inv)   # a record of the game
+        self.assertIn('return n"Alcohol";', inv)
+        buttons = body_of(inv, "private func CyberpsychoFoodButtons(", "\n}\n")
+        self.assertLess(buttons.index("CPLogic.AlcoholFilter()"), buttons.index("CPLogic.FoodFilter()"))
         logic = read_script("Logic.reds")
         self.assertIn("return 40;", body_of(logic, "public static func FoodFilter("))
+        self.assertIn("return 41;", body_of(logic, "public static func AlcoholFilter("))
         with open(os.path.join(MOD, "r6", "tweaks", "Cyberpsycho", "icons.yaml"), encoding="utf-8") as f:
             yaml = f.read()
         self.assertIn("UIIcon.CyberpsychoFilterFood:\n  $type: UIIcon", yaml)
@@ -3479,12 +3498,13 @@ class Fixes028(unittest.TestCase):
         self.assertEqual(anim["ModSettings.category"], "Quickslots")
 
     def test_version(self):
-        self.assertIn('"loaded v0.3.12 (session start)"', read_script("System.reds"))
+        self.assertIn('"loaded v0.3.13 (session start)"', read_script("System.reds"))
         with open(os.path.join(MOD, "CHANGELOG.md"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("## 0.2.8", log)
         self.assertLess(log.index("## 0.2.8"), log.index("## 0.2.7"))
-        self.assertIn("\n## 0.3.12", log)
+        self.assertIn("\n## 0.3.13", log)
+        self.assertLess(log.index("\n## 0.3.13"), log.index("\n## 0.3.12"))
 
 
 class RipperdocStockTests(unittest.TestCase):
