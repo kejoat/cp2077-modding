@@ -82,6 +82,14 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let backpackFoodButton: Bool = true;
 
+  // 0.4.30 (issue #176)
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Backpack: alcohol button")
+  @runtimeProperty("ModSettings.description", "A glass button after the burger: alcohol only. The burger then lists food and drinks without alcohol. It shows only when you carry some.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let backpackAlcoholButton: Bool = true;
+
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Vendors")
@@ -93,6 +101,21 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.displayName", "Stash")
   @runtimeProperty("ModSettings.description", "Both panes of the stash (your items and the stored items).")
   public let stashEnabled: Bool = true;
+
+  // 0.4.30 (issue #176)
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Vendors and stash: food button")
+  @runtimeProperty("ModSettings.description", "The burger button in both panes of vendors and the stash: food and drinks. The pill then lists the other consumables. Needs Vendors or Stash above.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let tradeFoodButton: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Vendors and stash: alcohol button")
+  @runtimeProperty("ModSettings.description", "The glass button in both panes of vendors and the stash: alcohol only. Needs Vendors or Stash above.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let tradeAlcoholButton: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")

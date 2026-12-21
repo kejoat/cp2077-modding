@@ -20,11 +20,13 @@ protected final func SetupVirtualGrid() {
   let svc: ref<SSFService> = SSFService.Get();
   if IsDefined(svc) && IsDefined(this.m_backpackItemsDataView) && svc.IsViewActive(SSFViewKind.Backpack) {
     SSFPane.Create(SSFPaneId.Backpack, this.m_backpackItemsDataView, this.m_backpackItemsDataSource);
-    // 0.4.10 (issue #71): the food button's split, before the first filter pass
+    // 0.4.10 (issue #71), 0.4.30 (issue #176): the food and alcohol buttons'
+    // split, before the first filter pass
     let pane: ref<SSFPane> = this.m_backpackItemsDataView.ssf_pane;
     if IsDefined(pane) {
-      pane.foodSplit = svc.GetSettings().backpackFoodButton;
-      pane.foodActive = pane.foodSplit && svc.FoodWanted();
+      pane.splitFood = svc.GetSettings().backpackFoodButton;
+      pane.splitAlcohol = svc.GetSettings().backpackAlcoholButton;
+      pane.part = svc.PartWanted();
     }
   }
 }
@@ -154,32 +156,34 @@ protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
   return wrappedMethod(evt);
 }
 
-// ---------------------------------------------------------------- food button
+// ---------------------------------------------------------------- food and alcohol buttons
 // 0.4.10 (issue #71): a burger button (food and drinks) right after the game's
-// consumables button (pill), built from the game's own button template
-// (backpackFilterButtonItem) with the game's callbacks, so it looks and acts
-// like the others. Both keep the game's filter value Consumables; the pane's
-// foodActive picks the half (SSFFoodSplit, FilterItem in Pane.reds). Nothing
-// new reaches the game's saved filter, so removing SSF leaves a valid one.
+// consumables button (pill); 0.4.30 (issue #176): a glass button (alcohol)
+// after it. Built from the game's own button template
+// (backpackFilterButtonItem) with the game's callbacks, so they look and act
+// like the others. All keep the game's filter value Consumables; the pane's
+// part picks the share (SSFFoodSplit, FilterItem in Pane.reds). Nothing new
+// reaches the game's saved filter, so removing SSF leaves a valid one.
 
+// The part a consumables button shows: 0 = the game's pill, 1 food, 2 alcohol.
 @addField(BackpackFilterButtonController)
-public let ssf_food: Bool;
+public let ssf_part: Int32;
 
 @wrapMethod(BackpackFilterButtonController)
 public final func Setup(filterType: ItemFilterCategory) {
-  if !this.ssf_food {
+  if this.ssf_part <= 0 {
     wrappedMethod(filterType);
     return;
   }
-  // only the burger (one image request, so the pill's icon cannot win a race)
+  // only the own icon (one image request, so the pill's icon cannot win a race)
   this.m_filterType = filterType;
-  InkImageUtils.RequestSetImage(this, this.m_icon, SSFFoodSplit.Icon());
+  InkImageUtils.RequestSetImage(this, this.m_icon, SSFFoodSplit.Icon(this.ssf_part));
 }
 
 @wrapMethod(BackpackFilterButtonController)
 public final func GetLabelKey() -> CName {
-  if this.ssf_food {
-    return n"Food and drinks";
+  if this.ssf_part > 0 {
+    return SSFFoodSplit.Label(this.ssf_part);
   }
   // 0.4.11 (issue #72): the item chooser's weapon type buttons (Chooser.reds)
   if this.ssf_weaponType > 0 {
@@ -188,93 +192,100 @@ public final func GetLabelKey() -> CName {
   return wrappedMethod();
 }
 
-@addMethod(BackpackMainGameController)
-private final func SSFHasFood() -> Bool {
-  if !IsDefined(this.m_backpackItemsDataSource) {
-    return false;
-  }
-  for data in this.m_backpackItemsDataSource.GetArray() {
-    if SSFPane.IsFood(data as WrappedInventoryItemData) {
-      return true;
-    }
-  }
-  return false;
-}
-
 @wrapMethod(BackpackMainGameController)
 protected cb func OnFilterButtonSpawned(widget: ref<inkWidget>, callbackData: ref<BackpackFilterButtonSpawnedCallbackData>) -> Bool {
   let pane: ref<SSFPane>;
   if IsDefined(this.m_backpackItemsDataView) {
     pane = this.m_backpackItemsDataView.ssf_pane;
   }
-  let pill: Bool = IsDefined(pane) && pane.foodSplit && IsDefined(callbackData)
+  let pill: Bool = IsDefined(pane) && pane.Splits() && IsDefined(callbackData)
     && Equals(callbackData.category, ItemFilterCategory.Consumables);
-  let hasFood: Bool = false;
+  let parts: Int32 = 0;
+  let refilter: Bool = false;
   if pill {
-    // before vanilla: its SetFilterType filters with the pane's half
-    hasFood = this.SSFHasFood();
+    // before vanilla: its SetFilterType filters with the pane's part
+    parts = pane.PresentParts();
     let svc: ref<SSFService> = SSFService.Get();
-    pane.foodActive = SSFFoodSplit.Active(IsDefined(svc) && svc.FoodWanted(), hasFood);
+    let part: Int32 = SSFFoodSplit.Resolve(IsDefined(svc) ? svc.PartWanted() : 0, parts);
+    refilter = part != pane.part;
+    pane.part = part;
+    // without other consumables the game's button is the burger or the glass
+    let own: ref<BackpackFilterButtonController> = widget.GetController() as BackpackFilterButtonController;
+    if IsDefined(own) {
+      own.ssf_part = SSFFoodSplit.First(parts);
+    }
   }
   let result: Bool = wrappedMethod(widget, callbackData);
-  if pill && hasFood {
-    this.SSFAddFoodButton(widget, pane);
+  if pill {
+    this.SSFAddPartButtons(widget, pane, parts);
+    // the last item of the picked part was used up: the game's value did not
+    // change, so the list was filtered with the old part
+    if refilter {
+      pane.RequestRefilter();
+    }
   }
   return result;
 }
 
+// The burger and the glass after the game's consumables button, each only
+// while the backpack holds such items.
 @addMethod(BackpackMainGameController)
-private final func SSFAddFoodButton(pillWidget: ref<inkWidget>, pane: ref<SSFPane>) {
+private final func SSFAddPartButtons(gameWidget: ref<inkWidget>, pane: ref<SSFPane>, parts: Int32) {
   let grid: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filterButtonsGrid) as inkCompoundWidget;
-  if !IsDefined(grid) || !IsDefined(pillWidget) {
+  if !IsDefined(grid) || !IsDefined(gameWidget) {
     return;
   }
-  let food: ref<inkWidget> = this.SpawnFromLocal(grid, n"backpackFilterButtonItem");
-  let button: ref<BackpackFilterButtonController> = IsDefined(food) ? food.GetController() as BackpackFilterButtonController : null;
+  let previous: ref<inkWidget> = gameWidget;
+  let first: Int32 = SSFFoodSplit.First(parts);
+  if first != SSFFoodSplit.Food() && SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) {
+    previous = this.SSFAddPartButton(grid, gameWidget, previous, pane, SSFFoodSplit.Food());
+  }
+  if first != SSFFoodSplit.Alcohol() && SSFFoodSplit.Has(parts, SSFFoodSplit.Alcohol()) {
+    this.SSFAddPartButton(grid, gameWidget, previous, pane, SSFFoodSplit.Alcohol());
+  }
+}
+
+// One button right after `previous`; returns it (previous if it failed).
+@addMethod(BackpackMainGameController)
+private final func SSFAddPartButton(grid: ref<inkCompoundWidget>, gameWidget: ref<inkWidget>, previous: ref<inkWidget>, pane: ref<SSFPane>, part: Int32) -> ref<inkWidget> {
+  let added: ref<inkWidget> = this.SpawnFromLocal(grid, n"backpackFilterButtonItem");
+  let button: ref<BackpackFilterButtonController> = IsDefined(added) ? added.GetController() as BackpackFilterButtonController : null;
   if !IsDefined(button) {
-    SSFDebug("backpack: food button not created");
-    return;
+    SSFDebug("backpack: button for part " + IntToString(part) + " not created");
+    return previous;
   }
-  button.ssf_food = true;
+  button.ssf_part = part;
   button.RegisterToCallback(n"OnRelease", this, n"OnItemFilterClick");
   button.RegisterToCallback(n"OnHoverOver", this, n"OnItemFilterHoverOver");
   button.RegisterToCallback(n"OnHoverOut", this, n"OnItemFilterHoverOut");
   button.Setup(ItemFilterCategory.Consumables);
-  let pillIndex: Int32 = -1;
-  let count: Int32 = grid.GetNumChildren();
-  let i: Int32 = 0;
-  while i < count && pillIndex < 0 {
-    if grid.GetWidgetByIndex(i) == pillWidget {
-      pillIndex = i;
-    }
-    i += 1;
-  }
-  let at: Int32 = SSFFoodSplit.InsertIndex(pillIndex, count);
+  let at: Int32 = SSFFoodSplit.InsertIndex(SSFLayout.ChildIndex(grid, previous), grid.GetNumChildren());
   if at >= 0 {
-    grid.ReorderChild(food, at);
+    grid.ReorderChild(added, at);
   }
-  // the game made the pill active (saved filter Consumables): the burger
-  // takes over when food was the half picked last
-  let pillButton: ref<BackpackFilterButtonController> = pillWidget.GetController() as BackpackFilterButtonController;
-  if pane.foodActive && IsDefined(pillButton) && this.m_activeFilter == pillButton {
-    pillButton.SetActive(false);
+  // the game made its own button active (saved filter Consumables): this one
+  // takes over when its part is the picked one
+  let gameButton: ref<BackpackFilterButtonController> = gameWidget.GetController() as BackpackFilterButtonController;
+  if pane.part == part && IsDefined(gameButton) && this.m_activeFilter == gameButton {
+    gameButton.SetActive(false);
     button.SetActive(true);
     this.m_activeFilter = button;
   }
-  SSFDebug("backpack: food button after the consumables button (" + IntToString(at) + "), food picked "
-    + BoolToString(pane.foodActive));
+  SSFDebug("backpack: button for part " + IntToString(part) + " after the consumables button (" + IntToString(at)
+    + "), picked part " + IntToString(pane.part));
+  return added;
 }
 
-// A click on the pill or the burger: the pane's half is set before vanilla
-// (whose SetFilterType filters with it when the game's filter changes); when
-// it does not change (pill <-> burger), the toolbar filters shortly after.
+// A click on the pill, the burger or the glass: the pane's part is set before
+// vanilla (whose SetFilterType filters with it when the game's filter changes);
+// when it does not change, the toolbar filters shortly after.
 @wrapMethod(BackpackMainGameController)
 protected cb func OnItemFilterClick(evt: ref<inkPointerEvent>) -> Bool {
   let pane: ref<SSFPane>;
   if IsDefined(this.m_backpackItemsDataView) {
     pane = this.m_backpackItemsDataView.ssf_pane;
   }
-  if !IsDefined(pane) || !pane.foodSplit || !IsDefined(evt) || !(evt.IsAction(n"click") || evt.IsAction(n"tap")) {
+  if !IsDefined(pane) || !pane.Splits() || !IsDefined(evt) || !(evt.IsAction(n"click") || evt.IsAction(n"tap")) {
     return wrappedMethod(evt);
   }
   let target: ref<inkWidget> = evt.GetCurrentTarget();
@@ -283,11 +294,11 @@ protected cb func OnItemFilterClick(evt: ref<inkPointerEvent>) -> Bool {
     return wrappedMethod(evt);
   }
   let sameFilter: Bool = Equals(this.m_backpackItemsDataView.GetFilterType(), ItemFilterCategory.Consumables);
-  let changed: Bool = NotEquals(pane.foodActive, button.ssf_food);
-  pane.foodActive = button.ssf_food;
+  let changed: Bool = pane.part != button.ssf_part;
+  pane.part = button.ssf_part;
   let svc: ref<SSFService> = SSFService.Get();
   if IsDefined(svc) {
-    svc.SetFoodWanted(button.ssf_food);
+    svc.SetPartWanted(button.ssf_part);
   }
   let result: Bool = wrappedMethod(evt);
   if changed && sameFilter {

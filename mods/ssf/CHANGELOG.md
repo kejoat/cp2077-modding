@@ -2,6 +2,37 @@
 
 # Changelog
 
+## 0.4.30 (unreleased)
+
+### Summary
+
+- New alcohol button (a glass) next to the burger in the backpack. The burger now lists food and drinks without alcohol.
+- Vendors and the stash get the burger and the glass too, in both lists. The pill button there now lists the other
+  consumables (healing items, boosters).
+- A button shows only while its list has such items. New settings: "Backpack: alcohol button", "Vendors and stash: food
+  button" and "Vendors and stash: alcohol button" (under "Show advanced settings").
+- Backpack on 16:9 screens: with many filter buttons the search box gets narrower, so the toolbar no longer runs off the
+  screen.
+- Backpack: using up the last food item while the burger is picked no longer leaves an empty list.
+
+### Details
+
+Issue #176. Checked in game (2.50); the narrower search box at 16:9 is not. Compile-checked against game 2.50 and 2.51 (scc) and with redscript 1.0.5.
+
+- `SSFFoodSplit` (`Types.reds`) splits the game's Consumables into three parts: pill (the rest), burger (`Con_Edible`) and
+  glass (item tag `Alcohol`). Icons: `UIIcon.LootingShadow_Consumable` and `ChoiceIcons.BarIcon` (part `bar`), both records
+  of the game.
+- Backpack: every button keeps the game's filter value Consumables, so the saved filter stays valid without SSF. Without
+  other consumables the game's own button becomes the burger or the glass (no empty pill).
+- Vendor and stash (`Vendor.reds`): a `SetFilters` wrap puts two own values (50, 51) into the pane's filter manager; a
+  `BackpackDataView.SetFilterType` wrap turns them into Consumables + part, so the game's own test (incl. Buyback) stays.
+  Nothing is saved. When the picked button's last item is sold or moved, the nearest consumables button is picked; after a
+  purchase the button that lists the bought item.
+- Row width: up to 9 buttons per line (the game breaks after 6) while the sort button sits in SSF's toolbar, and only when
+  SSF's buttons would add a line, so the lists keep their place.
+- Backpack toolbar: `FitEdge` measures the room to the screen edge, narrows the search box (at least 220 units) and drops
+  the count when even that does not fit. Ultrawide screens keep the full width.
+
 ## 0.4.29 (unreleased)
 
 ### Summary

@@ -483,6 +483,8 @@ public class SSFToolbar extends inkCustomController {
   // placement has a game button grid to take it from) and that grid
   private let m_gap: Float;
   private let m_edgeGrid: wref<inkCompoundWidget>;
+  // no room for the count (backpack, 0.4.30, see FitEdge)
+  private let m_countDropped: Bool;
 
   public static func Create(pane: ref<SSFPane>, owner: ref<inkGameController>, preferred: Bool) -> ref<SSFToolbar> {
     let self: ref<SSFToolbar> = new SSFToolbar();
@@ -892,7 +894,7 @@ public class SSFToolbar extends inkCustomController {
     if maxWidth <= 0.0 || !IsDefined(this.m_input) {
       return;
     }
-    let others: Float = SSFToolbar.CountReserve() + this.m_gap;
+    let others: Float = this.m_countDropped ? 0.0 : SSFToolbar.CountReserve() + this.m_gap;
     if IsDefined(this.m_sort) {
       others += this.m_sort.GetWidth() + this.m_gap;
     }
@@ -1533,6 +1535,47 @@ public class SSFToolbar extends inkCustomController {
     }
   }
 
+  // Edge (backpack, 0.4.30, issue #176): with many filter buttons the toolbar
+  // would run past the right screen edge at 16:9. The room from its left edge
+  // to the screen edge is measured; the search box shrinks to fit, and when
+  // even the narrowest box leaves no room for the count, the count is left out.
+  public static func ScreenMargin() -> Float = 40.0;
+
+  // 0 = unknown (no screen size, or a left edge that cannot be right)
+  public static func EdgeRoom(screenWidth: Float, left: Float) -> Float {
+    let room: Float = screenWidth - SSFToolbar.ScreenMargin() - left;
+    return screenWidth > 0.0 && left > 0.0 && room > SSFToolbar.MinBoxWidth() ? room : 0.0;
+  }
+
+  // others: every field and gap but the search box, without the count
+  public static func CountFits(room: Float, others: Float, gap: Float) -> Bool {
+    return room - others - SSFToolbar.CountReserve() - gap >= SSFToolbar.MinBoxWidth();
+  }
+
+  private func FitEdge(left: Float, inv: Float) {
+    let owner: ref<inkGameController> = this.m_owner;
+    let player: ref<GameObject> = IsDefined(owner) ? owner.GetPlayerControlledObject() : null;
+    if !IsDefined(player) || !IsDefined(this.m_input) || !IsDefined(this.m_sort) {
+      return;
+    }
+    let screen: Vector2 = ScreenHelper.GetScreenSize(player.GetGame());
+    let room: Float = SSFToolbar.EdgeRoom(screen.X * inv, left);
+    if room <= 0.0 || AbsF(room - this.m_maxWidth) <= 1.0 {
+      return;
+    }
+    let others: Float = this.m_sort.GetWidth() + this.m_gap;
+    if this.m_showFilters {
+      others += SSFToolbar.FilterWidth() + this.m_gap;
+    }
+    this.m_maxWidth = room;
+    this.m_countDropped = !SSFToolbar.CountFits(room, others, this.m_gap);
+    if IsDefined(this.m_count) {
+      this.m_count.SetVisible(!this.m_countDropped && SSFService.Get().GetSettings().showCount);
+    }
+    this.FitWidth(room);
+    SSFDebug("toolbar edge: room " + FloatToString(room) + (this.m_countDropped ? ", too narrow for the count" : ""));
+  }
+
   // The gap between Search, Sort, Filters and the count.
   private func SetFieldGap(gap: Float) {
     this.m_gap = gap;
@@ -1601,6 +1644,7 @@ public class SSFToolbar extends inkCustomController {
       SSFDebug("toolbar edge: icon gap " + FloatToString(gap) + ", left margin " + FloatToString(margin.left) + " -> " + FloatToString(left));
       this.m_panel.SetMargin(inkMargin(left, margin.top, margin.right, margin.bottom));
     }
+    this.FitEdge(boxX * inv + left - margin.left, inv);
   }
 
   // ------------------------------------------------------------ timers

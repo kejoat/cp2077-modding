@@ -1911,3 +1911,57 @@ categories had been hovered.
     (`ignoreTutorial = true` on tutorial focus end) so already-spawned minigrids update at once.
 - Compile-checked (redscript 0.5.32 and 1.0.5); **not yet tested in the game**.
 
+### #176: alcohol button, food and alcohol buttons at vendors and in the stash (0.4.30)
+
+**Split** (`SSFFoodSplit`, `Types.reds`): the game's Consumables (3) in three parts, 0 pill (the rest), 1 burger
+(`Con_Edible`), 2 glass (item tag `Alcohol`, base record `Items.Alcohol`; every alcohol record of the REDmod tweaks
+inherits it with `tags +=`). The game's scripts use the same tag. Each split has a setting; without the glass alcohol stays
+under the burger (0.4.29 behaviour), without the burger food stays under the pill. `SSFPane.PartOf` classifies a row,
+`PresentParts` gives a mask of the parts in the source, `Resolve` moves the picked part on when its last item is gone.
+
+**Icon:** the parts `drink` and `bar` of `mappin_icons` are the same picture (a tumbler with a drink in it; only edge
+pixels differ). Used: `bar`, whose record `ChoiceIcons.BarIcon` exists in the TweakDB of 2.50 and 2.51 (base and EP1), so
+SSF needs no TweakXL. Cyberpsycho uses the same record.
+
+**Backpack:** as #71, one more button. The button the game spawns for Consumables gets the first part that has items
+(`ssf_part`), so there is no empty pill. The buttons spawn after the source was filtered: if the picked part vanished, the
+toolbar refilters once (0.4.29 showed an empty list after the last food item).
+
+**Vendor and stash** (`FullscreenVendorGameController`; script part identical in 2.50 and 2.51): `Populate*Inventory` fills
+the pane's `ItemCategoryFliterManager`, resets the source, calls the private `SetFilters(container, sorted list, callback)`
+and only then checks `Contains(m_last*Filter)`, sets the view's filter and toggles the button by value. A click gives an
+index that is looked up with `manager.GetAt`. So one wrap of `SetFilters` is enough:
+
+1. `SSFSplitConsumables` replaces Consumables in the manager by the present parts (3, 50, 51). The manager is not marked
+   dirty, so it is not sorted again (the sort drops values above 14).
+2. `m_last*Filter` is resolved to a present part. Vanilla would jump to the row's first button.
+3. The longer list goes to the game, whose radio group makes, selects and reports the toggles.
+
+The view never holds 50 / 51: the `SetFilterType` wrap stores the part on the pane and passes Consumables on, and filters
+itself when only the part changed. Buyback stacks stay under Buyback (`DerivedFilterItem`) and do not count as present.
+`ItemFilterToggleController.GetIcon` / `GetLabelKey` and the controller's `OnFilterRadioItemHoverOver` give icon and
+tooltip. `OnUIVendorItemBoughtEvent` remembers the bought item's part, because the game then selects Consumables. The game
+does not save these filters. Cyberpsycho's own values are 40 and 41, in another view class.
+
+**Row width:** `filtersContainer` is a uniform grid with 6 per line, 140 + 7 units per button, in a 1378 wide pane next to
+the 432 wide sort button. SSF moves the sort button into its toolbar, so 9 fit. `SSFFoodSplit.PerLine` raises the number
+only if SSF's buttons would add a line. While the sort button is in the row (before the toolbar is attached) it stays 6.
+
+**Backpack width:** row start x 890, 148 per button; the toolbar needs 1346 with a 450 box. On a 3840 wide layout that fits
+up to 10 buttons; 12 or 13 are possible now. `SSFToolbar.FitEdge` (count poll, after `RefitEdge`) takes the screen width
+from Codeware's `ScreenHelper.GetScreenSize` x inverse UI scale, minus 40, minus the box's measured left edge, as maximum
+width. 12 buttons: box 238; 13: box 278 without the count. 21:9 (5160 units): nothing changes.
+
+**Unverified:** everything in game, above all the measured widths, the radio group's selection when the number of buttons
+changes, and the icon size in the vendor's toggles. EP1 alcohol records are not in the REDmod tweaks, so their tag is
+assumed.
+
+#### In-game test plan (0.4.30)
+
+1. Backpack with healing items, food and alcohol: pill, burger, glass in that order; each list; tooltip "Alcohol". Drink
+   the last bottle with the glass picked: the burger is picked and its list is filled.
+2. Vendor with food and drinks, both panes: burger and glass; sell the last bottle; buy one (your pane shows the glass);
+   the sold bottle is only under Buyback. Stash: both panes, move the last bottle over and back.
+3. A stash with many categories: buttons in at most as many lines as before, lists at their place, nothing overlaps.
+4. Backpack at 16:9 with all categories: toolbar ends inside the screen; at 21:9 it looks as before.
+5. All four settings off: the game's buttons.

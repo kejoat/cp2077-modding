@@ -207,18 +207,19 @@ public class SSFService extends ScriptableService {
   // item types already noted by SSFRowBuilder.NoteTypeOrder (0.4.8, issue #64)
   private let m_typeNotes: array<Int32>;
 
-  // backpack food button (0.4.10, issue #71): the burger was the half picked
-  // last (this game run; the game's own saved filter stays Consumables)
-  private let m_foodWanted: Bool;
+  // backpack food and alcohol buttons (0.4.10, issue #71; 0.4.30, issue #176):
+  // the part picked last (SSFFoodSplit; this game run only, the game's own
+  // saved filter stays Consumables)
+  private let m_partWanted: Int32;
 
-  public static func Version() -> String = "0.4.29";
+  public static func Version() -> String = "0.4.30";
 
-  public func FoodWanted() -> Bool {
-    return this.m_foodWanted;
+  public func PartWanted() -> Int32 {
+    return this.m_partWanted;
   }
 
-  public func SetFoodWanted(food: Bool) {
-    this.m_foodWanted = food;
+  public func SetPartWanted(part: Int32) {
+    this.m_partWanted = part;
   }
 
   public static func Get() -> ref<SSFService> {

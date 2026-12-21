@@ -29,9 +29,10 @@ public func FilterItem(data: ref<IScriptable>) -> Bool {
   }
   pane.countDirty = true;
   let result: Bool = pass;
-  // 0.4.10 (issue #71): pill or burger (SSFFoodSplit), read from the pane only
-  if result && pane.foodSplit && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.foodActive,
-      SSFPane.IsFood(data as WrappedInventoryItemData)) == 0 {
+  // 0.4.10 (issue #71), 0.4.30 (issue #176): pill, burger or glass
+  // (SSFFoodSplit), read from the pane only
+  if result && pane.Splits() && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.part,
+      pane.PartOf(data as WrappedInventoryItemData)) == 0 {
     result = false;
   }
   if result && pane.query.IsFiltering() {
@@ -57,6 +58,27 @@ public func SortItem(left: ref<IScriptable>, right: ref<IScriptable>) -> Bool {
   return wrappedMethod(left, right);
 }
 
+// 0.4.30 (issue #176): the food and alcohol buttons of the vendor and stash
+// rows have own filter values. The view keeps the game's value Consumables and
+// the pane the part, so the game's own test (incl. buyback) still decides.
+// pill <-> burger <-> glass does not change the game's value: filter here, as
+// the game does for a changed value. Other lists and values: the game's way.
+@wrapMethod(BackpackDataView)
+public final func SetFilterType(type: ItemFilterCategory) {
+  let pane: ref<SSFPane> = this.ssf_pane;
+  let part: Int32 = IsDefined(pane) && pane.rowSplit ? SSFFoodSplit.RowPart(EnumInt(type)) : -1;
+  if part < 0 {
+    wrappedMethod(type);
+    return;
+  }
+  let refilter: Bool = part != pane.part && Equals(this.m_itemFilterType, ItemFilterCategory.Consumables);
+  pane.part = part;
+  wrappedMethod(ItemFilterCategory.Consumables);
+  if refilter {
+    pane.ApplyFilter();
+  }
+}
+
 public class SSFPane {
   public let id: SSFPaneId;
   public let kind: SSFViewKind;
@@ -72,11 +94,17 @@ public class SSFPane {
   // Set by FilterItem (the visible count may have changed); the toolbar's
   // count poll reads and clears it. FilterItem itself starts nothing.
   public let countDirty: Bool;
-  // Backpack food button (0.4.10, issue #71): the split is on (setting) and
-  // which of pill / burger is picked. Written by the backpack's filter button
-  // hooks, read by FilterItem.
-  public let foodSplit: Bool;
-  public let foodActive: Bool;
+  // Food and alcohol buttons (0.4.10, issue #71; 0.4.30, issue #176): which
+  // buttons the list has (settings) and the picked part (SSFFoodSplit).
+  // Written by the backpack's filter button hooks and, for vendor and stash
+  // (rowSplit), by SetFilterType; read by FilterItem.
+  public let splitFood: Bool;
+  public let splitAlcohol: Bool;
+  public let rowSplit: Bool;
+  public let part: Int32;
+  // Vendor and stash filter row: the number of buttons without and with SSF's
+  public let rowBefore: Int32;
+  public let rowCount: Int32;
   // Weapon slot chooser (0.4.11, issue #72): the picked weapon type button
   // (SSFWeaponTypes key, 0 = none). Written by the chooser's own button
   // callback and its refresh wrap, read by ItemModeGridView.FilterItem.
@@ -309,6 +337,44 @@ public class SSFPane {
   // Food and drinks: item type Con_Edible (backpack rows, 0.4.10).
   public static func IsFood(w: ref<WrappedInventoryItemData>) -> Bool {
     return IsDefined(w) && IsDefined(w.Item) && Equals(w.Item.GetItemType(), gamedataItemType.Con_Edible);
+  }
+
+  // Alcohol: the game's item tag, which its own scripts test too. The item
+  // type is Con_Edible, like food (0.4.30).
+  public static func IsAlcohol(w: ref<WrappedInventoryItemData>) -> Bool {
+    if !IsDefined(w) || !IsDefined(w.Item) {
+      return false;
+    }
+    let data: wref<gameItemData> = w.Item.GetRealItemData();
+    return IsDefined(data) && data.HasTag(n"Alcohol");
+  }
+
+  public func Splits() -> Bool {
+    return this.splitFood || this.splitAlcohol;
+  }
+
+  public func PartOf(w: ref<WrappedInventoryItemData>) -> Int32 {
+    return SSFFoodSplit.PartOf(this.splitFood && SSFPane.IsFood(w), this.splitAlcohol && SSFPane.IsAlcohol(w),
+      this.splitFood, this.splitAlcohol);
+  }
+
+  // The parts (SSFFoodSplit.Bit) among the list's consumables. Buyback stacks
+  // do not count: the game lists them only under its Buyback button.
+  public func PresentParts() -> Int32 {
+    let parts: Int32 = 0;
+    let source: ref<ScriptableDataSource> = this.m_source;
+    if !IsDefined(source) {
+      return 0;
+    }
+    for data in source.GetArray() {
+      let row: ref<WrappedInventoryItemData> = data as WrappedInventoryItemData;
+      let trade: ref<VendorUIInventoryItemData> = data as VendorUIInventoryItemData;
+      if IsDefined(row) && IsDefined(row.Item) && !(IsDefined(trade) && trade.IsBuybackStack)
+          && Equals(row.Item.GetFilterCategory(), ItemFilterCategory.Consumables) {
+        parts = parts | SSFFoodSplit.Bit(this.PartOf(row));
+      }
+    }
+    return parts;
   }
 
   // A filter change the game does not refilter for (pill <-> burger keep the

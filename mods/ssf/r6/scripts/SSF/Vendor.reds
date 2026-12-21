@@ -35,6 +35,9 @@ private final func InitializeVirtualLists() {
   if IsDefined(this.m_vendorItemsDataView) {
     SSFPane.Create(stash ? SSFPaneId.StashStorage : SSFPaneId.VendorStock, this.m_vendorItemsDataView, this.m_vendorDataSource);
   }
+  // 0.4.30 (issue #176): the food and alcohol buttons, before the lists fill
+  this.SSFSplitRow(this.SSFPlayerPane(), svc.GetSettings());
+  this.SSFSplitRow(this.SSFVendorPane(), svc.GetSettings());
 }
 
 @wrapMethod(FullscreenVendorGameController)
@@ -123,6 +126,8 @@ private final func SSFAttachPane(pane: ref<SSFPane>, sortButton: inkWidgetRef, p
   if toolbar.Attach(place) {
     toolbar.AdoptSort(button);
   }
+  // the sort button left the filter row: more buttons fit one line (#176)
+  this.SSFFitFilterRow(pane);
   if pane.query.IsFiltering() {
     pane.ApplyFilter();
   }
@@ -222,6 +227,185 @@ protected cb func OnUninitialize() -> Bool {
     svc.DetachOwner(this, false);
   }
   return wrappedMethod();
+}
+
+// ---------------------------------------------------------------- food and alcohol buttons
+// 0.4.30 (issue #176). Each pane's filter row is a FilterRadioGroup: one toggle
+// per value of the pane's filter manager, and a click gives the index, which
+// the game looks up in the same manager. So SSF puts its two values
+// (SSFFoodSplit.RowValue) into the manager right after Consumables and hands
+// the longer list on; the toggles, the selected look, the sounds and the
+// remembered last filter are then the game's own. The data view turns a value
+// into Consumables + part (SetFilterType, Pane.reds). Rebuilt by the game
+// after every sale, purchase or transfer; nothing is saved.
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFPlayerPane() -> ref<SSFPane> {
+  return IsDefined(this.m_playerItemsDataView) ? this.m_playerItemsDataView.ssf_pane : null;
+}
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFVendorPane() -> ref<SSFPane> {
+  return IsDefined(this.m_vendorItemsDataView) ? this.m_vendorItemsDataView.ssf_pane : null;
+}
+
+@addMethod(FullscreenVendorGameController)
+private final func SSFSplitRow(pane: ref<SSFPane>, s: ref<SSFSettings>) {
+  if IsDefined(pane) && IsDefined(s) {
+    pane.splitFood = s.tradeFoodButton;
+    pane.splitAlcohol = s.tradeAlcoholButton;
+    pane.rowSplit = pane.Splits();
+  }
+}
+
+// The part of the item bought last, while the lists are refilled for it (0 =
+// none or the pill): the game then shows that item's category in your items.
+@addField(FullscreenVendorGameController)
+public let ssf_boughtPart: Int32;
+
+// Runs right after the pane's list was filled and before the game checks
+// whether the last filter still exists.
+@wrapMethod(FullscreenVendorGameController)
+private final func SetFilters(root: inkWidgetRef, const data: script_ref<array<Int32>>, callback: CName) {
+  let isPlayer: Bool = inkWidgetRef.Get(root) == inkWidgetRef.Get(this.m_playerFiltersContainer);
+  let pane: ref<SSFPane> = isPlayer ? this.SSFPlayerPane() : this.SSFVendorPane();
+  let manager: ref<ItemCategoryFliterManager> = isPlayer ? this.m_playerFilterManager : this.m_vendorFilterManager;
+  if !IsDefined(pane) || !pane.rowSplit || !IsDefined(manager) {
+    wrappedMethod(root, data, callback);
+    return;
+  }
+  pane.rowBefore = manager.GetFiltersListSize();
+  let parts: Int32 = manager.Contains(ItemFilterCategory.Consumables) ? pane.PresentParts() : 0;
+  manager.SSFSplitConsumables(parts);
+  pane.rowCount = manager.GetFiltersListSize();
+  // the picked button is gone (its last item was sold, used or moved): the
+  // nearest consumables button instead of the first one of the row
+  if isPlayer {
+    this.m_lastPlayerFilter = this.SSFResolveRow(this.m_lastPlayerFilter, parts, this.ssf_boughtPart);
+  } else {
+    this.m_lastVendorFilter = this.SSFResolveRow(this.m_lastVendorFilter, parts, 0);
+  }
+  this.SSFFitFilterRow(pane);
+  let list: array<Int32> = manager.GetIntFiltersList();
+  wrappedMethod(root, list, callback);
+}
+
+// `bought`: the part to show when the game chose Consumables itself.
+@addMethod(FullscreenVendorGameController)
+private final func SSFResolveRow(last: ItemFilterCategory, parts: Int32, bought: Int32) -> ItemFilterCategory {
+  let part: Int32 = SSFFoodSplit.RowPart(EnumInt(last));
+  if part < 0 || parts == 0 {
+    return last;
+  }
+  if part == SSFFoodSplit.Pill() && bought > 0 {
+    part = bought;
+  }
+  return IntEnum<ItemFilterCategory>(SSFFoodSplit.RowValue(SSFFoodSplit.Resolve(part, parts)));
+}
+
+// The parts' values where Consumables was, in the order pill, burger, glass.
+@addMethod(ItemCategoryFliterManager)
+public final func SSFSplitConsumables(parts: Int32) {
+  let at: Int32 = 0;
+  while at < ArraySize(this.m_filters) && NotEquals(this.m_filters[at], ItemFilterCategory.Consumables) {
+    at += 1;
+  }
+  if at >= ArraySize(this.m_filters) || parts == 0 {
+    return;
+  }
+  if SSFFoodSplit.Has(parts, SSFFoodSplit.Pill()) {
+    at += 1;
+  } else {
+    ArrayErase(this.m_filters, at);
+  }
+  if SSFFoodSplit.Has(parts, SSFFoodSplit.Alcohol()) {
+    ArrayInsert(this.m_filters, at, IntEnum<ItemFilterCategory>(SSFFoodSplit.RowValue(SSFFoodSplit.Alcohol())));
+  }
+  if SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) {
+    ArrayInsert(this.m_filters, at, IntEnum<ItemFilterCategory>(SSFFoodSplit.RowValue(SSFFoodSplit.Food())));
+  }
+}
+
+// The game's buttons per line (6 in both panes), read before SSF changes it.
+@addField(FullscreenVendorGameController)
+public let ssf_perLine: Int32;
+
+// Buttons per line of a pane's row (SSFFoodSplit.PerLine): never more lines
+// than without SSF's buttons, so the item list keeps its place.
+@addMethod(FullscreenVendorGameController)
+private final func SSFFitFilterRow(pane: ref<SSFPane>) {
+  if !IsDefined(pane) || !pane.rowSplit {
+    return;
+  }
+  let isPlayer: Bool = pane == this.SSFPlayerPane();
+  let row: ref<inkUniformGrid> = inkWidgetRef.Get(isPlayer ? this.m_playerFiltersContainer : this.m_vendorFiltersContainer) as inkUniformGrid;
+  let sort: ref<inkWidget> = inkWidgetRef.Get(isPlayer ? this.m_playerSortingButton : this.m_vendorSortingButton);
+  if !IsDefined(row) || !IsDefined(sort) {
+    return;
+  }
+  if this.ssf_perLine <= 0 {
+    this.ssf_perLine = Cast<Int32>(row.GetWrappingWidgetCount());
+  }
+  let free: Bool = sort.GetParentWidget() != row.GetParentWidget();
+  let perLine: Int32 = SSFFoodSplit.PerLine(this.ssf_perLine, pane.rowBefore, pane.rowCount, free);
+  if perLine > 0 && perLine != Cast<Int32>(row.GetWrappingWidgetCount()) {
+    row.SetWrappingWidgetCount(Cast<Uint32>(perLine));
+    SSFDebug(SSFPanes.Label(pane.id) + ": filter row " + IntToString(pane.rowCount) + " buttons (game "
+      + IntToString(pane.rowBefore) + "), " + IntToString(perLine) + " per line");
+  }
+}
+
+// After a purchase the game shows, in your items, the category of the last
+// bought item that has one. For a consumable that is the button that lists it.
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnUIVendorItemBoughtEvent(evt: ref<UIVendorItemsBoughtEvent>) -> Bool {
+  let pane: ref<SSFPane> = this.SSFPlayerPane();
+  this.ssf_boughtPart = 0;
+  if IsDefined(pane) && pane.rowSplit && IsDefined(evt) && IsDefined(this.m_InventoryManager) {
+    for id in evt.itemsID {
+      let data: wref<gameItemData> = this.m_InventoryManager.GetPlayerItemData(id);
+      let category: ItemFilterCategory = ItemCategoryFliter.GetItemCategoryType(data);
+      if NotEquals(category, ItemFilterCategory.Invalid) {
+        this.ssf_boughtPart = Equals(category, ItemFilterCategory.Consumables)
+          ? SSFFoodSplit.PartOf(Equals(data.GetItemType(), gamedataItemType.Con_Edible), data.HasTag(n"Alcohol"),
+            pane.splitFood, pane.splitAlcohol)
+          : 0;
+      }
+    }
+  }
+  let result: Bool = wrappedMethod(evt);
+  this.ssf_boughtPart = 0;
+  return result;
+}
+
+// Icon and tooltip of the two values. The game's GetIcon also hides the
+// toggle's "new" dot, so it always runs.
+@wrapMethod(ItemFilterToggleController)
+public func GetIcon() -> String {
+  let icon: String = wrappedMethod();
+  let value: Int32 = this.GetData();
+  return SSFFoodSplit.IsRowValue(value) ? SSFFoodSplit.Icon(SSFFoodSplit.RowPart(value)) : icon;
+}
+
+@wrapMethod(ItemFilterToggleController)
+public func GetLabelKey() -> String {
+  let value: Int32 = this.GetData();
+  if SSFFoodSplit.IsRowValue(value) {
+    return NameToString(SSFFoodSplit.Label(SSFFoodSplit.RowPart(value)));
+  }
+  return wrappedMethod();
+}
+
+@wrapMethod(FullscreenVendorGameController)
+protected cb func OnFilterRadioItemHoverOver(evt: ref<FilterRadioItemHoverOver>) -> Bool {
+  if !IsDefined(evt) || !SSFFoodSplit.IsRowValue(evt.identifier) || !IsDefined(this.m_TooltipsManager) {
+    return wrappedMethod(evt);
+  }
+  // as the game does, with SSF's text
+  let tip: ref<MessageTooltipData> = new MessageTooltipData();
+  tip.Title = NameToString(SSFFoodSplit.Label(SSFFoodSplit.RowPart(evt.identifier)));
+  this.m_TooltipsManager.ShowTooltipAtWidget(n"descriptionTooltip", evt.target, tip, gameuiETooltipPlacement.RightTop, true);
+  return true;
 }
 
 // ---------------------------------------------------------------- input guard

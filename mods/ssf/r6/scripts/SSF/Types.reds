@@ -767,45 +767,146 @@ public abstract class SSFFocusLatch {
   }
 }
 
-// The backpack's food button (0.4.10, issue #71). The game (2.51) has no food
-// filter: Consumables (ItemFilterCategory 3, the pill) lists food, drinks,
-// healing items, boosters and Black Lace. SSF adds a burger button right
-// after the pill. Both keep the game's filter value Consumables (nothing new
-// is saved in the game's UI system); the pane's foodActive says which of the
-// two is picked: burger = food and drinks (item type Con_Edible), pill = the
-// other consumables (the split of Cyberpsycho's quickslot chooser, #61). Pure;
-// tests mirror it.
+// The food and alcohol buttons (food: 0.4.10, issue #71; alcohol, vendors and
+// stash: 0.4.30, issue #176). The game (2.50, 2.51) has no food filter:
+// Consumables (ItemFilterCategory 3, the pill) lists food, drinks, alcohol,
+// healing items, boosters and Black Lace. SSF splits that list into up to
+// three parts with a button each: pill = the rest, burger = food and drinks
+// (item type Con_Edible), glass = alcohol (also Con_Edible, but with the game's
+// item tag Alcohol). The split of Cyberpsycho's quickslot chooser (#61). Every
+// button keeps the game's filter value Consumables where the game stores it;
+// the pane's part says which one is picked. Pure; tests mirror it.
 public abstract class SSFFoodSplit {
   public static func Consumables() -> Int32 = 3;
 
-  // The icon: the game's burger of the map-pin atlas (looting shadow icon of
-  // consumables), the atlas of the game's filter icons.
-  public static func Icon() -> String = "UIIcon.LootingShadow_Consumable";
+  // The parts. 0 is the game's own pill button.
+  public static func Pill() -> Int32 = 0;
+  public static func Food() -> Int32 = 1;
+  public static func Alcohol() -> Int32 = 2;
+
+  // The part of a consumable. Without the alcohol button alcohol stays with
+  // food and drinks, without the food button food stays with the pill.
+  public static func PartOf(food: Bool, alcohol: Bool, splitFood: Bool, splitAlcohol: Bool) -> Int32 {
+    if alcohol && splitAlcohol {
+      return SSFFoodSplit.Alcohol();
+    }
+    return food && splitFood ? SSFFoodSplit.Food() : SSFFoodSplit.Pill();
+  }
+
+  // The icons: the game's burger (looting shadow icon of consumables) and
+  // glass (the choice icon of bars), both of the map-pin atlas that holds the
+  // game's filter icons. Vanilla records, in 2.50 and 2.51.
+  public static func Icon(part: Int32) -> String {
+    return part == SSFFoodSplit.Alcohol() ? "ChoiceIcons.BarIcon" : "UIIcon.LootingShadow_Consumable";
+  }
+
+  // The tooltip (the game has no text for these filters).
+  public static func Label(part: Int32) -> CName {
+    return part == SSFFoodSplit.Alcohol() ? n"Alcohol" : n"Food and drinks";
+  }
 
   // 1 keep, 0 drop, -1 the game's verdict stands (split off, other filters).
-  public static func Keeps(split: Bool, filter: Int32, foodActive: Bool, food: Bool) -> Int32 {
+  public static func Keeps(split: Bool, filter: Int32, active: Int32, part: Int32) -> Int32 {
     if !split || filter != SSFFoodSplit.Consumables() {
       return -1;
     }
-    if food {
-      return foodActive ? 1 : 0;
-    }
-    return foodActive ? 0 : 1;
+    return active == part ? 1 : 0;
   }
 
-  // Where the new button goes among the grid's children (count includes it):
-  // right after the pill; -1 = leave it where it was spawned.
-  public static func InsertIndex(pillIndex: Int32, count: Int32) -> Int32 {
-    if pillIndex < 0 || pillIndex + 1 >= count {
+  // The parts found in a list, as a mask: pill 1, food 2, alcohol 4.
+  public static func Bit(part: Int32) -> Int32 {
+    if part == SSFFoodSplit.Alcohol() {
+      return 4;
+    }
+    return part == SSFFoodSplit.Food() ? 2 : 1;
+  }
+
+  public static func Has(parts: Int32, part: Int32) -> Bool {
+    return (parts & SSFFoodSplit.Bit(part)) != 0;
+  }
+
+  // The first part with items: the button the game itself makes for
+  // Consumables shows it (the pill, or without other consumables the burger or
+  // the glass), so no button is ever empty.
+  public static func First(parts: Int32) -> Int32 {
+    if parts == 0 || SSFFoodSplit.Has(parts, SSFFoodSplit.Pill()) {
+      return SSFFoodSplit.Pill();
+    }
+    return SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) ? SSFFoodSplit.Food() : SSFFoodSplit.Alcohol();
+  }
+
+  // The part to show: the picked one while it has items. When its last item is
+  // gone: alcohol -> food -> pill, food -> pill -> alcohol, pill -> food ->
+  // alcohol.
+  public static func Resolve(wanted: Int32, parts: Int32) -> Int32 {
+    if parts == 0 || SSFFoodSplit.Has(parts, wanted) {
+      return wanted;
+    }
+    if wanted == SSFFoodSplit.Alcohol() && SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) {
+      return SSFFoodSplit.Food();
+    }
+    return SSFFoodSplit.First(parts);
+  }
+
+  // Where a new button goes among the grid's children (count includes it):
+  // right after the button before it; -1 = leave it where it was spawned.
+  public static func InsertIndex(previousIndex: Int32, count: Int32) -> Int32 {
+    if previousIndex < 0 || previousIndex + 1 >= count {
       return -1;
     }
-    return pillIndex + 1;
+    return previousIndex + 1;
   }
 
-  // The burger shows only while the backpack has food; without it the pill is
-  // the only consumables button and lists all of them.
-  public static func Active(wanted: Bool, hasFood: Bool) -> Bool {
-    return wanted && hasFood;
+  // ------------------------------------------------- vendor and stash rows
+  // Their buttons are a radio group filled from the game's filter list, one
+  // button per value. SSF adds own values for food and alcohol there, outside
+  // the game's range (0 .. 15) and other than Cyberpsycho's (40, 41). They
+  // live only in the open menu (the game does not save these filters); the
+  // data view always gets Consumables plus the pane's part.
+  public static func RowValue(part: Int32) -> Int32 {
+    if part == SSFFoodSplit.Alcohol() {
+      return 51;
+    }
+    return part == SSFFoodSplit.Food() ? 50 : SSFFoodSplit.Consumables();
+  }
+
+  // The part of a filter value; -1 = another filter.
+  public static func RowPart(value: Int32) -> Int32 {
+    if value == 51 {
+      return SSFFoodSplit.Alcohol();
+    }
+    if value == 50 {
+      return SSFFoodSplit.Food();
+    }
+    return value == SSFFoodSplit.Consumables() ? SSFFoodSplit.Pill() : -1;
+  }
+
+  // One of SSF's own values (not the game's Consumables).
+  public static func IsRowValue(value: Int32) -> Bool {
+    return SSFFoodSplit.RowPart(value) > 0;
+  }
+
+  // Buttons per line. The game breaks the row after 6 (147 units each) to
+  // leave room for its sort button. Only when SSF's extra buttons would add a
+  // line, and only while the sort button sits in SSF's toolbar (free), the
+  // line gets longer: at most 9 fit the 1378 wide pane. So the row is never
+  // more lines high than the game's own.
+  public static func MaxPerLine() -> Int32 = 9;
+
+  public static func Lines(count: Int32, perLine: Int32) -> Int32 {
+    return perLine > 0 ? (count + perLine - 1) / perLine : 0;
+  }
+
+  public static func PerLine(vanilla: Int32, before: Int32, count: Int32, free: Bool) -> Int32 {
+    if !free || vanilla <= 0 || count <= before {
+      return vanilla;
+    }
+    let lines: Int32 = Max(1, SSFFoodSplit.Lines(before, vanilla));
+    let n: Int32 = vanilla;
+    while n < SSFFoodSplit.MaxPerLine() && SSFFoodSplit.Lines(count, n) > lines {
+      n += 1;
+    }
+    return n;
   }
 }
 

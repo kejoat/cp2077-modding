@@ -45,7 +45,9 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 - **Database in the backpack's look:** the four category buttons look and react like the backpack's filter tabs, with a
   hover tooltip in the game's own tooltip style (name of the category).
 - **Backpack toolbar** with the same gaps between search, sort and filters as between the filter icons, and a **food
-  button** (burgers) after the consumables button.
+  button** (burger) and an **alcohol button** (glass) after the consumables button.
+- **Food and alcohol buttons at vendors and in the stash** too, in both lists. The burger lists food and drinks without
+  alcohol, the glass alcohol, the pill the other consumables; each shows only while its list has such items.
 - **Search box** next to each list. It filters as you type, after a short pause (default 150 ms).
   - Matches item **names and the item type** as the tile shows it ("sniper rifle", "power", clothing slot,
     "cyberware", and the tooltip's type line such as "consumable"); journal quests: title and the objective line of
@@ -182,6 +184,9 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | General | Keep vanilla sort entries (advanced) | off | On: vanilla and SSF entries are both listed (SSF's marked with *) |
 | Screens | Backpack / Vendors / Stash | on | SSF on this screen |
 | Screens | Backpack: food button (advanced) | on | A burger button (food and drinks) after the consumables button; the pill then lists the rest (0.4.10) |
+| Screens | Backpack: alcohol button (advanced) | on | A glass button (alcohol) after the burger, which then lists food and drinks without alcohol. Off: alcohol stays under the burger (0.4.30) |
+| Screens | Vendors and stash: food button (advanced) | on | The burger in both lists of vendors and the stash; the pill then lists the rest (0.4.30). Needs SSF on for that screen |
+| Screens | Vendors and stash: alcohol button (advanced) | on | The glass in both lists of vendors and the stash (0.4.30). Needs SSF on for that screen |
 | Screens | Item chooser: weapon type buttons (advanced) | on | Power, Tech, Smart, Blade, Throwable and Blunt tabs in the weapon slot chooser, among the game's tabs; each lists every weapon of its type (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13) |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
 | Screens | Journal: search quest descriptions (advanced) | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
@@ -305,9 +310,15 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   the menu's click too), so only a real left mouse button passes in that half second: a mouse click on an item right
   after Ctrl+F may be ignored. If the focus key does nothing, click the box, and send the debug log (it has one line
   per focus-key event).
-- **Food button (0.4.10)** in the backpack: shown after the consumables (pill) button while you carry food or drinks
-  (item type "edible"); the pill then lists the other consumables. Its tooltip text is English. The burger picked last
-  is kept until the game is closed. Off: Screens > "Backpack: food button".
+- **Food button (0.4.10) and alcohol button (0.4.30)** in the backpack, at vendors and in the stash: shown after the
+  consumables (pill) button while the list has such items; the pill then lists the other consumables and is left out
+  when there are none. Alcohol is what the game tags as alcohol; a quest item that only looks like a bottle stays where
+  the game lists it. The tooltip texts are English. In the backpack the button picked last is kept until the game is
+  closed; vendors and the stash start with the game's own choice. Sold items stay under the game's Buyback button. Off:
+  Screens > "Backpack: food button", "Backpack: alcohol button", "Vendors and stash: food button" / "alcohol button".
+- **Many filter buttons:** at vendors and in the stash a line holds up to 9 buttons instead of 6 when it is needed for
+  the two extra ones. In the backpack on a 16:9 screen the search box gets narrower, and with 13 buttons the item count
+  is left out.
 - **Weapon type tabs (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13)** in the weapon slot chooser: Power,
   Tech, Smart, Blade, Throwable and Blunt among the game's tabs (Ranged > Power > Tech > Smart > Melee > Blade >
   Throwable > Blunt > Attachments). A weapon can be in several tabs (a throwing knife: Blade and Throwable), with the game's weapon
@@ -344,8 +355,10 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.29 (unreleased).
+Version 0.4.30 (unreleased).
 
+- **Checked in game** (0.4.30, game 2.50): the food and alcohol buttons in the backpack, at vendors and in the stash. Not checked: the width
+  of the filter rows and of the backpack toolbar at 16:9 and 21:9 (issue #176).
 - **Not seen in game** (0.4.28): the game's tutorial frame around the item at the first ripperdoc visit (issue #170).
 - **Not seen in game** (0.4.25): the per-screen "Search box" and "Filters button" switches (issue #108).
 - **Not seen in game** (0.4.24): the "Show advanced settings" switch and the options behind it (issue #106).

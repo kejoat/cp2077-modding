@@ -464,6 +464,8 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    "CraftingLogicController",
                    # 0.4.10: the backpack's food button (issue #71)
                    "BackpackFilterButtonController",
+                   # 0.4.30: the food and alcohol buttons at vendors and in the stash (issue #176)
+                   "ItemCategoryFliterManager", "ItemFilterToggleController",
                    # 0.4.11: the Database's filter button tooltips (issue #73)
                    "CodexFilterButtonController",
                    # 0.4.17: a read-only accessor for the debug log's backpack tooltip reference (issue #73)
@@ -2082,92 +2084,282 @@ class FocusKeyClickTests(unittest.TestCase):
                 self.assertNotIn(bad, body, name)
 
 
-class BackpackFoodButtonTests(unittest.TestCase):
-    """0.4.10, issue #71: a burger button (food and drinks) after the backpack's consumables button."""
+class FoodAndAlcoholButtonTests(unittest.TestCase):
+    """Issue #71 (0.4.10, burger) and issue #176 (0.4.30, glass for alcohol; vendors and stash)."""
 
-    ITEMS = [("rifle", False, False), ("burger", True, True), ("water", True, True), ("maxdoc", True, False),
-             ("booster", True, False)]
+    RIFLE = ("rifle", 0, False, False)
+    BURGER = ("burger", 3, True, False)
+    WATER = ("water", 3, True, False)
+    MAXDOC = ("maxdoc", 3, False, False)
+    BOOSTER = ("booster", 3, False, False)
+    TEQUILA = ("tequila", 3, True, True)
+    GRENADE = ("grenade", 4, False, False)
+    ITEMS = [RIFLE, BURGER, WATER, MAXDOC, BOOSTER, TEQUILA, GRENADE]
+
+    def test_part_of(self):
+        self.assertEqual(R.part_of(True, False, True, True), R.FOOD)
+        self.assertEqual(R.part_of(True, True, True, True), R.ALCOHOL)
+        self.assertEqual(R.part_of(True, True, True, False), R.FOOD)     # no glass: the burger lists it
+        self.assertEqual(R.part_of(True, True, False, True), R.ALCOHOL)
+        self.assertEqual(R.part_of(True, False, False, True), R.PILL)    # no burger: the pill lists it
+        self.assertEqual(R.part_of(True, True, False, False), R.PILL)
+        self.assertEqual(R.part_of(False, False, True, True), R.PILL)
 
     def test_keeps_table(self):
-        self.assertEqual(R.food_keeps(False, 3, True, True), -1)
-        self.assertEqual(R.food_keeps(True, 14, True, False), -1)   # All items: the game decides
-        self.assertEqual(R.food_keeps(True, 0, False, True), -1)
-        self.assertEqual(R.food_keeps(True, 3, True, True), 1)
-        self.assertEqual(R.food_keeps(True, 3, True, False), 0)
-        self.assertEqual(R.food_keeps(True, 3, False, True), 0)
-        self.assertEqual(R.food_keeps(True, 3, False, False), 1)
+        self.assertEqual(R.part_keeps(False, 3, R.FOOD, R.FOOD), -1)
+        self.assertEqual(R.part_keeps(True, 14, R.FOOD, R.PILL), -1)     # All items: the game decides
+        self.assertEqual(R.part_keeps(True, 0, R.PILL, R.FOOD), -1)
+        for active in range(3):
+            for part in range(3):
+                self.assertEqual(R.part_keeps(True, 3, active, part), 1 if active == part else 0)
 
-    def test_insert_index_and_active(self):
-        self.assertEqual(R.food_insert_index(3, 6), 4)
-        self.assertEqual(R.food_insert_index(4, 6), 5)
-        self.assertEqual(R.food_insert_index(5, 6), -1)   # already right after it
-        self.assertEqual(R.food_insert_index(-1, 6), -1)
-        self.assertTrue(R.food_active(True, True))
-        self.assertFalse(R.food_active(True, False))      # no food left: the pill lists all
-        self.assertFalse(R.food_active(False, True))
+    def test_resolve_never_shows_an_empty_part(self):
+        for wanted in range(3):
+            self.assertEqual(R.part_resolve(wanted, 0), wanted)
+            for parts in range(1, 8):
+                got = R.part_resolve(wanted, parts)
+                self.assertTrue(parts & R.part_bit(got), (wanted, parts))
+                if parts & R.part_bit(wanted):
+                    self.assertEqual(got, wanted)
+        self.assertEqual(R.part_resolve(R.ALCOHOL, 1 | 2), R.FOOD)
+        self.assertEqual(R.part_resolve(R.ALCOHOL, 1), R.PILL)
+        self.assertEqual(R.part_resolve(R.FOOD, 1 | 4), R.PILL)
+        self.assertEqual(R.part_resolve(R.FOOD, 4), R.ALCOHOL)
+        self.assertEqual(R.part_resolve(R.PILL, 2 | 4), R.FOOD)
 
-    def test_pill_and_burger_split(self):
-        m = R.BackpackFoodModel(self.ITEMS)
-        m.click(3, burger=False)
+    def test_insert_index(self):
+        self.assertEqual(R.part_insert_index(3, 6), 4)
+        self.assertEqual(R.part_insert_index(4, 6), 5)
+        self.assertEqual(R.part_insert_index(5, 6), -1)   # already right after it
+        self.assertEqual(R.part_insert_index(-1, 6), -1)
+
+    def test_backpack_split(self):
+        m = R.BackpackPartModel(self.ITEMS)
+        self.assertEqual(m.buttons, [(0, 0), (3, R.PILL), (3, R.FOOD), (3, R.ALCOHOL), (4, 0), (14, 0)])
+        m.click(3, R.PILL)
         self.assertEqual(m.shown, ["maxdoc", "booster"])
-        m.click(3, burger=True)
+        m.click(3, R.FOOD)
         self.assertEqual(m.shown, ["maxdoc", "booster"])   # the game does not refilter (same value)
         m.timer()
         self.assertEqual(m.shown, ["burger", "water"])
-        m.click(14, burger=False)
-        self.assertEqual(len(m.shown), 5)
-        m.click(3, burger=True)                             # value changes: the game filters with the half
-        self.assertEqual(m.shown, ["burger", "water"])
+        m.click(3, R.ALCOHOL)
+        m.timer()
+        self.assertEqual(m.shown, ["tequila"])
+        m.click(14)
+        self.assertEqual(len(m.shown), len(self.ITEMS))
+        m.click(3, R.ALCOHOL)                               # value changes: the game filters with the part
+        self.assertEqual(m.shown, ["tequila"])
+        self.assertEqual(m.saved, 3)                        # only the game's own value is ever saved
 
     def test_without_the_deferred_refilter_the_list_would_stay(self):
-        m = R.BackpackFoodModel(self.ITEMS)
-        m.click(3, burger=False)
-        m.click(3, burger=True, fixed=False)
+        m = R.BackpackPartModel(self.ITEMS)
+        m.click(3, R.PILL)
+        m.click(3, R.FOOD, fixed=False)
         m.timer()
         self.assertEqual(m.shown, ["maxdoc", "booster"])
 
-    def test_split_off_is_vanilla(self):
-        m = R.BackpackFoodModel(self.ITEMS, split=False)
-        m.click(3, burger=False)
-        self.assertEqual(m.shown, ["burger", "water", "maxdoc", "booster"])
+    def test_last_item_of_the_picked_part(self):
+        m = R.BackpackPartModel(self.ITEMS)
+        m.click(3, R.ALCOHOL)
+        m.items.remove(self.TEQUILA)
+        m.populate()
+        self.assertNotIn((3, R.ALCOHOL), m.buttons)
+        self.assertEqual(m.active, (3, R.FOOD))
+        self.assertEqual(m.shown, [])                       # filtered with the old part until the timer
+        m.timer()
+        self.assertEqual(m.shown, ["burger", "water"])
+        m.items.append(self.TEQUILA)                        # the picked button stays picked
+        m.populate()
+        m.timer()
+        self.assertEqual((m.active, m.shown), ((3, R.ALCOHOL), ["tequila"]))
 
-    def test_script(self):
+    def test_buttons_only_with_items(self):
+        for items, expected in (([self.TEQUILA], [R.ALCOHOL]), ([self.TEQUILA, self.MAXDOC], [R.PILL, R.ALCOHOL]),
+                                ([self.BURGER], [R.FOOD]), ([self.BURGER, self.TEQUILA], [R.FOOD, R.ALCOHOL]),
+                                ([self.MAXDOC], [R.PILL]), ([self.RIFLE], [])):
+            m = R.BackpackPartModel(items)
+            self.assertEqual([p for v, p in m.buttons if v == 3], expected)
+            if expected:
+                self.assertEqual(R.part_first(m.parts()), expected[0])   # the button the game makes
+
+    def test_split_off_is_vanilla(self):
+        everything = ["burger", "water", "maxdoc", "booster", "tequila"]
+        m = R.BackpackPartModel(self.ITEMS, False, False)
+        m.click(3)
+        self.assertEqual(m.shown, everything)
+        v = R.TradeRowModel(self.ITEMS, False, False)
+        self.assertEqual(v.values, [0, 3, 4, 14])
+        v.click(3)
+        self.assertEqual(v.shown, everything)
+
+    def test_food_only_is_the_old_burger(self):
+        m = R.BackpackPartModel(self.ITEMS, True, False)
+        m.click(3, R.FOOD)
+        self.assertEqual(m.shown, ["burger", "water", "tequila"])
+
+    # ------------------------------------------------------------ vendor and stash
+
+    def test_trade_row(self):
+        m = R.TradeRowModel(self.ITEMS)
+        self.assertEqual(m.values, [0, 3, 50, 51, 4, 14])
+        for value, shown in ((51, ["tequila"]), (50, ["burger", "water"]), (3, ["maxdoc", "booster"]),
+                             (4, ["grenade"]), (51, ["tequila"])):
+            m.click(value)
+            self.assertEqual(m.shown, shown)
+            self.assertLessEqual(m.filter, 15)              # the view never gets an own value
+        self.assertEqual(R.TradeRowModel(self.ITEMS, all_first=True).values, [14, 0, 3, 50, 51, 4])
+        self.assertEqual(R.TradeRowModel([self.RIFLE, self.TEQUILA]).values, [0, 51, 14])
+
+    def test_trade_selling_the_last_one(self):
+        m = R.TradeRowModel(self.ITEMS)
+        m.click(51)
+        m.items.remove(self.TEQUILA)
+        m.populate()
+        self.assertEqual((m.last, m.shown), (50, ["burger", "water"]))
+        m.items = [self.RIFLE, self.GRENADE]
+        m.populate()                                        # no consumables: the game's own rule
+        self.assertEqual((m.last, m.shown), (0, ["rifle"]))
+
+    def test_trade_bought_item_selects_its_button(self):
+        m = R.TradeRowModel(self.ITEMS)
+        m.last = 3                                          # the game: category of the bought item
+        m.populate(bought=R.ALCOHOL)
+        self.assertEqual((m.last, m.shown), (51, ["tequila"]))
+        m.last = 4
+        m.populate(bought=R.ALCOHOL)
+        self.assertEqual(m.last, 4)
+
+    def test_trade_buyback_stays_under_buyback(self):
+        sold = ("sold tequila", 3, True, True, True)
+        m = R.TradeRowModel([self.MAXDOC, sold], all_first=True)
+        self.assertEqual(m.values, [14, 3, 13])             # no glass for a sold bottle only
+        m = R.TradeRowModel([self.TEQUILA, sold], all_first=True)
+        m.click(51)
+        self.assertEqual(m.shown, ["tequila"])
+
+    def test_row_never_gets_more_lines(self):
+        for before in range(1, 13):
+            for extra in (1, 2):
+                n = R.row_per_line(6, before, before + extra, True)
+                self.assertLessEqual(n, 9)
+                self.assertLessEqual(n * 147, 1378)         # pane width; 140 + 7 per button
+                self.assertLessEqual(R.row_lines(before + extra, n), R.row_lines(before, 6))
+        self.assertEqual(R.row_per_line(6, 6, 8, True), 8)
+        self.assertEqual(R.row_per_line(6, 4, 6, True), 6)
+        self.assertEqual(R.row_per_line(6, 10, 12, True), 6)
+        self.assertEqual(R.row_per_line(6, 6, 8, False), 6)  # the sort button is still in the row
+        self.assertEqual(R.row_per_line(6, 7, 7, True), 6)   # nothing added: the game's row
+
+    def test_backpack_toolbar_fits_the_screen(self):
+        # 4K layout units: the row starts at x 890, 148 per button; sort 432, Filters 260, gaps 8
+        others = 432.0 + 8.0 + 260.0 + 8.0
+        for screen in (3840.0, 5160.0):
+            for buttons in range(2, 14):
+                left = 890.0 + buttons * 148.0
+                room = R.edge_room(screen, left)
+                counted = R.edge_count_fits(room, others, 8.0)
+                extra = R.COUNT_RESERVE + 8.0 if counted else 0.0
+                box = min(450.0, max(220.0, room - others - extra))
+                self.assertLessEqual(left + box + others + extra, screen, (screen, buttons))
+                if screen > 5000.0:
+                    self.assertEqual((box, counted), (450.0, True))   # ultrawide: as before
+        self.assertTrue(R.edge_count_fits(R.edge_room(3840.0, 890.0 + 12 * 148.0), others, 8.0))
+        self.assertFalse(R.edge_count_fits(R.edge_room(3840.0, 890.0 + 13 * 148.0), others, 8.0))
+        self.assertEqual(R.edge_room(0.0, 900.0), 0.0)       # unknown: nothing changes
+        self.assertEqual(R.edge_room(3840.0, 3800.0), 0.0)
+
+    # ------------------------------------------------------------ scripts
+
+    def test_split_script(self):
         types = read_script("Types.reds")
         split = types[types.index("public abstract class SSFFoodSplit"):]
         split = split[:split.index("\n}\n")]
         self.assertIn("public static func Consumables() -> Int32 = %d;" % R.CONSUMABLES, split)
-        self.assertIn('public static func Icon() -> String = "UIIcon.LootingShadow_Consumable";', split)
+        self.assertIn("public static func MaxPerLine() -> Int32 = %d;" % R.MAX_PER_LINE, split)
+        for name, part in (("Pill", R.PILL), ("Food", R.FOOD), ("Alcohol", R.ALCOHOL)):
+            self.assertIn("public static func %s() -> Int32 = %d;" % (name, part), split)
+        self.assertIn('"ChoiceIcons.BarIcon" : "UIIcon.LootingShadow_Consumable"', split)
+        self.assertIn('n"Alcohol" : n"Food and drinks"', split)
+        self.assertIn("return %d;" % R.ROW_VALUES[R.ALCOHOL], split)
+        self.assertIn("? %d : SSFFoodSplit.Consumables();" % R.ROW_VALUES[R.FOOD], split)
         settings = read_script("Settings.reds")
-        self.assertIn("public let backpackFoodButton: Bool = true;", settings)
+        for field in ("backpackFoodButton", "backpackAlcoholButton", "tradeFoodButton", "tradeAlcoholButton"):
+            self.assertIn("public let %s: Bool = true;" % field, settings)
         pane = read_script("Pane.reds")
         fi = body_of_wrap(pane, "BackpackDataView", "FilterItem")
-        self.assertIn("pane.foodSplit && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.foodActive,", fi)
+        self.assertIn("pane.Splits() && SSFFoodSplit.Keeps(true, EnumInt(this.m_itemFilterType), pane.part,", fi)
         self.assertLess(fi.index("SSFFoodSplit.Keeps("), fi.index("pane.query.IsFiltering()"))
         self.assertNotIn("SSFService.Get()", fi)
         self.assertIn("gamedataItemType.Con_Edible", pane)
+        self.assertIn('data.HasTag(n"Alcohol")', pane)
+        self.assertIn("trade.IsBuybackStack", pane)
+        st = body_of_wrap(pane, "BackpackDataView", "SetFilterType")
+        self.assertIn("IsDefined(pane) && pane.rowSplit ?", st)     # the backpack's own calls stay the game's
+        self.assertLess(st.index("pane.part = part;"), st.index("wrappedMethod(ItemFilterCategory.Consumables);"))
+
+    def test_same_split_as_cyberpsycho(self):
+        folder = os.path.join(os.path.dirname(MOD), "cyberpsycho", "r6", "scripts", "Cyberpsycho")
+        if not os.path.isdir(folder):
+            self.skipTest("cyberpsycho not present")
+        with open(os.path.join(folder, "Logic.reds"), encoding="utf-8") as f:
+            logic = f.read()
+        for func in ("FoodFilter", "AlcoholFilter"):
+            value = int(re.search(r"func %s\(\) -> Int32 \{\s*return (\d+);" % func, logic).group(1))
+            self.assertNotIn(value, R.ROW_VALUES.values())         # own values of both mods never meet
+        with open(os.path.join(folder, "InventoryQuickAccess.reds"), encoding="utf-8") as f:
+            chooser = f.read()
+        self.assertIn('"ChoiceIcons.BarIcon"', chooser)            # the same icon, tag and tooltips
+        self.assertIn('gameData.HasTag(n"Alcohol")', chooser)
+        for label in ('n"Alcohol";', 'n"Food and drinks";'):
+            self.assertIn("return " + label, chooser)
+
+    def test_backpack_script(self):
         bp = read_script("Backpack.reds")
         setup = body_of_wrap(bp, "BackpackFilterButtonController", "Setup")
-        self.assertTrue(setup.strip().startswith("if !this.ssf_food {\n    wrappedMethod(filterType);\n    return;"))
-        self.assertIn("SSFFoodSplit.Icon()", setup)
+        self.assertTrue(setup.strip().startswith("if this.ssf_part <= 0 {\n    wrappedMethod(filterType);\n    return;"))
+        self.assertIn("SSFFoodSplit.Icon(this.ssf_part)", setup)
         label = body_of_wrap(bp, "BackpackFilterButtonController", "GetLabelKey")
-        self.assertIn('return n"Food and drinks";', label)
+        self.assertIn("return SSFFoodSplit.Label(this.ssf_part);", label)
         spawned = body_of_wrap(bp, "BackpackMainGameController", "OnFilterButtonSpawned")
-        self.assertLess(spawned.index("pane.foodActive = SSFFoodSplit.Active("), spawned.index("wrappedMethod(widget, callbackData)"))
-        self.assertLess(spawned.index("wrappedMethod(widget, callbackData)"), spawned.index("this.SSFAddFoodButton("))
-        add = bp[bp.index("private final func SSFAddFoodButton("):]
+        vanilla = spawned.index("wrappedMethod(widget, callbackData)")
+        self.assertLess(spawned.index("pane.part = part;"), vanilla)
+        self.assertLess(spawned.index("own.ssf_part = SSFFoodSplit.First(parts);"), vanilla)
+        self.assertLess(vanilla, spawned.index("this.SSFAddPartButtons("))
+        self.assertLess(spawned.index("this.SSFAddPartButtons("), spawned.index("pane.RequestRefilter();"))
+        add = bp[bp.index("private final func SSFAddPartButton("):]
         add = add[:add.index("\n}\n")]
         self.assertIn('this.SpawnFromLocal(grid, n"backpackFilterButtonItem")', add)
-        self.assertLess(add.index("button.ssf_food = true;"), add.index("button.Setup(ItemFilterCategory.Consumables);"))
+        self.assertLess(add.index("button.ssf_part = part;"), add.index("button.Setup(ItemFilterCategory.Consumables);"))
         for cb in ("OnItemFilterClick", "OnItemFilterHoverOver", "OnItemFilterHoverOut"):
             self.assertIn('this, n"%s")' % cb, add)
-        self.assertIn("grid.ReorderChild(food, at);", add)
+        self.assertIn("grid.ReorderChild(added, at);", add)
         click = body_of_wrap(bp, "BackpackMainGameController", "OnItemFilterClick")
-        self.assertLess(click.index("pane.foodActive = button.ssf_food;"), click.index("let result: Bool = wrappedMethod(evt);"))
-        self.assertLess(click.index("let result: Bool = wrappedMethod(evt);"), click.index("pane.RequestRefilter();"))
+        vanilla = click.index("let result: Bool = wrappedMethod(evt);")
+        self.assertLess(click.index("pane.part = button.ssf_part;"), vanilla)
+        self.assertLess(vanilla, click.index("pane.RequestRefilter();"))
         self.assertNotIn("ApplyFilter", click)
         tb = read_script("Toolbar.reds")
         self.assertIn("this.StartTimer(this.m_refilterTimer, SSFToolbar.RefilterDelay(), n\"OnRefilterDone\")", tb)
         self.assertIn('this.StopTimer(this.m_refilterProxy, n"OnRefilterDone");', tb)
+
+    def test_trade_script(self):
+        v = read_script("Vendor.reds")
+        init = body_of_wrap(v, "FullscreenVendorGameController", "InitializeVirtualLists")
+        self.assertLess(init.index("IsViewActive("), init.index("this.SSFSplitRow("))
+        sf = body_of_wrap(v, "FullscreenVendorGameController", "SetFilters")
+        order = [sf.index(s) for s in ("!pane.rowSplit", "wrappedMethod(root, data, callback);",
+                                       "manager.SSFSplitConsumables(parts);", "this.SSFResolveRow(",
+                                       "wrappedMethod(root, list, callback);")]
+        self.assertEqual(order, sorted(order))
+        attach = v[v.index("private final func SSFAttachPane("):]
+        attach = attach[:attach.index("\n}\n")]
+        self.assertLess(attach.index("toolbar.AdoptSort(button);"), attach.index("this.SSFFitFilterRow(pane);"))
+        icon = body_of_wrap(v, "ItemFilterToggleController", "GetIcon")
+        self.assertTrue(icon.strip().startswith("let icon: String = wrappedMethod();"))   # hides the "new" dot
+        hover = body_of_wrap(v, "FullscreenVendorGameController", "OnFilterRadioItemHoverOver")
+        self.assertIn("!SSFFoodSplit.IsRowValue(evt.identifier)", hover)
+        self.assertIn("return wrappedMethod(evt);", hover)
+        self.assertNotIn("QueueRequest", v)                        # nothing of it is saved
 
 
 class ChooserWeaponTypeTests(unittest.TestCase):
@@ -3024,7 +3216,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.29"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.30"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):

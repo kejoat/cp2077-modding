@@ -1445,74 +1445,243 @@ def craft_reset_is_stale(previews: int, previews_at_craft: int) -> bool:
     return previews != previews_at_craft
 
 
-# ---------------------------------------------------------------- backpack food button (0.4.10, issue #71)
+# ---------------------------------------------------------------- food and alcohol buttons (issues #71, #176)
 
 CONSUMABLES = 3
+ALL_ITEMS = 14
+BUYBACK = 13
+PILL, FOOD, ALCOHOL = 0, 1, 2
+ROW_VALUES = {PILL: CONSUMABLES, FOOD: 50, ALCOHOL: 51}
+MAX_PER_LINE = 9
 
 
-def food_keeps(split: bool, filter_: int, food_active: bool, food: bool) -> int:
+def part_of(food: bool, alcohol: bool, split_food: bool, split_alcohol: bool) -> int:
+    """SSFFoodSplit.PartOf."""
+    if alcohol and split_alcohol:
+        return ALCOHOL
+    return FOOD if food and split_food else PILL
+
+
+def part_keeps(split: bool, filter_: int, active: int, part: int) -> int:
     """SSFFoodSplit.Keeps: 1 keep, 0 drop, -1 the game's verdict stands."""
     if not split or filter_ != CONSUMABLES:
         return -1
-    if food:
-        return 1 if food_active else 0
-    return 0 if food_active else 1
+    return 1 if active == part else 0
 
 
-def food_insert_index(pill_index: int, count: int) -> int:
+def part_bit(part: int) -> int:
+    """SSFFoodSplit.Bit."""
+    return {ALCOHOL: 4, FOOD: 2}.get(part, 1)
+
+
+def part_first(parts: int) -> int:
+    """SSFFoodSplit.First: the part of the button the game itself makes."""
+    if parts == 0 or parts & 1:
+        return PILL
+    return FOOD if parts & 2 else ALCOHOL
+
+
+def part_resolve(wanted: int, parts: int) -> int:
+    """SSFFoodSplit.Resolve: the picked part, or the next one when its last item is gone."""
+    if parts == 0 or parts & part_bit(wanted):
+        return wanted
+    if wanted == ALCOHOL and parts & 2:
+        return FOOD
+    return part_first(parts)
+
+
+def part_insert_index(previous_index: int, count: int) -> int:
     """SSFFoodSplit.InsertIndex."""
-    if pill_index < 0 or pill_index + 1 >= count:
+    if previous_index < 0 or previous_index + 1 >= count:
         return -1
-    return pill_index + 1
+    return previous_index + 1
 
 
-def food_active(wanted: bool, has_food: bool) -> bool:
-    """SSFFoodSplit.Active."""
-    return wanted and has_food
+def row_part(value: int) -> int:
+    """SSFFoodSplit.RowPart: -1 = another filter."""
+    return {51: ALCOHOL, 50: FOOD, CONSUMABLES: PILL}.get(value, -1)
 
 
-class BackpackFoodModel:
-    """The backpack with SSF's burger: the game's filter value, the pane's half and the shown rows.
+def row_lines(count: int, per_line: int) -> int:
+    """SSFFoodSplit.Lines."""
+    return (count + per_line - 1) // per_line if per_line > 0 else 0
 
-    items: (name, consumable, food). The game refilters only when its filter value changes
-    (BackpackDataView.SetFilterType); SSF's click hook asks the toolbar to refilter otherwise."""
 
-    def __init__(self, items, split=True):
-        self.items = items
-        self.split = split
-        self.filter = 14            # All items
-        self.food_active = False
-        self.shown = [n for n, _, _ in items]
-        self.refilter_requested = False
+def row_per_line(vanilla: int, before: int, count: int, free: bool) -> int:
+    """SSFFoodSplit.PerLine."""
+    if not free or vanilla <= 0 or count <= before:
+        return vanilla
+    lines = max(1, row_lines(before, vanilla))
+    n = vanilla
+    while n < MAX_PER_LINE and row_lines(count, n) > lines:
+        n += 1
+    return n
 
-    def game_keeps(self, consumable: bool) -> bool:
-        return self.filter == 14 or (self.filter == CONSUMABLES and consumable)
+
+def split_consumables(filters: list, parts: int) -> list:
+    """ItemCategoryFliterManager.SSFSplitConsumables."""
+    if CONSUMABLES not in filters or parts == 0:
+        return list(filters)
+    at = filters.index(CONSUMABLES)
+    values = [ROW_VALUES[p] for p in (PILL, FOOD, ALCOHOL) if parts & part_bit(p)]
+    return filters[:at] + values + filters[at + 1:]
+
+
+def resolve_row(last: int, parts: int, bought: int = 0) -> int:
+    """FullscreenVendorGameController.SSFResolveRow."""
+    part = row_part(last)
+    if part < 0 or parts == 0:
+        return last
+    if part == PILL and bought > 0:
+        part = bought
+    return ROW_VALUES[part_resolve(part, parts)]
+
+
+def edge_room(screen_width: float, left: float) -> float:
+    """SSFToolbar.EdgeRoom."""
+    room = screen_width - 40.0 - left
+    return room if screen_width > 0.0 and left > 0.0 and room > MIN_BOX_W else 0.0
+
+
+def edge_count_fits(room: float, others: float, gap: float) -> bool:
+    """SSFToolbar.CountFits."""
+    return room - others - COUNT_RESERVE - gap >= MIN_BOX_W
+
+
+class ConsumableRows:
+    """A data view with SSF's pane: the game's filter value, the pane's part and the shown rows.
+
+    items: (name, category, food, alcohol[, buyback])."""
+
+    def __init__(self, items, split_food=True, split_alcohol=True):
+        self.items = list(items)
+        self.split_food, self.split_alcohol = split_food, split_alcohol
+        self.split = split_food or split_alcohol
+        self.filter = ALL_ITEMS
+        self.part = PILL
+        self.shown = []
+        self.run_filter()
+
+    @staticmethod
+    def buyback(item) -> bool:
+        return len(item) > 4 and item[4]
+
+    def part_of(self, item) -> int:
+        return part_of(item[2], item[3], self.split_food, self.split_alcohol)
+
+    def game_keeps(self, item) -> bool:
+        if self.buyback(item):
+            return self.filter == BUYBACK
+        return self.filter in (ALL_ITEMS, item[1])
 
     def run_filter(self):
-        self.shown = []
-        for name, consumable, food in self.items:
-            keep = self.game_keeps(consumable)
-            if keep and food_keeps(self.split, self.filter, self.food_active, food) == 0:
-                keep = False
-            if keep:
-                self.shown.append(name)
+        self.shown = [i[0] for i in self.items if self.game_keeps(i)
+                      and part_keeps(self.split, self.filter, self.part, self.part_of(i)) != 0]
 
-    def click(self, filter_: int, burger: bool, fixed: bool = True):
-        same = self.filter == filter_
-        changed = False
-        if self.split and filter_ == CONSUMABLES:
-            changed = self.food_active != burger
-            self.food_active = burger
-        if not same:
-            self.filter = filter_
+    def parts(self) -> int:
+        """SSFPane.PresentParts."""
+        mask = 0
+        for i in self.items:
+            if i[1] == CONSUMABLES and not self.buyback(i):
+                mask |= part_bit(self.part_of(i))
+        return mask
+
+    def set_filter_type(self, value: int):
+        """The game's SetFilterType: filters only when the value changes."""
+        if self.filter != value:
+            self.filter = value
             self.run_filter()
-        elif changed and fixed:
+
+
+class BackpackPartModel(ConsumableRows):
+    """The backpack: the buttons as (game value, part) in order, the saved filter, the wanted part.
+
+    The game refilters only when its filter value changes; SSF asks the toolbar to refilter otherwise."""
+
+    def __init__(self, items, split_food=True, split_alcohol=True):
+        super().__init__(items, split_food, split_alcohol)
+        self.wanted = PILL
+        self.saved = ALL_ITEMS
+        self.refilter_requested = False
+        self.populate()
+
+    def populate(self):
+        """PopulateInventory: the source is reset (filter pass), then the buttons spawn."""
+        self.run_filter()
+        self.buttons = []
+        self.active = None
+        for cat in sorted({i[1] for i in self.items}) + [ALL_ITEMS]:
+            if cat != CONSUMABLES or not self.split:
+                self.buttons.append((cat, PILL))
+                if cat == self.saved:
+                    self.active = (cat, PILL)
+                    self.set_filter_type(cat)
+            else:
+                parts = self.parts()
+                part = part_resolve(self.wanted, parts)
+                refilter = part != self.part
+                self.part = part
+                self.buttons += [(cat, p) for p in (PILL, FOOD, ALCOHOL) if parts & part_bit(p)]
+                if cat == self.saved:
+                    self.active = (cat, part)
+                    self.set_filter_type(cat)
+                self.refilter_requested = self.refilter_requested or refilter
+
+    def click(self, value: int, part: int = PILL, fixed: bool = True):
+        same = self.filter == value
+        changed = False
+        if self.split and value == CONSUMABLES:
+            changed = self.part != part
+            self.part = self.wanted = part
+        self.saved, self.active = value, (value, part)
+        self.set_filter_type(value)
+        if same and changed and fixed:
             self.refilter_requested = True
 
     def timer(self):
         if self.refilter_requested:
             self.refilter_requested = False
             self.run_filter()
+
+
+class TradeRowModel(ConsumableRows):
+    """One pane of the vendor or stash screen: the filter manager's list and the remembered last filter."""
+
+    def __init__(self, items, split_food=True, split_alcohol=True, all_first=False):
+        super().__init__(items, split_food, split_alcohol)
+        self.all_first = all_first
+        self.last = ALL_ITEMS
+        self.populate()
+
+    def set_filter_type(self, value: int):
+        """BackpackDataView.SetFilterType with SSF's wrap."""
+        part = row_part(value) if self.split else -1
+        if part < 0:
+            super().set_filter_type(value)
+            return
+        refilter = part != self.part and self.filter == CONSUMABLES
+        self.part = part
+        super().set_filter_type(CONSUMABLES)
+        if refilter:
+            self.run_filter()
+
+    def populate(self, bought: int = 0):
+        self.run_filter()                               # source.Reset
+        cats = sorted({i[1] for i in self.items if not self.buyback(i)})
+        if any(self.buyback(i) for i in self.items):
+            cats.append(BUYBACK)
+        self.values = [ALL_ITEMS] + cats if self.all_first else cats + [ALL_ITEMS]
+        if self.split:
+            parts = self.parts()
+            self.values = split_consumables(self.values, parts)
+            self.last = resolve_row(self.last, parts, bought)
+        if self.last not in self.values:
+            self.last = self.values[0]
+        self.set_filter_type(self.last)
+
+    def click(self, value: int):
+        self.last = self.values[self.values.index(value)]   # the group's index, looked up in the manager
+        self.set_filter_type(self.last)
 
 
 # ---------------------------------------------------------------- 0.4.11: weapon slot chooser (issue #72)
