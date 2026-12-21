@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.4.29 (unreleased)
+
+### Summary
+
+- Ripperdoc: the blue "new" dot next to a body part now disappears once every item shown in that list has been seen, instead of staying lit for items hidden by "Ripperdoc: hide owned cyberware" or locked during the first-visit tutorial.
+- With Enabled off, the game's own "new" dot check runs unchanged.
+
+### Details
+
+Issue #171. `Vendor.m_newItems` stays untouched (persistent per vendor); instead, both category dot checks only count items actually visible in the chooser (`FilterItem`, `tutorialSpecialMode`, and SSF's hide-owned filter):
+
+- `@wrapMethod(Vendor) DoesEquipAreaContainNewItems`: for ripperdocs (`checkPlayerCanBuy`, cyberware areas, when Enabled is on), filters `GetCyberwareForSale(true)` by `m_newItems`, `!TagsContains(n"Recipe")`, `!equipData.IsEquipped(id)`, `!equipData.IsSideUpgradeEquipped(id)`, `SSFOwnedCyberware.IsTutorialSpecialMode` / `IsTutorialItem` (`MustBeWearableToPurchase` or `Items.AdvancedBoringPlating_Q001`), and `!IsVendorDataCovered` when `cyberwareHideOwned` is on.
+- `@wrapMethod(RipperDocGameController) DoesEquipAreaContainNewItems`, `OnUIVendorAttachedEvent`, `DisableFocusTutorialMode` + `SSFHasVisibleNewInArea` / `SSFRefreshAllNewDots`: aligns initial minigrid spawn, late vendor attach, and tutorial-focus end with the visible `m_cachedVendorItems` list.
+- `SSFService.Version()` bumped to `0.4.29`. Compile-checked on redscript 0.5.32 and 1.0.5; verified in game.
+
 ## 0.4.28 (unreleased)
 
 ### Summary

@@ -60,6 +60,15 @@ public abstract class SSFOwnedCyberware {
 
   public static func MaxChain() -> Int32 = 16;
 
+  public static func Enabled() -> Bool {
+    let svc: ref<SSFService> = SSFService.Get();
+    if !IsDefined(svc) || !svc.Arm() {
+      return false;
+    }
+    let s: ref<SSFSettings> = svc.GetSettings();
+    return IsDefined(s) && s.enabled;
+  }
+
   public static func Wanted() -> Bool {
     let svc: ref<SSFService> = SSFService.Get();
     if !IsDefined(svc) || !svc.Arm() {
@@ -220,5 +229,234 @@ public abstract class SSFOwnedCyberware {
       steps += 1;
     }
     return false;
+  }
+
+  public static func IsVendorDataCovered(data: wref<gameItemData>, owned: array<ref<SSFCwKey>>) -> Bool {
+    let key: ref<SSFCwKey> = SSFOwnedCyberware.KeyOf(data);
+    if !IsDefined(key) {
+      return false;
+    }
+    return SSFOwnedCyberware.IsCovered(key, owned);
+  }
+
+  public static func IsCyberwareArea(area: gamedataEquipmentArea) -> Bool {
+    return Equals(area, gamedataEquipmentArea.FrontalCortexCW)
+      || Equals(area, gamedataEquipmentArea.SystemReplacementCW)
+      || Equals(area, gamedataEquipmentArea.ArmsCW)
+      || Equals(area, gamedataEquipmentArea.EyesCW)
+      || Equals(area, gamedataEquipmentArea.MusculoskeletalSystemCW)
+      || Equals(area, gamedataEquipmentArea.HandsCW)
+      || Equals(area, gamedataEquipmentArea.NervousSystemCW)
+      || Equals(area, gamedataEquipmentArea.CardiovascularSystemCW)
+      || Equals(area, gamedataEquipmentArea.IntegumentarySystemCW)
+      || Equals(area, gamedataEquipmentArea.LegsCW);
+  }
+
+  public static func IsTutorialArea(area: gamedataEquipmentArea) -> Bool {
+    return Equals(area, gamedataEquipmentArea.EyesCW)
+      || Equals(area, gamedataEquipmentArea.HandsCW)
+      || Equals(area, gamedataEquipmentArea.IntegumentarySystemCW);
+  }
+
+  // Matches RipperDocGameController.OnInitialize + GetVendorItems tutorialSpecialMode.
+  public static func IsTutorialSpecialMode(vendorID: TweakDBID, area: gamedataEquipmentArea, game: GameInstance) -> Bool {
+    if !SSFOwnedCyberware.IsTutorialArea(area) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(game);
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(n"ep1_ripperdoc_tutorial_seen") != 0 {
+      return false;
+    }
+    let vikTutorial: Bool = vendorID == t"Vendors.wat_lch_ripperdoc_01" && qs.GetFact(n"q001_ripperdoc_done") == 0;
+    let mq048: Bool = qs.GetFact(n"mq048_active") > 0 && qs.GetFact(n"mq048_done") == 0;
+    let ep1Standalone: Bool = qs.GetFact(n"ep1_standalone") > 0;
+    if !vikTutorial && !mq048 && !ep1Standalone {
+      return false;
+    }
+    return vikTutorial
+      || qs.GetFact(n"tutorial_ripperdoc_eyes_passed") < 1
+      || qs.GetFact(n"tutorial_ripperdoc_hands_passed") < 1
+      || qs.GetFact(n"tutorial_ripperdoc_armor_passed") < 1;
+  }
+
+  public static func IsTutorialItem(rec: ref<Item_Record>, tdbid: TweakDBID) -> Bool {
+    return (IsDefined(rec) && rec.TagsContains(n"MustBeWearableToPurchase"))
+      || tdbid == t"Items.AdvancedBoringPlating_Q001";
+  }
+}
+
+// ---------------------------------------------------------------- category "new" dot (issue #171)
+// Keep Vendor.m_newItems untouched (persistent per vendor), and check only
+// items actually shown in the chooser for that category (respecting SSF's
+// hide-owned filter, vanilla's tutorialSpecialMode, and FilterItem).
+
+@wrapMethod(Vendor)
+public final func DoesEquipAreaContainNewItems(area: gamedataEquipmentArea, checkPlayerCanBuy: Bool) -> Bool {
+  if !checkPlayerCanBuy || NotEquals(this.GetVendorType(), gamedataVendorType.RipperDoc) || !SSFOwnedCyberware.IsCyberwareArea(area) {
+    return wrappedMethod(area, checkPlayerCanBuy);
+  }
+  if !SSFOwnedCyberware.Enabled() {
+    return wrappedMethod(area, checkPlayerCanBuy);
+  }
+  let nNew: Int32 = Min(ArraySize(this.m_newItems), SSFOwnedCyberware.MaxItems());
+  if nNew == 0 {
+    return false;
+  }
+  let areaHasNew: Bool = false;
+  let i: Int32 = 0;
+  while i < nNew {
+    let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(this.m_newItems[i]);
+    if IsDefined(rec) && IsDefined(rec.EquipArea()) && Equals(rec.EquipArea().Type(), area) {
+      areaHasNew = true;
+      i = nNew;
+    } else {
+      i += 1;
+    }
+  }
+  if !areaHasNew {
+    return false;
+  }
+  let player: ref<GameObject> = GetPlayer(this.m_gameInstance);
+  let vendorObj: wref<GameObject> = this.GetVendorObject();
+  if !IsDefined(player) || !IsDefined(vendorObj) {
+    return false;
+  }
+  let hideOwned: Bool = SSFOwnedCyberware.Wanted();
+  let owned: array<ref<SSFCwKey>>;
+  if hideOwned {
+    owned = SSFOwnedCyberware.Owned(player, area);
+  }
+  let tutorialOnly: Bool = SSFOwnedCyberware.IsTutorialSpecialMode(this.GetVendorTweakID(), area, this.m_gameInstance);
+  let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.m_gameInstance);
+  let equipData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetInstance(player).GetPlayerData(player);
+  let stock: array<SItemStack> = this.GetCyberwareForSale(true);
+  let nStock: Int32 = Min(ArraySize(stock), SSFOwnedCyberware.MaxItems());
+  let j: Int32 = 0;
+  while j < nStock {
+    let id: ItemID = stock[j].itemID;
+    let tdbid: TweakDBID = ItemID.GetTDBID(id);
+    if ArrayContains(this.m_newItems, tdbid) {
+      let rec: ref<Item_Record> = TweakDBInterface.GetItemRecord(tdbid);
+      if IsDefined(rec) && IsDefined(rec.EquipArea()) && Equals(rec.EquipArea().Type(), area) {
+        let data: wref<gameItemData> = ts.GetItemData(vendorObj, id);
+        if IsDefined(data)
+          && !rec.TagsContains(n"Recipe")
+          && (!IsDefined(equipData) || (!equipData.IsEquipped(id) && !equipData.IsSideUpgradeEquipped(id)))
+          && (!tutorialOnly || SSFOwnedCyberware.IsTutorialItem(rec, tdbid))
+          && (!hideOwned || !SSFOwnedCyberware.IsVendorDataCovered(data, owned)) {
+          return true;
+        }
+      }
+    }
+    j += 1;
+  }
+  return false;
+}
+
+@addMethod(RipperDocGameController)
+private final func SSFHasVisibleNewInArea(area: gamedataEquipmentArea, ignoreTutorial: Bool) -> Bool {
+  if !Equals(this.m_screen, CyberwareScreenType.Ripperdoc) || !IsDefined(this.m_VendorDataManager) || !IsDefined(this.m_player) {
+    return false;
+  }
+  let vendorObj: wref<GameObject> = this.m_VendorDataManager.GetVendorInstance();
+  if !IsDefined(vendorObj) {
+    return false;
+  }
+  let newItems: array<TweakDBID> = MarketSystem.GetNewItems(vendorObj);
+  if ArraySize(newItems) == 0 {
+    return false;
+  }
+  let idx: Int32 = this.EquipmentAreaToIndex(area);
+  if idx < 0 || idx >= ArraySize(this.m_cachedVendorItems) {
+    return false;
+  }
+  let tutorialSpecialMode: Bool = false;
+  let tutorialID: TweakDBID = TDBID.None();
+  if !ignoreTutorial && this.m_isTutorial && SSFOwnedCyberware.IsTutorialArea(area) {
+    if this.m_vikTutorial
+      || (IsDefined(this.m_questSystem)
+        && (this.m_questSystem.GetFact(n"tutorial_ripperdoc_eyes_passed") < 1
+          || this.m_questSystem.GetFact(n"tutorial_ripperdoc_hands_passed") < 1
+          || this.m_questSystem.GetFact(n"tutorial_ripperdoc_armor_passed") < 1)) {
+      tutorialSpecialMode = true;
+      if Equals(area, gamedataEquipmentArea.EyesCW) {
+        tutorialID = this.m_tutorialEyesCW;
+      } else if Equals(area, gamedataEquipmentArea.HandsCW) {
+        tutorialID = this.m_tutorialHandsCW;
+      } else if Equals(area, gamedataEquipmentArea.IntegumentarySystemCW) {
+        tutorialID = this.m_tutorialArmorCW;
+      }
+    }
+  }
+  let hideOwned: Bool = SSFOwnedCyberware.Wanted();
+  let owned: array<ref<SSFCwKey>>;
+  if hideOwned {
+    owned = SSFOwnedCyberware.Owned(this.m_player, area);
+  }
+  let equipData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetInstance(this.m_player).GetPlayerData(this.m_player);
+  let vendorItems: array<wref<WrappedUIInventoryItem>> = this.m_cachedVendorItems[idx];
+  let n: Int32 = Min(ArraySize(vendorItems), SSFOwnedCyberware.MaxItems());
+  let i: Int32 = 0;
+  while i < n {
+    let wrapped: wref<WrappedUIInventoryItem> = vendorItems[i];
+    let item: wref<UIInventoryItem> = IsDefined(wrapped) ? wrapped.Item : null;
+    if IsDefined(item) && !item.IsEquipped() && !item.IsRecipe()
+      && (!IsDefined(equipData) || !equipData.IsSideUpgradeEquipped(item.GetID())) {
+      if ArrayContains(newItems, item.GetTweakDBID())
+        && (!tutorialSpecialMode || ItemID.GetTDBID(item.GetID()) == tutorialID)
+        && (!hideOwned || !SSFOwnedCyberware.IsVendorDataCovered(item.GetItemData(), owned)) {
+        return true;
+      }
+    }
+    i += 1;
+  }
+  return false;
+}
+
+@addMethod(RipperDocGameController)
+private final func SSFRefreshAllNewDots(ignoreTutorial: Bool) {
+  if !Equals(this.m_screen, CyberwareScreenType.Ripperdoc) || !IsDefined(this.m_VendorDataManager) || !IsDefined(this.m_player) {
+    return;
+  }
+  let n: Int32 = Min(ArraySize(this.m_equipmentMinigrids), 20);
+  let i: Int32 = 0;
+  while i < n {
+    let grid: wref<CyberwareInventoryMiniGrid> = this.m_equipmentMinigrids[i];
+    if IsDefined(grid) {
+      let area: gamedataEquipmentArea = grid.GetEquipmentArea();
+      grid.RefreshisNewPreview(this.SSFHasVisibleNewInArea(area, ignoreTutorial));
+    }
+    i += 1;
+  }
+}
+
+@wrapMethod(RipperDocGameController)
+private final func DoesEquipAreaContainNewItems(area: gamedataEquipmentArea) -> Bool {
+  if !Equals(this.m_screen, CyberwareScreenType.Ripperdoc) || !IsDefined(this.m_VendorDataManager) || !IsDefined(this.m_player) {
+    return wrappedMethod(area);
+  }
+  if !SSFOwnedCyberware.Enabled() {
+    return wrappedMethod(area);
+  }
+  return this.SSFHasVisibleNewInArea(area, false);
+}
+
+@wrapMethod(RipperDocGameController)
+protected cb func OnUIVendorAttachedEvent(evt: ref<UIVendorAttachedEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if SSFOwnedCyberware.Enabled() {
+    this.SSFRefreshAllNewDots(false);
+  }
+  return result;
+}
+
+@wrapMethod(RipperDocGameController)
+private final func DisableFocusTutorialMode() {
+  wrappedMethod();
+  if SSFOwnedCyberware.Enabled() {
+    this.SSFRefreshAllNewDots(true);
   }
 }

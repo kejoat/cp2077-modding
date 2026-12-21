@@ -467,7 +467,9 @@ class RedscriptConsistencyTests(unittest.TestCase):
                    # 0.4.11: the Database's filter button tooltips (issue #73)
                    "CodexFilterButtonController",
                    # 0.4.17: a read-only accessor for the debug log's backpack tooltip reference (issue #73)
-                   "gameuiTooltipsManager"}
+                   "gameuiTooltipsManager",
+                   # 0.4.29: ripperdoc category "new" dot checks only items visible in the chooser (issue #171)
+                   "Vendor"}
         used = set()
         for name, text in all_scripts().items():
             used |= set(re.findall(r"@(?:wrapMethod|addField|addMethod)\((\w+)\)", text))
@@ -1208,10 +1210,6 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()"):
             self.assertIn(field, still)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 # ---------------------------------------------------------------- 0.4.0: item chooser, wardrobe, messages
@@ -3026,7 +3024,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.25"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.29"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3367,3 +3365,114 @@ class ToolbarPartsTests(unittest.TestCase):
         self.assertIn("if focusKey && this.FocusArmed(false) && this.HasSearchBox() {",
                       svc[svc.index("public func SwallowItemAction("):svc.index("public func SwallowActivation(")])
         self.assertIn("if t.HasSearch() && t.IsShown() {", func_body(svc, "public func HasSearchBox()"))
+
+
+class RipperdocNewDotTests(unittest.TestCase):
+    """0.4.29 (issue #171): category 'new' dots count only items shown in the ripperdoc chooser."""
+
+    @staticmethod
+    def has_visible_new(stock, new_items, tutorial_only=False, tutorial_check=None, hide_owned=True):
+        for item in stock:
+            if item["tdbid"] not in new_items:
+                continue
+            if item.get("equipped") or item.get("recipe") or item.get("side_upgrade_equipped"):
+                continue
+            if tutorial_only and not (tutorial_check or (lambda x: x.get("tutorial")))(item):
+                continue
+            if hide_owned and item.get("covered"):
+                continue
+            return True
+        return False
+
+    def test_visibility_rule_model(self):
+        # Covered/owned items in m_newItems cannot be hovered and do not light the dot.
+        stock = [
+            {"tdbid": "Items.KiroshiLegendary", "covered": True, "tutorial": False},
+            {"tdbid": "Items.AdvancedKiroshiOptics_q001_1", "covered": False, "tutorial": True},
+        ]
+        # Normal mode with hide_owned: owned Legendary is hidden; only tutorial item (if new) lights it.
+        self.assertFalse(self.has_visible_new(stock, {"Items.KiroshiLegendary"}, hide_owned=True))
+        self.assertTrue(self.has_visible_new(stock, {"Items.KiroshiLegendary"}, hide_owned=False))
+        # Tutorial special mode: non-tutorial item hidden until tutorial focus ends.
+        self.assertFalse(self.has_visible_new(stock, {"Items.KiroshiLegendary"}, tutorial_only=True, hide_owned=False))
+        self.assertTrue(self.has_visible_new(stock, {"Items.AdvancedKiroshiOptics_q001_1"}, tutorial_only=True))
+        # Equipped, recipe, or side-upgrade-equipped items are dropped by FilterItem and never light the dot.
+        for flag in ("equipped", "recipe", "side_upgrade_equipped"):
+            hidden = [{"tdbid": "Items.Other", flag: True, "covered": False}]
+            self.assertFalse(self.has_visible_new(hidden, {"Items.Other"}))
+
+    def test_vendor_new_dot_wrap_and_gates(self):
+        r = read_script("Ripperdoc.reds")
+        vendor_wrap = body_of_wrap(r, "Vendor", "DoesEquipAreaContainNewItems")
+        for needle in (
+            "!checkPlayerCanBuy",
+            "gamedataVendorType.RipperDoc",
+            "SSFOwnedCyberware.IsCyberwareArea(area)",
+            "SSFOwnedCyberware.Enabled()",
+            "this.GetCyberwareForSale(true)",
+            "!rec.TagsContains(n\"Recipe\")",
+            "!equipData.IsEquipped(id)",
+            "!equipData.IsSideUpgradeEquipped(id)",
+            "SSFOwnedCyberware.IsTutorialSpecialMode(",
+            "SSFOwnedCyberware.IsTutorialItem(rec, tdbid)",
+            "SSFOwnedCyberware.IsVendorDataCovered(data, owned)",
+        ):
+            self.assertIn(needle, vendor_wrap)
+        # Vendor.m_newItems is never mutated by the dot check.
+        for bad in ("ArrayErase", "ArrayRemove", "ArrayClear", "ArrayPush"):
+            self.assertNotIn(bad, vendor_wrap)
+
+    def test_controller_new_dot_wraps_and_refresh(self):
+        r = read_script("Ripperdoc.reds")
+        ctrl_wrap = body_of_wrap(r, "RipperDocGameController", "DoesEquipAreaContainNewItems")
+        self.assertIn("CyberwareScreenType.Ripperdoc", ctrl_wrap)
+        self.assertIn("SSFOwnedCyberware.Enabled()", ctrl_wrap)
+        self.assertIn("return this.SSFHasVisibleNewInArea(area, false);", ctrl_wrap)
+
+        attached = body_of_wrap(r, "RipperDocGameController", "OnUIVendorAttachedEvent")
+        self.assertLess(attached.index("wrappedMethod(evt)"), attached.index("this.SSFRefreshAllNewDots(false);"))
+
+        disable_tut = body_of_wrap(r, "RipperDocGameController", "DisableFocusTutorialMode")
+        self.assertLess(disable_tut.index("wrappedMethod()"), disable_tut.index("this.SSFRefreshAllNewDots(true);"))
+
+        has_new = r[r.index("private final func SSFHasVisibleNewInArea("):r.index("@addMethod(RipperDocGameController)\nprivate final func SSFRefreshAllNewDots(")]
+        for needle in (
+            "MarketSystem.GetNewItems(vendorObj)",
+            "!item.IsEquipped()",
+            "!item.IsRecipe()",
+            "!equipData.IsSideUpgradeEquipped(item.GetID())",
+            "tutorialSpecialMode",
+            "ItemID.GetTDBID(item.GetID()) == tutorialID",
+            "SSFOwnedCyberware.IsVendorDataCovered(item.GetItemData(), owned)",
+        ):
+            self.assertIn(needle, has_new)
+
+        refresh = r[r.index("private final func SSFRefreshAllNewDots("):r.index("@wrapMethod(RipperDocGameController)\nprivate final func DoesEquipAreaContainNewItems(")]
+        self.assertIn("Min(ArraySize(this.m_equipmentMinigrids), 20)", refresh)
+        self.assertIn("grid.RefreshisNewPreview(this.SSFHasVisibleNewInArea(area, ignoreTutorial));", refresh)
+
+    def test_tutorial_areas_and_items(self):
+        r = read_script("Ripperdoc.reds")
+        areas = r[r.index("public static func IsTutorialArea("):r.index("public static func IsTutorialSpecialMode(")]
+        for area in ("EyesCW", "HandsCW", "IntegumentarySystemCW"):
+            self.assertIn(f"gamedataEquipmentArea.{area}", areas)
+        tut_item = r[r.index("public static func IsTutorialItem("):r.index("@wrapMethod(Vendor)")]
+        self.assertIn('rec.TagsContains(n"MustBeWearableToPurchase")', tut_item)
+        self.assertIn('tdbid == t"Items.AdvancedBoringPlating_Q001"', tut_item)
+        tut_mode = r[r.index("public static func IsTutorialSpecialMode("):r.index("public static func IsTutorialItem(")]
+        for fact in (
+            'n"ep1_ripperdoc_tutorial_seen"',
+            'n"q001_ripperdoc_done"',
+            'n"mq048_active"',
+            'n"mq048_done"',
+            'n"ep1_standalone"',
+            'n"tutorial_ripperdoc_eyes_passed"',
+            'n"tutorial_ripperdoc_hands_passed"',
+            'n"tutorial_ripperdoc_armor_passed"',
+        ):
+            self.assertIn(fact, tut_mode)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

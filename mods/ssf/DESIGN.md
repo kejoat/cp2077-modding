@@ -1876,3 +1876,38 @@ filter is back), both off (sort + count). Vendor / stash: each switch, both pane
 stays). Journal, database, shards search off (no toolbar, lists at their vanilla place; database buttons keep SSF's
 look). Cyberware and messages: search off (own sort button first), filters off. Item chooser: both. Wardrobe: search
 off (sort list stays).
+
+### #171: ripperdoc category "new" dots (0.4.29)
+
+Report (issue #171): on the ripperdoc's overview screen, the blue "new" dot next to Face (`EyesCW`), Hands
+(`HandsCW`) and Integumentary System (`IntegumentarySystemCW`) stayed on after every visible entry in those
+categories had been hovered.
+
+- **Cause:** `Vendor.m_newItems` is persistent per vendor and records every TweakDBID added to stock. In 2.51
+  `Vendor.ShouldDiscardQualityForNewCWs()` is `constexpr` `true`, so `Vendor.ItemInspected` erases all `m_newItems`
+  entries with the hovered item's `cyberwareType` (when non-empty). Any `m_newItems` entry whose `cyberwareType`
+  never reaches the chooser can never be hovered, so it stays in `m_newItems`:
+  1. entries hidden by SSF's `Ripperdoc: hide owned cyberware` (#89) when V already owns that cyberware at the same
+     or a higher tier (`GetCyberwareForSale` only drops the exact owned record);
+  2. non-tutorial entries in the three tutorial areas (`EyesCW`, `HandsCW`, `IntegumentarySystemCW`) while
+     `tutorialSpecialMode` shows only the one tutorial item per area (`GetVendorItems`);
+  3. entries dropped by `RipperDocGameController.FilterItem` (`IsEquipped`, `IsRecipe`, `IsSideUpgradeEquipped`).
+- **Two vanilla paths:** on open (`OnMinigridSpawned`), `RipperDocGameController.DoesEquipAreaContainNewItems` scans
+  `m_vendorItems` ignoring `FilterItem` and `tutorialSpecialMode` (and can run before `OnUIVendorAttachedEvent` fills
+  the cache; `DisableFocusTutorialMode` also runs while `m_isTutorial` / `m_vikTutorial` are still true). On closing
+  a category (`OnBack` from `RipperdocModes.Item`), `MarketSystem.DoesEquipAreaContainNewItems(..., true)` calls
+  `Vendor.DoesEquipAreaContainNewItems`, which matches `m_newItems` against `GetAllStockForSale(true)` without
+  `FilterItem`, `tutorialSpecialMode` or SSF's hide-owned filter.
+- **Fix (`Ripperdoc.reds`):** leave `Vendor.m_newItems` untouched (persistent vendor data) and align both
+  `DoesEquipAreaContainNewItems` checks with what the chooser actually displays when `SSFOwnedCyberware.Enabled()`:
+  - `@wrapMethod(Vendor) DoesEquipAreaContainNewItems(area, checkPlayerCanBuy)` (ripperdocs, `checkPlayerCanBuy`,
+    cyberware areas): checks `GetCyberwareForSale(true)` against `m_newItems`, `!TagsContains(n"Recipe")`,
+    `!equipData.IsEquipped(id)`, `!equipData.IsSideUpgradeEquipped(id)`, `IsTutorialSpecialMode` / `IsTutorialItem`
+    (`MustBeWearableToPurchase` + `Items.AdvancedBoringPlating_Q001` — verified against all `_Tutorial_` / `_q001_`
+    records in 2.51), and `!IsVendorDataCovered` when `cyberwareHideOwned` is on.
+  - `@wrapMethod(RipperDocGameController) DoesEquipAreaContainNewItems(area)` delegates to `SSFHasVisibleNewInArea`
+    (checks `MarketSystem.GetNewItems` against `m_cachedVendorItems[idx]` with `FilterItem`, `tutorialSpecialMode` and
+    `hideOwned`); `@wrapMethod` on `OnUIVendorAttachedEvent` and `DisableFocusTutorialMode` call `SSFRefreshAllNewDots`
+    (`ignoreTutorial = true` on tutorial focus end) so already-spawned minigrids update at once.
+- Compile-checked (redscript 0.5.32 and 1.0.5); **not yet tested in the game**.
+
