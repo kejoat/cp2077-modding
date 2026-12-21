@@ -1,12 +1,47 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Johannes Skalla
 #
-# Read-only copies of vanilla records, cloned by TweakXL when TweakDB loads.
-# The scripts switch the live record at runtime and read the vanilla values
-# back from here when a setting is turned off again. Nothing references these
-# records, so they change nothing in the game by themselves.
+# Copies of vanilla records (Vanilla_*), cloned by TweakXL when TweakDB loads,
+# and the mod's own records. The scripts switch the live record at runtime and
+# read the vanilla values back from here when a setting is turned off again.
+# Nothing in the game references these records, so they change nothing by
+# themselves.
 
 # Engineer level 60 EMP (Fury): the scripts empty the live record's
 # `packages` for "Blasts off" and restore them from this copy.
 NetwatchBypass.Vanilla_TechAbility_60_EMP_Blast:
   $base: BaseStatusEffect.TechAbility_60_EMP_Blast
+
+# Food and drinks: only `duration` of these copies is used. While a food option
+# is on, the scripts point the live effect's `duration` to the mod's own group
+# below: 4 hours, the most any setting allows. The scripts then cut the time of
+# every buff to what the settings give. The value is fixed, because the game
+# reads it when it starts and not again. The game's groups stay untouched;
+# Items.WellFedDuration is also the item tooltip's time.
+NetwatchBypass.Vanilla_WellFed:
+  $base: BaseStatusEffect.WellFed
+
+NetwatchBypass.Vanilla_Sated:
+  $base: BaseStatusEffect.Sated
+
+NetwatchBypass.FoodTime:
+  $type: ConstantStatModifier
+  statType: BaseStats.MaxDuration
+  modifierType: Additive
+  value: 14400
+
+NetwatchBypass.DrinkTime:
+  $type: ConstantStatModifier
+  statType: BaseStats.MaxDuration
+  modifierType: Additive
+  value: 14400
+
+NetwatchBypass.FoodDuration:
+  $base: Items.WellFedDuration
+  statModifiers:
+    - NetwatchBypass.FoodTime
+
+NetwatchBypass.DrinkDuration:
+  $base: Items.SatedDuration
+  statModifiers:
+    - NetwatchBypass.DrinkTime

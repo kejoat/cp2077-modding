@@ -20,6 +20,7 @@ public class NWBTweak extends ScriptableTweak {
   protected cb func OnApply() -> Void {
     let s: ref<NWBSettings> = NWBSettings.Create();
     NWBTweaks.Apply(s);
+    NWBFoodTime.Apply(s);
     s.Release();
   }
 }

@@ -172,6 +172,76 @@ def is_stale_exhaustion(has_exhausted_effect: bool, psm_stamina_state: int) -> b
     return has_exhausted_effect and psm_stamina_state != 2
 
 
+# Food and drinks (0.2.13, issue #175)
+FOOD_VANILLA_MINUTES = 7.5
+FOOD_LIMIT_STEPS = 8  # NWBFoodLimit: 0 = off, then 30 minutes each
+FOOD_RAISED_SECONDS = 14400.0  # the effects' own duration while an option is on
+
+
+def food_is_vanilla_duration(minutes: float) -> bool:
+    return abs(minutes - FOOD_VANILLA_MINUTES) < 0.01
+
+
+def food_active(minutes: float, max_step: int) -> bool:
+    return not food_is_vanilla_duration(minutes) or max_step > 0
+
+
+def food_seconds(minutes: float) -> float:
+    return min(max(minutes, 5.0), 120.0) * 60.0
+
+
+def food_max_seconds(step: int) -> float:
+    return float(min(max(step, 0), FOOD_LIMIT_STEPS)) * 1800.0
+
+
+def food_target(remaining: float, item: float, limit: float) -> float:
+    """Seconds left after one more item; 0 = leave the effect alone."""
+    if item <= 0.0:
+        return 0.0
+    left = max(remaining, 0.0)
+    target = item
+    if limit > 0.0:
+        target = max(min(left + item, limit), item)
+    return max(target, left)
+
+
+def food_check_delay(step: int) -> float:
+    if step <= 1:
+        return 0.5
+    return 1.0 if step == 2 else 3.0
+
+
+def food_time_ok(left: float, target: float, elapsed: float) -> bool:
+    return target - 2.0 - min(max(elapsed, 0.0), 10.0) <= left <= target + 2.0
+
+
+def food_needs_trim(left: float, total: float, item: float) -> bool:
+    return item > 0.0 and total >= FOOD_RAISED_SECONDS - 1.0 and left >= total - 5.0 and left > item + 2.0
+
+
+def food_bar_total(game_total: float, item: float) -> float:
+    if game_total <= 0.0 or item <= 0.0:
+        return game_total
+    return min(game_total, item)
+
+
+def food_bar_time(time: float, total: float) -> float:
+    return total if 0.0 < total < time else time
+
+
+def food_menu_total(shown: float, left: float, item: float, active: bool) -> float:
+    if item <= 0.0 or (not active and shown <= item + 2.0):
+        return shown
+    return max(item, left)
+
+
+def timer_text(seconds: int) -> str:
+    """"" = the game's own text (mm:ss, or seconds below one minute)."""
+    if seconds < 3600:
+        return ""
+    return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
 class Ledger:
     """Simulates the point sync in Points.reds: quest facts given/taken plus the
     game's unspent/spent counters for one point type."""
@@ -205,3 +275,77 @@ class Ledger:
     @property
     def applied(self) -> int:
         return self.given - self.taken
+
+
+class FoodBuff:
+    """One food or drink buff as Food.reds drives it, with the game as the owner's logs show it.
+
+    native: the duration the game read at its start. A use only queues the effect; `apply` is the game applying it
+    some frames later (applied event); `check` is the timed check. event / setter: whether these work."""
+
+    def __init__(self, minutes: float, step: int, native: float | None = None, event: bool = True,
+                 setter: bool = True, original: float = 450.0):
+        self.event, self.setter, self.original = event, setter, original
+        self.left = self.total = self.pending = 0.0
+        self.queued = self.applied = False
+        self.ready = True
+        self.result = ""
+        self.configure(minutes, step)
+        self.native = native if native is not None else (FOOD_RAISED_SECONDS if self.active else original)
+
+    def configure(self, minutes: float, step: int) -> None:
+        """A settings change in the running game: the game keeps its duration."""
+        self.active = food_active(minutes, step)
+        self.item = self.original if food_is_vanilla_duration(minutes) else food_seconds(minutes)
+        self.limit = food_max_seconds(step)
+
+    def set_time(self, seconds: float) -> None:
+        if self.setter and self.total > 0.0:
+            self.left = min(seconds, self.total)
+
+    def use(self) -> None:
+        if self.active:
+            self.pending = food_target(self.pending or self.left, self.item, self.limit)
+            self.applied = False
+            if 0.0 < self.total < self.pending - 1.0:
+                self.left = self.total = 0.0  # removed, applied anew
+        self.queued = True
+
+    def apply(self) -> None:
+        """Also a scene that applies the effect without a use (nothing pending)."""
+        self.queued = False
+        self.left = self.total = self.native
+        if not self.event:
+            return
+        if self.pending > 0.0:
+            self.set_time(self.pending)
+            self.applied = True
+        elif self.ready and food_needs_trim(self.left, self.total, self.item):
+            self.pending, self.applied = self.item, True
+            self.set_time(self.item)
+
+    def check(self, elapsed: float = 0.0) -> None:
+        if self.pending <= 0.0:
+            return
+        for step in (1, 2, 3):
+            if not self.applied and step == 1:
+                continue
+            if food_time_ok(self.left, self.pending, elapsed):
+                self.result = "OK"
+                break
+            if step == 3:
+                self.result = "FAILED restart" if 0.0 < self.total < self.pending - 1.0 else "FAILED"
+                break
+            self.set_time(self.pending)
+        self.pending = 0.0
+
+    def eat(self) -> float:
+        self.use()
+        self.apply()
+        self.check()
+        return self.left
+
+    def reload(self) -> None:
+        """The saved time and total come back; nothing is trimmed."""
+        self.pending = 0.0
+        self.queued = self.applied = False

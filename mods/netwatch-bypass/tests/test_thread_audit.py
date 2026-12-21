@@ -111,6 +111,28 @@ class HandoffTests(unittest.TestCase):
             self.assertTrue(found, pattern)
             self.assertLessEqual(found, allowed, pattern)
 
+    def test_no_next_frame_post_from_inside_a_delay_callback(self):
+        """A DelayCallbackNextFrame posted from inside a delay callback never runs (better-hacking issue #52; it lost
+        the checks of 0.2.12). Follows every call from each DelayCallback's Call, by function name."""
+        bodies: dict[str, list[str]] = {}
+        for _, decorator, name, body in all_functions():
+            if not decorator:  # hooks are called by the game
+                bodies.setdefault(name, []).append(body)
+        calls = []
+        for name, text in sources().items():
+            for m in re.finditer(r"class (\w+) extends DelayCallback\b", text):
+                o, c = block_after(text, m.end())
+                calls += [(m.group(1), b) for _, n, b in functions(text[o + 1:c]) if n == "Call"]
+        self.assertGreaterEqual(len(calls), 3)
+        for cls, body in calls:
+            seen, todo = set(), [body]
+            while todo:
+                body = todo.pop()
+                self.assertNotIn("DelayCallbackNextFrame(", body, cls)
+                for name in set(re.findall(r"\b(\w+)\(", body)) - seen:
+                    seen.add(name)
+                    todo += bodies.get(name, [])
+
     def test_no_new_syntax(self):
         for name, text in sources().items():
             self.assertIsNone(re.search(r"\bcontinue\s*;", text), f"{name}: continue is redscript 1.0-only")
@@ -119,6 +141,8 @@ WORKER_HOOKS = (
     ("System.reds", "PlayerPuppet", "OnMakePlayerVisibleAfterSpawn", "NWBHandOp.PlayerReady"),
     ("System.reds", "PlayerPuppet", "OnGameAttached", "NWBHandOp.PlayerAttached"),
     ("Cheats.reds", "", "OnStatPoolValueChanged", "RequestSettingStatPoolValue"),
+    ("Food.reds", "", "Watch", "new NWBFoodCheckCallback()"),
+    ("Food.reds", "PlayerPuppet", "OnStatusEffectApplied", "NWBFood.OnApplied("),
 )
 FORBIDDEN_IN_HOOKS = ("sys.OnPlayerReady", "sys.OnPlayerAttached", "sys.RecheckHealth", "ApplyGodMode",
                       "Settings.Create(")

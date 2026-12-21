@@ -492,3 +492,40 @@ result, so a missing or later removed entry went unnoticed. The native side of `
   (below 1 point becomes 0, because `ApplyDamage` raises damage in (0, 1) to 1). Invulnerable: 0, except for hits with
   `IgnoreImmortalityModes`. Pure logic: `NWBMath.HealthDamageCap/HealthDamageFactor/NeedsGodModeCheck`, tested.
 - Not covered: health removed outside the damage pipeline (direct pool changes, scripted kills).
+
+### Addendum (2026-12-21): food and drinks (v0.2.13, issue #175)
+
+Read from the 2.50 and 2.51 scripts (the hooked classes are identical), the REDmod tweaks and the owner's logs of
+0.2.11 and 0.2.12 on 2.50. 0.2.13 works in the game (2.50).
+
+Seen in game (2.50):
+
+- **The effect is applied later.** After `ConsumeAction.ProcessStatusEffects` the game still reports the old time; the
+  new one is there about 0.1 s later. 0.2.11 set the time in that gap, and the buff stayed at 450 s.
+- **The duration comes from the start of the game.** 0.2.12 wrote 2056 s at the use (value, group and effect record
+  updated), the buff got the 7200 s written when TweakDB loaded.
+- **A save keeps a buff's time and total** ("255.6 of 450 s" while TweakDB held 7200 s).
+- **A nested next-frame callback never runs** (`DelayCallbackNextFrame` from inside a delay callback; known from
+  better-hacking, issue #52). 0.2.12 lost its checks that way.
+- Mod Settings values are already loaded when `ScriptableTweak.OnApply` runs.
+
+Design:
+
+- **Hook for a use:** `ItemActionsHelper.SetupItemAction` creates a `ConsumeAction` for `Eat`, `Drink` and `Consume`.
+  The wanted time is computed before the vanilla code and kept in the system until the checks are done, so several
+  items eaten in the backpack all count although the game still reports the old time.
+- **Raised duration, fixed at 4 hours.** `duration` is a foreign key; it is pointed to an own group instead of changing
+  the game's, because `Items.WellFedDuration` is also the stat behind the item tooltip. The original key is kept in a
+  clone of the effect record.
+- **Trim in the player's applied event.** `ApplyStatusEffectEvent` has `isNewApplication`, so it also comes for a
+  refresh; `isAppliedOnSpawn` marks restored effects. Three guards protect a restored buff: that flag, "player ready"
+  not reached yet, and a fresh buff has (nearly) all of its duration left.
+- **Timed checks** (`DelayCallback`, not dilated). If the delay stands still in a paused menu, the buff does too, and
+  the wanted time stays remembered. The first check only waits if the event has not come yet; the second acts without it.
+- **Options off:** the key goes back. If the game keeps 4 hours until it restarts, a fresh buff is cut to 450 s. The
+  icon divides by min(total, one item's time), which is the vanilla value at the defaults.
+- **Option turned on in a running game:** by the log the game keeps 450 s. The setter is still tried (whether it can go
+  above the total after the apply is unknown); if it fails, the log asks for a restart, and the setting's text says so.
+- **[unverified]** the setter lowers the time for these effects (vanilla lowers cyberware cooldowns with it); the event
+  reaches the player for both effects; `isAppliedOnSpawn` on a load; whether a story scene applies the effects directly
+  (no script does).

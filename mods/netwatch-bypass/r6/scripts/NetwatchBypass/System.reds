@@ -36,6 +36,14 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   private let m_godCheckPending: Bool;
   // created once on the game thread (OnAttach); see NWBClampLethal
   private let m_frameBudget: ref<NWBFrameBudget>;
+  // Food and drinks (0.2.13), see FoodPending.
+  private let m_foodPending: Float;
+  private let m_drinkPending: Float;
+  private let m_foodUse: Int32;
+  private let m_drinkUse: Int32;
+  private let m_foodApplied: Bool;
+  private let m_drinkApplied: Bool;
+  private let m_foodReady: Bool;
 
   public static func Get(game: GameInstance) -> ref<NetwatchBypassSystem> {
     return GameInstance
@@ -48,7 +56,8 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     this.m_frameBudget = new NWBFrameBudget();
     NWBRegisterChangeListener(this);
     NWBTweaks.Apply(this.m_settings);
-    NWBDebug(this.m_settings, "loaded v0.2.8 (session start)");
+    NWBFoodTime.Apply(this.m_settings);
+    NWBDebug(this.m_settings, "loaded v0.2.13 (session start)");
   }
 
   public func OnDetach() {
@@ -68,6 +77,61 @@ public class NetwatchBypassSystem extends ScriptableSystem {
 
   public func GetSettings() -> ref<NWBSettings> {
     return this.m_settings;
+  }
+
+  // Food and drinks: does eating or drinking need the mod at all?
+  public func FoodActive() -> Bool {
+    let s: ref<NWBSettings> = this.m_settings;
+    return IsDefined(s) && NWBMath.FoodActive(s.foodMinutes, EnumInt(s.foodMaxAccumulated));
+  }
+
+  // The time wanted by the last use, until its checks are done: the game
+  // applies the effect some frames later, so its own time is old until then.
+  // Plain numbers, one set per buff; not saved.
+  public func FoodPending(effect: TweakDBID) -> Float {
+    return effect == NWBFood.Drink() ? this.m_drinkPending : this.m_foodPending;
+  }
+
+  public func FoodUse(effect: TweakDBID) -> Int32 {
+    return effect == NWBFood.Drink() ? this.m_drinkUse : this.m_foodUse;
+  }
+
+  // Did the game report the effect as applied since the last use?
+  public func FoodApplied(effect: TweakDBID) -> Bool {
+    return effect == NWBFood.Drink() ? this.m_drinkApplied : this.m_foodApplied;
+  }
+
+  public func SetFoodApplied(effect: TweakDBID, applied: Bool) {
+    if effect == NWBFood.Drink() {
+      this.m_drinkApplied = applied;
+    } else {
+      this.m_foodApplied = applied;
+    }
+  }
+
+  // A new use: only its own checks go on, those of older uses stop.
+  public func StartFoodUse(effect: TweakDBID, seconds: Float) {
+    this.SetFoodApplied(effect, false);
+    if effect == NWBFood.Drink() {
+      this.m_drinkPending = seconds;
+      this.m_drinkUse += 1;
+    } else {
+      this.m_foodPending = seconds;
+      this.m_foodUse += 1;
+    }
+  }
+
+  public func EndFoodUse(effect: TweakDBID) {
+    if effect == NWBFood.Drink() {
+      this.m_drinkPending = 0.0;
+    } else {
+      this.m_foodPending = 0.0;
+    }
+  }
+
+  // The save's effects are restored: from now on a fresh buff is a new one.
+  public func IsFoodReady() -> Bool {
+    return this.m_foodReady;
   }
 
   // Read-only getter (the object is created in OnAttach on the game thread).
@@ -134,6 +198,8 @@ public class NetwatchBypassSystem extends ScriptableSystem {
     // The Health pool may not have existed when the player attached.
     this.UnregisterHealthListener();
     this.ApplyAll();
+    NWBFood.LogRestored(this.m_settings, player);
+    this.m_foodReady = true;
     if !this.m_settings.infiniteStamina {
       // A save made with infinite stamina on may carry a leftover exhaustion.
       this.RestoreVanillaStamina("player ready, infinite stamina off");
@@ -269,6 +335,7 @@ public class NetwatchBypassSystem extends ScriptableSystem {
   // before writing on their own and log their changes themselves.
   public func ApplyAll() -> Bool {
     NWBTweaks.Apply(this.m_settings);
+    NWBFoodTime.Apply(this.m_settings);
     let player: ref<PlayerPuppet> = this.m_player;
     if !IsDefined(player) {
       return false;

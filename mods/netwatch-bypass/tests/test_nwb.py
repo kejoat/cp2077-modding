@@ -424,5 +424,291 @@ class HealthProtection(unittest.TestCase):
         self.assertIn("40.0", text)
 
 
+class FoodAndDrinks(unittest.TestCase):
+    """0.2.13 (issue #175): longer buffs, accumulating time, hours in the timer."""
+
+    @staticmethod
+    def field(name: str) -> tuple[str, str]:
+        """(attribute block, default) of one settings field."""
+        text = read_script("Settings.reds")
+        m = re.search(r"((?:  @runtimeProperty\([^\n]*\n)+)  public let " + name + r": \w+ = ([^;]+);", text)
+        assert m, name
+        return m.group(1), m.group(2)
+
+    def test_defaults_do_nothing(self):
+        self.assertEqual(self.field("foodMinutes")[1], "7.5")
+        self.assertEqual(self.field("foodMaxAccumulated")[1], "NWBFoodLimit.Off")
+        self.assertNotIn("readableTimer", read_script("Settings.reds") + read_script("Food.reds"))  # removed in 0.2.12
+        self.assertFalse(R.food_active(7.5, 0))
+        self.assertTrue(R.food_active(10.0, 0))
+        self.assertTrue(R.food_active(5.0, 0))
+        self.assertTrue(R.food_active(7.5, 1))
+
+    def test_slider_hits_the_vanilla_value(self):
+        attrs, default = self.field("foodMinutes")
+        lo, hi, step = (float(re.search(r'ModSettings\.' + k + r'", "([\d.]+)"', attrs).group(1))
+                        for k in ("min", "max", "step"))
+        self.assertEqual((lo, hi, step), (5.0, 120.0, 2.5))
+        values = [lo + i * step for i in range(int((hi - lo) / step) + 1)]
+        self.assertIn(float(default), values)
+        self.assertEqual(values[-1], hi)
+        self.assertEqual([v for v in values if R.food_is_vanilla_duration(v)], [7.5])
+        self.assertEqual(R.food_seconds(7.5), 450.0)
+        self.assertEqual(R.food_seconds(120.0), 7200.0)
+        self.assertEqual(R.food_seconds(500.0), 7200.0)
+
+    def test_limit_steps_match_their_labels(self):
+        text = read_script("Settings.reds")
+        body = text[text.index("enum NWBFoodLimit {"):]
+        body = body[: body.index("}")]
+        entries = [(n, int(v)) for n, v in re.findall(r"(\w+) = (\d+),", body)]
+        self.assertEqual([v for _, v in entries], list(range(R.FOOD_LIMIT_STEPS + 1)))
+        labels = dict(re.findall(r'displayValues\.(\w+)", "([^"]+)"', self.field("foodMaxAccumulated")[0]))
+        self.assertEqual(set(labels), {n for n, _ in entries})
+        for name, step in entries[1:]:
+            seconds = R.food_max_seconds(step)
+            self.assertEqual(name, f"M{int(seconds / 60)}")
+            h = re.search(r"(\d+) h", labels[name])
+            m = re.search(r"(\d+) min", labels[name])
+            self.assertEqual((int(h.group(1)) if h else 0) * 3600 + (int(m.group(1)) if m else 0) * 60, seconds)
+        self.assertEqual(R.food_max_seconds(0), 0.0)
+        self.assertEqual(R.food_max_seconds(99), 4 * 3600.0)
+
+    def test_refresh_without_accumulating(self):
+        self.assertEqual(R.food_target(0.0, 1800.0, 0.0), 1800.0)
+        self.assertEqual(R.food_target(900.0, 1800.0, 0.0), 1800.0)
+
+    def test_accumulating(self):
+        self.assertEqual(R.food_target(0.0, 450.0, 7200.0), 450.0)
+        self.assertEqual(R.food_target(300.0, 450.0, 7200.0), 750.0)
+        self.assertEqual(R.food_target(7000.0, 450.0, 7200.0), 7200.0)
+        self.assertEqual(R.food_target(7200.0, 450.0, 7200.0), 7200.0)
+        # several items in the paused backpack all count
+        left = 0.0
+        for _ in range(10):
+            left = R.food_target(left, 1800.0, R.food_max_seconds(8))
+        self.assertEqual(left, 14400.0)
+
+    def test_never_shortens_and_one_item_is_never_cut(self):
+        # one item above the limit still gives its full time
+        self.assertEqual(R.food_target(0.0, 7200.0, 1800.0), 7200.0)
+        self.assertEqual(R.food_target(7000.0, 7200.0, 1800.0), 7200.0)
+        for left in (0.0, 1.0, 449.0, 1800.0, 9000.0, 14400.0):
+            for item in (300.0, 450.0, 7200.0):
+                for step in range(9):
+                    t = R.food_target(left, item, R.food_max_seconds(step))
+                    self.assertGreaterEqual(t, left)
+                    self.assertGreaterEqual(t, item)
+                    self.assertLessEqual(t, max(left, item, R.food_max_seconds(step)))
+
+    def test_endless_effect_is_left_alone(self):
+        self.assertEqual(R.food_target(0.0, 0.0, 7200.0), 0.0)
+        self.assertEqual(R.food_target(-1.0, 450.0, 7200.0), 450.0)
+
+    def test_owner_case(self):
+        """Slider 30 min, maximum 2 h: 0.2.11 stayed at 450 s, 0.2.12 jumped to 2 h after one item."""
+        buff = R.FoodBuff(30.0, 4)
+        self.assertEqual([buff.eat() for _ in range(5)], [1800.0, 3600.0, 5400.0, 7200.0, 7200.0])
+        self.assertEqual(buff.result, "OK")
+        # an old buff from before the option was on: 256 s left of 450 s
+        buff = R.FoodBuff(30.0, 4)
+        buff.left, buff.total = 256.0, 450.0
+        self.assertEqual(buff.eat(), 2056.0)
+
+    def test_every_setting_gives_the_wanted_time(self):
+        for minutes in (5.0, 7.5, 30.0, 120.0):
+            for step in range(9):
+                buff = R.FoodBuff(minutes, step)
+                want = 0.0
+                for _ in range(60):
+                    want = R.food_target(want, buff.item, buff.limit) if buff.active else 450.0
+                    self.assertEqual(buff.eat(), want)
+                    self.assertNotIn("FAILED", buff.result)
+
+    def test_several_items_before_the_game_applies_the_first(self):
+        buff = R.FoodBuff(30.0, 4)
+        for _ in range(3):
+            buff.use()
+        for _ in range(3):
+            buff.apply()
+        buff.check()
+        self.assertEqual((buff.left, buff.result), (5400.0, "OK"))
+
+    def test_timed_check_stands_in_for_a_missing_event(self):
+        buff = R.FoodBuff(30.0, 4, event=False)
+        self.assertEqual((buff.eat(), buff.result), (1800.0, "OK"))
+
+    def test_failure_is_visible(self):
+        buff = R.FoodBuff(30.0, 4, setter=False)
+        buff.eat()
+        self.assertEqual(buff.result, "FAILED")
+
+    def test_change_between_active_values_needs_no_restart(self):
+        buff = R.FoodBuff(30.0, 0)
+        self.assertEqual(buff.eat(), 1800.0)
+        buff.configure(60.0, 8)
+        self.assertEqual(buff.eat(), 5400.0)
+        buff.configure(5.0, 0)
+        self.assertEqual(buff.eat(), 5400.0)  # eating never shortens
+
+    def test_option_turned_on_in_a_running_game(self):
+        buff = R.FoodBuff(30.0, 4, native=450.0)
+        buff.eat()
+        self.assertEqual((buff.left, buff.result), (450.0, "FAILED restart"))
+        self.assertIn("Restart the game once", self.field("foodMinutes")[0])
+
+    def test_options_turned_off_in_a_running_game(self):
+        buff = R.FoodBuff(30.0, 4)
+        buff.eat()
+        buff.configure(7.5, 0)
+        self.assertEqual(buff.native, R.FOOD_RAISED_SECONDS)
+        self.assertEqual(buff.eat(), 450.0)
+
+    def test_effect_without_a_use(self):
+        buff = R.FoodBuff(30.0, 8)
+        buff.apply()  # a scene
+        self.assertEqual(buff.left, 1800.0)
+        # the game's own duration is never touched
+        self.assertFalse(R.food_needs_trim(450.0, 450.0, 450.0))
+        self.assertFalse(R.food_needs_trim(1800.0, 1800.0, 450.0))
+        # neither is a running buff, nor an endless one
+        self.assertFalse(R.food_needs_trim(9000.0, 14400.0, 1800.0))
+        self.assertFalse(R.food_needs_trim(14400.0, 14400.0, 0.0))
+
+    def test_load_changes_nothing(self):
+        buff = R.FoodBuff(30.0, 4)
+        for _ in range(3):
+            buff.eat()
+        buff.reload()
+        buff.check()
+        self.assertEqual((buff.left, buff.total), (5400.0, R.FOOD_RAISED_SECONDS))
+        code = self.code()
+        body = code[code.index("static func OnApplied("):code.index("class NWBFoodCheckCallback")]
+        guard = body.index("if evt.isAppliedOnSpawn || (target <= 0.0 && !sys.IsFoodReady()) {")
+        self.assertLess(guard, body.index("NWBFood.SetTime("))
+        system = self.code("System.reds")
+        self.assertLess(system.index("NWBFood.LogRestored("), system.index("this.m_foodReady = true;"))
+
+    def test_raised_duration_covers_every_setting(self):
+        self.assertGreaterEqual(R.FOOD_RAISED_SECONDS, R.food_max_seconds(R.FOOD_LIMIT_STEPS))
+        self.assertGreaterEqual(R.FOOD_RAISED_SECONDS, R.food_seconds(120.0))
+        self.assertIn(f"return {R.FOOD_RAISED_SECONDS};", read_script("Math.reds"))
+        self.assertEqual(re.findall(r"^  value: (\d+)$", self.yaml(), re.M), [str(int(R.FOOD_RAISED_SECONDS))] * 2)
+
+    def test_checks(self):
+        self.assertTrue(R.food_time_ok(1799.6, 1800.0, 0.5))
+        self.assertTrue(R.food_time_ok(1795.5, 1800.0, 4.5))
+        self.assertFalse(R.food_time_ok(450.0, 2250.0, 0.5))    # 0.2.11 in the game
+        self.assertFalse(R.food_time_ok(7200.0, 2056.0, 0.5))   # 0.2.12 in the game
+        self.assertFalse(R.food_time_ok(450.0, 1800.0, 3000.0))  # a long pause excuses nothing
+        self.assertEqual([R.food_check_delay(i) for i in (1, 2, 3)], [0.5, 1.0, 3.0])
+
+    def test_icon_and_menu_fill(self):
+        def fill(left, total, item):
+            t = R.food_bar_total(total, item)
+            return R.food_bar_time(left, t) / t
+        self.assertEqual(fill(450.0, 450.0, 1800.0), 1.0)       # 0.2.11 looked a quarter full
+        self.assertEqual(fill(5400.0, 14400.0, 1800.0), 1.0)    # one item or more = full
+        self.assertEqual(fill(900.0, 14400.0, 1800.0), 0.5)
+        self.assertEqual(fill(14400.0, 14400.0, 1800.0), 1.0)   # not trimmed yet
+        self.assertEqual(fill(225.0, 14400.0, 450.0), 0.5)      # options off, the game still has 4 hours
+        for left in (0.0, 100.0, 450.0):                        # vanilla values stay exact
+            self.assertEqual(fill(left, 450.0, 450.0), left / 450.0)
+        self.assertEqual(R.food_bar_total(-1.0, 1800.0), -1.0)
+        self.assertEqual(R.food_bar_total(450.0, 0.0), 450.0)
+        self.assertEqual(R.food_menu_total(14400.0, 900.0, 1800.0, True), 1800.0)
+        self.assertEqual(R.food_menu_total(900.0, 5400.0, 1800.0, True), 5400.0)
+        self.assertEqual(R.food_menu_total(300.0, 200.0, 450.0, False), 300.0)  # vanilla
+        self.assertEqual(R.food_menu_total(14400.0, 400.0, 450.0, False), 450.0)
+
+    def test_timer_text(self):
+        for seconds in (-1, 0, 59, 60, 450, 1800, 3599):
+            self.assertEqual(R.timer_text(seconds), "")  # the game's text stays
+        self.assertEqual(R.timer_text(3600), "1:00:00")
+        self.assertEqual(R.timer_text(3630), "1:00:30")  # the game shows "30"
+        self.assertEqual(R.timer_text(5400), "1:30:00")
+        self.assertEqual(R.timer_text(14399), "3:59:59")
+        self.assertEqual(R.timer_text(14400), "4:00:00")
+
+    @staticmethod
+    def code(name: str = "Food.reds") -> str:
+        return re.sub(r"//[^\n]*", "", read_script(name))
+
+    @staticmethod
+    def yaml() -> str:
+        with open(os.path.join(SCRIPTS, "..", "..", "tweaks", "NetwatchBypass", "snapshots.yaml"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_script_hooks(self):
+        code = self.code()
+        hook = code[code.index("@wrapMethod(ConsumeAction)"):]
+        hook = hook[: hook.index("\n}")]
+        call = hook.index("wrappedMethod(actionEffects, gameInstance);")
+        self.assertEqual(hook.count("wrappedMethod("), 1)
+        self.assertIn("sys.FoodActive()", hook[:call])
+        # the wanted time is known before the game's code runs
+        self.assertEqual((hook[:call].count("BeforeUse("), hook[:call].count("NWBFood.Watch(")), (2, 2))
+        self.assertNotIn("SetTime(", hook)
+        event = code[code.index("@wrapMethod(PlayerPuppet)"):]
+        event = event[: event.index("\n}")]
+        self.assertLess(event.index("wrappedMethod(evt)"), event.index("NWBFood.OnApplied(this, evt)"))
+        # the mod never applies an effect itself
+        self.assertNotIn("ApplyStatusEffect(", code)
+        self.assertEqual(code.count("SetStatusEffectRemainingDuration("), 1)
+        self.assertEqual(set(re.findall(r't"(BaseStatusEffect\.\w+)"', code)),
+                         {"BaseStatusEffect.WellFed", "BaseStatusEffect.Sated"})
+
+    def test_a_failed_use_is_always_logged(self):
+        code = self.code()
+        call = code[code.index("if this.step >= 3 {"):]
+        call = call[: call.index("sys.EndFoodUse")]
+        self.assertIn("NWBLog(line);", call)
+        self.assertEqual(call.count("FAILED"), 2)
+
+    def test_only_the_effects_link_is_written(self):
+        code = self.code()
+        self.assertEqual(set(re.findall(r"SetFlat\((\w+) \+ t\"(\.\w+)\"", code)),
+                         {("effect", ".duration"), ("snapshot", ".duration")})
+        self.assertEqual(code.count("SetFlat("), 2)
+        self.assertNotIn('t"Items.', code)  # Items.WellFedDuration is the item tooltip's time
+        # nothing is written per use
+        self.assertNotIn("NWBFoodTime.Apply", code[code.index("abstract class NWBFood {"):])
+        yaml = self.yaml()
+        records = set(re.findall(r"^(NetwatchBypass\.\w+):$", yaml, re.M))
+        used = set(re.findall(r't"(NetwatchBypass\.\w+)"', code))
+        self.assertEqual(len(used), 4)
+        self.assertLessEqual(used, records)
+        for group, time in (("FoodDuration", "FoodTime"), ("DrinkDuration", "DrinkTime")):
+            block = yaml[yaml.index(f"NetwatchBypass.{group}:"):].split("\n\n")[0]
+            self.assertIn(f"    - NetwatchBypass.{time}", block)
+
+    def test_applied_when_tweakdb_loads_and_at_session_start(self):
+        self.assertIn("NWBFoodTime.Apply(s);", self.code("Tweaks.reds"))
+        system = self.code("System.reds")
+        attach = system[system.index("func OnAttach()"):system.index("func OnDetach()")]
+        self.assertIn("NWBFoodTime.Apply(this.m_settings);", attach)
+
+    def test_reds_mirrors_reference(self):
+        text = read_script("Math.reds")
+        for name in ("FoodIsVanillaDuration", "FoodActive", "FoodSeconds", "FoodMaxSeconds", "FoodRaisedSeconds",
+                     "FoodTarget", "FoodCheckDelay", "FoodTimeOk", "FoodNeedsTrim", "FoodBarTotal", "FoodBarTime",
+                     "FoodMenuTotal", "TimerText"):
+            self.assertIn("static func " + name + "(", text)
+        for line in ("AbsF(minutes - 7.5) < 0.01", "ClampF(minutes, 5.0, 120.0) * 60.0",
+                     "Cast<Float>(Clamp(step, 0, 8)) * 1800.0", "return step == 2 ? 1.0 : 3.0;",
+                     "target = MaxF(MinF(left + item, limit), item);", "return MaxF(target, left);",
+                     "left >= target - 2.0 - ClampF(elapsed, 0.0, 10.0) && left <= target + 2.0",
+                     "left >= total - 5.0 && left > item + 2.0", "return MaxF(item, left);", "return MinF(gameTotal, item);",
+                     "if seconds < 3600 {"):
+            self.assertIn(line, text)
+
+
+class Version(unittest.TestCase):
+    def test_log_line_has_the_newest_changelog_version(self):
+        with open(os.path.join(HERE, "..", "CHANGELOG.md"), encoding="utf-8") as f:
+            newest = re.search(r"^## (\d+\.\d+\.\d+)", f.read(), re.M).group(1)
+        self.assertIn(f'"loaded v{newest} (session start)"', read_script("System.reds"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,64 @@
 
 # Changelog
 
+## 0.2.13 (unreleased)
+
+### Summary
+
+- New settings category "Food and drinks", off by default. "Food and drink buff duration (min)": one food or drink lasts 5 to 120 minutes (the game: 7.5).
+- "Maximum accumulated duration": eating or drinking again adds its time to the running buff, up to 4 hours. The bonus itself never adds up; food and drinks count separately.
+- Restart the game once after turning on one of these options. Later changes count from the next item on; a longer time that is already running is never shortened.
+- Buff timers show the hours from one hour up (1:30:00). The game leaves them out.
+- Alcohol, boosters and the special Phantom Liberty foods keep their durations.
+
+### Details
+
+Issue #175, after the owner's test of 0.2.12 (one item gave the maximum of 2 hours).
+
+- **What the log showed:** the game takes an effect's duration from TweakDB when it starts; a value written at the use has no effect. A saved buff comes back with its saved time and duration ("255.6 of 450 s" with 7200 s in TweakDB).
+- **Fixed duration:** while an option is on, the `duration` of `BaseStatusEffect.WellFed` / `Sated` points to a group of this mod with 4 hours, the most any setting allows (`snapshots.yaml`). It is set when TweakDB loads and changes only when the options go on or off, so a change between two active values needs nothing from the game.
+- **Cut to the wanted time:** `PlayerPuppet.OnStatusEffectApplied` (new and refreshed effects) sets the time with `SetStatusEffectRemainingDuration`, now after the effect was applied. Vanilla does the same from this event for quickhacks on NPCs. The wanted time is computed before the game's code runs.
+- **Checks** 0.5 s, 1.5 s and 4.5 s after the use with timed `DelayCallback`s: they try again and log FAILED if the time stays wrong, with a restart hint when the game still has the shorter duration. A new test follows every call from the mod's delay callbacks and forbids `DelayCallbackNextFrame` there.
+- **Not from a use:** a fresh 4 hour buff from a scene, or from food after the options were turned off in a running game, is cut to one item's time. Buffs that come with a load are never touched.
+- The running buff is removed first only if it has a shorter duration than wanted (from an older save or before the option was on).
+- **Icon and menu bar:** full = one item's time or more, also while the game's total is 4 hours.
+
+The hooked code is the same in 2.50 and 2.51. Compiles with 0 errors on redscript 0.5.32 and 1.0.5 against both; unit-tested; checked in game (2.50): one item, adding up, and the time across save and load.
+
+## 0.2.12 (unreleased)
+
+### Summary
+
+- Never released: second build of the food and drink options. One item jumped to the maximum time instead of its own.
+- See 0.2.13 for these options.
+
+### Details
+
+Issue #175, after the owner's test of 0.2.11 (game 2.50, slider 30 min, maximum 2 h): the buffs stayed at 7:30.
+
+- **What the log showed:** target 2250 s, but the game kept 450 s. It also showed that `ConsumeAction.ProcessStatusEffects` only asks for the effect: right after it, and on the next frame, the game still reported the old time (255.75 s), and the refreshed 450 s was there at the next use, about a tenth of a second later in the fastest case. So both calls of `SetStatusEffectRemainingDuration` in 0.2.11 came before the effect was applied. Whether the setter is also limited to the effect's duration cannot be told from that.
+- **Fix:** the effect gets the right duration of its own, so no setter is needed. While an option is on, the `duration` of `BaseStatusEffect.WellFed` / `Sated` points to a group of this mod (`snapshots.yaml`: `FoodDuration`, `DrinkDuration`). A use writes the wanted time into it, removes the running buff and lets the game apply it. Between a game start or load and the first use it holds the longest possible time, so a saved buff should fit in on load. Written when TweakDB loads, at session start and when one of the two options changes.
+- **Defaults:** the original link comes back (also one of another mod) and the hook only calls the game's code. The game's groups are never changed: `Items.WellFedDuration` is also the time in the item tooltip, which keeps showing one item's time.
+- **Checks:** next frame, then 0.5 s, 1 s and 1.5 s after a use. If the time is wrong by then, the setter is tried as a fallback. A use that ends with the wrong time is logged as FAILED even with the debug log off. Debug lines ("food buff ...") have the remaining and total time before and after, the setter's result, the duration in TweakDB, and the restored buffs on load.
+- Several items eaten quickly count from the wanted time, not from the game's old one.
+- **Icon:** full = one item's time, but never more than the game's own total (0.2.11 compared 7:30 with the slider's 30 minutes and looked a quarter full).
+- **"Readable buff timer" removed** (owner: the game's look is better). Below one hour the game's text is untouched; from one hour up the hours are added in the same style.
+
+**Result in the game (owner, 2.50, slider 30 min, maximum 2 h): one item gave 2 hours.** The game used the 7200 s from its start and not the 2056 s written at the use. The later checks never ran, because they were posted with `DelayCallbackNextFrame` from inside a delay callback, so nothing corrected or logged it. The timer with hours, the removed "Readable buff timer" and the untouched item tooltip group stay as described here.
+
+## 0.2.11 (unreleased)
+
+### Summary
+
+- Never released: first build of the food and drink options. The longer time did not work in the game.
+- See 0.2.12 for these options.
+
+### Details
+
+Issue #175, new file `Food.reds`. One wrap of `ConsumeAction.ProcessStatusEffects` covers every use from script (backpack, loot prompt, full stack, quickslots of other mods), because the item actions Eat, Drink and Consume are all a `ConsumeAction`. It read the remaining time, let the game refresh the effect and then set the new time with `StatusEffectSystem.SetStatusEffectRemainingDuration`. In the owner's test on 2.50 the buffs stayed at 450 s and the icon looked a quarter full. It also had a "Readable buff timer" option (30m, 1h 30m), removed in 0.2.12.
+
+Kept from this build: the two duration options, the hook, and the item tooltip that follows the slider (`UIInventoryItemStatsManager.InternalFetchStatByType`, `MinimalItemTooltipData.FromInventoryTooltipData`). The session-start log line had stayed at 0.2.8; a test now keeps it equal to this file.
+
 ## 0.2.10 (unreleased)
 
 ### Summary
@@ -41,7 +99,8 @@ saved values stay. Mod Settings lists a category header even when all its rows a
 empty moved into Advanced. 8 options advanced, 39 visible (the perk switches are the mod's main content).
 Compile-checked (redscript 0.5.32 and 1.0.5), unit-tested, not seen in game.
 
-## 0.2.7 (unreleased)
+## 0.2.7 (unreleased)
+
 
 ### Summary
 

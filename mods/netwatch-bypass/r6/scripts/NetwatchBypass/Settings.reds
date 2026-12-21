@@ -85,6 +85,19 @@ enum NWBHealthMode {
   Invulnerable = 2,
 }
 
+// Steps of 30 minutes (see NWBMath.FoodMaxSeconds).
+enum NWBFoodLimit {
+  Off = 0,
+  M30 = 1,
+  M60 = 2,
+  M90 = 3,
+  M120 = 4,
+  M150 = 5,
+  M180 = 6,
+  M210 = 7,
+  M240 = 8,
+}
+
 public class NWBSettings {
   // ---------------------------------------------------------------- Points
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
@@ -549,10 +562,36 @@ public class NWBSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let carryMultiplier: Float = 1.0;
 
+  // ---------------------------------------------------------------- Food and drinks
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Food and drinks")
+  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.displayName", "Food and drink buff duration (min)")
+  @runtimeProperty("ModSettings.description", "Minutes one normal food or drink gives. Vanilla: 7.5. Not for alcohol, boosters and special Phantom Liberty foods. Restart the game once after turning on a food option.")
+  @runtimeProperty("ModSettings.min", "5.0")
+  @runtimeProperty("ModSettings.max", "120.0")
+  @runtimeProperty("ModSettings.step", "2.5")
+  public let foodMinutes: Float = 7.5;
+
+  @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
+  @runtimeProperty("ModSettings.category", "Food and drinks")
+  @runtimeProperty("ModSettings.displayName", "Maximum accumulated duration")
+  @runtimeProperty("ModSettings.description", "Eating or drinking again adds its time to the running buff, up to this limit. The bonus itself never adds up. Food and drinks count separately. Off: the time only refreshes (vanilla).")
+  @runtimeProperty("ModSettings.displayValues.Off", "Off (vanilla)")
+  @runtimeProperty("ModSettings.displayValues.M30", "30 min")
+  @runtimeProperty("ModSettings.displayValues.M60", "1 h")
+  @runtimeProperty("ModSettings.displayValues.M90", "1 h 30 min")
+  @runtimeProperty("ModSettings.displayValues.M120", "2 h")
+  @runtimeProperty("ModSettings.displayValues.M150", "2 h 30 min")
+  @runtimeProperty("ModSettings.displayValues.M180", "3 h")
+  @runtimeProperty("ModSettings.displayValues.M210", "3 h 30 min")
+  @runtimeProperty("ModSettings.displayValues.M240", "4 h")
+  public let foodMaxAccumulated: NWBFoodLimit = NWBFoodLimit.Off;
+
   // ---------------------------------------------------------------- Advanced
   @runtimeProperty("ModSettings.mod", "Netwatch Bypass")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
   @runtimeProperty("ModSettings.description", "Also lists fine-tuning options: timings, thresholds, rarely needed fixes and the debug log. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;

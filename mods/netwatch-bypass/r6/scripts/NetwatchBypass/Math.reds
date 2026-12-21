@@ -263,4 +263,106 @@ public abstract class NWBMath {
   public static func IsStaleExhaustion(hasExhaustedEffect: Bool, psmStaminaState: Int32) -> Bool {
     return hasExhaustedEffect && psmStaminaState != 2;
   }
+
+  // ---------------------------------------------- food and drinks (0.2.13)
+
+  // The game's 450 s are 7.5 minutes, the slider's default.
+  public static func FoodIsVanillaDuration(minutes: Float) -> Bool {
+    return AbsF(minutes - 7.5) < 0.01;
+  }
+
+  // Defaults: the mod does nothing when something is eaten.
+  public static func FoodActive(minutes: Float, maxStep: Int32) -> Bool {
+    return !NWBMath.FoodIsVanillaDuration(minutes) || maxStep > 0;
+  }
+
+  public static func FoodSeconds(minutes: Float) -> Float {
+    return ClampF(minutes, 5.0, 120.0) * 60.0;
+  }
+
+  // NWBFoodLimit: 0 = off, then steps of 30 minutes up to 4 hours.
+  public static func FoodMaxSeconds(step: Int32) -> Float {
+    return Cast<Float>(Clamp(step, 0, 8)) * 1800.0;
+  }
+
+  // The effects' own duration while a food option is on: 4 hours, the most
+  // any setting allows (the same value as in snapshots.yaml).
+  public static func FoodRaisedSeconds() -> Float {
+    return 14400.0;
+  }
+
+  // Seconds left after one more item. remaining: before the use; item: what
+  // one item gives (0 = leave the effect alone); limit: 0 = no accumulating
+  // (refresh to one item). One item always gives its full time, even above
+  // the limit, and eating never shortens a running buff.
+  public static func FoodTarget(remaining: Float, item: Float, limit: Float) -> Float {
+    if item <= 0.0 {
+      return 0.0;
+    }
+    let left: Float = MaxF(remaining, 0.0);
+    let target: Float = item;
+    if limit > 0.0 {
+      target = MaxF(MinF(left + item, limit), item);
+    }
+    return MaxF(target, left);
+  }
+
+  // Timed checks after a use: seconds until step 1, 2 and 3.
+  public static func FoodCheckDelay(step: Int32) -> Float {
+    if step <= 1 {
+      return 0.5;
+    }
+    return step == 2 ? 1.0 : 3.0;
+  }
+
+  // Did the game take the wanted time? elapsed: real seconds since the use;
+  // the buff may have run for as long (less in a paused menu).
+  public static func FoodTimeOk(left: Float, target: Float, elapsed: Float) -> Bool {
+    return left >= target - 2.0 - ClampF(elapsed, 0.0, 10.0) && left <= target + 2.0;
+  }
+
+  // An effect that was applied without a use of the mod (a scene, or food with
+  // the options off while the game still has the raised duration): only a
+  // fresh one with the raised duration is cut to one item's time.
+  public static func FoodNeedsTrim(left: Float, total: Float, item: Float) -> Bool {
+    return item > 0.0 && total >= NWBMath.FoodRaisedSeconds() - 1.0 && left >= total - 5.0 && left > item + 2.0;
+  }
+
+  // HUD icon: the time that counts as full is one item's time, but never more
+  // than the game's own total; the time shown on it never exceeds that.
+  public static func FoodBarTotal(gameTotal: Float, item: Float) -> Float {
+    if gameTotal <= 0.0 || item <= 0.0 {
+      return gameTotal;
+    }
+    return MinF(gameTotal, item);
+  }
+
+  public static func FoodBarTime(time: Float, total: Float) -> Float {
+    if total > 0.0 && time > total {
+      return total;
+    }
+    return time;
+  }
+
+  // Menu bar: the time that counts as full. With the options off only a value
+  // above one item's time (left over from the 4 hours) is corrected.
+  public static func FoodMenuTotal(shown: Float, left: Float, item: Float, active: Bool) -> Float {
+    if item <= 0.0 || (!active && shown <= item + 2.0) {
+      return shown;
+    }
+    return MaxF(item, left);
+  }
+
+  // Buff timer from one hour up: "1:30:00". Below: "" = the game's own text.
+  public static func TimerText(seconds: Int32) -> String {
+    if seconds < 3600 {
+      return "";
+    }
+    return IntToString(seconds / 3600) + ":" + NWBMath.TwoDigits(seconds / 60 % 60) + ":"
+      + NWBMath.TwoDigits(seconds % 60);
+  }
+
+  private static func TwoDigits(value: Int32) -> String {
+    return (value < 10 ? "0" : "") + IntToString(value);
+  }
 }

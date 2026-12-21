@@ -33,6 +33,8 @@ the game through **Mod Settings**. Most options start at vanilla; the few that d
   god mode with a tag of this mod.
 - **Infinite stamina:** a switch.
 - **Carry capacity:** extra kg and a multiplier on the total.
+- **Food and drinks:** longer buffs (5 to 120 minutes per item), time that accumulates up to 4 hours when you eat or
+  drink again (the bonus itself never adds up). Buff timers show the hours from one hour up.
 - **Arcade:** lower the Roach Race and Trauma Drama score targets (the leaderboard places and their rewards), and
   make Trauma Drama easier (more health, longer invincibility, weaker enemies, slower enemy bullets).
 
@@ -188,6 +190,23 @@ Lowered targets are scaled together, so the leaderboard order and the quest rewa
 All three are applied on load and right after a change, and removed again when switched off. They are not saved in
 the save game, so uninstalling the mod ends them.
 
+### Food and drinks
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Food and drink buff duration (min) | 7.5 | Minutes one normal food or drink gives, 5 to 120, step 2.5. 7.5 is the game's value |
+| Maximum accumulated duration | Off (vanilla) | Off, or 30 min to 4 h in steps of 30 min. Eating or drinking again adds the item's time to the running buff, up to this limit. Off: the time only refreshes |
+
+- Only the time changes. The bonus (for example +5 % health) stays the same however much you eat.
+- Food and drinks are two buffs with their own time.
+- **Restart the game once after turning on a food option** (both were at their defaults). Every later change counts from
+  the next item on. Turning the options off works at once.
+- Eating never shortens a running buff (also not after you lowered a setting), and one item always gives its full time,
+  even above the maximum.
+- The buff icon drains over the time of one item; while more is left it stays full.
+- From one hour up, the buff timers on the HUD and in the menu show `1:30:00`; the game would leave the hours out.
+- Alcohol, boosters and the special Phantom Liberty foods keep their durations.
+
 ### Advanced
 
 | Setting | Default | Meaning |
@@ -212,6 +231,10 @@ the save game, so uninstalling the mod ends them.
 - **HUD stamina bar (vanilla behaviour):** the bar is hidden while stamina is full outside combat and danger zones,
   and the game toggles it hidden or shown with every press of the holster-weapon key (`HolsterWeapon`). If the bar
   never shows although V pants, press that key once; the diagnostics mod's input trace logs these presses.
+- **Food and drinks:** waiting or sleeping ends every timed effect in the game, so it also ends a long food buff. A
+  story scene that gives the buff itself, without using an item, sets it to one item's time. The game reads the buffs'
+  duration when it starts: after turning a food option on, restart the game once, or items may still give 7.5 minutes.
+  If a use ends with the wrong time, the log has a line with `food buff` and `FAILED`, also with the debug log off.
 - **Shards:** blocked shards are removed from loot containers, loot bags and dead or defeated NPCs. A shard that the
   game hands out directly (quest reward into your inventory) or that lies in the world as a single item is not
   removed. Shards you already learned keep their effect.
@@ -233,8 +256,10 @@ the save game, so uninstalling the mod ends them.
 
 ## Test status
 
-Version 0.2.8 (unreleased).
+Version 0.2.13 (unreleased).
 
+- **Checked in game** (0.2.13, game 2.50): the food and drink options, incl. save and load (issue #175). Two earlier builds did not work in the game
+  (2.50): 0.2.11 stayed at 7.5 minutes, 0.2.12 jumped to the maximum. Compile-checked on 2.50 and 2.51.
 - **Not seen in game** (0.2.8): the "Show advanced settings" switch and the options behind it (issue #106).
 - **Not yet tested** (0.2.7): all features. Built and compile-checked against the game's 2.51 scripts and TweakDB.
 
