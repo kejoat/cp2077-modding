@@ -13,9 +13,9 @@ Mods and tooling for **Cyberpunk 2077** (PC), built with the community modding f
 Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 
 > In testing. Built for game version **2.51 (with Phantom Liberty)**; each mod's README has a "Test status" section.
-> No releases yet: install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
+> Releases are on [GitHub](https://github.com/kejoat/cp2077-modding/releases) and Nexus Mods; you can also install from source with `scripts/deploy-mod.ps1` or build a zip with `scripts/package-mod.ps1`.
 >
-> All mods except [diagnostics](mods/diagnostics/) (a testing helper) and [patch-backport](mods/patch-backport/) (for game 2.50 only), both GitHub only, are on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077): [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469), [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470), [Choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471), [Better Hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472), [Cyberpsycho](https://www.nexusmods.com/cyberpunk2077/mods/41473), [Loot and Crafting](https://www.nexusmods.com/cyberpunk2077/mods/41474), [Apartment Companions](https://www.nexusmods.com/cyberpunk2077/mods/41475), [Lifepath Rewards](https://www.nexusmods.com/cyberpunk2077/mods/41476) and [Netwatch Bypass](https://www.nexusmods.com/cyberpunk2077/mods/41477).
+> All mods except [diagnostics](mods/diagnostics/) (a testing helper) and [patch-backport](mods/patch-backport/) (for game 2.50 only), both GitHub only, are on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077): [CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468), [Breach Solver](https://www.nexusmods.com/cyberpunk2077/mods/41469), [SSF](https://www.nexusmods.com/cyberpunk2077/mods/41470), [Choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471), [Better Hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472), [Cyberpsycho](https://www.nexusmods.com/cyberpunk2077/mods/41473), [Loot and Crafting](https://www.nexusmods.com/cyberpunk2077/mods/41474), [Apartment Companions](https://www.nexusmods.com/cyberpunk2077/mods/41475), [Better Kiroshi HUD](https://www.nexusmods.com/cyberpunk2077/mods/41937), [Johnny Approves](https://www.nexusmods.com/cyberpunk2077/mods/41796), [Lifepath Rewards](https://www.nexusmods.com/cyberpunk2077/mods/41476) and [Netwatch Bypass](https://www.nexusmods.com/cyberpunk2077/mods/41477).
 
 ## Mods
 
@@ -23,7 +23,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 |---|---|---|
 | [apartment-companions](https://www.nexusmods.com/cyberpunk2077/mods/41475) | 0.2.8 | Iguana: configurable hatch time, progress status, hints incl. the Konpeki egg; Nibbles adoption hint; pet Nibbles (prompt, purr, optional buff; no animation); hints at most once per in-game day |
 | [better-hacking](https://www.nexusmods.com/cyberpunk2077/mods/41472) | 0.3.8 | Ping auto-tags everything of the pinged target's type (netrunners separate), tag lifetime, hold the tag key to un-tag by type or everything, works around the game's tag-marker limit, trace/suspicion options, vending machine hacking |
-| [better-kiroshi-hud](mods/better-kiroshi-hud/) | 0.1.3 | HUD tweaks: loot icons visible without scanning (needs optics cyberware), with per-rarity ranges and optional through walls; stamina bar shown only while stamina is used, always or never, and lower on screen if you like |
+| [better-kiroshi-hud](https://www.nexusmods.com/cyberpunk2077/mods/41937) | 0.1.3 | HUD tweaks: loot icons visible without scanning (needs optics cyberware), with per-rarity ranges and optional through walls; stamina bar shown only while stamina is used, always or never, and lower on screen if you like |
 | **[breach-solver](https://www.nexusmods.com/cyberpunk2077/mods/41469)** | 0.2.12 | Solves the Breach Protocol minigame in the game: highlights the best path with order numbers and arrows, or enters it for you on a hotkey (auto-solve needs CPModCore; switch in Mod Settings) |
 | [choombox](https://www.nexusmods.com/cyberpunk2077/mods/41471) | 0.3.33 | Radio manager: all stations/tracks read at runtime, station and cross-station shuffle with weights, on/VIP/off per track, radio key gestures, news/ads/DJ toggles, seek bar, native in-game menu (vehicle radio + Radioport) |
 | [cpmodcore](mods/cpmodcore/) | 0.3.2 | **[CPModCore](https://www.nexusmods.com/cyberpunk2077/mods/41468)**, the shared native plugin (RED4ext DLL, game 2.51) of the other mods: auto-solve for breach-solver, track bar and news/DJ talk on NEXT for choombox, the tag marker fix for better-hacking, log files for every mod (see below). Was `BreachSolverNative` (part of breach-solver) up to 0.2.7 |
@@ -37,7 +37,7 @@ Tweaks, RED4ext, Codeware, ArchiveXL, TweakXL).
 | **[ssf](https://www.nexusmods.com/cyberpunk2077/mods/41470)** | 0.4.30 | Sort, Search and Filter: search box (Ctrl+F), extra sort options and filters in backpack, vendors, stash (all three with food and alcohol buttons), item chooser (weapon type tabs: Power, Tech, Smart, Blade, Throwable, Blunt), wardrobe, cyberware chooser and messages, plus search in crafting/upgrades, quests, database (category buttons and tooltips in the backpack's look) and shards |
 
 Every mod is configured in the game through **Mod Settings** (Mods in the main or pause menu); none uses a Cyber Engine
-Tweaks overlay. All versions above are unreleased development versions. The per-mod README has the features, settings,
+Tweaks overlay. The per-mod README has the features, settings,
 test status and the full requirement table; the CHANGELOG lists every version.
 
 ## Requirements
