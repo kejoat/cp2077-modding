@@ -522,8 +522,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 Version 0.6.0 (unreleased).
 
-- **Not tested yet** (0.6.0): the texts through the language files (issue #165): the page in English and Simplified Chinese,
-  the change of the game's text language, the messages in the game. Nobody has seen the Chinese page in the game yet.
+- **Not tested yet** (0.6.0): the texts through the language files (issue #165): the descriptions and the messages
+  in the game in Simplified Chinese, the page in English, the change of the game's text language while the game runs.
+- **Seen in game on 2.50** (0.6.0, 2026-12-22): the settings page in Simplified Chinese (labels and values).
 - **Not tested in game yet** (0.5.2): the tier of weapons crafted with a chosen look on a high-level character (issue
   #178).
 - **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item

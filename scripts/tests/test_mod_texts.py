@@ -54,8 +54,17 @@ class Checker(unittest.TestCase):
         self.assertEqual(len(self.errors("zh-cn", X_a_Name="\u300ca\u300d")), 2)  # not in the game's font
 
     def test_wide_letters_are_only_a_note(self):
-        errors, warnings, _ = M.check(texts(zh_cn={"X-a-Name": "\u5b57" * 25}))
+        errors, warnings, _ = M.check(texts(jp_jp={"X-a-Name": "\u5b57" * 25}))
         self.assertEqual((errors, len(warnings)), ([], 1))
+
+    def test_chinese_labels_fit_on_one_line(self):
+        self.assertEqual(self.errors("zh-cn", X_a_Name="\u5b57" * 16), [])  # 32 wide
+        self.assertEqual(self.errors("zh-cn", X_a_Name="\u201c" + "\u5b57" * 14 + "\u201d"), [])
+        for bad in ("\u5b57" * 16 + "a", "\u201c" + "\u5b57" * 15 + "\u201d"):  # quotation marks count 2
+            found = self.errors("zh-cn", X_a_Name=bad)
+            self.assertEqual(len(found), 1, bad)
+            self.assertIn("at most 32", found[0])
+        self.assertEqual(self.errors("zh-cn", X_a_Desc="\u5b57" * 17), [])  # labels only
 
     def test_key_hash(self):
         self.assertEqual(M.fnv1a32(""), 0x811C9DC5)

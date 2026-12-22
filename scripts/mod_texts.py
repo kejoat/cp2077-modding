@@ -40,6 +40,9 @@ MAX_LABEL = 36  # characters; a label wraps from about 40
 # Chinese, Japanese and Korean letters are about twice as wide as Latin ones: only a hint, never an error.
 WIDE_DESCRIPTION = 235
 WIDE_LABEL = 40
+# Simplified Chinese labels: 32 fits on one line, 38 wrapped into the next row (seen in the game, 2.50). An error.
+# The font draws quotation marks like “ ” as wide as a letter, so they count 2 here.
+MAX_LABEL_WIDTH = {"zh-cn": 32}
 # Characters the game's own font of a language does not have (checked in the font's character table, game 2.50).
 NO_GLYPH = {"zh-cn": {"\u300c": "\u201c", "\u300d": "\u201d", "\u00d7": "x", "\u2212": "-"}}
 PLACEHOLDER = re.compile(r"\{\w+\}")
@@ -96,8 +99,8 @@ def dump(texts, reference):
     return json.dumps(ordered, ensure_ascii=False, indent=2) + "\n"
 
 
-def width(text):
-    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+def width(text, double="WF"):
+    return sum(2 if unicodedata.east_asian_width(c) in double else 1 for c in text)
 
 
 def fnv1a32(text):
@@ -125,6 +128,9 @@ def check_text(key, text, english, lang=REFERENCE):
         errors.append(f"placeholders differ, needed: {', '.join(PLACEHOLDER.findall(english)) or 'none'}")
     if limit_of(key) and len(text) > limit_of(key):
         errors.append(f"has {len(text)} characters, at most {limit_of(key)}")
+    widest = MAX_LABEL_WIDTH.get(lang) if key.endswith("-Name") else None
+    if widest and width(text, "WFA") > widest:
+        errors.append(f"is {width(text, 'WFA')} wide, at most {widest} (a Chinese letter or quotation mark counts 2)")
     # control, invisible and direction-changing characters, private use; markup the game would interpret
     if any(unicodedata.category(c) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp") for c in text):
         errors.append("has a control or invisible character")
