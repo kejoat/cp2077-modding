@@ -79,6 +79,15 @@ class NexusTextTests(unittest.TestCase):
         self.assertIn("Untested.", notes)
         self.assertIn("Issue #1.", notes)
 
+    def test_first_release_takes_only_the_newest_section(self):
+        older = "\n## 1.2.2\n\n### Summary\n\n- Older change.\n\n## 1.2.1\n\n- Old section without a summary.\n"
+        r, text, notes = self.run_script(CHANGELOG + older)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(text.splitlines()[0], "Version 1.2.3")
+        self.assertNotIn("Version 1.2.2", text)
+        self.assertNotIn("Older change.", notes)
+        self.assertNotIn("Old section", notes)
+
     def test_missing_summary_fails(self):
         r, text, _ = self.run_script(CHANGELOG.replace("### Summary", "### Other"))
         self.assertNotEqual(r.returncode, 0)

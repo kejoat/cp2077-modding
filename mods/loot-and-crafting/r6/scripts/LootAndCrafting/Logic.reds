@@ -977,7 +977,7 @@ public func LACOffersRecipe(switchOn: Bool, offSale: Bool, known: Bool, ownsBett
 
 // ----- weapon skin picker (0.4.17, issue #149) -----
 
-// The tier name RPGManager.ForceItemTier takes for a rank (Quality * 2 +
+// The game's name of a tier rank, as RPGManager.ForceItemTier takes it (Quality * 2 +
 // IsItemPlus: Common 0, CommonPlus 1 ... Legendary 8, LegendaryPlus 9,
 // LegendaryPlusPlus 10). Out of range is clamped.
 public func LACSkinTierName(rank: Int32) -> CName {

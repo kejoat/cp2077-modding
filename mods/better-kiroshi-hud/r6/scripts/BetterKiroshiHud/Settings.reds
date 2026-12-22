@@ -37,11 +37,53 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.max", "300")
   public let staminaBarLower: Int32 = 0;
 
+  // Loot icons
+
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Loot icons")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Always show loot icons")
+  @runtimeProperty("ModSettings.description", "Keep world loot icons visible outside scanning and pulse too (requires any optics cyberware installed). Cutscenes, menus, braindance and photo mode still hide them.")
+  public let alwaysShowLootIcons: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Loot icons")
+  @runtimeProperty("ModSettings.displayName", "Show through walls & cover")
+  @runtimeProperty("ModSettings.description", "Off: walls, desks and railings hide loot icons as in vanilla. On: loot icons stay visible through cover within the ranges below.")
+  public let lootIconsThroughWalls: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Loot icons")
+  @runtimeProperty("ModSettings.displayName", "Common loot range (m)")
+  @runtimeProperty("ModSettings.description", "Max distance in meters for Common loot icons, both outside and during scanning. Vanilla is 5 m; 0 hides them.")
+  @runtimeProperty("ModSettings.step", "2.5")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "100.0")
+  public let lootRangeCommon: Float = 5.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Loot icons")
+  @runtimeProperty("ModSettings.displayName", "Uncommon/Rare loot range (m)")
+  @runtimeProperty("ModSettings.description", "Max distance in meters for Uncommon and Rare loot icons, both outside and during scanning. Vanilla is 15 m; 0 hides them.")
+  @runtimeProperty("ModSettings.step", "2.5")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "100.0")
+  public let lootRangeMedium: Float = 15.0;
+
+  @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
+  @runtimeProperty("ModSettings.category", "Loot icons")
+  @runtimeProperty("ModSettings.displayName", "Epic+ / Quest loot range (m)")
+  @runtimeProperty("ModSettings.description", "Max distance in meters for Epic, Legendary, Iconic and Quest loot icons, outside and during scanning. Vanilla is 25 m; 0 hides them.")
+  @runtimeProperty("ModSettings.step", "2.5")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "100.0")
+  public let lootRangeHigh: Float = 25.0;
+
   // Advanced
 
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
   @runtimeProperty("ModSettings.category", "Advanced")
-  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.displayName", "Show advanced settings")
   @runtimeProperty("ModSettings.description", "Also lists rarely needed options. Off: the hidden ones keep their values and keep working.")
   public let showAdvanced: Bool = false;
@@ -56,7 +98,7 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
   @runtimeProperty("ModSettings.category", "Advanced")
   @runtimeProperty("ModSettings.displayName", "Debug log")
-  @runtimeProperty("ModSettings.description", "For bug reports: logs when the stamina bar is hidden or shown and where it is placed. Needs the optional CPModCore, which writes it to red4ext/logs/CPModCore/better-kiroshi-hud.log.")
+  @runtimeProperty("ModSettings.description", "For bug reports: logs stamina bar state/position and loot icon range changes. With CPModCore: red4ext/logs/CPModCore/better-kiroshi-hud.log.")
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let debugLog: Bool = false;
 

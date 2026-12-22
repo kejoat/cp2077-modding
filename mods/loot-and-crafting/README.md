@@ -271,6 +271,8 @@ For 2.50 use the older framework versions that match that game version (the mini
    - `archive/pc/mod/LootAndCrafting.archive` and `LootAndCrafting.archive.xl` (the texts of all languages; not in the
      source tree, see For developers).
 
+   Manual installs need the `archive` folder too, not only `r6`: without it the settings page shows internal names.
+
    With Vortex, use "install from file" on a release zip instead.
 3. Start the game. If redscript reports an error at startup, see Troubleshooting.
 
@@ -521,7 +523,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 Version 0.6.0 (unreleased).
 
 - **Not tested yet** (0.6.0): the texts through the language files (issue #165): the page in English and Simplified Chinese,
-  the change of the game's text language, the messages in the game.
+  the change of the game's text language, the messages in the game. Nobody has seen the Chinese page in the game yet.
+- **Not tested in game yet** (0.5.2): the tier of weapons crafted with a chosen look on a high-level character (issue
+  #178).
 - **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item
   just picked up matches the value the loot list shows.
 - **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the
@@ -547,7 +551,9 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 - Independent implementation from the game's scripts and data. Prior art studied for the design (no code or assets
   used): The Weapons ARE NOT broken, Disassemble Weapons for Recipes, Unequip Mods, Auto Unequip Weapon Mods And
   Attachments. Smarter Scrapper's code was not consulted.
-- Simplified Chinese: community translation.
+- Simplified Chinese translation: [liuqiancong](https://next.nexusmods.com/profile/liuqiancong) (Nexus Mods). Created with the
+  help of AI, then adjusted with AI assistance (Anthropic Claude) to the game's own Chinese terms. The translator transferred
+  the rights (2026-12-22); published under AGPL-3.0-or-later.
 - redscript by jac3km4; RED4ext by WopsS; TweakXL and ArchiveXL by psiberx; Mod Settings and Input Loader by
   jackhumbert.
 

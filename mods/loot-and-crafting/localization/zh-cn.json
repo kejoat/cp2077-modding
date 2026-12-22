@@ -170,7 +170,7 @@
   "LootAndCrafting-neutralRecipeIcons-Name": "制作列表使用无色图标",
   "LootAndCrafting-neutralRecipeIcons-Desc": "制作列表中的配方图块不再按品质染色，物品图标与蓝图背景显示原本颜色；品质条仍保留其颜色。下次绘制列表时生效。",
   "LootAndCrafting-showAdvanced-Name": "显示高级设置",
-  "LootAndCrafting-showAdvanced-Desc": "同时列出微调选项：延时、阈值、少用修复项与调试日志。关闭后，被隐藏的选项仍保留其数值并继续生效。",
+  "LootAndCrafting-showAdvanced-Desc": "同时列出微调选项：延时、阈值、少用修复项与调试日志。关闭后，被隐藏的选项仍保留其数值并继续生效。简体中文翻译：liuqiancong（借助 AI 完成）。",
   "LootAndCrafting-debugLog-Name": "调试日志",
   "LootAndCrafting-debugLog-Desc": "用于提交缺陷报告的详细日志：拾取判定、价格与战利品数值、替换操作以及配方筛选。",
   "LootAndCrafting-swapQuestPing-Name": "重复物品：替换教程用“目标定位”",

@@ -96,8 +96,8 @@ elseif ($modId) {
     } catch { }
 }
 if (-not $released) { Write-Host "::warning::Last released version of $mod unknown (no older git tag, Nexus not reachable): changelog covers $ver only." }
-$picked = @($sections | Where-Object { [version]$_.Ver -le [version]$ver -and ($null -eq $released -or [version]$_.Ver -gt $released) })
-if (-not $picked.Count) { $picked = @($sections[0]) }   # already released (e.g. re-run): newest section only
+$picked = @(if ($released) { $sections | Where-Object { [version]$_.Ver -le [version]$ver -and [version]$_.Ver -gt $released } })
+if (-not $picked.Count) { $picked = @($sections[0]) }   # no known release, or already released (e.g. re-run): newest only
 Write-Host "released=$released ($releasedFrom), changelog sections: $(($picked | ForEach-Object { $_.Ver }) -join ', ')"
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
