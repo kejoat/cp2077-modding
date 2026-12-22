@@ -1,0 +1,79 @@
+[center][url=https://github.com/sponsors/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-github.png[/img][/url] [url=https://ko-fi.com/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-kofi.png[/img][/url] [url=https://paypal.me/kejoat][img]https://raw.githubusercontent.com/kejoat/cp2077-modding/main/docs/images/sponsor-paypal.png[/img][/url][/center]
+[center][size=2]Donations are voluntary and support development. The mods stay free.[/size][/center]
+[line]
+[size=6][b]Better Kiroshi HUD[/b][/size]
+[i]Loot icons that stay on screen without scanning, and a stamina bar that shows only when you want it.[/i]
+[size=3][color=#ffaa00][b]Requires:[/b] Made for Cyberpunk 2077 2.51. redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there). Nothing else is required.[/color][/size]
+[size=3][b]Optional:[/b] Mod Settings 0.2.39+ (settings page; without it the defaults apply), Codeware 1.21.6+ (only for Lower the bar), CPModCore 0.3.1+ (only for the debug log file).[/size]
+[size=3][b]Game versions:[/b] Works on game 2.51 and 2.50 (same file; for 2.50 use redscript 0.5.32, and if wanted Mod Settings 0.2.38, Codeware 1.21.6, CPModCore 0.3.1).[/size]
+
+[size=4][b]Why[/b][/size]
+The game shows most loot icons only when you are very close or while scanning. It also keeps a full stamina bar on screen in combat and in dangerous areas, even when you use no stamina. This mod lets you change both.
+
+[size=4][b]Loot icons[/b][/size]
+[list]
+[*][b]Always show loot icons[/b] (default: on). Icons on containers, loot bags, dropped items, shard cases and lootable bodies stay visible without scanning. Objects are not highlighted through the world. Cutscenes, menus, braindance and photo mode still hide the icons.
+[*][b]Needs any optics cyberware installed.[/b] Without it, the whole Loot icons section does nothing. It starts to work as soon as optics are installed.
+[*][b]Show through walls & cover[/b] (default: off). Off: walls, desks and railings hide icons, as in the normal game. On: you see them through cover.
+[*][b]Common loot range (m)[/b] (default: 5).
+[*][b]Uncommon/Rare loot range (m)[/b] (default: 15).
+[*][b]Epic+ / Quest loot range (m)[/b] (default: 25). Also covers Iconic loot.
+[/list]
+The default ranges are the game's own values. Each slider goes from 0 to 100 m in steps of 2.5 m. 0 hides that group. The ranges also apply while scanning. Very far objects may not be loaded by the game yet, so they get no icon.
+
+[size=4][b]Stamina bar[/b][/size]
+The setting [b]Stamina bar[/b] has four modes:
+[list]
+[*][b]Only when used[/b] (default): hidden while stamina is full, shown as soon as it drops.
+[*][b]Always hidden[/b]: never shown.
+[*][b]Always visible[/b]: also shown at full stamina and outside combat (faint when full). Where the game hides its HUD, the bar is hidden too.
+[*][b]Vanilla[/b]: the normal game behaviour.
+[/list]
+Two more options:
+[list]
+[*][b]Lower the bar[/b] (default: 0, needs Codeware): moves the bar down, never sideways. 0 to 300 in steps of 10 (pixels on a 2160 pixel high screen).
+[*][b]Ignore holster key toggle[/b] (advanced, default: on): in the normal game, the holster key can hide the stamina bar for good. This setting ignores that.
+[/list]
+
+[size=4][b]Status[/b][/size]
+The stamina bar and the loot icons were tried in the game on 2.50. On 2.51 they are only compile-checked. The "needs optics" switch and the holster key fix are not confirmed in the game yet. If something does not work, please report it.
+
+[size=4][b]Requirements[/b][/size]
+Cyberpunk 2077 game version 2.51 or 2.50.
+[list]
+[*]Required: [url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url] 0.5.32 (not 1.0.x yet)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/4885]Mod Settings[/url] 0.2.39 or newer (settings page)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/7780]Codeware[/url] 1.21.6 or newer (Lower the bar)
+[*]Optional: [url=https://www.nexusmods.com/cyberpunk2077/mods/41468]CPModCore[/url] 0.3.1 or newer (debug log file)
+[/list]
+The optional mods have requirements of their own (such as RED4ext); see their pages. TweakXL and Cyber Engine Tweaks are not needed.
+
+[size=4][b]Installation[/b][/size]
+[list=1]
+[*]Install redscript, and the optional mods you want, from their Nexus pages.
+[*]Vortex: install this mod from its download (Mod Manager Download). Manual: unzip into the game folder so the r6 folder merges with the game's.
+[*]Start the game. With Mod Settings, the options are in the main or pause menu under Mods > Better Kiroshi HUD. Changes apply at once.
+[/list]
+
+[size=4][b]Uninstallation[/b][/size]
+Disable the mod in Vortex, or delete r6/scripts/BetterKiroshiHud. The mod saves nothing in your save files.
+
+[size=4][b]Compatibility[/b][/size]
+No known conflicts. Other mods that change loot icons or the stamina bar may interfere. The mod is pure redscript and adds no game files.
+
+[size=4][b]Credits[/b][/size]
+[list]
+[*]kejoat: author
+[*]jac3km4: redscript
+[*]Jack Humbert: Mod Settings
+[*]psiberx: Codeware
+[/list]
+
+[size=4][b]Permissions and source[/b][/size]
+Open source under the AGPL-3.0-or-later. Source code, issues and full changelog: [url=https://github.com/kejoat/cp2077-modding/tree/main/mods/better-kiroshi-hud]https://github.com/kejoat/cp2077-modding/tree/main/mods/better-kiroshi-hud[/url]. You may use, modify and redistribute it under the terms of that license (source must stay available, changes must be shared under the same license). No assets of other authors are included.
+
+[size=4][b]AI disclosure[/b][/size]
+The code of this mod was written with AI assistance (Anthropic Claude), directed and reviewed by me, the author, with the full history in version control on GitHub. The images on this page were made with AI tools and are illustrations, not screenshots.
+
+[size=4][b]Changelog[/b][/size]
+Full history on GitHub.
