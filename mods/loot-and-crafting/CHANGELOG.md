@@ -34,7 +34,10 @@ Issue #165. No gameplay change.
   terms. The translator transferred the rights on 2026-12-22 (the mod's Nexus posts) and is credited by Nexus id; the texts
   are published under AGPL-3.0-or-later. The credit is also in the game: Chinese description of "Show advanced settings".
 - Tests: `tests/test_texts.py`, `scripts/tests/test_mod_texts.py`.
-- Not yet seen in the game.
+- Seen in the game on 2.50 (2026-12-22): the Simplified Chinese settings page (all sections, labels and values, three
+  descriptions including the credit). Not checked yet: the Chinese messages during play.
+- Issue #178 (0.5.2): choosing a look with a blue (Tier 3) recipe was checked in the game at level 60, the tier stayed
+  right. A white (Tier 1) recipe was not checked.
 
 ## 0.5.2 (unreleased)
 

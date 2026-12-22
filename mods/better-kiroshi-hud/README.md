@@ -2,6 +2,10 @@
 
 # Better Kiroshi HUD
 
+<p align="center"><img src="images/better-kiroshi-hud-thumb.jpg" alt="Better Kiroshi HUD: a cybernetic eye floating above the table of an operating room, loot markers around it and the title banner below" width="640"></p>
+
+Download: [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41937) · source on GitHub (this folder)
+
 Small HUD tweaks for Cyberpunk 2077, configured in Mod Settings. Pure redscript.
 
 ## Features
@@ -38,6 +42,17 @@ Small HUD tweaks for Cyberpunk 2077, configured in Mod Settings. Pure redscript.
 | CPModCore | 0.3.1 | **Optional.** Writes the debug log to a file |
 
 TweakXL and Cyber Engine Tweaks are not needed. RED4ext is only needed by the optional mods.
+
+The same file works on game 2.51 and 2.50. **On game 2.50** use:
+
+- redscript 0.5.32 (required)
+- Optional: Mod Settings 0.2.38 with ArchiveXL 1.28.13
+- Optional: Codeware 1.21.6
+- Optional: CPModCore 0.3.1
+- RED4ext 1.31.1 for these optional mods
+
+ArchiveXL 1.29+, Codeware 1.22+ and TweakXL 1.13+ are made for 2.51 and do not work on 2.50. On 2.51, Codeware 1.22.0+
+is needed.
 
 ## Install
 

@@ -522,11 +522,12 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 Version 0.6.0 (unreleased).
 
-- **Not tested yet** (0.6.0): the texts through the language files (issue #165): the descriptions and the messages
-  in the game in Simplified Chinese, the page in English, the change of the game's text language while the game runs.
-- **Seen in game on 2.50** (0.6.0, 2026-12-22): the settings page in Simplified Chinese (labels and values).
-- **Not tested in game yet** (0.5.2): the tier of weapons crafted with a chosen look on a high-level character (issue
-  #178).
+- **Seen in game on 2.50** (0.6.0, 2026-12-22, issue #165): the settings page in Simplified Chinese: all sections, labels
+  and values, and three descriptions including the translator's credit.
+- **Not tested yet** (0.6.0): the Chinese messages during play, the other Chinese descriptions, the page in English, the
+  change of the game's text language while the game runs.
+- **Tested in game** (0.5.2, issue #178): choosing a look with a blue (Tier 3) recipe at level 60; the tier stayed right.
+  **Not tested yet:** the same with a white (Tier 1) recipe, the case the fix was made for.
 - **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item
   just picked up matches the value the loot list shows.
 - **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the

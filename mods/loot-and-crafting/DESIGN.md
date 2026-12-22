@@ -1708,8 +1708,9 @@ If the text found is the English one and the game is not in English, the game's 
 **Characters.** The game's Simplified Chinese font lacks some characters (read from the font's character table: the corner
 quotation marks U+300C / U+300D, the multiplication sign, the minus sign U+2212). `mod_texts.py` refuses them for `zh-cn`.
 
-**[unverified in game]:** the page and messages in both languages, the change of language while the game runs, line breaks of
-long Chinese descriptions.
+**Seen in game (2.50, 2026-12-22):** the Simplified Chinese page: all sections, labels and values, three descriptions
+including the credit. **[unverified in game]:** the Chinese messages during play, the other Chinese descriptions, the page
+in English, the change of language while the game runs.
 
 ## Tier of a crafted look (#178, 0.5.2)
 
@@ -1726,3 +1727,5 @@ long Chinese descriptions.
   still wrong: the recipe's own look, made as `CraftItem` makes it, without a cost.
 - **Weapons crafted before 0.5.2** are not changed. They are recognised by crafted marker + random-quality record +
   `RandomCurveInput` above 0 (a forced weapon has none left) and teach Tier 1 when scrapped.
+- **Checked in game (2.50):** a look chosen with a blue (Tier 3) recipe at level 60 kept its tier. **[unverified in game]:**
+  a white (Tier 1) recipe, the case of the report.
