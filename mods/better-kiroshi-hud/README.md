@@ -17,7 +17,8 @@ Small HUD tweaks for Cyberpunk 2077, configured in Mod Settings. Pure redscript.
   the place set by the game's own option for a centred stamina bar.
 - **Always show loot icons** (default on): keeps world loot icons (containers, loot bags, dropped items, shard cases,
   and lootable corpses) visible outside scanning and pulse as well, without highlighting objects through the world.
-  Cutscenes, menus, braindance, and photo mode still hide them as in vanilla.
+  Requires any optics cyberware installed (inactive at the start of a new game before getting your first Kiroshi optics,
+  and activates immediately when installed). Cutscenes, menus, braindance, and photo mode still hide them as in vanilla.
 - **Show through walls & cover** (default off): off keeps vanilla line-of-sight hiding behind walls, desks, and
   railings; on shows loot icons through cover within the configured ranges. Applies at once.
 - **Loot icon range sliders** (0–100 m in steps of 2.5 m; defaults match vanilla: Common 5 m, Uncommon/Rare 15 m,
@@ -68,8 +69,8 @@ Pause menu: Mods > Better Kiroshi HUD. Changes apply at once.
 
 ## Known limits
 
-- **Not confirmed in the game yet:** Loot icons on 2.51, Lower the bar on 2.51 and with the game's centre option off,
-  and the holster key fix.
+- **Not confirmed in the game yet:** Loot icons on 2.51, optics-required gating before getting Kiroshi optics, Lower the
+  bar on 2.51 and with the game's centre option off, and the holster key fix.
 - Loot icons can only appear once the game has streamed in the container, item, or corpse (the upper reach is naturally
   bounded by the game's entity streaming distance).
 - The bar disappears without a fade (vanilla has no fade-out either).

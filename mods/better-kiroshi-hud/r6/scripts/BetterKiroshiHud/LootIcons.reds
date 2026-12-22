@@ -29,6 +29,60 @@
 
 module BetterKiroshiHud
 
+// Any optics cyberware installed in EquipmentArea.EyesCW (excluding Phantom
+// Liberty's MaskCW faceplate, which shares EyesCW). HasCybereye is not used
+// because player_base_stats.tweak sets it to 1 even before Vik installs V's
+// first Kiroshi optics.
+func BKHCheckOpticsInstalled(game: GameInstance) -> Bool {
+  if !GameInstance.IsValid(game) {
+    return false;
+  }
+  let player: ref<GameObject> = GetPlayer(game);
+  if !IsDefined(player) {
+    return false;
+  }
+  let items: array<ItemID> = EquipmentSystem.GetItemsInArea(player, gamedataEquipmentArea.EyesCW);
+  let i: Int32 = 0;
+  while i < ArraySize(items) {
+    if ItemID.IsValid(items[i]) {
+      let cwType: CName = TweakDBInterface.GetCName(ItemID.GetTDBID(items[i]) + t".cyberwareType", n"");
+      let rec: wref<Item_Record> = RPGManager.GetItemRecord(items[i]);
+      let isMask: Bool = Equals(cwType, n"CWMask") || (IsDefined(rec) && rec.TagsContains(n"MaskCW"));
+      if !isMask {
+        return true;
+      }
+    }
+    i += 1;
+  }
+  return false;
+}
+
+@wrapMethod(EquipmentSystemPlayerData)
+private final func EquipItem(itemID: ItemID, slotIndex: Int32, opt blockActiveSlotsUpdate: Bool, opt forceEquipWeapon: Bool) -> Void {
+  wrappedMethod(itemID, slotIndex, blockActiveSlotsUpdate, forceEquipWeapon);
+  if IsDefined(this.m_owner) && this.m_owner.IsPlayer() && ItemID.IsValid(itemID) {
+    if Equals(EquipmentSystem.GetEquipAreaType(itemID), gamedataEquipmentArea.EyesCW) {
+      let sys: ref<BKHSystem> = BKHSystem.Get(this.m_owner.GetGame());
+      if IsDefined(sys) {
+        sys.RefreshOpticsState(true);
+      }
+    }
+  }
+}
+
+@wrapMethod(EquipmentSystemPlayerData)
+private final func UnequipItem(equipAreaIndex: Int32, slotIndex: Int32, opt forceRemove: Bool) -> Void {
+  let isEyes: Bool = IsDefined(this.m_owner) && this.m_owner.IsPlayer()
+    && equipAreaIndex == this.GetEquipAreaIndex(gamedataEquipmentArea.EyesCW);
+  wrappedMethod(equipAreaIndex, slotIndex, forceRemove);
+  if isEyes {
+    let sys: ref<BKHSystem> = BKHSystem.Get(this.m_owner.GetGame());
+    if IsDefined(sys) {
+      sys.RefreshOpticsState(true);
+    }
+  }
+}
+
 @addMethod(HUDManager)
 public final func BKHRefreshHUD() -> Void {
   this.RefreshHUD();
@@ -44,8 +98,9 @@ public class BKHPostAttachRefresh extends DelayCallback {
     if !IsDefined(sys) {
       return;
     }
+    let hasOptics: Bool = sys.RefreshOpticsState(false);
     let s: ref<BKHSettings> = sys.GetSettings();
-    if !IsDefined(s) || !s.alwaysShowLootIcons {
+    if !IsDefined(s) || !s.alwaysShowLootIcons || !hasOptics {
       return;
     }
     let hud: ref<HUDManager> = GameInstance.GetScriptableSystemsContainer(game).Get(n"HUDManager") as HUDManager;
@@ -124,7 +179,7 @@ protected func Process(out task: HUDJob, mode: ActiveMode) -> Void {
     return;
   }
   let sys: ref<BKHSystem> = BKHSystem.Get(game);
-  if !IsDefined(sys) {
+  if !IsDefined(sys) || !sys.HasOptics() {
     return;
   }
   let s: ref<BKHSettings> = sys.GetSettings();
@@ -187,7 +242,7 @@ private func UpdateVisibilityThroughWalls() -> Void {
   if this.BKHIsLootMappin() && IsDefined(this.m_runtimeMappin) {
     let sys: ref<BKHSystem> = this.BKHGetSystem();
     let s: ref<BKHSettings> = IsDefined(sys) ? sys.GetSettings() : null;
-    if IsDefined(s) && s.lootIconsThroughWalls {
+    if IsDefined(s) && sys.HasOptics() && s.lootIconsThroughWalls {
       if !this.m_isVisibleThroughWalls {
         this.m_runtimeMappin.EnableVisibilityThroughWalls(true);
         this.m_isVisibleThroughWalls = true;
@@ -209,7 +264,7 @@ private func UpdateVisibility() -> Void {
     return;
   }
   let sys: ref<BKHSystem> = this.BKHGetSystem();
-  if !IsDefined(sys) {
+  if !IsDefined(sys) || !sys.HasOptics() {
     return;
   }
   let s: ref<BKHSettings> = sys.GetSettings();
@@ -243,7 +298,7 @@ func BKHAlwaysShowLootOn(game: GameInstance) -> Bool {
     return false;
   }
   let sys: ref<BKHSystem> = BKHSystem.Get(game);
-  if !IsDefined(sys) {
+  if !IsDefined(sys) || !sys.HasOptics() {
     return false;
   }
   let s: ref<BKHSettings> = sys.GetSettings();

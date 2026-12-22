@@ -43,7 +43,7 @@ public class BKHSettings {
   @runtimeProperty("ModSettings.category", "Loot icons")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.displayName", "Always show loot icons")
-  @runtimeProperty("ModSettings.description", "Keep world loot icons visible outside scanning and pulse too. Cutscenes, menus, braindance and photo mode still hide them as in vanilla.")
+  @runtimeProperty("ModSettings.description", "Keep world loot icons visible outside scanning and pulse too (requires any optics cyberware installed). Cutscenes, menus, braindance and photo mode still hide them.")
   public let alwaysShowLootIcons: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Better Kiroshi HUD")
