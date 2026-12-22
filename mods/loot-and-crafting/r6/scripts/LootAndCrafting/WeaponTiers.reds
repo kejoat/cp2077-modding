@@ -37,7 +37,30 @@ public func LACOriginRank(rank: Int32, upgrades: Int32) -> Int32 {
   return Max(0, rank - Max(0, upgrades));
 }
 
+// The tier rank (0..10) a craft must give: the fixed quality of the recipe's
+// record. Records without one (Random, Iconic: value -1) use the crafted item's.
+public func LACRecipeTierRank(recordValue: Int32, craftedRank: Int32) -> Int32 {
+  return recordValue >= 0 && recordValue <= 10 ? recordValue : craftedRank;
+}
+
+// Was this weapon crafted with a chosen look by a version before 0.5.2 and left
+// at its random roll (issue #178)? A look forced to its tier has no roll left,
+// and only Tier 1 recipes could skip the forcing.
+public func LACUnforcedLook(crafted: Bool, randomRecord: Bool, rollInput: Float) -> Bool {
+  return crafted && randomRecord && rollInput > 0.0;
+}
+
 // ----- items -----
+
+public func LACWasUnforcedLook(data: wref<gameItemData>) -> Bool {
+  if !IsDefined(data) {
+    return false;
+  }
+  let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(ItemID.GetTDBID(data.GetID()));
+  return IsDefined(rec) && IsDefined(rec.Quality())
+    && LACUnforcedLook(RPGManager.IsItemCrafted(data), Equals(rec.Quality().Type(), gamedataQuality.Random),
+      data.GetStatValueByType(gamedataStatType.RandomCurveInput));
+}
 
 public func LACEveryTierUpgradeItem(data: wref<gameItemData>, s: ref<LACSettings>) -> Bool {
   if !IsDefined(data) || !IsDefined(s) || !s.upgradeEveryTier {
@@ -77,7 +100,7 @@ public func LACRaiseWeaponTier(owner: wref<GameObject>, data: wref<gameItemData>
   }
   LACSetSavedStat(game, data, gamedataStatType.IsItemPlus, Cast<Float>(LACPlusFromRecordValue(next)));
   if LACItemEffectiveRank(data) != next {
-    LACLog("upgrade of " + LACItemName(data.GetID()) + ": the step reads back as " + LACUpgradeState(data) + ", trying ForceItemTier");
+    LACLog("upgrade of " + LACItemName(data.GetID()) + ": the step reads back as " + LACUpgradeState(data) + ", setting the tier directly");
     if IsDefined(mod) {
       ss.RemoveModifier(data.GetStatsObjectID(), mod);
     }
@@ -91,14 +114,63 @@ public func LACRaiseWeaponTier(owner: wref<GameObject>, data: wref<gameItemData>
   if LACEveryTierUpgradeItem(data, s) || LACWeaponUpgrades(data) > 0 {
     LACCountWeaponUpgrade(game, data);
   }
+  let sys: ref<LACSystem> = LACSystem.Get(game);
+  if IsDefined(sys) {
+    sys.ForgetSkinCheck(data.GetID()); // its tier is no longer the recipe's
+  }
   return true;
 }
 
-// The game's own way to set a tier. It adds to its helper stat, so that is
-// cleared first.
+// Sets a normal weapon to exactly `rank`, whatever it rolled or will roll.
+//
+// Not RPGManager.ForceItemTier (issue #178): that one returns without a change
+// when the weapon reads as the wanted tier at that moment, and the random roll
+// stays in it. A weapon just created has level 1 and reads as Tier 1; as soon as
+// it gets the player's level, the roll that stayed makes it up to Tier 5++.
+//
+// So always: remove what the game's function removes, then save the tier as plain
+// constants, and switch the inputs of the roll off with a saved multiplier of 0,
+// as the game's fixed qualities (Quality.Common ...) do. Even a roll modifier
+// that came back would then add nothing.
 public func LACForceWeaponTier(owner: wref<GameObject>, data: wref<gameItemData>, rank: Int32) {
-  GameInstance.GetStatsSystem(owner.GetGame()).RemoveAllModifiers(data.GetStatsObjectID(), gamedataStatType.ForceQualityHelper, true);
-  RPGManager.ForceItemTier(owner, data, LACSkinTierName(rank));
+  if !IsDefined(owner) || !IsDefined(data) {
+    return;
+  }
+  let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(owner.GetGame());
+  let id: StatsObjectID = data.GetStatsObjectID();
+  ss.RemoveAllModifiers(id, gamedataStatType.ForceQualityHelper, true);
+  ss.RemoveAllModifiers(id, gamedataStatType.QualityToMaxQualityRatio, true);
+  ss.RemoveAllModifiers(id, gamedataStatType.CommonTierFailsafe, true);
+  LACReplaceSavedModifier(ss, id, gamedataStatType.RandomCurveInput, gameStatModifierType.Multiplier, 0.0);
+  LACReplaceSavedModifier(ss, id, gamedataStatType.RollForPlusOnMaxQuality, gameStatModifierType.Multiplier, 0.0);
+  LACReplaceSavedModifier(ss, id, gamedataStatType.RollForPlusBelowMaxQuality, gameStatModifierType.Multiplier, 0.0);
+  LACReplaceSavedModifier(ss, id, gamedataStatType.Quality, gameStatModifierType.Additive, Cast<Float>(LACTierFromRecordValue(rank)));
+  LACReplaceSavedModifier(ss, id, gamedataStatType.IsItemPlus, gameStatModifierType.Additive, Cast<Float>(LACPlusFromRecordValue(rank)));
+}
+
+public func LACReplaceSavedModifier(ss: ref<StatsSystem>, id: StatsObjectID, stat: gamedataStatType, type: gameStatModifierType, value: Float) {
+  ss.RemoveAllModifiers(id, stat, true);
+  ss.AddSavedModifier(id, RPGManager.CreateStatModifier(stat, type, value));
+}
+
+// The same tier in both ways the game reads it: EffectiveTier (upgrades,
+// damage) and Quality with Plus (colour, price, scrapping).
+public func LACHasTierRank(data: wref<gameItemData>, rank: Int32) -> Bool {
+  return LACItemEffectiveRank(data) == rank
+    && LACItemQualityTier(data) == LACTierFromRecordValue(rank)
+    && RoundF(data.GetStatValueByType(gamedataStatType.IsItemPlus)) == LACPlusFromRecordValue(rank);
+}
+
+// Debug log of a crafted look: the tier and what the roll is made of.
+public func LACLookState(data: wref<gameItemData>) -> String {
+  if !IsDefined(data) {
+    return "no item";
+  }
+  return LACUpgradeState(data)
+    + " [ForceQualityHelper " + FloatToStringPrec(data.GetStatValueByType(gamedataStatType.ForceQualityHelper), 2)
+    + ", roll " + FloatToStringPrec(data.GetStatValueByType(gamedataStatType.RandomCurveInput), 2)
+    + ", PowerLevel " + FloatToStringPrec(data.GetStatValueByType(gamedataStatType.PowerLevel), 0)
+    + ", LootLevel " + FloatToStringPrec(data.GetStatValueByType(gamedataStatType.LootLevel), 0) + "]";
 }
 
 // Debug log: everything that makes up an item's tier.

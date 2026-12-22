@@ -126,12 +126,15 @@ public class LACSystem extends ScriptableSystem {
   private let m_skinRecord: TweakDBID;
   private let m_skinSetAt: Float;
   private let m_skinMaxAge: Float = 0.5;
+  // 0.5.2 (issue #178): crafted looks whose tier is read once more.
+  private let m_skinChecks: array<ref<LACSkinCheck>>;
+  private let m_skinCheckDelay: Float = 1.0;
 
   public func OnAttach() {
     this.m_lastLootTime = -1.0;
     this.m_lastBreachTime = -1.0;
     this.m_settings = LACSettings.Create();
-    LACDebug(this.m_settings, "loaded v0.5.0 (session start)");
+    LACDebug(this.m_settings, "loaded v0.5.2 (session start)");
     this.m_otherScrapper = LACOtherScrapperInstalled();
     LACRegisterChangeListener(this);
     this.ApplyTweakValues();
@@ -648,6 +651,54 @@ public class LACSystem extends ScriptableSystem {
     }
     this.ClearPendingSkin();
     return out;
+  }
+
+  public func ScheduleSkinCheck(check: ref<LACSkinCheck>) {
+    ArrayPush(this.m_skinChecks, check);
+    let cb: ref<LACSkinCheckCallback> = new LACSkinCheckCallback();
+    cb.game = this.GetGameInstance();
+    cb.check = check;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, this.m_skinCheckDelay, false);
+  }
+
+  // The weapon was upgraded before its check.
+  public func ForgetSkinCheck(id: ItemID) {
+    let i: Int32 = ArraySize(this.m_skinChecks) - 1;
+    while i >= 0 {
+      if this.m_skinChecks[i].itemID == id {
+        ArrayErase(this.m_skinChecks, i);
+      }
+      i -= 1;
+    }
+  }
+
+  // Never a tier other than the recipe's: corrected, or else the recipe's own
+  // look. A weapon the player no longer has is left alone.
+  public func RunSkinCheck(check: ref<LACSkinCheck>) {
+    if !IsDefined(check) || !ArrayContains(this.m_skinChecks, check) {
+      return;
+    }
+    ArrayRemove(this.m_skinChecks, check);
+    let game: GameInstance = this.GetGameInstance();
+    let player: ref<PlayerPuppet> = GetPlayer(game);
+    if !IsDefined(player) {
+      return;
+    }
+    let data: wref<gameItemData> = GameInstance.GetTransactionSystem(game).GetItemData(player, check.itemID);
+    let line: String = "skin picker check: " + check.trace + "; later: " + LACLookState(data);
+    if !IsDefined(data) || LACHasTierRank(data, check.rank) {
+      this.Debug(line);
+      return;
+    }
+    LACForceWeaponTier(player, data, check.rank);
+    if LACHasTierRank(data, check.rank) {
+      LACLog(line + "; corrected: " + LACLookState(data));
+      return;
+    }
+    line += "; correction failed: " + LACLookState(data);
+    let crafting: ref<CraftingSystem> = CraftingSystem.GetInstance(game);
+    let replaced: Bool = IsDefined(crafting) && crafting.LACReplaceByRecipeLook(player, check.itemID, check.recipe);
+    LACLog(line + (replaced ? "; replaced by the recipe's own look" : "; could not be replaced"));
   }
 
   public func Boosts() -> ref<LACBoostFixes> {

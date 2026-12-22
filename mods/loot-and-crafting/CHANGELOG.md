@@ -2,6 +2,40 @@
 
 # Changelog
 
+## 0.5.2 (unreleased)
+
+### Summary
+
+- Fixed: a Tier 1 (white) weapon crafted with "Choose the look when crafting" could come out far too good, up to Tier
+  5++, on a high-level character. A look now always has the tier of the recipe.
+- If a look cannot be given the right tier, you get the weapon in the recipe's own look. Components are paid once.
+- Weapons that already came out too good stay as they are. Scrapping one now teaches the Tier 1 recipe it was made from,
+  not the Tier 5 one.
+
+### Details
+
+Issue #178. The look is a record with a random quality that the mod then set to the recipe's tier with
+`RPGManager.ForceItemTier`. That function returns without a change when the weapon already reads as the wanted tier. A
+weapon just created has level 1 and mostly reads as Tier 1, so for a Tier 1 recipe the roll stayed in it, and
+`SetItemLevel` (the player's level) right after made it a high-level roll. Better recipes never matched and were forced.
+The early return and the order are read from the game's scripts; that the created weapon has level 1 is inferred.
+With the game's curves that gives a wrong tier in about half of the Tier 1 crafts from level 12 on (level 60: Tier 4 to
+5++); the report says every time, so something may add to it. The fix does not depend on which modifier raises the tier.
+
+- `WeaponTiers.reds`, `LACForceWeaponTier`: no `ForceItemTier` any more. Always removes the roll, saves `Quality` and
+  `IsItemPlus` as constants (also when 0) and sets the inputs of the roll to a saved multiplier of 0, as the game's fixed
+  qualities do. Also used as the fallback of the weapon upgrades.
+- `SkinPicker.reds`, `LACSwapSkin`: the tier comes from the recipe's record; level first, then the tier, then the
+  read-back. The crafted item is removed last, so a failure at any step keeps it.
+- `System.reds`: the weapon is read again after 1 s (`RunSkinCheck`); a wrong tier is corrected, or the weapon is
+  replaced by the recipe's own look. An upgrade in between cancels the check.
+- Debug log: `skin picker check: ...` with the recipe's tier, the player's level and the state after creation, after
+  forcing and at the later check.
+- `LearnRecipes.reds`: a crafted weapon of a random-quality record whose roll is still active counts as Tier 1.
+- The loot cap keeps `ForceItemTier`: it only lowers Tier 5 to Tier 4+, so the early return cannot happen.
+- Tests: `tests/test_look_tier.py` (model of the modifier order, old and new; every tier at level 1, 20, 40 and 60).
+- **Not tested in game.**
+
 ## 0.5.1 (unreleased)
 
 ### Summary

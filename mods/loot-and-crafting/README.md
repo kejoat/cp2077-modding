@@ -495,8 +495,10 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.5.1 (unreleased).
+Version 0.5.2 (unreleased).
 
+- **Not tested in game yet** (0.5.2): the tier of weapons crafted with a chosen look on a high-level character (issue
+  #178).
 - **Tested in game** (0.5.1): keeping valuable items from auto-disassembly (issue #174); the sell price read for an item
   just picked up matches the value the loot list shows.
 - **Not tested yet** (0.5.0): the cost sliders (issue #162), upgrading normal weapons at every tier (issue #164) and the

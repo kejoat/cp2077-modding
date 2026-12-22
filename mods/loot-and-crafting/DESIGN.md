@@ -1482,8 +1482,8 @@ Files: `tools/skins.py` (generator), `r6/scripts/LootAndCrafting/SkinTargets.red
   (sound, rumble, `CraftItemRequest`). Cancel / closed otherwise: nothing.
 - **Swap** (`CraftingSystem.CraftItem` wrap): `TakePendingSkin(itemRecord)` returns the look only for the same recipe
   within 0.5 s engine time and always clears it (a craft refused by the fee wrap leaves nothing behind for a later
-  craft). After vanilla: `GiveItem(ItemID.FromTDBID(look))`, `ForceItemTier(rank of the crafted item: Quality * 2 +
-  IsItemPlus)`, private `SetItemLevel` (same level formula as the crafted item, including the `WasItemUpgraded`
+  craft). After vanilla: `GiveItem(ItemID.FromTDBID(look))`, the recipe's tier (until 0.5.1 with `ForceItemTier`, since
+  0.5.2 with `LACForceWeaponTier` after the level, see "Tier of a crafted look"), private `SetItemLevel` (same level formula as the crafted item, including the `WasItemUpgraded`
   combined modifier) and `MarkItemAsCrafted`, then the parts: every mod slot (`RPGManager.GetModsSlotIDs`) and
   attachment slot (`GetAttachmentSlotIDs`: scope, scope rail, muzzle) where the new item has a part the crafted item
   does not have in that slot (same record) is emptied with `TransactionSystem.RemovePart` and the returned part is
@@ -1666,3 +1666,19 @@ User request, default off; the owner does not use it. `WeaponTiers.reds`, hooked
   1 x `SellMultiplier` 0.1 x `Price.Junk` 30 x quality curve (Common 1) = about 3. Default limit 100.
 - **Verified in game (2.50):** the price call is already right for an item added a moment ago (500 for jewellery, the
   value shown in the loot list).
+
+## Tier of a crafted look (#178, 0.5.2)
+
+- **Cause.** `RPGManager.ForceItemTier` does nothing when `Quality * 2 + IsItemPlus` already equals the wanted tier. A
+  weapon just created from a random-quality record has no level yet (inferred), so it mostly reads as Tier 1. With a Tier
+  1 recipe the random roll therefore stayed, and `SetItemLevel` then raised it with the player's level.
+- **Rule.** Never leave a roll in a weapon of a fixed tier. `LACForceWeaponTier` removes the roll's modifiers, saves
+  `Quality` and `IsItemPlus` as constants and saves a multiplier of 0 on `RandomCurveInput` and both `RollForPlus*`
+  stats. The game's `Quality.Common` ... `Quality.Legendary` work the same way. The multipliers also cover modifiers of
+  the record that might return on load and a loot level that is set later.
+- **Order.** Give the look, level, crafted marker, tier, read back, strip parts, remove the crafted item. A failure
+  before the last step removes the look and keeps the crafted item.
+- **Second read** after 1 s, because the game's item-added callback writes `IsItemPlus` again. Wrong tier: set once more;
+  still wrong: the recipe's own look, made as `CraftItem` makes it, without a cost.
+- **Weapons crafted before 0.5.2** are not changed. They are recognised by crafted marker + random-quality record +
+  `RandomCurveInput` above 0 (a forced weapon has none left) and teach Tier 1 when scrapped.
