@@ -54,7 +54,7 @@ All open tasks and ideas are **GitHub issues** in this repo (`gh issue list`). D
 | `scripts/` | Generic helpers (`nexus.py`, `deploy-mod.ps1`, `link-skills.ps1`) | yes |
 | `docs/` | Public modding notes useful to others | yes |
 | `private/` | Owner's notes: mod inventory and review, setup log, leak patterns | no |
-| `.claude/` | Local Claude settings and skill junctions | no |
+| `.agents/`, `.claude/` | Skill junctions (`.claude/skills` points to `.agents/skills`), local Claude settings | no |
 
 ## Conventions
 

@@ -38,3 +38,5 @@ mods/*/native/build*/
 Thumbs.db
 Desktop.ini
 .DS_Store
+# skills: .agents/skills (shared ones are junctions to the master repo), .claude/skills is a junction to it
+.agents/
