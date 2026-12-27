@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.34", service)
+        self.assertIn("loaded v0.3.35", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1374,6 +1374,41 @@ class JingleTrackTests(unittest.TestCase):
         extra, n = R.track_list_appendix([], songs, 3, True)
         self.assertEqual(len(extra), 3)
 
+    def test_lists_not_written_without_a_change(self):
+        # 0.3.35 (issue #185): a list Choombox does not change stays whatever another mod made of it.
+        songs, blips = ["s1", "s2"], ["b1"]
+        self.assertEqual(R.track_list_write(songs, blips, [], 0, False, False, False, False), (None, 0, False))
+        self.assertEqual(R.track_list_write(songs, [], [], 0, False, True, False, False), (None, 0, False))
+        self.assertEqual(R.track_list_write(songs, blips, ["x"], 0, False, False, True, False), (None, 0, False))
+        self.assertEqual(R.track_list_write(songs, blips, ["s1"], 0, False, False, True, False), (["s2"], 0, True))
+        lst, n, touched = R.track_list_write(songs, blips, [], 0, False, True, False, False)
+        self.assertEqual((lst, n, touched), (["s1", "s2", "b1"], 1, True))
+        # Switched off again: still written (same length, songs in the appended slots).
+        self.assertEqual(R.track_list_write(songs, blips, [], n, touched, False, False, False),
+                         (["s1", "s2", "s1"], 1, True))
+        seg = read_script("Segments.reds")
+        self.assertIn("if shorter || ArraySize(extra) > 0 || st.touched {\n          st.touched = true;\n"
+                      "          st.meta.tracks = list;", seg)
+        restore = seg[seg.index("public func RestoreAll()"):]
+        self.assertLess(restore.index("if st.touched {"), restore.index("st.meta.tracks = list;"))
+        self.assertEqual(seg.count("meta.tracks = "), 2)
+
+    def test_radioxl_lists_untouched(self):
+        # 0.3.35 (issue #185): with RadioXL no setting makes Choombox write a station's track list.
+        songs, blips = ["s1", "s2"], ["b1", "b2"]
+        for jingles in (False, True):
+            for hide in (False, True):
+                self.assertEqual(R.track_list_write(songs, blips, ["s1"], 0, False, jingles, hide, True),
+                                 (None, 0, False))
+        compat = read_script("Compat.reds")
+        self.assertIn('@if(ModuleExists("RadioXL"))\npublic func CBXTrackListsLocked() -> Bool {\n  return true;', compat)
+        self.assertIn('@if(!ModuleExists("RadioXL"))\npublic func CBXTrackListsLocked() -> Bool {\n  return false;', compat)
+        service = read_script("Service.reds")
+        for func in ("public func JinglesActive() -> Bool {", "public func ShowJingles() -> Bool {"):
+            self.assertIn("&& !CBXTrackListsLocked();", block(service, func))
+        seg = read_script("Segments.reds")
+        self.assertIn("ArraySize(offEvents) > 0 && !CBXTrackListsLocked();", seg)
+
     def test_redscript_mirrors(self):
         j = read_script("Jingles.reds")
         for needle in ("let jitter: Int32 = Min(Max(Cast<Int32>(r * 3.0), 0), 2) - 1;",
@@ -1408,7 +1443,7 @@ class JingleTrackTests(unittest.TestCase):
         service = read_script("Service.reds")
         self.assertIn("this.m_catalog.Build(this.m_metadata, null, s, this.m_segments.OriginalBlipNames())", service)
         # 0.3.29 (issue #129): listed jingles keep them in the station lists too.
-        self.assertIn("return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles);", service)
+        self.assertIn("return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles)\n      && !CBXTrackListsLocked();", service)
         self.assertIn("public let jingleEvery: Int32 = 3;", read_script("Settings.reds"))
 
 
@@ -2568,7 +2603,7 @@ class DragPreviewTests(unittest.TestCase):
         auto = block(menu, "public func AutoScrollFromDelay() {")
         self.assertLess(auto.index("this.Scroll(dir);"), auto.index("this.UpdateMove(this.m_moveY);"))
         lua = read_bridge()
-        self.assertIn('local VERSION = "0.3.34"', lua)
+        self.assertIn('local VERSION = "0.3.35"', lua)
 
 
 class RadioExtVolumeTests(unittest.TestCase):

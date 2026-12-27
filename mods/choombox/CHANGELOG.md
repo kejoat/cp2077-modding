@@ -2,6 +2,37 @@
 
 # Changelog
 
+## 0.3.35 (unreleased)
+
+### Summary
+
+- Fixed a likely cause of a game freeze with **RadioXL** installed, for example while a news flash plays: Choombox no
+  longer changes the stations' song lists when RadioXL is there.
+- With RadioXL, Choombox does not add its own jingles ("Jingle every N songs", "Show jingles in the list") and "Hide
+  OFF tracks" does nothing. The stations' normal jingles still play.
+- RadioXL 1.2.0 fixes the freeze on its side: please update it. Using both mods together is still not recommended.
+
+### Details
+
+Issue #185 (player report: freeze at startup while a news flash plays, RadioXL installed; no logs or versions). Found by
+reading both mods' sources; **not reproduced in the game**.
+
+- **Cause (inferred):** Choombox appends the jingles to the stations' `tracks` at the first game session (default
+  settings). RadioXL has built its catalog by then (main menu session). When the radio reports something that is not in
+  that catalog (in a vehicle the "no track" name during news; anywhere a jingle), RadioXL re-reads the station's list, finds it longer and
+  announces it with an event; its own handler then sends the same event again from inside itself. Codeware up to 1.22.5
+  holds a lock on a running handler, so the game thread waits for itself. RadioXL 0.11.0 to 1.1.0 have this; 1.2.0
+  fixed it ("The game could freeze while loading a save, or when a quest added songs to a station").
+- **Fix:** `CBXTrackListsLocked` (Compat.reds, true with module `RadioXL`) turns off `JinglesActive`, `ShowJingles` and
+  the hiding of OFF tracks, so no station's `tracks` ever changes.
+- **For every setup:** a track list Choombox has nothing to change in is no longer written (`CBXStationBackup.touched`).
+  Before, the copy taken at load was written back to every station at each session start, over a list another mod had
+  set since (RadioXL's shard station).
+- All loops in the scripts were checked: each one is bounded, also with extra stations.
+- The log line about RadioXL says what is off and to update RadioXL.
+
+Session line `loaded v0.3.35`; bridge `init.lua` 0.3.35 (no other change).
+
 ## 0.3.34 (unreleased)
 
 ### Summary

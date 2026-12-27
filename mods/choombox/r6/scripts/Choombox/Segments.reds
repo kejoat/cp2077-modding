@@ -27,6 +27,9 @@
 //   it. The game's shuffle bag holds indices into the tracks array, so the
 //   array never shrinks again in a session: switched off, the appended slots
 //   hold copies of the station's own songs instead (Jingles.reds).
+// - 0.3.35 (issue #185): a track list Choombox has nothing to change in is not
+//   written at all (another mod may have put its own list there since). With
+//   RadioXL installed none is ever changed (Compat.reds).
 //
 // Whether the engine reads these arrays again after loading is [unverified]:
 // the debug log reports every edit so the in-game test can tell.
@@ -45,6 +48,8 @@ public class CBXStationBackup {
   public let tracks: array<CName>;
   // 0.3.10: most jingle slots appended to meta.tracks in this session.
   public let appended: Int32;
+  // 0.3.35: meta.tracks was changed by Choombox (so it is Choombox's to write).
+  public let touched: Bool;
 }
 
 public class CBXSegments {
@@ -375,13 +380,15 @@ public class CBXSegments {
   public func ApplyTrackLists(s: ref<CBXSettings>, offEvents: array<CName>, jingles: Bool) {
     let hidden: Int32 = 0;
     let withJingles: Int32 = 0;
+    let hide: Bool = s.hideOffTracks && s.enabled && ArraySize(offEvents) > 0 && !CBXTrackListsLocked();
     if jingles {
       this.AddJingleEntries();
     }
     for st in this.m_stations {
       if IsDefined(st.meta) {
         let list: array<CName> = st.tracks;
-        if s.hideOffTracks && s.enabled && ArraySize(offEvents) > 0 {
+        let shorter: Bool = false;
+        if hide {
           let kept: array<CName>;
           for t in st.tracks {
             if !ArrayContains(offEvents, t) {
@@ -389,6 +396,7 @@ public class CBXSegments {
             }
           }
           if ArraySize(kept) > 0 {
+            shorter = ArraySize(kept) < ArraySize(st.tracks);
             hidden += ArraySize(st.tracks) - ArraySize(kept);
             list = kept;
           }
@@ -400,7 +408,11 @@ public class CBXSegments {
         for e in extra {
           ArrayPush(list, e);
         }
-        st.meta.tracks = list;
+        // 0.3.35 (issue #185): only a list Choombox changes now or changed before.
+        if shorter || ArraySize(extra) > 0 || st.touched {
+          st.touched = true;
+          st.meta.tracks = list;
+        }
       }
     }
     if hidden != this.m_hiddenCount {
@@ -424,11 +436,13 @@ public class CBXSegments {
     for st in this.m_stations {
       if IsDefined(st.meta) {
         st.meta.blips = st.blips;
-        let list: array<CName> = st.tracks;
-        for e in this.Appendix(st, false) {
-          ArrayPush(list, e);
+        if st.touched {
+          let list: array<CName> = st.tracks;
+          for e in this.Appendix(st, false) {
+            ArrayPush(list, e);
+          }
+          st.meta.tracks = list;
         }
-        st.meta.tracks = list;
       }
     }
     this.m_applied = false;

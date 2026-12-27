@@ -178,6 +178,10 @@ Settings the defaults apply and menu changes last only until the game is closed.
     or a track switches away from them.
 - **Other radio-song mods** (RadioXL, Skip Radio Song, Better Vehicle Radio, Improved Radio (Continued)) conflict: use
   only one.
+  - **RadioXL** 0.11.0 to 1.1.0 can freeze the game when a station's song list grows, which Choombox's jingles did up to
+    0.3.33 (issue #185, found in the source, not reproduced). Update RadioXL to 1.2.0 or newer. Since 0.3.35 Choombox
+    leaves the song lists alone when RadioXL is installed: "Jingle every N songs", "Show jingles in the list" and "Hide
+    OFF tracks" then do nothing.
 - Archive mods that replace the radio news (`radio_content.questphase`) still work; the news switches then act on
   their version.
 
@@ -383,8 +387,9 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.34 (unreleased).
+Version 0.3.35 (unreleased).
 
+- **Not seen in game** (0.3.35): the RadioXL freeze and its fix (issue #185).
 - **Not seen in game** (0.3.34): the message for a waiting news or DJ talk block and the `talk:` debug lines (issue
   #181).
 

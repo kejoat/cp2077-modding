@@ -757,6 +757,21 @@ def track_list_appendix(blips: list[str], songs: list[str], appended: int, jingl
     return extra, appended
 
 
+def track_list_write(songs: list[str], blips: list[str], off: list[str], appended: int, touched: bool,
+                     jingles: bool, hide: bool, locked: bool) -> tuple[list[str] | None, int, bool]:
+    """0.3.35 (issue #185): what ApplyTrackLists writes to one station: (list or None = not written, appended, touched).
+
+    `jingles` / `hide` are the settings; `locked` = RadioXL is installed (CBXTrackListsLocked), which turns both off."""
+    jingles = jingles and not locked
+    hide = hide and not locked and bool(off)
+    kept = [t for t in songs if t not in off] if hide else list(songs)
+    if not kept:
+        kept = list(songs)
+    extra, appended = track_list_appendix(blips, songs, appended, jingles)
+    touched = touched or len(kept) < len(songs) or bool(extra)
+    return (kept + extra if touched else None), appended, touched
+
+
 # 0.3.13 (issue #70): news and DJ talk on NEXT (Talk.reds, CBXTalkLogic).
 # Station states as the native plugin reports them (CPRadioStations.State): -1 unknown, 0 song, 1 announcement
 # playing, 2 song change, 3 / 4 announcement starting, 5 the station's own jingle between songs.

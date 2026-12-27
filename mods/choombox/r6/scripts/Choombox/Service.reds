@@ -99,7 +99,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.34, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.35, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
       this.SyncClocks();
     }
@@ -626,15 +626,18 @@ public class CBXService extends ScriptableService {
   // Choombox ("Ads and jingles" on, "Jingle every N songs" above 0). 0.3.29
   // (issue #129): also with "Show jingles in the list" on (they can be played
   // from the menu and in Order mode); the every-N cadence still needs N > 0.
+  // 0.3.35 (issue #185): never with RadioXL (its catalog must not see a station
+  // list grow, Compat.reds); the stations' own jingles play as in the game.
   public func JinglesActive() -> Bool {
     let s: ref<CBXSettings> = this.GetSettings();
-    return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles);
+    return IsDefined(s) && s.enabled && s.adsOn && (s.jingleEvery > 0 || s.showJingles)
+      && !CBXTrackListsLocked();
   }
 
   // 0.3.29 (issue #129): "Show jingles in the list".
   public func ShowJingles() -> Bool {
     let s: ref<CBXSettings> = this.GetSettings();
-    return IsDefined(s) && s.showJingles;
+    return IsDefined(s) && s.showJingles && !CBXTrackListsLocked();
   }
 
   // A jingle that is OFF and the OFF counts (only while jingles are listed).

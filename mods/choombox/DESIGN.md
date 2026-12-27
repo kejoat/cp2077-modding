@@ -345,6 +345,26 @@ song (skip), are queued announcements and idents still played (log the segment/n
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
 
+## Implementation notes (v0.3.35, issue #185): freeze with RadioXL
+
+**Report.** The game freezes at startup while a news flash plays; RadioXL is installed. No logs, no versions.
+
+**Chain** (sources of RadioXL 1.1.0 / 1.2.0 (MIT, read for mechanics only) and Codeware; not reproduced):
+
+1. RadioXL copies every station's `tracks` into its catalog at the main menu session. Choombox appends the jingles at
+   the first game session (`JinglesActive`, on by default), so the live lists are longer than the catalog's.
+2. RadioXL looks up what the radio reports. In a vehicle also when the receiver comes on: during news that is the
+   "no track" name (`Gameplay-Devices-Radio-NoneTrack`), which is not in the catalog. On foot its Radioport poll skips
+   that name, but a jingle's own key is unknown too. It then re-reads the live list, finds it longer and sends
+   `RadioXL/CatalogRefreshed`. So the report fits best with a save loaded, or a car entered, during news **[inferred]**.
+3. Its shard service handles that event, adds the new entries (the jingles) to the shard station, refreshes that one
+   too and so sends the event again from inside its handler. Codeware up to 1.22.5 locks a handler while it runs.
+   Not with a shard slotted; RadioXL 0.11.0 to 1.1.0. RadioXL 1.2.0 sends the second event after the handler returned.
+
+**Decision.** With RadioXL, `tracks` stay untouched for every version of it: its catalog and "All songs" would
+otherwise list the jingles as songs, and only the module name can be tested, not the version. Without RadioXL nothing
+changes, except that a list Choombox does not change is no longer written.
+
 ## Implementation notes (v0.3.34, issue #181): message and log for waiting news and DJ talk
 
 **Goal.** A waiting block was only visible in the open menu, for the current station, and the log named one only when
@@ -1889,7 +1909,7 @@ What differs from the design above, and why:
   on it). An OFF track found playing right after tuning in is replaced too. The skip key excludes the current track
   unless it is the only candidate (single-track stations: "nothing to skip").
 - **Experiment E1** is the Mod Settings option "Hide OFF tracks from the game" (off by default).
-- **Compat:** `@if(ModuleExists("RadioXL"))` writes a warning to the log; the module name is unverified.
+- **Compat:** `@if(ModuleExists("RadioXL"))` writes a warning to the log (module name checked in 0.3.35).
 
 Debug log lines for the in-game test (Mods > Choombox > Debug log): `catalog:` station and track counts plus one line
 per station (T1); `catalog: receivers report tracks as ...` (which name form the engine uses); `natural:`, `ours:`,
