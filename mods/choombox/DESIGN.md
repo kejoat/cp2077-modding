@@ -256,6 +256,7 @@ Mod Settings (`@runtimeProperty("ModSettings.mod", "Choombox")`):
 | General | VIP multiplier; no-repeat window; respect scenes; song toast on skip | Int 2-10 = 4; Int 0-20 = 5; true; true |
 | Segments | Station idents; news, ads and DJ talk; skip may cut announcements | Bool true; true; false |
 | Menu | Pause instead of slow motion | Bool false |
+| Between songs | Show waiting news and DJ talk (0.3.34) | Bool true |
 | Radio key (0.3.6) | Gestures; tap turns the radio on/off (0.3.9); double tap window; hold time; hold opens Choombox (gestures off) | Bool true; true; Float 0.15-0.6 = 0.3; Float 0.3-1.5 = 0.5; Bool true |
 | Stations | weight per dial station (15 rows) | Int 1-10 = 5 |
 | Playlist | track states (code; since 0.3.27 also the song order) | String ×5 (×3 up to 0.3.26), maxLength 1000 |
@@ -343,6 +344,40 @@ song (skip), are queued announcements and idents still played (log the segment/n
 5. Per-track on/VIP/off is edited **in the menu only** (Mod Settings can't create rows at runtime). No native helper
    in v1.
 6. Station weight 0 is allowed and means "excluded from cross-station shuffle".
+
+## Implementation notes (v0.3.34, issue #181): message and log for waiting news and DJ talk
+
+**Goal.** A waiting block was only visible in the open menu, for the current station, and the log named one only when
+NEXT met it.
+
+**How.** `PollTalk` runs from the existing tick, at most once a second, only in a session and only with the plugin. It
+reads `State` and `Queued` of the station heard and of stations whose block was announced (to notice that it is gone,
+so the next one is a new block); with the debug log on, of every dial station. `CBXTalkLogic.Event` compares two looks.
+
+| Before | Now | Log |
+| --- | --- | --- |
+| none waits (or not known) | waits | queued |
+| waits | none waits, on air | plays (at the song's end on the station heard) |
+| waits | none waits, and Choombox released it under 3 s ago | released by Choombox |
+| waits | none waits, not on air | left the queue, not known how |
+| not on air | on air, queue unchanged | on air without being seen in the queue |
+
+State -1 (the station has not updated for 2 s, e.g. in a pause) changes nothing. Limits: the plugin says that a block
+waits, not which. A block overwritten by the quest looks like the same one going on: no log line, no second message. By
+the exe notes a station with no sound playing releases its queue even unheard, so blocks on other stations may be gone
+between two looks; the last row of the table is there for them [inferred, not seen in game].
+
+**Message** (`MessageDue`). Setting on, block audible, station in state 0 (only then does NEXT release it), not told
+yet, not held. Decisions:
+
+- 3 s of quiet after tuning in and after any Choombox message: hopping between stations shows nothing, and the song
+  message of NEXT is not overwritten.
+- "Told" belongs to the block on its station, not to the visit: radio off and on, or leaving and coming back, does not
+  repeat it. It is cleared when the queue is seen empty.
+- Scene or quest lock with Respect scenes, or the Choombox menu open (its status line says it): held back, then shown
+  once if the block still waits.
+- The text says "NEXT plays it" only where that is true: not with the setting off, and not with Live radio in
+  Cross-station shuffle, where NEXT hops. The status line follows the same rule now.
 
 ## Implementation notes (v0.3.33, issue #153): silent Radioport
 

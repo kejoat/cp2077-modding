@@ -104,6 +104,11 @@ needed (only an optional bridge for RadioExt's custom stations uses it, see Comp
   picks its next song (never the song that was cut). The menu's status line says when a block is waiting ("News or
   DJ talk due: NEXT plays it") or on air. While a block plays, the station takes no song requests, and during one of
   its own jingles it drops them; with the plugin Choombox then sends none and says so instead of skipping silently.
+  With Live radio in Cross-station shuffle NEXT changes the station; a waiting block then plays at the song's end.
+- **Show waiting news and DJ talk** (0.3.34, on by default, needs CPModCore): a short message when a news or DJ talk
+  block waits on the station you hear ("... news or DJ talk waiting, NEXT plays it", or "... plays after this song").
+  Once per block, about 3 seconds after tuning in at the earliest, so changing stations quickly shows none. During
+  scenes (Respect scenes) and while the menu is open it is held back and comes afterwards if the block still waits.
 - **How often the game plays segments** (from the 2.51 radio data, see DESIGN.md): news-type blocks about every 12
   minutes of real time on stations with Stanley as host, Maximum Mike (Att Rock) and Ash (Growl FM) about every 12 and
   10 minutes while their station plays, each waiting for the current song to end. How often jingles play is decided
@@ -230,6 +235,7 @@ In the main or pause menu: Mods > Choombox.
 | Between songs | DJ talk | on | Host talk: Stanley's chatter, Maximum Mike, Ash (Growl FM) |
 | Between songs | Jingle every N songs (advanced) | 3 | 0 to 10. With Ads and jingles on: NEXT, the radio key and the Choombox modes play a random one of the station's jingles about every N songs (one more or less at random); 0 = never, and the game's station lists stay untouched (0.3.10; random since 0.3.28) |
 | Between songs | News and DJ talk on NEXT (advanced) | on | When a news or DJ talk block waits for the end of the song, NEXT plays it first (song stops, block plays, the station picks the next song). Only for blocks that would be heard: on Stanley's stations News and DJ talk must both be on, on Att Rock and Growl FM DJ talk. Needs CPModCore (0.3.13) |
+| Between songs | Show waiting news and DJ talk | on | Short message, once per block, when a news or DJ talk block that would be heard waits on the station you hear. Not in scenes while Respect scenes is on. Needs CPModCore (0.3.34) |
 | Radio key | Radio key gestures | on | Tap and double tap: radio on / off and next song (see the next row). Hold: Choombox menu. Off: the vanilla key |
 | Radio key | Swap tap and double tap (advanced) | off | Off: tap = radio on / off, double tap = next song. On: tap = next song, double tap = radio on / off. Next song with the radio off turns it on (0.3.10; 0.3.9 called it "Tap turns the radio on/off", with the opposite sense) |
 | Radio key | Double tap window (seconds) (advanced) | 0.3 | 0.15 to 0.6: how soon the second tap must follow; a single tap acts after this time |
@@ -377,7 +383,10 @@ confirmation in the settings menu.
 
 ## Test status
 
-Version 0.3.33 (unreleased).
+Version 0.3.34 (unreleased).
+
+- **Not seen in game** (0.3.34): the message for a waiting news or DJ talk block and the `talk:` debug lines (issue
+  #181).
 
 - **Tested in game on 2.50** (0.3.33 with CPModCore 0.3.2, owner, 2026-12-20): Live radio: stations go on unheard, tuning
   in lands mid-song, a radio in the world is in sync with the player's radio (issue #156).

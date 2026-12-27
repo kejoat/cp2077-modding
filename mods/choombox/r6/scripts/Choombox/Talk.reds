@@ -105,6 +105,84 @@ public abstract class CBXTalkLogic {
   public static func CutSongBack(cut: Int32, natural: Int32, secsSince: Float) -> Bool {
     return cut >= 0 && natural == cut && secsSince >= 0.0 && secsSince < 600.0;
   }
+
+  // 0.3.34 (issue #181): one look at a station: -1 unknown, 0 nothing, 1 a
+  // block waits, 2 a block is on air, 3 one is on air and one waits.
+  public static func Look(state: Int32, queued: Bool) -> Int32 {
+    if state < 0 {
+      return -1;
+    }
+    return (queued ? 1 : 0) + (CBXTalkLogic.OnAir(state) ? 2 : 0);
+  }
+
+  public static func LookWaits(look: Int32) -> Bool {
+    return look == 1 || look == 3;
+  }
+
+  public static func LookOnAir(look: Int32) -> Bool {
+    return look >= 2;
+  }
+
+  // What happened between two looks (1 s apart): 0 nothing to report, 1 a
+  // block was queued, 2 it left the queue because Choombox released it, 3 it
+  // left the queue and plays, 4 it left the queue, not known how, 5 a block
+  // plays that was not seen waiting. released = Choombox released the
+  // station's block a moment ago. A waiting block that the quest overwrites
+  // with another one cannot be seen: the station only tells that one waits.
+  public static func Event(before: Int32, after: Int32, released: Bool) -> Int32 {
+    if after < 0 {
+      return 0;
+    }
+    let waited: Bool = CBXTalkLogic.LookWaits(before);
+    let waits: Bool = CBXTalkLogic.LookWaits(after);
+    let onAir: Bool = CBXTalkLogic.LookOnAir(after);
+    if released && !waits && (waited || onAir) {
+      return 2;
+    }
+    if waits && !waited {
+      return 1;
+    }
+    if waited && !waits {
+      return onAir && !CBXTalkLogic.LookOnAir(before) ? 3 : 4;
+    }
+    if before >= 0 && onAir && !CBXTalkLogic.LookOnAir(before) {
+      return 5;
+    }
+    return 0;
+  }
+
+  // The debug log's words for it.
+  public static func EventText(event: Int32, playing: Bool) -> String {
+    if event == 1 {
+      return "queued, waits for the song's end";
+    }
+    if event == 2 {
+      return "left the queue: released by Choombox (NEXT, or a song's end it handled)";
+    }
+    if event == 3 {
+      return playing ? "left the queue: plays at the song's end" : "left the queue: plays on a station you do not hear";
+    }
+    if event == 4 {
+      return "left the queue, not known how (lost, or played between two looks)";
+    }
+    if event == 5 {
+      return "on air without being seen in the queue (queued and played between two looks, or not a queued block)";
+    }
+    return "";
+  }
+
+  // The on-screen message: once per block (told), only for a block NEXT or the
+  // song's end would play now, and not within 3 s of tuning in or of another
+  // Choombox message (quietSecs), so hopping shows none and no message is
+  // overwritten. held = a scene, or the menu (its status line says it).
+  public static func MessageDue(enabled: Bool, audible: Bool, told: Bool, state: Int32, queued: Bool, quietSecs: Float,
+      held: Bool) -> Bool {
+    return enabled && audible && !told && queued && state == 0 && quietSecs >= 3.0 && !held;
+  }
+
+  public static func Message(station: String, nextPlays: Bool) -> String {
+    return station + "  -  news or DJ talk " + (nextPlays ? "waiting, NEXT plays it" : "plays after this song");
+  }
 }
 
 @if(ModuleExists("CPRadioStations"))

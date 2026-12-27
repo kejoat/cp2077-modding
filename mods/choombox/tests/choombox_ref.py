@@ -808,6 +808,48 @@ def cut_song_back(cut: int, natural: int, secs_since: float) -> bool:
     return cut >= 0 and natural == cut and 0.0 <= secs_since < 600.0
 
 
+# 0.3.34 (issue #181): blocks that wait: the debug log's events and the on-screen message.
+EV_NONE, EV_QUEUED, EV_RELEASED, EV_PLAYS, EV_GONE, EV_UNSEEN = range(6)
+
+
+def talk_look(state: int, queued: bool) -> int:
+    if state < 0:
+        return -1
+    return (1 if queued else 0) + (2 if talk_on_air(state) else 0)
+
+
+def look_waits(look: int) -> bool:
+    return look in (1, 3)
+
+
+def look_on_air(look: int) -> bool:
+    return look >= 2
+
+
+def talk_event(before: int, after: int, released: bool) -> int:
+    if after < 0:
+        return EV_NONE
+    waited, waits, on_air = look_waits(before), look_waits(after), look_on_air(after)
+    if released and not waits and (waited or on_air):
+        return EV_RELEASED
+    if waits and not waited:
+        return EV_QUEUED
+    if waited and not waits:
+        return EV_PLAYS if on_air and not look_on_air(before) else EV_GONE
+    if before >= 0 and on_air and not look_on_air(before):
+        return EV_UNSEEN
+    return EV_NONE
+
+
+def talk_message_due(enabled: bool, audible: bool, told: bool, state: int, queued: bool, quiet_secs: float,
+                     held: bool) -> bool:
+    return enabled and audible and not told and queued and state == 0 and quiet_secs >= 3.0 and not held
+
+
+def talk_message(station: str, next_plays: bool) -> str:
+    return station + "  -  news or DJ talk " + ("waiting, NEXT plays it" if next_plays else "plays after this song")
+
+
 # ------------------------------------------- RadioExt bridge (0.3.18, issue #110)
 # Mirrors CBXExtLogic in Bridge.reds.
 

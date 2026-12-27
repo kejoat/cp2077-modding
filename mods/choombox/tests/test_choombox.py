@@ -655,7 +655,7 @@ class RedscriptConsistencyTests(unittest.TestCase):
         # The same instance twice keeps the first capture (its events may be muted already).
         self.assertLess(cap.index("this.IsQuestphase(res)"), cap.index("ArrayClear(this.m_announcements)"))
         service = read_script("Service.reds")
-        self.assertIn("loaded v0.3.33", service)
+        self.assertIn("loaded v0.3.34", service)
         self.assertIn("LoadResource(CBXService.QuestphasePath())", service)
         ensure = service[service.index("public func EnsureQuestphase()"):service.index("public func GetPlaylist()")]
         # A load-callback capture wins over the depot's answer.
@@ -1536,6 +1536,88 @@ class TalkOnNextTests(unittest.TestCase):
         self.assertIn("public let talkOnNext: Bool = true;", settings)
         self.assertIn('"News and DJ talk on NEXT"', settings)
         self.assertIn('CBXLog("news and DJ talk on NEXT: " + CBXStations.StatusText());', read_script("Service.reds"))
+
+
+class WaitingTalkTests(unittest.TestCase):
+    """0.3.34 (issue #181): message and debug log for a waiting news or DJ talk block."""
+
+    def test_look(self):
+        self.assertEqual([R.talk_look(s, False) for s in range(-1, 6)], [-1, 0, 2, 0, 2, 2, 0])
+        self.assertEqual([R.talk_look(s, True) for s in range(-1, 6)], [-1, 1, 3, 1, 3, 3, 1])
+
+    def test_events(self):
+        # rows: before -1..3; columns: after -1..3
+        expected = {
+            -1: [R.EV_NONE, R.EV_NONE, R.EV_QUEUED, R.EV_NONE, R.EV_QUEUED],
+            0: [R.EV_NONE, R.EV_NONE, R.EV_QUEUED, R.EV_UNSEEN, R.EV_QUEUED],
+            1: [R.EV_NONE, R.EV_GONE, R.EV_NONE, R.EV_PLAYS, R.EV_UNSEEN],
+            2: [R.EV_NONE, R.EV_NONE, R.EV_QUEUED, R.EV_NONE, R.EV_QUEUED],
+            3: [R.EV_NONE, R.EV_GONE, R.EV_NONE, R.EV_GONE, R.EV_NONE],
+        }
+        for before, row in expected.items():
+            self.assertEqual([R.talk_event(before, after, False) for after in range(-1, 4)], row, before)
+
+    def test_released(self):
+        self.assertEqual(R.talk_event(1, 2, True), R.EV_RELEASED)
+        self.assertEqual(R.talk_event(1, 0, True), R.EV_RELEASED)  # already over
+        self.assertEqual(R.talk_event(0, 2, True), R.EV_RELEASED)  # released before a look saw it waiting
+        self.assertEqual(R.talk_event(1, 1, True), R.EV_NONE)  # not taken yet
+        self.assertEqual(R.talk_event(0, 0, True), R.EV_NONE)
+        self.assertEqual(R.talk_event(1, -1, True), R.EV_NONE)
+
+    def test_message_due(self):
+        ok = dict(enabled=True, audible=True, told=False, state=0, queued=True, quiet_secs=3.0, held=False)
+        self.assertTrue(R.talk_message_due(**ok))
+        for change in (dict(enabled=False), dict(audible=False), dict(told=True), dict(queued=False),
+                       dict(quiet_secs=2.9), dict(held=True), *(dict(state=s) for s in (-1, 1, 2, 3, 4, 5))):
+            self.assertFalse(R.talk_message_due(**{**ok, **change}), change)
+
+    def test_message_text(self):
+        self.assertEqual(R.talk_message("X", True), "X  -  news or DJ talk waiting, NEXT plays it")
+        self.assertEqual(R.talk_message("X", False), "X  -  news or DJ talk plays after this song")
+
+    def test_redscript_mirrors(self):
+        talk = read_script("Talk.reds")
+        for needle in ("return (queued ? 1 : 0) + (CBXTalkLogic.OnAir(state) ? 2 : 0);",
+                       "return look == 1 || look == 3;",
+                       "return look >= 2;",
+                       "if after < 0 {\n      return 0;",
+                       "if released && !waits && (waited || onAir) {\n      return 2;",
+                       "if waits && !waited {\n      return 1;",
+                       "if waited && !waits {\n      return onAir && !CBXTalkLogic.LookOnAir(before) ? 3 : 4;",
+                       "if before >= 0 && onAir && !CBXTalkLogic.LookOnAir(before) {\n      return 5;",
+                       "return enabled && audible && !told && queued && state == 0 && quietSecs >= 3.0 && !held;",
+                       'station + "  -  news or DJ talk " + (nextPlays ? "waiting, NEXT plays it" : "plays after this song")'):
+            self.assertIn(needle, talk)
+
+    def test_wiring(self):
+        d = read_script("Director.reds")
+        poll = block(d, "private func PollTalk() {")
+        # Light: once a second, nothing without a session or the plugin, all stations only for the debug log.
+        self.assertIn("(now >= this.m_talkPoll && now - this.m_talkPoll < 0.95) || !this.m_service.SessionActive()"
+                      " || !CBXStations.Available()", poll)
+        attach = block(d, "public func OnAttach() {")
+        for timer in ("m_talkPoll", "m_talkHeardAt", "m_toastTime", "m_talkTime"):
+            self.assertIn(f"this.{timer} = 0.0;", attach)
+        self.assertIn("if s.debugLog || station.index == heardIdx || this.m_talkTold[station.index] {", poll)
+        self.assertEqual(d.count("this.PollTalk();"), 1)
+        self.assertIn("this.PollTalk();", block(d, "public func OnTick() {"))
+        look = block(d, "private func LookAtTalk(")
+        self.assertIn("s.respectScenes && CBXReceiver.IsSceneActive(this.m_player)", look)
+        self.assertIn("if event == 1 || !queued {\n      this.m_talkTold[i] = false;", look)
+        self.assertLess(look.index("if state < 0 {"), look.index("this.m_talkLook[i] = look;"))
+        self.assertIn("this.m_talkStation = station.index;", block(d, "private func ReleaseTalk("))
+        self.assertIn("this.m_toastTime = this.Now();", block(d, "public func Toast("))
+        # With Live radio's station hops NEXT does not play the block: message and status line say so.
+        self.assertIn("return this.Settings().talkOnNext && !this.LiveHops();", block(d, "private func NextPlaysTalk()"))
+        self.assertIn("this.NextPlaysTalk()", block(d, "private func TalkStatus()"))
+
+    def test_setting(self):
+        s = read_script("Settings.reds")
+        i = s.index("public let talkMessage: Bool = true;")
+        attrs = s[s.rindex("public let", 0, i):i]
+        self.assertIn('"Between songs"', attrs)
+        self.assertNotIn("ModSettings.dependency", attrs)  # visible: a feature switch
 
 
 class OtherModStationTests(unittest.TestCase):
@@ -2486,7 +2568,7 @@ class DragPreviewTests(unittest.TestCase):
         auto = block(menu, "public func AutoScrollFromDelay() {")
         self.assertLess(auto.index("this.Scroll(dir);"), auto.index("this.UpdateMove(this.m_moveY);"))
         lua = read_bridge()
-        self.assertIn('local VERSION = "0.3.33"', lua)
+        self.assertIn('local VERSION = "0.3.34"', lua)
 
 
 class RadioExtVolumeTests(unittest.TestCase):

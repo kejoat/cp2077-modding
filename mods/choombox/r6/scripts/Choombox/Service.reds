@@ -99,7 +99,7 @@ public class CBXService extends ScriptableService {
       this.m_settings = CBXSettings.Create();
       CBXRegisterChangeListener(this);
       this.ReadPlaylist(true);
-      CBXDebug(this.m_settings, "loaded v0.3.33, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
+      CBXDebug(this.m_settings, "loaded v0.3.34, settings ready: enabled " + BoolToString(this.m_settings.enabled) + ", mode "
         + ToString(this.m_settings.mode));
       this.SyncClocks();
     }
@@ -139,6 +139,10 @@ public class CBXService extends ScriptableService {
 
   public func IsActive() -> Bool {
     return this.GetSettings().enabled && this.m_catalog.ready;
+  }
+
+  public func SessionActive() -> Bool {
+    return this.m_sessionActive;
   }
 
   // 0.3.6: read by the radio key hooks (input callbacks): the radio key

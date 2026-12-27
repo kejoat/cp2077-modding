@@ -204,6 +204,18 @@ public class CBXSystem extends ScriptableSystem {
   // not be that song again.
   private let m_talkCut: Int32;
   private let m_talkTime: Float;
+  // 0.3.34 (issue #181): news and DJ talk blocks that wait. The station whose
+  // block Choombox released at m_talkTime (catalog index, -1 = none), the last
+  // look at the stations, the station heard then and since when, when the last
+  // on-screen message came, and per station the last look (CBXTalkLogic.Look)
+  // and whether the message for its waiting block was shown.
+  private let m_talkStation: Int32;
+  private let m_talkPoll: Float;
+  private let m_talkHeard: Int32;
+  private let m_talkHeardAt: Float;
+  private let m_toastTime: Float;
+  private let m_talkLook: array<Int32>;
+  private let m_talkTold: array<Bool>;
   // 0.3.18 (issue #110): RadioExt songs through the CET bridge. The last
   // now-playing report handled, the RadioExt song that plays (id, -1 = none or
   // not known), the song Choombox asked for and when, and a cross-station
@@ -271,6 +283,15 @@ public class CBXSystem extends ScriptableSystem {
     this.m_lastOnEnum = -1;
     this.m_seekTrack = -1;
     this.m_talkCut = -1;
+    this.m_talkStation = -1;
+    this.m_talkHeard = -1;
+    // Engine time can be lower than in the session before.
+    this.m_talkPoll = 0.0;
+    this.m_talkHeardAt = 0.0;
+    this.m_toastTime = 0.0;
+    this.m_talkTime = 0.0;
+    ArrayClear(this.m_talkLook);
+    ArrayClear(this.m_talkTold);
     this.m_extTrack = -1;
     this.m_extRequested = -1;
     this.m_extHop = -1;
@@ -393,6 +414,7 @@ public class CBXSystem extends ScriptableSystem {
       if this.Observe() {
         delay = 0.25;
       }
+      this.PollTalk();
       if this.m_menuOpen && IsDefined(this.m_menu) {
         // Cheap: redraws only when station or track changed.
         this.m_menu.RefreshPlaying();
@@ -974,6 +996,7 @@ public class CBXSystem extends ScriptableSystem {
     }
     this.m_talkCut = currentIdx;
     this.m_talkTime = this.Now();
+    this.m_talkStation = station.index;
     CBXDebug(s, "  news or DJ talk queued on " + NameToString(station.audioName)
       + ": released (the station stops the song, plays the block, then picks its next song)");
     if s.skipToast {
@@ -1002,6 +1025,95 @@ public class CBXSystem extends ScriptableSystem {
     return true;
   }
 
+  // NEXT plays a waiting block. Not where Live radio makes NEXT hop to another
+  // station: there the block plays at the song's end.
+  private func NextPlaysTalk() -> Bool {
+    return this.Settings().talkOnNext && !this.LiveHops();
+  }
+
+  // 0.3.34 (issue #181): once a second, which stations hold a news or DJ talk
+  // block: the message for the station heard, and the debug log. Looks only at
+  // the station heard and at those whose block was announced (their next block
+  // is a new one); at every dial station with the debug log on. Nothing
+  // without the plugin or outside a session.
+  private func PollTalk() {
+    let now: Float = this.Now();
+    // (A clock that went backwards counts as due.)
+    if (now >= this.m_talkPoll && now - this.m_talkPoll < 0.95) || !this.m_service.SessionActive() || !CBXStations.Available() {
+      return;
+    }
+    this.m_talkPoll = now;
+    let s: ref<CBXSettings> = this.Settings();
+    let catalog: ref<CBXCatalog> = this.m_service.GetCatalog();
+    let n: Int32 = ArraySize(catalog.stations);
+    if ArraySize(this.m_talkLook) != n {
+      ArrayClear(this.m_talkLook);
+      ArrayClear(this.m_talkTold);
+      let i: Int32 = 0;
+      while i < n {
+        ArrayPush(this.m_talkLook, -1);
+        ArrayPush(this.m_talkTold, false);
+        i += 1;
+      }
+    }
+    // The station heard; none while the radio is off or on its way to another one.
+    let heard: ref<CBXStation>;
+    if this.m_lastOn && !this.m_lastOnOther && this.m_hopTarget < 0 && this.m_pendingTrack < 0 {
+      heard = catalog.GetStationByEnum(this.m_lastStation);
+    }
+    let heardIdx: Int32 = IsDefined(heard) ? heard.index : -1;
+    if heardIdx != this.m_talkHeard {
+      this.m_talkHeard = heardIdx;
+      this.m_talkHeardAt = now;
+    }
+    for station in catalog.stations {
+      if s.debugLog || station.index == heardIdx || this.m_talkTold[station.index] {
+        this.LookAtTalk(station, station.index == heardIdx, now);
+      } else {
+        this.m_talkLook[station.index] = -1;
+      }
+    }
+  }
+
+  private func LookAtTalk(station: ref<CBXStation>, playing: Bool, now: Float) {
+    let s: ref<CBXSettings> = this.Settings();
+    let i: Int32 = station.index;
+    let state: Int32 = CBXStations.State(station.audioName);
+    if state < 0 {
+      return; // not known now (the station stood still): the last look stays
+    }
+    let queued: Bool = CBXStations.Queued(station.audioName);
+    let audible: Bool = CBXTalkLogic.Audible(station.speaker, s.newsOn, s.djTalkOn);
+    let released: Bool = this.m_talkStation == i && now - this.m_talkTime < 3.0;
+    let look: Int32 = CBXTalkLogic.Look(state, queued);
+    let event: Int32 = CBXTalkLogic.Event(this.m_talkLook[i], look, released);
+    this.m_talkLook[i] = look;
+    if event != 0 {
+      CBXDebug(s, "talk: block on " + station.displayName + (playing ? " (playing)" : " (not the station playing)") + " "
+        + CBXTalkLogic.EventText(event, playing) + " [audible " + BoolToString(audible) + ", station state "
+        + IntToString(state) + "]");
+    }
+    if event == 2 {
+      this.m_talkStation = -1;
+    }
+    if event == 1 || !queued {
+      this.m_talkTold[i] = false;
+    }
+    if !playing || !queued || released || this.m_talkTold[i] {
+      return;
+    }
+    // Held back by a scene or the open menu: shown afterwards if it still waits.
+    let held: Bool = this.m_menuOpen && IsDefined(this.m_menu)
+      || s.respectScenes && CBXReceiver.IsSceneActive(this.m_player);
+    let quiet: Float = now - MaxF(this.m_talkHeardAt, this.m_toastTime);
+    if CBXTalkLogic.MessageDue(s.talkMessage, audible, this.m_talkTold[i], state, queued, quiet, held) {
+      this.m_talkTold[i] = true;
+      let text: String = CBXTalkLogic.Message(station.displayName, this.NextPlaysTalk());
+      CBXDebug(s, "talk: message \"" + text + "\"");
+      this.Toast(text);
+    }
+  }
+
   // For the menu: what the current station's host is doing ("" = nothing).
   private func TalkStatus() -> String {
     if this.m_lastStation < 0 || !IsDefined(this.m_service) || !CBXStations.Available() {
@@ -1017,7 +1129,7 @@ public class CBXSystem extends ScriptableSystem {
       return "";
     }
     return CBXTalkLogic.StatusPart(CBXStations.State(station.audioName), CBXStations.Queued(station.audioName),
-      CBXTalkLogic.Audible(station.speaker, s.newsOn, s.djTalkOn), s.talkOnNext);
+      CBXTalkLogic.Audible(station.speaker, s.newsOn, s.djTalkOn), this.NextPlaysTalk());
   }
 
   // ------------------------------------------------------------ jingles as tracks (0.3.10, issue #56)
@@ -2345,6 +2457,7 @@ public class CBXSystem extends ScriptableSystem {
     if !IsDefined(this.m_player) {
       return;
     }
+    this.m_toastTime = this.Now();
     let msg: SimpleScreenMessage;
     msg.isShown = true;
     msg.duration = 3.0;

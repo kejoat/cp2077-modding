@@ -120,6 +120,13 @@ public class CBXSettings {
   @runtimeProperty("ModSettings.dependency", "showAdvanced")
   public let talkOnNext: Bool = true;
 
+  // 0.3.34 (issue #181)
+  @runtimeProperty("ModSettings.mod", "Choombox")
+  @runtimeProperty("ModSettings.category", "Between songs")
+  @runtimeProperty("ModSettings.displayName", "Show waiting news and DJ talk")
+  @runtimeProperty("ModSettings.description", "Short on-screen message, once per block, when news or DJ talk waits on the station you hear. Not in scenes while Respect scenes is on. Needs the optional CPModCore plugin.")
+  public let talkMessage: Bool = true;
+
   // ---------------------------------------------------------------- Radio key (0.3.6)
   @runtimeProperty("ModSettings.mod", "Choombox")
   @runtimeProperty("ModSettings.category", "Radio key")

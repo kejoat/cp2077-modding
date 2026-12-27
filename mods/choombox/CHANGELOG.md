@@ -2,6 +2,33 @@
 
 # Changelog
 
+## 0.3.34 (unreleased)
+
+### Summary
+
+- New option **Show waiting news and DJ talk** (on by default): a short message tells you when news or DJ talk is
+  waiting on the station you hear, and that NEXT plays it. Needs the optional CPModCore.
+- It comes once per block, not while you change stations quickly, and not during scenes (with Respect scenes on).
+- With Live radio in Cross-station shuffle the menu no longer says that NEXT plays waiting news: NEXT changes the
+  station there, and the news plays after the song.
+
+### Details
+
+Issue #181. Not seen in the game yet. Setting `talkMessage` (Between songs, visible, default on). Rules pure in
+`CBXTalkLogic` (`Look`, `Event`, `EventText`, `MessageDue`, `Message`), mirrored in `choombox_ref.py`; carried out by
+`PollTalk` / `LookAtTalk` in the director. CPModCore is unchanged; without it nothing runs.
+
+- **Message:** for the station heard, when a block waits, would be heard (`Audible`) and the station is in a song. Once
+  per block; at the earliest 3 s after tuning in and 3 s after another Choombox message. Held back by a scene or quest
+  lock (Respect scenes) and by the open menu, then shown if the block still waits.
+- **Debug log:** `talk: block on <station> ...` when a block is queued and when it leaves the queue: released by
+  Choombox, plays, or not known how; also a block on air that was never seen waiting. With the debug log on, all dial
+  stations are watched. A block the quest replaces with another one cannot be told apart from one that goes on waiting.
+- **Cost:** one look per second; without the debug log only at the station heard and at stations with an announced block.
+- **Status line:** with Live radio's station hops it says "due after this song" instead of "NEXT plays it".
+
+Session line `loaded v0.3.34`; bridge `init.lua` 0.3.34 (no other change).
+
 ## 0.3.33 (unreleased)
 
 ### Summary
