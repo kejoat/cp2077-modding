@@ -2,6 +2,28 @@
 
 # Changelog
 
+## 0.4.31 (unreleased)
+
+### Summary
+
+- "Toolbar offset X" and "Toolbar offset Y" (under "Show advanced settings") now move the toolbar on every screen, in all
+  directions. In the backpack they had no visible effect.
+- The item list below the toolbar keeps its place, whatever the offset.
+- Backpack: with an offset the search box still gets narrower or wider to fit the screen edge.
+- With both offsets at 0 nothing changes.
+
+### Details
+
+Issue #183. Not tested in game. Compile-checked with the game's compiler (scc) and with redscript 1.0.5.
+
+- Cause in the backpack (read from the game's files): the offset was a widget translation, and the game's `backpack_intro`
+  animation ends at translation 0 on the child index where SSF's toolbar sits. In the crafting screen the game's files show
+  nothing that resets it; that report is unexplained.
+- The offset is now part of the toolbar's margins in every placement (`OffsetMargin`, `OffsetCanvasMargin`). In panels the
+  opposite side gives back the same amount, so nothing else moves.
+- `RefitEdge` (backpack) and `RefitOverlay` (journal) take the offset off their measurements and put it back on the margins;
+  the room to the screen edge (`FitEdge`) counts from the toolbar's real place.
+
 ## 0.4.30 (unreleased)
 
 ### Summary

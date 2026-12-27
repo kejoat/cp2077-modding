@@ -203,7 +203,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Advanced | Show advanced settings | off | Shows the options marked (advanced) on this page |
 | Advanced | Debug log (advanced) | off | Attach / detach per screen, queries, sorts, filter counts, blocked keys |
 | Advanced | Search box width (advanced) | 450 | 250 to 900 (4K layout pixels) |
-| Advanced | Toolbar offset X / Y (advanced) | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale |
+| Advanced | Toolbar offset X / Y (advanced) | 0 / 0 | Move the toolbar if it overlaps something at your resolution or UI scale. One pair of values for all screens; the lists keep their place (0.4.31) |
 | Advanced | Search box: Backpack / Vendors / Stash / Crafting / Journal / Database / Shards / Cyberware / Item chooser / Wardrobe / Messages (advanced) | on | Off: no search box on that screen, and no search applies there; the other toolbar fields close up (journal, database, shards: no toolbar at all) (0.4.25) |
 | Advanced | Filters button: Backpack / Vendors / Stash / Cyberware / Item chooser / Messages (advanced) | on | Off: no Filters button on that screen, and its remembered filters do not apply (they stay stored for when the button is on again); the game's own category buttons stay (0.4.25) |
 
@@ -355,8 +355,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.30 (unreleased).
+Version 0.4.31 (unreleased).
 
+- **Not tested in game** (0.4.31): the toolbar offsets on every screen (issue #183).
 - **Checked in game** (0.4.30, game 2.50): the food and alcohol buttons in the backpack, at vendors and in the stash. Not checked: the width
   of the filter rows and of the backpack toolbar at 16:9 and 21:9 (issue #176).
 - **Not seen in game** (0.4.28): the game's tutorial frame around the item at the first ripperdoc visit (issue #170).

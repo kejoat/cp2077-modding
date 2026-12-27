@@ -1338,6 +1338,36 @@ def overlay_margin_at(row_height: float, right: float, h: float, dy: float) -> t
     return (0.0, -(row_height + h) * 0.5 + dy, right, (row_height - h) * 0.5 - dy)
 
 
+# ---------------------------------------------------------------- toolbar offset X / Y (0.4.31, issue #183)
+
+Margin = tuple[float, float, float, float]   # (left, top, right, bottom)
+
+
+def offset_margin(base: Margin, x: float, y: float) -> Margin:
+    """SSFToolbar.OffsetMargin: a panel child moved without taking more or less room."""
+    left, top, right, bottom = base
+    return (left + x, top + y, right - x, bottom - y)
+
+
+def offset_canvas_margin(base: Margin, x: float, y: float, right_anchored: bool) -> Margin:
+    """SSFToolbar.OffsetCanvasMargin: a canvas child, moved on the sides its anchor is placed by."""
+    left, top, right, bottom = base
+    if right_anchored:
+        return (left, top + y, right - x, bottom)
+    return (left + x, top + y, right, bottom)
+
+
+def refit_edge(margin_left: float, offset_x: float, box_x: float, last_x: float, inv: float, gap: float):
+    """SSFToolbar.RefitEdge: (new left margin, the box's left edge for FitEdge), None = measure not usable."""
+    distance = (box_x - last_x) * inv - offset_x
+    if distance <= 0.0:
+        return None
+    base = margin_left - offset_x
+    left = edge_margin(base, distance, gap)
+    new = left + offset_x if abs(left - base) > 0.5 else margin_left
+    return new, box_x * inv + left - base
+
+
 # ---------------------------------------------------------------- tooltip meta text (0.4.6, issues #41 / #45)
 
 def no_trail_zeros(s: str) -> str:

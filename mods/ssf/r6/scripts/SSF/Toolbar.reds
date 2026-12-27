@@ -485,6 +485,11 @@ public class SSFToolbar extends inkCustomController {
   private let m_edgeGrid: wref<inkCompoundWidget>;
   // no room for the count (backpack, 0.4.30, see FitEdge)
   private let m_countDropped: Bool;
+  // 0.4.31 (issue #183): the toolbar offset X / Y settings, read in Attach.
+  // They are part of the panel's margins; the refits take them off what they
+  // measure and put them back on what they write.
+  private let m_offsetX: Float;
+  private let m_offsetY: Float;
 
   public static func Create(pane: ref<SSFPane>, owner: ref<inkGameController>, preferred: Bool) -> ref<SSFToolbar> {
     let self: ref<SSFToolbar> = new SSFToolbar();
@@ -582,6 +587,22 @@ public class SSFToolbar extends inkCustomController {
   // height h (the box's) and moved down by dy: still top + h + bottom = 0.
   public static func OverlayMarginAt(rowHeight: Float, right: Float, h: Float, dy: Float) -> inkMargin {
     return inkMargin(0.0, -(rowHeight + h) * 0.5 + dy, right, (rowHeight - h) * 0.5 - dy);
+  }
+
+  // 0.4.31 (issue #183): a margin moved by the toolbar offset (x right, y
+  // down). In a panel the opposite side gives back what the near side takes,
+  // so the toolbar uses the same room as without an offset and nothing after
+  // it moves. Margins, not SetTranslation: the game's menu animations set the
+  // translation of whatever widget sits at their child index (backpack_intro
+  // ends at translation 0 on the toolbar's place in the category row).
+  public static func OffsetMargin(base: inkMargin, x: Float, y: Float) -> inkMargin {
+    return inkMargin(base.left + x, base.top + y, base.right - x, base.bottom - y);
+  }
+
+  // The same for a canvas child: only the sides its anchor is placed by
+  // (left or right, and top).
+  public static func OffsetCanvasMargin(base: inkMargin, x: Float, y: Float, rightAnchored: Bool) -> inkMargin {
+    return inkMargin(rightAnchored ? base.left : base.left + x, base.top + y, rightAnchored ? base.right - x : base.right, base.bottom);
   }
 
   // How far the toolbar moves right so that the gap after the [D] hint is
@@ -928,24 +949,33 @@ public class SSFToolbar extends inkCustomController {
     let s: ref<SSFSettings> = SSFService.Get().GetSettings();
     this.Reparent(parent, this.m_owner);
     let panel: ref<inkHorizontalPanel> = this.m_panel;
+    let x: Float = Cast<Float>(s.offsetX);
+    let y: Float = Cast<Float>(s.offsetY);
+    this.m_offsetX = x;
+    this.m_offsetY = y;
     panel.SetHAlign(inkEHorizontalAlign.Left);
     switch place.mode {
       case SSFPlace.Append:
-        panel.SetMargin(inkMargin(SSFToolbar.Gap(), place.topMargin, 0.0, 0.0));
+        panel.SetMargin(SSFToolbar.OffsetMargin(inkMargin(SSFToolbar.Gap(), place.topMargin, 0.0, 0.0), x, y));
+        if y != 0.0 {
+          // the toolbar is the row's highest part, so top and centre are the
+          // same place; from the top the margin counts exactly once
+          panel.SetVAlign(inkEVerticalAlign.Top);
+        }
         if IsDefined(place.gridRow) {
           this.m_edgeGrid = place.gridRow;
           this.SetFieldGap(SSFToolbar.IconGap());
         }
         break;
       case SSFPlace.Insert:
-        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, place.bottomMargin));
+        panel.SetMargin(SSFToolbar.OffsetMargin(inkMargin(0.0, place.topMargin, 0.0, place.bottomMargin), x, y));
         if place.index >= 0 {
           parent.ReorderChild(panel, place.index);
         }
         break;
       case SSFPlace.Overlay:
         panel.SetHAlign(inkEHorizontalAlign.Right);
-        panel.SetMargin(SSFToolbar.OverlayMargin(place.rowHeight, place.rightMargin));
+        panel.SetMargin(SSFToolbar.OffsetMargin(SSFToolbar.OverlayMargin(place.rowHeight, place.rightMargin), x, y));
         if place.index >= 0 {
           parent.ReorderChild(panel, place.index);
         }
@@ -965,19 +995,20 @@ public class SSFToolbar extends inkCustomController {
       case SSFPlace.CanvasTop:
         panel.SetAnchor(inkEAnchor.TopLeft);
         panel.SetAnchorPoint(Vector2(0.0, 0.0));
-        panel.SetMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0));
+        panel.SetMargin(SSFToolbar.OffsetCanvasMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0), x, y, false));
         break;
       default:
         if parent.IsA(n"inkCanvas") {
           panel.SetAnchor(inkEAnchor.CenterRight);
           panel.SetAnchorPoint(Vector2(1.0, 0.5));
-          panel.SetMargin(inkMargin(0.0, 0.0, place.rightMargin, 0.0));
+          panel.SetMargin(SSFToolbar.OffsetCanvasMargin(inkMargin(0.0, 0.0, place.rightMargin, 0.0), x, y, true));
+        } else {
+          panel.SetMargin(SSFToolbar.OffsetMargin(inkMargin(0.0, 0.0, 0.0, 0.0), x, y));
         }
     }
     this.MoveVanilla(place);
     this.m_maxWidth = place.maxWidth;
     this.FitWidth(place.maxWidth);
-    panel.SetTranslation(Vector2(Cast<Float>(s.offsetX), Cast<Float>(s.offsetY)));
     this.m_flyoutHost = place.flyoutHost;
     let owner: ref<inkGameController> = this.m_owner;
     owner.RegisterToGlobalInputCallback(n"OnPostOnPress", this, n"OnGlobalPress");
@@ -1491,7 +1522,10 @@ public class SSFToolbar extends inkCustomController {
     // after the [D] hint is about one type button wide, and the box gets the
     // buttons' top and height. All three are margins and sizes (layout), so
     // the next poll measures the result and changes nothing more.
-    let width: Float = SSFToolbar.OverlayFitWidth(own.Y - this.m_fitShift, tabsRight, gap, -1.0);
+    // 0.4.31 (issue #183): the toolbar offset is taken off both measures, so
+    // it moves the finished toolbar and changes neither width nor alignment.
+    let ownRight: Float = own.Y - this.m_offsetX;
+    let width: Float = SSFToolbar.OverlayFitWidth(ownRight - this.m_fitShift, tabsRight, gap, -1.0);
     if width < 0.0 {
       return;
     }
@@ -1506,7 +1540,7 @@ public class SSFToolbar extends inkCustomController {
       let boxFound: Bool;
       let box: Vector2 = SSFLayout.SpanY(this.m_input.GetRootWidget(), this.m_fitHolder, scale, boxFound);
       if boxFound {
-        dy = SSFToolbar.OverlayDy(this.m_fitDy, btop, box.X);
+        dy = SSFToolbar.OverlayDy(this.m_fitDy, btop, box.X - this.m_offsetY);
       }
     }
     let changed: Bool = !this.m_fitted || AbsF(width - this.m_maxWidth) > 1.0 || AbsF(shift - this.m_fitShift) > 1.0
@@ -1531,7 +1565,8 @@ public class SSFToolbar extends inkCustomController {
     this.FitWidth(width);
     let panel: ref<inkHorizontalPanel> = this.m_panel;
     if IsDefined(panel) {
-      panel.SetMargin(SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy));
+      let margin: inkMargin = SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy);
+      panel.SetMargin(SSFToolbar.OffsetMargin(margin, this.m_offsetX, this.m_offsetY));
     }
   }
 
@@ -1598,7 +1633,9 @@ public class SSFToolbar extends inkCustomController {
   // the box (screen pixels x inverse UI scale = layout units, black bars
   // cancel in the differences), so the toolbar's margin is part of what is
   // measured; the margin changes only when the gap is off by a unit or more,
-  // so the next poll measures the result and changes nothing more.
+  // so the next poll measures the result and changes nothing more. 0.4.31
+  // (issue #183): the toolbar offset X is left out of the gap (else this would undo
+  // it); the room to the screen edge counts from the real place.
   private func RefitEdge() {
     let grid: wref<inkCompoundWidget> = this.m_edgeGrid;
     // the box, or the first field when the box is off (issue #108)
@@ -1630,21 +1667,24 @@ public class SSFToolbar extends inkCustomController {
     let lastX: Float = lastPos.X;
     let prevX: Float = prevPos.X;
     let boxX: Float = boxPos.X;
-    if lastX <= prevX || boxX <= lastX {
+    let distance: Float = (boxX - lastX) * inv - this.m_offsetX;
+    if lastX <= prevX || distance <= 0.0 {
       return;
     }
     let gap: Float = SSFToolbar.IconGapOf((lastX - prevX) * inv);
     let margin: inkMargin = this.m_panel.GetMargin();
-    let left: Float = SSFToolbar.EdgeMargin(margin.left, (boxX - lastX) * inv, gap);
+    let base: Float = margin.left - this.m_offsetX;
+    let left: Float = SSFToolbar.EdgeMargin(base, distance, gap);
     if AbsF(gap - this.m_gap) > 0.5 {
       this.SetFieldGap(gap);
       this.FitWidth(this.m_maxWidth);
     }
-    if AbsF(left - margin.left) > 0.5 {
-      SSFDebug("toolbar edge: icon gap " + FloatToString(gap) + ", left margin " + FloatToString(margin.left) + " -> " + FloatToString(left));
-      this.m_panel.SetMargin(inkMargin(left, margin.top, margin.right, margin.bottom));
+    if AbsF(left - base) > 0.5 {
+      SSFDebug("toolbar edge: icon gap " + FloatToString(gap) + ", left margin " + FloatToString(base) + " -> " + FloatToString(left)
+        + ", offset " + FloatToString(this.m_offsetX));
+      this.m_panel.SetMargin(inkMargin(left + this.m_offsetX, margin.top, margin.right, margin.bottom));
     }
-    this.FitEdge(boxX * inv + left - margin.left, inv);
+    this.FitEdge(boxX * inv + left - base, inv);
   }
 
   // ------------------------------------------------------------ timers

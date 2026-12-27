@@ -3064,7 +3064,7 @@ class JournalMockupLayoutTests(unittest.TestCase):
         self.assertIn("return (buttonHeight >= 40.0 && buttonHeight <= 120.0) ? buttonHeight : 80.0;", tb)
         refit = tb[tb.index("private func RefitOverlay()"):]
         refit = refit[:refit.index("\n  }\n")]
-        for needle in ("SSFToolbar.OverlayFitWidth(own.Y - this.m_fitShift, tabsRight, gap, -1.0)",
+        for needle in ("SSFToolbar.OverlayFitWidth(ownRight - this.m_fitShift, tabsRight, gap, -1.0)",
                        "SSFJournalButtonBox(this.m_fitButtons, this.m_fitHolder, scale, bw, btop, bh)",
                        "this.m_input.SSFSetHeight(height);",
                        "SSFToolbar.OverlayMarginAt(this.m_overlayRow, this.m_overlayRight - shift, height, dy)"):
@@ -3216,7 +3216,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.30"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.31"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3273,7 +3273,7 @@ class ToolbarEdgeGapTests(unittest.TestCase):
         edge = tb[tb.index("private func RefitEdge()"):]
         edge = edge[:edge.index("\n  }\n")]
         for needle in ("WidgetUtils.LocalToGlobal(last)", "WidgetUtils.LocalToGlobal(prev)",
-                       "SSFToolbar.IconGapOf((lastX - prevX) * inv)", "SSFToolbar.EdgeMargin(margin.left"):
+                       "SSFToolbar.IconGapOf((lastX - prevX) * inv)", "SSFToolbar.EdgeMargin(base, distance, gap)"):
             self.assertIn(needle, edge)
         self.assertNotIn("SetValue(", edge)
         poll = tb[tb.index("protected cb func OnCountDone("):]
@@ -3663,6 +3663,95 @@ class RipperdocNewDotTests(unittest.TestCase):
             'n"tutorial_ripperdoc_armor_passed"',
         ):
             self.assertIn(fact, tut_mode)
+
+
+class ToolbarOffsetTests(unittest.TestCase):
+    """0.4.31, issue #183: the toolbar offset X / Y is part of the margins on every screen.
+
+    As a translation it was lost where a menu animation ends on the toolbar's child index (backpack_intro).
+    """
+
+    OFFSETS = [(0.0, 0.0), (200.0, 0.0), (-200.0, 0.0), (0.0, 150.0), (0.0, -150.0), (-600.0, 300.0), (2000.0, -1000.0)]
+    # base margins of the panel modes: backpack, vendor / stash, crafting, item chooser, cyberware, wardrobe
+    PANEL = [(24.0, 0.0, 0.0, 0.0), (0.0, 16.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), (0.0, 15.0, 0.0, 0.0),
+             (0.0, 0.0, 0.0, 20.0), (0.0, 0.0, 0.0, 10.0), R.overlay_margin_at(80.0, 50.0, 74.0, 0.0)]
+
+    def test_panel_margin_moves_and_keeps_the_room(self):
+        for base in self.PANEL:
+            for x, y in self.OFFSETS:
+                m = R.offset_margin(base, x, y)
+                self.assertEqual((m[0] - base[0], m[1] - base[1]), (x, y))
+                self.assertAlmostEqual(m[0] + m[2], base[0] + base[2])   # same width in the parent
+                self.assertAlmostEqual(m[1] + m[3], base[1] + base[3])   # the list below does not move
+            self.assertEqual(R.offset_margin(base, 0.0, 0.0), base)
+
+    def test_canvas_margin(self):
+        self.assertEqual(R.offset_canvas_margin((0.0, 5.0, 0.0, 0.0), -30.0, 40.0, False), (-30.0, 45.0, 0.0, 0.0))
+        self.assertEqual(R.offset_canvas_margin((0.0, 0.0, 60.0, 0.0), -30.0, 40.0, True), (0.0, 40.0, 90.0, 0.0))
+        self.assertEqual(R.offset_canvas_margin((0.0, 5.0, 7.0, 0.0), 0.0, 0.0, False), (0.0, 5.0, 7.0, 0.0))
+
+    def backpack(self, x, scale=0.5, polls=6):
+        """The count poll on a simple layout: the box's left edge = row end + left margin. Returns the box's
+        left edge, the edge FitEdge gets (layout units) and the number of margin writes."""
+        last, row_end = 890.0 + 9 * 148.0, 890.0 + 9 * 148.0 + 128.0
+        margin, writes, edge = R.offset_margin((24.0, 0.0, 0.0, 0.0), x, 0.0)[0], 0, None
+        for _ in range(polls):
+            res = R.refit_edge(margin, x, (row_end + margin) * scale, last * scale, 1.0 / scale, 8.0)
+            self.assertIsNotNone(res)
+            writes += res[0] != margin
+            margin, edge = res
+        return row_end + margin, edge, writes
+
+    def test_backpack_refit_keeps_the_offset(self):
+        home, _, writes = self.backpack(0.0)
+        self.assertAlmostEqual(home, 890.0 + 9 * 148.0 + 148.0)      # the game's button gap, as before
+        self.assertLessEqual(writes, 1)
+        for x in (-2000.0, -300.0, -140.0, -10.0, 10.0, 140.0, 500.0, 2000.0):
+            box, edge, writes = self.backpack(x)
+            self.assertAlmostEqual(box - home, x)
+            self.assertAlmostEqual(edge, box)                        # the room counts from the real place
+            self.assertLessEqual(writes, 1)                          # converges, then nothing changes
+
+    def test_backpack_room_follows_the_offset(self):
+        _, home, _ = self.backpack(0.0)
+        _, left, _ = self.backpack(-300.0)
+        _, right, _ = self.backpack(200.0)
+        room = R.edge_room(3840.0, home)
+        self.assertAlmostEqual(R.edge_room(3840.0, left) - room, 300.0)
+        self.assertAlmostEqual(room - R.edge_room(3840.0, right), 200.0)
+
+    def test_journal_refit_ignores_the_offset(self):
+        for x, y in self.OFFSETS:
+            # measured with the offset, then taken off again
+            own_right, box_top = 1500.0 + x, 7.0 + y
+            self.assertAlmostEqual(R.overlay_fit_width(own_right - x, 926.0, 10.0, -1.0),
+                                   R.overlay_fit_width(1500.0, 926.0, 10.0, -1.0))
+            self.assertAlmostEqual(R.overlay_dy(0.0, 4.0, box_top - y), -3.0)
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        self.assertNotIn("SetTranslation(", tb)
+        self.assertIn("return inkMargin(base.left + x, base.top + y, base.right - x, base.bottom - y);", tb)
+        self.assertIn("return inkMargin(rightAnchored ? base.left : base.left + x, base.top + y, "
+                      "rightAnchored ? base.right - x : base.right, base.bottom);", tb)
+        attach = func_body(tb, "public func Attach(")
+        self.assertIn("this.m_offsetX = x;", attach)
+        self.assertIn("this.m_offsetY = y;", attach)
+        writes = [line for line in attach.split("\n") if "panel.SetMargin(" in line]
+        self.assertEqual(len(writes), 6)
+        for line in writes:
+            self.assertRegex(line, r"SSFToolbar\.Offset(Canvas)?Margin\(.*, x, y(, (true|false))?\)\);")
+        self.assertIn("if y != 0.0 {", attach)      # 0 / 0 keeps the centre alignment
+        refit = func_body(tb, "private func RefitOverlay()")
+        for needle in ("let ownRight: Float = own.Y - this.m_offsetX;", "btop, box.X - this.m_offsetY)",
+                       "SSFToolbar.OffsetMargin(margin, this.m_offsetX, this.m_offsetY)"):
+            self.assertIn(needle, refit)
+        edge = func_body(tb, "private func RefitEdge()")
+        for needle in ("let distance: Float = (boxX - lastX) * inv - this.m_offsetX;",
+                       "let base: Float = margin.left - this.m_offsetX;",
+                       "inkMargin(left + this.m_offsetX, margin.top, margin.right, margin.bottom)",
+                       "this.FitEdge(boxX * inv + left - base, inv);"):
+            self.assertIn(needle, edge)
 
 
 if __name__ == "__main__":

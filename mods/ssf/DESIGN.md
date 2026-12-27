@@ -1965,3 +1965,43 @@ assumed.
 3. A stash with many categories: buttons in at most as many lines as before, lists at their place, nothing overlaps.
 4. Backpack at 16:9 with all categories: toolbar ends inside the screen; at 21:9 it looks as before.
 5. All four settings off: the game's buttons.
+
+### #183: toolbar offset X / Y as margins (0.4.31)
+
+**Report:** the offsets move the toolbar in the stash, but not in the backpack or crafting; changed margins do move it.
+
+**Cause, backpack** (`backpack.inkwidget`, `backpack_animations.inkanim`): the offset was `panel.SetTranslation`. An inkanim
+target is a path of child indices. `backpack_intro` moves `[0,0,2,1,1]` (`filter_buttons`, child 1 = the vanilla sort button)
+from translation (300, 0) to (0, 0) between 0.13 and 0.53 s. SSF takes that button into its toolbar, so child 1 is the
+toolbar, and both offsets end at 0. The files show the target and the end value; that the game looks the target up after
+SSF attached is concluded from the report, not measured. `vendor_intro` has no target inside the pane headers, which fits
+the working stash.
+
+**Crafting: unexplained.** `crafting_intro` only fades the root and the closed sort list; its other targets are empty. No
+animation or script found sets a translation in `leftContainer`. Issue #184 (another layout in that screen) may play a part.
+
+**Change:** the offset is part of the margins, which no menu animation found here touches.
+
+| Placement | Margins with offset (x, y) |
+|---|---|
+| Append, Insert, Overlay (panels) | left + x, top + y, right - x, bottom - y: the sums stay, so the toolbar needs the same room and nothing after it moves (negative margins are in use since the journal's Overlay) |
+| CanvasTop | left + x, top + y |
+| CanvasRight | right - x, top + y |
+
+Append centres the toolbar vertically. Whether ink counts a margin fully or half in a centred slot is not known, so with
+Y other than 0 the toolbar is top aligned; it is the row's highest part, so both are the same place (within a unit).
+
+**Refits:** `RefitEdge` and `RefitOverlay` take the offset off what they measure and add it to what they write, so gap, width
+and alignment come out as with 0 / 0. `FitEdge` gets the real left edge: an offset to the right leaves less room to the
+screen edge, one to the left more. In the journal the width stays, so an offset to the left can cover the type buttons.
+
+**One pair for all screens** stays. Separate values per screen would add 22 settings; crafting alone should wait for
+#184, because the wish for it may come from that conflict.
+
+#### In-game test plan (0.4.31)
+
+1. X 0 / Y 0: backpack, crafting (both tabs), vendor, stash, journal, database, shards, messages look as in 0.4.30.
+2. X -200 / Y 100, then X 200 / Y -100 (reopen the menu after each change): the toolbar moves on each of these screens, by
+   the same amount, and stays there after 2 seconds; the lists do not move.
+3. Backpack at 16:9 with many filter buttons, X 200: the toolbar still ends inside the screen.
+4. Sort list with an offset: it opens under the moved sort button.

@@ -212,7 +212,7 @@ public class SSFService extends ScriptableService {
   // saved filter stays Consumables)
   private let m_partWanted: Int32;
 
-  public static func Version() -> String = "0.4.30";
+  public static func Version() -> String = "0.4.31";
 
   public func PartWanted() -> Int32 {
     return this.m_partWanted;
