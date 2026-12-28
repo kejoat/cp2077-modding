@@ -8,7 +8,7 @@
 
 - New test setting "Extra backpack filter buttons" (0 to 6, default 0): the backpack shows that many dummy filter
   buttons, which act like "All items".
-- Nothing is saved and no items are added. Not yet tested in the game.
+- Nothing is saved and no items are added.
 
 ### Details
 

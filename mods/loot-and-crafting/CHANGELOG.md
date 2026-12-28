@@ -2,7 +2,7 @@
 
 # Changelog
 
-## 0.6.1 (unreleased)
+## 0.6.1
 
 ### Summary
 
@@ -19,7 +19,7 @@ redscript 1.0.5.
   calls both tabs' `Init` from it) moves Find-EX's box from (1060, 20), 315 wide, to 150 x (buttons in the row), here
   1200, 175 wide. Only if the toggle is there, the box is still at Find-EX's place and at least 100 are left.
 
-## 0.6.0 (unreleased)
+## 0.6.0
 
 ### Summary
 

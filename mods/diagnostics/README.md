@@ -136,7 +136,7 @@ saves; its settings are in Mod Settings' own file.
 
 Version 0.1.13 (unreleased).
 
-- **Not seen in game** (0.1.13): the extra backpack filter buttons.
+- **Tested in game** (0.1.13): the extra backpack filter buttons.
 - 0.1.11: the dependency test section of 0.1.10 is removed again (checked in game: dependent options hide and show at once).
 - **Not seen in game** (0.1.9): the cyberpsychosis test key and roll log.
 - **Not yet tested** (0.1.7): trace, cheats and the ripperdoc stock trace. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).

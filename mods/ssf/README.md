@@ -371,15 +371,13 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.35 (unreleased).
+Version 0.4.35.
 
-- **Not tested in game** (0.4.35): the expand / collapse all buttons in the database and the shards (issue #189).
-
+- **Tested in game** (0.4.35, 2026-12-28): the expand / collapse all buttons in the database and the shards (issue #189).
 - **Not tested in game** (0.4.34): the search box in the upgrade tab next to Find-EX (issue #186).
-
-- **Not tested in game** (0.4.33): crafting with Find-EX (sort button without SSF's search box), and with mods that
-  rebuild the crafting screen (issue #186).
-- **Not tested in game** (0.4.32): the backpack toolbar's own row with many filter buttons (issue #183).
+- **Seen in game** (0.4.33): crafting with Find-EX, SSF's sort button and count without its search box. **Not tested:** mods
+  that rebuild the crafting screen (issue #186).
+- **Tested in game** (0.4.33): the backpack toolbar with extra filter buttons (diagnostics test setting; issue #183).
 - **Not tested in game** (0.4.31): the toolbar offsets on every screen (issue #183).
 - **Checked in game** (0.4.30, game 2.50): the food and alcohol buttons in the backpack, at vendors and in the stash. Not checked: the width
   of the filter rows and of the backpack toolbar at 16:9 and 21:9 (issue #176).

@@ -520,7 +520,7 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.6.1 (unreleased).
+Version 0.6.1.
 
 - **Not tested in game** (0.6.1, issue #188): Find-EX's search box behind the "Hide lower-quality recipes" button.
 

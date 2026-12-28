@@ -2,21 +2,26 @@
 
 # Changelog
 
-## 0.4.35 (unreleased)
+## 0.4.35
 
 ### Summary
 
-- Database and shards: two new buttons after the search box, plus and minus, expand or collapse all groups at once. In
-  the database they act on the groups of the picked category.
-- Single groups still open and close as usual. During a search the buttons are greyed out, and afterwards the groups are
-  as you left them.
-- New setting "Expand / collapse all buttons" (Screens, advanced), on by default.
-- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF stays off on these two screens as before.
+- Backpack: with many filter buttons (11 or more) the toolbar no longer covers the last ones. It gets a row of its own under
+  them, and the list starts a little lower. If you moved it with "Toolbar offset X / Y" because of that, set both back to 0.
+- Database and shards: two new buttons after the search box, plus and minus, expand or collapse all groups at once. They can
+  be switched off with "Expand / collapse all buttons" (under "Show advanced settings").
+- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF now stays on in the crafting screen: sort button
+  and item count in both tabs, and SSF's search box in the upgrade tab, which Find-EX does not search.
+- If another mod rebuilds the crafting screen in a way SSF does not know, SSF leaves that screen alone.
 
 ### Details
 
-Issue #189. Not tested in game. Compile-checked with the game's compiler (scc), with and without Find-EX, and with
-redscript 1.0.5.
+Includes the test versions 0.4.32 to 0.4.34, which were never released. Compile-checked with the game's compiler (scc), with and
+without Find-EX, and with redscript 1.0.5. Tried in game by the author: the backpack with extra filter buttons, the expand /
+collapse all buttons, the crafting screen with Find-EX. Not tried: SSF's search box in the upgrade tab next to Find-EX, and
+mods that rebuild the crafting screen.
+
+**Expand / collapse all (issue #189)**
 
 - New `Groups.reds`. `SSFSetGroups` changes the game's own `m_toggledLevels` for all headers that pass the category filter
   and calls the game's `SetToggledLevels` once (one filter and sort pass instead of one per group). No new hook.
@@ -28,39 +33,14 @@ redscript 1.0.5.
   instead of 700 so that it ends inside the left block. Shards: the box keeps its width.
 - "Search box: Database" / "Search box: Shards" off: still no toolbar, so no buttons either.
 
-## 0.4.34 (unreleased)
-
-### Summary
-
-- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF's search box and Ctrl+F now work in the
-  upgrade tab of the crafting screen, which Find-EX does not search.
-- The crafting tab still shows only Find-EX's search box, next to SSF's sort button and item count.
-
-### Details
-
-Issue #186. Not tested in game. Compile-checked with the game's compiler (scc), with and without Find-EX, and with
-redscript 1.0.5.
+**Search box in the upgrade tab next to Find-EX (0.4.34, issue #186)**
 
 - `SSFService.SearchAllowed` takes the pane id instead of the view kind; `SSFKeepsSearch` (Compat.reds) keeps the box
   for `SSFPaneId.Upgrading` next to Find-EX. "Search box: Crafting" and "Run anyway" work as before.
 - Ctrl+F in the crafting tab does not reach the hidden upgrade tab's box: `HasSearchBox` and `GetTarget` count shown
   toolbars only.
 
-## 0.4.33 (unreleased)
-
-### Summary
-
-- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF now stays on in the crafting screen: its sort
-  button and item count are there in both tabs, only SSF's search box is left out.
-- In the journal, the database and the shards SSF still stays off with Find-EX, because it has nothing but the search there.
-- "Run anyway" and the behaviour with Clean Inventory are unchanged.
-- If another mod rebuilds the crafting screen in a way SSF does not know, SSF leaves it alone and the sort button returns to
-  its own place.
-
-### Details
-
-Issue #186. Not tested in game, neither with Find-EX nor with a mod that rebuilds the crafting screen. Compile-checked
-with the game's compiler (scc), also together with Find-EX's sources, and with redscript 1.0.5.
+**Crafting screen next to Find-EX (0.4.33, issue #186)**
 
 - `SSFKeepsWithoutSearch` (Compat.reds) names the screen: crafting. `SSFService.SearchAllowed` replaces the plain setting for
   the pane's `searchOn`, so the box, the focus key and the text filter are off together, as with the "Search box: Crafting"
@@ -72,21 +52,7 @@ with the game's compiler (scc), also together with Find-EX's sources, and with r
   toolbar's place instead of disappearing with it.
 - The settings note, the "On a conflicting mod" text, README and the Nexus page say what stays on.
 
-## 0.4.32 (unreleased)
-
-### Summary
-
-- Backpack: with many filter buttons the toolbar no longer lies on top of the last buttons. When the row has no room for
-  it, it gets a row of its own under the filter buttons, and the item list starts a little lower.
-- This happens from 11 filter buttons on, or from 13 with the search box switched off. With 10 buttons only the search box
-  gets narrower. With fewer buttons nothing changes.
-- The item count stays visible with any number of buttons.
-- "Toolbar offset X" and "Toolbar offset Y" move the toolbar in its own row too. If you used them to get the toolbar off
-  the filter buttons, set them back to 0.
-
-### Details
-
-Issue #183. Not tested in game. Compile-checked with the game's compiler (scc) and with redscript 1.0.5.
+**Backpack toolbar with many filter buttons (0.4.32, issue #183)**
 
 - Cause (layout file and a user's debug log agree to the unit): the category row is as wide as the header, 2720 units at
   every resolution. The button grid in it has the size rule Stretch, the toolbar a fixed size. So the toolbar always ends at
