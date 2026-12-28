@@ -94,6 +94,14 @@ first). Both work without the input trace.
 | Trigger cyberpsychosis episode | unbound | A key (needs Input Loader) that starts an episode at once: warning signs first, then the episode, ignoring the risk and the cooldown. Not in vehicles, scenes or during Fury. Logs `cyberpsychosis test key:` with the result and the current overload and expected interval |
 | Log cyberpsychosis rolls | off | One line per risk roll: `cyberpsychosis roll N (reason): capacity, over, free, risky %, expected interval, chance, rolled value -> episode or not` |
 
+## Backpack test
+
+Mods > Diagnostics > Backpack test (0.1.13), for testing a crowded backpack toolbar. Works without the input trace.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Extra backpack filter buttons | 0 | 0 to 6 dummy filter buttons in addition to the real ones. They act like "All items" and are never preselected. A change applies the next time the backpack opens. Each time the buttons are built, one log line `backpack filter buttons: real N, extra M`. Nothing is saved and no items are added |
+
 ## Ripperdoc stock trace
 
 Mods > Diagnostics > Vendor trace > **Ripperdoc stock trace** (off by default since 0.1.8; turn it on for a bug report; it only reads). Each time a ripperdoc's
@@ -122,12 +130,13 @@ vendor's NPC, and the entries the screen keeps.
 ## Uninstall
 
 Delete `<game folder>/r6/scripts/CPDiag/` and `<game folder>/r6/input/diagnostics.xml`. The mod stores nothing in
-saves; its only setting is in Mod Settings' own file.
+saves; its settings are in Mod Settings' own file.
 
 ## Test status
 
-Version 0.1.11 (unreleased).
+Version 0.1.13 (unreleased).
 
+- **Not seen in game** (0.1.13): the extra backpack filter buttons.
 - 0.1.11: the dependency test section of 0.1.10 is removed again (checked in game: dependent options hide and show at once).
 - **Not seen in game** (0.1.9): the cyberpsychosis test key and roll log.
 - **Not yet tested** (0.1.7): trace, cheats and the ripperdoc stock trace. Built and compile-checked against the game's 2.51 scripts (redscript 0.5.32 and 1.0.5).

@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.1.13 (unreleased)
+
+### Summary
+
+- New test setting "Extra backpack filter buttons" (0 to 6, default 0): the backpack shows that many dummy filter
+  buttons, which act like "All items".
+- Nothing is saved and no items are added. Not yet tested in the game.
+
+### Details
+
+Issue #187 (test helper for the SSF backpack toolbar, #183). New category "Backpack test"; `BackpackTest.reds` wraps
+`BackpackMainGameController.RefreshFilterButtons` and pushes the extra spawn requests onto `m_filterSpawnRequests` after
+the original, so they are counted like real buttons. Their `savedFilter` is -2, so none is preselected. One log line
+per refill (`backpack filter buttons: real N, extra M`) while the setting is above 0.
+
 ## 0.1.12 (unreleased)
 
 ### Summary

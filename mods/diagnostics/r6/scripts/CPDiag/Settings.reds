@@ -65,6 +65,17 @@ public class CPDiagSettings {
   @runtimeProperty("ModSettings.description", "Default off. On: one log line for every stress roll Cyberpsycho makes: reason, capacity, over-capacity, chance, rolled value and result. Changes nothing.")
   public let psychosisRollLog: Bool = false;
 
+  // 0.1.13 (issue #187): BackpackTest.reds.
+  @runtimeProperty("ModSettings.mod", "Diagnostics")
+  @runtimeProperty("ModSettings.category", "Backpack test")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Extra backpack filter buttons")
+  @runtimeProperty("ModSettings.description", "Default 0 (off). Adds this many dummy filter buttons to the backpack; they act like All items. For testing crowded toolbars. Applies when the backpack opens.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "6")
+  @runtimeProperty("ModSettings.step", "1")
+  public let extraBackpackFilters: Int32 = 0;
+
   public static func Create() -> ref<CPDiagSettings> {
     let s: ref<CPDiagSettings> = new CPDiagSettings();
     CPDiagRegisterSettings(s);

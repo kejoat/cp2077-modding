@@ -315,6 +315,11 @@ public class CPDiagSystem extends ScriptableSystem {
     return IsDefined(this.m_settings) && this.m_settings.vendorStockTrace;
   }
 
+  // 0.1.13 (issue #187): dummy backpack filter buttons (BackpackTest.reds).
+  public func ExtraBackpackFilters() -> Int32 {
+    return IsDefined(this.m_settings) ? this.m_settings.extraBackpackFilters : 0;
+  }
+
   // One line at once, for traces that run on the game thread (menus).
   public func WriteTraceLine(text: String) {
     this.WriteNow(text);
