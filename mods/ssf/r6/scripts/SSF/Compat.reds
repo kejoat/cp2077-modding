@@ -8,7 +8,8 @@
 //   "CleanInventory" is [unverified]: if the in-game test shows a different
 //   name, change it here (both lines).
 // - Find-EX (MIT) adds a search box to crafting, the journal, the database and
-//   shards; module "FindEx" (DESIGN.md §5).
+//   shards; module "FindEx" (DESIGN.md §5). It has no sorting, so in crafting
+//   SSF steps aside with its search only (0.4.33, issue #186).
 
 module SortSearchFilter
 
@@ -53,6 +54,16 @@ public func SSFConflictOf(kind: SSFViewKind) -> Int32 {
       return SSFFindExDetected() ? 2 : 0;
   }
   return 0;
+}
+
+// "Step aside" with a mod that only adds a search (Find-EX): true where SSF
+// has more than a search box and the count, so it runs without the box. That
+// is crafting (sort button, type blocks in the Type order, both tabs). The
+// toolbar of the journal, the database and shards has nothing else
+// (SSFPanes.SearchOnly): SSF stays off there. Clean Inventory (1) brings its
+// own sort and filters too, so SSF stays off on all of its screens.
+public func SSFKeepsWithoutSearch(conflict: Int32, kind: SSFViewKind) -> Bool {
+  return conflict == 2 && Equals(kind, SSFViewKind.Crafting);
 }
 
 public func SSFConflictAffects(kind: SSFViewKind) -> Bool {

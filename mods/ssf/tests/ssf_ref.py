@@ -1338,6 +1338,35 @@ def overlay_margin_at(row_height: float, right: float, h: float, dy: float) -> t
     return (0.0, -(row_height + h) * 0.5 + dy, right, (row_height - h) * 0.5 - dy)
 
 
+# ---------------------------------------------------------------- Find-EX: only the search steps aside (0.4.33, issue #186)
+
+CLEAN_VIEWS = ("Backpack", "Vendor", "Stash", "ItemChooser")
+FINDEX_VIEWS = ("Crafting", "Quests", "Codex", "Shards")
+
+
+def conflict_of(view: str, clean: bool, findex: bool) -> int:
+    """SSFConflictOf: 1 = Clean Inventory, 2 = Find-EX, 0 = none."""
+    if view in CLEAN_VIEWS:
+        return 1 if clean else 0
+    return 2 if view in FINDEX_VIEWS and findex else 0
+
+
+def keeps_without_search(conflict: int, view: str) -> bool:
+    """SSFKeepsWithoutSearch."""
+    return conflict == 2 and view == "Crafting"
+
+
+def view_active(view: str, clean: bool, findex: bool, step_aside: bool) -> bool:
+    """SSFService.IsViewActive with the mod and the screen switched on."""
+    conflict = conflict_of(view, clean, findex)
+    return keeps_without_search(conflict, view) if conflict and step_aside else True
+
+
+def search_allowed(view: str, clean: bool, findex: bool, step_aside: bool, switch: bool = True) -> bool:
+    """SSFService.SearchAllowed."""
+    return switch and (conflict_of(view, clean, findex) == 0 or not step_aside)
+
+
 # ---------------------------------------------------------------- toolbar offset X / Y (0.4.31, issue #183)
 
 Margin = tuple[float, float, float, float]   # (left, top, right, bottom)

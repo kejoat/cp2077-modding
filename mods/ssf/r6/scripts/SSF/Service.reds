@@ -212,7 +212,7 @@ public class SSFService extends ScriptableService {
   // saved filter stays Consumables)
   private let m_partWanted: Int32;
 
-  public static func Version() -> String = "0.4.32";
+  public static func Version() -> String = "0.4.33";
 
   public func PartWanted() -> Int32 {
     return this.m_partWanted;
@@ -333,12 +333,21 @@ public class SSFService extends ScriptableService {
         this.m_loggedStepAside = true;
       }
       if conflict == 2 && !this.m_loggedFindEx {
-        SSFLog("Find-EX detected: SSF steps aside in crafting, the journal, the database and shards");
+        SSFLog("Find-EX detected: SSF leaves out its search box in crafting and steps aside in the journal, the database and shards");
         this.m_loggedFindEx = true;
       }
-      return false;
+      return SSFKeepsWithoutSearch(conflict, kind);
     }
     return true;
+  }
+
+  // The screen gets SSF's search box: its switch is on, and no other mod's
+  // search is there that SSF steps aside for (0.4.33, issue #186). Without
+  // the box SSF never filters by text and the focus key stays the game's
+  // (issue #108).
+  public func SearchAllowed(kind: SSFViewKind) -> Bool {
+    let s: ref<SSFSettings> = this.GetSettings();
+    return s.SearchOn(kind) && (SSFConflictOf(kind) == 0 || NotEquals(s.conflictMode, SSFConflictMode.StepAside));
   }
 
   // ------------------------------------------------------------ memory

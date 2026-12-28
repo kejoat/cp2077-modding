@@ -367,6 +367,11 @@ public class SSFPlacement {
   // gets a row of its own (SSFToolbar.FitButtons)
   public let rowWidth: Float;
   public let rowList: wref<inkWidget>;
+  // 0.4.33 (issue #186, crafting): the list's holder beside the toolbar and
+  // the tab's root. Another mod can rebuild the tab after the toolbar went in;
+  // then the toolbar goes and the sort button returns (CheckPlace).
+  public let watchHolder: wref<inkWidget>;
+  public let watchTop: wref<inkWidget>;
 
   // At most this many pushed or shrunk widgets per toolbar.
   public static func MaxWidgets() -> Int32 = 8;
@@ -498,6 +503,11 @@ public class SSFToolbar extends inkCustomController {
   private let m_ownRow: Bool;
   // the debug notes of the fit already written (one line per kind)
   private let m_edgeNotes: array<Int32>;
+  // the place to watch (0.4.33, issue #186, SSFPlacement.watchTop)
+  private let m_watched: Bool;
+  private let m_watchColumn: wref<inkWidget>;
+  private let m_watchHolder: wref<inkWidget>;
+  private let m_watchTop: wref<inkWidget>;
   // 0.4.31 (issue #183): the toolbar offset X / Y settings, read in Attach.
   // They are part of the panel's margins; the refits take them off what they
   // measure and put them back on what they write.
@@ -934,7 +944,24 @@ public class SSFToolbar extends inkCustomController {
     let button: wref<inkWidget> = this.m_sort;
     let parent: wref<inkCompoundWidget> = this.m_sortParent;
     this.m_sort = null;
-    if !IsDefined(button) || !IsDefined(parent) {
+    if !IsDefined(button) {
+      return;
+    }
+    let panel: wref<inkWidget> = this.m_panel;
+    if IsDefined(panel) && button.GetParentWidget() != panel {
+      // another mod took the button somewhere else: it stays there
+      return;
+    }
+    if !IsDefined(parent) {
+      // its old place is gone: next to the toolbar, or it would go with it
+      parent = IsDefined(panel) ? panel.GetParentWidget() as inkCompoundWidget : null;
+      if !IsDefined(parent) {
+        this.m_sort = button;
+        return;
+      }
+      button.Reparent(parent, SSFLayout.ChildIndex(parent, panel));
+      button.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+      button.SetVisible(true);
       return;
     }
     button.Reparent(parent, -1);
@@ -1051,6 +1078,12 @@ public class SSFToolbar extends inkCustomController {
         }
     }
     this.MoveVanilla(place);
+    if IsDefined(place.watchTop) {
+      this.m_watched = true;
+      this.m_watchColumn = parent;
+      this.m_watchHolder = place.watchHolder;
+      this.m_watchTop = place.watchTop;
+    }
     this.m_maxWidth = place.maxWidth;
     this.FitWidth(place.maxWidth);
     this.m_flyoutHost = place.flyoutHost;
@@ -1199,7 +1232,8 @@ public class SSFToolbar extends inkCustomController {
       this.RestoreSort();
       this.RestoreVanilla();
       let root: wref<inkWidget> = this.GetRootWidget();
-      if IsDefined(root) {
+      // (a sort button without any place to go keeps its toolbar)
+      if IsDefined(root) && !IsDefined(this.m_sort) {
         let parent: wref<inkCompoundWidget> = root.GetParentWidget() as inkCompoundWidget;
         if IsDefined(parent) {
           parent.RemoveChild(root);
@@ -1207,6 +1241,38 @@ public class SSFToolbar extends inkCustomController {
       }
     }
     SSFDebug("detached from the " + SSFPanes.Label(this.m_pane.id) + " list");
+  }
+
+  // 0.4.33 (issue #186): the toolbar still sits in the list's column with its
+  // fields, the list too, and nothing between them and the tab is hidden.
+  private func PlaceIntact() -> Bool {
+    let panel: wref<inkWidget> = this.m_panel;
+    if !IsDefined(panel) || !IsDefined(this.m_watchColumn) || !IsDefined(this.m_watchHolder) {
+      return false;
+    }
+    if panel.GetParentWidget() != this.m_watchColumn || this.m_watchHolder.GetParentWidget() != this.m_watchColumn {
+      return false;
+    }
+    if !IsDefined(this.m_input) && (!IsDefined(this.m_sort) || this.m_sort.GetParentWidget() != panel) {
+      return false;
+    }
+    return SSFLayout.ShownBelow(this.m_watchColumn, this.m_watchTop);
+  }
+
+  // Called when the tab opens and on the count poll. False: the layout was
+  // changed after the toolbar went in, so the toolbar is gone, the sort button
+  // is back where it was, and the list has no search text of SSF any more.
+  public func CheckPlace() -> Bool {
+    if !this.m_attached || !this.m_watched || this.PlaceIntact() {
+      return true;
+    }
+    SSFLog(SSFPanes.Label(this.m_pane.id) + ": the layout was changed by another mod, toolbar removed, sort button given back");
+    this.m_pane.SetSearch("");
+    // the service holds the last reference besides this one
+    let self: ref<SSFToolbar> = this;
+    self.Detach(true);
+    SSFService.Get().Unregister(self);
+    return false;
   }
 
   public func GetOwner() -> wref<inkGameController> {
@@ -1532,6 +1598,9 @@ public class SSFToolbar extends inkCustomController {
       if IsDefined(this.m_count) {
         this.m_count.SetText(this.m_pane.CountText());
       }
+    }
+    if !this.CheckPlace() {
+      return true;
     }
     this.RefitOverlay();
     this.RefitEdge();

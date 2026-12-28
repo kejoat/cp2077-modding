@@ -2,6 +2,32 @@
 
 # Changelog
 
+## 0.4.33 (unreleased)
+
+### Summary
+
+- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF now stays on in the crafting screen: its sort
+  button and item count are there in both tabs, only SSF's search box is left out.
+- In the journal, the database and the shards SSF still stays off with Find-EX, because it has nothing but the search there.
+- "Run anyway" and the behaviour with Clean Inventory are unchanged.
+- If another mod rebuilds the crafting screen in a way SSF does not know, SSF leaves it alone and the sort button returns to
+  its own place.
+
+### Details
+
+Issue #186. Not tested in game, neither with Find-EX nor with a mod that rebuilds the crafting screen. Compile-checked
+with the game's compiler (scc), also together with Find-EX's sources, and with redscript 1.0.5.
+
+- `SSFKeepsWithoutSearch` (Compat.reds) names the screen: crafting. `SSFService.SearchAllowed` replaces the plain setting for
+  the pane's `searchOn`, so the box, the focus key and the text filter are off together, as with the "Search box: Crafting"
+  switch (#108). SSF's `FilterItem` wrap only marks the count then.
+- Crafting: the toolbar is attached only if the list, its column and the sort button are where SSF expects them and nothing
+  around them is hidden. `SSFToolbar.CheckPlace` looks again when the tab opens and on the count poll; if the tab was
+  rebuilt meanwhile, the toolbar is removed and the list and the sort button are put back. Both ways out write a log line.
+- `RestoreSort`: a sort button that another mod has moved stays there; one whose old place is gone goes next to the
+  toolbar's place instead of disappearing with it.
+- The settings note, the "On a conflicting mod" text, README and the Nexus page say what stays on.
+
 ## 0.4.32 (unreleased)
 
 ### Summary

@@ -220,6 +220,27 @@ public abstract class SSFLayout {
     return Vector2(0.0, 0.0);
   }
 
+  // True if w is inside `top` and nothing from w up to it (without `top`
+  // itself, a tab may be closed) is hidden (0.4.33, issue #186).
+  public static func ShownBelow(w: wref<inkWidget>, top: wref<inkWidget>) -> Bool {
+    let current: wref<inkWidget> = w;
+    let steps: Int32 = 0;
+    while steps < SSFLayout.MaxDepth() {
+      steps += 1;
+      if !IsDefined(current) || !IsDefined(top) {
+        return false;
+      }
+      if current == top {
+        return true;
+      }
+      if !current.IsVisible() {
+        return false;
+      }
+      current = current.GetParentWidget();
+    }
+    return false;
+  }
+
   // The outermost ancestor (the menu's root canvas).
   public static func Top(w: wref<inkWidget>) -> wref<inkWidget> {
     let current: wref<inkWidget> = w;

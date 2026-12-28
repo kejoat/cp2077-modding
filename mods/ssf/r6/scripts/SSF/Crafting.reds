@@ -19,6 +19,12 @@
 // that vanilla keeps for the hidden crafting sort button (where 0.4.0 put
 // the toolbar): it gets 25 px shorter and its bottom edge stays where the
 // old toolbar ended. The toolbar takes the tab's sort button: Search > Sort.
+//
+// 0.4.33 (issue #186): with Find-EX and "Step aside" the toolbar has no search
+// box (Sort and the count only). Find-EX puts its own box at the right end of
+// the crafting tab's filter row, above SSF's row. A layout SSF does not know
+// (a mod that rebuilds the tab) gets no toolbar and a log line; if it is
+// rebuilt after SSF attached, the toolbar goes again (SSFToolbar.CheckPlace).
 
 module SortSearchFilter
 
@@ -176,8 +182,17 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<CraftingMain
   let holder: wref<inkCompoundWidget> = SSFLayout.FindAncestor(list, n"list_holder", 6);
   let column: wref<inkCompoundWidget> = SSFLayout.FindAncestor(list, n"leftContainer", 8);
   let index: Int32 = SSFLayout.ChildIndex(column, holder);
-  if index < 0 {
-    SSFLog("crafting layout not recognised: no search box in the " + SSFPanes.Label(pane.id) + " tab");
+  let top: wref<inkWidget> = this.GetRootWidget();
+  if index < 0 || !IsDefined(column as inkVerticalPanel) || !SSFLayout.ShownBelow(holder, top) {
+    SSFLog("crafting layout not recognised: no toolbar in the " + SSFPanes.Label(pane.id) + " tab");
+    return;
+  }
+  // The sort button of this tab; without it and without the search box only
+  // the count would be left.
+  let sort: wref<inkWidget> = inkWidgetRef.Get(this.m_sortingButton);
+  let sortParent: wref<inkCompoundWidget> = IsDefined(sort) ? sort.GetParentWidget() as inkCompoundWidget : null;
+  if !IsDefined(sortParent) && !pane.ShowsSearch() {
+    SSFLog("crafting: sort button not found, no toolbar in the " + SSFPanes.Label(pane.id) + " tab");
     return;
   }
   // The scroll bar (slider_holder, a 0 high canvas right before the list)
@@ -189,6 +204,8 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<CraftingMain
   }
   let place: ref<SSFPlacement> = SSFPlacement.Make(column, SSFPlace.Insert, owner.GetRootCompoundWidget());
   place.index = index;
+  place.watchHolder = holder;
+  place.watchTop = top;
   place.maxWidth = 1350.0;
   // The column's child margin (20) is the gap above the row.
   let holderMargin: inkMargin = holder.GetMargin();
@@ -201,7 +218,20 @@ private final func SSFAttachToolbar(pane: ref<SSFPane>, owner: wref<CraftingMain
   }
   let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, owner, preferred);
   if toolbar.Attach(place) {
-    toolbar.AdoptSort(inkWidgetRef.Get(this.m_sortingButton));
+    toolbar.AdoptSort(sort);
+  }
+}
+
+// 0.4.33 (issue #186): other mods' setup runs after SSF's, so the place is
+// checked again when the tab opens.
+@wrapMethod(CraftingMainLogicController)
+public final func OpenPanel() {
+  wrappedMethod();
+  if IsDefined(this.m_dataView) && IsDefined(this.m_dataView.ssf_pane) {
+    let toolbar: ref<SSFToolbar> = this.m_dataView.ssf_pane.GetToolbar();
+    if IsDefined(toolbar) {
+      toolbar.CheckPlace();
+    }
   }
 }
 

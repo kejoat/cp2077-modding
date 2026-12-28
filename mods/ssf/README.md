@@ -13,7 +13,7 @@ sort keys in the game's own sort dropdown, and a Filters panel for type, quality
 > [!IMPORTANT]
 > **Requires:** Made for Cyberpunk 2077 2.51. RED4ext 1.32.0+, redscript 0.5.32 (not 1.0.x yet: Codeware and Mod Settings fail there), Codeware 1.22.0+.
 >
-> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (Ctrl+F, Shift+F, controller key). Clean Inventory and Find-EX overlap with SSF: it detects them and stays off on those screens by default.
+> **Optional:** Mod Settings 0.2.39+ with ArchiveXL 1.29.0+ (settings page; without it the defaults apply), Input Loader 0.2.7+ (Ctrl+F, Shift+F, controller key). Clean Inventory and Find-EX overlap with SSF: it detects them and by default stays off on those screens (with Find-EX the crafting screen keeps the sort button, without SSF's search box).
 
 ## Screens
 
@@ -119,8 +119,8 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
   ignored (they stay stored and apply again when the button is back). On a screen without a search box Ctrl+F is
   the game's key again. Journal, database and shards have nothing but the box and the count, so there the whole
   toolbar goes.
-- **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens and
-  says so on the settings page (see Conflicts).
+- **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens (in crafting only
+  with its search box) and says so on the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
   on a controller in this version.
 - **Debug log** option for bug reports.
@@ -228,8 +228,13 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   Compatibility. "Run anyway" or the Screens switches change that; to use SSF there, uninstall Clean Inventory.
   The module name SSF looks for (`CleanInventory`) is not confirmed yet.
 - **Find-EX** adds a search box to crafting, the journal, the database and shards. SSF detects it (module `FindEx`)
-  and stays off on those four screens by default, with a note under Compatibility. "Run anyway" or the Screens
-  switches change that.
+  and steps aside by default, with a note under Compatibility: in crafting only SSF's search box (and Ctrl+F) is left
+  out, the sort button and the count stay in both tabs (0.4.33); in the journal, the database and shards SSF stays off,
+  because it has nothing else there. Find-EX searches only the crafting tab; for a search in the upgrade tab choose
+  "Run anyway" (then the crafting tab has two search boxes). The Screens switches turn SSF off on single screens.
+- **Mods that rebuild the crafting screen:** SSF puts its toolbar between the filter buttons and the list. If the list is
+  not where the game has it, or the screen is rebuilt after SSF, there is no toolbar, the sort button is given back
+  and the log says so (0.4.33).
 - Other mods that add sort entries to the same dropdown keep their entries (SSF only removes the vanilla ones it
   replaces). Mods that add category buttons keep working (SSF does not touch the buttons).
 - The project's own mods (Loot & Crafting, Choombox, Netwatch Bypass, Better Hacking, ...) were compiled together with
@@ -358,8 +363,10 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.32 (unreleased).
+Version 0.4.33 (unreleased).
 
+- **Not tested in game** (0.4.33): crafting with Find-EX (sort button without SSF's search box), and with mods that
+  rebuild the crafting screen (issue #186).
 - **Not tested in game** (0.4.32): the backpack toolbar's own row with many filter buttons (issue #183).
 - **Not tested in game** (0.4.31): the toolbar offsets on every screen (issue #183).
 - **Checked in game** (0.4.30, game 2.50): the food and alcohol buttons in the backpack, at vendors and in the stash. Not checked: the width

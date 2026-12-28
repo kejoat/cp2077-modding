@@ -541,7 +541,8 @@ another menu's `.inkwidget` (`SpawnFromExternal`) would load the resource synchr
 - Text panes have no remembered state: `SSFPanes.Count()` stays 5 (the item lists) and the service's memory methods
   return early for other panes (`SSFPanes.HasMemory`).
 - Ctrl+F on the crafting screen goes to the visible tab (`SSFToolbar.IsShown`, bounded parent walk over `IsVisible`).
-- Find-EX (`@if(ModuleExists("FindEx"))`) steps aside on these four screens like Clean Inventory on the item lists;
+- With Find-EX (`@if(ModuleExists("FindEx"))`) SSF steps aside on these four screens like with Clean Inventory on the item
+  lists (since 0.4.33 not in crafting, see #186 below);
   `SSFConflictOf(kind)` names the conflict per screen; a note class is registered only when detected.
 - Skipped on purpose: SSF sorts and the Filters panel on the new screens (search was the priority; crafting gets the
   vanilla sort list), quest objective text, a "craftable now" filter.
@@ -2070,3 +2071,49 @@ Debug log on, X / Y at 0. The log names the number of buttons and the decision (
 6. Use up or drop the last item of a type while the menu is open: no overlap, no jump back.
 7. 21:9: the same rules by number of buttons; with up to 9 the look is unchanged.
 8. Opening the menu: the toolbar does not flash in the row first and is fully visible afterwards.
+
+### #186: with Find-EX only the search steps aside (0.4.33)
+
+**Wish:** Find-EX only searches, so SSF should keep its sorting next to it.
+
+**Per screen** (what SSF's toolbar has besides search and count):
+
+| Screen | Left without the search box | With Find-EX and "Step aside" |
+|---|---|---|
+| Crafting, crafting tab | sort button (hidden in the game), type blocks in the Type order, the 0.4.7 panel fix | on, without the box |
+| Crafting, upgrade tab | sort button, type blocks | on, without the box |
+| Journal, database, shards (`SSFPanes.SearchOnly`) | nothing | off, as before |
+
+"Run anyway" gives the full toolbar everywhere, as before. Clean Inventory brings its own sort and filters: no change.
+
+**Find-EX** (MIT, official repository read, no code used): in crafting it wraps `CraftingLogicController.Init`, so only the
+crafting tab gets its box, 315 wide at (1060, 20) in the tab's canvas: the right end of the filter row. SSF's row is
+below that. It wraps `CraftingDataView.FilterItem` and calls `Filter()`; SSF's wrap without a search text returns what it
+gets and marks the count, so "shown / total" follows Find-EX's search. The upgrade tab has no search then; SSF's box is
+left out there too, because the setting is per screen. Open: a box in the upgrade tab only.
+
+**Off together:** `SearchAllowed` feeds the pane's `searchOn` from #108: no box, no text ever reaches the query, the focus key
+is not SSF's (`HasSearchBox`), nothing is captured.
+
+**Rebuilt crafting screens** (#184: a user has a mod that moves the list into a new container; not consulted): SSF's hook sits
+on the base class' `Init`, so other mods' wraps on the derived class run after it.
+
+- Before attaching: list inside `list_holder` inside `leftContainer` (a vertical panel), all inside this tab, nothing between
+  them hidden, sort button present. Else a log line and nothing is touched.
+- After: `CheckPlace` when the tab opens (`OpenPanel` wrap) and on the count poll. Toolbar and list must still be in the same
+  column, the sort button in the toolbar, nothing up to the tab hidden. Else the toolbar is removed, list sizes and sort
+  button are put back, and the log says so. SSF does not try the new layout.
+- If the whole column moves, the toolbar moves with it and stays.
+- Not detected: a layout with the same names whose column is too narrow or covered.
+
+#### In-game test plan (0.4.33)
+
+1. Find-EX, "Step aside": crafting tab with Find-EX's box in the filter row and SSF's row below it (sort button, count). Sort
+   list opens under the button; each sort works; the count follows Find-EX's search; nothing overlaps.
+2. Upgrade tab: sort button and count in SSF's row, no gap where the button was. Ctrl+F does nothing from SSF.
+3. Journal, database, shards: only Find-EX's box. The note under Compatibility.
+4. "Run anyway": two search boxes in the crafting tab, SSF's toolbar complete on all four screens.
+5. Without Find-EX: crafting as before.
+6. With a mod that rebuilds the crafting screen: either a complete toolbar in place, or none and a log line; the sort button
+   works in the game's own way in both cases.
+7. 1920x1080 and 21:9.

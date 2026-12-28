@@ -787,7 +787,7 @@ class ToolbarOnTopTests(unittest.TestCase):
                      "place.AddShrink(holder);", 'place.AddShrink(SSFLayout.FindAncestor(list, n"cache", 3));',
                      'place.AddShrink(SSFLayout.FindAncestor(list, n"scroll_area", 2));',
                      'place.AddShrink(sliderHolder.GetWidgetByPathName(n"slider"));',
-                     "toolbar.AdoptSort(inkWidgetRef.Get(this.m_sortingButton));"):
+                     "let sort: wref<inkWidget> = inkWidgetRef.Get(this.m_sortingButton);", "toolbar.AdoptSort(sort);"):
             self.assertIn(line, body)
         self.assertNotIn("index + 1", body)
 
@@ -3202,7 +3202,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.32"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.33"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3477,7 +3477,7 @@ class ToolbarPartsTests(unittest.TestCase):
 
     def test_pane_never_takes_a_hidden_search_or_filter(self):
         p = read_script("Pane.reds")
-        self.assertIn("p.searchOn = s.SearchOn(p.kind);", p)
+        self.assertIn("p.searchOn = svc.SearchAllowed(p.kind);", p)
         self.assertIn("p.filtersOn = s.FiltersOn(p.kind);", p)
         # every restore of the remembered filters needs the button
         restores = re.findall(r"if ([^\n]*)\{\n\s*p\.query\.facets = svc\.RememberedMask", p)
@@ -3808,6 +3808,71 @@ class BackpackRowTests(unittest.TestCase):
         wrap = body_of_wrap(bp, "BackpackMainGameController", "PopulateInventory")
         self.assertLess(wrap.index("wrappedMethod();"), wrap.index("FitButtons(count)"))
         self.assertIn('SSFLayout.ChildOn(inkWidgetRef.Get(this.m_virtualItemsGrid), n"inventory_panel", 8)', bp)
+
+
+class FindExTests(unittest.TestCase):
+    """0.4.33, issue #186: with Find-EX only SSF's search box is left out where SSF has more to offer."""
+
+    def test_which_screens(self):
+        for view in R.VIEWS:
+            # no other mod, or "Run anyway": the full toolbar
+            self.assertTrue(R.view_active(view, False, False, True))
+            self.assertTrue(R.search_allowed(view, False, False, True))
+            self.assertTrue(R.view_active(view, True, True, False))
+            self.assertTrue(R.search_allowed(view, True, True, False))
+            self.assertFalse(R.search_allowed(view, False, False, True, switch=False))
+        aside = [v for v in R.VIEWS if not R.view_active(v, False, True, True)]
+        self.assertEqual(sorted(aside), ["Codex", "Quests", "Shards"])
+        self.assertTrue(R.view_active("Crafting", False, True, True))
+        self.assertFalse(R.search_allowed("Crafting", False, True, True))
+        # Clean Inventory: as before
+        for view in R.CLEAN_VIEWS:
+            self.assertFalse(R.view_active(view, True, False, True))
+            self.assertTrue(R.view_active(view, False, True, True))
+            self.assertTrue(R.search_allowed(view, False, True, True))
+
+    def test_scripts(self):
+        compat = read_script("Compat.reds")
+        self.assertIn("return conflict == 2 && Equals(kind, SSFViewKind.Crafting);", compat)
+        svc = read_script("Service.reds")
+        self.assertIn("return SSFKeepsWithoutSearch(conflict, kind);", func_body(svc, "public func IsViewActive("))
+        self.assertIn("return s.SearchOn(kind) && (SSFConflictOf(kind) == 0 || NotEquals(s.conflictMode, SSFConflictMode.StepAside));",
+                      func_body(svc, "public func SearchAllowed("))
+        # nobody asks the setting alone
+        for name in ("Pane.reds", "Toolbar.reds", "Crafting.reds", "Journal.reds", "Backpack.reds"):
+            self.assertNotIn(".SearchOn(", read_script(name))
+
+    def test_hooks_stay_neutral_without_the_box(self):
+        c = read_script("Crafting.reds")
+        flt = body_of_wrap(c, "CraftingDataView", "FilterItem")
+        self.assertIn("if pass && pane.query.HasSearch() {", flt)
+        self.assertIn('let wanted: String = this.searchOn ? text : "";', func_body(read_script("Pane.reds"), "public func SetSearch("))
+
+    def test_unknown_crafting_layout(self):
+        c = read_script("Crafting.reds")
+        attach = c[c.index("private final func SSFAttachToolbar("):c.index("@wrapMethod(CraftingMainLogicController)\npublic final func OpenPanel()")]
+        checks = attach[:attach.index("let toolbar: ref<SSFToolbar>")]
+        # everything is checked before a widget is touched, and each way out says so
+        self.assertIn("if index < 0 || !IsDefined(column as inkVerticalPanel) || !SSFLayout.ShownBelow(holder, top) {", checks)
+        self.assertIn("if !IsDefined(sortParent) && !pane.ShowsSearch() {", checks)
+        self.assertEqual(checks.count("return;"), 2)
+        self.assertEqual(checks.count("SSFLog("), 2)
+        for touch in ("Reparent(", "SetMargin(", "SetVisible("):
+            self.assertNotIn(touch, checks)
+        opened = body_of_wrap(c, "CraftingMainLogicController", "OpenPanel")
+        self.assertLess(opened.index("wrappedMethod();"), opened.index("toolbar.CheckPlace();"))
+
+    def test_rebuilt_layout_gives_the_sort_button_back(self):
+        tb = read_script("Toolbar.reds")
+        check = func_body(tb, "public func CheckPlace()")
+        order = [check.index(x) for x in ("SSFLog(", 'this.m_pane.SetSearch("");', "self.Detach(true);", "Unregister(self);", "return false;")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("!this.m_watched || this.PlaceIntact()", check)      # other screens are not watched
+        self.assertIn("if !this.CheckPlace() {\n      return true;\n    }", tb)
+        restore = func_body(tb, "public func RestoreSort()")
+        self.assertIn("button.GetParentWidget() != panel", restore)        # taken by another mod: left alone
+        self.assertIn("button.Reparent(parent, SSFLayout.ChildIndex(parent, panel));", restore)   # old place gone
+        self.assertIn("if IsDefined(root) && !IsDefined(this.m_sort) {", func_body(tb, "public func Detach("))
 
 
 if __name__ == "__main__":
