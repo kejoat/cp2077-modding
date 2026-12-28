@@ -2081,7 +2081,7 @@ Debug log on, X / Y at 0. The log names the number of buttons and the decision (
 | Screen | Left without the search box | With Find-EX and "Step aside" |
 |---|---|---|
 | Crafting, crafting tab | sort button (hidden in the game), type blocks in the Type order, the 0.4.7 panel fix | on, without the box |
-| Crafting, upgrade tab | sort button, type blocks | on, without the box |
+| Crafting, upgrade tab | sort button, type blocks | on, without the box (since 0.4.34 with it) |
 | Journal, database, shards (`SSFPanes.SearchOnly`) | nothing | off, as before |
 
 "Run anyway" gives the full toolbar everywhere, as before. Clean Inventory brings its own sort and filters: no change.
@@ -2089,8 +2089,11 @@ Debug log on, X / Y at 0. The log names the number of buttons and the decision (
 **Find-EX** (MIT, official repository read, no code used): in crafting it wraps `CraftingLogicController.Init`, so only the
 crafting tab gets its box, 315 wide at (1060, 20) in the tab's canvas: the right end of the filter row. SSF's row is
 below that. It wraps `CraftingDataView.FilterItem` and calls `Filter()`; SSF's wrap without a search text returns what it
-gets and marks the count, so "shown / total" follows Find-EX's search. The upgrade tab has no search then; SSF's box is
-left out there too, because the setting is per screen. Open: a box in the upgrade tab only.
+gets and marks the count, so "shown / total" follows Find-EX's search.
+
+**Upgrade tab (0.4.34):** Find-EX has no search there, so SSF keeps its box, text filter and focus key in it. The decision
+is by pane id (`SSFKeepsSearch`), because both tabs have the kind Crafting. Both toolbars exist at once; the focus key only
+counts for shown ones (`HasSearchBox`, `GetTarget`), so in the crafting tab it stays the game's key.
 
 **Off together:** `SearchAllowed` feeds the pane's `searchOn` from #108: no box, no text ever reaches the query, the focus key
 is not SSF's (`HasSearchBox`), nothing is captured.
@@ -2110,7 +2113,8 @@ on the base class' `Init`, so other mods' wraps on the derived class run after i
 
 1. Find-EX, "Step aside": crafting tab with Find-EX's box in the filter row and SSF's row below it (sort button, count). Sort
    list opens under the button; each sort works; the count follows Find-EX's search; nothing overlaps.
-2. Upgrade tab: sort button and count in SSF's row, no gap where the button was. Ctrl+F does nothing from SSF.
+2. Upgrade tab: search box, sort button and count in SSF's row; Ctrl+F focuses the box (0.4.34). Back in the crafting
+   tab Ctrl+F does nothing from SSF.
 3. Journal, database, shards: only Find-EX's box. The note under Compatibility.
 4. "Run anyway": two search boxes in the crafting tab, SSF's toolbar complete on all four screens.
 5. Without Find-EX: crafting as before.

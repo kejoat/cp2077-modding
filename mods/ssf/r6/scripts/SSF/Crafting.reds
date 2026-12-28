@@ -20,9 +20,11 @@
 // the toolbar): it gets 25 px shorter and its bottom edge stays where the
 // old toolbar ended. The toolbar takes the tab's sort button: Search > Sort.
 //
-// 0.4.33 (issue #186): with Find-EX and "Step aside" the toolbar has no search
-// box (Sort and the count only). Find-EX puts its own box at the right end of
-// the crafting tab's filter row, above SSF's row. A layout SSF does not know
+// 0.4.33 (issue #186): with Find-EX and "Step aside" the crafting tab's toolbar
+// has no search box (Sort and the count only). Find-EX puts its own box at the
+// right end of that tab's filter row, above SSF's row. It has none in the
+// upgrade tab, so SSF's stays there (0.4.34); the hidden tab's box never takes
+// the focus key (SSFService.HasSearchBox counts shown toolbars only). A layout SSF does not know
 // (a mod that rebuilds the tab) gets no toolbar and a log line; if it is
 // rebuilt after SSF attached, the toolbar goes again (SSFToolbar.CheckPlace).
 

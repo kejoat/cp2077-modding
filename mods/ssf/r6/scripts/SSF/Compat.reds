@@ -9,7 +9,8 @@
 //   name, change it here (both lines).
 // - Find-EX (MIT) adds a search box to crafting, the journal, the database and
 //   shards; module "FindEx" (DESIGN.md §5). It has no sorting, so in crafting
-//   SSF steps aside with its search only (0.4.33, issue #186).
+//   SSF steps aside with its search only (0.4.33, issue #186), and only in the
+//   crafting tab: Find-EX has no search in the upgrade tab (0.4.34).
 
 module SortSearchFilter
 
@@ -64,6 +65,12 @@ public func SSFConflictOf(kind: SSFViewKind) -> Int32 {
 // own sort and filters too, so SSF stays off on all of its screens.
 public func SSFKeepsWithoutSearch(conflict: Int32, kind: SSFViewKind) -> Bool {
   return conflict == 2 && Equals(kind, SSFViewKind.Crafting);
+}
+
+// "Step aside": the list keeps SSF's search box if no mod was detected, or
+// Find-EX was and this is the upgrade tab, which it does not search (0.4.34).
+public func SSFKeepsSearch(conflict: Int32, id: SSFPaneId) -> Bool {
+  return conflict == 0 || (conflict == 2 && Equals(id, SSFPaneId.Upgrading));
 }
 
 public func SSFConflictAffects(kind: SSFViewKind) -> Bool {

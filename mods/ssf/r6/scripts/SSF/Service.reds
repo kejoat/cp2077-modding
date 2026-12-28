@@ -212,7 +212,7 @@ public class SSFService extends ScriptableService {
   // saved filter stays Consumables)
   private let m_partWanted: Int32;
 
-  public static func Version() -> String = "0.4.33";
+  public static func Version() -> String = "0.4.34";
 
   public func PartWanted() -> Int32 {
     return this.m_partWanted;
@@ -333,7 +333,7 @@ public class SSFService extends ScriptableService {
         this.m_loggedStepAside = true;
       }
       if conflict == 2 && !this.m_loggedFindEx {
-        SSFLog("Find-EX detected: SSF leaves out its search box in crafting and steps aside in the journal, the database and shards");
+        SSFLog("Find-EX detected: SSF leaves out its search box in the crafting tab (not in the upgrade tab) and steps aside in the journal, the database and shards");
         this.m_loggedFindEx = true;
       }
       return SSFKeepsWithoutSearch(conflict, kind);
@@ -341,13 +341,15 @@ public class SSFService extends ScriptableService {
     return true;
   }
 
-  // The screen gets SSF's search box: its switch is on, and no other mod's
-  // search is there that SSF steps aside for (0.4.33, issue #186). Without
-  // the box SSF never filters by text and the focus key stays the game's
-  // (issue #108).
-  public func SearchAllowed(kind: SSFViewKind) -> Bool {
+  // The list gets SSF's search box: its screen's switch is on, and no other
+  // mod's search is there that SSF steps aside for (0.4.33, issue #186; by
+  // list since 0.4.34, the two crafting tabs differ). Without the box SSF
+  // never filters by text and the focus key stays the game's (issue #108).
+  public func SearchAllowed(id: SSFPaneId) -> Bool {
+    let kind: SSFViewKind = SSFPanes.Kind(id);
     let s: ref<SSFSettings> = this.GetSettings();
-    return s.SearchOn(kind) && (SSFConflictOf(kind) == 0 || NotEquals(s.conflictMode, SSFConflictMode.StepAside));
+    return s.SearchOn(kind)
+      && (SSFKeepsSearch(SSFConflictOf(kind), id) || NotEquals(s.conflictMode, SSFConflictMode.StepAside));
   }
 
   // ------------------------------------------------------------ memory

@@ -252,7 +252,7 @@ public class SSFPane {
       p.searchDescriptions = svc.GetSettings().searchDescriptions;
       p.searchQuestDescriptions = svc.GetSettings().searchQuestDescriptions;
       let s: ref<SSFSettings> = svc.GetSettings();
-      p.searchOn = svc.SearchAllowed(p.kind);
+      p.searchOn = svc.SearchAllowed(id);
       p.filtersOn = s.FiltersOn(p.kind);
       if !p.searchOn || !p.filtersOn {
         SSFDebug(SSFPanes.Label(id) + ": search box " + (p.searchOn ? "on" : "off") + ", Filters button "

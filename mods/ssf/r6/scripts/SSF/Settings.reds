@@ -226,7 +226,7 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.displayName", "On a conflicting mod")
-  @runtimeProperty("ModSettings.description", "Step aside: SSF stays off on the screens of a detected mod (Clean Inventory, Find-EX); in crafting only its search box goes. Run anyway: SSF runs there too (doubled controls).")
+  @runtimeProperty("ModSettings.description", "Step aside: SSF stays off on the screens of a detected mod (Clean Inventory, Find-EX); in the crafting tab only its search box goes. Run anyway: SSF runs there too (doubled controls).")
   @runtimeProperty("ModSettings.displayValues.StepAside", "Step aside")
   @runtimeProperty("ModSettings.displayValues.RunAnyway", "Run anyway")
   public let conflictMode: SSFConflictMode = SSFConflictMode.StepAside;
@@ -513,7 +513,7 @@ public class SSFFindExNote {
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Compatibility")
   @runtimeProperty("ModSettings.displayName", "Find-EX detected")
-  @runtimeProperty("ModSettings.description", "Find-EX searches crafting, the journal, the database and shards. With 'Step aside' SSF stays off there, but keeps its sort button in crafting. The Screens switches turn SSF off per screen.")
+  @runtimeProperty("ModSettings.description", "Find-EX searches crafting, the journal, the database and shards. With 'Step aside' SSF stays off there, but keeps sorting in crafting and its search box in the upgrade tab.")
   public let detected: Bool = true;
 }
 

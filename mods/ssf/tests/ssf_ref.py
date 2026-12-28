@@ -1362,9 +1362,15 @@ def view_active(view: str, clean: bool, findex: bool, step_aside: bool) -> bool:
     return keeps_without_search(conflict, view) if conflict and step_aside else True
 
 
-def search_allowed(view: str, clean: bool, findex: bool, step_aside: bool, switch: bool = True) -> bool:
+def keeps_search(conflict: int, upgrade_tab: bool) -> bool:
+    """SSFKeepsSearch."""
+    return conflict == 0 or (conflict == 2 and upgrade_tab)
+
+
+def search_allowed(view: str, clean: bool, findex: bool, step_aside: bool, switch: bool = True,
+                   upgrade_tab: bool = False) -> bool:
     """SSFService.SearchAllowed."""
-    return switch and (conflict_of(view, clean, findex) == 0 or not step_aside)
+    return switch and (keeps_search(conflict_of(view, clean, findex), upgrade_tab) or not step_aside)
 
 
 # ---------------------------------------------------------------- toolbar offset X / Y (0.4.31, issue #183)

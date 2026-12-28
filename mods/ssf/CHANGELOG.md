@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 0.4.34 (unreleased)
+
+### Summary
+
+- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF's search box and Ctrl+F now work in the
+  upgrade tab of the crafting screen, which Find-EX does not search.
+- The crafting tab still shows only Find-EX's search box, next to SSF's sort button and item count.
+
+### Details
+
+Issue #186. Not tested in game. Compile-checked with the game's compiler (scc), with and without Find-EX, and with
+redscript 1.0.5.
+
+- `SSFService.SearchAllowed` takes the pane id instead of the view kind; `SSFKeepsSearch` (Compat.reds) keeps the box
+  for `SSFPaneId.Upgrading` next to Find-EX. "Search box: Crafting" and "Run anyway" work as before.
+- Ctrl+F in the crafting tab does not reach the hidden upgrade tab's box: `HasSearchBox` and `GetTarget` count shown
+  toolbars only.
+
 ## 0.4.33 (unreleased)
 
 ### Summary

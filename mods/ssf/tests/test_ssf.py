@@ -3202,7 +3202,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.33"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.34"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3477,7 +3477,7 @@ class ToolbarPartsTests(unittest.TestCase):
 
     def test_pane_never_takes_a_hidden_search_or_filter(self):
         p = read_script("Pane.reds")
-        self.assertIn("p.searchOn = svc.SearchAllowed(p.kind);", p)
+        self.assertIn("p.searchOn = svc.SearchAllowed(id);", p)
         self.assertIn("p.filtersOn = s.FiltersOn(p.kind);", p)
         # every restore of the remembered filters needs the button
         restores = re.findall(r"if ([^\n]*)\{\n\s*p\.query\.facets = svc\.RememberedMask", p)
@@ -3825,6 +3825,9 @@ class FindExTests(unittest.TestCase):
         self.assertEqual(sorted(aside), ["Codex", "Quests", "Shards"])
         self.assertTrue(R.view_active("Crafting", False, True, True))
         self.assertFalse(R.search_allowed("Crafting", False, True, True))
+        # 0.4.34: Find-EX does not search the upgrade tab, SSF's box stays there
+        self.assertTrue(R.search_allowed("Crafting", False, True, True, upgrade_tab=True))
+        self.assertFalse(R.search_allowed("Crafting", False, True, True, switch=False, upgrade_tab=True))
         # Clean Inventory: as before
         for view in R.CLEAN_VIEWS:
             self.assertFalse(R.view_active(view, True, False, True))
@@ -3836,8 +3839,12 @@ class FindExTests(unittest.TestCase):
         self.assertIn("return conflict == 2 && Equals(kind, SSFViewKind.Crafting);", compat)
         svc = read_script("Service.reds")
         self.assertIn("return SSFKeepsWithoutSearch(conflict, kind);", func_body(svc, "public func IsViewActive("))
-        self.assertIn("return s.SearchOn(kind) && (SSFConflictOf(kind) == 0 || NotEquals(s.conflictMode, SSFConflictMode.StepAside));",
-                      func_body(svc, "public func SearchAllowed("))
+        allowed = func_body(svc, "public func SearchAllowed(")
+        self.assertIn("return s.SearchOn(kind)\n", allowed)
+        self.assertIn("&& (SSFKeepsSearch(SSFConflictOf(kind), id) || NotEquals(s.conflictMode, SSFConflictMode.StepAside));", allowed)
+        self.assertIn("return conflict == 0 || (conflict == 2 && Equals(id, SSFPaneId.Upgrading));", compat)
+        # the hidden tab's box never takes the focus key
+        self.assertIn("if t.HasSearch() && t.IsShown() {", func_body(svc, "public func HasSearchBox()"))
         # nobody asks the setting alone
         for name in ("Pane.reds", "Toolbar.reds", "Crafting.reds", "Journal.reds", "Backpack.reds"):
             self.assertNotIn(".SearchOn(", read_script(name))
