@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.4.32 (unreleased)
+
+### Summary
+
+- Backpack: with many filter buttons the toolbar no longer lies on top of the last buttons. When the row has no room for
+  it, it gets a row of its own under the filter buttons, and the item list starts a little lower.
+- This happens from 11 filter buttons on, or from 13 with the search box switched off. With 10 buttons only the search box
+  gets narrower. With fewer buttons nothing changes.
+- The item count stays visible with any number of buttons.
+- "Toolbar offset X" and "Toolbar offset Y" move the toolbar in its own row too. If you used them to get the toolbar off
+  the filter buttons, set them back to 0.
+
+### Details
+
+Issue #183. Not tested in game. Compile-checked with the game's compiler (scc) and with redscript 1.0.5.
+
+- Cause (layout file and a user's debug log agree to the unit): the category row is as wide as the header, 2720 units at
+  every resolution. The button grid in it has the size rule Stretch, the toolbar a fixed size. So the toolbar always ends at
+  the header's right end, the grid gets the rest, and its buttons run on under the toolbar. The left margin only takes
+  room from the grid: the automatic margin fit of 0.4.15 and the screen edge fit of 0.4.30 could not work.
+- `SSFToolbar.FitButtons` computes the room from the number of buttons (new wrap of `PopulateInventory`, so before the menu
+  is drawn), narrows the search box down to 220 units, else `MoveToOwnRow`: the toolbar goes into the header's vertical
+  panel after the row, the item list's canvas 20 units down (put back when the toolbar is removed). It stays there until
+  the backpack is opened again, so the list does not jump when the number of buttons changes.
+- `RefitEdge` (count poll) only checks: field gap, buttons added in another way, a measured overlap. Its early exits write
+  one debug line per kind and opening, with the measured values.
+- Removed: `EdgeMargin`, `FitEdge`, `EdgeRoom`, `CountFits` (the count is no longer dropped).
+
 ## 0.4.31 (unreleased)
 
 ### Summary

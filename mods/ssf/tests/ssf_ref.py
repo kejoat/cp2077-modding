@@ -1357,17 +1357,6 @@ def offset_canvas_margin(base: Margin, x: float, y: float, right_anchored: bool)
     return (left + x, top + y, right, bottom)
 
 
-def refit_edge(margin_left: float, offset_x: float, box_x: float, last_x: float, inv: float, gap: float):
-    """SSFToolbar.RefitEdge: (new left margin, the box's left edge for FitEdge), None = measure not usable."""
-    distance = (box_x - last_x) * inv - offset_x
-    if distance <= 0.0:
-        return None
-    base = margin_left - offset_x
-    left = edge_margin(base, distance, gap)
-    new = left + offset_x if abs(left - base) > 0.5 else margin_left
-    return new, box_x * inv + left - base
-
-
 # ---------------------------------------------------------------- tooltip meta text (0.4.6, issues #41 / #45)
 
 def no_trail_zeros(s: str) -> str:
@@ -1567,15 +1556,9 @@ def resolve_row(last: int, parts: int, bought: int = 0) -> int:
     return ROW_VALUES[part_resolve(part, parts)]
 
 
-def edge_room(screen_width: float, left: float) -> float:
-    """SSFToolbar.EdgeRoom."""
-    room = screen_width - 40.0 - left
-    return room if screen_width > 0.0 and left > 0.0 and room > MIN_BOX_W else 0.0
-
-
-def edge_count_fits(room: float, others: float, gap: float) -> bool:
-    """SSFToolbar.CountFits."""
-    return room - others - COUNT_RESERVE - gap >= MIN_BOX_W
+def part_extra(parts: int) -> int:
+    """SSFFoodSplit.Extra: the buttons SSF adds to the game's consumables button."""
+    return max(sum(1 for p in (PILL, FOOD, ALCOHOL) if parts & part_bit(p)) - 1, 0)
 
 
 class ConsumableRows:
@@ -2013,13 +1996,94 @@ def icon_gap_of(pitch: float) -> float:
     return g if 0.0 <= g <= 40.0 else ICON_GAP
 
 
-def edge_margin(current: float, distance: float, gap: float) -> float:
-    """SSFToolbar.EdgeMargin."""
-    now = distance - ICON_BUTTON_W
-    err = gap - now
-    if now < -150.0 or now > 400.0 or abs(err) < 1.0:
+# ---------------------------------------------------------------- 0.4.32: backpack toolbar without room (#183)
+# backpack.inkwidget (4K layout units): the header canvas is 2720 wide at every resolution; in the category row the
+# button grid has the size rule Stretch, the toolbar a fixed size.
+BACKPACK_ROW_W = 2720.0
+BACKPACK_ROW_LEFT = 889.2857
+FILTER_W = 260.0
+BACKPACK_SORT_W = 432.0
+
+
+def row_room(row_width: float, buttons: int, pitch: float) -> float:
+    """SSFToolbar.RowRoom."""
+    return row_width - max(buttons, 0) * pitch
+
+
+def row_needs(box: bool, sort_width: float, filters: bool, gap: float) -> float:
+    """SSFToolbar.RowNeeds."""
+    w = COUNT_RESERVE
+    if box:
+        w += MIN_BOX_W + gap
+    if sort_width > 0.0:
+        w += sort_width + gap
+    if filters:
+        w += FILTER_W + gap
+    return w
+
+
+def own_row_top(list_found: bool) -> float:
+    """SSFToolbar.OwnRowTop."""
+    return 14.0 if list_found else 4.0
+
+
+OWN_ROW_PUSH = 20.0
+
+
+def own_row_push_for(current: float, gap: float) -> float:
+    """SSFToolbar.OwnRowPushFor."""
+    if gap >= 8.0 or gap < -200.0:
         return current
-    return min(200.0, max(0.0, current + err))
+    return min(200.0, current + 12.0 - gap)
+
+
+def row_overlaps(distance: float) -> bool:
+    """SSFToolbar.Overlaps: distance = the last game button's left edge to the toolbar's left edge."""
+    return distance < ICON_BUTTON_W - 1.0
+
+
+class BackpackRow:
+    """The category row as the game lays it out (a fixed child after a Stretch child ends at the row's right end, its
+    left margin only takes room from the Stretch child) and SSFToolbar.FitButtons on top of it."""
+
+    def __init__(self, box: bool = True, filters: bool = True, wanted: float = 450.0, gap: float = ICON_GAP):
+        self.box, self.filters, self.wanted, self.gap = box, filters, wanted, gap
+        self.own_row, self.capturing, self.fitted, self.width = False, False, 0, wanted
+
+    def toolbar_width(self) -> float:
+        w = BACKPACK_SORT_W + self.gap + COUNT_RESERVE
+        w += self.width + self.gap if self.box else 0.0
+        return w + (FILTER_W + self.gap if self.filters else 0.0)
+
+    def fit_width(self, room: float) -> None:
+        """SSFToolbar.FitWidth."""
+        others = COUNT_RESERVE + self.gap + BACKPACK_SORT_W + self.gap + (FILTER_W + self.gap if self.filters else 0.0)
+        self.width = min(self.wanted, max(MIN_BOX_W, room - others))
+
+    def fit_buttons(self, count: int) -> None:
+        if count <= 0:
+            return
+        if self.own_row:
+            self.fitted = count
+            return
+        room = row_room(BACKPACK_ROW_W, count, ICON_BUTTON_W + self.gap)
+        if room < row_needs(self.box, BACKPACK_SORT_W, self.filters, self.gap):
+            if self.capturing:
+                return
+            self.own_row = True
+            room = BACKPACK_ROW_W
+        self.fitted = count
+        self.fit_width(room)
+
+    def left(self) -> float:
+        """The toolbar's left edge on the screen (4K layout units)."""
+        if self.own_row:
+            return BACKPACK_ROW_LEFT
+        return BACKPACK_ROW_LEFT + BACKPACK_ROW_W - self.toolbar_width()
+
+    def distance(self, count: int) -> float:
+        """What RefitEdge measures while the toolbar is in the row."""
+        return self.left() - (BACKPACK_ROW_LEFT + (count - 1) * (ICON_BUTTON_W + self.gap))
 
 
 # ---------------------------------------------------------------- 0.4.16: Database tooltip in the game's own style (#73)

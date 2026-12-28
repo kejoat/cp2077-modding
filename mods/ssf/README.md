@@ -37,7 +37,8 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 
 - **Toolbar** on top of every list, under the screen's filter buttons (or in their row): **Search > Sort > Filters**
   with equal gaps and the "shown / total" count at the right end. The sort button is the game's own; its list opens
-  directly under it, with the button's width. Backpack and database: in the category row; vendor / stash: a row under
+  directly under it, with the button's width. Backpack and database: in the category row (backpack with many filter
+  buttons: a row under it); vendor / stash: a row under
   each pane's filter buttons; crafting (both tabs): a row between the filter buttons and the list (Search > Sort);
   journal: between the quest type buttons and the list; shards and messages: at the top of the list.
 - **Weapon type tabs** in the weapon slot chooser (inventory): Power, Tech, Smart, Blade, Throwable and Blunt tabs
@@ -277,7 +278,7 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   second after crafting a healing item, a grenade or an iconic item. SSF keeps it when you picked or pressed a recipe
   in that second. With Screens > Crafting off, the game's behaviour is back.
 - **Toolbar placement** (0.4.1: on top of every list) is computed from the menu layout files: backpack = in the
-  category row where the sort button was; vendor / stash = a row of its own under each pane's filter buttons (the
+  category row where the sort button was, or under that row when the buttons leave no room (0.4.32); vendor / stash = a row of its own under each pane's filter buttons (the
   filter buttons move up into the empty gap above them, so the list does not move); crafting = a row between the
   filter buttons (including loot-and-crafting's extra button) and the list, the list moves down and gets 25 px
   shorter; journal = between the type buttons and the list; database = after the category buttons; shards and
@@ -317,8 +318,10 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
   closed; vendors and the stash start with the game's own choice. Sold items stay under the game's Buyback button. Off:
   Screens > "Backpack: food button", "Backpack: alcohol button", "Vendors and stash: food button" / "alcohol button".
 - **Many filter buttons:** at vendors and in the stash a line holds up to 9 buttons instead of 6 when it is needed for
-  the two extra ones. In the backpack on a 16:9 screen the search box gets narrower, and with 13 buttons the item count
-  is left out.
+  the two extra ones. In the backpack the toolbar shares the row with the filter buttons, which is equally wide at every
+  resolution: with 10 buttons the search box gets narrower, from 11 on (13 without the search box) the toolbar has a
+  row of its own under the buttons and the item list starts a little lower. It stays there until you open the backpack
+  again, even if there are fewer buttons meanwhile (0.4.32).
 - **Weapon type tabs (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13)** in the weapon slot chooser: Power,
   Tech, Smart, Blade, Throwable and Blunt among the game's tabs (Ranged > Power > Tech > Smart > Melee > Blade >
   Throwable > Blunt > Attachments). A weapon can be in several tabs (a throwing knife: Blade and Throwable), with the game's weapon
@@ -355,8 +358,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.31 (unreleased).
+Version 0.4.32 (unreleased).
 
+- **Not tested in game** (0.4.32): the backpack toolbar's own row with many filter buttons (issue #183).
 - **Not tested in game** (0.4.31): the toolbar offsets on every screen (issue #183).
 - **Checked in game** (0.4.30, game 2.50): the food and alcohol buttons in the backpack, at vendors and in the stash. Not checked: the width
   of the filter rows and of the backpack toolbar at 16:9 and 21:9 (issue #176).

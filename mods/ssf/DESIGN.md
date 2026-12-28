@@ -1947,7 +1947,7 @@ does not save these filters. Cyberpsycho's own values are 40 and 41, in another 
 the 432 wide sort button. SSF moves the sort button into its toolbar, so 9 fit. `SSFFoodSplit.PerLine` raises the number
 only if SSF's buttons would add a line. While the sort button is in the row (before the toolbar is attached) it stays 6.
 
-**Backpack width:** row start x 890, 148 per button; the toolbar needs 1346 with a 450 box. On a 3840 wide layout that fits
+**Backpack width (wrong, replaced in 0.4.32, see #183 below):** row start x 890, 148 per button; the toolbar needs 1346 with a 450 box. On a 3840 wide layout that fits
 up to 10 buttons; 12 or 13 are possible now. `SSFToolbar.FitEdge` (count poll, after `RefitEdge`) takes the screen width
 from Codeware's `ScreenHelper.GetScreenSize` x inverse UI scale, minus 40, minus the box's measured left edge, as maximum
 width. 12 buttons: box 238; 13: box 278 without the count. 21:9 (5160 units): nothing changes.
@@ -2005,3 +2005,68 @@ screen edge, one to the left more. In the journal the width stays, so an offset 
    the same amount, and stays there after 2 seconds; the lists do not move.
 3. Backpack at 16:9 with many filter buttons, X 200: the toolbar still ends inside the screen.
 4. Sort list with an offset: it opens under the moved sort button.
+
+### #183: backpack toolbar without room gets its own row (0.4.32)
+
+**Report:** at 1920x1080 the toolbar lies on the last filter buttons. Debug log (0.4.31, 13 buttons, inverse UI scale 2, search
+box off): `left margin 24 -> 116`, next poll `116 -> 200`; with the search box on no line at all.
+
+**Cause** (`backpack.inkwidget`): header canvas 2720 wide at (890, 325) > VerticalPanel (fills the width) > `filter_buttons`
+(HorizontalPanel, HAlign Fill) = [`grid`, size rule **Stretch** | the sort button, size rule Fixed]. The toolbar takes the
+sort button's place and is Fixed too. So the grid's slot is what the toolbar leaves, and the toolbar always ends at x 3610.
+The buttons do not shrink; they run on under it.
+
+| 13 buttons, last one at x 2665 | Expected from the layout | Log |
+|---|---|---|
+| Toolbar without the box: 432 + 260 + 180 + 2 gaps of 8 = 888 | starts at 3609 - 888 = 2721, 56 after the last button's left edge | margin 24 -> 116 means 56 |
+| After margin 116 | same place, so the fit asks for more | 116 -> 200 (its limit) |
+| With the 450 box: 1346 | starts at 2263, left of the last button | the fit gave up without a line |
+
+This also explains #77 (0.4.15): 1394 wide then, so with 9 buttons 2 units between the last button and the box. The width
+of the screen plays no part: the same happens at 21:9 with as many buttons. **Proven by the numbers, not reproduced in
+game.** The log also shows the end of the `backpack_intro` move in the measure (115.86 instead of 116), so
+`LocalToGlobal` includes translations, and the intro does move the toolbar, as assumed for 0.4.31.
+
+**Room:** 2720 - 148 per button. The toolbar needs 896 + box (box at least 220), without the box 888.
+
+| Buttons | With the search box (450) | Without it |
+|---|---|---|
+| up to 9 | in the row, as before | in the row |
+| 10 | in the row, box 344 | in the row |
+| 11, 12 | own row | in the row |
+| 13 and more | own row | own row |
+
+**When:** `PopulateInventory` (every fill) requests the buttons; their number is known right after it (`m_filterSpawnRequests`
+plus SSF's own, `SSFFoodSplit.Extra`), before anything is drawn. A growing number can move the toolbar while the menu is
+open, but not while the search box or a panel is in use (the poll tries again). It never moves back until the menu is
+opened again: a list that jumps up and down with every sold item is worse than a row that is not needed any more.
+
+**Own row:** the toolbar is reparented to the VerticalPanel after `filter_buttons`, left aligned, full width. The buttons end
+at y 491, the item list (`inventory_wrapper` 1565 high at the bottom, its canvas at margin -16) starts at 579. 14 + 80 + 14
+units need 108, so the canvas moves down by 20. Only its margin changes: a different height would also move the centred
+`ScrollCacheImage`. The list's own 450 units of bottom padding keep the last row reachable. `RefitOwnRow` measures toolbar
+and list and moves the list further (at most 200) if they would touch.
+
+**Animation:** `backpack_intro` finds its targets by child index. A toolbar outside the row is no target. If the animation
+was already bound to it, it still ends at translation 0 and opacity 1; `MoveToOwnRow` sets both in case it was not.
+The timers are animations on the toolbar's own widgets and are started again after the move.
+
+**Offsets:** part of the margins in both places, left out of all measures. An offset that moves the toolbar onto the buttons
+is the player's choice.
+
+**Alternatives not taken:** Fixed instead of Stretch for the grid (the toolbar would follow the buttons and leave the
+screen at 16:9); always an own row (changes the look for everybody); smaller filter buttons (the game's own look).
+
+#### In-game test plan (0.4.32)
+
+Debug log on, X / Y at 0. The log names the number of buttons and the decision (`toolbar edge: ...`).
+
+1. 1920x1080, 11 or more filter buttons, search box on: toolbar under the filter buttons, nothing covered, item list
+   starts below it, all rows reachable by scrolling, last row above the button hints.
+2. The same with the search box off and 13 buttons; with 12 it stays in the row.
+3. 10 buttons: in the row, narrower search box. 9 or fewer: as before.
+4. Open the sort list and the Filters panel from the own row; search; Ctrl+F.
+5. X -200 / Y 0, then X 200 / Y 50 (reopen the menu): the toolbar moves by that much, the list does not.
+6. Use up or drop the last item of a type while the menu is open: no overlap, no jump back.
+7. 21:9: the same rules by number of buttons; with up to 9 the look is unchanged.
+8. Opening the menu: the toolbar does not flash in the row first and is fully visible afterwards.

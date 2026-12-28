@@ -2250,23 +2250,9 @@ class FoodAndAlcoholButtonTests(unittest.TestCase):
         self.assertEqual(R.row_per_line(6, 6, 8, False), 6)  # the sort button is still in the row
         self.assertEqual(R.row_per_line(6, 7, 7, True), 6)   # nothing added: the game's row
 
-    def test_backpack_toolbar_fits_the_screen(self):
-        # 4K layout units: the row starts at x 890, 148 per button; sort 432, Filters 260, gaps 8
-        others = 432.0 + 8.0 + 260.0 + 8.0
-        for screen in (3840.0, 5160.0):
-            for buttons in range(2, 14):
-                left = 890.0 + buttons * 148.0
-                room = R.edge_room(screen, left)
-                counted = R.edge_count_fits(room, others, 8.0)
-                extra = R.COUNT_RESERVE + 8.0 if counted else 0.0
-                box = min(450.0, max(220.0, room - others - extra))
-                self.assertLessEqual(left + box + others + extra, screen, (screen, buttons))
-                if screen > 5000.0:
-                    self.assertEqual((box, counted), (450.0, True))   # ultrawide: as before
-        self.assertTrue(R.edge_count_fits(R.edge_room(3840.0, 890.0 + 12 * 148.0), others, 8.0))
-        self.assertFalse(R.edge_count_fits(R.edge_room(3840.0, 890.0 + 13 * 148.0), others, 8.0))
-        self.assertEqual(R.edge_room(0.0, 900.0), 0.0)       # unknown: nothing changes
-        self.assertEqual(R.edge_room(3840.0, 3800.0), 0.0)
+    def test_extra_buttons(self):
+        self.assertEqual([R.part_extra(p) for p in range(8)], [0, 0, 0, 1, 0, 1, 1, 2])
+        self.assertIn("count += SSFFoodSplit.Extra(pane.PresentParts());", read_script("Backpack.reds"))
 
     # ------------------------------------------------------------ scripts
 
@@ -3216,7 +3202,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.31"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.32"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3255,17 +3241,6 @@ class ToolbarEdgeGapTests(unittest.TestCase):
         self.assertEqual(R.icon_gap_of(100.0), 8.0)    # looks wrong
         self.assertEqual(R.icon_gap_of(400.0), 8.0)
 
-    def test_edge_margin_converges(self):
-        # the measured distance includes the margin: gap = distance - 140
-        margin = 24.0
-        base = -12.0   # the layout puts the box 12 units into the last button without any margin
-        for _ in range(5):
-            margin = R.edge_margin(margin, 140.0 + base + margin, 8.0)
-        self.assertEqual(140.0 + base + margin - 140.0, 8.0)
-        again = R.edge_margin(margin, 140.0 + base + margin, 8.0)
-        self.assertEqual(again, margin)                # stable, no write
-        self.assertEqual(R.edge_margin(24.0, 2000.0, 8.0), 24.0)   # garbage measure
-
     def test_script(self):
         tb = read_script("Toolbar.reds")
         self.assertIn("public static func IconGap() -> Float = %.1f;" % R.ICON_GAP, tb)
@@ -3273,7 +3248,7 @@ class ToolbarEdgeGapTests(unittest.TestCase):
         edge = tb[tb.index("private func RefitEdge()"):]
         edge = edge[:edge.index("\n  }\n")]
         for needle in ("WidgetUtils.LocalToGlobal(last)", "WidgetUtils.LocalToGlobal(prev)",
-                       "SSFToolbar.IconGapOf((lastX - prevX) * inv)", "SSFToolbar.EdgeMargin(base, distance, gap)"):
+                       "SSFToolbar.IconGapOf((lastX - prevX) * inv)"):
             self.assertIn(needle, edge)
         self.assertNotIn("SetValue(", edge)
         poll = tb[tb.index("protected cb func OnCountDone("):]
@@ -3690,36 +3665,6 @@ class ToolbarOffsetTests(unittest.TestCase):
         self.assertEqual(R.offset_canvas_margin((0.0, 0.0, 60.0, 0.0), -30.0, 40.0, True), (0.0, 40.0, 90.0, 0.0))
         self.assertEqual(R.offset_canvas_margin((0.0, 5.0, 7.0, 0.0), 0.0, 0.0, False), (0.0, 5.0, 7.0, 0.0))
 
-    def backpack(self, x, scale=0.5, polls=6):
-        """The count poll on a simple layout: the box's left edge = row end + left margin. Returns the box's
-        left edge, the edge FitEdge gets (layout units) and the number of margin writes."""
-        last, row_end = 890.0 + 9 * 148.0, 890.0 + 9 * 148.0 + 128.0
-        margin, writes, edge = R.offset_margin((24.0, 0.0, 0.0, 0.0), x, 0.0)[0], 0, None
-        for _ in range(polls):
-            res = R.refit_edge(margin, x, (row_end + margin) * scale, last * scale, 1.0 / scale, 8.0)
-            self.assertIsNotNone(res)
-            writes += res[0] != margin
-            margin, edge = res
-        return row_end + margin, edge, writes
-
-    def test_backpack_refit_keeps_the_offset(self):
-        home, _, writes = self.backpack(0.0)
-        self.assertAlmostEqual(home, 890.0 + 9 * 148.0 + 148.0)      # the game's button gap, as before
-        self.assertLessEqual(writes, 1)
-        for x in (-2000.0, -300.0, -140.0, -10.0, 10.0, 140.0, 500.0, 2000.0):
-            box, edge, writes = self.backpack(x)
-            self.assertAlmostEqual(box - home, x)
-            self.assertAlmostEqual(edge, box)                        # the room counts from the real place
-            self.assertLessEqual(writes, 1)                          # converges, then nothing changes
-
-    def test_backpack_room_follows_the_offset(self):
-        _, home, _ = self.backpack(0.0)
-        _, left, _ = self.backpack(-300.0)
-        _, right, _ = self.backpack(200.0)
-        room = R.edge_room(3840.0, home)
-        self.assertAlmostEqual(R.edge_room(3840.0, left) - room, 300.0)
-        self.assertAlmostEqual(room - R.edge_room(3840.0, right), 200.0)
-
     def test_journal_refit_ignores_the_offset(self):
         for x, y in self.OFFSETS:
             # measured with the offset, then taken off again
@@ -3730,7 +3675,9 @@ class ToolbarOffsetTests(unittest.TestCase):
 
     def test_script(self):
         tb = read_script("Toolbar.reds")
-        self.assertNotIn("SetTranslation(", tb)
+        # only the reset when the backpack's toolbar leaves the row (0.4.32)
+        self.assertEqual(tb.count("SetTranslation("), 1)
+        self.assertIn("panel.SetTranslation(Vector2(0.0, 0.0));", func_body(tb, "private func MoveToOwnRow("))
         self.assertIn("return inkMargin(base.left + x, base.top + y, base.right - x, base.bottom - y);", tb)
         self.assertIn("return inkMargin(rightAnchored ? base.left : base.left + x, base.top + y, "
                       "rightAnchored ? base.right - x : base.right, base.bottom);", tb)
@@ -3746,12 +3693,121 @@ class ToolbarOffsetTests(unittest.TestCase):
         for needle in ("let ownRight: Float = own.Y - this.m_offsetX;", "btop, box.X - this.m_offsetY)",
                        "SSFToolbar.OffsetMargin(margin, this.m_offsetX, this.m_offsetY)"):
             self.assertIn(needle, refit)
-        edge = func_body(tb, "private func RefitEdge()")
-        for needle in ("let distance: Float = (boxX - lastX) * inv - this.m_offsetX;",
-                       "let base: Float = margin.left - this.m_offsetX;",
-                       "inkMargin(left + this.m_offsetX, margin.top, margin.right, margin.bottom)",
-                       "this.FitEdge(boxX * inv + left - base, inv);"):
-            self.assertIn(needle, edge)
+        self.assertIn("let distance: Float = (boxX - lastX) * inv - this.m_offsetX;", func_body(tb, "private func RefitEdge()"))
+        move = func_body(tb, "private func MoveToOwnRow(")
+        self.assertIn("SSFToolbar.OwnRowTop(IsDefined(list)), 0.0, 0.0), this.m_offsetX, this.m_offsetY)", move)
+        self.assertIn("ownPos.Y * inv - this.m_offsetY + height", func_body(tb, "private func RefitOwnRow("))
+
+
+class BackpackRowTests(unittest.TestCase):
+    """0.4.32, issue #183: the backpack toolbar gets its own row when the filter buttons leave no room."""
+
+    def test_model_matches_the_log(self):
+        """The user's debug log (1080p, inverse UI scale 2, 13 buttons): without the search box the toolbar started 56
+        units after the last button's left edge, whatever its left margin was; with the box it started left of it."""
+        last = 1332.6 * 2.0
+        self.assertAlmostEqual(R.BACKPACK_ROW_LEFT + 12 * 148.0, last, delta=0.2)
+        off = R.BackpackRow(box=False)
+        self.assertEqual(off.toolbar_width(), 888.0)
+        self.assertAlmostEqual(off.distance(13), 56.0)          # margin 24 -> 24 + (8 - (56 - 140)) = 116
+        self.assertTrue(R.row_overlaps(off.distance(13)))
+        self.assertLess(R.BackpackRow().distance(13), 0.0)      # the exit without a log line in 0.4.31
+
+    def test_never_overlaps_and_stays_in_the_header(self):
+        right = R.BACKPACK_ROW_LEFT + R.BACKPACK_ROW_W
+        self.assertLess(right, 3840.0)                          # inside a 16:9 screen
+        for box in (True, False):
+            for filters in (True, False):
+                for wanted in (250.0, 450.0, 900.0):
+                    for n in range(1, 19):
+                        row = R.BackpackRow(box, filters, wanted)
+                        row.fit_buttons(n)
+                        self.assertLessEqual(row.left() + row.toolbar_width(), right + 0.01)
+                        if not row.own_row:
+                            self.assertGreaterEqual(row.distance(n), 147.99, (box, filters, wanted, n))
+                            self.assertFalse(R.row_overlaps(row.distance(n)))
+                        else:
+                            self.assertEqual(row.width, wanted)     # the whole toolbar
+
+    def test_with_room_nothing_changes(self):
+        for n in range(1, 10):
+            row = R.BackpackRow()
+            before = row.left()
+            row.fit_buttons(n)
+            self.assertEqual((row.own_row, row.width, row.left()), (False, 450.0, before))
+        row.fit_buttons(10)
+        self.assertEqual((row.own_row, row.width), (False, 344.0))
+        for box, last in ((True, 10), (False, 12)):
+            for n in (last, last + 1):
+                row = R.BackpackRow(box)
+                row.fit_buttons(n)
+                self.assertEqual(row.own_row, n > last)
+
+    def test_buttons_change_while_open(self):
+        row = R.BackpackRow()
+        for n, own, width in ((8, False, 450.0), (10, False, 344.0), (9, False, 450.0), (11, True, 450.0),
+                              (0, True, 450.0), (8, True, 450.0), (13, True, 450.0)):   # own row: until reopened
+            row.fit_buttons(n)
+            self.assertEqual((row.own_row, row.width), (own, width), n)
+        row = R.BackpackRow()
+        row.capturing = True
+        row.fit_buttons(12)
+        self.assertEqual((row.own_row, row.fitted), (False, 0))     # not while typing; the poll asks again
+        row.capturing = False
+        row.fit_buttons(12)
+        self.assertTrue(row.own_row)
+
+    def test_own_row_between_buttons_and_list(self):
+        # header 325 + panel 86, buttons 80 high; list canvas: 2160 - 1565 - 16
+        buttons_end, list_top = 325.0 + 86.0 + 80.0, 2160.0 - 1565.0 - 16.0
+        self.assertEqual(list_top - buttons_end, 88.0)
+        for found in (True, False):
+            bottom = buttons_end + R.own_row_top(found) + 80.0
+            top = list_top + (R.OWN_ROW_PUSH if found else 0.0)
+            self.assertGreaterEqual(top - bottom, 4.0)
+            if found:
+                self.assertEqual(top - bottom, 14.0)
+                self.assertEqual(R.own_row_push_for(R.OWN_ROW_PUSH, top - bottom), R.OWN_ROW_PUSH)
+
+    def test_own_row_push(self):
+        for start_gap in (-150.0, -30.0, 0.0, 7.0, 8.0, 14.0, 400.0):
+            push, writes = 20.0, 0
+            for _ in range(6):
+                new = R.own_row_push_for(push, start_gap + push - 20.0)
+                writes += new != push
+                push = new
+            self.assertLessEqual(writes, 1, start_gap)
+            self.assertGreaterEqual(start_gap + push - 20.0, 8.0)
+        push = 20.0
+        for _ in range(100):            # a measure that never follows: bounded
+            push = R.own_row_push_for(push, -50.0)
+        self.assertEqual(push, 200.0)
+        self.assertEqual(R.own_row_push_for(20.0, -900.0), 20.0)
+
+    def test_script(self):
+        tb = read_script("Toolbar.reds")
+        for line in ("return rowWidth - Cast<Float>(Max(buttons, 0)) * pitch;",
+                     "public static func BackpackRowWidth() -> Float = %.1f;" % R.BACKPACK_ROW_W,
+                     "public static func OwnRowPush() -> Float = %.1f;" % R.OWN_ROW_PUSH,
+                     "return listFound ? 14.0 : 4.0;", "if gap >= 8.0 || gap < -200.0 {",
+                     "return MinF(200.0, current + 12.0 - gap);",
+                     "return distance < SSFToolbar.IconButtonWidth() - 1.0;"):
+            self.assertIn(line, tb)
+        move = func_body(tb, "private func MoveToOwnRow(")
+        # the list's old margin is kept before it is moved, so RestoreVanilla puts it back
+        self.assertLess(move.index("ArrayPush(this.m_pushMargin, list.GetMargin());"), move.index("this.PushList("))
+        self.assertLess(move.index("if at < 0 {"), move.index("panel.Reparent(column, at + 1);"))
+        self.assertIn("this.RestartTimers();", move)
+        # every early exit of the check says why, once per toolbar
+        note = func_body(tb, "private func EdgeNote(")
+        self.assertLess(note.index("ArrayContains(this.m_edgeNotes, kind)"), note.index("SSFDebug("))
+        self.assertGreaterEqual(func_body(tb, "private func RefitEdge()").count("this.EdgeNote("), 6)
+        kinds = [int(k) for k in re.findall(r"this\.EdgeNote\((\d+),", tb)]
+        self.assertEqual(len(kinds), len(set(kinds)))
+        bp = read_script("Backpack.reds")
+        wrap = body_of_wrap(bp, "BackpackMainGameController", "PopulateInventory")
+        self.assertLess(wrap.index("wrappedMethod();"), wrap.index("FitButtons(count)"))
+        self.assertIn('SSFLayout.ChildOn(inkWidgetRef.Get(this.m_virtualItemsGrid), n"inventory_panel", 8)', bp)
 
 
 if __name__ == "__main__":

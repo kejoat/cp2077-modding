@@ -70,6 +70,10 @@ private final func SSFSetupDropdown(pane: ref<SSFPane>) {
   // 0.4.15 (issue #77): the toolbar's gaps equal the gap between the game's buttons
   if IsDefined(parent) {
     place.gridRow = parent.GetWidgetByPathName(n"grid") as inkCompoundWidget;
+    // 0.4.32 (issue #183): the header's width, and the item list's canvas for
+    // the case that the toolbar needs a row of its own
+    place.rowWidth = SSFLayout.WidthAbove(parent, 1000.0, 4);
+    place.rowList = SSFLayout.ChildOn(inkWidgetRef.Get(this.m_virtualItemsGrid), n"inventory_panel", 8);
   }
   if toolbar.Attach(place) {
     toolbar.AdoptSort(anchor);
@@ -77,6 +81,27 @@ private final func SSFSetupDropdown(pane: ref<SSFPane>) {
   if pane.query.IsFiltering() {
     pane.ApplyFilter();
   }
+}
+
+// 0.4.32 (issue #183): every fill of the backpack (opening, items gained or
+// gone) makes the filter buttons new; they appear a moment later, but their
+// number is known here: the game's requests plus SSF's food and alcohol
+// buttons. So the toolbar has its place before the menu is drawn.
+@wrapMethod(BackpackMainGameController)
+private final func PopulateInventory() {
+  wrappedMethod();
+  let pane: ref<SSFPane>;
+  if IsDefined(this.m_backpackItemsDataView) {
+    pane = this.m_backpackItemsDataView.ssf_pane;
+  }
+  if !IsDefined(pane) || !IsDefined(pane.GetToolbar()) {
+    return;
+  }
+  let count: Int32 = ArraySize(this.m_filterSpawnRequests);
+  if pane.Splits() {
+    count += SSFFoodSplit.Extra(pane.PresentParts());
+  }
+  pane.GetToolbar().FitButtons(count);
 }
 
 @wrapMethod(BackpackMainGameController)

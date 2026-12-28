@@ -30,6 +30,43 @@ public abstract class SSFLayout {
     return null;
   }
 
+  // The direct child of the ancestor with this name that holds w (0.4.32,
+  // issue #183); null if there is none within maxUp steps.
+  public static func ChildOn(w: wref<inkWidget>, ancestor: CName, maxUp: Int32) -> wref<inkWidget> {
+    let current: wref<inkWidget> = w;
+    let steps: Int32 = 0;
+    while steps < maxUp && steps < SSFLayout.MaxDepth() {
+      steps += 1;
+      if !IsDefined(current) {
+        return null;
+      }
+      let parent: wref<inkWidget> = current.GetParentWidget();
+      if IsDefined(parent) && Equals(parent.GetName(), ancestor) {
+        return current;
+      }
+      current = parent;
+    }
+    return null;
+  }
+
+  // The layout width of the nearest ancestor that is at least this wide (the
+  // panels between report 0: they have no size of their own); 0 if none.
+  public static func WidthAbove(w: wref<inkWidget>, atLeast: Float, maxUp: Int32) -> Float {
+    let current: wref<inkWidget> = w;
+    let steps: Int32 = 0;
+    while steps < maxUp && steps < SSFLayout.MaxDepth() {
+      steps += 1;
+      if !IsDefined(current) {
+        return 0.0;
+      }
+      current = current.GetParentWidget();
+      if IsDefined(current) && current.GetWidth() >= atLeast {
+        return current.GetWidth();
+      }
+    }
+    return 0.0;
+  }
+
   // Index of a direct child, or -1.
   public static func ChildIndex(parent: wref<inkCompoundWidget>, child: wref<inkWidget>) -> Int32 {
     if !IsDefined(parent) || !IsDefined(child) {

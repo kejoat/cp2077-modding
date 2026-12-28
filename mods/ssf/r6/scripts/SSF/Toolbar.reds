@@ -362,6 +362,11 @@ public class SSFPlacement {
   // toolbar's gaps then equal the gap between the game's buttons, measured on
   // the count poll.
   public let gridRow: wref<inkCompoundWidget>;
+  // 0.4.32 (issue #183): the fixed width that row shares with the toolbar, and
+  // the vanilla widget with the item list that makes room when the toolbar
+  // gets a row of its own (SSFToolbar.FitButtons)
+  public let rowWidth: Float;
+  public let rowList: wref<inkWidget>;
 
   // At most this many pushed or shrunk widgets per toolbar.
   public static func MaxWidgets() -> Int32 = 8;
@@ -483,8 +488,16 @@ public class SSFToolbar extends inkCustomController {
   // placement has a game button grid to take it from) and that grid
   private let m_gap: Float;
   private let m_edgeGrid: wref<inkCompoundWidget>;
-  // no room for the count (backpack, 0.4.30, see FitEdge)
-  private let m_countDropped: Bool;
+  // 0.4.32 (issue #183): the row's width, the game buttons it was fitted for,
+  // the item list's widget and what it is pushed down by; m_ownRow = the
+  // toolbar sits under the button row (until the menu is opened again)
+  private let m_edgeWidth: Float;
+  private let m_edgeButtons: Int32;
+  private let m_edgeList: wref<inkWidget>;
+  private let m_edgePush: Float;
+  private let m_ownRow: Bool;
+  // the debug notes of the fit already written (one line per kind)
+  private let m_edgeNotes: array<Int32>;
   // 0.4.31 (issue #183): the toolbar offset X / Y settings, read in Attach.
   // They are part of the panel's margins; the refits take them off what they
   // measure and put them back on what they write.
@@ -519,17 +532,46 @@ public class SSFToolbar extends inkCustomController {
     return (g >= 0.0 && g <= 40.0) ? g : SSFToolbar.IconGap();
   }
 
-  // The new left margin of the toolbar so that its box starts `gap` after the
-  // last game button: distance = last button's left edge to the box's left
-  // edge (layout units, measured, so it includes the margin). The old margin
-  // when the error is under a unit or the measure looks wrong.
-  public static func EdgeMargin(current: Float, distance: Float, gap: Float) -> Float {
-    let now: Float = distance - SSFToolbar.IconButtonWidth();
-    let err: Float = gap - now;
-    if now < -150.0 || now > 400.0 || AbsF(err) < 1.0 {
+  // 0.4.32 (issue #183): what the game's buttons leave of the row, a gap after
+  // the last one included (pitch = button + gap).
+  public static func RowRoom(rowWidth: Float, buttons: Int32, pitch: Float) -> Float {
+    return rowWidth - Cast<Float>(Max(buttons, 0)) * pitch;
+  }
+
+  // The narrowest toolbar: the box at MinBoxWidth (when there is one), the sort
+  // button (0 = none), Filters and the room kept for the count.
+  public static func RowNeeds(box: Bool, sortWidth: Float, filters: Bool, gap: Float) -> Float {
+    let w: Float = SSFToolbar.CountReserve();
+    if box {
+      w += SSFToolbar.MinBoxWidth() + gap;
+    }
+    if sortWidth > 0.0 {
+      w += sortWidth + gap;
+    }
+    if filters {
+      w += SSFToolbar.FilterWidth() + gap;
+    }
+    return w;
+  }
+
+  // The backpack's header (backpack.inkwidget) when no width was found.
+  public static func BackpackRowWidth() -> Float = 2720.0;
+  // The toolbar's own row in the backpack. The buttons end 88 units above the
+  // item list: 14 + 80 (toolbar) + 14, so the list goes down by 20. Without
+  // the list's widget nothing moves and the toolbar stays inside the 88.
+  public static func OwnRowTop(listFound: Bool) -> Float {
+    return listFound ? 14.0 : 4.0;
+  }
+  public static func OwnRowPush() -> Float = 20.0;
+
+  // The list's push for a measured gap between the toolbar's bottom and the
+  // list's top: more when the list would be touched, never less, at most 200;
+  // unchanged when the measure looks wrong.
+  public static func OwnRowPushFor(current: Float, gap: Float) -> Float {
+    if gap >= 8.0 || gap < -200.0 {
       return current;
     }
-    return MinF(200.0, MaxF(0.0, current + err));
+    return MinF(200.0, current + 12.0 - gap);
   }
   public static func FilterWidth() -> Float = 260.0;
   public static func OwnSortWidth() -> Float = 380.0;
@@ -915,7 +957,7 @@ public class SSFToolbar extends inkCustomController {
     if maxWidth <= 0.0 || !IsDefined(this.m_input) {
       return;
     }
-    let others: Float = this.m_countDropped ? 0.0 : SSFToolbar.CountReserve() + this.m_gap;
+    let others: Float = SSFToolbar.CountReserve() + this.m_gap;
     if IsDefined(this.m_sort) {
       others += this.m_sort.GetWidth() + this.m_gap;
     }
@@ -964,6 +1006,8 @@ public class SSFToolbar extends inkCustomController {
         }
         if IsDefined(place.gridRow) {
           this.m_edgeGrid = place.gridRow;
+          this.m_edgeWidth = place.rowWidth > 0.0 ? place.rowWidth : SSFToolbar.BackpackRowWidth();
+          this.m_edgeList = place.rowList;
           this.SetFieldGap(SSFToolbar.IconGap());
         }
         break;
@@ -1570,45 +1614,125 @@ public class SSFToolbar extends inkCustomController {
     }
   }
 
-  // Edge (backpack, 0.4.30, issue #176): with many filter buttons the toolbar
-  // would run past the right screen edge at 16:9. The room from its left edge
-  // to the screen edge is measured; the search box shrinks to fit, and when
-  // even the narrowest box leaves no room for the count, the count is left out.
-  public static func ScreenMargin() -> Float = 40.0;
-
-  // 0 = unknown (no screen size, or a left edge that cannot be right)
-  public static func EdgeRoom(screenWidth: Float, left: Float) -> Float {
-    let room: Float = screenWidth - SSFToolbar.ScreenMargin() - left;
-    return screenWidth > 0.0 && left > 0.0 && room > SSFToolbar.MinBoxWidth() ? room : 0.0;
-  }
-
-  // others: every field and gap but the search box, without the count
-  public static func CountFits(room: Float, others: Float, gap: Float) -> Bool {
-    return room - others - SSFToolbar.CountReserve() - gap >= SSFToolbar.MinBoxWidth();
-  }
-
-  private func FitEdge(left: Float, inv: Float) {
-    let owner: ref<inkGameController> = this.m_owner;
-    let player: ref<GameObject> = IsDefined(owner) ? owner.GetPlayerControlledObject() : null;
-    if !IsDefined(player) || !IsDefined(this.m_input) || !IsDefined(this.m_sort) {
+  // Edge (backpack, 0.4.32, issue #183). The category row is as wide as the
+  // menu's header (2720 units at every resolution). In it the button grid has
+  // the size rule Stretch and the toolbar a fixed size, so the toolbar always
+  // ends at the header's right end and the grid gets what is left: with many
+  // buttons they run on under the toolbar, and no left margin moves it. So the
+  // room is computed from the number of buttons: the search box gets narrower,
+  // and when even the narrowest toolbar has no room, the toolbar moves to a row
+  // of its own under the buttons. It stays there until the backpack is opened
+  // again, so the list does not jump while items come and go.
+  public func FitButtons(count: Int32) {
+    if !this.m_attached || !IsDefined(this.m_edgeGrid) || count <= 0 {
       return;
     }
-    let screen: Vector2 = ScreenHelper.GetScreenSize(player.GetGame());
-    let room: Float = SSFToolbar.EdgeRoom(screen.X * inv, left);
-    if room <= 0.0 || AbsF(room - this.m_maxWidth) <= 1.0 {
+    if this.m_ownRow {
+      this.m_edgeButtons = count;
       return;
     }
-    let others: Float = this.m_sort.GetWidth() + this.m_gap;
-    if this.m_showFilters {
-      others += SSFToolbar.FilterWidth() + this.m_gap;
+    let room: Float = SSFToolbar.RowRoom(this.m_edgeWidth, count, SSFToolbar.IconButtonWidth() + this.m_gap);
+    let needs: Float = SSFToolbar.RowNeeds(IsDefined(this.m_input), IsDefined(this.m_sort) ? this.m_sort.GetWidth() : 0.0,
+      this.m_showFilters, this.m_gap);
+    let what: String = IntToString(count) + " filter buttons, row " + FloatToString(this.m_edgeWidth) + ", room " + FloatToString(room)
+      + ", needed " + FloatToString(needs);
+    if room < needs {
+      if this.IsCapturing() {
+        // not under the player's hands; the count poll tries again
+        this.EdgeNote(1, "waits, the search box or a panel is in use: " + what);
+        return;
+      }
+      if this.MoveToOwnRow(what) {
+        this.m_edgeButtons = count;
+        return;
+      }
     }
+    if count != this.m_edgeButtons {
+      SSFDebug("toolbar edge: " + what);
+    }
+    this.m_edgeButtons = count;
     this.m_maxWidth = room;
-    this.m_countDropped = !SSFToolbar.CountFits(room, others, this.m_gap);
-    if IsDefined(this.m_count) {
-      this.m_count.SetVisible(!this.m_countDropped && SSFService.Get().GetSettings().showCount);
-    }
     this.FitWidth(room);
-    SSFDebug("toolbar edge: room " + FloatToString(room) + (this.m_countDropped ? ", too narrow for the count" : ""));
+  }
+
+  // From the category row to the row under it; the item list goes down a bit
+  // (RestoreVanilla puts it back).
+  private func MoveToOwnRow(why: String) -> Bool {
+    let panel: ref<inkHorizontalPanel> = this.m_panel;
+    if !IsDefined(panel) || this.m_ownRow {
+      return false;
+    }
+    let row: wref<inkWidget> = panel.GetParentWidget();
+    let column: wref<inkVerticalPanel>;
+    if IsDefined(row) {
+      column = row.GetParentWidget() as inkVerticalPanel;
+    }
+    let at: Int32 = SSFLayout.ChildIndex(column, row);
+    if at < 0 {
+      this.EdgeNote(2, "no room and no place for an own row (layout not recognised): " + why);
+      return false;
+    }
+    this.m_ownRow = true;
+    panel.Reparent(column, at + 1);
+    panel.SetHAlign(inkEHorizontalAlign.Left);
+    panel.SetVAlign(inkEVerticalAlign.Top);
+    let list: wref<inkWidget> = this.m_edgeList;
+    panel.SetMargin(SSFToolbar.OffsetMargin(inkMargin(0.0, SSFToolbar.OwnRowTop(IsDefined(list)), 0.0, 0.0), this.m_offsetX, this.m_offsetY));
+    // the menu's intro may have been moving and fading the widget at the old place
+    panel.SetTranslation(Vector2(0.0, 0.0));
+    panel.SetOpacity(1.0);
+    if IsDefined(list) {
+      ArrayPush(this.m_push, list);
+      ArrayPush(this.m_pushMargin, list.GetMargin());
+      this.PushList(SSFToolbar.OwnRowPush());
+    }
+    this.m_maxWidth = this.m_edgeWidth;
+    this.FitWidth(this.m_maxWidth);
+    this.RestartTimers();
+    SSFDebug("toolbar edge: own row under the filter buttons (" + why + (IsDefined(list) ? ")" : "), item list not found: not moved"));
+    return true;
+  }
+
+  // The item list's top margin: its own (kept by MoveToOwnRow as the last
+  // pushed widget) plus the push.
+  private func PushList(by: Float) {
+    let list: wref<inkWidget> = this.m_edgeList;
+    let n: Int32 = ArraySize(this.m_pushMargin);
+    if !IsDefined(list) || n == 0 {
+      return;
+    }
+    let m: inkMargin = this.m_pushMargin[n - 1];
+    this.m_edgePush = by;
+    list.SetMargin(inkMargin(m.left, m.top + by, m.right, m.bottom));
+  }
+
+  // The timers are animations on the toolbar's own widgets: started again
+  // after a move, in case the move ended them.
+  private func RestartTimers() {
+    if this.m_countPending {
+      this.StopTimer(this.m_countProxy, n"OnCountDone");
+      this.m_countPending = false;
+      this.ScheduleCount();
+    }
+    if this.m_refilterPending {
+      this.StopTimer(this.m_refilterProxy, n"OnRefilterDone");
+      this.m_refilterPending = false;
+      this.RequestRefilter();
+    }
+    if IsDefined(this.m_debounceProxy) {
+      this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
+      this.m_debounceProxy = this.StartTimer(this.m_debounceTimer, SSFToolbar.RefilterDelay(), n"OnDebounceDone");
+    }
+  }
+
+  // Debug log: why the fit did something or gave up, once per kind and toolbar
+  // (it runs on the count poll).
+  private func EdgeNote(kind: Int32, text: String) {
+    if ArrayContains(this.m_edgeNotes, kind) {
+      return;
+    }
+    ArrayPush(this.m_edgeNotes, kind);
+    SSFDebug("toolbar edge: " + text);
   }
 
   // The gap between Search, Sort, Filters and the count.
@@ -1627,64 +1751,118 @@ public class SSFToolbar extends inkCustomController {
     return IsDefined(ui) ? ui.GetInverseUIScale() : 1.0;
   }
 
-  // Edge (backpack, 0.4.15, issue #77): the gap between the game's filter
-  // buttons is the gap before the search box and between the toolbar's
-  // fields. Reads the screen positions of the last two game buttons and of
-  // the box (screen pixels x inverse UI scale = layout units, black bars
-  // cancel in the differences), so the toolbar's margin is part of what is
-  // measured; the margin changes only when the gap is off by a unit or more,
-  // so the next poll measures the result and changes nothing more. 0.4.31
-  // (issue #183): the toolbar offset X is left out of the gap (else this would undo
-  // it); the room to the screen edge counts from the real place.
+  // Edge (backpack, 0.4.15, issue #77; 0.4.32, issue #183): checks the row on
+  // the count poll. The gap between the game's filter buttons is the gap
+  // between the toolbar's fields; buttons that did not come through the
+  // backpack's own fill (FitButtons) are counted; and if the toolbar still
+  // starts before the last button ends, it gets its own row. Reads screen
+  // positions (screen pixels x inverse UI scale = layout units; black bars
+  // cancel in the differences). The toolbar offset (issue #183) is left out:
+  // moving the toolbar is the player's choice.
   private func RefitEdge() {
     let grid: wref<inkCompoundWidget> = this.m_edgeGrid;
+    if !IsDefined(grid) {
+      return;
+    }
     // the box, or the first field when the box is off (issue #108)
     let field: wref<inkWidget> = this.FirstField();
-    if !IsDefined(grid) || !IsDefined(field) || !IsDefined(this.m_panel) {
+    if !IsDefined(field) || !IsDefined(this.m_panel) {
+      this.EdgeNote(3, "nothing to measure");
       return;
     }
     let last: wref<inkWidget>;
     let prev: wref<inkWidget>;
-    let i: Int32 = grid.GetNumChildren() - 1;
-    while i >= 0 && !IsDefined(prev) {
+    let shown: Int32 = 0;
+    let i: Int32 = Min(grid.GetNumChildren(), SSFLayout.MaxChildren()) - 1;
+    while i >= 0 {
       let w: wref<inkWidget> = grid.GetWidgetByIndex(i);
       if IsDefined(w) && w.IsVisible() {
+        shown += 1;
         if !IsDefined(last) {
           last = w;
         } else {
-          prev = w;
+          if !IsDefined(prev) {
+            prev = w;
+          }
         }
       }
       i -= 1;
     }
-    if !IsDefined(prev) {
+    let inv: Float = this.InverseUIScale();
+    if this.m_ownRow {
+      this.RefitOwnRow(inv);
       return;
     }
-    let inv: Float = this.InverseUIScale();
+    if !IsDefined(prev) {
+      this.EdgeNote(4, "not checked yet, filter buttons: " + IntToString(shown));
+      return;
+    }
     let lastPos: Vector2 = WidgetUtils.LocalToGlobal(last);
     let prevPos: Vector2 = WidgetUtils.LocalToGlobal(prev);
     let boxPos: Vector2 = WidgetUtils.LocalToGlobal(field);
     let lastX: Float = lastPos.X;
     let prevX: Float = prevPos.X;
     let boxX: Float = boxPos.X;
-    let distance: Float = (boxX - lastX) * inv - this.m_offsetX;
-    if lastX <= prevX || distance <= 0.0 {
+    let measured: String = IntToString(shown) + " filter buttons, the last two at " + FloatToString(prevX * inv) + " and "
+      + FloatToString(lastX * inv) + ", toolbar at " + FloatToString(boxX * inv) + ", offset " + FloatToString(this.m_offsetX)
+      + ", inverse UI scale " + FloatToString(inv);
+    if lastX <= prevX || boxX <= 0.0 {
+      this.EdgeNote(5, "measure not usable: " + measured);
       return;
     }
     let gap: Float = SSFToolbar.IconGapOf((lastX - prevX) * inv);
-    let margin: inkMargin = this.m_panel.GetMargin();
-    let base: Float = margin.left - this.m_offsetX;
-    let left: Float = SSFToolbar.EdgeMargin(base, distance, gap);
     if AbsF(gap - this.m_gap) > 0.5 {
       this.SetFieldGap(gap);
-      this.FitWidth(this.m_maxWidth);
+      this.FitButtons(Max(shown, this.m_edgeButtons));
+      return;
     }
-    if AbsF(left - base) > 0.5 {
-      SSFDebug("toolbar edge: icon gap " + FloatToString(gap) + ", left margin " + FloatToString(base) + " -> " + FloatToString(left)
-        + ", offset " + FloatToString(this.m_offsetX));
-      this.m_panel.SetMargin(inkMargin(left + this.m_offsetX, margin.top, margin.right, margin.bottom));
+    if shown > this.m_edgeButtons {
+      this.FitButtons(shown);
+      return;
     }
-    this.FitEdge(boxX * inv + left - base, inv);
+    let distance: Float = (boxX - lastX) * inv - this.m_offsetX;
+    if !SSFToolbar.Overlaps(distance) {
+      this.EdgeNote(6, "fits: " + measured);
+      return;
+    }
+    if this.IsCapturing() {
+      this.EdgeNote(7, "overlaps, waits until the search box or panel is left: " + measured);
+      return;
+    }
+    if !this.MoveToOwnRow("overlap measured: " + measured) {
+      this.EdgeNote(8, "overlaps: " + measured);
+    }
+  }
+
+  // distance: the last game button's left edge to the toolbar's left edge.
+  public static func Overlaps(distance: Float) -> Bool {
+    return distance < SSFToolbar.IconButtonWidth() - 1.0;
+  }
+
+  // The own row: the item list must start below the toolbar. The push comes
+  // from the layout file; this only adds to it when the measure says so.
+  private func RefitOwnRow(inv: Float) {
+    let list: wref<inkWidget> = this.m_edgeList;
+    if !IsDefined(list) {
+      return;
+    }
+    let listPos: Vector2 = WidgetUtils.LocalToGlobal(list);
+    let ownPos: Vector2 = WidgetUtils.LocalToGlobal(this.m_panel);
+    if listPos.Y <= 0.0 || ownPos.Y <= 0.0 {
+      // not laid out yet
+      return;
+    }
+    let height: Float = IsDefined(this.m_input) ? 80.0 : SSFToolbar.RowHeight();
+    let bottom: Float = ownPos.Y * inv - this.m_offsetY + height;
+    let gap: Float = listPos.Y * inv - bottom;
+    let push: Float = SSFToolbar.OwnRowPushFor(this.m_edgePush, gap);
+    let measured: String = "toolbar ends at " + FloatToString(bottom) + ", item list starts at " + FloatToString(listPos.Y * inv);
+    if AbsF(push - this.m_edgePush) <= 0.5 {
+      this.EdgeNote(9, "own row: " + measured);
+      return;
+    }
+    SSFDebug("toolbar edge: own row: " + measured + ", list moved down " + FloatToString(this.m_edgePush) + " -> " + FloatToString(push));
+    this.PushList(push);
   }
 
   // ------------------------------------------------------------ timers

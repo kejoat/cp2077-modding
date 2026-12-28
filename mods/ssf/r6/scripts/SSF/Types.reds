@@ -835,6 +835,21 @@ public abstract class SSFFoodSplit {
     return SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) ? SSFFoodSplit.Food() : SSFFoodSplit.Alcohol();
   }
 
+  // How many buttons SSF adds to the game's one (0.4.32, issue #183).
+  public static func Extra(parts: Int32) -> Int32 {
+    let n: Int32 = 0;
+    if SSFFoodSplit.Has(parts, SSFFoodSplit.Pill()) {
+      n += 1;
+    }
+    if SSFFoodSplit.Has(parts, SSFFoodSplit.Food()) {
+      n += 1;
+    }
+    if SSFFoodSplit.Has(parts, SSFFoodSplit.Alcohol()) {
+      n += 1;
+    }
+    return Max(n - 1, 0);
+  }
+
   // The part to show: the picked one while it has items. When its last item is
   // gone: alcohol -> food -> pill, food -> pill -> alcohol, pill -> food ->
   // alcohol.
