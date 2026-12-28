@@ -233,6 +233,9 @@ class SafetyRules(unittest.TestCase):
             text = read_script(name)
             for m in re.finditer(r"^\s*while ([^{]+)\{", text, re.MULTILINE):
                 cond = m.group(1)
+                if name == "BackpackTest.reds" and cond.strip() == "i < extra":
+                    self.assertIn("let extra: Int32 = Clamp(sys.ExtraBackpackFilters(), 0, 6);", text)
+                    continue
                 self.assertRegex(cond, r"<\s*this\.m_count|<\s*ArraySize", (name, cond))
 
 
@@ -343,6 +346,24 @@ class Psychosis(unittest.TestCase):
         # one pending poll, timed, ended by the generation
         self.assertIn("DelayCallback(cb, 1.0, false)", text)
         self.assertIn("generation != this.m_generation", text)
+
+
+class BackpackTest(unittest.TestCase):
+    """0.1.13 (issue #187): dummy backpack filter buttons."""
+
+    def test_setting(self):
+        s = read_script("Settings.reds")
+        self.assertIn("public let extraBackpackFilters: Int32 = 0;", s)
+        self.assertIn('"ModSettings.category", "Backpack test"', s)
+        self.assertIn('"ModSettings.category.order", "5"', s)
+
+    def test_wrap(self):
+        t = read_script("BackpackTest.reds")
+        self.assertIn("wrappedMethod(filters);", t)
+        self.assertIn("if extra <= 0 {", t)
+        self.assertIn("ArrayPush(this.m_filterSpawnRequests, this.AsyncSpawnFromLocal(", t)
+        self.assertIn("callbackData.category = ItemFilterCategory.AllItems;", t)
+        self.assertIn("callbackData.savedFilter = -2;", t)
 
 
 class RepositoryRules(unittest.TestCase):
