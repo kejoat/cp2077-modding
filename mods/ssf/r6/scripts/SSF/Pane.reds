@@ -116,6 +116,8 @@ public class SSFPane {
   // nothing filters that the player cannot see or clear.
   public let searchOn: Bool;
   public let filtersOn: Bool;
+  // 0.4.35 (issue #189): the expand / collapse all buttons are switched on
+  public let groupsOn: Bool;
   private let m_view: wref<ScriptableDataView>;
   private let m_itemView: wref<BackpackDataView>;
   // Cyberware chooser (0.3.0): SSF's own data view, the player (equip
@@ -254,6 +256,7 @@ public class SSFPane {
       let s: ref<SSFSettings> = svc.GetSettings();
       p.searchOn = svc.SearchAllowed(id);
       p.filtersOn = s.FiltersOn(p.kind);
+      p.groupsOn = s.groupButtons;
       if !p.searchOn || !p.filtersOn {
         SSFDebug(SSFPanes.Label(id) + ": search box " + (p.searchOn ? "on" : "off") + ", Filters button "
           + (p.filtersOn ? "on" : "off"));
@@ -303,8 +306,14 @@ public class SSFPane {
     return this.filtersOn && this.HasFilters();
   }
 
-  // Lists whose toolbar holds only the search box and the count (journal,
-  // database, shards): without the box there is no toolbar.
+  // Expand / collapse all: lists with groups (database, shards), next to the
+  // search box only (issue #189).
+  public func ShowsGroups() -> Bool {
+    return this.groupsOn && this.searchOn && this.IsNested();
+  }
+
+  // Lists whose toolbar holds only the search box, the count and (database,
+  // shards) the group buttons: without the box there is no toolbar.
   public func SearchOnly() -> Bool {
     return SSFPanes.SearchOnly(this.id);
   }
@@ -550,6 +559,27 @@ public class SSFPane {
     if list.GetDataSize() > 0 {
       list.ScrollToIndex(0u);
     }
+  }
+
+  // Opens or closes all groups of the list as shown (0.4.35, issue #189).
+  // Rows appear and disappear as on a search change, so the list goes to the
+  // top the same way. False: refused (a search shows every match whatever the
+  // groups' state, or a filter pass is running).
+  public func SetAllGroups(expand: Bool) -> Bool {
+    let list: wref<VirtualNestedListController> = this.nestedList;
+    if !IsDefined(list) || !this.IsNested() || this.query.HasSearch() || this.IsBusy() {
+      return false;
+    }
+    this.m_applying = true;
+    let changed: Bool = list.SSFSetGroups(expand);
+    this.m_applying = false;
+    if changed {
+      this.countDirty = true;
+      this.ResetNestedList();
+    }
+    SSFDebug(SSFPanes.Label(this.id) + ": " + (expand ? "expand" : "collapse") + " all groups"
+      + (changed ? ", " + IntToString(list.GetDataSize()) + " rows" : ", nothing to do"));
+    return true;
   }
 
   // A switched-off Filters button never filters and never overwrites the

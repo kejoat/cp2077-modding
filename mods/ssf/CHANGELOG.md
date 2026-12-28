@@ -2,6 +2,32 @@
 
 # Changelog
 
+## 0.4.35 (unreleased)
+
+### Summary
+
+- Database and shards: two new buttons after the search box, plus and minus, expand or collapse all groups at once. In
+  the database they act on the groups of the picked category.
+- Single groups still open and close as usual. During a search the buttons are greyed out, and afterwards the groups are
+  as you left them.
+- New setting "Expand / collapse all buttons" (Screens, advanced), on by default.
+- With Find-EX installed and "On a conflicting mod" set to "Step aside", SSF stays off on these two screens as before.
+
+### Details
+
+Issue #189. Not tested in game. Compile-checked with the game's compiler (scc), with and without Find-EX, and with
+redscript 1.0.5.
+
+- New `Groups.reds`. `SSFSetGroups` changes the game's own `m_toggledLevels` for all headers that pass the category filter
+  and calls the game's `SetToggledLevels` once (one filter and sort pass instead of one per group). No new hook.
+- Arrows of the headers: `SSFSyncGroups` copies the levels to the screen's `CodexListSyncData` and queues the game's
+  sync event, as the game does after a click on a header.
+- If anything changed, the selection is dropped and the list goes to the top (`ResetNestedList`, as after a search change).
+- Tooltip: the library item, style and fade-in of the Database's category buttons (`SSFButtonTip`).
+- The two buttons take 192 layout units. Database: the search box is 294 wide instead of 450, the toolbar's limit is 690
+  instead of 700 so that it ends inside the left block. Shards: the box keeps its width.
+- "Search box: Database" / "Search box: Shards" off: still no toolbar, so no buttons either.
+
 ## 0.4.34 (unreleased)
 
 ### Summary

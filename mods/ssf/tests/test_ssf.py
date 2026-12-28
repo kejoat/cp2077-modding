@@ -3202,7 +3202,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.34"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.35"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3509,7 +3509,7 @@ class ToolbarPartsTests(unittest.TestCase):
         self.assertIn("this.SpaceFields();", func_body(tb, "private func SetFieldGap("))
         space = func_body(tb, "private func SpaceFields()")
         self.assertIn("let first: Bool = !IsDefined(this.m_input);", space)
-        self.assertEqual(space.count("first ? 0.0 : this.m_gap"), 4)
+        self.assertEqual(space.count("first ? 0.0 : this.m_gap"), 5)  # + expand / collapse all (0.4.35)
         # the backpack's edge gap is measured from the first field, not only the box
         edge = func_body(tb, "private func RefitEdge()")
         self.assertIn("let field: wref<inkWidget> = this.FirstField();", edge)
@@ -3880,6 +3880,120 @@ class FindExTests(unittest.TestCase):
         self.assertIn("button.GetParentWidget() != panel", restore)        # taken by another mod: left alone
         self.assertIn("button.Reparent(parent, SSFLayout.ChildIndex(parent, panel));", restore)   # old place gone
         self.assertIn("if IsDefined(root) && !IsDefined(this.m_sort) {", func_body(tb, "public func Detach("))
+
+
+class GroupButtonTests(unittest.TestCase):
+    """0.4.35, issue #189: expand / collapse all groups in the database and the shards."""
+
+    ITEMS = [R.NestedItem(0, True, "People", 1), R.NestedItem(0, False, "Judy", 1),
+             R.NestedItem(5, True, "Places", 2), R.NestedItem(5, False, "Afterlife", 2),
+             R.NestedItem(9, True, "Bars", 2), R.NestedItem(9, False, "Lizzie's", 2)]
+
+    @staticmethod
+    def every(i):
+        return True
+
+    @staticmethod
+    def places(i):
+        return i.category == 2
+
+    def visible(self, levels, cat=None, q=None):
+        return [i.title for i in R.nested_filter(self.ITEMS, q or R.Query(), cat or self.every, set(levels))]
+
+    def test_all_groups(self):
+        q = R.Query()
+        for start in ([], [5], [9, 0], [0, 5, 9]):
+            opened = R.set_all_groups(self.ITEMS, q, self.every, start, True)
+            self.assertEqual(self.visible(opened), [i.title for i in self.ITEMS])
+            self.assertEqual(len(opened), len(set(opened)))
+            self.assertEqual(R.set_all_groups(self.ITEMS, q, self.every, opened, True), opened)
+            closed = R.set_all_groups(self.ITEMS, q, self.every, start, False)
+            self.assertEqual(self.visible(closed), ["People", "Places", "Bars"])
+        # a list whose groups are open by default: the levels mean the opposite
+        self.assertEqual(R.set_all_groups(self.ITEMS, q, self.every, [5], True, default_collapsed=False), [])
+        self.assertEqual(sorted(R.set_all_groups(self.ITEMS, q, self.every, [5], False, default_collapsed=False)), [0, 5, 9])
+
+    def test_only_the_shown_category(self):
+        q = R.Query()
+        opened = R.set_all_groups(self.ITEMS, q, self.places, [], True)
+        self.assertEqual(self.visible(opened), ["People", "Places", "Afterlife", "Bars", "Lizzie's"])
+        self.assertEqual(R.set_all_groups(self.ITEMS, q, self.places, [0, 5, 9], False), [0])
+
+    def test_nothing_during_a_search(self):
+        q = R.Query()
+        q.set_text("judy")
+        for expand in (True, False):
+            self.assertEqual(R.set_all_groups(self.ITEMS, q, self.every, [5], expand), [5])
+        self.assertEqual(self.visible([5], q=q), ["People", "Judy"])
+
+    def test_script_matches_the_model(self):
+        types = read_script("Types.reds")
+        self.assertIn("if NotEquals(ArrayContains(next, groups[i]), contained) {", func_body(types, "public static func WithGroups("))
+        g = read_script("Groups.reds")
+        self.assertIn("item.m_isHeader && this.FilterItems(item) && !ArrayContains(levels, item.m_level)", g)
+        self.assertIn("Equals(expand, this.m_defaultCollapsed)", g)
+        self.assertEqual(g.count("this.m_dataView.SetToggledLevels("), 1)      # one pass, not one per group
+        self.assertEqual(g.count("this.m_activeData.m_toggledLevels = this.m_listController.GetToggledLevels();"), 2)
+        self.assertIn("this.query.HasSearch()", func_body(read_script("Pane.reds"), "public func SetAllGroups("))
+
+    def test_width(self):
+        jr = read_script("Journal.reds")
+        self.assertIn("place.maxWidth = 690.0;", jr)
+        self.assertIn("place.maxWidth = 1350.0;", jr)
+        start = 4 * (10.0 + 148.0) + 10.0 + R.GAP
+        self.assertLessEqual(start + 690.0, 1360.0)
+        for wanted in (250.0, 450.0, 900.0):
+            for limit in (690.0, 1350.0):
+                for groups in (True, False):
+                    box = R.box_width(limit, wanted, None, False, groups)
+                    total = box + (R.GAP + R.GROUP_PAIR_W if groups else 0.0) + R.GAP + R.COUNT_RESERVE
+                    self.assertLessEqual(total, limit)
+                    self.assertGreater(box, R.MIN_BOX_W)
+        self.assertEqual(R.box_width(690.0, 450.0, None, False, True), 294.0)
+        self.assertEqual(R.box_width(690.0, 450.0, None, False, False), 450.0)
+        self.assertEqual(R.box_width(1350.0, 900.0, None, False, True), 900.0)
+        g = read_script("Groups.reds")
+        for line in ("func Size() -> Float = %.1f;" % R.GROUP_BUTTON, "func PairGap() -> Float = %.1f;" % R.GROUP_PAIR_GAP,
+                     "func PairWidth() -> Float = %.1f;" % R.GROUP_PAIR_W):
+            self.assertIn(line, g)
+        self.assertIn("others += SSFGroupButton.PairWidth() + this.m_gap;", func_body(read_script("Toolbar.reds"), "private func FitWidth("))
+
+    def test_where_the_buttons_are(self):
+        for i, name in enumerate(R.PANES):
+            fields = R.toolbar_fields(i, True, True, groups_on=True)
+            self.assertEqual("groups" in fields, name in ("codex", "shards"), name)
+            self.assertNotIn("groups", R.toolbar_fields(i, False, True, groups_on=True), name)
+        self.assertEqual(R.toolbar_fields(R.PANES.index("codex"), True, True, True), ["search", "groups", "count"])
+        self.assertIn("return this.groupsOn && this.searchOn && this.IsNested();", read_script("Pane.reds"))
+        tb = read_script("Toolbar.reds")
+        create = tb[tb.index("protected cb func OnCreate()"):tb.index("private func MakeTimerWidget(")]
+        order = [create.index(x) for x in ("input.Reparent(panel);", "SSFGroupButton.Make(this, panel, true)",
+                                           "SSFGroupButton.Make(this, panel, false)", "count.Reparent(panel, -1);")]
+        self.assertEqual(order, sorted(order))
+
+    def test_greyed_out_with_every_search_change(self):
+        tb = read_script("Toolbar.reds")
+        self.assertIn("this.UpdateGroupButtons();", func_body(tb, "private func ApplySearch()"))
+        self.assertIn("this.UpdateGroupButtons();", func_body(tb, "protected cb func OnEscapeDone("))
+        release = func_body(read_script("Groups.reds"), "protected cb func OnRelease(")
+        self.assertIn("if this.enabled && IsDefined(this.owner) {", release)
+        # refused by the pane: no sound, no event
+        click = func_body(tb, "public func OnGroupButton(")
+        self.assertLess(click.index("!this.m_pane.SetAllGroups(expand)"), click.index("this.PlaySound("))
+
+    def test_setting(self):
+        s = read_script("Settings.reds")
+        block = s[:s.index("public let groupButtons: Bool = true;")]
+        block = block[block.rindex('@runtimeProperty("ModSettings.mod"'):]
+        self.assertIn('"ModSettings.category", "Screens"', block)
+        self.assertLessEqual(len(re.search(r'displayName", "([^"]*)"', block).group(1)), 36)
+        self.assertLessEqual(len(re.search(r'description", "([^"]*)"', block).group(1)), 200)
+
+    def test_tooltip_goes_with_the_toolbar(self):
+        self.assertIn("this.m_tip.Close(removeWidget);", func_body(read_script("Toolbar.reds"), "public func Detach("))
+        spawned = func_body(read_script("Groups.reds"), "protected cb func OnSpawned(")
+        self.assertIn("if this.m_closed || !IsDefined(tip) {", spawned)
+        self.assertNotIn("widget.SetStyle(", spawned)      # would replace the item's own style (0.4.16)
 
 
 if __name__ == "__main__":

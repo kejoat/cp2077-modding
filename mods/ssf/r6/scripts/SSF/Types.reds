@@ -627,6 +627,25 @@ public abstract class SSFNested {
     }
     return textMatch;
   }
+
+  // "Expand / collapse all" (0.4.35, issue #189): the toggled levels with
+  // every one of `groups` in them (contained) or none; the others stay.
+  public static func WithGroups(levels: array<Int32>, groups: array<Int32>, contained: Bool) -> array<Int32> {
+    let next: array<Int32> = levels;
+    let n: Int32 = ArraySize(groups);
+    let i: Int32 = 0;
+    while i < n {
+      if NotEquals(ArrayContains(next, groups[i]), contained) {
+        if contained {
+          ArrayPush(next, groups[i]);
+        } else {
+          ArrayRemove(next, groups[i]);
+        }
+      }
+      i += 1;
+    }
+    return next;
+  }
 }
 
 // The "shown / total" text. Nested lists count entries, and only while a

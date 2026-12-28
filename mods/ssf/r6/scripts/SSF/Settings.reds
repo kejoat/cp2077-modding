@@ -148,6 +148,14 @@ public class SSFSettings {
   @runtimeProperty("ModSettings.description", "Search box above the shard list. While searching, every matching shard is shown with its group expanded.")
   public let shardsEnabled: Bool = true;
 
+  // 0.4.35 (issue #189)
+  @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
+  @runtimeProperty("ModSettings.category", "Screens")
+  @runtimeProperty("ModSettings.displayName", "Expand / collapse all buttons")
+  @runtimeProperty("ModSettings.description", "Database and shards: two buttons after the search box open or close all groups at once. Greyed out during a search. They need the search box of that screen.")
+  @runtimeProperty("ModSettings.dependency", "showAdvanced")
+  public let groupButtons: Bool = true;
+
   @runtimeProperty("ModSettings.mod", "Sort, Search and Filter")
   @runtimeProperty("ModSettings.category", "Screens")
   @runtimeProperty("ModSettings.displayName", "Cyberware")

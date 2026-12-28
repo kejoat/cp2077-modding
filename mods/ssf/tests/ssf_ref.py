@@ -592,7 +592,13 @@ COUNT_RESERVE = 180.0
 MIN_BOX_W = 220.0
 
 
-def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: bool) -> float:
+# 0.4.35 (#189): expand / collapse all buttons
+GROUP_BUTTON = 80.0
+GROUP_PAIR_GAP = 8.0
+GROUP_PAIR_W = 2 * GROUP_BUTTON + GROUP_PAIR_GAP
+
+
+def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: bool, show_groups: bool = False) -> float:
     """SSFToolbar.FitWidth (max_w <= 0: no limit)."""
     if max_w <= 0.0:
         return wanted
@@ -601,6 +607,8 @@ def box_width(max_w: float, wanted: float, sort_w: float | None, show_filters: b
         others += sort_w + GAP
     if show_filters:
         others += FILTER_W + GAP
+    if show_groups:
+        others += GROUP_PAIR_W + GAP
     return min(wanted, max(MIN_BOX_W, max_w - others))
 
 
@@ -720,6 +728,35 @@ def nested_filter(items: list[NestedItem], q: Query, category_ok, expanded: set[
         if nested_visible(it.is_header, it.level in levels, category_ok(it), text):
             out.append(it)
     return out
+
+
+def shown_groups(items: list[NestedItem], category_ok) -> list[int]:
+    """SSFShownGroups: the levels of the headers that pass the category filter."""
+    out: list[int] = []
+    for it in items[:MAX_NESTED]:
+        if it.is_header and category_ok(it) and it.level not in out:
+            out.append(it.level)
+    return out
+
+
+def with_groups(levels: list[int], groups: list[int], contained: bool) -> list[int]:
+    """SSFNested.WithGroups."""
+    out = list(levels)
+    for g in groups:
+        if (g in out) != contained:
+            if contained:
+                out.append(g)
+            else:
+                out.remove(g)
+    return out
+
+
+def set_all_groups(items: list[NestedItem], q: Query, category_ok, levels: list[int], expand: bool,
+                   default_collapsed: bool = True) -> list[int]:
+    """SSFPane.SetAllGroups: refused while a search runs."""
+    if q.has_search():
+        return levels
+    return with_groups(levels, shown_groups(items, category_ok), expand == default_collapsed)
 
 
 def count_text(shown: int, total: int, nested: bool, searching: bool) -> str:
@@ -2150,7 +2187,7 @@ FILTER_PANES = ("backpack", "vendor_player", "vendor_stock", "stash_player", "st
 FILTER_VIEWS = ("Backpack", "Vendor", "Stash", "Cyberware", "ItemChooser", "Messages")
 
 
-def toolbar_fields(pane: int, search_on: bool, filters_on: bool) -> list[str]:
+def toolbar_fields(pane: int, search_on: bool, filters_on: bool, groups_on: bool = False) -> list[str]:
     """SSFToolbar's fields left to right (OnCreate, then AdoptSort for the game's sort button); [] = no toolbar
     (Attach refuses: HasFields is false)."""
     name = PANES[pane]
@@ -2163,6 +2200,8 @@ def toolbar_fields(pane: int, search_on: bool, filters_on: bool) -> list[str]:
         fields.append("sort")
     if show_filters:
         fields.append("filters")
+    if groups_on and search_on and name in ("codex", "shards"):
+        fields.append("groups")
     fields.append("count")
     return fields
 

@@ -108,6 +108,10 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
 - **Database and shards**: while you search, every matching entry is shown with its group expanded, and groups
   without a match are hidden; clearing the search restores the groups as they were. The count shows matching / all
   entries.
+- **Expand / collapse all groups** (0.4.35): two buttons (plus and minus) after the search box of the database and the
+  shards open or close every group of the list at once; in the database the groups of the picked category. The list then
+  starts at its top. Single groups open and close as usual. During a search the buttons are greyed out, because every
+  match is shown anyway. The state is not saved.
 - **Remembers** the last SSF sort and the filters of each item list (backpack, vendor your items / stock, stash your
   items / stored), of the cyberware chooser, the item chooser and the messages, **globally** for all saves. The search
   text is not kept.
@@ -117,8 +121,8 @@ Every list has its own search. (0.4.3 also searched the call-vehicle list; that 
   or Filters button on one screen, switch just that element off there. The rest of the toolbar closes up. A
   switched-off element never filters: no search text applies there, and the remembered filters of that screen are
   ignored (they stay stored and apply again when the button is back). On a screen without a search box Ctrl+F is
-  the game's key again. Journal, database and shards have nothing but the box and the count, so there the whole
-  toolbar goes.
+  the game's key again. In the journal, the database and the shards the whole toolbar goes with the box, also the
+  expand / collapse all buttons.
 - **Conflict detection:** if Clean Inventory or Find-EX is detected, SSF steps aside on their screens (in the crafting
   tab only with its search box) and says so on the settings page (see Conflicts).
 - **Mouse and keyboard.** Controller: the sorts (vanilla dropdown) and the Filters panel (L3, D-pad, A, B); no search
@@ -190,6 +194,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Screens | Vendors and stash: alcohol button (advanced) | on | The glass in both lists of vendors and the stash (0.4.30). Needs SSF on for that screen |
 | Screens | Item chooser: weapon type buttons (advanced) | on | Power, Tech, Smart, Blade, Throwable and Blunt tabs in the weapon slot chooser, among the game's tabs; each lists every weapon of its type (0.4.11, tabs since 0.4.12, Blade and Blunt since 0.4.13) |
 | Screens | Crafting and upgrades / Journal: quests / Database / Shards | on | Search box on this screen |
+| Screens | Expand / collapse all buttons (advanced) | on | Two buttons after the search box of the database and the shards that open or close all groups at once (0.4.35). They need the search box of that screen |
 | Screens | Journal: search quest descriptions (advanced) | off | The quest search also matches each quest's description (the long text on the right; 0.4.8) |
 | Screens | Cyberware | on | Search, sort and filters in the cyberware chooser |
 | Screens | Ripperdoc: hide owned cyberware | on | A ripperdoc's list leaves out cyberware you own (installed or in the backpack) at the same or a higher quality; higher qualities stay and disappear right after you buy them (0.4.19). Works without the Cyberware switch. Off: the game's list (it hides only the exact item you own, so upgraded pieces show up again for sale) |
@@ -213,6 +218,7 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 | Key | Where | Action |
 | --- | --- | --- |
 | Click on the search box, Ctrl+F | every SSF screen with a search box | Type in the search box (Ctrl+F needs Input Loader; at a vendor it goes to the pane you used last, else the stock; on the crafting screen to the open tab) |
+| Click plus / minus | database, shards | Expand / collapse all groups (0.4.35; not during a search) |
 | Enter, click elsewhere | while typing | Leave the box, keep the text |
 | Esc, right mouse | while typing | Clear the box and leave it |
 | Middle mouse | on the box (not typing) | Clear the box |
@@ -230,7 +236,9 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
 - **Find-EX** adds a search box to crafting, the journal, the database and shards. SSF detects it (module `FindEx`)
   and steps aside by default, with a note under Compatibility: in the crafting tab only SSF's search box (and Ctrl+F)
   is left out, the sort button and the count stay (0.4.33). Find-EX does not search the upgrade tab, so SSF keeps its
-  search box there (0.4.34). In the journal, the database and shards SSF stays off, because it has nothing else there.
+  search box there (0.4.34). In the journal, the database and shards SSF stays off, so no button is there twice. SSF
+  searches all of these screens too and, since 0.4.35, has buttons to expand or collapse all groups: one of the two
+  mods is enough. "Run anyway" shows the controls of both.
   The Screens switches turn SSF off on single screens.
 - **Mods that rebuild the crafting screen:** SSF puts its toolbar between the filter buttons and the list. If the list is
   not where the game has it, or the screen is rebuilt after SSF, there is no toolbar, the sort button is given back
@@ -363,7 +371,9 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.34 (unreleased).
+Version 0.4.35 (unreleased).
+
+- **Not tested in game** (0.4.35): the expand / collapse all buttons in the database and the shards (issue #189).
 
 - **Not tested in game** (0.4.34): the search box in the upgrade tab next to Find-EX (issue #186).
 

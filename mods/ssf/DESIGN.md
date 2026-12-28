@@ -2121,3 +2121,68 @@ on the base class' `Init`, so other mods' wraps on the derived class run after i
 6. With a mod that rebuilds the crafting screen: either a complete toolbar in place, or none and a log line; the sort button
    works in the game's own way in both cases.
 7. 1920x1080 and 21:9.
+
+### #189: expand / collapse all groups (0.4.35)
+
+**Wish:** two buttons in the database and the shards that open or close all groups at once.
+
+**State:** the game's own. `VirtualNestedListController.m_toggledLevels` holds one level per group that differs from
+`m_defaultCollapsed` (true, so a level in it is open). `SSFSetGroups` collects the levels of all headers that pass
+`FilterItems` (the database's category), adds or removes them (`SSFNested.WithGroups`) and calls the view's `SetToggledLevels`
+once: Filter, EnableSorting, Sort, DisableSorting, as after a click on a header. `ToggleLevel` per group would run that pass
+for every group. Groups of other categories keep their state; after a category change the buttons act on the new list.
+
+**Arrows:** the headers (`CodexListVirtualGroup`, `ShardItemVirtualController`) draw the arrow in `UpdateState` from
+`CodexListSyncData.m_toggledLevels`, a copy that the screen writes after a click, followed by `CodexSyncBackEvent` /
+`ShardSyncBackEvent`. `SSFSyncGroups` does exactly these two steps. The active entry and group are not changed.
+
+**Scroll position:** when something changed, `ResetNestedList` drops selection and toggle (they are indexes; see 0.4.2) and
+scrolls to row 0. Keeping the position would need the row that is at the top now, which the virtual list does not tell; the
+top is always valid. If nothing changed (all open already), the list stays where it is.
+
+**During a search** `FilterItem` ignores the levels, so the buttons are at opacity 0.3 without hover look, sound and effect
+(`SetAllGroups` refuses too). The levels are not touched, so the groups are as before afterwards. The state is updated where
+the search text is applied (`ApplySearch`, `OnEscapeDone`).
+
+**Layout** (4K layout units; the same at 16:9 and 21:9, only the room at the sides differs). Buttons 80 x 80, as high as the
+search box and the drawn category buttons; gap 24 before the first, 8 between them (as between the game's icon buttons), 24
+before the count: 24 + 80 + 8 + 80 = 192 more than before.
+
+| | Database | Shards |
+|---|---|---|
+| Starts at (in the left block) | 4 x (10 + 148) + 10 + 24 = 666 | 0 |
+| Limit | 690 (was 700), ends at 1356 of 1360 | 1350 of 1350 |
+| Search box, default 450 | 690 - 204 (count) - 192 = 294 | 450 |
+| First button at | 666 + 294 + 24 = 984 | 474 |
+| Second button at | 1072 | 562 |
+| Count at | 1176 to 1356 | 666 to 846 |
+| Search box, setting 900 | 294 | 900 (whole toolbar 1296) |
+| Setting off, box 450 | 450, ends at 1320 | 450 |
+
+294 is above the smallest box (220). Text longer than the box scrolls in it, as in the backpack with 10 buttons (344).
+
+**Icons:** a plus and a minus from rectangles. The atlas arrows show one group's state, and drawn bars need no asset.
+
+**Tooltip:** `SSFButtonTip` uses `SSFCodexTips` (library item, style, fade-in, box height), as high as the button and at its
+right edge. While "expand" is hovered it lies over "collapse"; it takes no input, and the game's tab tooltips do the same.
+
+**Setting:** "Expand / collapse all buttons" in Screens, behind "Show advanced settings" like the other single-button
+switches (food, alcohol, weapon types).
+
+**Search box off:** still no toolbar and no buttons. Showing only the two would push the shard list down again for players
+who switched the box off to get the vanilla layout (or for another mod's control there), and the setting promises that.
+
+**Find-EX** with "Step aside": SSF is off on both screens, so its buttons are too. "Run anyway": both mods' buttons.
+
+#### In-game test plan (0.4.35)
+
+1. Database, all categories: expand all, then collapse all. Every arrow matches its group; the list starts at the top.
+2. Open and close single groups afterwards; pick a category, expand all, pick another: only the first one's groups are open.
+3. Scroll far down with everything open, collapse all: the list is not empty and not scrolled past its end.
+4. Select an entry, collapse and expand all: the entry stays shown on the right and is still marked in the list.
+5. Search: buttons grey, clicks do nothing. Clear with Esc and by deleting the text: groups as before, buttons back.
+6. The same in the shards, including the encrypted group; the decrypt key still works.
+7. Tooltips next to both buttons, 16:9 and 21:9; the look of plus and minus; click sound.
+8. Width: the count ("999 / 999") in the database does not touch the entry view, the box is wide enough to type in.
+9. Setting off: toolbars as in 0.4.34. "Search box: Database" / "Shards" off: no toolbar.
+10. Find-EX: "Step aside" shows only its controls.

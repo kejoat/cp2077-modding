@@ -24,6 +24,9 @@
 // the remaining fields close up (SpaceFields: no gap before the first one),
 // the focus key is not SSF's on that screen, and a toolbar with nothing left
 // but the count (journal, database, shards without the box) is not attached.
+//
+// 0.4.35 (issue #189): the database and the shards have two more buttons after
+// the search box, expand all and collapse all groups (Groups.reds).
 
 module SortSearchFilter
 
@@ -411,6 +414,7 @@ public class SSFToolbar extends inkCustomController {
   private let m_preferred: Bool;
   private let m_showSearch: Bool;
   private let m_showFilters: Bool;
+  private let m_showGroups: Bool;
   // the count sits left of the box (Overlay with countLeft)
   private let m_countLeft: Bool;
   private let m_attached: Bool;
@@ -438,6 +442,10 @@ public class SSFToolbar extends inkCustomController {
   private let m_filterFrame: wref<inkImage>;
   private let m_filterLabel: wref<inkText>;
   private let m_filterHovered: Bool;
+  // expand / collapse all groups (database, shards) and their tooltip
+  private let m_expand: ref<SSFGroupButton>;
+  private let m_collapse: ref<SSFGroupButton>;
+  private let m_tip: ref<SSFButtonTip>;
   private let m_count: wref<inkText>;
   // SSF's own sort button (panes without a vanilla one, see SSFPane.OwnSort)
   private let m_ownSort: wref<inkCanvas>;
@@ -521,6 +529,7 @@ public class SSFToolbar extends inkCustomController {
     self.m_preferred = preferred;
     self.m_showSearch = pane.ShowsSearch();
     self.m_showFilters = pane.ShowsFilters();
+    self.m_showGroups = pane.ShowsGroups();
     self.CreateInstance();
     pane.SetToolbar(self);
     return self;
@@ -713,6 +722,11 @@ public class SSFToolbar extends inkCustomController {
       this.m_filterButton = this.MakeFilterButton(panel);
     }
 
+    if this.m_showGroups {
+      this.m_expand = SSFGroupButton.Make(this, panel, true);
+      this.m_collapse = SSFGroupButton.Make(this, panel, false);
+    }
+
     let count: ref<inkText> = new inkText();
     count.SetName(n"ssf_count");
     count.SetFontFamily(SSFToolbar.Font());
@@ -891,7 +905,7 @@ public class SSFToolbar extends inkCustomController {
   // The gap goes before every field but the first, so a toolbar without the
   // search box (issue #108) starts at its first button. Order in the panel:
   // [count, when left of the box] search box, sort (the game's or SSF's own),
-  // Filters, count.
+  // Filters, expand / collapse all, count.
   private func SpaceFields() {
     let first: Bool = !IsDefined(this.m_input);
     if IsDefined(this.m_sort) {
@@ -904,6 +918,11 @@ public class SSFToolbar extends inkCustomController {
     }
     if IsDefined(this.m_filterButton) {
       this.m_filterButton.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+      first = false;
+    }
+    if IsDefined(this.m_expand) && IsDefined(this.m_collapse) {
+      this.m_expand.root.SetMargin(inkMargin(first ? 0.0 : this.m_gap, 0.0, 0.0, 0.0));
+      this.m_collapse.root.SetMargin(inkMargin(SSFGroupButton.PairGap(), 0.0, 0.0, 0.0));
       first = false;
     }
     if IsDefined(this.m_count) && !this.m_countLeft {
@@ -993,6 +1012,9 @@ public class SSFToolbar extends inkCustomController {
     }
     if this.m_showFilters {
       others += SSFToolbar.FilterWidth() + this.m_gap;
+    }
+    if this.m_showGroups {
+      others += SSFGroupButton.PairWidth() + this.m_gap;
     }
     let wanted: Float = Cast<Float>(SSFService.Get().GetSettings().boxWidth);
     let room: Float = MaxF(SSFToolbar.MinBoxWidth(), maxWidth - others);
@@ -1202,6 +1224,10 @@ public class SSFToolbar extends inkCustomController {
       // the menu is closing: drop the panel without touching its widgets
       this.m_flyout = null;
       SSFService.Get().SetFlyout(this, false);
+    }
+    if IsDefined(this.m_tip) {
+      this.m_tip.Close(removeWidget);
+      this.m_tip = null;
     }
     if IsDefined(this.m_input) && this.m_input.IsFocused() {
       GameInstance.GetInkSystem().ResetFocus();
@@ -1507,6 +1533,7 @@ public class SSFToolbar extends inkCustomController {
     }
     this.m_pane.SetSearch("");
     this.m_applyingSearch = false;
+    this.UpdateGroupButtons();
     this.EndTyping();
     return true;
   }
@@ -1543,6 +1570,50 @@ public class SSFToolbar extends inkCustomController {
     this.m_applyingSearch = true;
     this.m_pane.SetSearch(this.m_input.GetText());
     this.m_applyingSearch = false;
+    this.UpdateGroupButtons();
+  }
+
+  // ------------------------------------------------------------ expand / collapse all (issue #189)
+
+  // A search shows every match whatever the groups' state: greyed out.
+  private func UpdateGroupButtons() {
+    if IsDefined(this.m_expand) && IsDefined(this.m_collapse) {
+      let on: Bool = !this.m_pane.query.HasSearch();
+      this.m_expand.SetEnabled(on);
+      this.m_collapse.SetEnabled(on);
+    }
+  }
+
+  // A click on one of the two buttons: the groups, then the headers' arrows.
+  public func OnGroupButton(expand: Bool) {
+    if !this.m_attached || !this.m_pane.SetAllGroups(expand) {
+      return;
+    }
+    this.PlaySound(n"Button", n"OnPress");
+    let codex: ref<CodexGameController> = this.m_owner as CodexGameController;
+    if IsDefined(codex) {
+      codex.SSFSyncGroups();
+    }
+    let shards: ref<ShardsMenuGameController> = this.m_owner as ShardsMenuGameController;
+    if IsDefined(shards) {
+      shards.SSFSyncGroups();
+    }
+  }
+
+  public func ShowTip(button: wref<inkWidget>, text: String) {
+    if !this.m_attached {
+      return;
+    }
+    if !IsDefined(this.m_tip) {
+      this.m_tip = SSFButtonTip.Make(this.m_owner, this.m_flyoutHost);
+    }
+    this.m_tip.Show(button, text, this.InverseUIScale());
+  }
+
+  public func HideTip() {
+    if IsDefined(this.m_tip) {
+      this.m_tip.Hide();
+    }
   }
 
   // ------------------------------------------------------------ refilter

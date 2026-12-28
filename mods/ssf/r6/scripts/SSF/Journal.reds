@@ -15,6 +15,7 @@
 //   if one of its entries matches (SSFNested.Visible). Vanilla's category
 //   filter (FilterItems) keeps working. The database toolbar joins the
 //   category button row; the shard list moves down to make room for it.
+//   The expand / collapse all buttons are in Groups.reds (0.4.35).
 //
 // Every hook is a @wrapMethod; the FilterItem wraps are leaf code with the
 // pane's re-entrancy guard (issue #20 rules).
@@ -322,7 +323,10 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
       pane.nestedList = this.m_listController;
       let row: wref<inkCompoundWidget> = inkWidgetRef.Get(this.m_filtersContainer) as inkCompoundWidget;
       let place: ref<SSFPlacement> = SSFPlacement.Make(row, SSFPlace.Append, this.GetRootCompoundWidget());
-      place.maxWidth = 700.0;
+      // LeftBlock is 1360 wide; the 4 buttons end at 632, the toolbar starts
+      // at 632 + 10 (the row's child margin) + 24 = 666 (0.4.35: was 700,
+      // which could end 6 past the block)
+      place.maxWidth = 690.0;
       let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
       toolbar.Attach(place);
       this.SSFHookFilterTips();

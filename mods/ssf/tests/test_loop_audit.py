@@ -125,8 +125,25 @@ class WhileLoopTests(unittest.TestCase):
         for name, text in sources().items():
             self.assertNotRegex(text, r"\bwhile\s+true\b", name)
             self.assertNotIn("DelayCallbackNextFrame", text, name)
-            self.assertNotIn("QueueEvent(", text, name)
+            if name != "Groups.reds":
+                self.assertNotIn("QueueEvent(", text, name)
             self.assertNotIn("RegisterListenerToModifications", text, name)
+
+
+    def test_group_buttons_run_from_clicks_only(self):
+        """0.4.35 (issue #189): the only queued events are the game's two sync events, once per click."""
+        text = sources()["Groups.reds"]
+        self.assertEqual(re.findall(r"QueueEvent\(([^;]*)\);", text),
+                         ["new CodexSyncBackEvent()", "new ShardSyncBackEvent()"])
+        self.assertNotIn("@wrapMethod", text)
+        calls = {"SSFSetGroups(": ("Pane.reds", "SetAllGroups"), "SetAllGroups(": ("Toolbar.reds", "OnGroupButton"),
+                 "SSFSyncGroups(": ("Toolbar.reds", "OnGroupButton"), "OnGroupButton(": ("Groups.reds", "OnRelease")}
+        for call, caller in calls.items():
+            self.assertEqual({(f, n) for f, d, n, b in all_functions() if "." + call in b}, {caller}, call)
+        body = body_of("Pane.reds", "SetAllGroups")
+        self.assertLess(body.index("this.IsBusy()"), body.index("this.m_applying = true;"))
+        self.assertLess(body.index("this.m_applying = true;"), body.index("list.SSFSetGroups(expand)"))
+        self.assertLess(body.index("this.m_applying = false;"), body.index("this.ResetNestedList();"))
 
 
 class HookReentrancyTests(unittest.TestCase):
