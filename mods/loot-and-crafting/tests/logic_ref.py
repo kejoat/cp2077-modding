@@ -834,3 +834,13 @@ def craft_fill_stale(was_available: bool, available: bool, finished: bool) -> bo
 def craft_release_sounds(available: bool, sound_started: bool) -> bool:
     """LACCraftReleaseSounds: silent on a blocked button unless this press started the hold sound."""
     return available or sound_started
+
+
+# ---------------------------------------------------------------- Find-EX's search box (0.6.1, issue #188)
+
+def search_box_place(buttons: int):
+    """LACSearchBoxLeft / Width: (left, width), or None where the box is left alone."""
+    left = buttons * 150.0
+    width = 1375.0 - left
+    return None if width < 100.0 else (left, width)
+

@@ -28,6 +28,9 @@
 
 module LootAndCrafting
 
+@if(ModuleExists("FindEx"))
+import FindEx.ListControlAddon
+
 // Icon of the toggle: a vanilla filter icon (UIIcon record, filters.tweak).
 public func LACHideButtonIcon() -> String {
   return "UIIcon.Filter_Junk";
@@ -205,6 +208,75 @@ protected cb func OnLACHideToggleHoverOut(evt: ref<inkPointerEvent>) -> Bool {
     this.m_tooltipsManager.HideTooltips();
   }
   return false;
+}
+
+// ----- Find-EX's search box (0.6.1, issue #188) -----
+//
+// Find-EX puts its box right after the game's seven category buttons, where
+// the toggle goes: (1060, 20) in the crafting tab's canvas, 315 wide. The row
+// starts at that canvas' left edge, one button every 150 (itemCategoryToggle
+// 140 wide + the grid's child margin 10). With the toggle in the row, the box
+// starts after the last button and ends where it ended before (1375).
+
+public func LACSearchBoxLeft(buttons: Int32) -> Float {
+  return Cast<Float>(buttons) * 150.0;
+}
+
+public func LACSearchBoxWidth(buttons: Int32) -> Float {
+  return 1375.0 - LACSearchBoxLeft(buttons);
+}
+
+// Still where Find-EX put it: a box another mod has moved stays there.
+public func LACAtFindExPlace(left: Float, top: Float) -> Bool {
+  return AbsF(left - 1060.0) < 0.5 && AbsF(top - 20.0) < 0.5;
+}
+
+// Find-EX adds its box in its own wrap of CraftingLogicController.Init, which
+// runs after the toggle is attached (base class Init). The menu calls that
+// Init from this callback, so after it both are there. Once per menu.
+@if(ModuleExists("FindEx"))
+@wrapMethod(CraftingMainGameController)
+protected cb func OnHintsControllerSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
+  let result: Bool = wrappedMethod(widget, userData);
+  if IsDefined(this.m_craftingLogicController) {
+    this.m_craftingLogicController.LACFitFindExBox();
+  }
+  return result;
+}
+
+@if(ModuleExists("FindEx"))
+@addMethod(CraftingLogicController)
+public final func LACFitFindExBox() {
+  // no toggle (switched off or not spawned): the box stays
+  if !IsDefined(this.lacHideToggle) {
+    return;
+  }
+  let row: wref<inkCompoundWidget> = this.lacHideToggle.GetRootWidget().GetParentWidget() as inkCompoundWidget;
+  let root: wref<inkCompoundWidget> = this.GetRootCompoundWidget();
+  if !IsDefined(row) || !IsDefined(root) {
+    return;
+  }
+  let buttons: Int32 = row.GetNumChildren();
+  let width: Float = LACSearchBoxWidth(buttons);
+  // more buttons from other mods: too little room left for a box
+  if width < 100.0 {
+    LACDebug(LACSettingsNow(), "Find-EX's search box not moved: no room after " + IntToString(buttons) + " buttons");
+    return;
+  }
+  let i: Int32 = 0;
+  while i < root.GetNumChildren() {
+    let child: wref<inkWidget> = root.GetWidgetByIndex(i);
+    let box: ref<ListControlAddon> = child.GetController() as ListControlAddon;
+    if IsDefined(box) {
+      let margin: inkMargin = child.GetMargin();
+      if LACAtFindExPlace(margin.left, margin.top) {
+        box.SetMargin(LACSearchBoxLeft(buttons), 20.0);
+        box.SetWidth(width);
+        LACDebug(LACSettingsNow(), "Find-EX's search box moved behind the hide-lower toggle");
+      }
+    }
+    i += 1;
+  }
 }
 
 // ----- neutral item icons on recipe tiles -----

@@ -170,7 +170,7 @@ unchanged. Each part of this is a switch (see Settings); turn them off for vanil
     category buttons (lit = on), and its tooltip says "Hide lower-quality recipes: ON/OFF". The new value is saved to
     Mod Settings shortly after you leave the crafting screen. Crafting tab only: the Upgrade tab lists your own items,
     which the option does not touch. Works with and without Sort, Search and Filter (SSF), whose search bar sits
-    under the list.
+    under the list. With Find-EX, its search box starts after this button and is narrower (0.6.1).
 - **Neutral icons in the crafting list** (default on, owner request): recipe tiles show the item icon and the
   blueprint background untinted instead of fully in the quality colour; the quality bar on the left of each tile keeps
   its colour. Only the crafting list's recipe tiles (the Upgrade tab, backpack, stash and vendors are not touched;
@@ -520,7 +520,9 @@ In the main or pause menu: Mods > Loot & Crafting (needs Mod Settings).
 
 ## Test status
 
-Version 0.6.0 (unreleased).
+Version 0.6.1 (unreleased).
+
+- **Not tested in game** (0.6.1, issue #188): Find-EX's search box behind the "Hide lower-quality recipes" button.
 
 - **Seen in game on 2.50** (0.6.0, 2026-12-22, issue #165): the settings page in Simplified Chinese: all sections, labels
   and values, and three descriptions including the translator's credit.

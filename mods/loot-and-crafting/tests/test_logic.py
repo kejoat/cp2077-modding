@@ -1197,12 +1197,40 @@ class StandStillWriteTests(unittest.TestCase):
         still = still[: still.index("\n  }\n")]
         for field in ("d.Locomotion", "d.IsMovingHorizontally", "d.MountedToVehicle", "player.IsInCombat()", "LACWriteAllowed("):
             self.assertIn(field, still)
-        self.assertIn('"loaded v0.6.0 (session start)"', system)
+        self.assertIn('"loaded v0.6.1 (session start)"', system)
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # Recipes vendors always have, needed chain steps, unique weapons (0.4.18, issue #163)
 # ---------------------------------------------------------------------------
+
+class FindExSearchBoxTests(unittest.TestCase):
+    """0.6.1, issue #188: Find-EX's search box starts after the hide-recipes button."""
+
+    def test_place(self):
+        # the game's 7 buttons end at 1050 (the last 10 is the gap): Find-EX's 1060 is free without our button
+        self.assertLess(7 * 150, 1060)
+        # with it (8 buttons): behind it, same right end as before
+        left, width = R.search_box_place(8)
+        self.assertEqual((left, width), (1200.0, 175.0))
+        self.assertEqual(left + width, 1060 + 315)
+        # another mod's extra button leaves too little room: untouched
+        self.assertIsNone(R.search_box_place(9))
+
+    def test_scripts(self):
+        ui = read_script("CraftingUI.reds")
+        for part in ("return Cast<Float>(buttons) * 150.0;", "return 1375.0 - LACSearchBoxLeft(buttons);",
+                     "return AbsF(left - 1060.0) < 0.5 && AbsF(top - 20.0) < 0.5;", "if width < 100.0 {",
+                     "if !IsDefined(this.lacHideToggle) {", "if LACAtFindExPlace(margin.left, margin.top) {"):
+            self.assertIn(part, ui)
+        # everything that names Find-EX compiles only with it
+        for head in ("import FindEx.ListControlAddon", "@wrapMethod(CraftingMainGameController)\nprotected cb func OnHintsControllerSpawned(",
+                     "@addMethod(CraftingLogicController)\npublic final func LACFitFindExBox()"):
+            self.assertIn('@if(ModuleExists("FindEx"))\n' + head, ui)
+        # moved after every Init wrap has run
+        wrap = ui[ui.index("protected cb func OnHintsControllerSpawned("):]
+        self.assertLess(wrap.index("wrappedMethod(widget, userData)"), wrap.index("LACFitFindExBox()"))
+
 
 def _code(name):
     return "\n".join(line for line in read_script(name).splitlines() if not line.lstrip().startswith("//"))

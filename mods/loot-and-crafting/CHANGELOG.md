@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.6.1 (unreleased)
+
+### Summary
+
+- With Find-EX installed, the "Hide lower-quality recipes" button and Find-EX's search box in the crafting screen no
+  longer lie on top of each other: the box now starts after the button and is narrower.
+- Without Find-EX, or with the button switched off, nothing changes.
+
+### Details
+
+Issue #188. Not tested in game. Compile-checked with the game's compiler (scc), with and without Find-EX, and with
+redscript 1.0.5.
+
+- `CraftingUI.reds`: with the `FindEx` module, a wrap of `CraftingMainGameController.OnHintsControllerSpawned` (the menu
+  calls both tabs' `Init` from it) moves Find-EX's box from (1060, 20), 315 wide, to 150 x (buttons in the row), here
+  1200, 175 wide. Only if the toggle is there, the box is still at Find-EX's place and at least 100 are left.
+
 ## 0.6.0 (unreleased)
 
 ### Summary
