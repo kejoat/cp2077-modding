@@ -240,6 +240,16 @@ In the main or pause menu: Mods > Sort, Search and Filter. Most changes apply th
   searches all of these screens too and, since 0.4.35, has buttons to expand or collapse all groups: one of the two
   mods is enough. "Run anyway" shows the controls of both.
   The Screens switches turn SSF off on single screens.
+- **Better Journal - Accordion List** (Nexus 36213, version 1.1 checked) replaces the journal's quest list with its own. SSF
+  detects it (module `JournalAccordion`) and works with it (0.4.36): the search box sits in its title row, right of "Show
+  Completed", and SSF hands the text to that mod's own search. Differences to SSF's search elsewhere:
+  - It looks for the text as one piece: `the heist` finds only quests with these words next to each other. Quotes change
+    nothing, and `-word` is ignored.
+  - It always searches titles, objectives and descriptions, whatever SSF's description settings say.
+  - There is no count, because that mod does not tell how many quests it shows. "Search box width" has no effect there.
+  - The list's keys (arrows, Enter, Tab) rest while you type.
+
+  With Find-EX installed too, "Step aside" leaves the journal to the other two mods, as before.
 - **Mods that rebuild the crafting screen:** SSF puts its toolbar between the filter buttons and the list. If the list is
   not where the game has it, or the screen is rebuilt after SSF, there is no toolbar, the sort button is given back
   and the log says so (0.4.33).
@@ -371,8 +381,10 @@ checklists are in [DESIGN.md](DESIGN.md) ("In-game test plan (0.2.0)", "(0.3.0)"
 
 ## Test status
 
-Version 0.4.35.
+Version 0.4.36.
 
+- **Tested in game** (0.4.36, game 2.50): the journal search with Better Journal - Accordion List, also Ctrl+F with the
+  mouse over a quest (issue #191). That mod's arrow keys behave the same with and without SSF.
 - **Tested in game** (0.4.35, 2026-12-28): the expand / collapse all buttons in the database and the shards (issue #189).
 - **Not tested in game** (0.4.34): the search box in the upgrade tab next to Find-EX (issue #186).
 - **Seen in game** (0.4.33): crafting with Find-EX, SSF's sort button and count without its search box. **Not tested:** mods

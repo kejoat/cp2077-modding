@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Johannes Skalla
 //
 // Conflict detection (DESIGN.md §5, decision 1), by redscript module name at
-// compile time. Nothing of the other mods is read, called or patched.
+// compile time. Nothing of the other mods is read, called or patched, except
+// for the search method that Better Journal - Accordion List offers.
 // - Clean Inventory changes the backpack, vendor and stash screens with its own
 //   search, sort and filters. It is closed source; the module name
 //   "CleanInventory" is [unverified]: if the in-game test shows a different
@@ -11,6 +12,10 @@
 //   shards; module "FindEx" (DESIGN.md §5). It has no sorting, so in crafting
 //   SSF steps aside with its search only (0.4.33, issue #186), and only in the
 //   crafting tab: Find-EX has no search in the upgrade tab (0.4.34).
+// - Better Journal - Accordion List (0.4.36, issue #191; module
+//   "JournalAccordion") draws its own quest list and hides the game's. No
+//   conflict: SSF's box goes into its title row and hands the text over
+//   (Accordion.reds).
 
 module SortSearchFilter
 
@@ -33,6 +38,26 @@ public func SSFFindExDetected() -> Bool {
 public func SSFFindExDetected() -> Bool {
   return false;
 }
+
+@if(ModuleExists("JournalAccordion"))
+public func SSFAccordionDetected() -> Bool {
+  return true;
+}
+
+@if(!ModuleExists("JournalAccordion"))
+public func SSFAccordionDetected() -> Bool {
+  return false;
+}
+
+// That mod's public search method. Every call rebuilds its list and scrolls it
+// to the top: only SSFPane.SendToAccordion calls this, for a changed term.
+@if(ModuleExists("JournalAccordion"))
+public func SSFAccordionSearch(journal: ref<questLogGameController>, term: String) {
+  journal.JA_SetSearchTerm(term);
+}
+
+@if(!ModuleExists("JournalAccordion"))
+public func SSFAccordionSearch(journal: ref<questLogGameController>, term: String) {}
 
 // The mod that a screen conflicts with: 1 = Clean Inventory (backpack, vendor,
 // stash, item chooser), 2 = Find-EX (crafting, journal quests, database,

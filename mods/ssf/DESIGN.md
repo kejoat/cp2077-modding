@@ -198,6 +198,7 @@ code from any of these mods.
 | More Inventory Filters 18599 (2024) | Extra category buttons (TweakXL icons) in backpack, stash, vendor | unknown, closed | 1-3 | SSF only adds to the existing buttons; test together |
 | Clean Inventory 34413 (v3.6.1, 2026-12) | Search, sort, filters in backpack, equipment, stash, vendors, fridge; own input + RED4ext plugin | custom attribution licence, closed source | 1-4 | **Hard conflict.** Detect it and step aside for views 1-4 (Q1) |
 | FindMyRide 31610 (v1.9.0) | Vehicle popup search/tabs/sort; raw key capture; wraps most popup methods | no licence file | 12 | If `ModuleExists("FindMyRide")`: SSF does not touch view 12 |
+| Better Journal - Accordion List 36213 (v1.1) | Own quest list on the journal's root, own search method | unknown, no code used | View 8 | If `ModuleExists("JournalAccordion")`: SSF's box in its title row, text handed to its search (0.4.36, #191) |
 | Gallery Custom Filters 18396 | Gallery sort/search, `HubTextInput` | MIT | 14 | Not touched |
 | Also seen | Stash and Backpack Search 14264 + Vendor Search 26188 (ARR, Codeware), More Weapon Filters 16565, Better Quality Sort V2 20267, Sort Ripperdoc Inventory 17630, Keep My Filters 36171, Better Phone UI 37496, expand Search 40271, Tag Search 37101 | various | 1-6, 11 | Listed as known overlaps; detect where a module name is known |
 
@@ -2186,3 +2187,101 @@ who switched the box off to get the vanilla layout (or for another mod's control
 8. Width: the count ("999 / 999") in the database does not touch the entry view, the box is wide enough to type in.
 9. Setting off: toolbars as in 0.4.34. "Search box: Database" / "Shards" off: no toolbar.
 10. Find-EX: "Step aside" shows only its controls.
+
+### #191: journal with Better Journal - Accordion List (0.4.36)
+
+**Report:** SSF's search box is misplaced with that mod. **Cause** (its scripts, version 1.1, read only, not run): it draws title,
+"Show Completed" switch, list and scroll bar on `questLogGameController`'s root and hides `m_virtualList`, `m_questList` and
+`m_filtersList` in a queued refresh. SSF's overlay measures the hidden type buttons, and its filter narrows the hidden list.
+
+**Place** (root units): the switch is at (850, 195), 320 x 72. SSF: `CanvasTop` on the root at (1194, 195), box 656 x 72, so
+it ends at 1850 like the list's rows. The scroll bar is at 1870 to 1878. Fixed numbers, nothing is measured. The offsets are
+part of the margin as on the other canvas screen. The other mod's widgets come after SSF's, so the count poll moves the toolbar
+above them (`RaiseOverAccordion`, by widget name, at most 8 times, not while the box is in use).
+
+**Search:** `SSFPane.SetSearch` hands the text over instead of filtering. The game's data view gets no pane. The other mod does an
+upper-cased substring test on title, each objective and each description. SSF's syntax is mapped by `SSFAccordion.Term`:
+
+| Typed | SSF elsewhere | Handed over |
+|---|---|---|
+| `the heist` | both words, anywhere | `the heist`, in one piece |
+| `"the heist"` | the phrase | `the heist` |
+| `heist -main` | without "main" | `heist` |
+| `-main` | without "main" | empty: everything is shown |
+| `heist ` (trailing space) | as `heist` | `heist`, no new call |
+
+Only a changed term is sent; every call rebuilds the list and scrolls to the top. SSF never keeps a search text across openings,
+and the other mod's term lives on the screen's controller, so both start empty.
+
+**Count:** left out. The rows are in private fields, and counting `m_listData` would need a copy of its rules (completed switch,
+duplicates, categories).
+
+**Keys:** its global `OnPostOnRelease` handler acts on `navigate_*` / `IK_*` arrows and d-pad (moves the selection and the cursor,
+opens the quest), Enter / pad A (tracks the selected quest or toggles a group) and `sort_list` (Tab, sorts). A second one scrolls on
+`UI_MoveUp` / `UI_MoveDown` (Q, W, E, S, arrows) with the mouse over the list. A, D, F and Space are not used by them. Neither checks
+for a text box. The owner's log shows that releases of typed keys do reach the menu's callbacks (`blocked input in journal`).
+
+- Both handlers are unregistered by name while the box has the focus (`SSFAccordion.SetKeys`). They return 0.05 s after it was
+  left (`ListKeysSoon`), after Enter once its release was seen, with the count poll as a safety net. A closing menu never registers
+  them again.
+- Wrapping them was not chosen: it would tie the compile of every script mod to private method names of another mod.
+- The `OnPostOnRelative` / `OnPostOnAxis` handlers only read the mouse and the wheel. They stay.
+- A row consumes the click's release, so a mouse press outside the box ends the typing there.
+- Codeware's raw key event never arrives in these menus (its first-event line is missing in the whole log), so nothing here uses it.
+
+**Key clicks** (owner's test: Ctrl+F sometimes opened the quest under the mouse). `menu_click` = left mouse, Enter, pad A, F. Rows,
+category cards, subgroup headings and the switch all listen to the widget's `OnRelease` and take any `click`; none listens to a
+press. In the log no F release of a Ctrl+F stroke ever reaches SSF's `OnPostOnRelease`, and the focus window runs out ("no release
+seen"). That fits a row that consumes it.
+
+- `OnAccordionPreRelease` (`OnPreOnRelease`, only with that mod) handles and consumes a `click` that is not the left mouse button
+  while the box is in use, in the focus key window, and for a focus key release whose press was not seen (`BlocksClick`).
+- The event may end there, so the callback first notes the release for the focus window and for Enter, and clears Codeware's
+  held F (it would repeat the letter if the box missed the release).
+- **Seen working in game:** a consumed `click` in the Pre phase does not reach the row (second owner test, 0.4.36).
+- **One event per action.** In the log one F release is an `SSFFocusSearch` event plus about twelve others, and a left click after the
+  box was left came as a `click` that does not answer `mouse_left` (the latch, which lets `mouse_left` pass, blocked it). So
+  `mouse_left` alone cannot recognise a real click, also not in the focus key window, and the noted press (`m_mouseStroke`) stays.
+- The note ends with its click, 0.1 s after the button's release (`MouseStroke`), and with every key press: the focus key, Enter and
+  any key in the box. Why it could outlive a click before is not known. A click that passes while the box is in use is logged.
+- **Release-only strokes:** after a click beside the box the game often delivers only the release of Ctrl+F. Its `click` event comes
+  before the `SSFFocusSearch` one, so the window was not open and the row took it. A `click` with Ctrl held, not from the mouse, is now
+  dropped and opens the box. Only with F as the focus key and "Focus key needs Ctrl" on; without Ctrl, F cannot be told from Enter.
+- Enter therefore leaves the box on its press again, as on the other screens.
+
+**Its arrow keys** (owner: jumps to the details panel, focus frame off, Left does not always return). What SSF can add, from the code:
+
+| Question | Answer |
+|---|---|
+| Handler twice or never | No: one flag guards both directions, and every `keys off` in the log has its `keys on`. Not provable from scripts: what the native unregister does with duplicates; there are none |
+| Order of the handlers | They move behind the menu's other release handlers. Those do not react to the same keys, and the two keep their order. That mod's own scroll handler also acts on the arrows |
+| Stale `m_jaKeyFocus` / `m_jaInDetails` | They keep the value from before typing. The next Up, Down or Left puts the cursor back on its row, so it lasts one key at most |
+| Keys lost after typing | Yes, SSF's: up to 0.5 s in the first build. Left was ignored in that time while the game's cursor could move. Now 0.05 s |
+| Toolbar as a target of the game's navigation | It has no `inkDiscreteNavigationController`. That mod's rows have none either, the details panel's buttons may. Whether the native code also takes focusable widgets is unknown |
+
+So arrow keys used without typing before are not touched by SSF. **Confirmed in game:** the behaviour is the same with SSF removed.
+
+**Left open:** after arrow keys and then Ctrl+F, the other mod puts the cursor back on its selected row after each search change.
+The text focus should survive that **[unverified]**.
+
+**Find-EX:** unchanged. "Step aside" (or the Journal switch off): SSF is not in the journal at all. "Run anyway": Find-EX's box and
+SSF's may overlap in the title row; the offsets move SSF's.
+
+#### In-game test plan (0.4.36)
+
+Debug log on, with the other mod.
+
+1. Box right of "Show Completed", same top and height, ends at the rows' right edge; 16:9 and 21:9. No count. Click it: it
+   gets the focus. "Show Completed" and the group headers still work. Log: `toolbar moved from child`.
+2. Type a word from a title, then one from an objective: the list narrows and the groups open. Two words next to each other, a
+   phrase in quotes, `word -other`. Clear by deleting, middle mouse and Esc: the full list is back and the menu stays open.
+3. In the box: W, A, S, D, F, Q, E, M, J, Space, Left, Right, Up, Down, Home, Tab. Only the text and the caret change; no
+   quest is opened or tracked, no sort change, no page change.
+4. Mouse over another quest than the open one, Ctrl+F ten times (short and long, Esc in between), type words with f, Enter
+   (short and held): the quest is never opened or tracked, no letter repeats. The arrows and Enter work in the list right after.
+   Log: `click of a key blocked`, `keys off`, `keys on`. The same over a category card and "Show Completed".
+5. Arrow keys in the list, then Ctrl+F and type: does the box keep the focus while the list changes?
+6. Click a quest while typing and right after Ctrl+F: the box is left, the quest opens at the first click.
+7. Close the journal while typing, open it again: the box is empty, the list complete, the keys work.
+8. Offset X / Y: the box moves, also over the switch, and is still clickable.
+9. Without the other mod: journal as in 0.4.35 (place, count, Enter, Esc).

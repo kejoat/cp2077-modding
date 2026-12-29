@@ -466,6 +466,8 @@ class TimerTests(unittest.TestCase):
                  "SSFService.FocusOpenDelay()": ("Service.reds", "FocusOpenDelay"),
                  # 0.4.10: the backpack's pill <-> burger refilter (one shot, issue #71)
                  "SSFToolbar.RefilterDelay()": ("Toolbar.reds", "RefilterDelay"),
+                 # 0.4.36: the accordion list's keys after typing (one shot, issue #191)
+                 "SSFAccordion.KeysDelay()": ("Accordion.reds", "KeysDelay"),
                  # 0.4.17: the debug log's tooltip geometry line (one shot per hover, debug log only, issue #73)
                  "SSFTipGeomCallback.Delay()": ("Journal.reds", "Delay"),
                  # 0.4.28: the tutorial frame check (one shot per shown frame, issue #170)

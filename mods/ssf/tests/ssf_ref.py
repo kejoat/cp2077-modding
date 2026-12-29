@@ -2224,3 +2224,99 @@ def remembered_after(filters_on: bool, stored: int, new_mask: int) -> int:
     clean = (new_mask & ALL_MASK) if filters_on else 0
     current = stored if filters_on else 0
     return clean if clean != current else stored
+
+
+# ---------------------------------------------------------------- 0.4.36: journal with the accordion list (#191)
+
+ACC_LEFT, ACC_TOP, ACC_WIDTH, ACC_HEIGHT = 1194.0, 195.0, 656.0, 72.0
+ACC_IDLE_POLLS, ACC_HELD_POLLS = 2, 20
+
+
+def accordion_term(q: Query) -> str:
+    """SSFAccordion.Term: the included words with one space between them."""
+    return " ".join(q.includes or [])
+
+
+def accordion_sent(texts: list[str]) -> list[str]:
+    """SSFPane.SetSearch / SendToAccordion: the calls of the other mod's search for texts applied in turn."""
+    q, term, sent = Query(), "", []
+    for text in texts:
+        if q.set_text(text) and accordion_term(q) != term:
+            term = accordion_term(q)
+            sent.append(term)
+    return sent
+
+
+def accordion_blocks_click(mouse: bool, in_use: bool, focus_key: bool) -> bool:
+    """SSFAccordion.BlocksClick: a click's release that is dropped before the widgets."""
+    return not mouse and (in_use or focus_key)
+
+
+def accordion_mouse_stroke(pressed: bool, up_at: float, now: float) -> bool:
+    """SSFAccordion.MouseStroke"""
+    return pressed and (up_at < 0.0 or now - up_at <= 0.1)
+
+
+class AccordionKeys:
+    """SSFToolbar with the accordion list: its key handlers' pause and the clicks that reach its rows."""
+
+    def __init__(self):
+        self.typing = self.paused = self.enter = self.window = self.stroke = False
+        self.idle = 0
+        self.registered = 1     # how often the other mod's handler is registered
+        self.row_clicks = 0
+        self.now, self.up_at = 100.0, -1.0
+
+    def in_use(self):
+        return self.paused or self.typing or self.window
+
+    def ctrl_f(self):
+        self.window, self.stroke = True, False
+        self.focus()
+
+    def focus(self):
+        self.typing, self.idle, self.enter = True, 0, False
+        if not self.paused:
+            self.paused = True
+            self.registered -= 1
+
+    def leave(self):
+        self.typing = self.window = False
+
+    def press_enter(self):
+        self.enter, self.stroke = self.paused, False
+        self.leave()
+
+    def mouse_press(self):
+        self.stroke, self.up_at = True, -1.0
+
+    def mouse_left_release(self):
+        self.up_at = self.now
+
+    def click_release(self, mouse_left: bool = False, focus_key: bool = False):
+        mouse = mouse_left or accordion_mouse_stroke(self.stroke, self.up_at, self.now)
+        self.stroke = False
+        if accordion_blocks_click(mouse, self.in_use(), focus_key):
+            self.window = self.enter = False
+        else:
+            self.row_clicks += 1
+
+    def resume(self):
+        if self.paused:
+            self.paused = self.enter = False
+            self.registered += 1
+
+    def timer(self):
+        """OnListKeysTimer, KeysDelay after the box was left or Enter's release."""
+        if not self.enter and not (self.typing or self.window):
+            self.resume()
+
+    def poll(self):
+        if not self.paused:
+            return
+        if self.typing or self.window:
+            self.idle = 0
+            return
+        self.idle += 1
+        if self.idle >= (ACC_HELD_POLLS if self.enter else ACC_IDLE_POLLS):
+            self.resume()

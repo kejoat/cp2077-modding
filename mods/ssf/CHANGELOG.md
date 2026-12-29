@@ -2,6 +2,39 @@
 
 # Changelog
 
+## 0.4.36
+
+### Summary
+
+- Journal: SSF's search box now works with the mod "Better Journal - Accordion List". It sits in the title row, right of
+  "Show Completed", and searches that mod's list.
+- While you type in the box, the keys do not move that list's selection, and Ctrl+F does not open the quest under the mouse.
+- With that mod, words must stand next to each other, "-word" is ignored and no item count is shown.
+- Without that mod nothing changes.
+
+### Details
+
+Issue #191. Compile-checked with the game's compiler (scc) on 2.51 and 2.50, with and without that mod's scripts (version 1.1),
+and with redscript 1.0.5. Written from reading its scripts, no code of it is used. Tried in game by the author on 2.50: the
+search works, Enter tracks nothing, clicks work after typing, Ctrl+F leaves the quest under the mouse alone. The way the arrow
+keys move that mod's list and the game's own frame together is the same without SSF, so SSF leaves it alone.
+
+- Cause: that mod draws its own list on the journal's root and hides the game's list and type buttons. SSF measured the
+  hidden buttons to place its box and filtered the hidden list.
+- New `Accordion.reds`. If the module `JournalAccordion` exists (`Compat.reds`), the toolbar goes to a fixed place on the root:
+  x 1194 to 1850, y 195 to 267, level with the "Show Completed" switch. Toolbar offset X / Y still apply. "Search box width" does
+  not. The game's hidden list stays unfiltered.
+- The text goes to that mod's public `JA_SetSearchTerm`, only when the resulting term changed, because each call rebuilds its list
+  and scrolls it to the top. Clearing the box and Esc empty it.
+- Its two key handlers (`JA_OnPostInputRelease`, `JA_ScrollFixRelease`) are unregistered while the box has the focus. They come
+  back 0.05 s after the box was left, after Enter when that key is up.
+- F, Enter and pad A are bound to the menu's `click`, which that mod's rows take: the F of Ctrl+F could open the quest under
+  the mouse. A global `OnPreOnRelease` callback, registered only with that mod, drops such a click from the Ctrl+F press on, while
+  the box is in use and until Enter is up. The left mouse button is never dropped: its press is noted, because the game sends one
+  event per action and a mouse click does not say `mouse_left`. The note ends with the stroke and with every key press.
+- The same for a Ctrl+F stroke of which only the release arrives, as happens after a click beside the box.
+- The toolbar is moved above that mod's widgets, which are added later.
+
 ## 0.4.35
 
 ### Summary

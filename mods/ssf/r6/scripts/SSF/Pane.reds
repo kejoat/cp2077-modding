@@ -91,6 +91,11 @@ public class SSFPane {
   public let craftingLogic: wref<CraftingMainLogicController>;
   // Nested lists (database, shards): the virtual list, reset after a search change
   public let nestedList: wref<VirtualNestedListController>;
+  // Journal with Better Journal - Accordion List (0.4.36, issue #191): the
+  // screen whose own list gets the search text, and the text it has now. The
+  // game's list is hidden there and SSF leaves it alone.
+  public let accordion: wref<questLogGameController>;
+  private let m_accordionTerm: String;
   // Set by FilterItem (the visible count may have changed); the toolbar's
   // count poll reads and clears it. FilterItem itself starts nothing.
   public let countDirty: Bool;
@@ -531,6 +536,10 @@ public class SSFPane {
   public func SetSearch(text: String) {
     let wanted: String = this.searchOn ? text : "";
     if this.query.SetText(wanted) {
+      if IsDefined(this.accordion) {
+        this.SendToAccordion();
+        return;
+      }
       this.m_levelsValid = false;
       this.ApplyFilter();
       this.ResetNestedList();
@@ -541,6 +550,18 @@ public class SSFPane {
         + IntToString(ArraySize(this.query.includes)) + " words, " + IntToString(ArraySize(this.query.excludes))
         + " excluded, " + IntToString(this.Visible()) + " of " + IntToString(this.Total()) + " shown");
     }
+  }
+
+  // Only a changed term: "word" and "word " are the same search.
+  private func SendToAccordion() {
+    let term: String = SSFAccordion.Term(this.query.includes);
+    if Equals(term, this.m_accordionTerm) {
+      return;
+    }
+    this.m_accordionTerm = term;
+    SSFAccordionSearch(this.accordion, term);
+    SSFDebug(SSFPanes.Label(this.id) + ": search '" + term + "' handed to the accordion list"
+      + (ArraySize(this.query.excludes) > 0 ? ", excluded words left out" : ""));
   }
 
   // The filter changes how many rows the nested list has, and with it which

@@ -3202,7 +3202,7 @@ class CraftResetTests(unittest.TestCase):
             self.assertNotIn(bad, part, bad)
 
     def test_version(self):
-        self.assertIn('Version() -> String = "0.4.35"', read_script("Service.reds"))
+        self.assertIn('Version() -> String = "0.4.36"', read_script("Service.reds"))
 
 
 class FilterHighlightTests(unittest.TestCase):
@@ -3994,6 +3994,181 @@ class GroupButtonTests(unittest.TestCase):
         spawned = func_body(read_script("Groups.reds"), "protected cb func OnSpawned(")
         self.assertIn("if this.m_closed || !IsDefined(tip) {", spawned)
         self.assertNotIn("widget.SetStyle(", spawned)      # would replace the item's own style (0.4.16)
+
+
+class AccordionListTests(unittest.TestCase):
+    """0.4.36, issue #191: the journal's search box with Better Journal - Accordion List."""
+
+    @staticmethod
+    def term(text):
+        q = R.Query()
+        q.set_text(text)
+        return R.accordion_term(q)
+
+    def test_term(self):
+        for text, want in (("", ""), ("  ", ""), ("Heist", "heist"), ("the heist ", "the heist"), ("the   heist", "the heist"),
+                           ('"the heist"', "the heist"), ('"the hei', "the hei"), ("heist -main", "heist"), ("-main", ""),
+                           ("-", ""), ("-50%", "-50%")):
+            self.assertEqual(self.term(text), want, text)
+
+    def test_only_changed_terms_are_sent(self):
+        self.assertEqual(R.accordion_sent(["", "a", "a ", "A", "a -", "a -x", "ab", ""]), ["a", "ab", ""])
+        self.assertEqual(R.accordion_sent(["", " ", "-x", ""]), [])
+
+    def test_ctrl_f_never_clicks_a_row(self):
+        k = R.AccordionKeys()
+        k.ctrl_f()
+        k.click_release(focus_key=True)     # F up, mouse over a quest
+        self.assertEqual(k.row_clicks, 0)
+        self.assertFalse(k.window)          # the window saw the release
+        k.click_release()                   # the letter f
+        k.press_enter()
+        k.timer()
+        self.assertTrue(k.paused)           # Enter still down
+        k.click_release()
+        self.assertEqual(k.row_clicks, 0)
+        k.timer()
+        self.assertFalse(k.paused)
+        k.click_release()                   # Enter in the list: as without SSF
+        self.assertEqual(k.row_clicks, 1)
+        k.click_release(focus_key=True)     # only the release of a Ctrl+F stroke arrives
+        self.assertEqual(k.row_clicks, 1)
+
+    def test_the_left_mouse_button_is_never_blocked(self):
+        for in_use, focus_key in itertools.product((True, False), repeat=2):
+            self.assertFalse(R.accordion_blocks_click(True, in_use, focus_key))
+        for flag in (True, False):          # the release tells, or only its press was seen
+            k = R.AccordionKeys()
+            k.ctrl_f()
+            if not flag:
+                k.mouse_press()
+            k.click_release(mouse_left=flag)
+            self.assertEqual(k.row_clicks, 1)
+
+    def test_an_old_mouse_press_lets_no_key_click_through(self):
+        k = R.AccordionKeys()
+        k.mouse_press()                     # its click release was never seen
+        k.ctrl_f()
+        k.click_release()
+        self.assertEqual(k.row_clicks, 0)
+        k = R.AccordionKeys()
+        k.focus()
+        k.mouse_press()
+        k.mouse_left_release()
+        k.now += 0.5
+        k.click_release()                   # a key, half a second after the button came up
+        self.assertEqual(k.row_clicks, 0)
+        k.mouse_press()                     # the button's events in either order
+        k.mouse_left_release()
+        k.click_release()
+        self.assertEqual(k.row_clicks, 1)
+
+    def test_every_key_press_forgets_the_mouse(self):
+        tb = read_script("Toolbar.reds")
+        for sig in ("public func Focus()", "private func OnFocusKeyPressed(", "public func NoteEnter()"):
+            self.assertIn("this.ForgetMouse();", func_body(tb, sig), sig)
+        self.assertIn("this.owner.ForgetMouse();", func_body(tb, "protected cb func OnInputKey("))
+        focus = func_body(tb, "public func Focus()")
+        self.assertLess(focus.index("this.ForgetMouse();"), focus.index("this.m_focusPending = true;"))
+        self.assertIn("return pressed && (upAt < 0.0 || now - upAt <= 0.1);", read_script("Accordion.reds"))
+
+    def test_keys_come_back_once(self):
+        k = R.AccordionKeys()
+        for _ in range(3):
+            k.ctrl_f()
+            k.focus()
+            self.assertEqual(k.registered, 0)
+            k.leave()
+            k.timer()
+            k.poll()
+            k.timer()
+            self.assertEqual(k.registered, 1)
+
+    def test_keys_come_back_without_a_seen_release(self):
+        k = R.AccordionKeys()
+        k.focus()
+        k.press_enter()
+        for _ in range(R.ACC_HELD_POLLS):
+            self.assertTrue(k.paused)
+            k.poll()
+        self.assertFalse(k.paused)
+
+    def test_typing_again_keeps_the_pause(self):
+        k = R.AccordionKeys()
+        k.focus()
+        k.leave()
+        k.focus()
+        k.timer()
+        for _ in range(10):
+            k.poll()
+        self.assertTrue(k.paused)
+
+    def test_click_block_script(self):
+        self.assertIn("return !mouse && (inUse || focusKey);", read_script("Accordion.reds"))
+        tb = read_script("Toolbar.reds")
+        pre = func_body(tb, "protected cb func OnAccordionPreRelease(")
+        self.assertIn("SSFAccordion.BlocksClick(left || stroke, inUse, focusKey)", pre)
+        self.assertIn("s.focusNeedsCtrl && evt.IsControlDown() && Equals(s.ssfFocusKey, EInputKey.IK_F)", pre)
+        self.assertIn("click passed, box in use", pre)
+        # everything SSF needs from the event comes before it ends
+        for part in ("this.OnFocusKeyReleased(", "this.m_input.SSFReleaseClickKey();", "this.ListKeysSoon();"):
+            self.assertLess(pre.index(part), pre.index("evt.Consume();"))
+        for call in ("RegisterToGlobalInputCallback", "UnregisterFromGlobalInputCallback"):
+            at = tb.index("." + call + '(n"OnPreOnRelease"')
+            self.assertIn("if this.InAccordion() {", tb[at - 700:at])
+        self.assertEqual(tb.count('n"OnPreOnRelease"'), 2)
+        self.assertIn("this.m_mouseStroke = true;", func_body(tb, "protected cb func OnGlobalPress("))
+
+    def test_place(self):
+        # right of the switch (850 + 320), level with it, not past the scroll bar (1878)
+        self.assertEqual(R.ACC_LEFT, 850.0 + 320.0 + R.GAP)
+        self.assertEqual(R.ACC_LEFT + R.ACC_WIDTH, 100.0 + 1750.0)
+        a = read_script("Accordion.reds")
+        for name, value in (("Left", R.ACC_LEFT), ("Top", R.ACC_TOP), ("Width", R.ACC_WIDTH), ("Height", R.ACC_HEIGHT)):
+            self.assertIn("func %s() -> Float = %.1f;" % (name, value), a)
+        self.assertIn("func IdlePolls() -> Int32 = %d;" % R.ACC_IDLE_POLLS, a)
+        self.assertIn("func HeldPolls() -> Int32 = %d;" % R.ACC_HELD_POLLS, a)
+        attach = read_script("Journal.reds")
+        attach = attach[attach.index("private final func SSFAttachToAccordion("):attach.index("// Right edge (holder space")]
+        for measured in ("m_filtersList", "m_virtualList", "fitRow", "SSFLayout."):
+            self.assertNotIn(measured, attach)
+        self.assertIn("SSFPlacement.Make(root, SSFPlace.CanvasTop, root)", attach)
+
+    def test_other_mod_is_optional(self):
+        compat = read_script("Compat.reds")
+        self.assertEqual(compat.count('@if(ModuleExists("JournalAccordion"))'), 2)
+        self.assertEqual(compat.count('@if(!ModuleExists("JournalAccordion"))'), 2)
+        code = {n: re.sub(r"//[^\n]*", "", t) for n, t in all_scripts().items()}
+        self.assertEqual([n for n, t in code.items() if "JA_SetSearchTerm" in t], ["Compat.reds"])
+        # everything else of that mod only as a name, never as a method or field
+        for n, t in code.items():
+            for m in re.finditer(r"\bJA_\w+", t.replace("journal.JA_SetSearchTerm(term);", "")):
+                self.assertEqual(t.replace("journal.JA_SetSearchTerm(term);", "")[m.start() - 2:m.start()], 'n"', n)
+        self.assertEqual({n for n, t in code.items() if "SSFAccordionSearch(" in t}, {"Compat.reds", "Pane.reds"})
+
+    def test_nothing_changes_without_it(self):
+        init = body_of_wrap(read_script("Journal.reds"), "questLogGameController", "OnInitialize")
+        self.assertLess(init.index("svc.IsViewActive(SSFViewKind.Quests)"), init.index("if SSFAccordionDetected() {"))
+        self.assertLess(init.index("if SSFAccordionDetected() {"), init.index("view.ssf_pane = pane;"))
+        self.assertEqual(read_script("Journal.reds").count("pane.accordion = this;"), 1)
+        tb = read_script("Toolbar.reds")
+        self.assertIn("return IsDefined(this.m_pane.accordion);", func_body(tb, "private func InAccordion()"))
+        self.assertIn("|| !this.InAccordion() {\n      return;", func_body(tb, "private func PauseListKeys()"))
+        self.assertEqual(tb.count("this.m_keysPaused = true;"), 1)
+        for sig in ("private func ResumeListKeys()", "private func PollListKeys()"):
+            self.assertTrue(func_body(tb, sig).split("{", 1)[1].lstrip().startswith("if !this.m_keysPaused {\n      return;"), sig)
+        self.assertIn("if !this.InAccordion() ||", func_body(tb, "private func RaiseOverAccordion()"))
+        self.assertIn("if this.m_keysPaused {\n      this.m_enterDown = true;", func_body(tb, "public func NoteEnter()"))
+        self.assertIn("if !this.m_keysPaused || this.m_enterDown || !this.m_attached {", func_body(tb, "private func ListKeysSoon()"))
+
+    def test_closing_menu_never_adds_callbacks(self):
+        detach = func_body(read_script("Toolbar.reds"), "public func Detach(")
+        part = detach[detach.index("if this.InAccordion() {"):]
+        self.assertLess(part.index("if removeWidget {"), part.index("this.ResumeListKeys();"))
+        self.assertLess(part.index("this.ResumeListKeys();"), part.index("this.m_keysPaused = false;"))
+
+    def test_no_wrong_count(self):
+        self.assertIn("count.SetVisible(s.showCount && !this.InAccordion());", read_script("Toolbar.reds"))
 
 
 if __name__ == "__main__":

@@ -212,7 +212,7 @@ public class SSFService extends ScriptableService {
   // saved filter stays Consumables)
   private let m_partWanted: Int32;
 
-  public static func Version() -> String = "0.4.35";
+  public static func Version() -> String = "0.4.36";
 
   public func PartWanted() -> Int32 {
     return this.m_partWanted;
@@ -294,7 +294,8 @@ public class SSFService extends ScriptableService {
       }
       SSFDebug("loaded v" + SSFService.Version() + ", settings ready: enabled " + BoolToString(this.m_settings.enabled)
         + (SSFCleanInventoryDetected() ? ", Clean Inventory detected" : "")
-        + (SSFFindExDetected() ? ", Find-EX detected" : ""));
+        + (SSFFindExDetected() ? ", Find-EX detected" : "")
+        + (SSFAccordionDetected() ? ", Better Journal - Accordion List detected" : ""));
     }
     return this.m_settings;
   }

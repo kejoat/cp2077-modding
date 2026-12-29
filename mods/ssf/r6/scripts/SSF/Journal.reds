@@ -7,7 +7,8 @@
 //
 // - Quests: questLogGameController -> QuestListVirtualController ->
 //   QuestListVirtualDataView (QuestListItemData rows). The toolbar is a new row
-//   between the quest type buttons and the list.
+//   between the quest type buttons and the list. With Better Journal -
+//   Accordion List: in that mod's title row (Accordion.reds, 0.4.36).
 // - Database and shards: CodexGameController / ShardsMenuGameController ->
 //   VirtualNestedListController -> VirtualNestedListDataView (headers and
 //   entries, VirutalNestedListData, collapsed per level). While a search runs,
@@ -130,6 +131,10 @@ protected cb func OnInitialize() -> Bool {
     return result;
   }
   let pane: ref<SSFPane> = SSFPane.CreateText(SSFPaneId.Quests, view, this.m_virtualListController.SSFGetSource());
+  if SSFAccordionDetected() {
+    this.SSFAttachToAccordion(svc, pane);
+    return result;
+  }
   view.ssf_pane = pane;
   if !svc.BeginSetup() {
     return result;
@@ -184,6 +189,25 @@ protected cb func OnInitialize() -> Bool {
   }
   svc.EndSetup();
   return result;
+}
+
+// 0.4.36 (issue #191): the game's list is hidden, so its view gets no pane
+// (it stays unfiltered) and nothing is measured from it or the type buttons.
+@addMethod(questLogGameController)
+private final func SSFAttachToAccordion(svc: ref<SSFService>, pane: ref<SSFPane>) {
+  if !svc.BeginSetup() {
+    return;
+  }
+  pane.accordion = this;
+  let root: wref<inkCompoundWidget> = this.GetRootCompoundWidget();
+  let place: ref<SSFPlacement> = SSFPlacement.Make(root, SSFPlace.CanvasTop, root);
+  place.leftMargin = SSFAccordion.Left();
+  place.topMargin = SSFAccordion.Top();
+  place.maxWidth = SSFAccordion.Width();
+  place.boxHeight = SSFAccordion.Height();
+  let toolbar: ref<SSFToolbar> = SSFToolbar.Create(pane, this, true);
+  toolbar.Attach(place);
+  svc.EndSetup();
 }
 
 // Right edge (holder space, layout units) of the tab row's visible parts:

@@ -27,6 +27,10 @@
 //
 // 0.4.35 (issue #189): the database and the shards have two more buttons after
 // the search box, expand all and collapse all groups (Groups.reds).
+//
+// 0.4.36 (issue #191): the journal with Better Journal - Accordion List has the
+// search box only, in that mod's title row; that mod's keys rest while the box
+// is in use (Accordion.reds).
 
 module SortSearchFilter
 
@@ -298,11 +302,23 @@ public class SSFSearchInput extends HubTextInput {
   protected cb func OnInputKey(event: ref<inkKeyInputEvent>) {
     if Equals(event.GetAction(), EInputAction.IACT_Press) && Equals(event.GetKey(), EInputKey.IK_Enter) {
       if IsDefined(this.owner) {
+        this.owner.NoteEnter();
         this.owner.EndTyping();
       }
       return;
     }
+    if Equals(event.GetAction(), EInputAction.IACT_Press) && NotEquals(event.GetKey(), EInputKey.IK_LeftMouse) && IsDefined(this.owner) {
+      this.owner.ForgetMouse();
+    }
     super.OnInputKey(event);
+  }
+
+  // 0.4.36 (issue #191): the menu's release of F was blocked. If that also
+  // keeps the box from seeing it, Codeware would repeat the letter.
+  public func SSFReleaseClickKey() {
+    if IsDefined(this.m_lastInputEvent) && Equals(this.m_lastInputEvent.GetKey(), EInputKey.IK_F) {
+      this.m_lastInputEvent = null;
+    }
   }
 
   protected cb func OnHoverOver(event: ref<inkPointerEvent>) -> Bool {
@@ -335,6 +351,10 @@ public class SSFPlacement {
   public let index: Int32;
   public let rightMargin: Float;
   public let topMargin: Float;
+  // CanvasTop mode (journal with the accordion list, 0.4.36): left edge, and
+  // the search box's height (0 = Codeware's 80)
+  public let leftMargin: Float;
+  public let boxHeight: Float;
   // Insert mode: gap under the toolbar (cyberware chooser, wardrobe)
   public let bottomMargin: Float;
   public let flyoutHost: wref<inkCompoundWidget>;
@@ -521,6 +541,19 @@ public class SSFToolbar extends inkCustomController {
   // measure and put them back on what they write.
   private let m_offsetX: Float;
   private let m_offsetY: Float;
+  // 0.4.36 (issue #191), only with SSFPane.accordion: that mod's key handlers
+  // are off, Enter left the box and is still down, polls since the box was
+  // left, the left mouse button went down and its click is still to come,
+  // times raised above its widgets
+  private let m_keysPaused: Bool;
+  private let m_enterDown: Bool;
+  private let m_idlePolls: Int32;
+  private let m_mouseStroke: Bool;
+  // when that button's release was seen (engine time, -1 = still down)
+  private let m_mouseUpAt: Float;
+  private let m_keysTimer: wref<inkRectangle>;
+  private let m_keysProxy: ref<inkAnimProxy>;
+  private let m_raises: Int32;
 
   public static func Create(pane: ref<SSFPane>, owner: ref<inkGameController>, preferred: Bool) -> ref<SSFToolbar> {
     let self: ref<SSFToolbar> = new SSFToolbar();
@@ -740,7 +773,8 @@ public class SSFToolbar extends inkCustomController {
     count.SetVAlign(inkEVerticalAlign.Center);
     count.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
     count.BindProperty(n"tintColor", n"MainColors.Red");
-    count.SetVisible(s.showCount);
+    // the accordion list does not tell how many quests it shows
+    count.SetVisible(s.showCount && !this.InAccordion());
     count.Reparent(panel, -1);
     this.m_count = count;
 
@@ -749,6 +783,9 @@ public class SSFToolbar extends inkCustomController {
     this.m_escapeTimer = this.MakeTimerWidget(panel, n"ssf_t3");
     this.m_focusTimer = this.MakeTimerWidget(panel, n"ssf_t4");
     this.m_refilterTimer = this.MakeTimerWidget(panel, n"ssf_t5");
+    if this.InAccordion() {
+      this.m_keysTimer = this.MakeTimerWidget(panel, n"ssf_t6");
+    }
 
     this.SpaceFields();
     this.SetRootWidget(panel);
@@ -1003,6 +1040,11 @@ public class SSFToolbar extends inkCustomController {
     if maxWidth <= 0.0 || !IsDefined(this.m_input) {
       return;
     }
+    if this.InAccordion() {
+      // the box alone, as wide as its place
+      this.m_input.SetWidth(maxWidth);
+      return;
+    }
     let others: Float = SSFToolbar.CountReserve() + this.m_gap;
     if IsDefined(this.m_sort) {
       others += this.m_sort.GetWidth() + this.m_gap;
@@ -1088,7 +1130,11 @@ public class SSFToolbar extends inkCustomController {
       case SSFPlace.CanvasTop:
         panel.SetAnchor(inkEAnchor.TopLeft);
         panel.SetAnchorPoint(Vector2(0.0, 0.0));
-        panel.SetMargin(SSFToolbar.OffsetCanvasMargin(inkMargin(0.0, place.topMargin, 0.0, 0.0), x, y, false));
+        panel.SetMargin(SSFToolbar.OffsetCanvasMargin(inkMargin(place.leftMargin, place.topMargin, 0.0, 0.0), x, y, false));
+        if place.boxHeight > 0.0 && IsDefined(this.m_input) {
+          panel.SetVAlign(inkEVerticalAlign.Top);
+          this.m_input.SSFSetHeight(place.boxHeight);
+        }
         break;
       default:
         if parent.IsA(n"inkCanvas") {
@@ -1112,6 +1158,9 @@ public class SSFToolbar extends inkCustomController {
     let owner: ref<inkGameController> = this.m_owner;
     owner.RegisterToGlobalInputCallback(n"OnPostOnPress", this, n"OnGlobalPress");
     owner.RegisterToGlobalInputCallback(n"OnPostOnRelease", this, n"OnGlobalRelease");
+    if this.InAccordion() {
+      owner.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"OnAccordionPreRelease");
+    }
     // 0.4.6 (issue #42): the raw key event sees Ctrl and the focus key
     // whatever widget has the focus or the hover
     let cs: ref<CallbackSystem> = GameInstance.GetCallbackSystem();
@@ -1232,6 +1281,18 @@ public class SSFToolbar extends inkCustomController {
     if IsDefined(this.m_input) && this.m_input.IsFocused() {
       GameInstance.GetInkSystem().ResetFocus();
     }
+    if this.InAccordion() {
+      if removeWidget {
+        this.m_pane.SetSearch("");
+        this.ResumeListKeys();
+      }
+      // a closing menu drops its callbacks itself; never add them back there
+      this.m_keysPaused = false;
+      this.StopTimer(this.m_keysProxy, n"OnListKeysTimer");
+      if IsDefined(this.m_owner) {
+        this.m_owner.UnregisterFromGlobalInputCallback(n"OnPreOnRelease", this, n"OnAccordionPreRelease");
+      }
+    }
     this.StopTimer(this.m_debounceProxy, n"OnDebounceDone");
     this.StopTimer(this.m_countProxy, n"OnCountDone");
     this.StopTimer(this.m_escapeProxy, n"OnEscapeDone");
@@ -1350,8 +1411,154 @@ public class SSFToolbar extends inkCustomController {
   }
 
   public func OnInputFocus(focused: Bool) {
+    if focused {
+      this.PauseListKeys();
+    } else {
+      this.ListKeysSoon();
+    }
     SSFService.Get().SetTyping(this, focused);
     SSFDebug("search box " + (focused ? "focused" : "left") + " (" + SSFPanes.Label(this.m_pane.id) + ")");
+  }
+
+  // ------------------------------------------------------------ accordion list (issue #191)
+
+  private func InAccordion() -> Bool {
+    return IsDefined(this.m_pane.accordion);
+  }
+
+  // The box got the focus: the other mod's list must not react to the keys.
+  private func PauseListKeys() {
+    this.m_idlePolls = 0;
+    this.m_enterDown = false;
+    if this.m_keysPaused || !this.m_attached || !this.InAccordion() {
+      return;
+    }
+    this.m_keysPaused = true;
+    SSFAccordion.SetKeys(this.m_owner, false);
+    SSFDebug("accordion list: keys off");
+  }
+
+  private func ResumeListKeys() {
+    if !this.m_keysPaused {
+      return;
+    }
+    this.m_keysPaused = false;
+    this.m_enterDown = false;
+    SSFAccordion.SetKeys(this.m_owner, true);
+    SSFDebug("accordion list: keys on");
+  }
+
+  // Enter leaves the box on its press; its release belongs to the box too.
+  public func NoteEnter() {
+    this.ForgetMouse();
+    if this.m_keysPaused {
+      this.m_enterDown = true;
+    }
+  }
+
+  // A key went down: the next click is not the mouse's until it is pressed again.
+  public func ForgetMouse() {
+    this.m_mouseStroke = false;
+  }
+
+  // The box was left: the keys go back to the list outside of the running
+  // input event, and soon, because the game's own cursor moves on the arrow
+  // keys whether the list hears them or not.
+  private func ListKeysSoon() {
+    if !this.m_keysPaused || this.m_enterDown || !this.m_attached {
+      return;
+    }
+    this.StopTimer(this.m_keysProxy, n"OnListKeysTimer");
+    this.m_keysProxy = this.StartTimer(this.m_keysTimer, SSFAccordion.KeysDelay(), n"OnListKeysTimer");
+  }
+
+  protected cb func OnListKeysTimer(proxy: ref<inkAnimProxy>) -> Bool {
+    this.m_keysProxy = null;
+    if this.m_attached && !this.m_enterDown && !this.IsCapturing() {
+      this.ResumeListKeys();
+    }
+    return true;
+  }
+
+  // Safety net on the count poll: no timer, or Enter's release was not seen.
+  private func PollListKeys() {
+    if !this.m_keysPaused {
+      return;
+    }
+    if this.IsCapturing() {
+      this.m_idlePolls = 0;
+      return;
+    }
+    this.m_idlePolls += 1;
+    if this.m_idlePolls >= (this.m_enterDown ? SSFAccordion.HeldPolls() : SSFAccordion.IdlePolls()) {
+      this.ResumeListKeys();
+    }
+  }
+
+  // Before any widget gets the release. F, Enter and pad A are bound to the
+  // menu's click, and the list's rows take every click: the F of Ctrl+F opened
+  // the quest under the mouse. Such a click is dropped from the focus key's
+  // press on, while the box is in use and until its keys are up. The left
+  // mouse button is never blocked. The game sends one event per action, so a
+  // mouse click does not answer mouse_left: its press is noted instead.
+  protected cb func OnAccordionPreRelease(evt: ref<inkPointerEvent>) -> Bool {
+    if !this.m_attached {
+      return false;
+    }
+    let left: Bool = evt.IsAction(n"mouse_left");
+    if !evt.IsAction(n"click") {
+      if left {
+        // the click event of the same release may still follow
+        this.m_mouseUpAt = SSFNow();
+      }
+      return false;
+    }
+    let stroke: Bool = SSFAccordion.MouseStroke(this.m_mouseStroke, this.m_mouseUpAt, SSFNow());
+    this.m_mouseStroke = false;
+    let inUse: Bool = this.m_keysPaused || this.IsCapturing();
+    // Ctrl + F of which only the release arrives: its click comes first
+    let s: ref<SSFSettings> = SSFService.Get().GetSettings();
+    let focusKey: Bool = this.HasSearch() && s.focusNeedsCtrl && evt.IsControlDown() && Equals(s.ssfFocusKey, EInputKey.IK_F);
+    if !SSFAccordion.BlocksClick(left || stroke, inUse, focusKey) {
+      if inUse {
+        SSFDebug("accordion list: click passed, box in use (" + (left ? "mouse_left" : "left button pressed before") + ")");
+      }
+      return false;
+    }
+    SSFDebug("accordion list: click of a key blocked" + (this.m_focusPending ? " (focus key window)" : ""));
+    // the event may end here: what SSF needs from it is noted now
+    if this.m_focusPending || focusKey {
+      this.OnFocusKeyReleased("pre", evt.IsControlDown());
+    }
+    if IsDefined(this.m_input) {
+      this.m_input.SSFReleaseClickKey();
+    }
+    if this.m_enterDown {
+      this.m_enterDown = false;
+      this.ListKeysSoon();
+    }
+    evt.Handle();
+    evt.Consume();
+    return true;
+  }
+
+  // The other mod adds its widgets after SSF's: the toolbar goes above them,
+  // so that it gets the clicks wherever the offset puts it. Bounded, and not
+  // while the box is in use.
+  private func RaiseOverAccordion() {
+    let panel: ref<inkHorizontalPanel> = this.m_panel;
+    if !this.InAccordion() || !IsDefined(panel) || this.m_raises >= 8 || this.m_keysPaused || this.IsCapturing() {
+      return;
+    }
+    let root: wref<inkCompoundWidget> = panel.GetParentWidget() as inkCompoundWidget;
+    let own: Int32 = SSFLayout.ChildIndex(root, panel);
+    if own < 0 || own > SSFAccordion.TopIndex(root) {
+      return;
+    }
+    this.m_raises += 1;
+    root.ReorderChild(panel, root.GetNumChildren() - 1);
+    this.RestartTimers();
+    SSFDebug("accordion list: toolbar moved from child " + IntToString(own) + " to " + IntToString(SSFLayout.ChildIndex(root, panel)));
   }
 
   public func OnHovered() {
@@ -1369,6 +1576,7 @@ public class SSFToolbar extends inkCustomController {
       return;
     }
     this.CloseFlyout();
+    this.ForgetMouse();
     this.m_focusPending = true;
     this.m_focusKeyReleased = false;
     this.m_focusAfterRelease = 0;
@@ -1459,6 +1667,7 @@ public class SSFToolbar extends inkCustomController {
     if !IsDefined(this.m_input) {
       return;
     }
+    this.ForgetMouse();
     let svc: ref<SSFService> = SSFService.Get();
     if svc.GetTarget(this.m_owner) != this {
       return;
@@ -1675,6 +1884,8 @@ public class SSFToolbar extends inkCustomController {
     }
     this.RefitOverlay();
     this.RefitEdge();
+    this.RaiseOverAccordion();
+    this.PollListKeys();
     this.ScheduleCount();
     return true;
   }
@@ -2203,6 +2414,14 @@ public class SSFToolbar extends inkCustomController {
     svc.TrackCtrl(evt.IsAction(n"SSFModifier"), true, false, ctrl, "menu press");
     if evt.IsAction(n"SSFFocusSearch") {
       this.OnFocusKeyPressed("menu", ctrl);
+    }
+    if evt.IsAction(n"mouse_left") {
+      this.m_mouseStroke = true;
+      this.m_mouseUpAt = -1.0;
+    }
+    // the accordion list's rows consume the click's release (issue #191)
+    if this.m_keysPaused && evt.IsAction(n"mouse_left") && this.IsTyping() && !this.m_input.IsHovered() {
+      this.EndTyping();
     }
     return false;
   }
